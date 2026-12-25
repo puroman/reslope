@@ -2,7 +2,7 @@ import { GitCommitHorizontal, Heart } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Avatar, Button, Pressable, touchLink } from "../design";
+import { Avatar, Pressable, touchLink } from "../design";
 import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
 import { activityLines, type Activity, type ActivityLine } from "./core/activity";
@@ -51,23 +51,20 @@ function LikesLine({ who, others }: ActivityLine<ActivityVersion> & { kind: "Lik
     : t(others === 1 ? "{name} and one other liked this" : "{name} and {n} others liked this", { name, n: others })}</span></>;
 }
 
-function VersionsLine({ newest, oldest, before, slug, onCompare }: ActivityLine<ActivityVersion> & { kind: "Versions" } & {
-  slug: string; onCompare?: (versions: ReaderVersion[]) => void;
-}) {
+function VersionsLine({ newest, oldest, slug }: ActivityLine<ActivityVersion> & { kind: "Versions" } & { slug: string }) {
   const { t, path } = useUi();
-  const several = newest !== oldest, from = several ? oldest : before;
+  const several = newest !== oldest;
   return <>
     <GitCommitHorizontal size={16} className={iconClass} />
     <a className={touchLink} target="_blank" rel="noreferrer" href={path(`/s/${encodeURIComponent(slug)}?${new URLSearchParams({ version: newest.id })}`)}>
       {several ? t("Versions {from}–{to}", { from: oldest.number ?? "?", to: newest.number ?? "?" }) : t("Version {n}", { n: newest.number ?? "?" })}</a>
-    {from && onCompare && <Button variant="ghost" size="xs" className="activity-compare group-[:not(:hover,:focus-within)]/row:[@media(hover:hover)]:opacity-0" onClick={() => onCompare([from, newest])}>{t("Compare")}</Button>}
   </>;
 }
 
 /** What happened to the artifact: news first, then the rest. */
-export function ActivityFeed({ items, slug, onChoose, onCompare }: {
+export function ActivityFeed({ items, slug, onChoose }: {
   items: Activity<ActivityVersion>[]; slug: string;
-  onChoose: (detail: CommentThreadDetail) => void; onCompare?: (versions: ReaderVersion[]) => void;
+  onChoose: (detail: CommentThreadDetail) => void;
 }) {
   const { t } = useUi();
   const section = (title: string, fresh: boolean) => {
@@ -77,7 +74,7 @@ export function ActivityFeed({ items, slug, onChoose, onCompare }: {
       {lines.map(line => line.kind === "Comments"
         ? <DiscussionLine key={line.id} detail={line.detail} fresh={fresh} onChoose={() => onChoose(line.detail)} />
         : <div key={line.id} className={rowClass} data-new={fresh || undefined} data-sight={fresh ? line.ids.join(" ") : undefined}>
-          {line.kind === "Likes" ? <LikesLine {...line} /> : <VersionsLine {...line} slug={slug} onCompare={onCompare} />}
+          {line.kind === "Likes" ? <LikesLine {...line} /> : <VersionsLine {...line} slug={slug} />}
           <When at={line.at} />
         </div>)}
     </section>;

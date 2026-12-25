@@ -32,7 +32,8 @@ export default function SiteDownload({ label, menuItem = true, ...props }: Props
   </>;
 }
 
-function DownloadDialog({ request, slug, editToken, versionId, management, onClose }: Props & { onClose: () => void }) {
+/** The dialog behind the button. The page that opens it itself renders it into the body. */
+export function DownloadDialog({ request, slug, editToken, versionId, management, onClose }: Props & { onClose: () => void }) {
   const { t, locale } = useUi();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);

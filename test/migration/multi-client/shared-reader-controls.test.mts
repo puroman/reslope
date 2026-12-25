@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { strToU8, zipSync } from "fflate";
-import { assertPreviewFrame, openPage, openReaderMore, signedOutContext, startClientHarness } from "./fixture.mts";
+import { assertPreviewFrame, openPage, openReaderMore, readerMenu, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 function request(page: Page, url: any, method = "GET", body?: any) {
@@ -74,7 +74,7 @@ for (const mount of ["", "/migration"]) {
       const url = publicUrl + "/v/" + token;
       await openPage(reader, url);
       await assertPreviewFrame(reader, { publicUrl, slug, versionId, heading, shareToken: token });
-      const nav = '.reader-card [data-package-directory]';
+      const nav = `${readerMenu} :has(> [data-package-directory])`;
       await openReaderMore(reader);
       await reader.locator(nav).click();
       const frame = await (await reader.waitForSelector("main iframe"))!.contentFrame();
@@ -121,20 +121,17 @@ for (const mount of ["", "/migration"]) {
       const { slug, versionId } = created.data;
       const site = publicUrl + "/api/v1/artifacts/" + slug;
       const canonical = publicUrl + "/s/" + slug;
-      const editPath = mount + "/s/" + slug + "/edit";
-      const edit = '.reader-card a.reader-share-edit[aria-label="Edit"][href*="/edit?share="]';
       const open = (token: string) => openPage(reader, publicUrl + "/v/" + token);
       const modeLabel = async (label: string) => {
         await openReaderMore(reader);
-        await reader.waitForFunction(value => document.querySelector(".reader-card")?.textContent.includes(value), {}, label);
+        assert.equal(await reader.$eval(".reader-access", element => element.textContent), label);
       };
       const view = await share(owner, site, { policy: "login", mode: "view" });
       const comment = await share(owner, site, { policy: "login", mode: "comment" });
       for (const [link, label] of [[view, "Read-only share"], [comment, "Can comment"]]) {
         await open(link.token);
         await modeLabel(label);
-        assert.equal(await reader.$(".reader-home, .reader-pin, .reader-account"), null);
-        assert.equal(await reader.$(edit), null);
+        assert.deepEqual(await reader.$$eval(`${readerMenu} [role=menuitem]`, items => items.map(item => item.textContent)), ["Versions"]);
         const blocked = await reader.goto(canonical + "/edit?share=" + link.token);
         assert.equal(blocked!.status(), 403);
         assert.equal(await reader.$(".editor-bar"), null);
@@ -142,12 +139,10 @@ for (const mount of ["", "/migration"]) {
       const passcode = await share(owner, site, { policy: "passcode", mode: "view" });
       await open(passcode.token);
       assert.equal(await reader.$("main iframe"), null);
-      assert.equal(await reader.$(edit), null);
       assert.equal(await reader.$eval("main h1", el => el.textContent), "Enter the passcode");
       await reader.locator('input[name="passcode"]').fill(passcode.passcode);
       await Promise.all([reader.waitForNavigation({ waitUntil: "domcontentloaded" }), reader.locator('main button[type="submit"]').click()]);
       await modeLabel("Read-only share");
-      assert.equal(await reader.$(edit), null);
 
       const editable = await share(owner, site, { policy: "login", mode: "edit" });
       await open(editable.token);
@@ -155,11 +150,7 @@ for (const mount of ["", "/migration"]) {
       assert.equal((await reader.goto(canonical))!.status(), 403);
       assert.equal(await reader.$("main iframe"), null);
       await open(editable.token);
-      await openReaderMore(reader);
-      const link = new URL(await reader.$eval(edit, a => a.href));
-      assert.equal(link.pathname, editPath);
-      assert.equal(link.searchParams.get("share"), editable.token);
-      await Promise.all([reader.waitForNavigation({ waitUntil: "domcontentloaded" }), reader.locator(edit).click()]);
+      await openPage(reader, canonical + "/edit?share=" + editable.token);
       await reader.waitForSelector(".ve-mode button:not([disabled])");
       await reader.locator('.editor-bar ::-p-aria([name="Edit source"][role="button"])').click();
       const draft = ".editor textarea";
@@ -191,7 +182,6 @@ for (const mount of ["", "/migration"]) {
       const afterRevocation = await guest.newPage();
       await openPage(afterRevocation, publicUrl + "/v/" + editable.token);
       assert.equal(await afterRevocation.$("main iframe"), null);
-      assert.equal(await afterRevocation.$(edit), null);
     } finally { await guest.close(); }
   });
 }
