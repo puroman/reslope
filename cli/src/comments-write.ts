@@ -109,7 +109,7 @@ export function commentWriting(session: Session) {
   extraOptions(repeatable(placeOptions(group.command("add").description(t("Start a thread about the artifact, one of its files or an exact place, on its current version")).argument("<slug>").argument("<text>", text)
     .option("--file <path>", t("the page, picture or PDF of a folder it is about (default: the first page)")))))
     .option("--share-id <id>", t("write in the discussion of this link without its token, on the version it shows. For the owner and people with the role admin"))
-    .addHelpText("after", [named, limits, t("Reslope tells nobody else about a new thread. People see it when they look at the comments."), mentioning, t("--quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. It cannot do so for text that the page hides or keeps in a form or button. A folder needs --file for a picture or a PDF.")].join(" "))
+    .addHelpText("after", [named, limits, t("Reslope tells nobody else about a new thread. People see it when they look at the comments."), mentioning, t("--quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. It cannot do so for text that the page hides or keeps in a form or button, or after the first 100,000 characters. A folder needs --file for a picture or a PDF.")].join(" "))
     .action(async (slug: string, given: string, { file, requestId, shareId, image, mention, ...place }: { file?: string; requestId?: string; shareId?: string } & Place & Extras) => {
       checkPlace(place);
       if (shareId !== undefined && context().shareToken) usage("--share-id is for a link whose token you do not have. Leave out one of the two");
