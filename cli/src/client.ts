@@ -335,7 +335,7 @@ export class PackageError extends Error { override name = "PackageError"; }
 export interface PasscodeProof { cookie: string; for: string[] }
 /** What a separate link opens, or what is missing. */
 export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone"; slug?: string; mode?: LinkMode }
-/** Whether the address is about one of these, wherever the server is mounted. */
+/** Whether a path of the server is about one of these. */
 const concerns = (names: string[], pathname: string) => pathname.split("/").some((part, i, parts) =>
   ["artifacts", "sites", "shares", "s", "v"].includes(parts[i - 1]) && names.some(name => encodeURIComponent(name) === part));
 
@@ -357,8 +357,8 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
-  /** Leaves out the header Origin, which a server behind another address would refuse. */
-  origin?: false;
+  /** The body holds a passcode: it leaves once, for one address, whatever the answer is. Without Origin, which a server behind another address would refuse. */
+  secret?: true;
 };
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
@@ -450,8 +450,8 @@ export class ReslopeClient {
     return new ApiError(status, explained ? own : message, body, explained && own !== "", retryAfter(res));
   }
   /** Set anew for each address, because a redirect can lead to another artifact. */
-  private setCookies(headers: Headers, { pathname }: URL) {
-    const { proof } = this.context, cookies = [this.cookie, proof && concerns(proof.for, pathname) ? proof.cookie : undefined].filter(Boolean);
+  private setCookies(headers: Headers, url: URL) {
+    const { proof } = this.context, pathname = url.pathname.slice(new URL(this.baseUrl).pathname.replace(/\/$/, "").length), cookies = [this.cookie, proof && concerns(proof.for, pathname) ? proof.cookie : undefined].filter(Boolean);
     if (cookies.length) headers.set("cookie", cookies.join("; "));
     else headers.delete("cookie");
   }
@@ -469,7 +469,7 @@ export class ReslopeClient {
     const { tenantId, shareToken } = this.context;
     const { mcp, receipt, body } = opts;
     const headers = new Headers(mcp?.headers);
-    if (opts.origin !== false) headers.set("origin", url.origin);
+    if (!opts.secret) headers.set("origin", url.origin);
     if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
     if (token) headers.set("authorization", "Bearer " + token);
     if (tenantId) headers.set("x-artifact-tenant", tenantId);
@@ -488,7 +488,7 @@ export class ReslopeClient {
     }
 
     const safe = method === "GET" || method === "PUT" || !!receipt;
-    const limit = opts.retry === false ? 0 : retries;
+    const limit = opts.retry === false || opts.secret ? 0 : retries;
     for (let attempt = 0; ; attempt++) {
       let wait = Math.min(8000, 1000 * 2 ** attempt);
       try {
@@ -498,7 +498,7 @@ export class ReslopeClient {
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
           const location = res.headers.get("location");
-          if (!location || redirects === 20) break;
+          if (!location || redirects === 20 || opts.secret) break;
           destination = new URL(location, destination);
           // Another path on the same host can be another server.
           if (!matches(this.baseUrl, destination.href)) break;
@@ -514,7 +514,7 @@ export class ReslopeClient {
           res = await send(destination.href, request);
         }
         // No route answered, so nothing ran and the call can be sent again.
-        if (res.status === 404 && request === init && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+        if (res.status === 404 && request === init && !opts.secret && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
           this.before03 = true;
           url = address();
           attempt--;
@@ -777,7 +777,7 @@ export class ReslopeClient {
   /** Sends the passcode of this call, once. Undefined if the server asks for none here. */
   unlock(place: { slug: string } | { token: string }) {
     const main = "slug" in place, name = main ? place.slug : place.token;
-    return this.request("POST", main ? site(name) + "/main-sharing/unlock" : shared(name) + "/unlock", { body: { passcode: this.context.passcode }, retry: false, origin: false, mcp: {} }, async (res): Promise<PasscodeProof | undefined> => {
+    return this.request("POST", main ? site(name) + "/main-sharing/unlock" : shared(name) + "/unlock", { body: { passcode: this.context.passcode }, secret: true, mcp: {} }, async (res): Promise<PasscodeProof | undefined> => {
       const cookie = res.ok ? res.headers.getSetCookie().map(line => line.split(";")[0]).find(row => /^(__Host-)?ah_(main|pass)_[^=]+=./.test(row)) : undefined;
       if (!cookie && res.status !== (main ? 404 : 400)) throw res.ok ? new Error(t("The server did not confirm the passcode.")) : await this.failure(res);
       await res.body?.cancel();

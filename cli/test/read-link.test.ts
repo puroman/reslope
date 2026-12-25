@@ -10,14 +10,15 @@ import type { FakeServer } from "./fake-server.js";
 type Call = { method: string; url: string; path: string; cookie: string | null; share: string | null; auth: string | null };
 type Intercept = (call: Call) => Response | undefined | void;
 /** Runs one command, signed out unless the test signs in. `calls` are the requests as they leave. */
-async function cli(server: { url: string }, args: string[], { stdin = "", intercept }: { stdin?: string; intercept?: Intercept } = {}) {
+async function cli(server: { url: string }, args: string[], { stdin = "", intercept, stored }: { stdin?: string; intercept?: Intercept; /** The server is the one of the stored sign-in. */ stored?: true } = {}) {
   const out: string[] = [], err: string[] = [], calls: Call[] = [];
   const send = (async (input: string, init: RequestInit) => {
     const headers = new Headers(init.headers), call = { method: init.method!, url: input, path: new URL(input).pathname, cookie: headers.get("cookie"), share: headers.get("x-artifact-share"), auth: headers.get("authorization") };
     calls.push(call);
     return intercept?.(call) ?? fetch(input, init);
   }) as typeof fetch;
-  if (!process.env.RESLOPE_URL) vi.stubEnv("RESLOPE_URL", server.url);
+  if (stored) vi.stubEnv("RESLOPE_URL", undefined);
+  else if (!process.env.RESLOPE_URL) vi.stubEnv("RESLOPE_URL", server.url);
   const code = await run(args, { out: line => out.push(line), err: line => err.push(line), stdin: async () => stdin },
     (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: send, sleep: async () => {} }));
   const json = args.includes("--json");
@@ -219,6 +220,32 @@ it("an address never updates a folder that is linked already, which could belong
   expect(calls.every(call => call.url.startsWith(server.url + "/"))).toBe(true);
 });
 
+it("a linked folder never moves a share token or a passcode to another server", async ({ server, dir }) => {
+  const { slug, token, file, link } = await locked(server, dir), folder = join(dir, "linked"), other = "https://other.example.test";
+  put(dir, "linked/.reslope.json", JSON.stringify({ base: other, slug, versionId: "ver_1" }));
+  await signedIn(other, "other-token", { email: "ann@example.com" });
+  await signedIn(server.url, token, { email: "ann@example.com" });
+  const nothing: Intercept = () => Response.json({ error: "no" }, { status: 500 });
+  // Without a secret, the folder chooses the server.
+  expect((await cli(server, ["status", folder], { stored: true, intercept: nothing })).calls[0].url).toMatch(other);
+  for (const args of [["status", folder], ["pull", folder], ["push", folder]]) {
+    expect(await cli(server, ["--share-token", link.token, ...args], { stored: true }), args[0]).toMatchObject({ code: 2, calls: [], err: expect.stringContaining("--base " + other) });
+    if (args[0] !== "push") expect(await cli(server, [...args, "--passcode-file", file], { stored: true }), args[0]).toMatchObject({ code: 2, calls: [] });
+  }
+  vi.stubEnv("RESLOPE_SHARE_TOKEN", link.token);
+  expect(await cli(server, ["status", folder], { stored: true })).toMatchObject({ code: 2, calls: [] });
+});
+
+it("an address in the place of a folder or in an option is refused and not repeated", async ({ server }) => {
+  const { url, link } = await shared(server);
+  for (const args of [["status", url], ["push", url], ["uploads", "handoff", "a.zip", "--update", url], ["lifecycle", "set", "one", "deprecated", "--replacement", url]]) for (const json of [[], ["--json"]]) {
+    const { code, out, err, calls } = await cli(server, [...args, ...json]);
+    expect({ code, calls }, args.join(" ") + err).toEqual({ code: 2, calls: [] });
+    expect(err).toContain("no address");
+    expect(out + err).not.toContain(link.token);
+  }
+});
+
 it("names the option when a link needs a passcode", async ({ server, dir }) => {
   const { main, url, slug, link } = await locked(server, dir);
   for (const args of [[slug], [main], [url], ["--share-token", link.token, slug]]) {
@@ -325,6 +352,26 @@ it("an old server without these routes gets a clear error", async ({ server, dir
   expect(await cli(server, ["info", url, "--json"], { intercept: old })).toMatchObject({ code: 1, error: { code: "not_supported", message: expect.stringContaining("RESLOPE_SHARE_TOKEN") } });
   server.state.sites.get(slug)!.visibility = "public";
   expect(await cli(server, ["read", slug, "--passcode-file", file], { intercept: old })).toMatchObject({ code: 0, out: "Tide", err: expect.stringContaining("was not used") });
+  // Before 0.3 the answer names no version of the API. Other calls are then sent to the older address; the passcode is not.
+  const older: Intercept = ({ path }) => path.endsWith("/unlock") ? Response.json({ error: "not found" }, { status: 404 }) : undefined;
+  const { code, calls } = await cli(server, ["read", slug, "--passcode-file", file], { intercept: older });
+  expect({ code, sent: unlocks(calls).length }).toEqual({ code: 0, sent: 1 });
+});
+
+it("the passcode does not follow a redirect, and its proof goes only to the artifact", async ({ server, dir }) => {
+  const { slug, file } = await locked(server, dir);
+  const moved: Intercept = ({ path, url }) => path.endsWith("/unlock") ? new Response(null, { status: 307, headers: { location: url.replace(slug, "other") } }) : undefined;
+  const { code, calls } = await cli(server, ["read", slug, "--passcode-file", file], { intercept: moved });
+  expect({ code, sent: calls.length }).toEqual({ code: 1, sent: 1 });
+  // The path of the server itself looks like the one of the artifact.
+  const sent: [string, string | null][] = [], c = new ReslopeClient({ baseUrl: "https://host.example.test/team/s/doc", fetch: (async (url: string, init: RequestInit) => {
+    sent.push([new URL(url).pathname.slice("/team/s/doc".length), new Headers(init.headers).get("cookie")]);
+    return Response.json({});
+  }) as typeof fetch });
+  c.setContext({ proof: { cookie: "ah_main_x=proof", for: ["doc"] } });
+  await c.instance();
+  await c.listVersions("doc");
+  expect(sent).toEqual([["/api/v1/instance", null], ["/api/v1/artifacts/doc/versions", "ah_main_x=proof"]]);
 });
 
 it("refuses a token of another artifact or link, and a slug that would leave the folder", async ({ server, dir }) => {
