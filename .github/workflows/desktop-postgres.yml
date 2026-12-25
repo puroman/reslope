@@ -12,6 +12,7 @@ on:
       # New versions of Bun, sharp or pdf.js.
       - package.json
       - bun.lock
+      - apps/desktop/keeper/**
       - .github/workflows/desktop-postgres.yml
 permissions:
   contents: read
@@ -38,10 +39,12 @@ jobs:
             apt-get update
             apt-get install -y --no-install-recommends gcc libc6-dev make bison flex perl curl ca-certificates bzip2 xz-utils zlib1g-dev libbz2-dev liblzma-dev
             sh /reslope/apps/desktop/postgres/build.sh
-            sh /reslope/apps/desktop/parts/reader.sh'
+            sh /reslope/apps/desktop/parts/reader.sh
+            sh /reslope/apps/desktop/keeper/build.sh'
           bun run --cwd apps/desktop postgres:test
+          bun run --cwd apps/desktop keeper:test
       - if: runner.os == 'macOS'
-        run: bun run --cwd apps/desktop postgres
+        run: bun run --cwd apps/desktop postgres && bun run --cwd apps/desktop keeper
       - run: bun install --frozen-lockfile
       # Everything that the app needs for a library on this computer, and the server from it.
       - run: bun run --cwd apps/desktop parts

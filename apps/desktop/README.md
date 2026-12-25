@@ -153,12 +153,21 @@ bun run --cwd apps/desktop parts
 | --- | --- |
 | `bin/bun`, which runs the server | `packageManager` in the root `package.json` |
 | `bin/reader`, which opens uploaded archives | `parts/reader.sh`, for libarchive |
+| `bin/keeper`, which runs PostgreSQL | |
 | `postgres/` | `postgres/build.sh` |
 | `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
 | `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |
 
-The app will carry the folder beside its archive. Nothing uses it yet, and the keeper is still missing. PostgreSQL and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
+The app will carry the folder beside its archive. Nothing uses it yet. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
 
 The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
 
 `parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until its notices are there: `parts/licenses/bun-<version>.md` is `LICENSE.md` from Bun's repository.
+
+## The keeper of the database
+
+The app will run its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
+
+The app has to give the database a new, private folder for its socket at each start, and removes the older ones after the keeper has said `ready`. The folder that holds them belongs to one library only, because another library's socket in it would go too. PostgreSQL leaves its number beside the socket when it is killed, and refuses to start if another program has that number by then.
+
+`keeper/keeper.c` says how. Nothing uses it yet. `bun run --cwd apps/desktop keeper` builds it and ends each program in every way, on macOS or Linux. It needs a C compiler and the archive from `bun run --cwd apps/desktop postgres`.

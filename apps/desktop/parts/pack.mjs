@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { check, list, nativePackages, withKeeper } from "./files.mjs";
+import { check, list, nativePackages } from "./files.mjs";
 
 const here = import.meta.dirname, desktop = dirname(here), root = resolve(desktop, "../.."), to = join(here, "dist/local");
 process.chdir(root);
@@ -36,8 +36,7 @@ mkdirSync(join(to, "bin"), { recursive: true });
 mkdirSync(join(to, "postgres"));
 copy(realpathSync(process.execPath), "bin/bun");
 copy(reader, "bin/reader");
-if (withKeeper) copy(built(join(desktop, "keeper/out/keeper"), join(desktop, "keeper/build.sh"), join(desktop, "keeper/keeper.c")), "bin/keeper");
-else console.warn("Without the keeper: it is not in this branch yet. See withKeeper in parts/files.mjs.");
+copy(built(join(desktop, "keeper/out/keeper"), join(desktop, "keeper/build.sh"), join(desktop, "keeper/keeper.c")), "bin/keeper");
 for (const name of readdirSync(join(to, "bin"))) chmodSync(join(to, "bin", name), 0o755);
 run("tar", "xf", join(desktop, "postgres/out", archive), "-C", join(to, "postgres"), "--strip-components", "1");
 
@@ -78,5 +77,5 @@ rmSync(join(to, "postgres/LICENSE.txt"));
 const faults = check(to, root);
 const files = list(to), megabytes = part => (files.filter(({ path }) => path.startsWith(part)).reduce((sum, { size }) => sum + size, 0) / 1e6).toFixed(1).padStart(7) + " MB";
 writeFileSync(join(here, "dist/files.txt"), files.map(({ path, size }) => `${size}\t${path}\n`).join(""));
-for (const part of ["bin/bun", "bin/reader", ...withKeeper ? ["bin/keeper"] : [], "postgres/", "server/app/local/", "server/app/client/", "server/app/node_modules/", "server/public/", "LICENSES.txt", ""]) console.log(megabytes(part), part || `together, ${files.length} files`);
+for (const part of ["bin/bun", "bin/reader", "bin/keeper", "postgres/", "server/app/local/", "server/app/client/", "server/app/node_modules/", "server/public/", "LICENSES.txt", ""]) console.log(megabytes(part), part || `together, ${files.length} files`);
 if (faults.length) throw Error("The folder is not as expected (parts/files.mjs):\n" + faults.join("\n"));
