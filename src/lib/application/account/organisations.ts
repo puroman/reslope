@@ -2,6 +2,7 @@ import { z } from "zod";
 import { adminChange, recordAdminAction, requireAdmin, requireAdminWrite, resolveAdmin, tokenAdmin, type AdminActor } from "@/lib/admin";
 import { errorResponse, json } from "@/lib/api-http";
 import { AuthError } from "@/lib/auth";
+import { page } from "@/lib/authorization";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { rbacTransaction } from "@/lib/db";
 import { getUser, getUserByVerifiedEmail } from "@/lib/db-accounts";
@@ -64,14 +65,18 @@ export const assign = endpoint(async (request, route: Route<"id">) => {
   return changeDefaultTenant(request, (await route.params).id, tenantId);
 });
 
-function managed(read: (id: string) => Promise<unknown>) {
+function managed(read: (id: string, request: Request) => Promise<unknown>) {
   return endpoint(async (request, route: Route) => {
     const { tenantId } = await route.params;
     await requireTenantManager(request, tenantId);
-    return read(tenantId);
+    return read(tenantId, request);
   });
 }
-export const details = managed(records.details);
+export const details = managed(id => records.details(id));
+export const artifacts = managed(async (id, request) => {
+  const { term, offset, next } = page(request), rows = await records.artifacts(id, term, offset);
+  return { artifacts: rows.slice(0, 50), nextCursor: next(rows) };
+});
 export const members = managed(async id => ({ members: await records.members(id) }));
 
 function requireOrigin(request: Request) {

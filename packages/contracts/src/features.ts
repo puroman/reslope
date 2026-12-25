@@ -8,6 +8,7 @@ import type { PublicInstance } from "./instance";
 export const serverFeatures = {
   "admin-download": "`GET /api/v1/admin/artifacts/<slug>/download` gives an administrator any artifact for a recorded reason, also with a personal token that has the scope `artifacts`",
   "admin-sharing": "At `sharing`, `main-sharing`, `shares` and `bindings` under `/api/v1/admin/artifacts/<slug>/` an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts`",
+  "admin-versions": "`GET /api/v1/admin/artifacts/<slug>/versions` lists the versions of any artifact for an administrator of the server, for a recorded reason. A personal token needs the scope `artifacts`",
   "app-session": "`POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]`",
   "app-sign-in-phone": "Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in`",
   "comments-overview": "`GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required",
@@ -21,6 +22,7 @@ export const serverFeatures = {
   "upload-cancel": "`DELETE /api/v1/uploads/<versionId>` gives up an open upload",
   "upload-list": "`GET /api/v1/uploads` lists your open uploads. The list and each upload show the target and progress. `GET /api/v1/operations/<key>` identifies the upload holding the key",
   "workspace-admin-sharing": "The addresses of `admin-sharing` also serve an administrator of a workspace, for the artifacts in it, with a personal token that has the scope `artifacts`. The download does not",
+  "workspace-artifacts": "`GET /api/v1/tenants/<tenantId>/artifacts` finds any artifact in a workspace for its administrator, by title or slug. A personal token needs the scope `workspaces`",
 } as const;
 
 /** Names the account a request is for. The answer repeats it. */
