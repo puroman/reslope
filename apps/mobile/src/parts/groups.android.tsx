@@ -1,6 +1,6 @@
 import { FieldGroup, Icon, ListItem, RNHostView, Text } from "@expo/ui";
-import { Box, LazyColumn, Row as ComposeRow, Switch } from "@expo/ui/jetpack-compose";
-import { clickable, fillMaxSize, fillMaxWidth, toggleable } from "@expo/ui/jetpack-compose/modifiers";
+import { Box, LazyColumn, Row as ComposeRow } from "@expo/ui/jetpack-compose";
+import { clickable, fillMaxSize, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import type { ReactElement, ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +8,7 @@ import { useColors, type Colors } from "@/theme";
 import type { GroupProps, Row } from "./groups";
 import { Host } from "./host";
 import { icons } from "./icons";
+import { switchItem } from "./switch.android";
 
 // A text among Compose's parts takes no style from the part around it.
 const body = { fontSize: 16, lineHeight: 24 };
@@ -50,19 +51,7 @@ export function Group({ title, footer, rows }: GroupProps) {
 
 function listItem(row: Row, colors: Colors, stacked: boolean) {
   const card = { containerColor: colors.card };
-  if ("on" in row) {
-    return (
-      <ListItem
-        key={row.id ?? row.title}
-        colors={card}
-        // The whole row is the switch, so TalkBack reads one thing: name, state and role.
-        modifiers={[toggleable(row.on, () => row.onChange(!row.on), { role: "switch" })]}
-        trailing={<Switch value={row.on} />}
-      >
-        <Text textStyle={{ ...body, fontWeight: "500", color: colors.foreground }}>{row.title}</Text>
-      </ListItem>
-    );
-  }
+  if ("on" in row) return switchItem(row, colors, row.id ?? row.title);
   const { title, icon, kind, opens, onPress } = row;
   const [subtitle, value] = stacked ? [row.subtitle ?? row.value] : [row.subtitle, row.value];
   const color = kind === "action" ? colors["accent-text"] : kind === "danger" ? colors.destructive : colors.foreground;
