@@ -183,7 +183,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin artifacts access grant": { args: ["SLUG", "--reason", "Client data", "--to", "everyone", "--role", "viewer", "--yes"], refused: 3, missing: shared },
   "admin artifacts access revoke": { args: ["SLUG", "--reason", "Client data", "--from", "everyone", "--yes"], refused: 3, missing: shared },
   "admin artifacts access links list": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: shared },
-  "admin artifacts access links create": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: shared },
+  "admin artifacts access links create": { args: ["SLUG", "--reason", "Client data", "--policy", "public"], refused: 3, missing: shared },
   "admin artifacts access links update": { args: ["SLUG", "share_1", "--reason", "Client data", "--label", "x"], refused: 3, missing: shared },
   "admin artifacts access links revoke": { args: ["SLUG", "share_1", "--reason", "Client data"], refused: 3, missing: shared },
   "admin artifacts take-down": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: operator },

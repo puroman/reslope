@@ -360,7 +360,7 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
-  /** Holds a reason, which leaves once, for one address. */
+  /** Holds a reason, which leaves this computer once. */
   headers?: Record<string, string>;
   /** Asks for the first proof or has it, so it does not wait for one. */
   first?: true;
@@ -382,7 +382,11 @@ export type OpenUpload = UploadStatus & Partial<UploadSummary> & { status: "uplo
 /** The ticket is a credential for this one upload. */
 export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
 type PackageFailure = (job: PackageJob) => Error;
-const enc = encodeURIComponent;
+/** One part of an address. Dots alone would lead to the address above it, such as from a link to its artifact. */
+function enc(part: string) {
+  if (/^\.{1,2}$/.test(part)) throw new Error(t("{part} is no identifier, so nothing was sent.", { part }));
+  return encodeURIComponent(part);
+}
 const ROLES = "/api/v1/authorization/bindings";
 const artifact = (resourceId: string) => ({ resourceType: "site", resourceId });
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
@@ -400,7 +404,7 @@ function decoded(value?: string) { try { return value && decodeURIComponent(valu
 
 const downloaded = async (res: Response) => {
   const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
-  return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name) };
+  return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name), type: res.headers.get("content-type") };
 };
 
 function form(mode: "file" | "zip", name: string, bytes: Uint8Array, official?: boolean, capabilities?: CapabilityDeclaration, title?: string, draft?: boolean) {

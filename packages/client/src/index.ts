@@ -373,7 +373,6 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ...(status && { status }),
         ...(publicCard ? { publicCard } : {}),
         ...(details ? { details } : {}), ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}),
-        ...(controls === "reader" && typeof data.dataCopyAllowed === "boolean" ? { dataCopyAllowed: data.dataCopyAllowed } : {}),
         ...(controls === "reader" && data.liveSetup === true ? { liveSetup: true as const } : {}),
         ...(controls === "reader" && (data.dataLevel === "admin" || data.dataLevel === "owner") ? { dataLevel: data.dataLevel } : {}),
         ...(permissions ? { permissions } : {}), ...(management ? { management } : {}) };
