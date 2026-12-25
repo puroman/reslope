@@ -251,6 +251,19 @@ it("asks before a new version opens the library without a copy, and offers the c
   await until(async () => await inFront() === 1, "The page is not there");
   assert.equal(copy(), false);
   await quit();
+
+  // Nobody knows any more which version it was, so the browser shows all of them.
+  release(parts, "4.0.0");
+  writeFileSync(join(profile, "library/opened-by.json"), "{");
+  set("fail-server", "A newer version of Reslope has used this library");
+  app = openApp(profile, parts);
+  app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
+  await says("You can go back to before the update");
+  await press("Put the copy back");
+  await says("To open it, install the version from before the update again.");
+  await press("Get that version");
+  await until(() => opened.length > 1, "The browser does not open");
+  assert.equal(opened[1], "https://github.com/puroman/reslope/releases");
 });
 
 it("opens the library at another address when a program has taken its port", async () => {

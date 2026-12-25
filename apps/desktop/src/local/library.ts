@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { constants } from "node:fs";
-import { chmod, copyFile, cp, lstat, mkdir, mkdtemp, open as openFile, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, mkdtemp, open as openFile, readdir, readFile, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -98,29 +98,48 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
     }
   }
 
-  /** Those that were not finished, or `also` the one that nobody needs any more. */
-  async function removeCopies(data: string, also?: string) {
-    for (const name of await names(folder)) if (name.startsWith(basename(data) + ".copy-") || join(folder, name) === also) await rm(join(folder, name), { recursive: true, force: true });
+  /** Gives a folder a name that says nothing. A removal can be cut off, and half a folder must never have the name of a whole one. */
+  const putAside = async (data: string, path: string) => rename(path, await mkdtemp(data + ".copy-"));
+  /** Those that were not finished, and with `copy` also the one that nobody needs any more. What cannot be removed only takes space, so nothing ends for it. */
+  async function removeCopies(data: string, copy?: string) {
+    try {
+      if (copy && (await names(folder)).includes(basename(copy))) {
+        await putAside(data, copy);
+        await keep(folder);
+      }
+      for (const name of await names(folder)) if (name.startsWith(basename(data) + ".copy-")) await rm(join(folder, name), { recursive: true, force: true });
+    } catch (error) { say(`An old copy of the database is still there: ${error}`); }
+  }
+
+  /** Whether a copy beside the database shares its bytes until one of the two changes. */
+  async function sharesBytes(data: string, next: string) {
+    // Node.js cannot ask for that on macOS, and cp says nothing when it is not possible. The disk of the system can always do it.
+    if (process.platform === "darwin") return (await statfs(data)).type === (await statfs("/")).type;
+    return copyFile(join(data, "PG_VERSION"), join(next, "PG_VERSION"), constants.COPYFILE_FICLONE_FORCE).then(() => true, () => false);
   }
 
   /** Made beside its place like a new database, so that half a copy never counts as one. */
   async function makeCopy(data: string, copy: string, signal: AbortSignal) {
-    const began = Date.now();
-    await removeCopies(data);
+    const began = Date.now(), step = async (file: string, values: string[]) => {
+      signal.throwIfAborted();
+      const program = run("db", log, file, values, { env }), leave = () => program.child.kill();
+      signal.addEventListener("abort", leave);
+      try { if (await program.end !== 0) throw await program.failure; } finally { signal.removeEventListener("abort", leave); }
+    };
+    await removeCopies(data, copy);
     const next = await mkdtemp(data + ".copy-");
     try {
-      // Where the disk can share the bytes of both, as on every Mac, a copy takes no space and no time.
-      const shares = await copyFile(join(data, "PG_VERSION"), join(next, "PG_VERSION"), constants.COPYFILE_FICLONE_FORCE).then(() => true, () => false);
-      const { used = 0, free = Infinity } = shares ? {} : await spaceOf(data);
+      const { used = 0, free = Infinity } = await sharesBytes(data, next) ? {} : await spaceOf(data);
       if (used + reserve > free) throw Object.assign(Error(`It takes ${used} bytes, and only ${free} are free`), { code: "ENOSPC" });
-      await cp(data, next, { recursive: true, mode: constants.COPYFILE_FICLONE, filter: () => { signal.throwIfAborted(); return true; } });
-      const sync = run("db", log, join(parts, "postgres/bin/initdb"), ["--sync-only", "-D", next], { env });
-      if (await sync.end !== 0) throw await sync.failure;
+      // Shares the bytes where the disk can do that, and makes a full copy elsewhere.
+      await step("/bin/cp", [...process.platform === "darwin" ? ["-cRp"] : ["-a", "--reflink=auto"], data + "/.", next]);
+      await step(join(parts, "postgres/bin/initdb"), ["--sync-only", "-D", next]);
+      await keep(next);
       await rename(next, copy);
       await keep(folder);
       say(`Copied the database before the update, ${Date.now() - began} ms`);
     } catch (error) {
-      await rm(next, { recursive: true, force: true });
+      await removeCopies(data);
       signal.throwIfAborted();
       throw new Ended(noRoom(error) ? "no-room" : "no-copy", `There is no copy of the database: ${error instanceof Error ? error.message : error}`);
     }
@@ -229,21 +248,26 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       const { postgres: version, release } = await readFile(join(parts, "version.json"), "utf8").then(JSON.parse).catch(() => { throw new Ended("parts", "The app has no parts for a library"); });
       const major = parseInt(version), data = join(folder, "database-" + major), copy = data + ".before-update", opened = join(folder, "opened-by.json");
       // The end of the app can come while the copy takes the place of the database.
-      if (!(await names(folder)).includes(basename(data))) await rename(copy, data).catch(error => { if (error.code !== "ENOENT") throw error; });
+      if (!(await names(folder)).includes(basename(data))) await rename(copy, data).then(() => keep(folder), error => { if (error.code !== "ENOENT") throw error; });
       const there = await names(folder), first = !there.includes(basename(data)),
         // Nothing here means that no version has opened it yet, for example after a first start that failed. Then there is nothing to go back to.
-        last: unknown = await readFile(opened, "utf8").then(JSON.parse).then(({ release }) => release ?? null).catch(error => error.code === "ENOENT" ? undefined : null);
+        // `copy` says that the copy which is there is from before the next version. One without it is from an earlier update, or this app has ended while it made it.
+        kept: { release: string | null; copy?: boolean } | undefined = await readFile(opened, "utf8").then(JSON.parse).then(({ release, copy }) => ({ release: release ?? null, copy })).catch(error => error.code === "ENOENT" ? undefined : { release: null }),
+        last = kept?.release;
+      const remember = async (now: typeof kept) => {
+        await replaceFile(opened, JSON.stringify(now));
+        await keep(folder);
+      };
       progress("folder", first);
       if (there.some(name => Number(/^database-(\d+)$/.exec(name)?.[1]) > major)) throw new Ended("newer", "The library has a newer database");
       // A new database would hide that the old one is lost, and nothing would lead to the files any more.
       if (first && there.includes("files")) throw new Ended("failed", `The library has files, but no database-${major}`);
       await mkdir(folder, { recursive: true, mode: 0o700 });
       await chmod(folder, 0o700);
-      let copied = there.includes(basename(copy));
+      let copied = !!kept?.copy && there.includes(basename(copy));
       if (copied && choice === "put-back") {
         await alone(data, signal, async () => {
-          const failed = await mkdtemp(data + ".copy-");
-          await rename(data, failed);
+          await putAside(data, data);
           await rename(copy, data);
           await keep(folder);
           await removeCopies(data);
@@ -253,10 +277,16 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
         if (last !== release) throw Object.assign(new Ended("put-back", "This version has not opened it again"), { before: String(last ?? "") });
       }
       // One that is there is from the last version that could open the library, and this one can have changed the database since.
-      if (!first && !copied && last !== undefined && last !== release && choice !== "no-copy") {
-        progress("copy", first);
-        await alone(data, signal, () => makeCopy(data, copy, signal));
-        copied = true;
+      if (!first && !copied && last !== undefined && last !== release) {
+        if (choice === "no-copy") {
+          // From here on the database can be another one, and a copy at the next try would not be from before the update.
+          await remember({ release });
+        } else {
+          progress("copy", first);
+          await alone(data, signal, () => makeCopy(data, copy, signal));
+          await remember({ release: last, copy: true });
+          copied = true;
+        }
       }
       if (copied) before = String(last ?? "");
       progress("database", first);
@@ -265,7 +295,7 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       progress("library", first);
       const address = await startServer(url);
       // Now this version has opened it, and the way back would lose what the person does from here on.
-      if (last !== release) await replaceFile(opened, JSON.stringify({ release }));
+      if (last !== release || kept?.copy) await remember({ release });
       await removeCopies(data, copy);
       return { address, stop, ended: Promise.race([database!.failure, server!.failure]) };
     } catch (error) {

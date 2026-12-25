@@ -11,12 +11,12 @@ function damaged(json: string) {
   } catch { return true; }
 }
 
-/** Replaces a file in one step, so that a crash never leaves half of it. Only this user can read it. */
+/** Replaces a file in one step, so that neither a crash nor a power failure leaves half of it. Only this user can read it. */
 export async function replaceFile(path: string, content: string | Buffer) {
   await mkdir(dirname(path), { recursive: true });
   const next = path + ".next";
   try {
-    await writeFile(next, content, { mode: 0o600 });
+    await writeFile(next, content, { mode: 0o600, flush: true });
     await rename(next, path);
   } catch (error) {
     await rm(next, { force: true });
