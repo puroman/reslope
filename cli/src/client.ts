@@ -120,7 +120,7 @@ export interface SiteViews {
 }
 
 export type LinkMode = "view" | "comment" | "edit";
-/** `pending`: nobody with this address has an account yet. The invitation counts once they sign in with it. */
+/** `pending`: invited by address, not by account. It opens the link for whoever signs in with that verified address. */
 export interface LinkPerson { userId: string | null; email: string | null; displayName: string | null; pending?: boolean }
 /** An independent link as its managers see it. The address in `url` is a secret. */
 export interface ShareLink {
@@ -575,7 +575,10 @@ export class ReslopeClient {
   createShare(slug: string, body: {
     source?: "publish" | "manual"; mode?: LinkMode; versionId?: string;
     policy: SharePolicy; label?: string; expiresInDays?: number; passcode?: string;
-  }) { return this.post<ShareResult>(site(slug) + "/shares", body); }
+  }) {
+    this.passcode = body.passcode;
+    return this.post<ShareResult>(site(slug) + "/shares", body);
+  }
 
   search(query: string, limit?: number, tags: string[] = [], include_drafts?: boolean, extra: Pick<FindRequest, "passages" | "max_chars" | "cursor"> = {}) {
     const { path } = renderRetrievalHttpCall({ op: "find", args: { query, tags, limit, include_drafts, ...extra } });

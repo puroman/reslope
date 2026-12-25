@@ -289,7 +289,7 @@ reslope access links revoke SLUG LINK_ID
 | `--label` | Names the link | The same. `""` removes the name |
 | `--expires` | 7, 30 or 90 days. Without it the link never expires | 7, 30 or 90 days from now, or `never` |
 | People | `--to EMAIL...`. The link then has policy `people` | `--add EMAIL...` and `--remove EMAIL...`, for a link with policy `people` |
-| Passcode | `--passcode CODE`, or the server generates one. Printed with the address | `--new-passcode` |
+| Passcode | `--passcode CODE`, or the server generates one and `create` prints it with the address | `--new-passcode` |
 
 - **The address of a link is a secret.** For a `public` link it is all that somebody needs. `create` prints it.
   `list` leaves it out, also with `--json`, unless you add `--show-urls`. `info --shares` never has it.
@@ -302,9 +302,9 @@ reslope access links revoke SLUG LINK_ID
   say what lets more people in or lets them do more. You also see them when you save.
 - **Repeating is safe.** What is already so is not sent again. If nothing is left, the command exits with 0
   and `"changed": false`. `--new-passcode` and a number of days are always a change: the days count from now.
-- **People:** `pending` marks an address that no account here has verified yet. The link opens for them once they
-  sign in with it, if the server lets them sign in. `list` shows a user ID for somebody without a verified address,
-  and `--remove` takes that ID too. Without `--to`, a new `people` link opens for nobody. If `create` makes the link
+- **People:** `pending` marks somebody invited by address and not by account. The link opens for whoever signs in
+  with that verified address, if the server lets them sign in. The mark stays after that. `list` shows a user ID for somebody without a verified address,
+  and `--remove` takes that ID too. A link can have at most 500 people. Without `--to`, a new `people` link opens for nobody. If `create` makes the link
   but cannot invite the people, it exits with code 5 and names the command that invites them.
 - **A new passcode** needs a place: `--out FILE` writes it to a new file with mode 0600, `--show-passcode`
   prints it. The same goes for `--policy passcode` on a link that had no passcode. Nobody can look it up later.

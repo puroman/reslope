@@ -165,7 +165,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await list()).toEqual(before);
     const changed = await update(...change);
     // People who are saved together come back in no particular order.
-    const more = [expect.stringMatching(new RegExp(`(?=.*${second})(?=.*${later})`)), expect.stringContaining("can comment")];
+    const more = [expect.stringMatching(new RegExp(`(?=.*${second})(?=.*${later})`)), expect.stringContaining("can read its comments"), expect.stringContaining("can comment")];
     expect(preview).toMatchObject({ changed: true, dryRun: true, moreAccess: more, link: { label: "Board", mode: "comment" } });
     expect(changed).toMatchObject({ changed: true, moreAccess: more, link: { id, label: "Board", mode: "comment", policy: "people" } });
     expect([changed.link]).toEqual(await list());

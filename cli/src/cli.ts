@@ -18,7 +18,7 @@ import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
-import { linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
+import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
 
 export interface Io {
   out(line: string): void;
@@ -92,7 +92,7 @@ function parseMode(value: string) {
 /** Collects the addresses of an option that can name several people. */
 function parseEmail(value: string, previous: string[] = []) {
   const email = value.trim().toLowerCase();
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return [...previous, email];
+  if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return [...previous, email];
   throw new InvalidArgumentError(t("expected an email address"));
 }
 /** The same for people who can also be named by user ID. */
@@ -1153,7 +1153,9 @@ function sharing(s: Session) {
     .option("--passcode <code>", t("choose the passcode (policy passcode); omitted = generated"))
     .action(async (slug: string, { expires, to, policy = to ? "people" : "public", ...options }: Share) => {
       if (to && policy !== "people") usage("--to invites people, so it needs --policy people");
-      const c = client(), created = await c.createShare(slug, { ...options, policy, expiresInDays: expires }), emails = [...new Set(to)];
+      const emails = [...new Set(to)];
+      assertPeopleFit(emails);
+      const c = client(), created = await c.createShare(slug, { ...options, policy, expiresInDays: expires });
       let { share } = created, failure: unknown;
       if (emails.length) {
         try { ({ share } = await c.updateShare(slug, share.id, { grants: emails.map(email => ({ email })) }, share.revision)); }
