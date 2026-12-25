@@ -1,8 +1,10 @@
+import { privateJson } from "@/lib/api-http";
 import { getVersion } from "@/lib/db-sites";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { resolveSession } from "@/lib/session";
-import { canReadSite, canReadVersion, requestShareAccess } from "@/lib/share";
+import { canReadSite, canReadVersion, couldReadSite, requestShareAccess } from "@/lib/share";
 import { getSiteView } from "@/lib/sites";
+import type { Site } from "@/lib/types";
 
 interface ReadOptions {
   audit?: boolean;
@@ -17,7 +19,10 @@ export async function getReadableView(request: Request, slug: string, { audit = 
   const view = await getSiteView(slug);
   if (!view) return null;
   const site = await publicationPolicy.readerSite(request, view.site), session = await resolveSession(request);
-  if (!await canReadSite(request, site, session, audit)) return { site, version: view.version, readable: false as const };
+  if (!await canReadSite(request, site, session, audit)) {
+    if (site.takenDownAt && !await couldReadSite(request, site, session)) return null;
+    return { site, version: view.version, readable: false as const };
+  }
 
   const query = new URL(request.url).searchParams;
   const asked = query.get("version_id") ?? (versionAlias ? query.get("version") : null);
@@ -28,3 +33,8 @@ export async function getReadableView(request: Request, slug: string, { audit = 
   if (!allowed) return { site, version: view.version, readable: false as const, versionMissing: missing };
   return missing ? null : { site, version, session, readable: true as const };
 }
+
+/** The answer to someone whose view is missing or not readable. */
+export const refuseView = (view: { site: Site } | null) => view?.site.takenDownAt
+  ? privateJson({ error: "This site has been taken down by an administrator", code: "taken_down" }, 410)
+  : privateJson({ error: "site not found" }, 404);
