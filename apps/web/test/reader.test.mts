@@ -221,6 +221,50 @@ test("the versions stay open until a restore has its answer", async t => {
   await page.waitForFunction(() => !location.search);
 });
 
+test("a restore or a new name without an answer gives the dialog back", async t => {
+  const { page, open } = await start(t);
+  const soon = () => page.evaluate(() => { const timeout = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = () => timeout(500); });
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    if (!request.url().endsWith("/rollback") && request.method() !== "PATCH") void request.continue();
+  });
+  await open("/s/q3?version=ver-prior", "owner");
+  await soon();
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  await page.locator(".version-list ::-p-text(Restore version 2)").click();
+  await page.waitForSelector(".version-list button:disabled");
+  await page.waitForSelector(".version-list [role=alert] ::-p-text(Failed to restore)");
+  await page.locator('.ds-popover [aria-label="Close"]').click();
+  await page.waitForSelector(".version-list", { hidden: true });
+  await openReaderMore(page);
+  await page.locator(readerItem("Rename")).click();
+  await page.locator(".reader-title-input").fill("Another name");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("[role=dialog] [role=alert] ::-p-text(Rename failed)");
+  assert.equal(await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value), "Another name");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".reader-title-input", { hidden: true });
+});
+
+test("a list from before the open version is not shown when it cannot be read again", async t => {
+  const { api, page, open } = await start(t);
+  await open("/s/q3", "owner");
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  await page.waitForSelector(".ver-row");
+  api.changeReader({ version: { id: "ver-new", number: 4, current: true, source: "upload", fileCount: 1, createdAt: Date.now(), entry: "index.html", byteSize: 1460 } });
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    if (!request.url().includes("/q3/versions")) return void request.continue();
+    void request.respond({ status: 500, contentType: "application/json", body: '{"error":"Try again later"}' });
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("reslope:official-changed")));
+  await page.waitForSelector('[data-artifact-version="ver-new"]');
+  await page.waitForSelector(".version-list [role=alert] ::-p-text(Try again later)");
+  assert.equal(await page.$(".ver-row"), null);
+});
+
 test("a link to another version asks first, unless it opens a tab of its own", async t => {
   const { page, open } = await start(t);
   await open("/s/q3?version=ver-prior", "owner");

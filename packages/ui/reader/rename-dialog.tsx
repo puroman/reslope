@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { Banner, Button, Dialog, Input } from "../design";
 import { useUi } from "../runtime";
 import { usePhone } from "../use-phone";
-import { call } from "./site-data";
+import { answerInTime, call } from "./site-data";
 
 /** Gives the artifact another title. */
 export default function RenameDialog({ slug, title, onSaved, onClose, finalFocus }: {
@@ -24,7 +24,7 @@ export default function RenameDialog({ slug, title, onSaved, onClose, finalFocus
     setProblem("");
     try {
       if (next !== title) {
-        await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}`, t("Rename failed"), { method: "PATCH", body: { title: next } });
+        await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}`, t("Rename failed"), { method: "PATCH", body: { title: next }, signal: answerInTime() });
         onSaved();
       }
       setOpen(false);
