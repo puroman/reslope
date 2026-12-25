@@ -308,6 +308,7 @@ describe("the page of a library", () => {
     held = { "alex /api/v1/feed": answer.promise };
     await add("alex");
     await draw();
+    await wait();
     assert.equal(document.querySelector("[role=progressbar]"), null);
     await act(() => new Promise(done => setTimeout(done, 520)));
     assert.equal(document.querySelector("[role=progressbar]")!.getAttribute("aria-label"), "Loading…");
