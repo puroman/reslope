@@ -92,8 +92,9 @@ async function start() {
       await update();
     },
     signIn: async () => {
-      const current = await servers.current();
-      if (current) await beginSignIn({ ...current, name: current.label });
+      // Counted first, so that a cancel stops it from the first moment.
+      const turn = ++signIns, current = await servers.current();
+      if (current) await beginSignIn({ ...current, name: current.label }, turn);
     },
     signInAgain: () => flow.retry(),
     openBrowser: async () => {
@@ -138,8 +139,7 @@ async function start() {
    * One account on each server for now, so a server that is in the list keeps its person. The browser opens only for a server without a sign-in that works,
    * so that a cancel can never end one.
    */
-  async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found) {
-    const turn = ++signIns;
+  async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found, turn = ++signIns) {
     await leaving;
     const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
     if (turn !== signIns) return;
