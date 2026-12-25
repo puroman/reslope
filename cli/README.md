@@ -588,7 +588,9 @@ workspaces:
         role: admin
 ```
 
-- **The file has names and email addresses of members, but no secret:** no token, passcode, key or address of a link.
+- **Look who can read the repository.** The file has the email addresses of members. `signInDomains` and `signInEmails` also hold the
+  domains and addresses that are allowed to sign in, also of people without an account. There is no secret in it: no token,
+  passcode, key or address of a link.
   `--out FILE` writes a new file that only you can read. A file that exists needs `--force`, otherwise the command exits with 2.
 - **`diff`** exits with 0 without differences, with 6 if there are some, and with 2 if the file is wrong. Each entry of
   `differences` with `--json` has its `place`, such as `workspaces[2].members[0].role`, and the value of the `file` and of the
@@ -600,6 +602,9 @@ workspaces:
 - **A file can be written by hand,** as YAML or JSON. Only `version` is required. The ID of a person counts; an address
   alone must belong to exactly one account. For a workspace the ID or the slug is enough. An ID that does not belong to the
   address or slug beside it is an error.
+- **Values are spelled exactly as the server stores them:** slugs, names of tag groups and entries of lists in lower case, one
+  value in each entry, and numbers in plain digits (`30`, not `030` or `3e1`). Another spelling is refused, and the message shows
+  the right one where there is one. In the address of a person, upper and lower case are the same.
 - **A wrong file is refused as a whole.** All problems are named at once, each with its place: unknown keys, wrong types, entries
   that are there twice, unknown settings and people, or another server. A key that is there twice in the same map is not noticed:
   the last one counts.

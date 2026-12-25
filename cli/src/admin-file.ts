@@ -12,15 +12,15 @@ import { address, compare, fileOf, matchFile, parseFile, readServer, revisionOf,
 const wrong = (problems: string[]) => new CliError(problems.join("\n"), EXIT.usage, { code: "invalid_file" });
 const unusable = (key: string) => oneLine(t("{key}: a value is saved that the server cannot use, so the environment decides. In a file this is null.", { key }));
 
+/** The whole text goes beside the target first, so that nobody ever finds half a file under the name. */
 async function store(file: string, text: string, force?: true) {
-  const options = { mode: 0o600, flag: "wx" };
-  if (!force) return writeFile(file, text, options).catch((error: NodeJS.ErrnoException) => {
-    throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file, or replace it with --force.", { file }), EXIT.usage) : error;
-  });
-  // The old file stays until the new one is complete.
-  const temp = file + "." + randomUUID();
+  const options = { mode: 0o600, flag: "wx" }, temp = file + "." + randomUUID();
   try {
     await writeFile(temp, text, options);
+    // An empty file holds a new name. Unlike a link, this works on every file system.
+    if (!force) await writeFile(file, "", options).catch((error: NodeJS.ErrnoException) => {
+      throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file, or replace it with --force.", { file }), EXIT.usage) : error;
+    });
     await rename(temp, file);
   } finally { await rm(temp, { force: true }); }
 }
@@ -38,7 +38,7 @@ function subject({ member, tagGroup, workspace }: Extra) {
 const line = (row: Extra, ...values: string[]) => "  " + [row.place, subject(row) ?? "", ...values].filter(Boolean).map(oneLine).join("\t");
 
 export function administerFile(admin: Command, { io, emit, source }: Session, { say, asAdmin }: AdminTools, everybody: (c: ReslopeClient) => Promise<AdminAccount[]>) {
-  const contents = t("The file has names and email addresses of members, but no secret: no token, passcode, key or address of a link.");
+  const contents = t("The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.");
 
   admin.command("export").description(t("Write the settings, tag groups, workspaces and members of the server as YAML. Changes nothing"))
     .option("--out <file>", t("write to this new file, which only you can read (default: standard output)"))

@@ -1,10 +1,21 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { address, parseFile, yaml } from "../src/server-file.js";
 import { administrator, controls, nasty } from "./administrator.js";
 import type { FakeServer } from "./fake-server.js";
 import { it, put } from "./workspace.js";
+
+/** While true, the disk is full after half of each file. */
+let full = false;
+vi.mock("node:fs/promises", async original => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return { ...fs, writeFile: async (file: string, text: string, options: object) => {
+    if (!full || !text) return fs.writeFile(file, text, options);
+    await fs.writeFile(file, text.slice(0, text.length / 2), options);
+    throw new Error("ENOSPC: no space left on device");
+  } };
+});
 
 /** Two workspaces, Ann as administrator and Bo as member of the first, and one saved setting of each kind. */
 function fill({ state }: FakeServer) {
@@ -114,7 +125,7 @@ it("what the file does not mention is no difference, and a workspace or group on
   const nothing = await diff(server, dir, "version: 1");
   expect(nothing).toMatchObject({ code: 0, value: { same: true, serverChanged: null, differences: [] } });
   expect(nothing.value.onlyOnServer.map((row: { kind: string }) => row.kind)).toEqual([...server.state.settings.map(() => "setting"), "tagGroup", "tagGroup", "workspace", "workspace", "workspace"]);
-  const partial = await diff(server, dir, `version: 1\nsettings: {createPolicy: login}\nworkspaces:\n  - slug: Design\n    members: [{email: " Ann@Example.com ", role: admin}]`);
+  const partial = await diff(server, dir, `version: 1\nsettings: {createPolicy: login}\nworkspaces:\n  - slug: design\n    members: [{email: Ann@Example.com, role: admin}]`);
   expect(partial).toMatchObject({ code: 0, value: { differences: [] } });
   expect(partial.value.onlyOnServer.filter((row: { place: string }) => row.place.startsWith("workspaces[0]")).map((row: { kind: string }) => row.kind)).toEqual(["workspace.name", "workspace.disabled", "member"]);
   const added = await diff(server, dir, `version: 1\ntagGroups: [{name: client, label: Client}]\nworkspaces: [{slug: legal, name: Legal, members: [{email: ann@example.com, role: admin}]}]`);
@@ -152,7 +163,7 @@ workspaces:
   - {slug: sales, members: }
 `);
   expect(found.map(line => line.slice(0, line.indexOf(": "))).sort()).toEqual([
-    "extra", "settings.__proto__", "settings.anonSiteTtlDays", "settings.auditRetentionDays", "settings.createPolicy", "settings.nope", "settings.notificationRetentionDays", "settings.oauthDcr", "settings.signInDomains", "settings.signInEmails",
+    "extra", "settings.__proto__", "settings.anonSiteTtlDays", "settings.auditRetentionDays", "settings.createPolicy", "settings.nope", "settings.notificationRetentionDays", "settings.oauthDcr", "settings.signInDomains", "settings.signInEmails[0]",
     "tagGroups[0].label", "tagGroups[2]", "tagGroups[3]", "version", "workspaces[0]", "workspaces[1]", "workspaces[2].disabled", "workspaces[2].members[0].role", "workspaces[2].members[1]", "workspaces[2].members[2].id", "workspaces[2].members[2].name", "workspaces[2].name",
     "workspaces[3]", "workspaces[4]", "workspaces[5]", "workspaces[6].members"].sort());
   expect(server.state.requests.length).toBeGreaterThan(0);
@@ -170,12 +181,69 @@ it("refuses what is not one YAML map before it asks the server", async ({ dir, s
   for (const text of ["settings: {}", "version: \"1\"", "version: 1.5"]) expect((await problems(server, dir, text))[0]).toMatch(/^version: /);
 });
 
-it("reads YAML as its reader does: off is text, 010 is 10, and the last of two keys counts", async ({ dir, server }) => {
+it("reads YAML as its reader does: off is text, and the last of two keys counts", async ({ dir, server }) => {
   fill(server);
-  save(server.state, "oauthDcr", "off"); save(server.state, "notificationRetentionDays", 10);
-  expect(await diff(server, dir, "version: 1\nsettings:\n  oauthDcr: off\n  notificationRetentionDays: 010\n  createPolicy: open\n  createPolicy: login\n  signInDomains: [B.example, a.example, b.example]")).toMatchObject({ code: 0, value: { differences: [] } });
+  save(server.state, "oauthDcr", "off");
+  expect(await diff(server, dir, "version: 1\nsettings:\n  oauthDcr: off\n  createPolicy: open\n  createPolicy: login\n  signInDomains: [b.example, a.example]")).toMatchObject({ code: 0, value: { differences: [] } });
   // An alias that contains itself ends too.
   expect(await problems(server, dir, "version: 1\nworkspaces: &all\n  - *all\n  - {slug: design, members: *all}")).toEqual(expect.arrayContaining(["workspaces[0]: must be a map"]));
+});
+
+it("a tag group is spelled as the server stores it", async ({ dir, server }) => {
+  server.state.groups.push({ name: "Old Name", label: "Old" });
+  expect(await problems(server, dir, `version: 1\ntagGroups: [{name: project, label: Project}, {name: " Project ", label: Other}, {name: Client Work, label: New}, {name: "a/b", label: New}, {name: Old Name, label: Old}, {name: type, label: Type}, {name: type, label: Kind}]`)).toEqual([
+    expect.stringMatching(/^tagGroups\[1\]\.name: .*: project$/), expect.stringMatching(/^tagGroups\[2\]\.name: .*: client-work$/), expect.stringMatching(/^tagGroups\[3\]\.name: .*1 to 24/), expect.stringMatching(/^tagGroups\[6\]: is the same as tagGroups\[5\]/)]);
+  expect(await diff(server, dir, (await administrator(server)("export")).out)).toMatchObject({ code: 0, value: { onlyOnServer: [] } });
+});
+
+it("a slug is spelled as the server stores it, also an old one", async ({ dir, server }) => {
+  fill(server);
+  server.state.workspaces.push({ id: "tenant_old", slug: "Old Team", name: "Old", disabledAt: null });
+  expect(await diff(server, dir, (await administrator(server)("export")).out)).toMatchObject({ code: 0, value: { onlyOnServer: [] } });
+  expect(await problems(server, dir, `version: 1\nworkspaces: [{slug: design}, {slug: " Design "}, {slug: ANONYMOUS}, {id: tenant_2, slug: SALES}, {id: tenant_1, slug: Sales}, {id: tenant_9, slug: Design}, {slug: old team}, {slug: Legal}, {slug: Old Team}]`)).toEqual([
+    expect.stringMatching(/^workspaces\[1\]\.slug: .*: design$/), expect.stringMatching(/^workspaces\[2\]: .*without an owner/), expect.stringMatching(/^workspaces\[3\]\.slug: .*: sales$/), expect.stringMatching(/^workspaces\[4\]: .*do not belong together/),
+    expect.stringMatching(/^workspaces\[5\]: .*do not belong together/), expect.stringMatching(/^workspaces\[6\]\.slug: .*: Old Team$/), expect.stringMatching(/^workspaces\[7\]\.slug: .*: legal$/)]);
+});
+
+it("an entry of a list is one value, spelled as the server stores it", async ({ dir, server }) => {
+  expect(await problems(server, dir, `version: 1\nsettings: {signInDomains: ["a.example b.example", " c.example", D.example, e.example, e.example, 5, ""], signInEmails: ["a@x.example,b@x.example"]}`)).toEqual([
+    ...[0, 1].map(i => expect.stringMatching(new RegExp(`^settings\\.signInDomains\\[${i}\\]: .*white space`))), expect.stringMatching(/^settings\.signInDomains\[2\]: .*: d\.example$/), expect.stringMatching(/^settings\.signInDomains\[4\]: is the same as settings\.signInDomains\[3\]/),
+    ...[5, 6].map(i => expect.stringMatching(new RegExp(`^settings\\.signInDomains\\[${i}\\]: must be text`))), expect.stringMatching(/^settings\.signInEmails\[0\]: .*comma/)]);
+});
+
+it("a number is written in plain digits, because YAML changes others without a word", async ({ dir, server }) => {
+  save(server.state, "auditRetentionDays", 0); save(server.state, "notificationRetentionDays", 9);
+  for (const [key, number] of [["auditRetentionDays", "1e-400"], ["auditRetentionDays", "-0"], ["auditRetentionDays", "00"], ["auditRetentionDays", "0.0"], ["notificationRetentionDays", "9.0000000000000001"], ["notificationRetentionDays", "09"], ["notificationRetentionDays", "0x9"], ["notificationRetentionDays", "+9"], ["auditRetentionDays", "9007199254740993"], ["notificationRetentionDays", "-9"], ["notificationRetentionDays", "9.5"]])
+    expect(await problems(server, dir, `version: 1\n# ${key}: 0 or 9\nsettings:\n  ${key}: ${number}`), number).toEqual([expect.stringMatching(new RegExp(`^settings\\.${key}: .*plain digits`))]);
+  for (const version of ["1.00000000000000001", "0x1", "01"]) expect((await problems(server, dir, "version: " + version))[0], version).toMatch(/^version: /);
+  for (const text of ["version: 1\nsettings:\n  notificationRetentionDays: 9 # days\n  'auditRetentionDays' :   0", '{"version":1,"settings":{"notificationRetentionDays":9,"auditRetentionDays":0}}', "version: 1\r\nsettings: {notificationRetentionDays: 9, auditRetentionDays: 0}\r\n"])
+    expect(await diff(server, dir, text), text).toMatchObject({ code: 0, value: { differences: [] } });
+});
+
+it("an address that the server stores with white space or not at all passes export and diff", async ({ dir, server }) => {
+  server.state.account(" ann@example.com"); server.state.account("ann@example.com"); server.state.account("");
+  expect(await diff(server, dir, (await administrator(server)("export")).out)).toMatchObject({ code: 0, value: { onlyOnServer: [] } });
+});
+
+it("a failed export leaves nothing under the name, and never half a file", async ({ dir, server }) => {
+  const seen: string[][] = [], file = join(dir, "new.yaml");
+  // Somebody else creates the file while the server is read.
+  const intercept = (_: string, url: URL) => { if (url.pathname.endsWith("/tag-groups")) { seen.push(readdirSync(dir)); put(dir, "new.yaml", "mine"); } };
+  expect(await administrator(server, { intercept })("export", "--out", file)).toMatchObject({ code: 2 });
+  expect(seen.flat()).not.toContain("new.yaml");
+  expect(readFileSync(file, "utf8")).toBe("mine");
+  full = true;
+  try {
+    for (const args of [["other.yaml"], ["new.yaml", "--force"]]) expect(await administrator(server)("export", "--out", join(dir, args[0]), ...args.slice(1))).toMatchObject({ code: 1, err: expect.stringContaining("ENOSPC") });
+  } finally { full = false; }
+  expect(readFileSync(file, "utf8")).toBe("mine");
+  expect(readdirSync(dir).filter(name => name.includes(".yaml"))).toEqual(["new.yaml"]);
+});
+
+it("help says whose addresses are in the file, and output cannot turn the direction of the text", async ({ dir, server }) => {
+  for (const command of ["export", "diff"]) expect((await administrator(server)(command, "--help")).out).toMatch(/signInDomains.*signInEmails.*without an account/);
+  const { out } = await administrator(server)("diff", put(dir, "a.yaml", 'version: 1\nworkspaces: [{slug: init, name: "A\\u202eB\\u2066C\\u200fשלום"}]'));
+  expect(out).toContain("file: A\\u202eB\\u2066C\u200fשלום\t");
 });
 
 it("refuses a file of another server and names both, without reading that much", async ({ dir, server }) => {
