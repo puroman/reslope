@@ -3,5 +3,6 @@ export function t(key: string, values: Record<string, string | number> = {}): st
     Object.hasOwn(values, name) ? String(values[name]) : placeholder);
 }
 
-/** Text from a server, made safe to print on one line of a terminal. */
-export const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
+/** Text from a server, made safe to print on one line of a terminal. Characters that turn the direction of what follows are shown as \u202e. */
+export const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ")
+  .replace(/[\u202a-\u202e\u2066-\u2069]/g, char => "\\u" + char.charCodeAt(0).toString(16));
