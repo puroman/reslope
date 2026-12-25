@@ -81,6 +81,10 @@ it.each([
   }
 });
 
+it("keeps a byte order mark and the doctype ahead of the runtime", () => {
+  expect(framed("\uFEFF<!doctype html><html><head></head></html>")).toMatch(/^\uFEFF<!doctype html><html><head><base /);
+});
+
 describe("hosted artifact runtime", () => {
   it("is available to the first script in a sandboxed preview and serves assets verbatim", async () => {
     const { site } = await createSite({

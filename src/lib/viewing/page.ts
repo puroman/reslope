@@ -87,7 +87,7 @@ export function packageLocationScript(directory: boolean, reader: string): strin
   return script(`(${announceLocation})(${directory},${JSON.stringify(reader).replaceAll("<", "\\u003c")});`);
 }
 
-export function runtimeScript(readerBinding?: string, reader = "*", database = true, composer?: string): string {
+function runtimeScript(readerBinding?: string, reader = "*", database = true, composer?: string): string {
   return readerBinding && reader !== "*" ? dataRuntimeBootstrap(reader, readerBinding, database, composer) : script(`(${offerNothing})();`);
 }
 
