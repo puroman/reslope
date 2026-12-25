@@ -1,5 +1,6 @@
 import { cva } from "class-variance-authority";
 import type { ReactNode } from "react";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { Button } from "./button";
 import type { Tone } from "./chip";
@@ -42,8 +43,8 @@ export function Banner({ title, children, icon, actions, again, tone = again ? "
   const { t } = useUi();
   return <div className={bannerVariants({ tone })} data-tone={tone}>
     {icon != null && <span className={bannerIconVariants({ tone })} aria-hidden="true">{icon}</span>}
-    {/* When less than 224px would be left beside the button, the button goes under the text. */}
-    <div className="min-w-0 flex-[1_1_14rem]" role={announce === "assertive" ? "alert" : announce ? "status" : undefined}>
+    {/* When less than 224px would be left beside the button, the button goes under the text. "Try again" is short, and so is its sentence. */}
+    <div className={cn("min-w-0 flex-[1_1_14rem]", again && "basis-40")} role={announce === "assertive" ? "alert" : announce ? "status" : undefined}>
       {title != null && <div className="font-medium text-foreground">{title}</div>}
       {children}
     </div>
