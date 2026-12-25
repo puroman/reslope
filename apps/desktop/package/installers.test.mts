@@ -1,12 +1,13 @@
 /** Opens what installers.mjs has made and compares it with the app inside: `bun run --cwd apps/desktop installers` does both. Nothing is installed. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, it } from "node:test";
 import sharp from "sharp";
-import { linuxHome } from "./installers.mjs";
+import { checkApp, linuxHome } from "./installers.mjs";
+import { inside } from "./package.mjs";
 import { checkSignature, contents } from "./sign.mjs";
 
 const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -15,11 +16,21 @@ const work = realpathSync(mkdtempSync(join(tmpdir(), "reslope-")));
 const run = (command: string, ...values: string[]) => execFileSync(command, values, { encoding: "utf8" });
 after(() => rmSync(work, { recursive: true, force: true }));
 
+it("takes only an app of this version", async () => {
+  const old = join(work, "old"), local = join(inside(old).resources, "local");
+  await assert.rejects(checkApp(old, "9.9.9"), /^Error: The packed app is not there\. Run this first: /);
+  mkdirSync(local, { recursive: true });
+  writeFileSync(join(local, "version.json"), `{ "release": "0.3.9" }`);
+  await assert.rejects(checkApp(old, "9.9.9"), /^Error: The packed app has version 0\.3\.9, not 9\.9\.9\. Run this first: /);
+  await checkApp(old, "0.3.9");
+});
+
 it("has a disk image and a ZIP with the signed app as it was made", { skip: !mac }, () => {
   const name = `Reslope-${version}-mac-${process.arch}`, made = contents(join(app, "Reslope.app"));
   assert.deepEqual(readdirSync(files).sort(), [name + ".dmg", name + ".zip"]);
   run("ditto", "-x", "-k", join(files, name + ".zip"), join(work, "zip"));
   assert.deepEqual(readdirSync(join(work, "zip")), ["Reslope.app"]);
+  assert.doesNotMatch(run("zipinfo", "-1", join(files, name + ".zip")), /__MACOSX|\/\._/);
   assert.deepEqual(checkSignature(join(work, "zip/Reslope.app"), made), []);
   const image = join(work, "image");
   mkdirSync(image);
@@ -47,6 +58,9 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
   assert.match(readFileSync(profile, "utf8"), /^profile reslope \/usr\/lib\/reslope\/reslope flags=\(unconfined\) \{\n {2}userns,$/m);
   rmSync(profile);
   run("diff", "--recursive", "--no-dereference", app, home);
+  const programs = (folder: string) => execFileSync("find", [".", "-type", "f", "-perm", "-100"], { cwd: folder, encoding: "utf8" }).split("\n").sort();
+  assert.deepEqual(programs(home), programs(app));
+  assert.ok(programs(home).includes("./reslope"));
   assert.equal(realpathSync(join(tree, "usr/bin/reslope")), join(home, "reslope"));
   const entry = readFileSync(join(share, "applications/reslope.desktop"), "utf8");
   for (const line of ["Name=Reslope", "Exec=reslope", "Icon=reslope"]) assert.ok(entry.split("\n").includes(line), line);

@@ -29,6 +29,10 @@ declare let cardMenus: Record<string, Record<string, () => void>>;
 declare const cardActions: Record<string, { names: string[]; choose: (name: string) => void }>;
 /** The iPhone's search field on the page: what it was given last, and what the app told it. */
 declare const searchBar: import("react-native-screens").SearchBarProps & { told: string[] };
+/** VoiceOver's own gesture for back, if the page takes it. */
+declare const voiceOverBack: (() => void) | undefined;
 /** What waits for Android's way back. */
 declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
+/** How the clock and Android's buttons are drawn now. */
+declare const bars: { clock?: string; buttons?: string };

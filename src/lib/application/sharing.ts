@@ -12,6 +12,7 @@ import { SharingRuleError } from "@/lib/sharing/links";
 import { readExpected } from "@/lib/sharing/main";
 import { getSiteView, siteUrl } from "@/lib/sites";
 import { policy as settings } from "@/lib/settings";
+import { auditor } from "@/lib/token-powers";
 import type { Site } from "@/lib/types";
 import { viewerAccessChoices, type ViewerAccessChoice } from "@reslope/contracts/sharing-policy";
 import { readSharePanel } from "./account/share-panel";
@@ -82,12 +83,12 @@ async function applySharing(request: Request, slug: string, { visibility, viewer
   const access = audience && { visibility, ...await accessSummary(audience, site.tenantId) };
   const effect = publicationEffect.getStore();
   const viewers = await withPermissionCommit(request, site.id, "site.sharing.manage", async (q, current, session) => {
-    const actorId = session?.userId ?? null;
+    const by = auditor(session);
     if (access) await effect?.check(q, current.currentVersionId);
     await readExpected(q, current, expectedRevision);
-    const choice = viewerAccess && { viewerAccess: await setSiteViewerAccess(q, current, viewerAccess, actorId) };
-    if (visibility === "team") await setMainLink(q, current, { audience: audience!, comments: settings.defaultComments }, { source: "manual", sourceId: null }, actorId);
-    else if (audience) await detachMainLink(q, current, { audience });
+    const choice = viewerAccess && { viewerAccess: await setSiteViewerAccess(q, current, viewerAccess, by) };
+    if (visibility === "team") await setMainLink(q, current, { audience: audience!, comments: settings.defaultComments }, { source: "manual", sourceId: null }, by);
+    else if (audience) await detachMainLink(q, current, { audience }, by);
     if (access) await effect?.record(q, access);
     return choice;
   }, { lockSite: Boolean(effect) });

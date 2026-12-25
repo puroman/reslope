@@ -1,9 +1,9 @@
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..5da41b3cbf07afac462877e6d03e7c2e4ea23872
+index 0000000000000000000000000000000000000000..c6c301f06ec1ef760b848d4be39fa1d9731845a8
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,91 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.AlertDialog
@@ -22,6 +22,9 @@ index 0000000000000000000000000000000000000000..5da41b3cbf07afac462877e6d03e7c2e
 +
 +/** Decides without asking the app: the library lets a page leave when the app takes too long to answer. */
 +internal class LockedWebViewClient(private val web: RNCWebView) : RNCWebViewClient() {
++  private val edges = PageEdges(web)
++  override fun onPageCommitVisible(view: WebView, url: String) = edges.pageIsSeen()
++
 +  private fun refuses(request: WebResourceRequest) =
 +    request.isForMainFrame && !(request.method == "GET" && request.url.toString().startsWith(web.lockedTo))
 +
@@ -91,6 +94,107 @@ index 0000000000000000000000000000000000000000..5da41b3cbf07afac462877e6d03e7c2e
 +      closed = SystemClock.uptimeMillis()
 +    }
 +  }
++}
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt b/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ef565f2c64c5b47b3e9767c3d3cefbee2bf90a5
+--- /dev/null
++++ b/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt
+@@ -0,0 +1,95 @@
++package com.reactnativecommunity.webview
++
++import android.graphics.Bitmap
++import android.graphics.Rect
++import android.os.Build
++import android.os.Handler
++import android.os.Looper
++import android.view.PixelCopy
++import android.view.View
++import android.view.ViewTreeObserver
++import com.facebook.react.bridge.Arguments
++import com.facebook.react.bridge.WritableMap
++import com.facebook.react.uimanager.events.Event
++
++/** Says first, without colors, that the page can be seen, and then the colors at its upper and lower edge whenever they change, for what
++    lies around it. It looks at the screen after something was drawn. The page is asked nothing, and one at rest costs nothing. */
++internal class PageEdges(private val web: RNCWebView) : View.OnAttachStateChangeListener, ViewTreeObserver.OnDrawListener {
++  private val main = Handler(Looper.getMainLooper())
++  private var seen = false
++  private var waiting = false
++  private var drawn = false
++  private var told = listOf<String>()
++
++  init { web.addOnAttachStateChangeListener(this) }
++  override fun onViewAttachedToWindow(view: View) {
++    waiting = false
++    web.viewTreeObserver.addOnDrawListener(this)
++  }
++  override fun onViewDetachedFromWindow(view: View) {
++    web.viewTreeObserver.removeOnDrawListener(this)
++    veil(true)
++  }
++
++  private val window get() = web.themedReactContext.currentActivity?.window
++
++  /** The system lays one behind its three buttons, which would hide the page's color there. The app's own pages need it. */
++  private fun veil(on: Boolean) {
++    if (Build.VERSION.SDK_INT >= 29) window?.run { if (isNavigationBarContrastEnforced != on) isNavigationBarContrastEnforced = on }
++  }
++
++  fun pageIsSeen() {
++    if (!seen) tell(listOf("", ""))
++    seen = true
++    onDraw() // The last one can have come before.
++  }
++
++  override fun onDraw() {
++    drawn = true
++    if (!seen || waiting) return
++    waiting = true
++    drawn = false
++    main.postDelayed({ look() }, 100)
++  }
++
++  private fun look() {
++    if (!web.isAttachedToWindow) return
++    veil(false)
++    val at = IntArray(2).also(web::getLocationInWindow)
++    row(at, 0) { top -> row(at, web.height - 1) { bottom ->
++      waiting = false
++      val colors = listOfNotNull(top, bottom)
++      if (colors.size == 2 && colors != told) tell(colors)
++      // Something came after what this look has seen, or just before and is not on the screen yet.
++      if (drawn) onDraw()
++    } }
++  }
++
++  /** The color of one line of the page: the one at both ends, which is the page's own beside a card, or else the one that most of it has.
++      Null if the page is not on the screen now. */
++  private fun row(at: IntArray, y: Int, then: (String?) -> Unit) {
++    val window = window
++    if (window == null || !web.isAttachedToWindow || !web.isShown || web.width == 0) return then(null)
++    val line = Bitmap.createBitmap(32, 1, Bitmap.Config.ARGB_8888)
++    runCatching {
++      PixelCopy.request(window, Rect(at[0], at[1] + y, at[0] + web.width, at[1] + y + 1), line, { result ->
++        val points = (0 until line.width).map { line.getPixel(it, 0) }
++        val color = if (points.first() == points.last()) points.first() else points.groupingBy { it }.eachCount().maxBy { it.value }.key
++        then(if (result == PixelCopy.SUCCESS) "#%06x".format(color and 0xffffff) else null)
++      }, main)
++    }.onFailure { then(null) }
++  }
++
++  private fun tell(colors: List<String>) {
++    told = colors
++    val event = Arguments.createMap().apply { putString("top", colors[0]); putString("bottom", colors[1]) }
++    if (web.isAttachedToWindow) web.dispatchEvent(web, PageEdgesEvent(RNCWebViewWrapper.getReactTagFromWebView(web), event))
++  }
++}
++
++internal class PageEdgesEvent(viewId: Int, private val colors: WritableMap) : Event<PageEdgesEvent>(viewId) {
++  override fun getEventName() = NAME
++  override fun canCoalesce() = false
++  override fun getEventData() = colors
++  companion object { const val NAME = "topPageEdges" }
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 index 80c68034b193a47bedb56ca527352de9548e8ac6..2c853a4034dadf8c6f9d02750f7f1c212858feed 100644
@@ -206,8 +310,31 @@ index f83033b3597a425da159555233bacce250ccfce0..2dcb722ea84ef32ee6b601719c041d35
  
          // Disable caching
          view.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt
+index 9f9d6f3499981d22d9f17a641d4dfe7c3fa8e14c..f3ac1136339a9e7a81ba0dbdaaadf116b082a3a4 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt
+@@ -1,7 +1,6 @@
+ package com.reactnativecommunity.webview
+ 
+ import android.content.Context
+-import android.graphics.Color
+ import android.view.View
+ import android.webkit.WebView
+ import android.widget.FrameLayout
+@@ -14,9 +13,7 @@ import android.widget.FrameLayout
+  */
+ class RNCWebViewWrapper(context: Context, webView: RNCWebView) : FrameLayout(context) {
+   init {
+-    // We make the WebView as transparent on top of the container,
+-    // and let React Native sets background color for the container.
+-    webView.setBackgroundColor(Color.TRANSPARENT)
++    // A page without a color of its own is white, as in a browser. See-through, it would have the app's color.
+     addView(webView)
+   }
+ 
 diff --git a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
-index fa8efb88e2b7c09afbfe473363cdb29af964563c..40322b5cf5dd2a1b6b87c748d8725b3696fe0640 100644
+index fa8efb88e2b7c09afbfe473363cdb29af964563c..674f019ea00a564cd0f0a7dffb19913c8d6aa5c3 100644
 --- a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
 +++ b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
 @@ -314,6 +314,11 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
@@ -231,11 +358,31 @@ index fa8efb88e2b7c09afbfe473363cdb29af964563c..40322b5cf5dd2a1b6b87c748d8725b36
      }
  
      @Override
+@@ -539,6 +544,7 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
+         export.put(TopRenderProcessGoneEvent.EVENT_NAME, MapBuilder.of("registrationName", "onRenderProcessGone"));
+         export.put(TopCustomMenuSelectionEvent.EVENT_NAME, MapBuilder.of("registrationName", "onCustomMenuSelection"));
+         export.put(TopOpenWindowEvent.EVENT_NAME, MapBuilder.of("registrationName", "onOpenWindow"));
++        export.put(PageEdgesEvent.NAME, MapBuilder.of("registrationName", "onPageEdges"));
+         return export;
+     }
+ 
 diff --git a/apple/RNCWebView.mm b/apple/RNCWebView.mm
-index 2be787788bbfdfefe8e327f3aac3c86bf300874d..951a6185e6aed7ac5c83093517d4ad56f4f1717c 100644
+index 2be787788bbfdfefe8e327f3aac3c86bf300874d..98cd144e9551192308b6d6d67e94688c22d53809 100644
 --- a/apple/RNCWebView.mm
 +++ b/apple/RNCWebView.mm
-@@ -324,6 +324,7 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -111,6 +111,11 @@ - (instancetype)initWithFrame:(CGRect)frame
+                 webViewEventEmitter->onShouldStartLoadWithRequest(data);
+             };
+         };
++        _view.onPageEdges = [self](NSDictionary* dictionary) {
++            if (_eventEmitter) std::static_pointer_cast<RNCWebViewEventEmitter const>(_eventEmitter)->onPageEdges({
++                .top = nullSafeString([dictionary valueForKey:@"top"]), .bottom = nullSafeString([dictionary valueForKey:@"bottom"])
++            });
++        };
+         _view.onLoadingStart = [self](NSDictionary* dictionary) {
+             if (_eventEmitter) {
+                 auto webViewEventEmitter = std::static_pointer_cast<RNCWebViewEventEmitter const>(_eventEmitter);
+@@ -324,6 +329,7 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
      REMAP_WEBVIEW_PROP(bounces)
      REMAP_WEBVIEW_PROP(useSharedProcessPool)
      REMAP_WEBVIEW_STRING_PROP(userAgent)
@@ -244,10 +391,18 @@ index 2be787788bbfdfefe8e327f3aac3c86bf300874d..951a6185e6aed7ac5c83093517d4ad56
      #if !TARGET_OS_OSX
      REMAP_WEBVIEW_PROP(decelerationRate)
 diff --git a/apple/RNCWebViewImpl.h b/apple/RNCWebViewImpl.h
-index 1f637c1d761c867ac5b63c1e16de866798944fc8..07db79cec56df390d3a04ae843216efbc584b7bf 100644
+index 1f637c1d761c867ac5b63c1e16de866798944fc8..f8d1475afaef80cedd5d853f967e3c5f838af783 100644
 --- a/apple/RNCWebViewImpl.h
 +++ b/apple/RNCWebViewImpl.h
-@@ -94,6 +94,7 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
+@@ -64,6 +64,7 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
+ @property (nonatomic, copy) RCTDirectEventBlock onScroll;
+ @property (nonatomic, copy) RCTDirectEventBlock onContentProcessDidTerminate;
+ @property (nonatomic, copy) RCTDirectEventBlock onOpenWindow;
++@property (nonatomic, copy) RCTDirectEventBlock onPageEdges;
+ 
+ 
+ @property (nonatomic, weak) id<RNCWebViewDelegate> _Nullable delegate;
+@@ -94,6 +95,7 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
  @property (nonatomic, assign) BOOL incognito;
  @property (nonatomic, assign) BOOL useSharedProcessPool;
  @property (nonatomic, copy) NSString * _Nullable userAgent;
@@ -256,20 +411,52 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..07db79cec56df390d3a04ae843216efb
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf4c7531da 100644
+index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77734f57b0 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
-@@ -145,6 +145,9 @@ @implementation RNCWebViewImpl
+@@ -114,6 +114,28 @@ - (void)scrollWheel:(NSEvent *)theEvent {
+ #endif // TARGET_OS_OSX
+ @end
+ 
++/** Refuses everything that a page tries after the app left it. Without a delegate WebKit allows it. */
++@interface RNCLeftPage : NSObject <WKNavigationDelegate>
++@end
++
++@implementation RNCLeftPage
+++ (instancetype)shared
++{
++  static RNCLeftPage *shared;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{ shared = [self new]; }); // A web view does not keep its delegate.
++  return shared;
++}
++- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
++{
++  decisionHandler(WKNavigationActionPolicyCancel);
++}
++- (void)webView:(WKWebView *)webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler
++{
++  decisionHandler(WKNavigationResponsePolicyCancel);
++}
++@end
++
+ @interface RNCWebViewImpl () <WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKHTTPCookieStoreObserver,
+ #if !TARGET_OS_OSX
+ UIScrollViewDelegate,
+@@ -145,6 +167,12 @@ @implementation RNCWebViewImpl
    UIStatusBarStyle _savedStatusBarStyle;
  #endif // !TARGET_OS_OSX
    BOOL _savedStatusBarHidden;
 +  NSString *_loaded;
 +  NSInteger _quickDialogs;
 +  NSTimeInterval _dialogClosed;
++  NSString *_edge;
++  BOOL _looking;
++  NSTimeInterval _looked;
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 /* __IPHONE_11_0 */
    UIScrollViewContentInsetAdjustmentBehavior _savedContentInsetAdjustmentBehavior;
-@@ -389,6 +392,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
+@@ -389,6 +417,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
   */
  - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures
  {
@@ -277,7 +464,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
    if (!navigationAction.targetFrame.isMainFrame) {
      NSURL *url = navigationAction.request.URL;
  
-@@ -418,6 +422,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
+@@ -418,6 +447,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
        completionHandler(nil);
    }];
  }
@@ -289,7 +476,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
  #endif //Target_OS_OSX
  
  - (WKWebViewConfiguration *)setUpWkWebViewConfig
-@@ -487,9 +496,6 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+@@ -487,9 +521,6 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
    }
  #endif
  
@@ -299,17 +486,50 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -627,6 +633,9 @@ - (void)destroyWebView
+@@ -517,7 +548,6 @@ - (void)didMoveToWindow
+   if (self.window != nil && _webView == nil) {
+     WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
+     _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
+-    [self setBackgroundColor: _savedBackgroundColor];
+ #if !TARGET_OS_OSX
+     // Apply once at creation time. The prop is documented as non-reactive —
+     // toggling it after mount cannot restore the observers WKWebView registers internally
+@@ -566,11 +596,8 @@ - (void)didMoveToWindow
+ 
+     _webView.customUserAgent = _userAgent;
+ 
+-#if !TARGET_OS_OSX
+-    if ([_webView.scrollView respondsToSelector:@selector(setContentInsetAdjustmentBehavior:)]) {
+-      _webView.scrollView.contentInsetAdjustmentBehavior = _savedContentInsetAdjustmentBehavior;
+-    }
+-#endif  // !TARGET_OS_OSX
++    // The system keeps the page below the clock and gives it the whole screen if it asks for that, with the page's own color
++    // around it. It leaves both alone for good once somebody sets the insets or the background.
+ 
+ #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000 /* __IPHONE_13_0 */
+     if (@available(iOS 13.0, *)) {
+@@ -627,11 +654,20 @@ - (void)destroyWebView
  - (void)removeFromSuperview
  #endif
  {
 +  // React Native gives this view to the next page.
 +  _quickDialogs = 0;
-+  _loaded = nil;
++  _loaded = _edge = nil;
++  _looking = NO;
++  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(lookAtEdge) object:nil];
    if (_webView) {
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
-@@ -808,11 +817,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
+     [_webView removeObserver:self forKeyPath:@"estimatedProgress"];
+     [_webView removeFromSuperview];
++    // The page can live on for a while. It must not speak through the next one's view, and goes nowhere any more.
++    _webView.UIDelegate = nil;
++    _webView.navigationDelegate = RNCLeftPage.shared;
++    [_webView stopLoading];
+     if (@available(iOS 15.0, macOS 12.0, *)) {
+         [_webView pauseAllMediaPlaybackWithCompletionHandler:nil];
+     } else if (@available(iOS 14.5, macOS 11.3, *)) {
+@@ -808,11 +844,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
  - (void)setSource:(NSDictionary *)source
  {
    if (![_source isEqualToDictionary:source]) {
@@ -322,16 +542,26 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
    }
  }
  
-@@ -1210,14 +1215,24 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1060,6 +1092,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
+ // UIScrollViewDelegate method
+ - (void)scrollViewDidScroll:(UIScrollView *)scrollView
+ {
++  if (_edge && NSProcessInfo.processInfo.systemUptime - _looked > 0.15) [self lookAtEdge];
+   // Don't allow scrolling the scrollView.
+   if (!_scrollEnabled) {
+     scrollView.bounds = _webView.bounds;
+@@ -1210,14 +1243,26 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
-+/** True if anything else is in front of the page, and after the fifth dialog that came within a second of the one before: a person could
++/** True if anything else is in front of the page, also while that is being closed: a person can pull it back up, and the system then drops
++    the dialog, which ends the app. And after the fifth dialog that came within a second of the one before: a person could
 +    never leave the page. A refusal takes a second, so that a page that asks without end does not keep the app busy. */
 +- (BOOL)refusesDialog
 +{
 +  if (_quickDialogs < 5) _quickDialogs = NSProcessInfo.processInfo.systemUptime - _dialogClosed < 1 ? _quickDialogs + 1 : 0;
-+  return _quickDialogs == 5 || ![self isDescendantOfView:RCTPresentedViewController().view];
++  UIViewController *top = RCTPresentedViewController();
++  return _quickDialogs == 5 || top.presentedViewController || ![self isDescendantOfView:top.view];
 +}
 +
  /**
@@ -349,7 +579,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1250,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1280,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -366,7 +596,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1278,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1308,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -388,7 +618,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1356,27 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1386,63 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -396,6 +626,42 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
 +- (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation
 +{
 +  _loaded = [webView.URL.absoluteString componentsSeparatedByString:@"#"][0];
++  [self lookAtEdge];
++}
++
++/** Says the color behind the clock whenever it changes. The first word also says that the page can be seen. It comes from a small picture of
++    that strip, which takes the system 2 ms: once a second, and more often while the page scrolls. The page is asked nothing. */
++- (void)lookAtEdge
++{
++  WKWebView *page = _webView;
++  if (_looking || !page) return;
++  _looking = YES;
++  _looked = NSProcessInfo.processInfo.systemUptime;
++  WKSnapshotConfiguration *strip = [WKSnapshotConfiguration new];
++  strip.rect = CGRectMake(0, 0, page.bounds.size.width, MAX(page.safeAreaInsets.top, 20));
++  strip.snapshotWidth = @16;
++  // A page that waits for a dialog's answer gives no picture until then, and must not be kept for it.
++  __weak typeof(self) weakSelf = self;
++  __weak WKWebView *weakPage = page;
++  [page takeSnapshotWithConfiguration:strip completionHandler:^(UIImage *picture, NSError *error) {
++    typeof(self) me = weakSelf;
++    if (!me || !weakPage || me->_webView != weakPage) return;
++    me->_looking = NO;
++    [NSObject cancelPreviousPerformRequestsWithTarget:me selector:@selector(lookAtEdge) object:nil];
++    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:1];
++    if (!picture) return;
++    UInt8 mean[4] = {0};
++    CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
++    CGContextRef point = CGBitmapContextCreate(mean, 1, 1, 8, 4, colors, kCGImageAlphaPremultipliedLast);
++    CGContextSetInterpolationQuality(point, kCGInterpolationHigh);
++    CGContextDrawImage(point, CGRectMake(0, 0, 1, 1), picture.CGImage);
++    CGContextRelease(point);
++    CGColorSpaceRelease(colors);
++    NSString *edge = [NSString stringWithFormat:@"#%02x%02x%02x", mean[0], mean[1], mean[2]];
++    if ([edge isEqual:me->_edge]) return;
++    me->_edge = edge;
++    if (me.onPageEdges) me.onPageEdges(@{@"top": edge, @"bottom": @""});
++  }];
 +}
 +
 +/** The main frame loads only the address from the app and what lies beside or under it, and only by GET. */
@@ -416,7 +682,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1404,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1470,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -433,7 +699,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1478,7 +1530,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1478,7 +1596,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -444,7 +710,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1844,6 +1898,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1844,6 +1964,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
  
  - (void)resetupScripts:(WKWebViewConfiguration *)wkWebViewConfig {
    [wkWebViewConfig.userContentController removeAllUserScripts];
@@ -453,14 +719,15 @@ index 38904266dc37b006274104f4680778ffbfece369..6333dbf87ef655d20d61acbbac0b27bf
    if(self.enableApplePay){
      if (self.postMessageScript){
 diff --git a/src/RNCWebViewNativeComponent.ts b/src/RNCWebViewNativeComponent.ts
-index ca3af151a378c516266ae965a44898920e831172..6084e919f8e93d52350eb4d9e687c808d932a1c5 100644
+index ca3af151a378c516266ae965a44898920e831172..3eebfdf5e281df7acebe82af8a44036995433eb3 100644
 --- a/src/RNCWebViewNativeComponent.ts
 +++ b/src/RNCWebViewNativeComponent.ts
-@@ -269,6 +269,7 @@ export interface NativeProps extends ViewProps {
+@@ -269,6 +269,8 @@ export interface NativeProps extends ViewProps {
      baseUrl?: string;
    }>;
    userAgent?: string;
 +  dialogTitle?: string;
++  onPageEdges?: DirectEventHandler<Readonly<{ top: string; bottom: string }>>;
    injectedJavaScriptObject?: string;
    paymentRequestEnabled?: boolean;
  }

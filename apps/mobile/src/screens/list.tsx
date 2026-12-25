@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View, type FlatListProps } from "react-native";
 import type { Library } from "@/data";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { useScrollSpace, useTopSpace } from "@/parts/header";
+import { Loading } from "@/parts/loading";
 import { Message } from "@/parts/message";
 import { endsOf, type Ends } from "@/parts/rows";
 import type { useFeed } from "@/screens/feed";
@@ -101,14 +102,4 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, qui
       {!quiet && missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />}
     </>
   );
-}
-
-/** Nothing at first: most lists are there before anybody misses them. */
-function Loading() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 500);
-    return () => clearTimeout(timer);
-  }, []);
-  return <View className="flex-1 items-center justify-center">{slow && <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />}</View>;
 }
