@@ -347,9 +347,9 @@ A version that is public and current opens for everyone, so its address does not
 - **Pages:** `page` starts at 0, and `pageSize` is 12, 24 or 48. There is a next page if `(page + 1) * pageSize < total`. After the last page you get the last one again, and `query.page` says which one it is.
 - **Folders:** `folder` is an id from `GET /api/v1/me/folders`, or `unfiled`. If the folder is gone, you get the whole library and `query.folder` is `all`.
 - **What to include:** `scope` is `feed` (both), `owned`, `collab` (shared with the person) or `pinned`. `kind` takes one kind, and `sort=title` sorts by title.
-- **Search:** `q` searches titles. Artifacts with an official version come first then, and retired ones last.
-- **Left out of `feed`:** drafts of other people, and their retired artifacts unless you search. `include_drafts=1` and `include_retired=1` bring them in.
-- **Cards:** only `controls=cards` adds `cards`, with one entry for each slug in `sites`. The entries of `pinnedSites` have none.
+- **Search:** `q` searches titles. Artifacts with an official version come first then, and retired and superseded ones last.
+- **Left out of `feed`:** drafts of other people, and their retired and superseded artifacts unless you search. `include_drafts=1` and `include_retired=1` bring them in.
+- **Cards:** only `controls=cards` adds `cards`, with one entry for each slug in `sites`. An artifact that is only in `pinnedSites` has none.
 
 You can rely on the fields in this table. The answer has more of them for the web app, and those can change in any release. All times are in milliseconds.
 
@@ -362,7 +362,7 @@ You can rely on the fields in this table. The answer has more of them for the we
 | `viewer.displayName` | string or null | Their name |
 | `viewer.guest` | boolean | Whether they are a guest here |
 | `sites[]` | object | The artifacts of this page |
-| `pinnedSites[]` | object | What the person pinned last, at most 12. It has the same fields and comes with every page |
+| `pinnedSites[]` | object | What the person pinned last, at most 12. It has the same fields and comes with every page of these scopes |
 | `sites[].slug` | string | The artifact's name in addresses |
 | `sites[].title` | string | Its title |
 | `sites[].kind` | "single" or "folder" or "document" | A page, several files, or a document such as a PDF |
@@ -375,12 +375,12 @@ You can rely on the fields in this table. The answer has more of them for the we
 | `sites[].status.draft` | boolean | Whether the owner calls it a draft |
 | `sites[].status.lifecycle.state` | "active" or "retired" or "superseded" | Whether it is still in use |
 | `sites[].status.official` | object or null | The [official version](OFFICIAL-VERSIONS.md), if there is one |
-| `sites[].status.recommended` | object or null | What to open. Null for a draft or a retired artifact: then open the artifact without naming a version |
+| `sites[].status.recommended` | object or null | What to open. Null if there is nothing to recommend, as for most drafts and retired artifacts: then open the artifact without naming a version |
 | `sites[].status.recommended.basis` | "official" or "latest" or "replacement" | Why this one |
 | `sites[].status.recommended.slug` | string | The artifact to open. With `replacement` it is another one |
 | `sites[].status.recommended.versionId` | string | The version to open |
 | `cards.<slug>.takenDownAt` | integer or null | When a moderator took it down. Don't show its picture then |
-| `cards.<slug>.officialVersionId` | string or null | The official version |
+| `cards.<slug>.officialVersionId` | string or null | The version the owner made official. Go by `status.official`, which is null if the person cannot open it |
 
 Treat a value you don't know like a missing one: a later release can add another `kind`, for example.
 

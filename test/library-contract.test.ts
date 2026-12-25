@@ -77,6 +77,7 @@ it("answers with every documented field, with each of its types", async () => {
   for (const [field, types] of promised.filter(([field]) => field.startsWith("sites[]."))) {
     for (const value of values(answers[0], field.replace("sites", "pinnedSites").split("."))) expect(types, "pinned " + field).toContain(types[0].startsWith('"') ? JSON.stringify(value) : typeOf(value));
   }
+  for (const answer of answers) expect(Object.keys(answer.cards).sort()).toEqual(slugs(answer.sites).sort());
   const { schemas } = contract, validator = new AjvJsonSchemaValidator();
   const all = { ...schemas, ArtifactStatus: z.toJSONSchema(artifactStatusSchema, { io: "input" }) };
   const check = validator.getValidator({ ...schemas.FeedPage, components: { schemas: all } } as never);
