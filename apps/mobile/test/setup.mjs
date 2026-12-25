@@ -42,7 +42,17 @@ const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); retur
 /** What waits for the keyboard, by the name of the event. */
 globalThis.keyboard = {};
 const Keyboard = { ...web.Keyboard, addListener: (name, told) => { keyboard[name] = told; return { remove: () => { delete keyboard[name]; } }; } };
-mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
+/** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
+    children, and then the gesture does not come from inside them. */
+const View = ({ onAccessibilityEscape, ...props }) => {
+  useEffect(() => {
+    if (!onAccessibilityEscape || props.collapsable !== false) return;
+    globalThis.voiceOverBack = onAccessibilityEscape;
+    return () => { delete globalThis.voiceOverBack; };
+  }, [onAccessibilityEscape, props.collapsable]);
+  return createElement(web.View, props);
+};
+mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -134,13 +144,17 @@ mock.module("expo-router", () => ({
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "dismissTo", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
-  useFocusEffect: effect => useEffect(() => {
-    let end = effect();
-    const leave = () => { end?.(); end = undefined; }, back = () => { leave(); end = effect(); };
-    window.addEventListener("leave", leave);
-    window.addEventListener("back", back);
-    return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); leave(); };
-  }, [effect]),
+  useFocusEffect: effect => {
+    const behind = useRef(false);
+    useEffect(() => {
+      let end = behind.current ? undefined : effect();
+      const stop = () => { end?.(); end = undefined; };
+      const leave = () => { behind.current = true; stop(); }, back = () => { behind.current = false; stop(); end = effect(); };
+      window.addEventListener("leave", leave);
+      window.addEventListener("back", back);
+      return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); stop(); };
+    }, [effect]);
+  },
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
 mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: false }) }));
