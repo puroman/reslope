@@ -2,6 +2,7 @@ import { config } from "@/lib/config";
 import { first, rbacQuery, rbacTransaction, siteDataTransaction } from "@/lib/db";
 import { insertAdminLog } from "@/lib/db-admin";
 import { toAudit, toSite, toSummary, toVersion, type InsertAuditInput, type ListViewer } from "@/lib/metadata-model";
+import { moveRevision } from "@/lib/sharing/main";
 import { publicDiscoverySql } from "@/lib/sharing-sql";
 import type { AdminLogEntry, AuditEntry, Site, SiteSummary, Version } from "@/lib/types";
 
@@ -103,13 +104,15 @@ export async function setSiteTakenDown(id: string, at: number | null, reason: st
 export function claimSiteAudited(siteId: string, ownerId: string, audit: InsertAuditInput, adminLog?: AdminLogEntry): Promise<boolean> {
   const team = "CASE sites.tenant_id WHEN 'anonymous' THEN 'init' ELSE sites.tenant_id END";
   return rbacTransaction(async q => {
-    const claimed = await q(
+    const now = Date.now();
+    const [claimed] = await q(
       `UPDATE sites SET owner_id=$1, anon_owner_id=NULL, edit_token='', tenant_id=${team}, updated_at=$2
        WHERE id=$3 AND owner_id IS NULL AND deleted_at IS NULL AND EXISTS (
          SELECT 1 FROM authorization_tenant_members m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id
-         WHERE m.user_id=$1 AND m.tenant_id=${team} AND u.disabled_at IS NULL AND t.disabled_at IS NULL) RETURNING id`,
-      [ownerId, Date.now(), siteId]);
-    if (!claimed.length) return false;
+         WHERE m.user_id=$1 AND m.tenant_id=${team} AND u.disabled_at IS NULL AND t.disabled_at IS NULL) RETURNING *`,
+      [ownerId, now, siteId]);
+    if (!claimed) return false;
+    await moveRevision(q, toSite(claimed), now);
     await insertAudit(audit);
     if (adminLog) await insertAdminLog(adminLog);
     return true;
