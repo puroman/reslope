@@ -14,9 +14,7 @@ for (const mount of ["", "/migration"]) {
     const teamSignIn = 'main a[data-sign-in="team"]';
     await page.waitForSelector(teamSignIn, { visible: true });
     assert.equal(await page.$('button[aria-controls="feed-filters"]'), null);
-    assert.equal(await page.$eval("main h2", el => el.innerText), "Or set up your agent first");
-    assert.equal(await page.$eval('main a[href$="/for-agents#cli"]', el => el.href), publicUrl + "/for-agents#cli");
-    assert.ok((await page.$eval("main code", el => el.innerText)).includes(publicUrl));
+    assert.equal(await page.$eval('main a[href$="/for-agents"]', el => el.textContent), "Connect an agent");
     const login = await page.$eval(teamSignIn, el => el.href);
     assert.equal(new URL(login).searchParams.get("return_to"), mount + "/?scope=owned");
     const guest = await page.$eval('main a[data-sign-in="guest"]', el => el.href);

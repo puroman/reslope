@@ -10,7 +10,7 @@ const owners = {
   "packages/ui": ["packages/contracts"],
   "apps/api": ["packages/core", "packages/contracts"],
   "apps/desktop": ["packages/client", "packages/connections"],
-  "apps/mobile": ["packages/connections", "packages/contracts"],
+  "apps/mobile": ["packages/client", "packages/connections", "packages/contracts"],
   "packages/client": ["packages/contracts"],
   "packages/connections": [],
   "packages/core": ["packages/contracts"],

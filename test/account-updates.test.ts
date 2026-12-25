@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider, useSearchParams } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
-import ClaimArtifacts from "@reslope/ui/account/claim-artifacts";
+import ClaimArtifacts, { useBrowserDrafts } from "@reslope/ui/account/claim-artifacts";
 import { usePackageJobs } from "@reslope/ui/account/use-package-jobs";
 import { WelcomeNotice } from "../apps/web/src/welcome-notice";
 
@@ -50,8 +50,8 @@ it("allows one claim and ignores a reply after account replacement", async () =>
   const send = vi.fn((_url: string, init?: RequestInit) => init?.method === "POST" ? claim.pending :
     Promise.resolve(Response.json({ sites: [{ id: "site_a", slug: "a", title: "Draft" }], defaultTenant: { id: "studio", name: "Studio" } })));
   vi.stubGlobal("fetch", send);
-  const props = { accountId: "sam", onClaimed };
-  await act(async () => root.render(h(ClaimArtifacts, props)));
+  const Claim = () => h(ClaimArtifacts, { accountId: "sam", drafts: useBrowserDrafts("sam"), onClaimed });
+  await act(async () => root.render(h(Claim)));
   const submit = host.querySelector<HTMLButtonElement>(".claim-submit")!;
   await act(async () => { submit.click(); submit.click(); });
   const writes = send.mock.calls.filter(([, init]) => init?.method === "POST");

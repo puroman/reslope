@@ -78,7 +78,7 @@ for (const [system, { Alert }] of Object.entries({ iPhone: iosAlert, Android: an
       const [open, set] = useState(true);
       setOpen = set;
       const answer = (kind: string) => () => { calls.push(kind); set(false); };
-      return <Alert open={open} title="Sign out of Team?" message="Copies go." action="Sign out" danger testID="ask" onAction={answer("out")} onCancel={answer("cancel")} />;
+      return <Alert open={open} title="Sign out of Team?" message="Copies go." action="Sign out" danger onAction={answer("out")} onCancel={answer("cancel")} />;
     }
     beforeEach(async () => { calls.length = 0; await draw(<Ask />); });
 
@@ -103,7 +103,7 @@ for (const [system, { Alert }] of Object.entries({ iPhone: iosAlert, Android: an
     });
 
     if (system === "Android") it("takes a tap beside it for Cancel", async () => {
-      await press(document.querySelector("[role=alertdialog][data-testid=ask]")!);
+      await press(document.querySelector("[role=alertdialog]")!);
       assert.deepEqual(calls, ["cancel"]);
     });
   });

@@ -30,11 +30,10 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(home, /^<!doctype html><html lang="en"/i);
     assert.match(home, /<title>Sample Workspace<\/title>/);
     assert.match(home, /id="signin-landing-title">Sample Workspace<\/h1>/);
-    assert.match(home, /Or set up your agent first/);
     assert.doesNotMatch(home, /class="app-shell/);
     assert.match(home, /property="og:title" content="Sample Workspace"/);
     assert.ok(home.includes(`href="https://example.test${basePath || "/"}"`));
-    assert.ok(home.includes(`href="${basePath}/for-agents#cli"`));
+    assert.match(home, new RegExp(`href="${basePath}/for-agents"[^>]*>Connect an agent<`));
     assert.doesNotMatch(home, /Sample Member|Team planning notes|Public field guide/);
     assert.deepEqual(api.requests.map(({ path }) => path).sort(), ["/internal/api/v1/feed", "/internal/api/v1/instance"]);
     assert.ok(api.requests.every(({ cookie, authorization }) => cookie === undefined && authorization === undefined));
@@ -146,6 +145,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(downHtml, /<h1[^>]*>Failed to load<\/h1>/);
     assert.match(downHtml, /Try again/);
     assert.doesNotMatch(downHtml, /Synthetic internal details/);
+    // Agents still find their guide in the source and in the answer, but a person does not read about it.
+    assert.match(downHtml, /<meta name="artifact-agent-help" content="To connect an agent, add [^" ]*\/mcp /);
+    assert.doesNotMatch(downHtml.slice(downHtml.indexOf("<body")).replace(/<script[\s\S]*?<\/script>/g, ""), /Agent access|device\/start/);
   });
 }
 
@@ -650,21 +652,32 @@ for (const basePath of ["", "/migration"]) {
     assert.equal(signedOut.headers.get("x-robots-tag"), "noindex, nofollow");
     const landing = await signedOut.text();
     assert.match(landing, /id="signin-landing-title"/);
-    assert.match(landing, /Not on the team\? Sign in as a guest/);
-    assert.doesNotMatch(landing, /id="account-panel"/);
-    assert.ok(landing.includes(basePath + "/for-agents#cli"));
+    assert.match(landing, /data-sign-in="guest"/);
+    assert.doesNotMatch(landing, /class="app-shell|id="appearance"/);
+    assert.ok(landing.includes(basePath + "/for-agents"));
     const signedIn = { headers: { cookie: "reslope_session=fixture-member" } };
     const account = await (await fetch(base + "/account?tab=connections&lang=zh-CN", signedIn)).text();
     assert.match(account, /<html lang="en"/);
-    assert.match(account, /<a(?=[^>]*aria-current="page")(?=[^>]*tab=connections)[^>]*>/);
-    assert.match(account, /<h1 class="ds-settings-title [^"]*">[A-Za-z][^<]*<\/h1>/);
-    assert.ok(account.includes(basePath + "/?scope=owned"));
+    assert.match(account, /<h1[^>]*>Settings<\/h1>/);
+    for (const id of ["appearance", "new-artifacts", "apps"]) assert.ok(account.includes(`<section id="${id}"`), id);
+    assert.ok(account.includes('id="feed-scope-owned"'), "the places of the library stay beside it");
+
+    for (const [old, tab] of [["/me/sharing", "sharing"], ["/me/claim", "claim"]]) {
+      const moved = await fetch(base + old + "?lang=en", { ...signedIn, redirect: "manual" });
+      assert.equal(moved.status, 307);
+      const to = new URL(moved.headers.get("location")!, base);
+      assert.deepEqual([to.pathname, to.searchParams.get("tab"), to.searchParams.get("lang")], [basePath + "/account", tab, "en"]);
+    }
 
     const openApi = await startFixtureApi(t, { signInEnabled: false });
     const openBase = await startWeb(t, openApi.apiUrl, { basePath }) + basePath;
     const open = await (await fetch(openBase + "/account?tab=tokens")).text();
-    assert.match(open, /<a(?=[^>]*aria-current="page")(?=[^>]*tab=uploads)[^>]*>/);
-    assert.doesNotMatch(open, /tab=tokens|signin-landing-card/);
+    assert.match(open, /<section id="appearance"/);
+    // Without accounts there is no picture with a menu, so the sidebar leads here.
+    assert.match(open, new RegExp(`<a(?=[^>]*aria-current="page")(?=[^>]*href="${basePath}/account")[^>]*>`));
+    assert.ok(open.includes(`href="${basePath}/for-agents"`));
+    assert.doesNotMatch(account, new RegExp(`<a[^>]*href="${basePath}/account"`));
+    assert.doesNotMatch(open, /<section id="apps"|signin-landing/);
   });
 }
 
@@ -798,8 +811,9 @@ test("one web build follows each instance name across the shell and install meta
     api.setDisplayName(name);
     const home = await (await fetch(origin + "/")).text();
     assert.ok(home.includes(`id="signin-landing-title">${name}</h1>`));
-    assert.ok(home.includes(`aria-label="${name} home"`));
-    assert.ok(home.includes(`artifacts with ${name}.`));
+    const guide = await (await fetch(origin + "/for-agents")).text();
+    assert.ok(guide.includes(`aria-label="${name} home"`));
+    assert.ok(guide.includes(`artifacts with ${name}.`));
     assert.ok(home.includes(`property="og:site_name" content="${name}"`));
     const manifest = await (await fetch(origin + "/manifest.webmanifest")).json();
     assert.equal(manifest.name, name);
