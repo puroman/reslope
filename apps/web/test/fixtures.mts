@@ -425,7 +425,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         details: { visibility: "private", audience: "private", tags: [], tagGroups: [], pinned: false,
           participants: [{ name: "Jae Lee", role: "author", tone: 2 }, { name: "Ana Ruiz", role: "commenter", tone: 4 }] },
         permissions: { canEditContent: edits, canReadSource: !!actor, canRename: edits, canRollback: edits, canReadAudit: edits, canDelete: actor === "owner" },
-        ...(actor === "owner" && { dataCopyAllowed: true }),
         ...readerChange,
       });
       if (route === "/api/preview/q3/") {
