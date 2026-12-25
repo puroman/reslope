@@ -1,7 +1,11 @@
 /** Everything an administrator can do that goes in the action log, by the thing it is done to. */
 interface Actions {
-  user: "enable" | "disable";
-  site: "view" | "download" | "access_view" | "access_change" | "assign_owner" | "take_down" | "restore" | "delete" | "undelete";
+  user: "enable" | "disable" | "default_tenant.change";
+  site: "view" | "download" | "versions_view" | "access_view" | "access_change" | "assign_owner" | "take_down" | "restore" | "delete" | "undelete";
+  /** What a server administrator did to a workspace. Its own record has the same names for these and the next two. */
+  tenant: "create" | "update" | "member.change";
+  authorization: "grant" | "revoke";
+  sharing: "defaults" | "viewer-access";
   tags: "group_create" | "group_remove";
   settings: "update";
   maintenance: "backfill_text" | "expire_anonymous" | "prune_audit" | "purge_deleted" | "reconcile" | "sweep_uploads";
@@ -19,7 +23,7 @@ export interface AdminLogEntry {
   actorUserId: string | null;
   /** The personal token the person used, or null for a browser. */
   token: { id: string; name: string } | null;
-  targetKind: "user" | "site" | "system";
+  targetKind: "user" | "site" | "tenant" | "system";
   targetId: string;
   reason: string | null;
   ip: string | null;

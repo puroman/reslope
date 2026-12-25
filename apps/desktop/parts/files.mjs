@@ -46,7 +46,7 @@ export const list = folder => readdirSync(folder, { recursive: true }).sort().ma
   .filter(({ stat }) => !stat.isDirectory()).map(({ path, stat }) => ({ path, size: stat.size, link: stat.isSymbolicLink() }));
 
 /** The processor that a program or library is for, or nothing for another file. */
-function processorOf(bytes) {
+export function processorOf(bytes) {
   if (bytes.length < 20) return;
   const magic = bytes.readUInt32BE(0);
   if (magic === 0x7f454c46) return { 62: "linux x64", 183: "linux arm64" }[bytes.readUInt16LE(18)] ?? "another processor";
