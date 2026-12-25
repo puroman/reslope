@@ -11,9 +11,9 @@ export function overflow(max: number, inline: number) {
     "For large project uploads, use the chunked upload workflow documented in /for-agents.md; source edits must fit within this limit.");
 }
 
-export function checkLength(header: string | null, inline: number) {
+export function checkLength(header: string | null, max: number, inline = max) {
   const bytes = Number.parseInt(header ?? "", 10);
-  if (Number.isFinite(bytes) && bytes > inline) throw overflow(inline, inline);
+  if (Number.isFinite(bytes) && bytes > max) throw overflow(max, inline);
 }
 
 export function expectedVersion(query: URLSearchParams) {

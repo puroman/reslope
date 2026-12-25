@@ -72,6 +72,13 @@ it("lets an app find people only if it may share, and limits the searches of one
   const reading = await connectApp(reader.id, "reading", "artifacts:read"), sharing = await connectApp(reader.id, "sharing", "artifacts:write");
   expect(await call(reading.headers, "GET", path, undefined, 403)).toMatchObject({ code: "insufficient_scope", scope: "artifacts:write" });
   await call(sharing.headers, "GET", path);
+  const site = await publication({ ownerId: reader.id }), hidden = await signIn("mallow", false);
+  const roles = `authorization/subjects?resourceType=site&resourceId=${site.id}`;
+  expect(await call(reading.headers, "GET", roles, undefined, 403)).toMatchObject({ code: "insufficient_scope", scope: "artifacts:write" });
+  const { subjects } = await call(sharing.headers, "GET", roles + "&q=mallow");
+  expect(subjects).toEqual([expect.objectContaining({ id: hidden.id, email: null })]);
+  expect((await call(reader.headers, "GET", roles + "&q=" + encodeURIComponent(hidden.email))).subjects).toEqual([]);
+  expect((await call(reader.headers, "GET", roles + "&q=" + encodeURIComponent(other.email))).subjects).toMatchObject([{ id: other.id, email: other.email }]);
   vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
   vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "2");
   __resetRateLimitForTests();
