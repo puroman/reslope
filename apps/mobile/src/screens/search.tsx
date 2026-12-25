@@ -5,8 +5,8 @@ import { t } from "@/i18n";
 import { ArtifactRow } from "@/parts/artifact-card";
 import { useScrollSpace } from "@/parts/header";
 import { Icon } from "@/parts/icon";
-import { Line } from "@/parts/line";
 import { Pane } from "@/parts/pane";
+import { endsOf, RowGap } from "@/parts/rows";
 import { changesFor } from "@/pins";
 import { Rows, useCard } from "@/screens/artifacts";
 
@@ -57,7 +57,7 @@ function Recent({ library, onWord }: { library: Library; onWord: (word: string) 
   return (
       <ScrollView className="flex-1" contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: top, paddingBottom: bottom + 24 }}>
         {opened.length > 0 && <Heading>{t("Recently opened")}</Heading>}
-        {changes.apply([], opened).items.map((artifact, index) => <View key={artifact.slug}>{index > 0 && <Line />}<ArtifactRow artifact={artifact} round={0} {...card} /></View>)}
+        {changes.apply([], opened).items.map((artifact, index, all) => <View key={artifact.slug}>{index > 0 && <RowGap />}<ArtifactRow artifact={artifact} {...endsOf(index, all.length)} round={0} {...card} /></View>)}
         {words.length > 0 && <Heading>{t("Recent searches")}</Heading>}
         {words.map(word => (
           <Pressable key={word} accessibilityRole="button" onPress={() => onWord(word)} className="min-h-12 flex-row items-center gap-3 px-4 py-2 active:bg-bg-active">

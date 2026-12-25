@@ -557,6 +557,30 @@ describe("the page of a library", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("rounds the first row and the last one, and has no last one as long as more can come", async () => {
+    const many = Array.from({ length: 25 }, (_, index) => site(`s${index}`));
+    sites.alex = many;
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: Object.fromEntries(many.map(({ slug }) => [slug, "f1"])) };
+    await add("alex");
+    window.history.replaceState(null, "", "/?id=f1&name=Harbour");
+    page = <FolderScreen />;
+    await draw();
+    /** The number of rows, and which of them have a round top and a round bottom. */
+    const ends = () => {
+      const rows = [...document.querySelectorAll<HTMLElement>("article [role=button]")], round = (side: string) => rows.flatMap(({ dataset }, index) => dataset.class!.includes(`android:rounded-${side}-`) ? [index] : []);
+      return [rows.length, round("t"), round("b")];
+    };
+    assert.deepEqual(ends(), [24, [0], []]);
+    await act(async () => { lists.list.onEndReached!(null as never); await settled(); });
+    assert.deepEqual(ends(), [25, [0], [24]]);
+    for (const left of [2, 1]) {
+      folders.alex.assign = Object.fromEntries(many.slice(0, left).map(({ slug }) => [slug, "f1"]));
+      await pull();
+      assert.deepEqual(ends(), [left, [0], [left - 1]]);
+    }
+    window.history.replaceState(null, "", "/");
+  });
+
   /** Chooses in the menu of a card, which is found by the start of what a screen reader says. */
   const choose = (card: string, item: string) => act(async () => { Object.entries(cardMenus).findLast(([name]) => name.startsWith(card))![1][item](); await settled(); });
   const labels = () => [...document.querySelectorAll("article [role=button]")].map(each => each.getAttribute("aria-label")!.split(",")[0]);
