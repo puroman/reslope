@@ -31,11 +31,13 @@ let asked: { path: string; method?: string; person?: string; url: URL; headers: 
 let held: Record<string, Promise<void>>, away: boolean;
 /** The status of the answer for the address of an artifact, by slug and the version asked for. */
 let refuses: Record<string, number>;
+/** What every artifact uses of the server, or nothing from a server that does not say. */
+let uses: unknown;
 const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, kind: "single", relationship: "shared", authorName: "Priya Nair", updatedAt: Date.now() - 4 * 3_600_000, ...more });
 
 const real = phone.fetch;
 beforeEach(() => {
-  [sites, pins, folders, covers, asked, held, away, refuses] = [{}, {}, {}, {}, [], {}, false, {}];
+  [sites, pins, folders, covers, asked, held, away, refuses, uses] = [{}, {}, {}, {}, [], {}, false, {}, undefined];
   phone.fetch = async (address, init) => {
     const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
     const person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
@@ -60,7 +62,7 @@ beforeEach(() => {
     if (path.endsWith("/preview-address")) {
       const slug = path.split("/").at(-2)!, version = url.searchParams.get("v") ?? "newest", status = refuses[`${slug} ${version}`];
       if (status) return new Response("{}", { status, headers: { "content-type": "application/json" } });
-      return json({ url: `${url.origin}/api/preview/${slug}~key${asked.length}/`, versionId: version, binding: url.searchParams.get("binding") ?? "b1", expiresAt: Date.now() + 30 * 60_000 });
+      return json({ url: `${url.origin}/api/preview/${slug}~key${asked.length}/`, versionId: version, binding: url.searchParams.get("binding") ?? "b1", expiresAt: Date.now() + 30 * 60_000, uses });
     }
     if (path === "/api/v1/me/folders") return json(folders[person!] ?? { folders: [], assign: {} });
     const [body, more] = covers[path.split("/").pop()!] ?? [];
@@ -469,16 +471,16 @@ describe("the page of a library", () => {
 
     it("leaves to the browser what uses more of the server than the app can do, also a name that it does not know", async () => {
       await add("alex");
-      const uses = async (...names: string[]) => {
+      const opens = async (names?: string[]) => {
         phone.went.length = went.length = 0;
-        world = { previewAddress: async (...asked) => { const answer = await previewAddress(...asked); return answer.ok ? { ...answer, address: { ...answer.address, uses: names } } : answer; } };
+        uses = names;
         await visit(`slug=a&title=A&version=v3&${names}`);
         const here = frame() ? ["the app"] : [];
         await act(async () => root.render(null));
         return [...here, ...went, ...phone.went];
       };
-      assert.deepEqual(await uses(), ["the app"]);
-      for (const name of ["db", "something-new"]) assert.deepEqual(await uses(name), [`${team}/s/a?version=v3`, "back"]);
+      for (const nothing of [undefined, []]) assert.deepEqual(await opens(nothing), ["the app"]);
+      for (const name of ["db", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
     });
 
     it("leads from a dead link to the first page", async () => {
