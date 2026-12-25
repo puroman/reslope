@@ -1874,7 +1874,7 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-In the JSON, changes is false if a command changes nothing on the server and nothing that is kept here. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end.",
+In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end.",
   "reslope info": "Usage: reslope info [options] <slug>
 
 Inspect a remote artifact: kind, current version, files and history; optionally
@@ -1904,7 +1904,8 @@ Mark an artifact as active, retired or superseded by another
 
 Arguments:
   slug
-  state                           active, retired or superseded
+  state                           the new state (choices: "active", "retired",
+                                  "superseded")
 
 Options:
   --replacement <slug>            Same-workspace replacement
@@ -2326,7 +2327,7 @@ Options:
   --user       in your home folder, for every project (the default for claude
                and codex)
   --project    in the current folder (the default for agents and cursor)
-  --write      write the files; without it, nothing is written
+  --write      write the files; without this or --out, nothing is written
   --out <dir>  write them into this folder instead
   --dry-run    show what --write or --out would do, and write nothing
   --force      also replace a skill or rule that was changed by hand

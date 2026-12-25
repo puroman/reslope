@@ -32,7 +32,7 @@ function* within(command: Command): Generator<Command> {
 export function helping({ program, json, emit }: Session) {
   reads(program.command("help")).description(t("Show how to use a command. With --json, every command with its arguments and options as data"))
     .argument("[command...]", t("a command or a group, such as comments add (default: all)"))
-    .addHelpText("after", t("In the JSON, changes is false if a command changes nothing on the server and nothing that is kept here. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end."))
+    .addHelpText("after", t("In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end."))
     .action((words: string[]) => {
       const command = words.reduce<Command>((group, word) => {
         const found = group.commands.find(row => row.name() === word);
