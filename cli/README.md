@@ -1175,7 +1175,8 @@ artifact at a time.
   it was. Nothing is recorded for an artifact that you do not administer, that is deleted or not there, or whose workspace is disabled.
 - **Many commands make several records:** `show` makes three, for the main link, the people and the links, and a change usually first
   reads what is there. `show` gives 50 people at once and then the command for the next ones.
-- **A preview** shows what the command would ask for. The server can still refuse it, for example when the owner is a guest.
+- **A preview** shows what the command would ask for. The server can still refuse it, for example when the owner is a guest. With
+  a user ID, an administrator of a workspace gets `notChecked`: only the change itself shows whether that is a member.
 - **Passcodes:** `show` only says that there is one. `set --audience passcode` with `--out FILE` or `--show-passcode` sets it, or reads the
   one it has.
 - **Viewers:** `--viewers edit`, `view` or `inherit` says whether signed-in people whom the main link lets in may edit. Give it on its own.
