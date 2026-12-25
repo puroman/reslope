@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allowsHttp, setAllowsHttp } from "../src/settings.ts";
+import { allowsHttp, setAllowsHttp, setTwoColumns } from "../src/settings.ts";
 
 let started = 0;
 /** The setting as the app reads it when it starts. */
-const atStart = async () => ((await import(`../src/settings.ts?start=${++started}`)) as typeof import("../src/settings.ts")).allowsHttp();
+const start = async () => (await import(`../src/settings.ts?start=${++started}`)) as typeof import("../src/settings.ts");
+const atStart = async () => (await start()).allowsHttp();
 
 afterEach(() => {
   phone.full = false;
   setAllowsHttp(false);
+  setTwoColumns(false);
   phone.files.clear();
 });
 
@@ -45,4 +47,12 @@ it("holds a yes that the phone has no space for until the app is closed", async 
   setAllowsHttp(true);
   assert.equal(allowsHttp(), true);
   assert.equal(await atStart(), false);
+});
+
+it("keeps the layout beside it, and neither one loses the other", async () => {
+  setAllowsHttp(true);
+  setTwoColumns(true);
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true });
+  (await start()).setAllowsHttp(false);
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true });
 });

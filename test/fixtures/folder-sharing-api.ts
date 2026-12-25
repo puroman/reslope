@@ -5,7 +5,7 @@ const policy = (audience: SharingPolicy["audience"], comments = true): SharingPo
 const sites = [["pricing", "Pricing and plans"], ["report", "Quarterly report"]];
 const conflict: [number, unknown] = [409, { error: "Settings changed. Review the new preview." }];
 
-/** An in-memory API for a folder, a move and the sharing defaults. */
+/** An in-memory API for deleting a folder, a move and the sharing defaults. */
 export function folderSharingApi() {
   let scope: ScopeSettings, revision: number;
   let defaults: { policy: SharingPolicy; tenantPolicy: SharingPolicy; inherited: boolean };
@@ -26,15 +26,8 @@ export function folderSharingApi() {
     if (path === "/api/v1/me/sharing/scopes") {
       if (method === "GET") return [200, scope];
       if (stale) return conflict;
-      const enabled = body!.enabled as boolean, next = body!.policy as SharingPolicy;
-      const preview = { confirmation, items: impact(enabled ? next : policy("login"), enabled ? "folder" : "default"), excluded: scope.excluded, unchanged: 1,
-        scope: { enabled: scope.enabled, revision: scope.revision },
-        requiresConfirmation: !scope.enabled || !enabled || Boolean(body!.deleteFolder) || next.audience !== scope.policy.audience };
-      if (body!.confirmation) {
-        revision++;
-        scope = { ...scope, enabled, policy: next, revision: scope.revision + 1, url: enabled ? "/c/folder-token" : null };
-      }
-      return [200, preview];
+      return [200, { confirmation, items: scope.enabled ? impact(policy("login"), "default") : [], excluded: scope.excluded, unchanged: 1,
+        scope: { enabled: scope.enabled, revision: scope.revision }, requiresConfirmation: true }];
     }
     if (path === "/api/v1/me/sharing/move") {
       if (stale) return conflict;
@@ -57,10 +50,10 @@ export function folderSharingApi() {
       Object.assign(defaults, change.defaults);
       if (change.tenant !== undefined) tenant = change.tenant;
     },
-    /** Someone else changes the same settings, so earlier previews no longer apply. */
-    changeElsewhere() {
+    /** Someone else changes the same folder, so earlier previews no longer apply. */
+    changeElsewhere(change: Partial<ScopeSettings> = {}) {
       revision++;
-      scope = { ...scope, revision: scope.revision + 1 };
+      scope = { ...scope, ...change, revision: scope.revision + 1 };
     },
   };
 }

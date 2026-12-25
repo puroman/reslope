@@ -55,7 +55,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const heading = hidden.length ? <>{name}{", " + hidden.join(", ")}</> : name;
   const menu = filtered ? <Tooltip label={t("Clear filters")}>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Clear filters")} onClick={() => change({ ...Object.fromEntries(FILTERS.map(filter => [filter, ""])), ...(folderId === "unfiled" && { folder: "" }) })}><X aria-hidden="true" /></Button>
-  </Tooltip> : folder || (viewer && place === "owned" && folderId === "all")
+  </Tooltip> : folder
     ? <FolderControls key={folderId} folder={folder} local={!viewer} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "" })} />
     : recent && recent.items.length > 0 && <PlaceMenu label={t("View history")}><MenuItem label={t("Clear history")} onClick={() => void clearHistory()} /></PlaceMenu>;
 

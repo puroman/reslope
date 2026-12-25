@@ -72,6 +72,13 @@ async function start() {
     open: async id => {
       if (await servers.open(id)) await update();
     },
+    toggleSidebar: async () => {
+      const page = [...views.values()].find(({ view }) => view === front());
+      if (!page) return;
+      // As with the button in the page: the next key is for the page.
+      page.view.webContents.focus();
+      await page.sidebar.toggle();
+    },
     check: async (address, allowInsecureHttp) => {
       const turn = ++checks;
       found = null;
@@ -111,7 +118,11 @@ async function start() {
       if (await endNow(id, "sign-out").noted) views.get(id)?.signedOut();
       ownView.sendState(await state());
     },
-    signInAgain: () => flow.retry(),
+    signInAgain: () => {
+      // One that still waits for the server must not end the new one.
+      signIns++;
+      return flow.retry();
+    },
     openBrowser: async () => {
       const address = flow.browser();
       if (address) await shell.openExternal(address);
@@ -195,6 +206,12 @@ async function start() {
     return result;
   }
 
+  /** Whether the server answers, and if so, which side is too old for the other. */
+  async function reached(baseUrl: string): Promise<SessionState> {
+    const result = await checkServer(baseUrl, true, read);
+    return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
+  }
+
   async function openSession({ id, baseUrl }: Connection) {
     const retryAfter = secondsToWait(baseUrl);
     if (retryAfter) return { ok: false, reason: "busy", retryAfter } as const;
@@ -223,7 +240,12 @@ async function start() {
     if (after) return after;
     if (result.ok) return "ready";
     switch (result.reason) {
-      case "busy": case "too-old": case "storage": return result.reason;
+      // It lacks what the app asks for, which can also be because it is newer.
+      case "too-old": {
+        const now = await reached(connection.baseUrl);
+        return now === "ready" ? "too-old" : now;
+      }
+      case "busy": case "storage": return result.reason;
       // Not by the person, who is asked above.
       case "signed-out": case "wrong-account": return "expired";
       default: return "down";
@@ -247,7 +269,8 @@ async function start() {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
       return { ...entry, signedIn: person ? !cleanUp.get(id) && !expired.has(id) && await secrets.has(id) : undefined };
     }));
-    return { servers: accounts, busyUntil: waits.get(at), trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, signingIn: flow.state(), mac,
+    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubles.get(shownId) ?? null;
+    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, signingIn: flow.state(), mac,
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
@@ -271,6 +294,11 @@ async function start() {
     front().webContents.focus();
   }
 
+  /** Only the page on the screen is asked about its sidebar, and only while there is something to see. */
+  function watchSidebar() {
+    for (const [id, { view, sidebar }] of views) sidebar.watch(view === shown && ["loading", undefined].includes(troubles.get(id)));
+  }
+
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
     const current = await servers.current();
@@ -279,16 +307,19 @@ async function start() {
       const { id } = current, kept = !!await servers.kept.get(id);
       const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
-        reached: async () => "found" in await checkServer(current.baseUrl, true, read),
+        reached: () => reached(current.baseUrl),
         session: () => sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
+        switchAccount: () => { if (server.view === front()) ownView.show("switch-account"); },
+        onSidebar: () => { if (views.get(id) === server && server.view === shown) void state().then(ownView.sendState); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);
           else troubles.delete(id);
           if (server.view === shown) arrange();
+          watchSidebar();
           void state().then(ownView.sendState);
         },
       });
@@ -316,6 +347,7 @@ async function start() {
       window.contentView.addChildView(view, 0);
     }
     shown = current ? views.get(current.id)?.view : undefined;
+    watchSidebar();
     // On Linux the menu bar takes space from the window, so it comes first.
     setMenu((await servers.entries()).map(entry => entry.title));
     arrange();

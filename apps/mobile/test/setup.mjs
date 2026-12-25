@@ -2,7 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
-import { createElement, useEffect, useImperativeHandle, useRef } from "react";
+import { cloneElement, createElement, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -15,7 +15,28 @@ globalThis.announced = [];
 Object.assign(web.AccessibilityInfo, { announceForAccessibilityWithOptions: text => { announced.push(text); } });
 // The web version drops the hint and the classes.
 const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
-mock.module("react-native", () => ({ ...web, TextInput, PlatformColor: name => name }));
+/** What the lists on the screen were given, by "list" and "shelf": a test scrolls and pulls with it. */
+globalThis.lists = {};
+// The web version draws nothing without a layout, and jsdom has none.
+const FlatList = props => {
+  const { data, renderItem, keyExtractor, ListHeaderComponent, ListFooterComponent } = props;
+  lists[props.horizontal ? "shelf" : "list"] = props;
+  return createElement("div", null, ListHeaderComponent, data.map(item => createElement("article", { key: keyExtractor(item) }, renderItem({ item }))), ListFooterComponent);
+};
+const Image = ({ source, onError }) => createElement("img", { src: source.uri, onError });
+/** What a screen reader can do with a card, by what it says of the card: the names on offer, and a way to choose one.
+    The web version drops these. */
+globalThis.cardActions = {};
+const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...props }) => {
+  const name = props.accessibilityLabel;
+  useLayoutEffect(() => {
+    if (!offered) return;
+    const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
+    return () => { if (cardActions[name] === mine) delete cardActions[name]; };
+  });
+  return createElement(web.Pressable, props);
+};
+mock.module("react-native", () => ({ ...web, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -38,27 +59,39 @@ mock.module("expo-crypto", () => ({
   getRandomValues: bytes => crypto.getRandomValues(bytes),
 }));
 mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
+const at = (folder, ...names) => [folder.name ?? folder, ...names].join("/");
 mock.module("expo-file-system", () => ({
-  Paths: { document: "documents" },
+  Paths: { document: "documents", cache: "cache" },
+  Directory: class {
+    constructor(...path) { this.name = at(...path); }
+    get exists() { return this.list().length > 0; }
+    create() {}
+    list() { return [...phone.files.keys()].filter(name => name.startsWith(`${this.name}/`)); }
+    delete() {
+      if (phone.stuck) throw new Error("Not now");
+      for (const name of this.list()) phone.files.delete(name);
+    }
+  },
   File: class {
-    constructor(folder, name) { this.name = `${folder}/${name}`; }
-    get exists() { return phone.files.has(this.name); }
-    textSync() { return phone.files.get(this.name); }
+    constructor(folder, name) { Object.assign(this, { path: at(folder, name), name }); }
+    get uri() { return `file:///${this.path}`; }
+    get exists() { return phone.files.has(this.path); }
+    textSync() { return phone.files.get(this.path); }
     writeSync(text) {
       if (phone.full) {
-        phone.files.set(this.name, text.slice(0, 1));
+        phone.files.set(this.path, text.slice(0, 1));
         throw new Error("No space left");
       }
-      phone.files.set(this.name, text);
+      phone.files.set(this.path, text);
     }
-    delete() { phone.files.delete(this.name); }
+    delete() { phone.files.delete(this.path); }
     // As on both systems, what is in the way goes first and the move comes second.
     moveSync(to, { overwrite } = {}) {
       if (to.exists && !overwrite) throw new Error("Already there");
-      phone.files.delete(to.name);
+      phone.files.delete(to.path);
       if (phone.ends) throw new Error("The app was ended");
-      phone.files.set(to.name, phone.files.get(this.name));
-      phone.files.delete(this.name);
+      phone.files.set(to.path, phone.files.get(this.path));
+      phone.files.delete(this.path);
     }
   },
 }));
@@ -68,17 +101,31 @@ const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers =
 const box = ({ children }) => createElement("div", null, children);
 const Toolbar = Object.assign(box, { Button: button });
 // The parts of the router that a screen under test uses. A test puts the route's parameters into the page's address.
+/** The menus of the cards on the screen, by what a screen reader says of the card: the function of each item. */
+globalThis.cardMenus = {};
+const TextLink = ({ children, ...props }) => createElement(web.Text, props, children);
+const CardLink = ({ children, ...props }) => {
+  const [{ props: { children: card } }, { props: { children: items } }] = children;
+  const { accessibilityLabel: name } = card.props;
+  useLayoutEffect(() => {
+    const menu = cardMenus[name] = Object.fromEntries(items.map(({ props }) => [props.children, props.onPress]));
+    return () => { if (cardMenus[name] === menu) delete cardMenus[name]; };
+  });
+  return cloneElement(card, { onPress: props.onPress });
+};
+const Link = Object.assign(props => createElement(props.asChild ? CardLink : TextLink, props), { Trigger: () => null, Menu: () => null, MenuAction: () => null });
 mock.module("expo-router", () => ({
-  Link: web.Text,
+  Link,
   Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${to}`); }])),
-  // A "leave" event stands for another screen that opens over this one.
+  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
+  // A "leave" event stands for another screen that opens over this one, and "back" for its end.
   useFocusEffect: effect => useEffect(() => {
     let end = effect();
-    const leave = () => { end?.(); end = undefined; };
+    const leave = () => { end?.(); end = undefined; }, back = () => { leave(); end = effect(); };
     window.addEventListener("leave", leave);
-    return () => { window.removeEventListener("leave", leave); leave(); };
+    window.addEventListener("back", back);
+    return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); leave(); };
   }, [effect]),
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
@@ -108,17 +155,20 @@ mock.module("@expo/ui", () => ({
   Host: box, RNHostView: box, Text: text, ListItem: listItem, FieldGroup: { Section: section, SectionHeader: heading, SectionFooter: box },
   Icon: Object.assign(symbol, { select: ({ ios }) => ios }),
 }));
+mock.module("@expo/ui/community/segmented-control", () => ({ SegmentedControl: ({ values, selectedIndex, onChange }) =>
+  createElement("div", { role: "tablist" }, values.map((name, index) => createElement("button", { key: name, role: "tab", "aria-selected": index === selectedIndex, onClick: () => onChange({ nativeEvent: { selectedSegmentIndex: index } }) }, name))) }));
 mock.module("@expo/ui/swift-ui", () => ({
   Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
   Button: button, Form: box, Host: box, HStack: box, VStack: ({ modifiers = [], children }) => createElement("div", Object.assign({}, ...modifiers), children), RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
   BottomSheet: ({ isPresented, children }) => isPresented && createElement("div", { role: "dialog" }, children),
+  Picker: ({ label, selection, onSelectionChange, children }) => createElement("fieldset", null, label, children.map((option, index) => createElement("button", { key: index, role: "menuitemradio", "aria-checked": index === selection, onClick: () => onSelectionChange(index) }, option))),
   LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
-    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
+    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
     .concat([["accessibilityLabel", label => ({ "aria-label": label })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
@@ -149,7 +199,7 @@ mock.module("@expo/ui/jetpack-compose", () => ({
     } }));
     return null;
   },
-  Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Text: text, TextButton: button,
+  Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Shape: { RoundedCorner: () => null }, Text: text, TextButton: button,
   AlertDialog: Object.assign(dialog, { Title: heading, Text: box, DismissButton: box, ConfirmButton: box }),
 }));
 mock.module("@expo/ui/jetpack-compose/modifiers", () => ({

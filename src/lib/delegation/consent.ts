@@ -1,5 +1,5 @@
 import type { OauthAuthorization } from "@/lib/types";
-import type { Client, Secrets } from "./clients";
+import { listedName, type Client, type Secrets } from "./clients";
 import { apiGrantedScopes, grantedScopes, matchesResource, normalizeResource, OauthError, parseScopeList, SCOPE_SESSION } from "./scopes";
 
 interface Consent extends Secrets {
@@ -61,7 +61,7 @@ export function consent(io: Consent) {
     const requestId = io.random(32);
     await io.insertOauthAuthorization({
       id: requestId, userId: account, createdAt, expiresAt: createdAt + windowMs, resource, scope: scopes.join(" "),
-      clientName: client.name, clientId: client.id, state, redirectUri, codeChallenge,
+      clientName: listedName(client, redirectUri), clientId: client.id, state, redirectUri, codeChallenge,
       grantId: null, codeHash: null, consumedAt: null, approvedAt: null,
     });
     await io.noteClientUse(client, createdAt);

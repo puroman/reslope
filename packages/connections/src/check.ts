@@ -1,3 +1,4 @@
+import { cleanName } from "./names";
 import { server } from "./server";
 
 /** Why an address cannot be added. Each app has its own message for each one. */
@@ -34,13 +35,6 @@ export function readAddress(text: string, allowInsecureHttp: boolean): Address |
   } catch { return { problem: "invalid", address: text.trim() }; }
   if (read.allowInsecureHttp && !allowInsecureHttp) return { problem: "insecure", address: shortAddress(read) };
   return { baseUrl: read.baseUrl, allowInsecureHttp: read.allowInsecureHttp };
-}
-
-/** A server chooses its own name, so it must not hide or reorder the text around it, or look empty. */
-function cleanName(value: string) {
-  // U+2800 is an empty Braille cell. Fillers such as U+3164 are among the characters that fonts leave out.
-  if (!/[^\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value)) return "";
-  return [...value.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim()].slice(0, 60).join("");
 }
 
 /** `requires` names the features the app cannot work without, as docs/API.md lists them. A server that lacks one is `old`. */

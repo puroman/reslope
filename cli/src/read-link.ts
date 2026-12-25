@@ -119,7 +119,10 @@ export function readingLinks(session: Session) {
   }
   program.hook("preAction", async (_, action) => {
     const command = wordsOf(action), at = action.registeredArguments.findIndex(row => row.name() === "slug"), given = [action.processedArgs[at]].flat(), address = given.find(isAddress);
+    if (action.registeredArguments[0]?.name() === "dir" && isAddress(action.processedArgs[0])) usage(t("reslope {command} takes a folder and no address, so nothing was sent.", { command }));
     if (!READS.has(command)) {
+      const { update, replacement } = action.opts<{ update?: unknown; replacement?: unknown }>();
+      if ([update, replacement].some(isAddress)) usage("--update and --replacement take a slug and no address, so nothing was sent. reslope info ADDRESS shows the slug.");
       if (address) usage(t("reslope {command} takes a slug and no address, so nothing was sent. reslope info ADDRESS shows the slug.", { command }));
       return;
     }

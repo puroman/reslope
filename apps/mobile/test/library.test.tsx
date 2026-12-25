@@ -1,0 +1,707 @@
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { AccessibilityInfo, Platform } from "react-native";
+import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
+import { ago } from "../src/ago.ts";
+import FolderScreen from "../src/app/folder/[id].tsx";
+import Start from "../src/app/index.tsx";
+import { loadCover, readArtifacts, readFolders, setPinned } from "../src/artifacts.ts";
+import { connections, requests } from "../src/connections.ts";
+import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
+import { DataProvider } from "../src/data.ts";
+import { pinsOf } from "../src/pins.ts";
+import { sampleData } from "../src/samples/data.ts";
+import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
+
+const team = "https://team.example.test";
+const png = "\x89PNG\r\n\x1a\n", jpeg = "\xff\xd8\xff\xe0", webp = "RIFF\x10\0\0\0WEBPVP8 ";
+const bytes = (text: string) => Uint8Array.from(text, letter => letter.charCodeAt(0));
+
+/** What the server has for each person, and the pictures by slug. */
+let sites: Record<string, { slug: string }[]>, pins: Record<string, object[]>, folders: Record<string, { folders: object[]; assign: Record<string, string> }>, covers: Record<string, [body: string, headers?: Record<string, string>]>;
+let asked: { path: string; method?: string; person?: string; url: URL; headers: Headers }[];
+/** Holds back the answers for these paths. `away`: the server does not answer. */
+let held: Record<string, Promise<void>>, away: boolean;
+const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, kind: "single", relationship: "shared", authorName: "Priya Nair", updatedAt: Date.now() - 4 * 3_600_000, ...more });
+
+const real = phone.fetch;
+beforeEach(() => {
+  [sites, pins, folders, covers, asked, held, away] = [{}, {}, {}, {}, [], {}, false];
+  phone.fetch = async (address, init) => {
+    const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
+    const person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
+    asked.push({ path, method: init.method, person, url, headers });
+    await held[`${person} ${path}`];
+    if (away) throw new Error("No route");
+    const json = (value: object, more = {}) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
+    if (path === "/api/v1/auth/app-session") return json({ account: { id: person }, expiresAt: Date.now() + 1e6 }, { "set-cookie": `${url.protocol === "https:" ? "__Host-" : ""}reslope_session=${person}; Path=/` });
+    if (path === "/api/v1/auth/me") return json({ user: person ? { id: person } : null });
+    if (path === "/api/v1/feed") {
+      const mine = folders[person!], folder = mine?.folders.some(each => "id" in each && each.id === url.searchParams.get("folder")) ? url.searchParams.get("folder")! : "all";
+      const all = (sites[person!] ?? []).filter(({ slug }) => folder === "all" || mine?.assign[slug] === folder), page = Number(url.searchParams.get("page"));
+      return json({ viewer: { userId: person, guest: false, displayName: null }, total: all.length, query: { page, folder }, sites: all.slice(page * 24, page * 24 + 24), pinnedSites: pins[person!] });
+    }
+    if (path.startsWith("/api/v1/me/pins/")) {
+      const slug = path.split("/").pop()!, mine = pins[person!] ??= [], artifact = sites[person!]?.find(each => each.slug === slug);
+      if (!artifact) return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+      pins[person!] = init.method === "PUT" ? [artifact, ...mine] : mine.filter(each => each !== artifact);
+      return json({ pinned: init.method === "PUT" });
+    }
+    if (path === "/api/v1/me/folders") return json(folders[person!] ?? { folders: [], assign: {} });
+    const [body, more] = covers[path.split("/").pop()!] ?? [];
+    return body === undefined ? new Response(null, { status: 404 }) : new Response(bytes(body), { headers: { "content-type": "image/png", ...more } });
+  };
+});
+afterEach(async () => {
+  phone.stuck = phone.full = false;
+  for (const { id } of await connections.list()) {
+    await requests.signOut(id);
+    await connections.remove(id);
+  }
+  phone.fetch = real;
+  phone.files.clear();
+  setAllowsHttp(false);
+  setTwoColumns(false);
+  await loadAccounts();
+});
+
+/** Somebody who is signed in already. */
+async function add(person: string, baseUrl = team) {
+  const { id } = await connections.add({ baseUrl, allowInsecureHttp: baseUrl.startsWith("http:"), label: "Team", account: { subject: person, email: `${person}@example.test` } }, { accessToken: person, refreshToken: person });
+  await loadAccounts();
+  openLibrary(id);
+  return accountsNow()!.libraries.find(library => library.id === id)!;
+}
+const never = new AbortController().signal;
+const settled = () => new Promise(done => setTimeout(done, 20));
+const art = (slug: string, cover = "v1") => ({ slug, title: slug, kind: "single" as const, own: true, pinned: false, updatedAt: 0, official: false, page: "", cover });
+const kept = () => [...phone.files.keys()].filter(name => name.startsWith("cache/"));
+const feeds = () => asked.filter(({ path }) => path === "/api/v1/feed");
+const pictures = () => asked.filter(({ path }) => path.startsWith("/api/thumbnails/"));
+
+describe("a page of artifacts", () => {
+  it("is the browser's All, page by page", async () => {
+    sites.alex = Array.from({ length: 30 }, (_, n) => site(`a${n}`));
+    const alex = await add("alex"), first = await readArtifacts(alex, 0, never), second = await readArtifacts(alex, 1, never);
+    assert.deepEqual(feeds().map(({ url }) => url.search), ["?page=0&pageSize=24&scope=feed&controls=cards", "?page=1&pageSize=24&scope=feed&controls=cards"]);
+    assert.ok(first.ok && second.ok);
+    assert.deepEqual([first.items.length, first.more, second.items.length, second.more], [24, true, 6, false]);
+  });
+
+  it("opens the official version, with its own picture only", async () => {
+    const status = (lifecycle: string, draft = false) => ({ lifecycle: { state: lifecycle }, official: { versionId: "v 3", number: 3 }, recommended: { slug: "a", versionId: "v 3", basis: "official" }, draft });
+    sites.alex = [site("a", { status: status("active"), thumbnailVersion: "v4" }), site("b", { thumbnailVersion: "v4" }), site("c", { status: { ...status("retired"), recommended: null } }),
+      site("d", { status: { lifecycle: { state: "active" }, official: null, recommended: null }, thumbnailVersion: "../../secret" })];
+    const page = await readArtifacts(await add("alex"), 0, never);
+    assert.deepEqual(page.ok && page.items.map(({ page, official, cover }) => [page, official, cover]),
+      [["/s/a?version=v%203", true, undefined], ["/s/b", false, "v4"], ["/s/c", false, undefined], ["/s/d", false, undefined]]);
+  });
+
+  it("leaves out what cannot be an artifact's address", async () => {
+    sites.alex = [site("good_-1"), site(".."), site("a/b"), site("a%2fb"), site("")];
+    const page = await readArtifacts(await add("alex"), 0, never);
+    assert.deepEqual(page.ok && page.items.map(({ slug }) => slug), ["good_-1"]);
+  });
+
+  it("says whether there was no answer or another one", async () => {
+    const alex = await add("alex");
+    await settled();
+    phone.fetch = async () => new Response("{}", { status: 500, headers: { "content-type": "application/json" } });
+    assert.deepEqual(await readArtifacts(alex, 0, never), { ok: false, reason: "refused" });
+    away = true;
+    phone.fetch = async () => { throw new Error("No route"); };
+    assert.deepEqual(await readArtifacts(alex, 0, never), { ok: false, reason: "offline" });
+  });
+});
+
+describe("folders", () => {
+  const mine = { folders: [{ id: "f/1", name: "Harbour", createdAt: 1 }, { id: "f2", name: " ", createdAt: 2 }], assign: { a: "f/1", b: "f/1", c: "gone" } };
+
+  it("come in one answer with how many artifacts each one holds", async () => {
+    folders.alex = mine;
+    const answer = await readFolders(await add("alex"), never);
+    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", count: 2 }, { id: "f2", name: "Untitled folder", count: 0 }] });
+    assert.deepEqual(asked.filter(({ path }) => path.includes("folder")).map(({ path, person }) => [path, person]), [["/api/v1/me/folders", "alex"]]);
+  });
+
+  it("are not taken for none if the server says something else", async () => {
+    const alex = await add("alex");
+    folders.alex = { error: "Busy" } as never;
+    assert.deepEqual(await readFolders(alex, never), { ok: false, reason: "refused" });
+    away = true;
+    assert.deepEqual(await readFolders(alex, never), { ok: false, reason: "offline" });
+  });
+
+  it("hold their pinned artifacts too, and nothing once they are gone", async () => {
+    folders.alex = mine;
+    sites.alex = [site("a"), site("b"), site("c")];
+    pins.alex = [site("a"), site("c")];
+    const alex = await add("alex"), [there, gone] = [await readArtifacts(alex, 0, never, "f/1"), await readArtifacts(alex, 0, never, "f3")];
+    assert.deepEqual(feeds().map(({ url }) => url.search), ["?page=0&pageSize=24&scope=feed&folder=f%2F1&controls=cards", "?page=0&pageSize=24&scope=feed&folder=f3&controls=cards"]);
+    assert.ok(there.ok && gone.ok);
+    assert.deepEqual([there.pinned.length, there.items.map(({ slug }) => slug), gone.items, gone.more], [0, ["a", "b"], [], false]);
+  });
+});
+
+describe("a cover", () => {
+  it("is a picture by its first bytes, whatever the server calls it", async () => {
+    const alex = await add("alex");
+    covers = { png: [png], jpeg: [jpeg, { "content-type": "text/html" }], webp: [webp], page: ["<svg onload=alert(1)>"], empty: [""], big: [png + "x".repeat(4 * 1024 * 1024)] };
+    for (const slug of ["png", "jpeg", "webp"]) assert.equal(await loadCover(alex, art(slug), never), `file:///cache/covers/${alex.id}/${slug}.v1`);
+    for (const slug of ["page", "empty", "big", "missing"]) assert.equal(await loadCover(alex, art(slug), never), undefined);
+    assert.equal(kept().length, 3);
+  });
+
+  it("stays on the phone under its own version", async () => {
+    const alex = await add("alex");
+    covers = { a: [png] };
+    assert.equal(keptCover(alex, art("a")), undefined);
+    await loadCover(alex, art("a"), never);
+    assert.equal(keptCover(alex, art("a")), `file:///cache/covers/${alex.id}/a.v1`);
+    assert.equal(keptCover(alex, art("a", "v2")), undefined);
+    assert.equal(pictures()[0].url.search, "?v=v1");
+  });
+
+  it("never lies on the phone if it shows shared data, or if there is no space", async () => {
+    const alex = await add("alex");
+    covers = { a: [png, { "cache-control": "private, no-store" }], b: [png] };
+    assert.match((await loadCover(alex, art("a"), never))!, /^data:image\/png;base64,iVBORw0KGgo/);
+    assert.deepEqual(kept(), []);
+    phone.full = true;
+    assert.match((await loadCover(alex, art("b"), never))!, /^data:image\/png/);
+    assert.equal(keptCover(alex, art("b")), undefined);
+  });
+
+  it("belongs to the account that asked, and goes with it", async () => {
+    const alex = await add("alex"), sam = await add("sam");
+    covers = { a: [png] };
+    for (const library of [alex, sam]) await loadCover(library, art("a"), never);
+    assert.deepEqual(pictures().map(({ person }) => person), ["alex", "sam"]);
+    const late = Promise.withResolvers<void>();
+    held = { "alex /api/thumbnails/a": late.promise };
+    const running = loadCover(alex, art("a", "v2"), never);
+    await signOut(alex.id);
+    late.resolve();
+    await assert.rejects(running);
+    assert.deepEqual(kept(), [`cache/covers/${sam.id}/a.v1`]);
+  });
+
+  it("is not written any more once the account is gone, even if the picture was there already", async () => {
+    const alex = await add("alex");
+    covers = { a: [png] };
+    const body = Promise.withResolvers<void>(), { fetch } = phone;
+    phone.fetch = async (address, init) => {
+      const response = await fetch(address, init);
+      return address.includes("thumbnails") ? new Response(new ReadableStream({ async start(stream) { await body.promise; stream.enqueue(bytes(png)); stream.close(); } }), { headers: response.headers }) : response;
+    };
+    const running = loadCover(alex, art("a"), never);
+    await settled();
+    await signOut(alex.id);
+    body.resolve();
+    await running;
+    assert.deepEqual(kept(), []);
+  });
+
+  it("is no cover if the server has a newer one, which a later list names", async () => {
+    const alex = await add("alex");
+    covers = { a: [png, { "x-thumbnail-version": "v2" }] };
+    assert.equal(await loadCover(alex, art("a", "v1"), never), undefined);
+    assert.deepEqual(kept(), []);
+    assert.equal(await loadCover(alex, art("a", "v2"), never), `file:///cache/covers/${alex.id}/a.v2`);
+  });
+
+  it("is kept again if the account could not leave the phone", async t => {
+    const alex = await add("alex");
+    t.mock.method(connections, "remove", async () => { throw new Error("The list is locked"); }, { times: 1 });
+    assert.equal(await signOut(alex.id), false);
+    assert.ok(keepCover(alex, art("a"), bytes(png)));
+    phone.stuck = true;
+    assert.equal(await signOut(alex.id), false);
+    phone.stuck = false;
+    assert.ok(keepCover(alex, art("a"), bytes(png)));
+  });
+
+  it("keeps the account in the list if the phone cannot delete it", async () => {
+    const alex = await add("alex");
+    covers = { a: [png] };
+    await loadCover(alex, art("a"), never);
+    phone.stuck = true;
+    assert.equal(await signOut(alex.id), false);
+    assert.equal(accountsNow()!.libraries.length, 1);
+    phone.stuck = false;
+    assert.equal(await signOut(alex.id), true);
+    assert.deepEqual(kept(), []);
+  });
+
+  it("makes room when there are too many old ones", async () => {
+    const alex = await add("alex");
+    covers = { a: [png], b: [png] };
+    for (const slug of "ab") await loadCover(alex, art(slug), never);
+    tidyCovers(alex, 2);
+    assert.equal(kept().length, 2);
+    tidyCovers(alex, 1);
+    assert.equal(kept().length, 0);
+  });
+
+  it("is shown by one part of the app, which gets no address of a server", async () => {
+    const folder = fileURLToPath(new URL("../src/", import.meta.url)), places = [];
+    for (const name of await readdir(folder, { recursive: true })) {
+      if (/\.tsx?$/.test(name) && /\bImage(Background)?\b[^;]*from "react-native"|expo-image|Image\.(prefetch|getSize)/.test(await readFile(folder + name, "utf8"))) places.push(name);
+    }
+    assert.deepEqual(places, ["parts/cover.tsx"]);
+  });
+});
+
+describe("what both systems keep of an answer", () => {
+  it("is nothing, because their cache belongs to all accounts together", async () => {
+    await readArtifacts(await add("alex"), 0, never);
+    assert.deepEqual([...new Set(asked.map(({ headers }) => headers.get("cache-control")))], ["no-cache, no-store"]);
+  });
+});
+
+it("says how long ago something was, for the eye and the ear", () => {
+  const now = Date.UTC(2026, 11, 25, 12), [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
+  for (const [age, short, words] of [[-hour, "Just now", "Just now"], [59_000, "Just now", "Just now"], [minute, "1m", "1 minute ago"], [4 * hour, "4h", "4 hours ago"], [day, "1d", "1 day ago"], [29 * day, "29d", "29 days ago"], [40 * day, "11/15/2026", "11/15/2026"]] as const) {
+    assert.deepEqual(ago(now - age, now), { short, words });
+  }
+});
+
+describe("the page of a library", () => {
+  let root: Root;
+  const went: string[] = [];
+  const shared: string[][] = [];
+  let page = <Start />;
+  function App() {
+    const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
+    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); } }}>{page}</DataProvider>;
+  }
+  const draw = () => act(async () => { root.render(<App />); await settled(); });
+  const wait = () => act(settled);
+  const text = () => document.body.textContent!;
+  const button = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent!).includes(name))!;
+  const press = (name: string) => act(async () => { button(name).click(); await settled(); });
+  const images = () => [...document.querySelectorAll("img")].map(({ src }) => src);
+  const pull = () => act(async () => { lists.list.refreshControl!.props.onRefresh!(); await settled(); });
+
+  const tab = (name: string) => act(async () => { document.querySelectorAll<HTMLElement>("[role=tab]").forEach(each => { if (each.textContent === name && !each.closest("[aria-hidden=true]")) each.click(); }); await settled(); });
+
+  beforeEach(() => {
+    page = <Start />;
+    went.length = shared.length = 0;
+    root = createRoot(document.body.appendChild(document.createElement("main")));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+  });
+
+  it("shows each artifact as one button that says everything, and opens it in the browser", async () => {
+    sites.alex = [site("a", { status: { lifecycle: { state: "active" }, official: { versionId: "v3", number: 3 }, recommended: { slug: "a", versionId: "v3", basis: "official" } } }), site("b", { relationship: "owned" }), site("c", { authorName: null, kind: "folder" })];
+    pins.alex = [site("c")];
+    await add("alex");
+    await draw();
+    assert.deepEqual([...document.querySelectorAll("article [role=button]")].map(each => each.getAttribute("aria-label")),
+      ["Title of c", "Title of a, Priya Nair, 4 hours ago, Has an official version", "Title of b, You, 4 hours ago"]);
+    assert.equal([...document.querySelectorAll("[role=heading]")].at(-1)!.textContent, "Pinned");
+    await press("Title of a");
+    assert.deepEqual(went, [`${team}/s/a?version=v3`]);
+  });
+
+  it("keeps what a name does to the direction of writing in a text of its own", async () => {
+    sites.alex = [site("a", { authorName: "\u202eriaN ayirP" })];
+    await add("alex");
+    await draw();
+    const own = [...document.querySelectorAll("article *")].filter(each => !each.children.length && each.textContent).map(each => each.textContent);
+    assert.deepEqual(own.slice(-2), ["\u202eriaN ayirP", " · 4h"]);
+  });
+
+  it("shows pictures from the phone only, and the title where there is none", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1" }), site("b", { thumbnailVersion: "v1" }), site("c")];
+    covers = { a: [png] };
+    const { id } = await add("alex");
+    await draw();
+    assert.deepEqual(images(), [`file:///cache/covers/${id}/a.v1`]);
+    assert.deepEqual(["a", "b", "c"].map(slug => text().split(`Title of ${slug}`).length - 1), [1, 2, 2]);
+    // It is made meanwhile.
+    covers.b = [webp];
+    await pull();
+    assert.deepEqual([images().length, pictures().length], [2, 3]);
+  });
+
+  it("asks once for a picture that the phone keeps, also after the page was closed", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1" })];
+    covers = { a: [png] };
+    await add("alex");
+    await draw();
+    await pull();
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    assert.deepEqual([images().length, pictures().length, feeds().length], [1, 1, 3]);
+  });
+
+  it("asks once in each round for a picture that the system cannot draw", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1" })];
+    covers = { a: [png] };
+    await add("alex");
+    await draw();
+    const damaged = async () => {
+      for (let n = 0; n < 4; n++) await act(async () => { document.querySelector("img")?.dispatchEvent(new window.Event("error")); await settled(); });
+    };
+    await damaged();
+    assert.deepEqual([images(), pictures().length], [[], 1]);
+    await pull();
+    await damaged();
+    assert.deepEqual([images(), pictures().length], [[], 2]);
+    // The file from before is as bad. The new page only learns that from the system.
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    await damaged();
+    assert.deepEqual([images(), pictures().length], [[], 3]);
+  });
+
+  it("asks again for a picture of shared data with each new list, and shows the earlier one until then", async () => {
+    const shared = { "cache-control": "private, no-store" };
+    sites.alex = [site("a", { thumbnailVersion: "v1" })];
+    covers = { a: [png, shared] };
+    await add("alex");
+    await draw();
+    const [first] = images();
+    const answer = Promise.withResolvers<void>();
+    held = { "alex /api/thumbnails/a": answer.promise };
+    covers = { a: [`${png}new`, shared] };
+    await pull();
+    assert.deepEqual([images(), pictures().length], [[first], 2]);
+    answer.resolve();
+    await wait();
+    const [second] = images();
+    assert.notEqual(second, first);
+    // No answer says nothing about the picture, a 404 does.
+    const { fetch } = phone;
+    phone.fetch = (address, init) => address.includes("thumbnails") ? Promise.reject(new Error("No route")) : fetch(address, init);
+    await pull();
+    assert.deepEqual(images(), [second]);
+    phone.fetch = fetch;
+    covers = {};
+    await pull();
+    assert.deepEqual([images(), pictures().length], [[], 3]);
+  });
+
+  it("shows nothing of one account under another on the same server, not even a late answer", async () => {
+    sites = { alex: [site("a", { title: "Only for Alex", thumbnailVersion: "v1" })], sam: [site("s", { title: "Only for Sam", thumbnailVersion: "v1" })] };
+    covers = { a: [png], s: [png] };
+    const alex = await add("alex"), sam = await add("sam");
+    const [list, cover] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    held = { "alex /api/v1/feed": list.promise, "alex /api/thumbnails/a": cover.promise };
+    openLibrary(alex.id);
+    await draw();
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    list.resolve();
+    await wait();
+    assert.match(text(), /Only for Sam/);
+    assert.doesNotMatch(text(), /Only for Alex/);
+    await act(async () => { openLibrary(alex.id); await settled(); });
+    assert.match(text(), /Only for Alex/);
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    cover.resolve();
+    await wait();
+    assert.deepEqual(images(), [`file:///cache/covers/${sam.id}/s.v1`]);
+    assert.deepEqual(new Set(feeds().map(({ person }) => person)), new Set(["alex", "sam"]));
+  });
+
+  it("sends nothing while http is switched off, not for a list and not for a cover", async () => {
+    setAllowsHttp(true);
+    sites.alex = [site("a", { thumbnailVersion: "v1" })];
+    const alex = await add("alex", "http://10.0.4.12");
+    await settled();
+    setAllowsHttp(false);
+    asked = [];
+    await draw();
+    assert.match(text(), /isn’t encrypted/);
+    await assert.rejects(loadCover(alex, art("a"), never));
+    assert.equal((await readArtifacts(alex, 0, never)).ok, false);
+    assert.deepEqual(asked, []);
+  });
+
+  it("shows nothing for a moment, and that it is loading only after that", async t => {
+    const answer = Promise.withResolvers<void>();
+    held = { "alex /api/v1/feed": answer.promise };
+    await add("alex");
+    await draw();
+    await wait();
+    assert.equal(document.querySelector("[role=progressbar]"), null);
+    await act(() => new Promise(done => setTimeout(done, 520)));
+    assert.equal(document.querySelector("[role=progressbar]")!.getAttribute("aria-label"), "Loading…");
+    answer.resolve();
+    await wait();
+    assert.match(text(), /Nothing here yetPublish from your agent, or share a file to Reslope from another app\./);
+  });
+
+  it("says that the server cannot be reached, and tries again", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await settled();
+    away = true;
+    await draw();
+    assert.match(text(), /Team can’t be reachedYour phone may be offline, or the server may be down\./);
+    away = false;
+    const { fetch } = phone;
+    phone.fetch = (address, init) => address.includes("/feed") ? Promise.resolve(new Response("{}", { status: 500, headers: { "content-type": "application/json" } })) : fetch(address, init);
+    await press("Try again");
+    assert.match(text(), /Team didn’t openThe server had a problem\. Try again in a moment\./);
+    phone.fetch = fetch;
+    await press("Try again");
+    assert.match(text(), /Title of a/);
+  });
+
+  it("keeps the list when the end or a refresh gets no answer, and says so in place", async () => {
+    sites.alex = Array.from({ length: 30 }, (_, n) => site(`a${n}`));
+    await add("alex");
+    await draw();
+    away = true;
+    await act(async () => { lists.list.onEndReached!({ distanceFromEnd: 0 }); await settled(); });
+    assert.match(text(), /Title of a23.*The rest didn’t load\.Try again/);
+    await pull();
+    assert.match(text(), /Title of a0.*No answer from Team/);
+    away = false;
+    await press("Try again");
+    assert.match(text(), /Title of a29/);
+    assert.doesNotMatch(text(), /didn’t load/);
+  });
+
+  it("has the folders beside the list, loads them when somebody looks, and leaves both where they were", async () => {
+    sites.alex = [site("a"), site("b")];
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }, { id: "f2", name: "Legal" }], assign: { a: "f1" } };
+    await add("alex");
+    await draw();
+    const list = document.querySelector("article"), loaded = () => [feeds().length, asked.filter(({ path }) => path.includes("folders")).length];
+    assert.deepEqual(loaded(), [1, 0]);
+    await tab("Folders");
+    assert.deepEqual([...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => each.getAttribute("aria-label")), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
+    await tab("All");
+    await tab("Folders");
+    assert.deepEqual([loaded(), document.querySelector("article") === list], [[1, 1], true]);
+    await press("Harbour");
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"f1","name":"Harbour"}}');
+  });
+
+  it("can open a folder whose long name the server cut in the middle of an emoji", async () => {
+    folders.alex = { folders: [{ id: "f1", name: `${"x".repeat(39)}\ud83d` }, { id: "f2", name: "Harbour 🙂" }], assign: {} };
+    const read = await readFolders(await add("alex"), never), names = read.ok ? read.items.map(({ name }) => name) : [];
+    assert.deepEqual(names, ["x".repeat(39), "Harbour 🙂"]);
+    assert.doesNotThrow(() => names.map(encodeURIComponent));
+  });
+
+  it("offers no folders without an artifact, and says in one line that there are none", async () => {
+    await add("alex");
+    await draw();
+    assert.equal(document.querySelector("[role=tab]"), null);
+    sites.alex = [site("a")];
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    await tab("Folders");
+    assert.match(text(), /No folders yetYou can create them at team\.example\.test$/);
+  });
+
+  for (const system of ["ios", "android"] as const) it(`leaves a way back to the list if the folders do not come, on ${system}`, async t => {
+    t.mock.property(Platform, "OS", system);
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    away = true;
+    await tab("Folders");
+    assert.match(text(), /Team can’t be reached/);
+    await tab("All");
+    assert.equal(button("Title of a").closest("[aria-hidden=true]"), null);
+  });
+
+  it("shows no folder of one account under another on the same server, not even a late one", async () => {
+    sites = { alex: [site("a")], sam: [site("s")] };
+    folders = { alex: { folders: [{ id: "f1", name: "Only for Alex" }], assign: {} }, sam: { folders: [{ id: "f2", name: "Only for Sam" }], assign: {} } };
+    const alex = await add("alex"), sam = await add("sam"), late = Promise.withResolvers<void>();
+    held = { "alex /api/v1/me/folders": late.promise };
+    openLibrary(alex.id);
+    await draw();
+    await tab("Folders");
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    late.resolve();
+    await tab("Folders");
+    assert.match(text(), /Only for Sam/);
+    assert.doesNotMatch(text(), /Only for Alex/);
+  });
+
+  it("shows a folder as rows, and goes back to the first page when its account does not have the screen any more", async () => {
+    sites = { alex: [site("a"), site("b")], sam: [site("s")] };
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: { a: "f1" } };
+    const sam = await add("sam");
+    await add("alex");
+    window.history.replaceState(null, "", "/?id=f1&name=Harbour");
+    page = <FolderScreen />;
+    await draw();
+    assert.deepEqual([...document.querySelectorAll("article [role=button]")].map(each => each.getAttribute("aria-label")), ["Title of a, Priya Nair, 4 hours ago"]);
+    assert.equal(document.querySelector("[role=heading]")!.textContent, "Harbour");
+    folders.alex.assign = {};
+    await pull();
+    assert.match(text(), /This folder is emptyYou can add artifacts to it at team\.example\.test$/);
+    phone.went.length = 0;
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    assert.deepEqual([phone.went, text()], [["dismissTo /"], ""]);
+    window.history.replaceState(null, "", "/");
+  });
+
+  /** Chooses in the menu of a card, which is found by the start of what a screen reader says. */
+  const choose = (card: string, item: string) => act(async () => { Object.entries(cardMenus).findLast(([name]) => name.startsWith(card))![1][item](); await settled(); });
+  const labels = () => [...document.querySelectorAll("article [role=button]")].map(each => each.getAttribute("aria-label")!.split(",")[0]);
+
+  it("pins with one request for the account, moves the card at once and says it if there is no answer", async () => {
+    sites.alex = [site("a"), site("b")];
+    const alex = await add("alex");
+    await draw();
+    const answer = Promise.withResolvers<void>();
+    held["alex /api/v1/me/pins/b"] = answer.promise;
+    await choose("Title of b", "Pin");
+    assert.deepEqual(labels(), ["Title of b", "Title of a"]);
+    answer.resolve();
+    await wait();
+    const sent = () => asked.filter(({ path }) => path.includes("/pins/")).map(({ path, method, person }) => [method, path, person]);
+    assert.deepEqual([sent(), feeds().length], [[["PUT", "/api/v1/me/pins/b", "alex"]], 1]);
+    away = true;
+    await choose("Title of b", "Unpin");
+    assert.deepEqual([labels(), sent().at(-1)], [["Title of b", "Title of a"], ["DELETE", "/api/v1/me/pins/b", "alex"]]);
+    assert.match(text(), /Couldn’t unpin “Title of b”/);
+    away = false;
+    sites.alex = [site("a")];
+    await choose("Title of a", "Pin");
+    assert.deepEqual(labels(), ["Title of a", "Title of b"]);
+    assert.equal(await setPinned(alex, art("gone"), true), false);
+  });
+
+  it("says which one the server did not pin", async () => {
+    sites.alex = [site("a", { title: `Title of a ${"x".repeat(80)}` })];
+    await add("alex");
+    await draw();
+    sites.alex = [];
+    await choose("Title of a", "Pin");
+    // A long title leaves two lines.
+    assert.match(text(), /Couldn’t pin “Title of a x{48}…”/);
+    assert.deepEqual(labels(), [`Title of a ${"x".repeat(80)}`]);
+  });
+
+  it("says on the page that is on top, once, that the server did not pin, also if the other page is closed", async () => {
+    sites.alex = [site("a")];
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: { a: "f1" } };
+    await add("alex");
+    page = <><Start /></>;
+    await draw();
+    const go = (way: string) => act(async () => { window.dispatchEvent(new window.Event(way)); await settled(); });
+    await go("leave");
+    window.history.replaceState(null, "", "/?id=f1&name=Harbour");
+    page = <><Start /><FolderScreen /></>;
+    await draw();
+    const answer = Promise.withResolvers<void>();
+    held["alex /api/v1/me/pins/a"] = answer.promise;
+    await choose("Title of a", "Pin");
+    page = <><Start /></>;
+    await draw();
+    sites.alex = [];
+    answer.resolve();
+    await wait();
+    assert.doesNotMatch(text(), /Couldn’t/);
+    await go("back");
+    assert.match(text(), /Couldn’t pin “Title of a”/);
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    assert.doesNotMatch(text(), /Couldn’t/);
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("says it over the folders if the person looks at those meanwhile, also if they did not come, and speaks once", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    away = true;
+    const { announceForAccessibility } = AccessibilityInfo, spoken: string[] = [];
+    AccessibilityInfo.announceForAccessibility = words => { spoken.push(words); };
+    try {
+      await choose("Title of a", "Pin");
+      for (const name of ["Folders", "All", "Folders"]) await tab(name);
+    } finally { AccessibilityInfo.announceForAccessibility = announceForAccessibility; }
+    const said = [...document.querySelectorAll("*")].filter(each => !each.children.length && each.textContent!.startsWith("Couldn’t pin"));
+    assert.deepEqual([said.map(each => each.closest("[aria-hidden=true]")), spoken], [[null], ["Couldn’t pin “Title of a”"]]);
+  });
+
+  it("shows no pin of one account in another on the same server, also if its answer comes later", async () => {
+    sites = { alex: [site("a"), site("b")], sam: [site("a"), site("b")] };
+    const sam = await add("sam"), alex = await add("alex"), answer = Promise.withResolvers<void>();
+    await draw();
+    held["alex /api/v1/me/pins/b"] = answer.promise;
+    await choose("Title of b", "Pin");
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    assert.doesNotMatch(text(), /Pinned/);
+    answer.resolve();
+    await wait();
+    assert.deepEqual([labels(), pins.sam], [["Title of a", "Title of b"], undefined]);
+    await act(async () => { openLibrary(alex.id); await settled(); });
+    assert.deepEqual(labels(), ["Title of b", "Title of a"]);
+  });
+
+  it("forgets the pins of an account that has signed out", async () => {
+    const alex = await add("alex"), pins = pinsOf(alex.id);
+    await pins.set(art("a"), true, async () => true);
+    assert.deepEqual([pinsOf(alex.id) === pins, pins.wishes().length], [true, 1]);
+    await signOut(alex.id);
+    assert.deepEqual(pinsOf(alex.id).wishes(), []);
+  });
+
+  it("does not pin while http is switched off", async () => {
+    setAllowsHttp(true);
+    const alex = await add("alex", "http://10.0.4.12");
+    await settled();
+    setAllowsHttp(false);
+    asked = [];
+    assert.equal(await setPinned(alex, art("a"), true), false);
+    assert.deepEqual(asked, []);
+  });
+
+  it("gives title and link of the page to the system's share sheet, and gives the same menu to a screen reader", async () => {
+    sites.alex = [site("a")];
+    pins.alex = [site("p", { pinned: true })];
+    await add("alex");
+    await draw();
+    await choose("Title of a", "Share");
+    assert.deepEqual(shared, [["Title of a", `${team}/s/a`]]);
+    assert.deepEqual(Object.values(cardMenus).map(items => Object.keys(items)), [["Unpin", "Share"], ["Pin", "Share"]]);
+    assert.deepEqual(Object.values(cardActions).map(({ names }) => names), [["Unpin", "Share"], ["Pin", "Share"]]);
+    const card = () => Object.entries(cardActions).find(([name]) => name.startsWith("Title of a"))![1];
+    await act(async () => { card().choose("Share"); card().choose("Pin"); await settled(); });
+    assert.deepEqual([shared.length, card().names, labels()], [2, ["Unpin", "Share"], ["Title of a", "Title of p"]]);
+  });
+
+  it("has two columns if the person wants them, with every picture", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1" }), site("b", { thumbnailVersion: "v1" }), site("c")];
+    covers = { a: [png], b: [png] };
+    await add("alex");
+    await draw();
+    assert.equal(lists.list.numColumns, undefined);
+    await act(async () => { setTwoColumns(true); await settled(); });
+    assert.deepEqual([lists.list.numColumns, images().length, labels(), feeds().length], [2, 2, ["Title of a", "Title of b", "Title of c"], 1]);
+  });
+
+  it("holds what is on the screen in its place only away from the top", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    const scroll = (y: number) => act(async () => { lists.list.onScroll!({ nativeEvent: { contentOffset: { y } } } as never); });
+    await scroll(500);
+    assert.deepEqual(lists.list.maintainVisibleContentPosition, { minIndexForVisible: 0 });
+    await scroll(0);
+    assert.equal(lists.list.maintainVisibleContentPosition, undefined);
+  });
+});
