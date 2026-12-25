@@ -108,7 +108,9 @@ function explanation(cause: unknown, reading: boolean) {
   const { status = 0, reason } = cause instanceof CommentRequestError ? cause : {};
   if (reason) return "An attached image is unavailable. Remove it and upload it again.";
   if (!status && !navigator.onLine) return "You are offline. Try again once you are connected.";
-  return refusals[status] ?? (reading ? "Could not load the comments." : "Could not save the change.");
+  if (refusals[status]) return refusals[status];
+  if (reading) return "Could not load the comments.";
+  return [0, 502, 504].includes(status) ? "No answer from the server. The change may have been saved." : "Could not save the change.";
 }
 /** Whether the same request may work a moment later. */
 const mayPass = (cause: unknown) => !(cause instanceof CommentRequestError) || cause.status >= 500 || cause.status === 429;
@@ -764,7 +766,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
       {error && !target && !selected && <p className={cn("comment-error my-3", errorText)} role="alert">
-        {error}{state.problem?.from === "read" && mayPass(state.problem.cause) && <> <Button variant="secondary" size="xs" className="ms-1" onClick={() => void feed.refresh()}>{t("Try again")}</Button></>}
+        {error}{state.problem?.from === "read" && mayPass(state.problem.cause) && <> <Button variant="secondary" size="xs" className="ms-1" disabled={loading} busy={loading} onClick={() => void feed.refresh()}>{t("Try again")}</Button></>}
       </p>}
       {state.arrived > 0 && <Button variant="ghost" size="sm" className="comment-updates mt-2 w-full bg-(--color-accent-subtle)" onClick={() => void feed.refresh()}>
         {t(state.arrived === 1 ? "1 new comment" : "{count} new comments", { count: state.arrived })}

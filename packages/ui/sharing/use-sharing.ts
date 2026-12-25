@@ -20,7 +20,7 @@ export function useSharing(slug: string, enabled: boolean, reason: string, onCha
   const load = useCallback(async (more = 0) => {
     if (writing.current) return;
     reading.current?.abort();
-    const { signal } = reading.current = new AbortController(), wanted = pages.current + more;
+    const { signal } = reading.current = new AbortController(), wanted = pages.current += more;
     setState(now => ({ ...now, status: "loading" }));
     try {
       const page = (cursor = "") => sharingRequest<SharePanelData>(request, panelPath + cursor, { signal });
@@ -32,7 +32,6 @@ export function useSharing(slug: string, enabled: boolean, reason: string, onCha
       if (panel.requiresManagementReason && !reason) panel = { ...panel, canManageSharing: false, canManageMembers: false };
       const link = panel.canManageSharing ? await sharingRequest<LinkState>(request, `${site}/main-sharing`, { signal }) : null;
       if (signal.aborted) return;
-      pages.current = wanted;
       setState({ shown: { panel, link }, status: "ready", confirmed: true });
     } catch {
       if (!signal.aborted) setState(now => ({ ...now, status: "failed", confirmed: false }));

@@ -102,7 +102,7 @@ function useInbox() {
     }
     if (turn !== latest.current) return;
     setBusy(false);
-    if (!done) setFailed({ text: id ? "Could not mark it as read." : "Could not mark all as read.", again: () => void mark(id) });
+    if (!done) setFailed({ text: "Some notifications may not be marked as read.", again: () => void mark(id) });
   }
 
   return {

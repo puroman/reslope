@@ -20,6 +20,18 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await page.$(".comment-updates")).toBeNull();
   });
 
+  it("asks for the list once per Try again", async () => {
+    api.refuse(503, isList);
+    await open();
+    await page.waitForSelector(".comment-panel .comment-error button");
+    const held = api.hold(isList);
+    await press("Try again");
+    await held.arrived;
+    await page.waitForSelector(".comment-panel .comment-error button:disabled");
+    held.release();
+    await page.waitForSelector(".comment-panel .comment-error", { hidden: true });
+  });
+
   it("keeps the replies a reader asked for when a refresh overlaps them", async () => {
     const id = api.add("u-ben", "Long thread", { replies: Array.from({ length: 7 }, (_, n) => ["u-cleo", `Reply ${n + 1}`] as [string, string]) });
     await open();

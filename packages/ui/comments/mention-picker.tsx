@@ -83,7 +83,8 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) setActive(Math.max(0, Math.min(people.length - 1, active + step)));
     else if (event.key === "Escape") cancel();
-    else if (event.key !== "Enter") return false;
+    // On a button it presses that button.
+    else if (event.key !== "Enter" || event.target instanceof HTMLButtonElement) return false;
     else if (people[active]) choose(people[active]);
     event.preventDefault();
     return true;

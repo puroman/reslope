@@ -16,7 +16,7 @@ import { usePlacement } from "./use-placement";
 
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
 const GONE = "The commented part is not in this version.";
-const SLOW = "You can choose a place once the page is ready.";
+const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
 export type AnchoredWorkspaceProps = Pick<CommentWorkspaceProps,
   "floating" | "slug" | "scope" | "filePath" | "shareToken" | "initialThreadId" | "notification" | "visible" | "runtimeComposer"> & {

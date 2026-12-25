@@ -21,7 +21,6 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Fixed
 
 - **A button that works keeps its width and its label's place.** "Delete folder", "Allow" and others no longer change size while the server answers.
-- **All emoji load again without reloading the page.** If the full set could not be loaded, "Try again" fetches it.
 - **A refused or interrupted upload keeps your file.** The message offers "Try again", so you do not have to choose the file again. ([#300](https://github.com/puroman/reslope/issues/300))
 - **"Upload new version" refuses a file of the wrong kind at once.** If you choose an archive for a PDF, for example, it says which files fit, before anything is sent. ([#86](https://github.com/puroman/reslope/issues/86))
 - **"Switch account" on "Access denied" no longer signs you out in the desktop app.** It leads to your other accounts, like the account menu. ([#339](https://github.com/puroman/reslope/issues/339))
