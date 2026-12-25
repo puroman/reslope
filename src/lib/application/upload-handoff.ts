@@ -59,7 +59,8 @@ const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 export function handoffCommands(name: string, url: string, ticket: string): { pack: string; command: string } {
   const format = archiveFormat(name), archive = quote(name);
-  const pack = format === "zip" ? `cd <folder> && zip -qr ${quote(`../${name}`)} . && cd -   # or on Windows: tar -a -cf ${archive} -C <folder> .`
+  // `zip` adds to an archive that exists, so a file deleted since would be sent again. A redirect starts afresh.
+  const pack = format === "zip" ? `cd <folder> && zip -qr - . > ${quote(`../${name}`)} && cd -   # or on Windows: tar -a -cf ${archive} -C <folder> .`
     : format === "tar" ? `tar -cf ${archive} -C <folder> .`
     : format === "tar.gz" ? `tar -czf ${archive} -C <folder> .`
     : `# already a ${format} archive: upload it as is`;

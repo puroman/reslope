@@ -288,8 +288,11 @@ names distinct after slash and Unicode normalization.
 removes. Check for mixed-case names and hidden files before packing.
 
 ```bash
-zip -r site.zip dist -x '*/node_modules/*' '*/.git/*'
+zip -r - dist -x '*/node_modules/*' '*/.git/*' > site.zip
 ```
+
+Keep the `-` and the `>`: `zip -r site.zip dist` adds to a `site.zip` that already exists, so files you deleted
+since would be published again.
 
 Without `zip`, Python's `-m zipfile -c` has no exclusions. Start from reviewed build output and filter
 explicitly.
