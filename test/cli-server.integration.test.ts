@@ -1597,6 +1597,13 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await mine("set", id, "--viewers", "edit", "--comments", "off", "--yes")).toMatchObject({ changed: true, comments: false, viewers: "edit", before: { comments: true, viewers: "view" } });
       expect(await reader(fresh)).toBe("edits");
       expect(await mine("show", id)).toMatchObject({ audience: "team", comments: false, inherited: false, viewers: "edit", viewersInherited: false });
+      // What closes goes first: nothing is open to more people while viewers may still edit.
+      const calls = vi.spyOn(globalThis, "fetch");
+      try {
+        await mine("set", id, "--audience", "login", "--viewers", "view", "--yes");
+        expect(calls.mock.calls.filter(([, init]) => init?.method === "PUT").map(([url]) => String(url).split("/").at(-1))).toEqual(["viewer-access", "sharing-defaults"]);
+      } finally { calls.mockRestore(); }
+      expect(await reader(fresh)).toBe("reads");
       // Somebody's own defaults go first.
       await done("team", "defaults", "set", "--workspace", id, "--audience", "private");
       expect(await reader(await add("Harbour own"))).toBe("nothing");

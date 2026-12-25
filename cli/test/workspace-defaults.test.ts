@@ -67,6 +67,10 @@ it("says first that a change for viewers counts for existing artifacts, and othe
   const effects = async (...args: string[]) => (await defaults(server)("set", "design", ...args, "--dry-run", "--json")).value.effects;
   for (const viewers of ["view", "edit"]) for (const more of [[], ["--audience", "public"]])
     expect((await effects("--viewers", viewers, ...more))[0]).toMatch(/^This also changes artifacts that exist already, at once and whoever owns them, except those with a setting of their own\.$/);
+  // The server gives viewers `site.content.edit` and `site.source.export`, and only to accounts that the main link itself lets in.
+  const reach = "This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner.";
+  expect((await effects("--viewers", "edit")).slice(1, 3)).toEqual(["Viewers may then change the content, and read and download the source files.", reach]);
+  expect((await effects("--viewers", "view")).slice(1, 3)).toEqual(["Viewers may then no longer change the content, or read and download the source files, unless a role allows it.", reach]);
   expect((await effects("--comments", "off")).join("\n")).toMatch(/Artifacts that exist already keep their access/);
   expect((await effects("--comments", "off")).join("\n")).not.toMatch(/also changes artifacts/);
 });
@@ -80,38 +84,71 @@ it("defaults that change before they are sent are exit 4, and nothing is sent", 
     expect(stopped).toMatchObject({ code: 4, out: "", err: expect.stringMatching(/^Nothing was changed\./) });
     state.workspacePolicies.clear(); state.workspaceViewers.clear();
     let reads = 0;
-    const silent = await defaults(server, { after: (_, url) => { if (url.pathname.endsWith("/viewer-access") && ++reads === 1) change(); } })("set", "design", "--comments", "off", "--json");
+    const silent = await defaults(server, { after: (_, url) => { if (url.pathname.endsWith("/viewer-access") && ++reads === 1) change(); } })("set", "design", "--comments", "off", "--yes", "--json");
     expect(silent).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", next: expect.stringMatching(/workspace defaults show tenant_1/) } });
   }
   expect(writes(server)).toEqual([]);
 });
 
-it("a lost or unclear answer is never reported as done, and is sent once", async ({ server }) => {
+it("a lost or unclear first answer is never reported as done, and the second change is not sent", async ({ server }) => {
   design(server);
-  const token = server.state.empowered(["workspaces"], lead), both = ["set", "design", "--comments", "off", "--viewers", "view", "--json"];
-  const cases: Options[] = [{ after: (method, url) => { if (policyPut(method, url)) dropped(); } }, ...[new Response("", { status: 504 }), Response.json({}), Response.json({ policy: { audience: "public", comments: true } })]
-    .map(reply => ({ intercept: (method: string, url: URL) => policyPut(method, url) ? reply : undefined }))];
-  for (const options of cases) {
-    server.state.workspacePolicies.clear();
-    const { code, value, error } = await defaults(server, { ...options, token })(...both);
-    expect({ code, value, error }).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/may have been saved[^]*Whether viewers may edit was not sent/) } });
-    expect(error.message).toContain("workspace defaults show tenant_1");
-    expect(error.next).toMatch(looking);
+  const token = server.state.empowered(["workspaces"], lead), lost = [new Response("", { status: 504 }), Response.json({})];
+  const cases = [
+    { viewers: "view", first: viewersPut, path: "viewer-access", unsent: "Not sent: new artifacts start with private, comments off.", replies: [...lost, Response.json({ choice: "edit", effective: "edit" })] },
+    { viewers: "edit", first: policyPut, path: "sharing-defaults", unsent: "Not sent: viewers may edit.", replies: [...lost, Response.json({ policy: { audience: "public", comments: true } })] },
+  ];
+  for (const { viewers, first, path, unsent, replies } of cases) {
+    const from = writes(server).length, both = ["set", "design", "--comments", "off", "--viewers", viewers, "--yes", "--json"];
+    for (const options of [{ after: (method: string, url: URL) => { if (first(method, url)) dropped(); } }, ...replies.map(reply => ({ intercept: (method: string, url: URL) => first(method, url) ? reply.clone() : undefined }))] as Options[]) {
+      server.state.workspacePolicies.clear(); server.state.workspaceViewers.clear();
+      const { code, value, error } = await defaults(server, { ...options, token })(...both);
+      expect({ code, value, error }).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved"), next: expect.stringMatching(looking) } });
+      expect(error.message).toContain(unsent);
+    }
+    expect(writes(server).slice(from)).toEqual(["PUT tenant_1/" + path]);
+    const refused = await defaults(server, { token, intercept: (method, url) => first(method, url) ? Response.json({ error: "Not now" }, { status: 400 }) : undefined })(...both);
+    expect(refused).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/^Nothing was changed\. .*Not now/) } });
+    expect(writes(server)).toHaveLength(from + 1);
   }
-  expect(writes(server)).toEqual(["PUT tenant_1/sharing-defaults"]);
   const alone = await defaults(server, { after: (method, url) => { if (viewersPut(method, url)) dropped(); } })("set", "design", "--viewers", "view", "--json");
-  expect(alone).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved"), next: expect.stringMatching(looking) } });
+  expect(alone).toMatchObject({ code: 1, value: undefined, error: { message: expect.not.stringContaining("Not sent"), next: expect.stringMatching(looking) } });
 });
 
-it("exit 5 says what was saved when the second change fails", async ({ server }) => {
+it("what closes goes first, and exit 5 says what was saved when the second change fails", async ({ server }) => {
   design(server);
-  const run = (reply: () => Response) => defaults(server, { intercept: (method, url) => viewersPut(method, url) ? reply() : undefined })("set", "design", "--comments", "off", "--viewers", "view", "--json");
-  const refused = await run(() => Response.json({ error: "Not now" }, { status: 403 }));
-  expect(refused).toMatchObject({ code: 5, value: { changed: true, comments: false, inherited: false, viewers: "edit", before: { comments: true }, failed: { viewers: "view", maybeSaved: false } },
-    error: { code: "partly_done", message: expect.stringMatching(/^Saved: new artifacts start with private, comments off\.\nNot saved: viewers may not edit\.\n.*Not now/), next: expect.stringMatching(looking) } });
-  server.state.workspacePolicies.clear();
-  const lost = await run(() => new Response("", { status: 502 }));
-  expect(lost).toMatchObject({ code: 5, value: { viewers: null, failed: { viewers: "view", maybeSaved: true } }, error: { message: expect.stringMatching(/\nNot confirmed: viewers may not edit\.\n[^]*may have been saved/) } });
+  const { state } = server, clear = () => { state.workspacePolicies.clear(); state.workspaceViewers.clear(); };
+  const run = (viewers: string, second: typeof policyPut, reply: () => Response | undefined) => { clear(); return defaults(server, { intercept: (method, url) => second(method, url) ? reply() : undefined })("set", "design", "--audience", "public", "--comments", "off", "--viewers", viewers, "--yes", "--json"); };
+  for (const [viewers, order] of [["view", ["viewer-access", "sharing-defaults"]], ["edit", ["sharing-defaults", "viewer-access"]]] as const) {
+    const from = writes(server).length;
+    expect(await run(viewers, policyPut, () => undefined)).toMatchObject({ code: 0, value: { audience: "public", viewers } });
+    expect(writes(server).slice(from)).toEqual(order.map(path => "PUT tenant_1/" + path));
+  }
+  const no = () => Response.json({ error: "Not now" }, { status: 403 }), gone = () => new Response("", { status: 502 });
+
+  // The new artifacts are not public while viewers may still edit.
+  const closed = await run("view", policyPut, no);
+  expect(closed).toMatchObject({ code: 5, value: { changed: true, audience: "private", comments: true, inherited: true, viewers: "view", openToMore: false, failed: { audience: "public", comments: false, maybeSaved: false } },
+    error: { code: "partly_done", message: expect.stringMatching(/^Saved: viewers may not edit\.\nNot saved: new artifacts start with [^\n]*, comments off\.\n.*Not now/), next: expect.stringMatching(looking) } });
+  expect(state.workspacePolicies.size).toBe(0);
+  expect(await run("view", policyPut, gone)).toMatchObject({ code: 5, value: { audience: null, comments: null, inherited: null, openToMore: null, viewers: "view", failed: { audience: "public", maybeSaved: true } }, error: { message: expect.stringMatching(/\nNot confirmed: new artifacts start with [^]*may have been saved/) } });
+
+  expect(await run("edit", viewersPut, no)).toMatchObject({ code: 5, value: { audience: "public", comments: false, inherited: false, viewers: "edit", viewersInherited: true, openToMore: true, failed: { viewers: "edit", maybeSaved: false } },
+    error: { message: expect.stringMatching(/^Saved: new artifacts start with [^\n]*, comments off\.\nNot saved: viewers may edit\.\n.*Not now/) } });
+  expect(await run("edit", viewersPut, gone)).toMatchObject({ code: 5, value: { audience: "public", viewers: null, viewersInherited: null, failed: { viewers: "edit", maybeSaved: true } }, error: { message: expect.stringMatching(/\nNot confirmed: viewers may edit\./) } });
+});
+
+it("asks before the workspace stops following the server, also if nothing opens", async ({ server }) => {
+  design(server);
+  const asked: string[] = [], no = { ask: async (question: string) => { asked.push(question); return "no"; } };
+  // Already so on the server, but saving it for the workspace is what cannot be taken back.
+  for (const comments of ["off", "on"]) {
+    expect(await defaults(server)("set", "design", "--comments", comments, "--json")).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringContaining("--yes") } });
+    expect(await defaults(server, no)("set", "design", "--comments", comments)).toMatchObject({ code: 1, err: "Nothing was changed." });
+    expect(asked.pop()).toMatch(/Until now new artifacts followed the default of the server\. The server offers no way back to that\./);
+  }
+  expect(writes(server)).toEqual([]);
+  expect((await defaults(server)("set", "design", "--comments", "off", "--yes", "--json")).value).toMatchObject({ changed: true, openToMore: false });
+  expect((await defaults(server)("set", "design", "--comments", "on", "--json")).value).toMatchObject({ changed: true });
 });
 
 it("names the way for the operator token, a member, a stranger, a sign-in without the power and a disabled workspace", async ({ server }) => {
@@ -123,7 +160,9 @@ it("names the way for the operator token, a member, a stranger, a sign-in withou
     const operator = await defaults(server, { token: state.operatorToken })(...args, "--json");
     expect(operator, args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "personal_sign_in_required", message: expect.stringMatching(/operator token cannot.*Unset RESLOPE_TOKEN.*login --allow workspaces$/) } });
     expect(operator.error).not.toHaveProperty("next");
-    expect(await defaults(server, { token: server.token(lead) })(...args, "--json")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringContaining("login --allow workspaces") } });
+    const plain = await defaults(server, { token: server.token(lead) })(...args, "--json");
+    expect(plain).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringContaining("login --allow workspaces") } });
+    expect(plain.error.message).not.toMatch(/operator token|RESLOPE_PUBLISH_API_TOKEN/);
     const others = [await defaults(server, { token: state.empowered(["workspaces"], "member@example.com") })(...args, "--json"), await defaults(server, { token: state.empowered(["workspaces"], "nobody@example.com") })(...args, "--json")];
     expect(others).toMatchObject([{ code: 1, value: undefined, error: { code: "role_required", message: expect.stringContaining("does not administer the workspace") } }, { code: 1, value: undefined, error: { code: "not_found" } }]);
     for (const { error } of [operator, ...others]) expect(error.message).not.toMatch(/tenant(?!_1)|\bsite|scope/i);

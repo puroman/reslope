@@ -178,11 +178,11 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
    * Runs a command with the workspaces it can see, or refuses. Only an administrator of the server gets this role in the list; to
    * any other, the server says itself whether it administers. With `workspaces`, the address of the workspace decides.
    */
-  const manage = (work: (c: ReslopeClient, rows: Workspace[]) => Promise<void>, power: "admin" | "workspaces" = "admin") => asAdmin(async c => {
+  const manage = (work: (c: ReslopeClient, rows: Workspace[]) => Promise<void>, power: "admin" | "workspaces" = "admin", personal?: true) => asAdmin(async c => {
     const rows = await all(c);
     if (power === "admin" && !rows.some(platform)) await c.adminLog(undefined, 1);
     await work(c, rows);
-  }, power);
+  }, power, personal);
 
   /** The one workspace with this ID or slug. */
   async function find(c: ReslopeClient, rows: Workspace[], text: string) {
@@ -361,7 +361,7 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
     throw new CliError(t("Nothing was changed. The workspace or the member is not as you saw it any more: {member}", { member: now ? memberLine(now) : t("the server does not list them") }), EXIT.changed);
   }
 
-  workspaceDefaults(session, workspace, shared, { manage, find, view: workspaceView, name: workspaceName });
+  workspaceDefaults(session, workspace, shared, { manage: work => manage(work, "workspaces", true), find, view: workspaceView, name: workspaceName });
 
   const members = workspace.command("members").description(t("List the members of a workspace, add and remove them, and change their role"));
   const person = t("email address or user ID"), roles = () => new Option("--role <role>", t("member or admin (administrator of the workspace)")).choices(["member", "admin"]);
