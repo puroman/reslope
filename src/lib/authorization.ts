@@ -11,11 +11,11 @@ import { managementReason } from "@/lib/management-reason";
 import { createId, type Row } from "@/lib/metadata-model";
 import { isTokenSession } from "@/lib/publish-token";
 import { checkRateLimit, clientKey } from "@/lib/ratelimit";
-import { activeAdmins, memberRole, recordRbacAudit, requireTenantManager, tenantActive } from "@/lib/rbac-access";
+import { activeAdmins, memberRole, recordRbacAudit, requireTenantManager, serverManager, tenantActive } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { canReadSite } from "@/lib/share";
-import { auditor, personalTokenId, requirePower } from "@/lib/token-powers";
+import { auditor, personalTokenId, requirePeopleScope, requirePower } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 const identifier = z.string().min(1).max(200);
@@ -182,6 +182,7 @@ export async function mutateBinding(request: Request, input: unknown, bindingId?
     if (!assignable(target.type, who.type, true).includes(roleId)) {
       throw new BadRequestError("Invalid subject, resource or role combination");
     }
+    const log = target.type === "tenant" ? await serverManager(request, tenantId, session) : null;
     let saved: Row | undefined;
     if (remove) {
       if (target.type === "tenant") {
@@ -204,7 +205,9 @@ export async function mutateBinding(request: Request, input: unknown, bindingId?
       }
     }
     const detail = { subject: who, roleId, bindingId: bindingId ?? saved?.id, managementReason: managementReason(request) };
-    await recordRbacAudit(q, tenantId, auditor(session), remove ? "authorization.revoke" : "authorization.grant", target.id, JSON.stringify(detail));
+    const action = remove ? "authorization.revoke" : "authorization.grant";
+    await recordRbacAudit(q, tenantId, auditor(session), action, target.id, JSON.stringify(detail));
+    await log?.(action, `${roleId} for ${"id" in who ? who.id : who.type}`);
     return saved ? binding(saved) : { ok: true };
   });
 }
@@ -217,6 +220,7 @@ export async function authorizationSubjects(request: Request, target: Resource) 
   if (new URL(request.url).searchParams.get("type") === "tenant") {
     return { subjects: await rbacQuery("SELECT id,name FROM tenants WHERE id=$1", [tenantId]) };
   }
+  requirePeopleScope(session);
   const { term, offset, next } = page(request);
   const rows = await rbacQuery(`SELECT u.id,u.display_name,u.email FROM tenant_members m JOIN users u ON u.id=m.user_id
      WHERE m.tenant_id=$1 AND u.disabled_at IS NULL AND u.guest_since IS NULL

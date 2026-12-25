@@ -458,6 +458,14 @@ it("keeps the keyboard in Settings at the button of the same server when the num
     await until(async () => (await rows())[1] !== before, "The numbers are the same");
     assert.equal(await app.ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText"), button);
   }
+  // It does not go to that button when the person has moved on in the list.
+  await app.ask("size", 480, 420);
+  await until(() => app.ask("run", 0, `document.querySelector(".scroll").scrollHeight > document.querySelector(".scroll").clientHeight + 100`), "All fits");
+  await app.ask("run", 0, `${labelled(`Remove Team · ${other.slice(7)}`)}.focus(); document.querySelector(".scroll").scrollTop = 0`);
+  const before = (await rows())[1];
+  await comesBack();
+  await until(async () => (await rows())[1] !== before, "The numbers are the same");
+  assert.equal(await app.ask("run", 0, `document.querySelector(".scroll").scrollTop`), 0);
 });
 
 it("tells in Settings how the library is, where its data is and how much space it has", async () => {
@@ -536,6 +544,17 @@ it("opens at login on macOS only when a library is there, and asks for the appro
   await app.ask("run", 0, `${toggle}.click()`);
   await app.ask("approve");
   await until(async () => await app.ask("run", 0, `${toggle}.ariaChecked`) === "true", "It is not on again");
+  // Who takes it out of the login items has not been refused anything, and neither has a person who waits for the answer to a click.
+  await app.ask("removeLogin");
+  await comesBack();
+  await until(async () => await app.ask("run", 0, `${toggle}.ariaChecked`) === "false", "It is still on");
+  assert.doesNotMatch(await text(), /not allowed/);
+  await app.ask("run", 0, `window.said = ""; new MutationObserver(() => { said += document.body.innerText; }).observe(document.body, { childList: true, subtree: true });
+    dispatchEvent(new Event("focus")); ${toggle}.click()`);
+  await says("macOS asks for your approval first.");
+  assert.doesNotMatch(await app.ask("run", 0, "said"), /not allowed/);
+  await app.ask("approve");
+  await until(async () => !(await text()).includes("approval"), "It still asks");
   rmSync(join(profile, "library"), { recursive: true });
   await comesBack();
   await until(async () => (await rows()).length === 2, "The folder is still there");

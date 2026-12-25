@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { errorResponse, PayloadTooLargeError } from "@/lib/api-http";
 import { AuthError, EditForbiddenError } from "@/lib/auth";
 import { BadRequestError } from "@/lib/errors";
+import { overflow } from "@/lib/requests/limits";
 
 it.each([
   [400, new BadRequestError("The upload is empty")],
@@ -13,6 +14,11 @@ it.each([
   const response = errorResponse(error);
   expect(response.status).toBe(status);
   expect(await response.json()).toMatchObject({ error: error.message });
+});
+
+it("names the limit that applied, and advises an upload only where uploads are taken", async () => {
+  expect(await errorResponse(overflow(4096, 1048576)).json()).toEqual({ error: "The request body exceeds 4096 bytes", limitBytes: 4096 });
+  expect(await errorResponse(overflow(1048576, 1048576)).json()).toMatchObject({ code: "inline_upload_too_large", recovery: "upload_files" });
 });
 
 it("returns the validation issues with a 400", async () => {

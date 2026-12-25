@@ -81,11 +81,16 @@ export async function setDefault(store: Changes, user: string, tenantId: string,
   return result;
 }
 
-export async function update(store: Changes, id: string, edit: Edit, now: () => number) {
+export async function update(store: Changes, id: string, edit: Edit, now: () => number, log: (change: string) => Promise<void>) {
   const before = await store.settings(id);
   if (edit.name !== undefined) await store.rename(id, edit.name.trim());
   if (edit.disabled !== undefined) await store.disable(id, edit.disabled ? now() : null);
-  const after = { name: edit.name ?? before.name, disabled: edit.disabled ?? (before.disabled_at != null) };
+  const after = { name: edit.name?.trim() ?? before.name, disabled: edit.disabled ?? (before.disabled_at != null) };
   await store.audit(id, "tenant.update", id, JSON.stringify({ before, after }));
+  const changed = [
+    after.name !== before.name && `renamed from ${before.name} to ${after.name}`,
+    after.disabled !== (before.disabled_at != null) && (after.disabled ? "disabled" : "enabled"),
+  ].filter(Boolean).join(", ");
+  if (changed) await log(changed);
   return { ok: true };
 }

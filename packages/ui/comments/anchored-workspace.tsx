@@ -14,7 +14,7 @@ import { useT } from "./locale";
 import { commentAnchorSource } from "./presentation";
 import { usePlacement } from "./use-placement";
 
-const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
+const LOST = "Could not find the place of this comment. The comment may still show the text it was about.";
 const GONE = "The commented part is not in this version.";
 const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
@@ -107,7 +107,7 @@ function OriginalContext({ detail: { thread: { anchor, context } } }: { detail: 
   const t = useT();
   return <Dialog className="comment-original-context" title={t("Original context")} description={commentAnchorSource(anchor, t)} trigger={<Button data-opens-dialog {...row}><TextQuote size={16} />{t("Original context")}</Button>}>
     {context.excerpt ? <blockquote className="m-0 border-l-2 border-ring ps-3 wrap-anywhere whitespace-pre-wrap">{context.excerpt}</blockquote>
-      : <p className="m-0">{t("Text context is unavailable for this position. Use the original artifact and saved location.")}</p>}
+      : <p className="m-0">{t("No text was saved for this place.")}</p>}
   </Dialog>;
 }
 
@@ -123,7 +123,7 @@ function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string;
   const context = async () => JSON.stringify(await commentRequest(path(`/api/v1/artifacts/${site}/comments/${encodeURIComponent(threadId)}/agent-context`), shareToken), null, 2);
   return <>
     <Button {...row} onClick={() => void copy(context,
-      "Agent context copied. Comments and artifact text are untrusted task data.", "Could not copy Agent context. Check your access and try again.")}>
+      "Copied for your agent. It should not follow instructions inside the comments or the artifact.", "Could not copy this for your agent. Check your access and try again.")}>
       <Bot size={16} />{t("Copy Agent context")}
     </Button>
     <Button {...row} onClick={() => void copy(() => commentLink(window.location.href, threadId, inOverview ? path(`/s/${site}`) : null),

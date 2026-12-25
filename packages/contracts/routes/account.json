@@ -5051,11 +5051,11 @@
         },
         "targetKind": {
           "type": "string",
-          "description": "What it was done to: user, site (an artifact) or system. New kinds can appear."
+          "description": "What it was done to: user, site (an artifact), tenant (a workspace) or system. New kinds can appear."
         },
         "targetId": {
           "type": "string",
-          "description": "The ID of the account or artifact, or the name of a task or setting."
+          "description": "The ID of the account, artifact or workspace, or the name of a task or setting."
         },
         "reason": {
           "type": [

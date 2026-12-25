@@ -15,7 +15,7 @@ import { ReactionPicker, Reactions } from "./reactions";
 
 const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
 /* They show with the pointer or the keyboard on them, and stay while one of their menus is open. */
-const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card",
+const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card pointer-coarse:gap-3",
   "[@media(hover:hover)]:[&:not(:hover>*,:focus-within,:has([open],[aria-expanded=true]))]:opacity-0");
 const messageClass = "comment-message relative mt-3 wrap-anywhere";
 
@@ -139,14 +139,14 @@ export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, on
 }) {
   const t = useT(), { permissions, thread } = detail;
   const resolved = thread.resolution.status === "resolved";
-  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-18 in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
+  return <header className={cn("@container flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-(--panel-tools) in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
     {onBack && <Button variant="ghost" size="sm" iconOnly aria-label={t("All comments")} onClick={onBack}><ArrowLeft /></Button>}
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>
     <span className={cn("thread-count min-w-0 flex-1 truncate px-1 whitespace-nowrap max-sm:invisible max-sm:w-0 max-sm:px-0 tabular-nums", quietText)}>{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
-    {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" aria-disabled={busy || undefined}
-      title={resolved ? undefined : `${t("Resolve and open the next comment")} (E)`} onClick={() => { if (!busy) onToggleResolved(); }}>
-      {resolved ? <RotateCcw /> : <Check />}{t(resolved ? "Reopen" : "Resolve")}
+    {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" className="pointer-coarse:min-w-11" aria-disabled={busy || undefined}
+      title={resolved ? t("Reopen") : `${t("Resolve and open the next comment")} (E)`} onClick={() => { if (!busy) onToggleResolved(); }}>
+      {resolved ? <RotateCcw /> : <Check />}<span className="@max-[18rem]:sr-only">{t(resolved ? "Reopen" : "Resolve")}</span>
     </Button>}
     <Popover label={t("Comment options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly className="thread-options" aria-label={t("Comment options")}><Ellipsis /></Button>}>
       <div className={cn("comment-workspace thread-menu -m-1 grid w-65 gap-1 max-sm:w-76", bodyText)}><p className={cn("m-0 px-2 py-1", quietText)}>{source}</p>{menu}</div>
@@ -165,7 +165,7 @@ export function DeleteConfirm({ busy, onDelete, onCancel }: { busy: boolean; onD
   useEffect(() => { box.current?.querySelector<HTMLElement>("button:last-child")?.focus(); }, []);
   return <div ref={box} className={cn("comment-delete-confirm mt-3 flex flex-wrap items-center gap-2 rounded-[10px] bg-accent p-3", bodyText)} role="alertdialog" aria-labelledby="comment-delete-question"
     onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
-    <p id="comment-delete-question" className="m-0 basis-full">{t("Delete this comment? Replies will be kept.")}</p>
+    <p id="comment-delete-question" className="m-0 basis-full">{t("Delete this comment? The replies stay.")}</p>
     <Button variant="danger" size="sm" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>{t("Delete")}</Button>
     <Button variant="ghost" size="sm" onClick={onCancel}>{t("Cancel")}</Button>
   </div>;
