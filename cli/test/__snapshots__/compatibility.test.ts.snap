@@ -1079,8 +1079,9 @@ Options:
   --drafts             include drafts of other people; yours are always there
   --retired            include what other people retired or replaced; yours is
                        always there
-  --current            with words: leave out drafts and what is retired or
-                       replaced
+  --current            with words or a tag: leave out what is retired or
+                       replaced, and drafts of other people; my own drafts stay,
+                       marked Draft
   --sort <order>       updated: newest change first; title: by title. With words
                        or tags, official work comes first and retired or
                        replaced work last, each in this order (choices:

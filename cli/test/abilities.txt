@@ -67,7 +67,7 @@ author | Give an agent on this machine the agent tools | POST /mcp | mcp | -
 reader | List my artifacts | GET /api/v1/me/artifacts | find | reslope_find
 reader | List public artifacts | GET /api/v1/artifacts | find --public | reslope_find
 reader | Search text, titles and tags | GET /api/v1/search | find | reslope_find
-reader | Search only current work, or include drafts | GET /api/v1/search | find --current, find --drafts | reslope_find
+reader | Search without retired and replaced work, or include drafts of others | GET /api/v1/search | find --current, find --drafts | reslope_find
 reader | Filter by kind, folder, unfiled or pinned; sort by title | GET /api/v1/feed, GET /api/v1/explore | find --kind --folder --unfiled --pinned --sort | -
 reader | List what others share with me | GET /api/v1/feed | find --shared-with-me | -
 reader | List what I share, or keep private | GET /api/v1/feed | find --shared, find --private | -

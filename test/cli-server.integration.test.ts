@@ -954,8 +954,20 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await theirs()).toEqual([]);
     expect(await theirs("--drafts")).toMatchObject([{ slug: second, status: { draft: true } }]);
     expect(await find("--shared")).toEqual([second]);
-    const current = await mine("find", "Tide", "--current", "--limit", "50");
-    expect(current.results.map((row: { slug: string }) => row.slug)).not.toContain(second);
+
+    // Of five with the same word and tag, only the oldest is no draft. All of them are mine.
+    const zephyrs: string[] = [];
+    for (let i = 0; i < 5; i++) zephyrs.push((await mine("publish", page, "--title", "Zephyr " + i)).slug);
+    for (const slug of zephyrs) await mine("tags", slug, "zephyr");
+    await database!.pool.query("UPDATE sites SET draft=TRUE WHERE slug=ANY($1)", [zephyrs.slice(1)]);
+    for (const query of [["Zephyr"], ["-t", "zephyr"]]) {
+      const { results } = await mine("find", ...query, "--current");
+      expect(Object.fromEntries(results.map((row: { slug: string; status: { draft?: boolean } }) => [row.slug, !!row.status.draft]))).toEqual(Object.fromEntries(zephyrs.map((slug, i) => [slug, i > 0])));
+    }
+    await mine("access", zephyrs[1], "team");
+    expect((await done("team", "find", "Zephyr", "--current")).results).toEqual([]);
+    await mine("lifecycle", "set", zephyrs[0], "retired");
+    expect((await mine("find", "Zephyr", "--current")).results.map((row: { slug: string }) => row.slug)).not.toContain(zephyrs[0]);
 
     const open = (caller: Caller, link: string, ...args: string[]) => reslope(caller, "find", "--collection", link, ...args), visitor = { token: "" };
     const { link } = await mine("folders", "share", id, "--audience", "login", "--yes");

@@ -87,7 +87,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List my artifacts | reader | `reslope find` | `reslope_find` |
 | List public artifacts | reader | `reslope find --public` | `reslope_find` |
 | Search text, titles and tags | reader | `reslope find` | `reslope_find` |
-| Search only current work, or include drafts | reader | `reslope find --current`, `reslope find --drafts` | `reslope_find` |
+| Search without retired and replaced work, or include drafts of others | reader | `reslope find --current`, `reslope find --drafts` | `reslope_find` |
 | Filter by kind, folder, unfiled or pinned; sort by title | reader | `reslope find --kind --folder --unfiled --pinned --sort` |  |
 | List what others share with me | reader | `reslope find --shared-with-me` |  |
 | List what I share, or keep private | reader | `reslope find --shared`, `reslope find --private` |  |

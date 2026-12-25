@@ -123,7 +123,7 @@ the public catalog explicitly if useful. There is no automatic fallback.
 reslope find --folder fld_EXAMPLE --kind document
 reslope find budget --private --sort title      # words in the title
 reslope find --shared-with-me --drafts
-reslope find quarterly report --current         # search the contents, only current work
+reslope find quarterly report --current         # search the contents, without retired work
 reslope find --collection https://your-server/c/TOKEN
 ```
 
@@ -138,7 +138,7 @@ These filters list your own artifacts, unless the table says otherwise. They nee
 | `--shared`, `--private` | Yours that others can open, or only you |
 | `--shared-with-me` | What others share with you |
 | `--drafts`, `--retired` | Adds drafts, or retired and replaced work, of other people, with `--shared-with-me`, `--folder` or `--public`. Yours are always listed. In a search, `--drafts` is the new name of `--include-drafts` |
-| `--current` | Only for a search with words, also beside `-t`: leaves out drafts and retired or replaced work |
+| `--current` | Only for a search with words or `-t`: leaves out retired and replaced work, and drafts of other people. Your own drafts stay, marked `Draft` (`status.draft` with `--json`) |
 | `--sort updated` or `title` | Newest change first, or by title. With words or tags, official work comes first and retired or replaced work last, each in this order |
 | `--collection LINK` | A shared folder or library, by its link or token, also without a sign-in |
 

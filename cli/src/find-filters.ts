@@ -36,7 +36,7 @@ export const filterOptions = (command: Command) => command
   .option("--shared-with-me", t("what others share with me"))
   .option("--drafts", t("include drafts of other people; yours are always there"))
   .option("--retired", t("include what other people retired or replaced; yours is always there"))
-  .option("--current", t("with words: leave out drafts and what is retired or replaced"))
+  .option("--current", t("with words or a tag: leave out what is retired or replaced, and drafts of other people; my own drafts stay, marked Draft"))
   .addOption(new Option("--sort <order>", t("updated: newest change first; title: by title. With words or tags, official work comes first and retired or replaced work last, each in this order")).choices(["updated", "title"]))
   .option("--collection <link>", t("open a shared folder or library by its link, also without signing in"));
 
@@ -156,7 +156,7 @@ export function filteredFind(session: Session, statusLabel: (status?: ArtifactSt
     else {
       const filtered = [folder, unfiled, pinned, kind, shared, flags.private, sharedWithMe, retired, sort, searching ? undefined : drafts].some(value => value !== undefined);
       if (current && filtered) usage("--current works only for a search without other filters: the server always lists your own drafts and retired artifacts.");
-      if (current && !words.join("").trim()) usage("--current needs words to search for, also beside a tag. Add words, or leave out --current.");
+      if (current && (!searching || words.length && !words.join("").trim())) usage("--current needs words to search for or a tag.");
       if (current && (drafts || includeDrafts)) usage("Choose one of --current, --drafts");
       if (current || drafts) readTags(flags.tag);
       if (!filtered) return false;
