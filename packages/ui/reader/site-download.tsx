@@ -17,23 +17,22 @@ const dialogClass = cn("m-auto w-[min(27.5rem,calc(100vw-2rem))] rounded-2xl bor
 const labelClass = "grid gap-1.5 text-[13px]/[18px] font-medium text-(--color-text-secondary) sm:text-xs/4";
 const noteClass = "m-0 text-(--color-text-secondary)";
 
-type Props = { request: typeof fetch; slug: string; editToken?: string | null; versionId?: string; management?: boolean };
+type Props = { request: typeof fetch; slug: string; versionId?: string; management?: boolean };
 
 /** A download button. It asks for the version when the page has not chosen one, and for a reason when an administrator downloads. */
-export default function SiteDownload({ label, menuItem = true, ...props }: Props & { label?: string; menuItem?: boolean }) {
+export default function SiteDownload(props: Props) {
   const { t } = useUi();
   const [open, setOpen] = useState(false);
   return <>
-    <Button variant={menuItem ? "menu" : "ghost"} size={menuItem ? "md" : "sm"} data-ui-action="download" role={menuItem ? "menuitem" : undefined}
-      className={menuItem ? "reader-menu-action" : undefined} onClick={() => setOpen(true)}>
-      <Download size={14} aria-hidden="true" /> {label ?? t(props.versionId ? "Download this version" : "Download")}
+    <Button variant="ghost" size="sm" data-ui-action="download" onClick={() => setOpen(true)}>
+      <Download size={14} aria-hidden="true" /> {t("Download")}
     </Button>
     {open && createPortal(<DownloadDialog {...props} onClose={() => setOpen(false)} />, document.body)}
   </>;
 }
 
 /** The dialog behind the button. The page that opens it itself renders it into the body. */
-export function DownloadDialog({ request, slug, editToken, versionId, management, onClose }: Props & { onClose: () => void }) {
+export function DownloadDialog({ request, slug, versionId, management, onClose }: Props & { onClose: () => void }) {
   const { t, locale } = useUi();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -43,7 +42,7 @@ export function DownloadDialog({ request, slug, editToken, versionId, management
   const [selected, setSelected] = useState(versionId ?? "");
   const { busy = false, done, error } = state;
   const ready = !busy && (!management || Boolean(reason.trim()));
-  const headers: Record<string, string> = { ...(editToken && { "x-edit-token": editToken }), ...(management && managementReasonHeaders(reason)) };
+  const headers: Record<string, string> = management ? managementReasonHeaders(reason) : {};
   useEffect(() => { dialog.current?.showModal(); }, []);
 
   async function loadVersions() {
@@ -66,7 +65,7 @@ export function DownloadDialog({ request, slug, editToken, versionId, management
   return <NativeDialog ref={dialog} className={dialogClass} aria-labelledby={titleId} onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}>
     <form className="grid gap-4 px-5 pt-4 pb-4" onSubmit={event => void download(event)}>
       <h2 id={titleId} className="m-0 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{t("Download")}</h2>
-      <p className={noteClass}>{t("Uploaded archives keep their original format. Folders and other artifacts download as ZIP; documents include the original file in original/. Unsaved edits are not included.")}</p>
+      <p className={noteClass}>{t("Uploaded archives keep their original format. Folders and other artifacts download as ZIP; documents include the original file in original/.")}</p>
       {management && <>
         <label className={labelClass}><span>{t("Reason (required)")}</span>
           <Textarea required maxLength={500} rows={3} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} />

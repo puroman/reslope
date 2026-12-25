@@ -27,9 +27,12 @@ This file lists the changes people notice in each release: what is new, what is 
   - Setting an official, draft, retired or replaced version: `reslope versions official` and `reslope lifecycle set`. The marks stay visible.
   - The data panel: `reslope data`.
   - Editing the description and tags: `reslope set`. Saving a copy: `reslope fork`.
-  - Opening the browser editor: `reslope edit`, or `reslope pull` and `reslope push`.
   - Comparing two versions. A comment still shows what it looked like before and after its fix.
   - The phone and tablet sizes, full screen, the presentation view, "Hide controls", the library list and the administrator activity. Your browser does the first ones. An old address with `presentation=1` or `panel=data` opens the reader.
+- **The browser editor is gone.** Change one file with `reslope edit`, or a whole artifact with `reslope pull` and `reslope push`. An old `/edit` address opens the artifact.
+- **The "Publish this page" bookmark is gone.** Use `reslope publish`, or Upload in the library. A bookmark you still have opens the library and publishes nothing.
+- **Explore is now the library's Public view.** It needs no account, and `/explore` leads there. In a terminal, use `reslope find --public`.
+- **The notification center page is gone.** The bell keeps the same list and now also shows on a phone. In a terminal, `reslope comments list <slug>` shows the comments of an artifact. `/notifications` opens the library.
 
 ### Fixed
 

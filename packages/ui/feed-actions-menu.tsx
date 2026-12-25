@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentType } from "react";
-import { ArrowUpRight, Copy, Download, Ellipsis, FileUp, Folder, FolderInput, FolderPlus, Inbox, Link2, Pencil, Pin, Share2, Tag, Trash2 } from "lucide-react";
+import { ArrowUpRight, Copy, Download, Ellipsis, FileUp, Folder, FolderInput, FolderPlus, Inbox, Link2, Pin, Share2, Tag, Trash2 } from "lucide-react";
 import type { FeedPermissions } from "@reslope/contracts/directory";
 import { Button } from "./design/button";
 import { useConfirm } from "./design/confirm";
@@ -11,10 +11,10 @@ const NEW_FOLDER = "__new__";
 type ActionPermissions = Partial<Pick<FeedPermissions, "canManageSharing" | "canEditContent" | "canDelete">>;
 type ItemLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { slug: string; href: string }>;
 
-export default function FeedActionsMenu({ slug, href, title, kind, permissions, SiteLink, request, editToken,
+export default function FeedActionsMenu({ slug, href, title, permissions, SiteLink, request,
   pinned, folderId, folders, moving, sharingOpening, appearance = "card", onShare, onCopy, onPin, onUpload, onFork, onMove, onNewFolder, onDelete, onLifecycle }: {
-  href?: string; slug: string; title: string; kind: string; permissions?: ActionPermissions; SiteLink: ItemLink;
-  request: typeof fetch; editToken?: string; pinned: boolean; folderId: string | null;
+  href?: string; slug: string; title: string; permissions?: ActionPermissions; SiteLink: ItemLink;
+  request: typeof fetch; pinned: boolean; folderId: string | null;
   folders: readonly { id: string; name: string }[]; moving: boolean; sharingOpening?: boolean;
   appearance?: "card" | "row";
   onShare: (anchor: HTMLElement) => void; onCopy: () => void; onPin?: () => void; onUpload: () => void;
@@ -40,9 +40,6 @@ export default function FeedActionsMenu({ slug, href, title, kind, permissions, 
       {onPin && <MenuItem label={pinned ? t("Unpin artifact") : t("Pin artifact")} icon={<Pin />} onClick={onPin} />}
       <MenuItem label={t("Download")} icon={<Download />} onClick={() => setDownload(count => count + 1)} />
       <Separator />
-      {permissions?.canEditContent && kind !== "document" && (
-        <MenuLinkItem label={t("Edit")} icon={<Pencil />} href={`/s/${slug}/edit`} render={<SiteLink slug={slug} href={`/s/${slug}/edit`} />} />
-      )}
       {permissions?.canEditContent && <MenuItem label={t("Upload new version")} icon={<FileUp />} onClick={onUpload} />}
       {onLifecycle && <MenuItem label={t("Artifact status")} icon={<Tag />} onClick={() => trigger.current && onLifecycle(trigger.current)} />}
       {onFork && <MenuItem label={t("Save a copy")} icon={<Copy />} onClick={onFork} />}
@@ -66,7 +63,7 @@ export default function FeedActionsMenu({ slug, href, title, kind, permissions, 
       </>}
     </Menu>
     {download > 0 && <span ref={downloadHost} className="sr-only" inert aria-hidden="true">
-      <SiteDownload slug={slug} editToken={editToken} request={request} menuItem={false} />
+      <SiteDownload slug={slug} request={request} />
     </span>}
   </>;
 }

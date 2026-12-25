@@ -7,7 +7,7 @@ import { prepareViewerNavigation } from "./viewer-return";
 
 type Destination = { external: true; url: string } | { external: false; path: string; newTab: boolean };
 const allow = (frame: HTMLIFrameElement | null) => frame?.contentWindow?.postMessage({ type: "artifact:platform-navigation-enabled" }, "*");
-const PLACES: Record<string, string> = { "/me": "My sites", "/account": "Account", "/explore": "Explore" };
+const PLACES: Record<string, string> = { "/me": "My sites", "/account": "Account", "/explore": "Public" };
 
 /** An artifact cannot leave its frame by itself. It names a destination, and the reader asks before going there. */
 export default function PreviewNavigation({ frameRef }: { frameRef: RefObject<HTMLIFrameElement | null> }) {

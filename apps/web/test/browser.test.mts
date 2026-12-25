@@ -162,15 +162,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$eval('meta[name="theme-color"]', meta => meta.content), "#000000");
     assert.equal(await page.$eval("html", html => getComputedStyle(html).colorScheme), "dark");
 
-    const beforeExplore = api.requests.length;
+    const beforePublic = api.requests.length;
     await page.goto(base + "/explore");
-    await heading("Explore");
-    assert.equal(page.url(), base + "/explore");
-    assert.equal(await page.title(), "Explore — Sample Workspace");
-    assert.equal(await page.$eval("link[rel=canonical]", link => link.href), base + "/explore");
-    assert.equal(await page.$eval('.app-toolbar input[type="search"]', input => input.getAttribute("aria-label")), "Search site titles");
+    await heading("Public");
+    assert.equal(page.url(), base + (basePath ? "" : "/") + "?scope=public");
     assert.equal(await page.evaluate(() => window.webDocument), undefined);
-    assert.ok(api.requests.length > beforeExplore, "navigation fetched fresh HTTP data");
+    assert.ok(api.requests.length > beforePublic, "navigation fetched fresh HTTP data");
     assert.match(await page.$eval("main", main => main.textContent), /Public field guide/);
     assert.doesNotMatch(await page.content(), /Team planning notes|synthetic-private-user-id/);
     const thumbnail = await page.waitForSelector('main iframe[src*="__artifact_thumb=1"]');
@@ -182,14 +179,13 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(page.url(), base + "/");
     assert.equal(await page.evaluate(() => window.webDocument), undefined);
     await page.goForward();
-    await heading("Explore");
-    assert.equal(page.url(), base + "/explore");
+    await heading("Public");
+    assert.equal(page.url(), base + (basePath ? "" : "/") + "?scope=public");
     assert.equal(await page.evaluate(() => window.webDocument), undefined);
 
-    assert.equal((await page.goto(base + "/explore?lang=zh-CN"))!.status(), 200);
-    await heading("Explore");
+    assert.equal((await page.goto(base + "/?scope=public&lang=zh-CN"))!.status(), 200);
+    await heading("Public");
     assert.equal(await page.$eval("html", html => html.lang), "en");
-    assert.equal(await page.title(), "Explore — Sample Workspace");
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(await page.$eval("html", html => html.style.colorScheme), "dark");
     await page.click(".app-brand");
@@ -199,12 +195,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$(".auth-menu [aria-haspopup=menu]"), null);
 
     api.fail();
-    await page.goto(base + "/explore");
+    await page.goto(base + "/?scope=public");
     await heading("Failed to load");
-    assert.equal(await page.$eval("main a", link => link.href), base + "/explore");
+    assert.equal(await page.$eval("main a", link => link.href), base + "/?scope=public");
     api.recover();
-    await page.goto(base + "/explore");
-    await heading("Explore");
+    await page.goto(base + "/?scope=public");
+    await heading("Public");
 
     assert.equal((await page.goto(base + "/missing"))!.status(), 404);
     await heading("Page not found");
@@ -302,7 +298,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Back to your terminal");
     assert.deepEqual(api.approvals.at(-1), { code: "ABCD-1234", origin: new URL(api.apiUrl).origin });
 
-    await page.goto(api.apiUrl + "/explore");
+    await page.goto(api.apiUrl + "/?scope=public");
     await page.waitForFunction(() => !document.getElementById("web-state"));
     assert.equal(await page.$('head meta[name="robots"]'), null);
     await page.evaluate(() => { window.artifactNavigation = "same document"; });
@@ -777,12 +773,12 @@ test("a refused sign-out keeps the session visible and allows retry", async t =>
     assert.equal(request.method(), "POST");
     return request.respond({ contentType: "application/json", body: JSON.stringify({ ok: ++attempts > 1 }) });
   });
-  await page.goto(api.apiUrl + "/explore");
+  await page.goto(api.apiUrl + "/?scope=public");
   await page.locator(".account-trigger > button").click();
   const signOut = page.locator('.auth-menu ::-p-text(Sign out)');
   await signOut.click();
   await page.waitForSelector(".auth-menu [role=alert]");
-  assert.equal(new URL(page.url()).pathname, "/explore");
+  assert.equal(new URL(page.url()).search, "?scope=public");
   await Promise.all([page.waitForNavigation(), signOut.click()]);
   assert.equal(new URL(page.url()).pathname, "/");
   assert.equal(attempts, 2);

@@ -23,13 +23,13 @@ for (const mount of ["", "/migration"]) {
     await openPage(page, publicUrl + "/?scope=recent");
     await page.waitForSelector('[data-feed-scope="recent"]');
 
-    const explore = publicUrl + "/explore";
+    const listing = publicUrl + "/?scope=public";
     const search = 'input[aria-label="Search site titles"]';
     const sort = 'select[aria-label="Sort"]';
     const results = 'main [data-result-count]';
     const clearSearch = 'main ::-p-aria([name="Clear the search"][role="button"])';
     const publicRelease = 'main a[aria-label="Open Public release"]';
-    await openPage(page, explore);
+    await openPage(page, listing);
     await page.waitForSelector(publicRelease, { visible: true });
     assert.deepEqual(await page.$$eval(".lib-card .ds-card-title", els => els.map(el => el.textContent)), ["Public release"]);
     assert.equal(await page.$('main ::-p-aria([name="Upload"][role="button"])'), null);
@@ -52,7 +52,7 @@ for (const mount of ["", "/migration"]) {
       [Array.from({ length: 12 }, (_, i) => "fixture-owned-" + String(i).padStart(2, "0"))],
     );
     assert.equal(promoted.rowCount, 12);
-    await openPage(page, explore + "?sort=title");
+    await openPage(page, listing + "&sort=title");
     const currentPage = 'nav[aria-label="Pagination"] [aria-current="page"]';
     const next = 'nav[aria-label="Pagination"] ::-p-aria([name="Next"][role="button"])';
     await page.waitForSelector(currentPage, { visible: true });
@@ -70,7 +70,7 @@ for (const mount of ["", "/migration"]) {
     await Promise.all([page.waitForNavigation(), page.click("button[name=account][value=owner]")]);
     await settleWelcome(page);
     await page.waitForSelector('[data-feed-scope="owned"]', { visible: true });
-    await openPage(page, explore + "?sort=title");
+    await openPage(page, listing + "&sort=title");
     await page.locator('::-p-aria([name="Fixture Owner"][role="button"])').click();
     await page.waitForSelector('[role="menu"] a[href$="/admin"]', { visible: true });
     await page.keyboard.press("Escape");

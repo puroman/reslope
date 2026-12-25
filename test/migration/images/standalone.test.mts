@@ -199,7 +199,7 @@ for (const prefix of ["", "/team/artifacts"]) {
     await assertAgentDocuments(base);
     await assertGatewayRoutes(base);
     assert.equal((await json(await http("/api/v1/instance"))).release, JSON.parse(await readFile("package.json", "utf8")).version);
-    const document = await (await expectStatus(await http("/explore"), 200)).text();
+    const document = await (await expectStatus(await http("/?scope=public"), 200)).text();
     assert.match(document, /<!doctype html>/i);
     const bundle = [...document.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)]
       .map(([, value]) => value).filter(value => value.startsWith(prefix + "/_web/assets/"));
@@ -208,7 +208,7 @@ for (const prefix of ["", "/team/artifacts"]) {
       const asset = await expectStatus(await http(path, { at: origin }), 200);
       assert.match(asset.headers.get("cache-control"), /immutable/);
     }
-    await expectStatus(await http("/explore", { headers: { accept: "application/vnd.reslope.shell+json" } }), 200);
+    await expectStatus(await http("/?scope=public", { headers: { accept: "application/vnd.reslope.shell+json" } }), 200);
     await expectStatus(await http("/icon.png"), 200);
     await expectStatus(await http("/brand/social.png", { headers: { range: "bytes=0-9" } }), 206);
     const worker = await expectStatus(await http("/vendor/pdfjs/pdf.worker.min.mjs", { method: "HEAD" }), 200);
@@ -255,7 +255,7 @@ for (const prefix of ["", "/team/artifacts"]) {
 
     const latest = await assertLivePublication(http, slug, versionId);
     await remove(web);
-    await expectStatus(await http("/explore"), 502);
+    await expectStatus(await http("/?scope=public"), 502);
     assert.equal((await cli.run("info", "--", slug)).currentVersionId, latest);
     assert.equal((await mcp("read", { file: "index.html", slug })).text, html);
     assert.equal((await json(await http("/api/v1/artifacts/" + slug, { auth: true }))).version.id, latest);

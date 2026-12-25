@@ -13,11 +13,11 @@ for (const mount of mounts) {
     const site = await page.evaluate(async base => {
       const response = await fetch(base + "/api/v1/publications", {
         method: "POST", headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ title: "Explore link", visibility: "private",
-          html: `<!doctype html><html><head><title>Explore link</title></head><body>
+        body: JSON.stringify({ title: "Public link", visibility: "private",
+          html: `<!doctype html><html><head><title>Public link</title></head><body>
             <main style="margin: 220px auto 0; width: max-content">
               <h1>Directory</h1>
-              <a id="explore" href="${base}/explore">Open Explore</a>
+              <a id="explore" href="${base}/explore">Open the public list</a>
               <a id="authored" href="${base}/explore" onclick="event.preventDefault(); this.textContent = 'Handled inside preview'">Handle locally</a>
             </main></body></html>` }),
       });
@@ -41,7 +41,7 @@ for (const mount of mounts) {
       const link = await frame.waitForSelector("#explore", { visible: true });
       await link!.click();
       await page.waitForSelector(dialog, { visible: true });
-      assert.equal(await page.$eval(dialog + " h2", el => el.textContent), "Return to Explore?");
+      assert.equal(await page.$eval(dialog + " h2", el => el.textContent), "Return to Public?");
       assert.equal(page.url(), address);
       await page.locator(dialog + ' ::-p-aria([name="Cancel"][role="button"])').click();
       await page.waitForSelector(dialog, { hidden: true });
@@ -49,8 +49,8 @@ for (const mount of mounts) {
       await link!.click();
       await page.waitForSelector(dialog);
       await Promise.all([page.waitForNavigation(), page.locator(dialog + ' ::-p-aria([name="Continue"][role="button"])').click()]);
-      assert.equal(page.url(), publicUrl + "/explore");
-      await page.waitForSelector('::-p-aria([name="Explore"][role="heading"])', { visible: true });
+      assert.equal(page.url(), publicUrl + "/?scope=public");
+      await page.waitForSelector('::-p-aria([name="Public"][role="heading"])', { visible: true });
       await page.waitForSelector('::-p-aria([name="Fixture Owner"][role="button"])', { visible: true });
     }
   });

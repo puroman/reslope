@@ -11,7 +11,7 @@ export function platformRobots(indexingEnabled: boolean, base: string) {
   return {
     rules: {
       userAgent: "*",
-      allow: ["/", "/explore", "/for-agents"],
+      allow: ["/", "/for-agents"],
       disallow: ["/me", "/account", "/admin", "/notifications", "/tenants", "/activate", "/api/", "/oauth/"],
     },
     sitemap: `${base}/sitemap.xml`,
@@ -21,7 +21,7 @@ export function platformRobots(indexingEnabled: boolean, base: string) {
 export function platformSitemap(indexingEnabled: boolean, base: string) {
   return indexingEnabled ? [
     { url: `${base}/`, changeFrequency: "monthly" as const, priority: 1 },
-    { url: `${base}/explore`, changeFrequency: "daily" as const, priority: 0.8 },
+    { url: `${base}/?scope=public`, changeFrequency: "daily" as const, priority: 0.8 },
     { url: `${base}/for-agents`, changeFrequency: "monthly" as const, priority: 0.7 },
   ] : [];
 }

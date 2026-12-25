@@ -107,7 +107,7 @@ for (const mount of ["", "/migration"]) {
       assert.match(revoked.headers()["cache-control"], /private, no-store/);
       assert.equal(revoked.headers()["x-robots-tag"], "noindex, nofollow");
       await member.waitForSelector(unavailable, { visible: true });
-      assert.equal(await member.$eval('main ::-p-aria([name="Back to notifications"][role="link"])', el => (el as HTMLAnchorElement).href), publicUrl + "/notifications");
+      assert.equal(await member.$eval('main ::-p-aria([name="Back to home"][role="link"])', el => (el as HTMLAnchorElement).href), publicUrl + "/");
       assert.equal(await member.$("iframe"), null);
       assert.ok(!(await member.content()).includes(detailText));
       await capture(member, mount, "revoked");

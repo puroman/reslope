@@ -3,11 +3,10 @@ import { RouterLink } from "./router-link";
 import { FileX, LockKeyhole, Search, Server } from "lucide-react";
 import { useCallback, useContext, useMemo } from "react";
 import { useLoaderData, useLocation } from "react-router";
-import { EditorPage } from "./editor-page";
 import { ArtifactPage } from "./reader";
 import { NotificationTargetPage } from "./notification-target";
 import { AuthorizationPage, DeviceActivationPage, MainPasscodePage, ReaderRecoveryPage, SharePage } from "./browser-pages";
-import { FeedWorkspace, PageReceiver } from "./publish-workspace";
+import { FeedWorkspace } from "./publish-workspace";
 import { WorkspaceLayout } from "./workspace-layout";
 import { FolderSync } from "./folder-sync";
 import { BrowserAnalyticsMount } from "./browser-analytics";
@@ -15,8 +14,6 @@ import { WelcomeNotice } from "./welcome-notice";
 import { adminNav } from "./admin-routes";
 import { AdminPage } from "./admin-page";
 import { AccountLanding, AccountPage } from "./account-page";
-import { AppHead } from "./app-shell";
-import { ExploreWorkspace } from "./explore";
 import { PublicWorkspace } from "./workspace-layout";
 import { AgentPage } from "./agent-page";
 import { Collection } from "./collection";
@@ -28,8 +25,6 @@ import { mountedPath } from "./paths";
 import { isAccountRoute, type AccountRoute, type ShellPage } from "./presentation";
 import { ThemeProvider } from "@reslope/ui/theme";
 import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, ToastRegion, TooltipProvider } from "@reslope/ui/design";
-import { scrollClass } from "@reslope/ui/feed/classes";
-import { UploadButton } from "@reslope/ui/upload/feed-upload";
 import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
 
@@ -54,17 +49,14 @@ export function Shell() {
   const recovery = data.page === "reader-denied" || data.page === "reader-version-missing" ? data : null;
   const guide = data.page === "agent-setup" || data.page === "agent-reference" ? data : null;
   const accountPage = isAccountPage(data) ? data : null;
-  const receiver = data.page === "publish-from-page" ? data : null;
   const activation = data.page === "activate" ? data : null;
   const adminPage = data.page === "admin-console" ? data : null;
   const adminTitle = adminPage && adminNav.find(item => item.href === (
     adminPage.view === "tenant" ? "/admin/tenants" : pathname.replace(/\/$/, "")
   ))?.label;
-  const workspace = guide ?? accountPage ?? receiver ?? adminPage;
+  const workspace = guide ?? accountPage ?? adminPage;
   const listing = "presentation" in data ? data.presentation : undefined;
-  const viewer = listing?.viewer;
-  const landing = data.page === "home" && data.instance?.signInEnabled && !viewer && !recent;
-  const publicDirectory = data.page === "explore";
+  const landing = data.page === "home" && data.instance?.signInEnabled && !listing && !recent;
   const errors = {
     "not-found": { title: t("Page not found"), description: t("Check the address or return to the home page.") },
     forbidden: { title: t("Access denied"), description: t("You do not have access to this page.") },
@@ -79,25 +71,15 @@ export function Shell() {
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />
-      {data.page === "editor" ? <EditorPage data={data} /> : workspace ? <WorkspaceLayout account={workspace.account} section={adminPage ? "admin" : undefined}
+      {workspace ? <WorkspaceLayout account={workspace.account} section={adminPage ? "admin" : undefined}
         headerCenter={adminTitle ? <span className="truncate text-base font-medium sm:text-sm">{t(adminTitle)}</span> : undefined}>
-        {adminPage ? <AdminPage key={adminPage.account.user?.id ?? "operator"} data={adminPage} /> : receiver ? <PageReceiver /> : guide ? <AgentPage data={guide} /> : accountPage && <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />}
+        {adminPage ? <AdminPage key={adminPage.account.user?.id ?? "operator"} data={adminPage} /> : guide ? <AgentPage data={guide} /> : accountPage && <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />}
       </WorkspaceLayout> : activation ? <PublicWorkspace signInEnabled={activation.identity.oidcEnabled} landing={false}>
         <DeviceActivationPage key={activation.code} identity={activation.identity} initialCode={activation.code} basename={base} t={t} />
-      </PublicWorkspace> : publicDirectory && listing ? <ExploreWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing} />
-        : landing ? <PublicWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} landing>
+      </PublicWorkspace> : landing ? <PublicWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} landing>
           <AccountLanding base={data.base} instance={data.instance} />
         </PublicWorkspace> : data.page === "home" ? <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
-        {(viewer || listing?.anonymous) ? <>
-          {listing && <Directory key={pathname + search} listing={listing} t={t} />}
-
-        </> : <>
-          <AppHead title={t("Your artifacts")} actions={<UploadButton bar />} />
-          <div className={scrollClass}><section className="m-4 grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6 shadow-(--shadow-xs) sm:m-6">
-            <p className="m-0 text-(--color-text-secondary)">{t("A shared home for published pages, reports, and documents.")}</p>
-            <ButtonLink variant="primary" component={RouterLink} href="/explore">{t("Browse public artifacts")}</ButtonLink>
-          </section></div>
-        </>}
+        {listing && <Directory key={pathname + search} listing={listing} t={t} />}
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
         : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
@@ -114,7 +96,7 @@ export function Shell() {
           }>
             {data.page === "unavailable"
               ? <ButtonLink href={path(pathname + search)}>{t("Try again")}</ButtonLink>
-              : <ButtonLink component={RouterLink} href={data.page === "forbidden" ? "/explore" : "/"}>
+              : <ButtonLink component={RouterLink} href={data.page === "forbidden" ? "/?scope=public" : "/"}>
                 {data.page === "forbidden" ? t("Browse public artifacts") : t("Back to home")}
               </ButtonLink>}
           </FocusCard>

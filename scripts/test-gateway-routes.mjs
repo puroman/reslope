@@ -17,7 +17,7 @@ export async function assertGatewayRoutes(base, request = fetch) {
 
   const pages = [
     ["/", "home"],
-    ["/explore", "explore"],
+    ["/?scope=public", "home"],
     ["/for-agents", "agent-setup"],
     ["/activate", "activate"],
     ["/oauth/authorize", "authorize"],
@@ -29,9 +29,9 @@ export async function assertGatewayRoutes(base, request = fetch) {
   const missing = await shellPage(`${base}/route-check-${randomUUID()}`, request);
   assert.deepEqual(missing, { status: 404, page: "not-found" }, "Unknown browser URLs must reach web and answer 404");
 
-  const stripped = await request(`${base}/oauth/authorize/explore`, { redirect: "manual", headers: { accept: SHELL_MEDIA_TYPE } });
+  const stripped = await request(`${base}/oauth/authorize/for-agents`, { redirect: "manual", headers: { accept: SHELL_MEDIA_TYPE } });
   assert.equal(stripped.status, 404,
-    `${base}/oauth/authorize/explore answered ${stripped.status}: the gateway strips the /oauth/authorize prefix before web`);
+    `${base}/oauth/authorize/for-agents answered ${stripped.status}: the gateway strips the /oauth/authorize prefix before web`);
 
   const discovery = `${origin}/.well-known/oauth-authorization-server${mount === "/" ? "" : mount}`;
   const metadata = await request(discovery, { redirect: "manual" });

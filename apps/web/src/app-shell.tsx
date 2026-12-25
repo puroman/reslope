@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Compass, Info, Link2, PanelLeft, Search, ShieldCheck } from "lucide-react";
+import { Info, Link2, PanelLeft, Search, ShieldCheck } from "lucide-react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { cn } from "@reslope/ui/cn";
 import { Button, Count, NavItem, Tile, Tooltip } from "@reslope/ui/design";
@@ -47,8 +47,7 @@ function useShell() {
   return shell;
 }
 
-export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchable, side, current, children }: Shell & {
-  current?: "explore";
+export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchable, side, children }: Shell & {
   side: ReactNode;
   children: ReactNode;
 }) {
@@ -68,7 +67,6 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
         </div>
         {side}
         <nav className="app-side-foot mt-auto grid gap-0.5 pt-4" aria-label={t("Navigation")}>
-          <NavItem href={path("/explore")} icon={<Compass />} aria-current={current === "explore" ? "page" : undefined}>{t("Explore")}</NavItem>
           <NavItem href={path("/for-agents")} icon={<Link2 />}>{t("Setup")}</NavItem>
           {account.isAdmin && <NavItem href={path("/admin")} icon={<ShieldCheck />}>{t("Admin")}</NavItem>}
           <NavItem href={path("/for-agents")} icon={<Info />}>{t("Help & docs")}</NavItem>
@@ -83,14 +81,12 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth">) {
   return <div className="app-account group/account col-start-2 flex flex-none items-center gap-1">
-    {/* On a phone the account menu has the theme and the notifications. */}
-    <div className="contents max-sm:group-has-[.is-loading,.avatar]/account:hidden">
-      <ThemeToggle />
-      {/* The bell arrives with the account: hold its place so the head never shifts. */}
-      <span className={cn("inline-flex data-reserved:min-w-7", bellSize)} data-reserved={account.loading || undefined}>
-        <NotificationBell key={account.user?.id} signedIn={Boolean(account.user)} />
-      </span>
-    </div>
+    {/* On a phone the account menu has the theme. */}
+    <div className="contents max-sm:group-has-[.is-loading,.avatar]/account:hidden"><ThemeToggle /></div>
+    {/* The bell arrives with the account: hold its place so the head never shifts. */}
+    <span className={cn("inline-flex data-reserved:min-w-7", bellSize)} data-reserved={account.loading || undefined}>
+      <NotificationBell key={account.user?.id} signedIn={Boolean(account.user)} />
+    </span>
     <WorkspaceAccountButton account={account} hasSessionHint={hasSessionHint} refreshAuth={refreshAuth} />
   </div>;
 }
