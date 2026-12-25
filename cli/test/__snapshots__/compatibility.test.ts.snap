@@ -939,6 +939,8 @@ Commands:
   status <slug>                       Show connector states, results and
                                       schedules
   run <slug> <name>                   Run an approved Live connector
+  show <slug> [name]                  Show everything a Live connector declares,
+                                      before its owner approves it
   disconnect [options] <slug> <name>  Remove the stored key or connection of a
                                       Live connector
   help [command]                      display help for command",
@@ -961,6 +963,17 @@ Run an approved Live connector
 
 Options:
   -h, --help  display help for command",
+  "reslope connectors show": "Usage: reslope connectors show [options] <slug> [name]
+
+Show everything a Live connector declares, before its owner approves it
+
+Arguments:
+  slug
+  name        connector name from connectors status (default: all)
+
+Options:
+  -h, --help  display help for command
+Only the owner and editors can read it. It never shows a key. Only the owner can approve it, in the browser.",
   "reslope connectors status": "Usage: reslope connectors status [options] <slug>
 
 Show connector states, results and schedules
@@ -983,7 +996,67 @@ Commands:
   export [options] <slug>                      Export readable rows as SQLite or one collection as JSON
   snapshots [options] <slug>                   List retained data generations
   restore [options] <slug> <generation>        Replace live data with a retained generation
+  update [options] <slug> <path> [json]        Change some fields of a document, or replace a text in one field
+  delete [options] <slug> <path...>            Delete documents: all of them, or none
+  batch [options] <slug> <file>                Write several changes as one: all of them, or none
+  acquire [options] <slug> <path> [json]       Reserve a document for a time, so that others who ask for it are refused
+  profiles [options] <slug> [id...]            Show the people behind the data
   help [command]                               display help for command",
+  "reslope data acquire": "Usage: reslope data acquire [options] <slug> <path> [json]
+
+Reserve a document for a time, so that others who ask for it are refused
+
+Arguments:
+  slug
+  path
+  json                   JSON object with fields to change at the same time, or
+                         - to read stdin
+
+Options:
+  -f, --file <file>      read the JSON object from a file
+  --if-version <n>       the version it is for (default: the one that is there,
+                         which the command reads first)
+  --version-id <id>      use this served content version; current rules still
+                         apply
+  --operation-key <key>  a key of your own: within 24 hours, the same command
+                         with the same key never writes twice
+  --for <duration>       how long, from 1s to 10m (default: 30s)
+  -h, --help             display help for command
+While it lasts, nobody else can reserve the document, but anybody who may write can still change or delete it, so everybody who works on it has to reserve it first. It is for your account, so your other programs are not refused. Reserving it again starts the time anew, and --for 1s gives it back. It saves the document as a new version, and creates it if it is not there. If somebody else has it, the exit code is 4, and with the same --operation-key the answer stays the same.",
+  "reslope data batch": "Usage: reslope data batch [options] <slug> <file>
+
+Write several changes as one: all of them, or none
+
+Arguments:
+  slug
+  file                   JSON file, or - to read stdin
+
+Options:
+  --dry-run              show what would happen, and send nothing
+  --yes                  do it without asking
+  --version-id <id>      use this served content version; current rules still
+                         apply
+  --operation-key <key>  a key of your own: within 24 hours, the same command
+                         with the same key never writes twice
+  -h, --help             display help for command
+The file is a JSON array of 1 to 50 writes, at most 1 MiB: {"action", "path", "data", "if_version"}. The action is set, update, str_replace (its data is {"field", "old", "new"}) or delete. Every entry about a document that exists needs if_version, the version from data get; without it, set only creates. A delete may leave it out: then the command reads the version and shows it. If the batch deletes something, it shows those documents first. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. If somebody changed a document meanwhile, nothing is saved (exit code 4). The way back is an earlier state of all data, which only the owner and editors can restore: see data snapshots and data restore. That also takes back every later change by anybody, and the server keeps only some states.",
+  "reslope data delete": "Usage: reslope data delete [options] <slug> <path...>
+
+Delete documents: all of them, or none
+
+Arguments:
+  slug
+  path                   document paths
+
+Options:
+  --dry-run              show what would happen, and send nothing
+  --yes                  do it without asking
+  --version-id <id>      use this served content version; current rules still
+                         apply
+  --operation-key <key>  a key of your own: within 24 hours, the same command
+                         with the same key never writes twice
+  -h, --help             display help for command
+It shows path, version and the beginning of each document first, and deletes only that version. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. If somebody changed a document meanwhile, nothing is saved (exit code 4). The way back is an earlier state of all data, which only the owner and editors can restore: see data snapshots and data restore. That also takes back every later change by anybody, and the server keeps only some states.",
   "reslope data export": "Usage: reslope data export [options] <slug>
 
 Export readable rows as SQLite or one collection as JSON
@@ -1032,6 +1105,19 @@ Options:
   --limit <n>        maximum documents per page (1–1000)
   --cursor <cursor>  continue the same query using its returned cursor
   -h, --help         display help for command",
+  "reslope data profiles": "Usage: reslope data profiles [options] <slug> [id...]
+
+Show the people behind the data
+
+Arguments:
+  slug
+  id                 IDs from the data, such as updated_by (default: everybody
+                     who last changed a document you can read)
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  -h, --help         display help for command
+The server gives names only to signed-in members of the workspace, only of people who can open the artifact, and only if the artifact declares the profile of its users.",
   "reslope data query": "Usage: reslope data query [options] <slug> <collection>
 
 Query documents within a collection
@@ -1089,6 +1175,29 @@ Options:
   --as <level>       narrow your data access (choices: "view", "interact",
                      "admin")
   -h, --help         display help for command",
+  "reslope data update": "Usage: reslope data update [options] <slug> <path> [json]
+
+Change some fields of a document, or replace a text in one field
+
+Arguments:
+  slug
+  path
+  json                   JSON object with the fields to change, or - to read
+                         stdin
+
+Options:
+  -f, --file <file>      read the JSON object from a file
+  --if-version <n>       the version it is for (default: the one that is there,
+                         which the command reads first)
+  --version-id <id>      use this served content version; current rules still
+                         apply
+  --operation-key <key>  a key of your own: within 24 hours, the same command
+                         with the same key never writes twice
+  --field <field>        the top-level field to replace a text in
+  --old <text>           the text to replace; it has to be there exactly once
+  --new <text>           what to put in its place
+  -h, --help             display help for command
+Fields that you do not name stay. Objects inside are merged too, a list is replaced as a whole, and {"field":{"__delete__":true}} removes a field. If somebody changed a document meanwhile, nothing is saved (exit code 4).",
   "reslope defaults": "Usage: reslope defaults [options] [command]
 
 The access that my new artifacts start with, in each workspace

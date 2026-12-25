@@ -16,7 +16,9 @@ import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, 
   type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
-import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
+import { importData, parseImport, parseJson } from "./data-import.js";
+import { dataWriting, documentArgument } from "./data-write.js";
+import { when } from "./admin-shared.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
 import { commentWriting } from "./comments-write.js";
 import { jsonText, oneLine, t } from "./i18n.js";
@@ -25,7 +27,7 @@ import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTa
 import { deleting, filing } from "./library.js";
 import { asking, loginStart, loginWait } from "./login.js";
 import { notifying } from "./notifications.js";
-import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
+import { advice, answer, CliError, describe, EXIT, input, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { signIns } from "./sign-ins.js";
 import { uploading } from "./uploads.js";
@@ -65,10 +67,6 @@ const terminal: Io = {
   } },
 };
 const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
-function input<T>(parse: () => T) {
-  try { return parse(); } catch (error) { return usage((error as Error).message); }
-}
-
 const marker = "\u0000slug:";
 /** Marks a slug that starts with a dash, and a value like an option that is joined to its own: --reason=--dry-run. */
 export function protectDashSlugs(args: string[]) {
@@ -1417,7 +1415,8 @@ type Page = Read & { limit?: number; cursor?: string };
 const readOptions = (flags: Read) => ({ versionId: flags.versionId, asLevel: flags.as });
 const pageOptions = (flags: Page) => ({ as_level: flags.as, limit: flags.limit, cursor: flags.cursor });
 
-function sharedData({ program, emit, out, err, client, source, io }: Session) {
+function sharedData(s: Session) {
+  const { program, emit, out, err, client, source } = s;
   const data = program.command("data")
     .description(t("Inspect, write, import, export and restore shared artifact data"))
     .configureHelp({ styleTitle: title => t(title) })
@@ -1443,8 +1442,11 @@ function sharedData({ program, emit, out, err, client, source, io }: Session) {
       const c = client(false);
       if (path !== undefined) return page(await c.dataRead(slug, { action: "list", path, ...pageOptions(flags) }, flags.versionId));
       if (flags.cursor !== undefined || flags.limit !== undefined) usage("--limit and --cursor require a collection");
-      emit(await c.dataDescribe(slug, readOptions(flags)), r => {
+      // Not every caller or server has the time of the last change. With --as it would also count what that level does not see.
+      const [description, changed] = await Promise.all([c.dataDescribe(slug, readOptions(flags)), flags.as ? undefined : c.dataFreshness(slug, flags.versionId).catch(() => undefined)]);
+      emit({ ...description, updated_at: changed?.updatedAt }, r => {
         out("Generation " + r.generation);
+        if (r.updated_at) out(t("Last changed: {time}", { time: when(r.updated_at) }));
         for (const row of r.collections) out(row.path + "\t" + row.count);
       });
     });
@@ -1472,10 +1474,7 @@ function sharedData({ program, emit, out, err, client, source, io }: Session) {
     .option("--if-version <n>", t("required for replacement; use the document version from get"), positiveInteger)
     .option("--operation-key <key>", t("retry the same write with this receipt key (valid for 24 hours)"))
     .action(async (slug: string, path: string, json: string | undefined, flags: Write) => {
-      if ((json === undefined) === (flags.file === undefined)) usage("Supply a JSON object, - for stdin, or --file");
-      const c = client();
-      const raw = flags.file !== undefined ? await readFile(flags.file, "utf8") : json === "-" ? await io.stdin() : json!;
-      const data = input(() => dataObject(parseJson(raw, t("Document")), t("Document")));
+      const data = await documentArgument(s, json, flags.file), c = client();
       emit(await c.dataWrite(slug, { action: "set", path, data, if_version: flags.ifVersion }, flags), r => {
         const v = r.writes[0].version;
         out(`Saved ${path}${v === undefined ? "" : " (version " + v + ")"}, generation ${r.generation}`);
@@ -1548,6 +1547,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   managing(s);
   commentWriting(s);
   sharedData(s);
+  dataWriting(s);
   uploading(s);
   signIns(s);
   notifying(s);

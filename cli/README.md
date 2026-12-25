@@ -590,6 +590,9 @@ also lists files.
 
 - `reslope update <slug> --capabilities <file> --expected-version <id>` reuses server files.
 - `reslope connectors status <slug>` shows results and schedules.
+- `reslope connectors show <slug> [name]` shows all that a connector declares, for the owner and editors: where it sends requests, the
+  header for the key, how often it runs, who can start it and what it writes. It never shows a key. What looks like a secret in the
+  declaration itself is replaced by `(not shown)`. Only the owner can approve it, in the browser, at the address in `approval`.
 - `reslope connectors run <slug> <name>` refreshes an approved connector.
 - `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-apps-and-notifications).
 
@@ -751,6 +754,39 @@ reslope data export SLUG -o reviews.sqlite
   overwrite later changes.
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
+- `data ls` also says when the data last changed, as far as you can read it. With `--as`, or if the server does not say, the line
+  is missing. In `--json` it is `updated_at`.
+
+### Change shared data
+
+```bash
+reslope data update SLUG reviews/one '{"rating":4}'                          # the other fields stay
+reslope data update SLUG reviews/one --field text --old "teh" --new "the"    # the old text is there exactly once
+reslope data delete SLUG reviews/one reviews/two --dry-run                   # what would go
+reslope data batch SLUG changes.json                                         # all of it, or nothing
+reslope data acquire SLUG jobs/nightly --for 5m                              # reserve it, so that others who ask are refused
+reslope data profiles SLUG                                                   # who last changed the documents
+```
+
+- **Nothing is overwritten unseen.** The server needs the version of a document that exists. `update` and `acquire` take it with
+  `--if-version`, or read it just before and say so: `if_version_read` in `--json`. `delete` sends the version it showed. If somebody
+  changed the document meanwhile, the exit code is 4 and nothing is saved or sent again.
+- **`update`** merges objects inside too, replaces a list as a whole, and removes a field with `{"field":{"__delete__":true}}`.
+- **`delete`** takes up to 50 documents and deletes all of them or none. It shows path, version and the beginning of each, and asks.
+  Elsewhere than in a terminal, and with `--json`, it needs `--yes`. The way back is `data restore`, which only the owner and editors
+  can use: it brings back an earlier state of all data, so later changes by anybody go too, and the server keeps only some states.
+- **`batch`** takes a JSON array of 1 to 50 writes, at most 1 MiB, such as
+  `[{"action":"update","path":"reviews/one","data":{"rating":4},"if_version":3},{"action":"delete","path":"reviews/two"}]`. The action is
+  `set`, `update`, `str_replace` or `delete`. Every document that exists needs `if_version`; without it, `set` only creates. A mistake in
+  the file exits with 2 and names the entry. A `delete` may leave the version out; the batch then shows those documents and asks, as `delete` does.
+- **`acquire`** lasts from 1 second to 10 minutes, 30 seconds by default. While it lasts, nobody else can reserve the document, but anybody
+  who may write can still change or delete it, so everybody who works on it has to reserve it first. It is for your account, so your other programs are
+  not refused. It saves the document as a new version, and creates it if it is not there. If somebody else has it, the exit code is 4
+  and the error `reserved`; the server does not say who or until when. `--for 1s` gives your own back.
+- **A lost answer** exits with 1 and says that the change may have been saved. `next` shows what is there. For `update`, `acquire` and a `batch`
+  without deletions, the message names the flags with which the same command never saves twice. They work for 24 hours. Give your own `--operation-key` to have them from the start.
+- **`profiles`** without IDs reads every document that you can read. The server gives names only to members of the workspace, only of people
+  who can open the artifact, and only if the artifact declares the profile of its users. Otherwise `profiles` is `null`. A person without a name is unknown, or cannot open the artifact.
 
 ## Administer under your own name
 
@@ -1212,7 +1248,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited`, `reserved` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
