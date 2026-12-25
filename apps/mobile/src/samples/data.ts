@@ -14,6 +14,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp"> = {
     const server = names.find(({ host }) => host === address);
     return server ? { found: { baseUrl: `https://${address}`, allowInsecureHttp: false, name: server.name } } : { problem: "unreachable", address };
   },
+  signIn: () => ({ open: async () => ({ ok: false, reason: "closed" }), cancel() {} }),
 };
 
 /** What its report holds. */

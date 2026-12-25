@@ -2,7 +2,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Platform, useColorScheme } from "react-native";
-import { checkServer } from "@/connections";
+import { checkServer, signInTo } from "@/connections";
 import { DataProvider } from "@/data";
 import { setAllowsHttp, useAllowsHttp } from "@/settings";
 import { useColors } from "@/theme";
@@ -21,7 +21,7 @@ export default function Layout() {
       primary: colors["accent-text"], background: colors.background, card: colors.background, text: colors.foreground,
       border: colors.border, notification: colors.destructive,
     } }}>
-      <DataProvider value={{ checkServer, allowsHttp, setAllowsHttp }}>
+      <DataProvider value={{ checkServer, signIn: signInTo, allowsHttp, setAllowsHttp }}>
         <Stack screenOptions={{
           headerShown: false,
           headerTintColor: colors.foreground,
