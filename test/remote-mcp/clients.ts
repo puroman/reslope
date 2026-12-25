@@ -92,7 +92,7 @@ async function cli(credential: string) {
       out: text => lines.push(text), err: text => errors.push(text), stdin: async () => "",
     }, (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: currentServer(dispatch), retries: 0 }));
     expect(code, errors.join("\n")).toBe(status);
-    if (!status) return JSON.parse(lines.at(-1)!);
+    return JSON.parse((status ? errors : lines).at(-1)!);
   };
 }
 
@@ -128,11 +128,11 @@ describe("personal and public catalogs", () => {
     await (await cli(owner.token))(1, "move", "--folder", "unknown", "--", slug);
   });
 
-  it.each([["folders", "list"], ["find"]])("returns exit three for operator %s", async (...args) => {
+  it.each([["folders", "list"], ["find"]])("returns exit one and asks an operator for a personal sign-in at %s", async (...args) => {
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", admin);
     const run = await cli(admin);
     expect(await run(0, "whoami")).toMatchObject({ user: null, operator: true, tokenStatus: "operator" });
-    await run(3, ...args);
+    expect(await run(1, ...args)).toMatchObject({ error: { code: "personal_sign_in_required" } });
   });
 });
 
