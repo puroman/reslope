@@ -2,7 +2,7 @@ import type { OauthAuthorization, OauthToken, User } from "@/lib/types";
 import type { Client, Secrets } from "./clients";
 import { matchesResource, normalizeResource, OauthError, parseScopeList, type Audience } from "./scopes";
 
-type Grant = Pick<OauthToken, "userId" | "scope" | "resource" | "grantId" | "grantCreatedAt" | "absoluteExpiresAt">;
+type Grant = Pick<OauthToken, "userId" | "scope" | "resource" | "grantId" | "grantCreatedAt" | "absoluteExpiresAt" | "clientName">;
 type Claim = Pick<Grant, "scope" | "resource"> & { user: Pick<User, "id"> };
 type Assertion = { assertion: string | null; resource: string | null; scope: string | null };
 export interface Revocations {
@@ -50,12 +50,15 @@ export function grants(db: Ledger) {
   async function redeem(client: Client, form: URLSearchParams, issuer: string, type: string | null, writes: Revocations) {
     const now = db.now(), resource = form.get("resource"), scope = form.get("scope");
 
+    // The app's name says on which kind of device it was approved. Other clients can change theirs.
+    const nameOf = (approved: { clientName: string }) => client.kind === "app" ? approved.clientName : client.name;
+
     async function issue(grant: Grant, renewable = true) {
       await db.noteClientUse(client, now);
       const rows: OauthToken[] = [];
       function mint(kind: OauthToken["kind"], prefix: string, lifetime: number) {
         const value = prefix + db.random(32);
-        rows.push({ ...grant, kind, id: db.hash(value), clientId: client.id, clientName: client.name,
+        rows.push({ ...grant, kind, id: db.hash(value), clientId: client.id,
           createdAt: now, expiresAt: Math.min(grant.absoluteExpiresAt, now + lifetime), revokedAt: null, lastUsedAt: null });
         return value;
       }
@@ -82,6 +85,7 @@ export function grants(db: Ledger) {
       await active(userId);
       if (client.kind === "registered") await writes.revokeOauthGrantsForClient(userId, clientId, now, grantId);
       return issue({ userId, grantId, grantCreatedAt: approvedAt ?? now, absoluteExpiresAt: now + 90 * day,
+        clientName: nameOf(redemption.authorization),
         scope: redemption.authorization.scope, resource: redemption.authorization.resource });
     }
 
@@ -112,14 +116,14 @@ export function grants(db: Ledger) {
         throw new OauthError("invalid_scope", "Choose a subset of the existing permissions");
       }
       await writes.revokeOauthGrant(grantId, now);
-      return issue({ grantId, userId, grantCreatedAt, absoluteExpiresAt, resource: token.resource, scope: requested ? requested.join(" ") : token.scope });
+      return issue({ grantId, userId, grantCreatedAt, absoluteExpiresAt, clientName: nameOf(token), resource: token.resource, scope: requested ? requested.join(" ") : token.scope });
     }
 
     if (!type || type !== db.assertionType()) throw new OauthError("unsupported_grant_type", "Choose an advertised grant type");
     const claim = await db.verify(client, { assertion: form.get("assertion"), resource, scope }, issuer, now);
     return db.atomic(async () => {
       await active(claim.user.id);
-      return issue({ userId: claim.user.id, resource: claim.resource, scope: claim.scope, grantCreatedAt: now,
+      return issue({ userId: claim.user.id, clientName: client.name, resource: claim.resource, scope: claim.scope, grantCreatedAt: now,
         absoluteExpiresAt: now + hour, grantId: "grant_" + db.random(16) }, false);
     });
   }
