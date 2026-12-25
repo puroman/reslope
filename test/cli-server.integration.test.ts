@@ -967,8 +967,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await mine("folders", "share", folder.id, "--audience", "team", "--yes");
     await mine("set", filed, "--folder", folder.id, "--confirm");
     expect((await get("collaborator", "/api/v1/artifacts/" + filed)).status).toBe(200);
-    // The operator token has no list of its own, so it cannot say in advance.
-    expect(await done(operator, "transfer", filed, "--to", member, "--dry-run")).toMatchObject({ changed: true, mainLinkCloses: null, dryRun: true });
+    expect(await reslope(operator, "transfer", filed, "--to", member, "--yes")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("admin artifacts set-owner") });
     expect(await mine("transfer", filed, "--to", member, "--yes")).toMatchObject({ mainLinkCloses: true });
     for (const account of ["owner", "collaborator"] as const) expect((await get(account, "/api/v1/artifacts/" + filed)).status).toBe(404);
     expect(await done("team", "access", "show", filed)).toMatchObject({ artifacts: [{ audience: "private", source: "manual" }] });

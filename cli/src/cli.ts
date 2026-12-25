@@ -1019,44 +1019,43 @@ function library(s: Session) {
     .option("--description <text>", t("one-line description, up to 200 characters; \"\" removes it"))
     .option("--tags <list>", t("the complete new set, comma-separated, e.g. project:cloud,type:report; \"\" removes all"))
     .option("--folder <id>", t("folder ID from folders list, or none to unfile"))
-    .addOption(new Option("--data-copy <state>", t("whether the shared data can be copied with fork --with-data; only the owner can set it")).choices(["on", "off"]))
+    .addOption(new Option("--data-copy <state>", t("alone, for one artifact: whether the shared data can be copied with fork --with-data; only the owner can set it")).choices(["on", "off"]))
     .option("--confirm", t("with --folder alone: move also if that changes how an artifact is shared"))
     .option("--dry-run", t("with --folder alone: show what the move would change, and change nothing"))
     .addHelpText("after", t("Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding."))
     .action(async (names: string[], flags: Settings) => {
-      const { title, description, tags, folder, dataCopy, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags, dataCopy].every(value => value === undefined);
+      const { title, description, tags, folder, dataCopy, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags].every(value => value === undefined);
+      if (dataCopy) {
+        if (more.length || [title, description, tags, folder, confirm, dryRun].some(value => value !== undefined)) usage("--data-copy stands alone, for one artifact. Make the other changes in a call of their own");
+        return setDataCopy(s, input(() => identifier(slug)), dataCopy === "on");
+      }
       if (alone && folder === undefined) usage("Give at least one of --title, --description, --tags, --folder or --data-copy");
       if (title !== undefined && !title.trim()) usage("--title cannot be empty");
       if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID or none");
       if ((confirm || dryRun) && (!alone || folder === undefined)) usage("--confirm and --dry-run are only for --folder alone");
       const place = folder === "none" ? null : folder!;
       if (more.length || confirm || dryRun) {
-        if (!alone) usage("Several artifacts take only --folder. Set the title, description, tags and data copying of one at a time");
+        if (!alone) usage("Several artifacts take only --folder. Set the title, description and tags of one at a time");
         return move([slug, ...more], place, { confirm, dryRun });
       }
-      if (dataCopy) input(() => identifier(slug));
       const c = client(), result: Record<string, unknown> = { slug }, failures: string[] = [];
-      let saved = false, unclear = false, cause: unknown;
+      let saved = false, cause: unknown;
       const apply = async (field: string, change: () => Promise<unknown>) => {
         try { Object.assign(result, await change()); saved = true; }
-        catch (error) { cause ??= error; unclear ||= error instanceof CliError; failures.push(`${field}: ${error instanceof Error ? error.message : String(error)}`); }
+        catch (error) { cause ??= error; failures.push(`${field}: ${error instanceof Error ? error.message : String(error)}`); }
       };
       if (title !== undefined) await apply("title", () => c.rename(slug, title));
       if (description !== undefined) await apply("description", () => c.setSiteDescription(slug, description));
       if (tags !== undefined) await apply("tags", () => c.setSiteTags(slug, tags.split(",").map(tag => tag.trim()).filter(Boolean)));
       if (folder !== undefined) await apply("folder", () => c.moveToFolder(slug, place));
-      if (dataCopy) await apply("data-copy", () => setDataCopy(s, c, slug, dataCopy === "on"));
       // The server files nothing into or out of a shared folder without a preview.
       if (alone && answer(cause)?.status === 409) return move([slug], place);
-      // It says itself whether the change may have been saved.
-      if (!saved && failures.length === 1 && unclear) throw cause;
-      if (!saved) throw new CliError(`${unclear ? "No change was confirmed" : "Nothing was saved"} (${failures.join("; ")}).`, undefined, { cause });
+      if (!saved) throw new CliError(`Nothing was saved (${failures.join("; ")}).`, undefined, { cause });
       emit<Record<string, unknown>>({ ...result, slug, failures }, r => {
         if (title !== undefined && r.title) out("title: " + r.title);
         if (description !== undefined && "description" in r) out("description: " + (r.description ?? "none"));
         if (tags !== undefined && Array.isArray(r.tags)) out("tags: " + ((r.tags as string[]).join(", ") || "none"));
         if (folder !== undefined && "folderId" in r) out("folder: " + (r.folderId ?? "Unfiled"));
-        if ("dataCopy" in r) out(`copying the data: ${r.dataCopy ? "on" : "off"}. ${r.dataCopyMeans}`);
       });
       if (failures.length) throw new CliError(`Some changes were not saved (${failures.join("; ")}). The others were saved; rerun set with only the failed options.`, EXIT.partly);
     });

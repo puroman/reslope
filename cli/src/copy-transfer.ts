@@ -1,5 +1,5 @@
 /** `reslope fork`, `transfer`, `export --with-data` and `set --data-copy`: copying an artifact with its shared data, and a new owner for it. */
-import { rm, writeFile } from "node:fs/promises";
+import { open, rm } from "node:fs/promises";
 import { unzipSync } from "fflate";
 import { InvalidArgumentError } from "commander";
 import { adminTools } from "./admin-shared.js";
@@ -21,9 +21,9 @@ const DATA_FILE = ".artifact-data/snapshot.sqlite"; // From src/lib/artifact-dat
 const notCopied = () => t("Not copied: values that belong to one person, and what you cannot read yourself.");
 const amount = ({ documents, collections }: ForkData) => t("documents: {documents}, collections: {collections}", { documents: documents ?? 0, collections: collections ?? 0 });
 /** Why the data cannot be copied, or undefined when it can. */
-function obstacle({ state }: ForkData) {
+function obstacle({ state, documents }: ForkData) {
   if (state === "disabled") return { code: "data_copy_disabled", reason: t("The owner has turned off copying the shared data, for everybody.") };
-  if (state === "empty") return { code: "no_shared_data", reason: t("It has no shared data that you could copy.") };
+  if (state === "empty" || !documents) return { code: "no_shared_data", reason: t("It has no shared data that you could copy.") };
 }
 
 function tools(session: Session) {
@@ -66,34 +66,36 @@ export function copying(session: Session) {
       const copy = await once(() => c.fork(slug, { data: withData && "copy", source_version_id: versionId }), ["slug", "url"],
         { nothing: "Nothing was copied.", doubt: t("The server did not confirm the copy, so there may be one. Look before you repeat it:"), next: next("find") });
       emit({ ...copy, ...withData && { data, notCopied: notCopied() } }, () => say([t("Copied {slug}: {url}", { slug, url: c.absolute(copy.url) }),
-        ...withData ? [t("With its shared data ({amount}).", { amount: amount(data!) }), notCopied()] : []]));
+        ...withData ? [t("With its shared data. Counted just before the copy: {amount}.", { amount: amount(data!) }), notCopied()] : []]));
     });
 }
 
-/** Saves whether the data can be copied. The server answers with what it saved. */
-export async function setDataCopy(session: Session, c: ReslopeClient, slug: string, allow: boolean) {
-  const { next } = session, look = next("fork --check", slug), doubt = t("The server did not confirm the change, so it may have been saved. Look:");
-  const { allowCopy } = await tools(session).once(() => c.setDataCopy(slug, allow), ["allowCopy"], { nothing: "", doubt, next: look });
+/** `set --data-copy`. The server answers with what it saved. */
+export async function setDataCopy(session: Session, slug: string, allow: boolean) {
+  const { client, emit, next } = session, { say, once } = tools(session), c = client(), look = next("fork --check", slug), doubt = t("The server did not confirm the change, so it may have been saved. Look:");
+  const { allowCopy } = await once(() => c.setDataCopy(slug, allow), ["allowCopy"], { nothing: "", doubt, next: look });
   if (allowCopy !== allow) throw new CliError(doubt + " " + look, EXIT.failed, { next: look });
-  return { dataCopy: allowCopy, dataCopyMeans: allow
+  const means = allow
     ? t("Whoever can open the artifact can copy the shared data they can read into an artifact of their own. Values that belong to one person are never copied.")
-    : t("Nobody can copy the shared data any more, not even you. Copies that exist stay.") };
+    : t("Nobody can copy the shared data any more, not even you. Copies that exist stay.");
+  emit({ slug, dataCopy: allow, means }, () => say([t(allow ? "Copying the data: on." : "Copying the data: off.") + " " + means]));
 }
 
 /** Writes the zip with the data to a new file that only this person can read. */
 export async function exportWithData(c: ReslopeClient, slug: string, file: string, versionId?: string) {
   const exported = await c.export(slug, versionId, true);
   let found = false;
-  try { unzipSync(exported.zip, { filter: ({ name }) => { found ||= name === DATA_FILE; return false; } }); } catch { /* Not a zip, so nothing was found. */ }
+  try { unzipSync(exported.zip, { filter: ({ name }) => { found ||= name === DATA_FILE; return false; } }); } catch { found = false; }
   if (!found) throw new CliError("Nothing was written. The server did not send the shared data with the files.");
-  let created = false;
+  const handle = await open(file, "wx", 0o600).catch((error: NodeJS.ErrnoException) => {
+    throw error.code === "EEXIST" ? new CliError(t("{file} exists already. The data goes only into a new file: name one with --out", { file }), EXIT.usage) : error;
+  });
   try {
-    await writeFile(file, "", { mode: 0o600, flag: "wx" });
-    created = true;
-    await writeFile(file, exported.zip);
+    await handle.writeFile(exported.zip);
+    await handle.close();
   } catch (error) {
-    if (created) await rm(file, { force: true });
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") usage(t("{file} exists already. The data goes only into a new file: name one with --out", { file }));
+    await handle.close().catch(() => {});
+    await rm(file, { force: true });
     throw error;
   }
   return exported;
@@ -109,36 +111,36 @@ export function transferring(session: Session) {
       throw new InvalidArgumentError(t("expected an email address"));
     })
     .option("--dry-run", t("show what would happen, and change nothing")).option("--yes", t("do it without asking"))
-    .addHelpText("after", t("It shows first what happens to the main link, your access and connections. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Only the owner can do this. The new owner must have signed in once and cannot be a guest."))
+    .addHelpText("after", t("It shows first what happens to the main link, your access and connections. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Only the owner can do this, signed in as a person. The new owner must have signed in once and cannot be a guest."))
     .action(async (slug: string, { to, dryRun, yes }: { to: string; dryRun?: true; yes?: true }) => {
-      const confirm = confirmation(yes ?? dryRun), c = client(), [{ title, permissions }, { user }] = await Promise.all([c.deletable(slug), c.me()]);
+      const confirm = confirmation(yes ?? dryRun), c = client(), { user, operator } = await c.me();
+      if (!user && operator) usage("The operator token cannot hand over an artifact: only its owner can, signed in as a person. To give an artifact without an owner to an account, use reslope admin artifacts set-owner SLUG EMAIL");
+      // The server lists here every artifact that I own, and no other.
+      const [{ title, permissions }, { states = {} }] = await Promise.all([c.deletable(slug), c.sharingSummary([slug])]), main = Object.hasOwn(states, slug) ? states[slug] : undefined;
       // In src/lib/schema-seed.ts, whoever may delete an artifact may also hand it over. The server checks it again.
-      if (permissions?.canDelete !== true) throw new CliError("Nothing was sent. The server does not let you hand this artifact over. Only its owner can, with a sign-in that may make changes, and not while an administrator has taken it down. One that was published without an account has to be added to an account first.",
+      if (!main || permissions?.canDelete !== true) throw new CliError("Nothing was sent. The server does not let you hand this artifact over. Only its owner can, with a sign-in that may make changes, and not while an administrator has taken it down. One that was published without an account has to be added to an account first.",
         EXIT.failed, { code: "forbidden", denied: true });
       if (user?.email?.toLowerCase() === to.toLowerCase()) return emit({ slug, owner: to, changed: false, dryRun }, () => say([t("Nothing changed: {email} owns it already.", { email: to })]));
-      // Only a person has this list, not the operator token.
-      const main = user ? (await c.sharingSummary([slug])).states[slug] : undefined, closes = main && ["folder", "all"].includes(main.source);
-      const shut = closes || main?.policy.audience === "private";
+      const closes = ["folder", "all"].includes(main.source);
       const effects = [
         t("{email} becomes the owner, with full control: they can edit, share, delete and hand over the artifact.", { email: to }),
-        t(user ? "You are not the owner any more. You keep only the access that its main link, a separate link or a role gives you." : "The present owner keeps only the access that its main link, a separate link or a role gives them."),
+        t("You are not the owner any more. You keep only the access that its main link, a separate link or a role gives you."),
         // detachMainLink in src/lib/sharing/main.ts reads the link when the new owner is set, and then a folder of the old one does not count.
-        !main ? t("If its main link follows a shared folder or library of the present owner, it closes. Otherwise it stays as it is.")
-          : closes ? t("Its main link {origin}, so it closes: it becomes private.", { origin: originText(main.source, main.sourceName) })
-            : t("Its main link stays as it is: {policy}. Later changes to sharing defaults do not reach it.", { policy: policyText(main.policy) }),
-        ...shut && user ? [t("So without a role or a separate link, you cannot open it any more.")] : [],
+        closes ? t("Its main link {origin}, so it closes: it becomes private.", { origin: originText(main.source, main.sourceName) })
+          : t("Its main link stays as it is: {policy}. Later changes to sharing defaults do not reach it.", { policy: policyText(main.policy) }),
+        ...closes || main.policy.audience === "private" ? [t("So without a role or a separate link, you cannot open it any more.")] : [],
         t("Its address, versions, comments and shared data stay. Separate links and the roles of other people stay too; the new owner can change them."),
         t("Folders and pins belong to each person, so the new owner does not get yours."),
         t("Connections to Google Docs and Linear stop until the new owner connects their own account. Other connectors go on with the keys they have."),
         t("Nobody gets a message from Reslope about it."),
         t("You cannot take it back. Only the new owner can return it, or an administrator who gives a reason for the log."),
       ];
-      const report = (more: object, head: string[]) => emit({ slug, title, owner: to, changed: true, mainLinkCloses: closes ?? null, effects, ...more }, () => say([...head, ...effects.map(line => "  " + line)]));
+      const report = (more: object, head: string[]) => emit({ slug, title, owner: to, changed: true, mainLinkCloses: closes, effects, ...more }, () => say([...head, ...effects.map(line => "  " + line)]));
       if (dryRun) return report({ dryRun, notChecked: t("Whether this address has an account here that is a member of the workspace and no guest.") },
         [t("Nothing was sent. This would happen to \"{title}\" ({slug}):", { title, slug }), t("Not checked: whether this address has an account here that is a member of the workspace and no guest.")]);
       await confirm([t("Hand over \"{title}\" ({slug}) to {email}?", { title, slug, email: to }), ...effects]);
-      const { ownerId } = await once(() => c.transfer(slug, to), ["ok", "ownerId"], { nothing: "Nothing was handed over.", next: next(user ? "access show" : "info", slug),
-        doubt: t(user ? "The server did not confirm it, so the artifact may have a new owner. Look before you repeat it; this shows the artifact only while it is yours:" : "The server did not confirm it, so the artifact may have a new owner. Look before you repeat it:") });
+      const { ownerId } = await once(() => c.transfer(slug, to), ["ok", "ownerId"], { nothing: "Nothing was handed over.", next: next("access show", slug),
+        doubt: t("The server did not confirm it, so the artifact may have a new owner. Look before you repeat it; this shows the artifact only while it is yours:") });
       report({ ownerId }, [t("Handed over \"{title}\" ({slug}) to {email}", { title, slug, email: to })]);
     });
 }

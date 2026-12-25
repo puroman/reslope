@@ -1549,9 +1549,9 @@ Options:
   --tags <list>         the complete new set, comma-separated, e.g.
                         project:cloud,type:report; "" removes all
   --folder <id>         folder ID from folders list, or none to unfile
-  --data-copy <state>   whether the shared data can be copied with fork
-                        --with-data; only the owner can set it (choices: "on",
-                        "off")
+  --data-copy <state>   alone, for one artifact: whether the shared data can be
+                        copied with fork --with-data; only the owner can set it
+                        (choices: "on", "off")
   --confirm             with --folder alone: move also if that changes how an
                         artifact is shared
   --dry-run             with --folder alone: show what the move would change,
@@ -1616,7 +1616,7 @@ Options:
   --dry-run     show what would happen, and change nothing
   --yes         do it without asking
   -h, --help    display help for command
-It shows first what happens to the main link, your access and connections. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Only the owner can do this. The new owner must have signed in once and cannot be a guest.",
+It shows first what happens to the main link, your access and connections. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Only the owner can do this, signed in as a person. The new owner must have signed in once and cannot be a guest.",
   "reslope update": "Usage: reslope update [options] <slug> [path]
 
 Replace an artifact's contents, edit its capabilities, or rename it
