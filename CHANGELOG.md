@@ -4,6 +4,11 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Changed
+
+- **Questions about roles answer "not found" for an artifact you cannot open and a workspace you do not administer.** Before, the answer differed from that for an ID that does not exist.
+- **An administrator can no longer give an artifact without an owner to a guest.** Claiming and transferring already refused guests.
+
 ## 0.3.7 (2026-12-25)
 
 Visitors who open an artifact without signing in see the name the author signs in with, or no name.
@@ -11,8 +16,6 @@ Visitors who open an artifact without signing in see the name the author signs i
 ### Changed
 
 - **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name. Comments, mentions, notifications, likes and versions name people by the same rule. A name is never an email address.
-- **Questions about roles answer "not found" for an artifact you cannot open and a workspace you do not administer.** Before, the answer differed from that for an ID that does not exist.
-- **An administrator can no longer give an artifact without an owner to a guest.** Claiming and transferring already refused guests.
 
 ## 0.3.6 (2026-12-25)
 
