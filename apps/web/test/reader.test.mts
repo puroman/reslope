@@ -68,7 +68,7 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
   await page.keyboard.press("Escape");
   await page.waitForSelector(readerMenu, { hidden: true });
   assert.equal(await focused(page), "More");
-  for (const [name, surface] of [["Versions", versions], ["Rename", ".reader-title-input"], ["Download", "dialog[open]"], ["Delete", "[role=alertdialog]"], ["View history", ".share-views"], ["Copying data", "[role=dialog] input[type=checkbox]"]]) {
+  for (const [name, surface] of [["Versions", versions], ["Rename", ".reader-title-input"], ["Download", "dialog[open]"], ["Delete", "[role=alertdialog]"], ["Who opened it", ".share-views"], ["Copying data", "[role=dialog] input[type=checkbox]"]]) {
     await openReaderMore(page);
     await page.locator(readerItem(name)).click();
     await page.waitForSelector(surface, { visible: true });
@@ -91,8 +91,8 @@ test("each reader sees only what they may do", async t => {
   const { api, page, open } = await start(t);
   const everyone = ["Versions", "Pin", "Download"];
   for (const [account, expected, upload] of [
-    ["owner", [...everyone, "Rename", "Delete", "Connections", "View history", "Copying data"], true],
-    ["editor", [...everyone, "Rename", "Connections", "View history"], true],
+    ["owner", [...everyone, "Rename", "Delete", "Connections", "Who opened it", "Copying data"], true],
+    ["editor", [...everyone, "Rename", "Connections", "Who opened it"], true],
     ["viewer", [...everyone, "Connections"], false],
     [undefined, everyone, false],
   ] as const) {
@@ -102,7 +102,7 @@ test("each reader sees only what they may do", async t => {
     await page.locator(readerItem("Versions")).click();
     await page.waitForSelector(".ver-row");
     assert.deepEqual(await page.$$eval(".version-list button", buttons => buttons.map(button => button.textContent)),
-      upload ? ["Restore this version", "Upload new version"] : [], String(account));
+      upload ? ["Restore version 2", "Upload new version"] : [], String(account));
     assert.deepEqual(await shareName(page), ["Share. Who can open it: Private", "Share. Who can open it: Private", ""]);
     assert.equal(await page.$(".quick-love") !== null, account !== undefined, String(account));
   }
@@ -149,13 +149,10 @@ test("a version opens from the list and an older one can be restored", async t =
   await openReaderMore(page);
   await page.locator(readerItem("Versions")).click();
   await page.waitForSelector(".ver-row");
-  assert.equal(await page.$('.version-list ::-p-text(Restore this version)'), null);
+  assert.equal(await page.$('.version-list ::-p-text(Restore version)'), null);
   await page.locator(".ver-row:nth-child(2)").click();
   await page.waitForSelector(".version-list ::-p-text(This adds version 4. The other versions stay.)");
   assert.equal(new URL(page.url()).search, "?version=ver-prior");
-  // The list leaves the way back to the current version in view.
-  await page.waitForFunction(() => document.querySelector(".version-list")!.closest(".ds-popover")!.getBoundingClientRect().bottom <=
-    document.querySelector(".reader-state")!.getBoundingClientRect().top);
   let restored: unknown;
   await page.setRequestInterception(true);
   page.on("request", request => {
@@ -163,10 +160,133 @@ test("a version opens from the list and an older one can be restored", async t =
     restored = JSON.parse(request.postData()!);
     void request.respond({ contentType: "application/json", body: "{}" });
   });
-  await page.locator(".version-list ::-p-text(Restore this version)").click();
-  await page.waitForSelector(".reader-note ::-p-text(Version 2 is back as version 4)");
+  await page.locator(".version-list ::-p-text(Restore version)").click();
+  await page.waitForSelector(".reader-note ::-p-text(Version 2 is restored)");
   assert.deepEqual(restored, { versionId: "ver-prior" });
   assert.equal(new URL(page.url()).search, "");
+});
+
+test("a new version is not called older because of a list from before it", async t => {
+  const { api, page, open } = await start(t);
+  await open("/s/q3", "owner");
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  await page.waitForSelector(".ver-row");
+  const made = { id: "ver-new", number: 4, current: true, source: "upload", fileCount: 1, createdAt: Date.now(), entry: "index.html", byteSize: 1460 };
+  api.changeReader({ version: made });
+  let reads = 0;
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    if (!request.url().includes("/q3/versions") || !reads++) return void request.continue();
+    void request.respond({ contentType: "application/json", body: JSON.stringify({ versions: [made, { ...made, id: "ver-current", number: 3, current: false }], currentVersionId: made.id }) });
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("reslope:official-changed")));
+  await page.waitForSelector('[data-artifact-version="ver-new"]');
+  await page.waitForSelector('.ver-row[aria-current="true"] ::-p-text(Version 4)');
+  assert.equal(await page.$(".reader-state"), null);
+});
+
+test("the versions stay open until a restore has its answer", async t => {
+  const { page, open } = await start(t);
+  await open("/s/q3?version=ver-prior", "owner");
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  const answers: ((status: number) => void)[] = [];
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    if (!request.url().endsWith("/rollback")) return void request.continue();
+    answers.push(status => void request.respond({ status, contentType: "application/json", body: status === 200 ? "{}" : '{"error":"The artifact changed"}' }));
+  });
+  const restore = page.locator(".version-list ::-p-text(Restore version 2)");
+  await restore.click();
+  await page.waitForSelector(".version-list button:disabled");
+  await page.keyboard.press("Escape");
+  await page.locator('.ds-popover [aria-label="Close"]').click();
+  await page.locator(".ver-row:nth-child(3)").click();
+  await page.locator(".reader-way-out").click();
+  await page.mouse.click(60, 300);
+  const frame = await (await page.$(".fs-frame"))!.contentFrame();
+  for (const message of [{ type: "artifact:preview-interaction", dismissReader: true }, { type: "artifact:preview-scroll", direction: "down" }])
+    await frame!.evaluate(message => window.parent.postMessage(message, "*"), message);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(new URL(page.url()).search, "?version=ver-prior");
+  assert.equal(answers.length, 1);
+  answers[0](409);
+  await page.waitForSelector(".version-list [role=alert] ::-p-text(The artifact changed)");
+  await restore.click();
+  await page.waitForFunction(() => !document.querySelector(".version-list [role=alert]"));
+  while (answers.length < 2) await new Promise(resolve => setTimeout(resolve, 20));
+  answers[1](200);
+  await page.waitForSelector(".version-list", { hidden: true });
+  assert.equal(new URL(page.url()).search, "");
+});
+
+test("a link to another version asks first, unless it opens a tab of its own", async t => {
+  const { page, open } = await start(t);
+  await open("/s/q3?version=ver-prior", "owner");
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  await page.waitForSelector(".ver-row");
+  const press = (selector: string, metaKey: boolean) => page.$eval(selector, (link, metaKey) => {
+    let asked = 0;
+    const refuse = (event: Event) => { asked++; event.preventDefault(); };
+    let followed: boolean | undefined;
+    const last = (event: Event) => { followed = !event.defaultPrevented; event.preventDefault(); };
+    window.addEventListener("reslope:before-comment-scope-change", refuse);
+    window.addEventListener("click", last);
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey }));
+    window.removeEventListener("reslope:before-comment-scope-change", refuse);
+    window.removeEventListener("click", last);
+    return { asked, followed };
+  }, metaKey);
+  for (const link of [".ver-row:nth-child(1)", ".reader-way-out"]) {
+    assert.deepEqual(await press(link, false), { asked: 1, followed: false }, link);
+    assert.deepEqual(await press(link, true), { asked: 0, followed: true }, link);
+    assert.equal(new URL(page.url()).search, "?version=ver-prior", link);
+  }
+  await page.locator(".reader-way-out").click();
+  await page.waitForFunction(() => !location.search);
+});
+
+test("the menu and the versions stand 8px above the controls and hide the artifact behind them", async t => {
+  const { page, open } = await start(t);
+  const popup = (inside: string) => page.waitForFunction(inside => {
+    const popup = document.querySelector(inside)?.closest(".ds-popover"), tools = document.querySelector("#reader-tools");
+    if (!popup || !tools || popup.getAnimations().length) return;
+    const { backdropFilter, backgroundColor } = getComputedStyle(popup);
+    return { gap: Math.round(tools.getBoundingClientRect().top - popup.getBoundingClientRect().bottom), backdropFilter, clear: /\/|rgba|transparent/.test(backgroundColor) };
+  }, {}, inside).then(handle => handle.jsonValue());
+  const expected = { gap: 8, backdropFilter: "none", clear: false };
+  for (const width of [1280, 768, 390]) {
+    await page.setViewport({ width, height: 800 });
+    await open("/s/q3?version=ver-prior", "owner");
+    await openReaderMore(page);
+    assert.deepEqual(await popup(".reader-access"), expected, `menu at ${width}px`);
+    if (width === 390) continue;
+    await page.locator(readerItem("Versions")).click();
+    assert.deepEqual(await popup(".version-list"), expected, `versions at ${width}px`);
+  }
+});
+
+test("deleting says what happens, and on a phone the buttons of a dialog are 40px high", async t => {
+  const { page, open } = await start(t);
+  await page.setViewport({ width: 390, height: 800, isMobile: true, hasTouch: true });
+  await open("/s/q3?version=ver-prior", "owner");
+  const buttons = (inside: string) => page.$$eval(inside, buttons => buttons.map(button => [button.textContent!.trim(), (button as HTMLElement).offsetHeight]));
+  for (const [name, inside, expected] of [
+    ["Versions", ".version-list button", ["Restore version 2", "Upload new version"]],
+    ["Rename", ".ds-dialog-foot button", ["Cancel", "Save"]],
+    ["Delete", ".ds-dialog-foot button", ["Cancel", "Delete"]],
+  ] as const) {
+    await openReaderMore(page);
+    await page.locator(readerItem(name)).click();
+    await page.waitForSelector(inside, { visible: true });
+    assert.deepEqual(await buttons(inside), expected.map(label => [label, 40]));
+    if (name === "Delete") await page.waitForSelector("[role=alertdialog] ::-p-text(It leaves the library and its link stops working.)");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(inside, { hidden: true });
+  }
+  assert.equal(await page.$eval('[aria-label="More"]', button => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)", "a tap leaves no fill behind");
 });
 
 test("the menu opens right after a version was chosen on a phone", async t => {

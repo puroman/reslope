@@ -6,7 +6,7 @@ import { DataCopySettings } from "@reslope/ui/reader/fork-data-dialog";
 import { ReaderLivePanel } from "./reader-live-panel";
 import { ReaderIndicator, spotClass, spotHeight, useReaderSpot } from "./reader-indicator";
 import { stageWrapClass, viewerClass } from "./reader-frame";
-import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type CSSProperties } from "react";
+import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
 import { ArrowLeft, Database, Download, Ellipsis, Eye, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
@@ -49,7 +49,10 @@ import { useSameViewer } from "./use-same-viewer";
 /* The controls open where the button stands, and on a phone always in the middle. Back stands alone at the left. */
 const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--spot-size:88px] max-sm:max-w-[calc(100vw-var(--space-4))] max-sm:rounded-[26px] max-sm:p-1",
   "data-[side=left]:left-[calc(var(--spot-left)+var(--dot-hit)+var(--space-2))] not-data-side:left-1/2 not-data-side:-translate-x-1/2 sm:in-data-reader-data:not-data-side:left-[calc((100vw-var(--reader-data-width))/2)]",
-  "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button:hover]:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
+  "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button]:hover:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
+/* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */
+const popup = { side: "top", align: "end", sideOffset: 8 } as const;
+const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
 const backClass = "size-10 rounded-full hover:bg-foreground/7 max-sm:size-11 [&>svg]:size-5";
 const noteClass = "text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4";
 const comparisonClass = "reader-comparison fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-muted p-0 text-foreground open:flex";
@@ -104,7 +107,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const closePanels = useCallback(() => setLiveOpen(false), []);
   const spot = useReaderSpot();
   /** The one thing that the menu opened, or the menu itself. */
-  const [surface, setSurface] = useState<Surface>();
+  const [surface, changeSurface] = useState<Surface>();
+  /** While a version is being restored, its list stays and nothing leads away: the answer belongs there. */
+  const restoring = useRef(false);
+  const setSurface = useCallback<typeof changeSurface>(next => { if (!restoring.current) changeSurface(next); }, []);
   const [comparison, setComparison] = useState<readonly ReaderVersion[]>();
   const comparisonDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (comparison) comparisonDialog.current?.showModal(); }, [comparison]);
@@ -123,7 +129,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     setSurface(undefined);
     setTucked(false);
     setControls(true);
-  }, [closePanels]);
+  }, [closePanels, setSurface]);
   const viewerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const discussion = artifact.discussion;
@@ -214,7 +220,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const covered = !controls || Boolean(sharing) || livePanel || Boolean(surface && surface !== "versions");
   useFrameMessage(frameRef, data => {
     const comments = viewerRef.current?.querySelector('.comment-selection, [data-panel="open"], [data-thread], .comment-composer');
-    if (covered) return;
+    if (covered || restoring.current) return;
     if (data.type === PREVIEW_SCROLL_EVENT && data.direction === "down" && !comments) {
       if (document.activeElement?.closest("#reader-tools, .version-list")) requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
       setSurface(undefined);
@@ -236,7 +242,13 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => window.removeEventListener("keydown", escape);
   }, [covered, surface]);
   function allowVersionChange() {
-    return window.dispatchEvent(new Event("reslope:before-comment-scope-change", { cancelable: true }));
+    return !restoring.current && window.dispatchEvent(new Event("reslope:before-comment-scope-change", { cancelable: true }));
+  }
+  /** A link to another version. One that opens a tab or a window of its own leaves this page as it is. */
+  function follow(event: MouseEvent) {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!allowVersionChange()) event.preventDefault();
+    else if (phone) setSurface(undefined);
   }
   /** A dialog that the menu opened gives the keyboard back to the button of the menu. */
   function closeSurface() {
@@ -247,13 +259,13 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     shareToken={shareToken} versionId={rememberedVersion} />;
   const collectionHref = collection ? path(`/c/${encodeURIComponent(collection)}`) : undefined;
   const { status } = artifact;
-  const list = useVersions(slug, surface === "versions" || (!isLive && status?.selected?.role !== "latest"), shareToken);
-  const latest = list.data?.versions.find(({ id }) => id === list.data?.currentVersionId);
-  const older = list.data ? list.data.currentVersionId !== version.id : status?.selected?.role === "other";
+  const list = useVersions(slug, version.id, surface === "versions" || (!isLive && status?.selected?.role !== "latest"), shareToken);
+  const latest = list.fresh?.versions.find(({ id }) => id === list.fresh?.currentVersionId);
+  const older = list.fresh ? list.fresh.currentVersionId !== version.id : status?.selected?.role === "other";
   const word = older ? t("Older version") : status?.draft ? t("Draft") : status && status.lifecycle.state !== "active" ? t("Retired") : undefined;
   const replacement = status?.lifecycle.replacement;
   const versionHref = (id: string) => {
-    const search = new URLSearchParams({ ...((shareToken || id !== list.data?.currentVersionId) && { version: id }), ...(collection && { collection }) });
+    const search = new URLSearchParams({ ...((shareToken || id !== list.fresh?.currentVersionId) && { version: id }), ...(collection && { collection }) });
     return search.size ? `${route}?${search}` : route;
   };
   const wayOut = older ? latest && { href: versionHref(latest.id), label: t("Open version {n}", { n: latest.number }) }
@@ -271,7 +283,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pick = (next: Surface) => () => setSurface(next);
   /** What closes late takes only itself away, not what the reader opened since. */
   const show = (name: Surface) => (open: boolean) => setSurface(now => open ? name : now === name ? undefined : now);
-  const mayCopy = !shareToken && artifact.dataCopyAllowed !== undefined, mayView = Boolean(management && !shareToken);
+  const mayCopy = !shareToken && artifact.dataCopyAllowed !== undefined, mayView = !shareToken && permissions?.canReadAudit;
   const menu = <>
     {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access grid gap-1.5 px-2 py-1.5">
       {level && <span className="flex items-center gap-2 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon size={16} aria-hidden="true" />{level}</span>}
@@ -289,14 +301,15 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     </>}
     {(liveSetup || mayView || mayCopy) && <Separator />}
     {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => setLiveOpen(true)} />}
-    {mayView && <MenuItem label={t("View history")} icon={<Eye size={16} />} onClick={pick("views")} />}
+    {mayView && <MenuItem label={t("Who opened it")} icon={<Eye size={16} />} onClick={pick("views")} />}
     {mayCopy && <MenuItem label={t("Copying data")} icon={<Database size={16} />} onClick={pick("copying")} />}
   </>;
   const versionList = <VersionHistory slug={slug} list={list} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
-    onChoose={phone ? () => setSurface(undefined) : undefined}
+    onChoose={follow}
     onUpload={!shareToken && permissions?.canEditContent ? () => { if (allowVersionChange()) { setSurface(undefined); setUpload(true); } } : undefined}
     mayRestore={!shareToken && permissions?.canRollback ? allowVersionChange : undefined}
-    onRestored={(from, to) => { closeSurface(); setMessage(t("Version {from} is back as version {to}", { from, to })); void navigate(route, { state: location.state }); }} />;
+    onRestoring={now => { restoring.current = now; }}
+    onRestored={from => { closeSurface(); setMessage(t("Version {from} is restored", { from })); void navigate(route, { state: location.state }); }} />;
   return <div className={viewerClass} ref={viewerRef} data-floating data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
     {tracker}
     <PreviewNavigation frameRef={frameRef} />
@@ -314,11 +327,11 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={moreTrigger} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
-    <Dialog title={t("View history")} size="wide" placement="top" open={surface === "views"} onOpenChange={show("views")} finalFocus={moreTrigger}>
+    <Dialog title={t("Who opened it")} size="wide" placement="top" open={surface === "views"} onOpenChange={show("views")} finalFocus={moreTrigger}>
       <div className="min-w-0"><ShareViews slug={slug} managedRequest={request} /></div>
     </Dialog>
     {phone ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>{versionList}</Dialog>
-      : <Popover label={t("Versions")} anchor={tools} side="top" align="end" className="w-85" open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>
+      : <Popover label={t("Versions")} {...popup} anchor={tools} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
           <Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => setSurface(undefined)}><X /></Button></div>
         {versionList}
@@ -336,14 +349,14 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       <div id="reader-tools" ref={tools} role="group" aria-label={t("Artifact actions")} className={cn(spotClass, toolsClass)} data-side={phone ? undefined : spot.spot?.side} style={{ "--spot": spotHeight(phone ? undefined : spot.spot) } as CSSProperties}>
         {word && <div className="reader-state mb-0.5 flex min-h-10 items-center justify-between gap-4 border-b border-border px-3.5 text-sm/5 font-medium whitespace-nowrap" title={status?.lifecycle.reason}>
           <span className="text-(--color-text-secondary)">{word}</span>
-          {wayOut && <VersionLink className="reader-way-out min-w-0 truncate underline underline-offset-3" href={wayOut.href} title={wayOut.label}>{wayOut.label}</VersionLink>}
+          {wayOut && <VersionLink className="reader-way-out min-w-0 truncate underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}>{wayOut.label}</VersionLink>}
         </div>}
         <div className="flex justify-center">
           {phone && back}
           <div className="reader-engagement" ref={setActionSlot} />
           <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
             onClick={event => { closePanels(); setSharing(event.currentTarget); }}><AccessIcon aria-hidden="true" /></Button>
-          <Menu open={surface === "menu"} onOpenChange={show("menu")} side="top" align="end"
+          <Menu open={surface === "menu"} onOpenChange={show("menu")} {...popup} anchor={tools} className={opaque}
             trigger={<Button variant="ghost" iconOnly ref={moreTrigger} aria-label={t("More")} title={t("More")}><Ellipsis /></Button>}>{menu}</Menu>
         </div>
       </div>

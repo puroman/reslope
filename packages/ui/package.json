@@ -22,7 +22,6 @@
     "./sharing/sharing-more": "./sharing/sharing-more.tsx",
     "./sharing/share-views": "./sharing/share-views.tsx",
     "./sharing/share-panel": "./sharing/share-panel.tsx",
-    "./sharing/view-history": "./sharing/view-history.tsx",
     "./cn": "./cn.ts",
     "./design": "./design/index.ts",
     "./design/tokens.css": "./design/tokens.css",
