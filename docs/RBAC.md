@@ -209,4 +209,5 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
   signed-in account has changed, the request returns 409 and nothing moves. Only listed IDs still owned
   by this browser move. Token clients that omit `siteIds` claim all eligible artifacts in the browser.
 - To create an artifact in another workspace, send `X-Artifact-Tenant`, or use `tenant_id` in MCP or
-  `--tenant` in the CLI, which also takes the slug.
+  `--tenant` in the CLI, which also takes the slug. Only a signed-in member can: with the operator token or without
+  an account the request is refused with 403, and nothing is published.
