@@ -5,6 +5,7 @@ import { definitions } from "@/lib/administration/policy";
 import { routes } from "../apps/api/src/http/listener";
 import { meanings, signIn } from "../cli/src/admin-config";
 import { buildProgram } from "../cli/src/cli";
+import { listedAddresses } from "./fixtures/api-contract";
 
 const TABLE = "cli/test/abilities.txt", GAPS = "cli/test/ability-gaps.txt", PAGE = "docs/CLI-COVERAGE.md";
 
@@ -137,6 +138,12 @@ ${abilities.filter(row => row.how.startsWith("exception ")).map(row => `| ${row.
 
 it("says for every route, live setting, agent tool and command how the command line covers it", () => {
   expect(problems(readTable(), readGaps(), registered())).toEqual([]);
+});
+
+it("keeps addresses used by commands out of Internal addresses", () => {
+  const covered = new Set(readTable().filter(row => commandsOf(row).length).flatMap(row => row.uses));
+  const conflicts = listedAddresses("Internal addresses").filter(address => covered.has(address.replace(/<(\w+)>/g, "{$1}")));
+  expect(conflicts, "Document these command addresses as public in docs/API.md").toEqual([]);
 });
 
 it("explains what each live setting does before the command line changes it", () => {

@@ -94,10 +94,22 @@
         "summary": "Run an existing administrator maintenance task",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "requestBody": {
@@ -138,6 +150,12 @@
           },
           "401": {
             "description": "An administrator credential and, for a session, a same-origin request are required."
+          },
+          "403": {
+            "description": "The administrator role and the admin scope are required for personal tokens."
+          },
+          "429": {
+            "description": "Too many requests."
           }
         }
       }
@@ -204,38 +222,65 @@
         "summary": "Read the preview signing key revision",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the preview signing key revision."
+            "description": "Current revision and timestamp. The secret stays on the server."
           },
           "401": {
             "description": "A credential with access to this route is required."
           },
           "403": {
             "description": "The caller lacks the necessary permission or scope."
+          },
+          "429": {
+            "description": "Too many requests."
           }
         }
       },
       "post": {
         "operationId": "createAdminPreviewKey",
-        "summary": "Create the preview signing key revision",
+        "summary": "Rotate the preview signing key once per revision",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the preview signing key revision."
+            "description": "New revision and timestamp. The secret stays on the server."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -245,6 +290,32 @@
           },
           "400": {
             "description": "The request was not accepted."
+          },
+          "429": {
+            "description": "Too many requests."
+          },
+          "409": {
+            "description": "The key has changed since the supplied revision."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -293,21 +364,36 @@
         "summary": "Read platform settings",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for platform settings."
+            "description": "Current settings and their sources. Keys vary by server."
           },
           "401": {
             "description": "A credential with access to this route is required."
           },
           "403": {
             "description": "The caller lacks the necessary permission or scope."
+          },
+          "429": {
+            "description": "Too many requests."
           }
         }
       },
@@ -316,15 +402,27 @@
         "summary": "Set platform settings",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for platform settings."
+            "description": "All settings and the keys changed by this request."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -334,6 +432,35 @@
           },
           "400": {
             "description": "The request was not accepted."
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "description": "Map current setting keys to values. Null restores the environment value."
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2574,38 +2701,65 @@
         "summary": "Read platform tag groups",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for platform tag groups."
+            "description": "Tag groups with their names and labels."
           },
           "401": {
             "description": "A credential with access to this route is required."
           },
           "403": {
             "description": "The caller lacks the necessary permission or scope."
+          },
+          "429": {
+            "description": "Too many requests."
           }
         }
       },
       "post": {
         "operationId": "createAdminTagGroups",
-        "summary": "Create platform tag groups",
+        "summary": "Create a tag group or replace its label",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for platform tag groups."
+            "description": "The saved group."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -2615,6 +2769,32 @@
           },
           "400": {
             "description": "The request was not accepted."
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -2623,23 +2803,51 @@
         "summary": "Delete platform tag groups",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for platform tag groups."
+            "description": "Remaining groups."
           },
           "401": {
             "description": "A credential with access to this route is required."
           },
           "403": {
             "description": "The caller lacks the necessary permission or scope."
+          },
+          "429": {
+            "description": "Too many requests."
+          },
+          "404": {
+            "description": "Unknown group."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/v1/admin/tenants/availability": {
@@ -2648,23 +2856,50 @@
         "summary": "Read workspace identifier availability",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspace identifier availability."
+            "description": "Normalized slug and whether it is available. This does not reserve it."
           },
           "401": {
             "description": "A credential with access to this route is required."
           },
           "403": {
             "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "Invalid or reserved slug."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 63
+            }
+          }
+        ]
       }
     },
     "/api/v1/admin/users": {
@@ -4030,15 +4265,24 @@
         "summary": "Read workspace sharing defaults",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspace sharing defaults."
+            "description": "Effective policy and whether it is inherited from the server."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -4059,22 +4303,32 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "description": "A workspace administrator with workspaces or a server administrator with admin. Browser sessions also work."
       },
       "put": {
         "operationId": "setTenantSharingDefaults",
         "summary": "Set workspace sharing defaults",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspace sharing defaults."
+            "description": "Effective policy and whether it is inherited from the server."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -4098,7 +4352,37 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "description": "A workspace administrator with workspaces or a server administrator with admin. Browser sessions also work.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "audience",
+                  "comments"
+                ],
+                "properties": {
+                  "audience": {
+                    "enum": [
+                      "private",
+                      "tenant",
+                      "login",
+                      "anyone",
+                      "public"
+                    ]
+                  },
+                  "comments": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/tenants/{tenantId}/viewer-access": {

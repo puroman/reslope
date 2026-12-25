@@ -106,6 +106,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/publications` | Create or replace, with title, tags, preview and access in one call |
 | `POST /api/v1/artifacts/<slug>/edit` | Change one file |
 | `GET, POST /api/v1/artifacts/<slug>/versions` | History; replace the content |
+| `GET /api/v1/artifacts/<slug>/events` | [Watch for changes](#watch-for-changes) |
+| `GET /api/v1/artifacts/<slug>/permissions` | [Check your permissions](#check-your-permissions) |
+| `GET /api/v1/artifacts/<slug>/admin-activity` | [Read administrator activity](#read-administrator-activity) |
 | `POST /api/v1/artifacts/<slug>/rollback` | Bring back an earlier version |
 | `GET, POST, PATCH /api/v1/artifacts/<slug>/fork` | Whether it may be copied; copy it; allow copying |
 | `GET /api/v1/artifacts/<slug>/download` | The original file |
@@ -128,6 +131,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET /api/v1/search` | Search titles, text and tags |
 | `GET /api/v1/tags` | Tags in use |
 | `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
+| `GET /api/v1/explore` | [Browse public artifacts](#browse-public-artifacts) |
+| `GET /api/v1/anonymous-feed` | [List artifacts published without an account](#list-artifacts-published-without-an-account) |
+| `GET /api/v1/users/search` | [Find people](#find-people) |
 | `GET /api/v1/me/artifacts` | Your artifacts |
 | `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
 | `GET, POST /api/v1/me/folders` | Your folders |
@@ -144,6 +150,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | --- | --- |
 | `POST /api/v1/uploads` | Open an upload |
 | `GET /api/v1/uploads` | Up to 50 of your open uploads, newest first |
+| `GET /api/v1/uploads/jobs` | [List submitted uploads](#list-submitted-uploads) |
 | `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
@@ -163,6 +170,9 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | --- | --- |
 | `GET, PUT /api/v1/artifacts/<slug>/sharing` | Who can open the main link |
 | `GET, PUT /api/v1/artifacts/<slug>/main-sharing` | [Manage the main link](#manage-the-main-link) |
+| `GET /api/v1/shares/<token>` | [Open a separate link](#open-a-separate-link) |
+| `POST /api/v1/shares/<token>/unlock` | [Unlock a separate link](#unlock-a-link) |
+| `POST /api/v1/artifacts/<slug>/main-sharing/unlock` | [Unlock the main link](#unlock-a-link) |
 | `GET, PATCH /api/v1/artifacts/<slug>/comment-settings` | [Choose who may comment](#choose-who-may-comment) |
 | `GET, POST /api/v1/artifacts/<slug>/shares` | Separate share links |
 | `PATCH, DELETE /api/v1/artifacts/<slug>/shares/<shareId>` | Change or revoke one |
@@ -196,6 +206,8 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `GET, POST /api/v1/notifications` | Your [notifications](COMMENTS.md#notifications), `unread=1` for the unread ones, `badge=1` for whether there are any; mark one (`id`) or all up to a time (`through`) as read |
+| `GET /api/v1/notifications/<id>` | [Open a notification](#open-a-notification) in a browser |
+| `GET, PUT /api/v1/artifacts/<slug>/likes` | [Read or change a like](#read-or-change-a-like) |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
 | `GET, DELETE /api/v1/artifacts/<slug>/comments/attachments/<id>` | Read or delete one |
 
@@ -224,6 +236,7 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET, POST /api/v1/tenants` | Your workspaces; create one |
 | `GET, PATCH /api/v1/tenants/<tenantId>` | One workspace |
 | `GET, PUT /api/v1/tenants/<tenantId>/members` | Its members |
+| `GET, PUT /api/v1/tenants/<tenantId>/sharing-defaults` | [Set workspace sharing defaults](#set-workspace-sharing-defaults) |
 | `GET, PUT /api/v1/tenants/<tenantId>/viewer-access` | Whether viewers may edit by default |
 | `GET, POST /api/v1/authorization/bindings` | Roles given on a resource |
 | `PATCH, DELETE /api/v1/authorization/bindings/<id>` | Change or remove one |
@@ -239,6 +252,11 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/admin/artifacts` | Every artifact on the server |
 | `POST /api/v1/admin/artifacts/<slug>/owner` | Give one to another owner |
 | `POST /api/v1/admin/reconcile` | Clean up files no version uses |
+| `POST /api/v1/admin/maintenance` | [Run maintenance](#run-maintenance) |
+| `GET, POST /api/v1/admin/preview-key` | [Check or rotate the preview key](#rotate-the-preview-key) |
+| `GET, PUT /api/v1/admin/settings` | [Read live settings](#read-live-settings) or [change them](#change-live-settings) |
+| `GET, POST, DELETE /api/v1/admin/tag-groups` | [List or remove tag groups](#list-or-remove-tag-groups) or [save one](#save-a-tag-group) |
+| `GET /api/v1/admin/tenants/availability` | [Check a workspace slug](#check-a-workspace-slug) |
 | `GET /api/v1/admin/overview` | [The state of the server](#administer-a-server) |
 | `GET /api/v1/admin/log` | What administrators did |
 | `GET /api/v1/admin/users` | Find accounts |
@@ -275,7 +293,7 @@ All addresses start with `/api/v1`.
 
 ## Administer a server
 
-These are the details of the last twelve rows above. The OpenAPI file has the type of every field.
+These operations use addresses under `/api/v1/admin/`. Reads return the current state. Success gives 200.
 
 **Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers), and to download or share any artifact with `artifacts`. Other personal tokens and tokens of apps are refused, also those of an administrator.
 
@@ -346,7 +364,7 @@ While an artifact is taken down, only the operator token can change who can open
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
 | `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
-| `429` | Too many requests. Not for the default workspace |
+| `429` | Too many requests, except when setting the default workspace or checking a workspace slug |
 
 Every error has `error`, a sentence for people.
 
@@ -363,6 +381,146 @@ Only the administrator's `GET main-sharing` adds these fields to the [main link 
 | `artifact.tenantId` | string | Its workspace id |
 | `artifact.ownerId` | string or null | Its account owner, if any |
 | `artifact.takenDownAt` | integer or null | When it was taken down in Unix milliseconds, or null if it is up |
+
+### Rotate the preview key
+
+`GET /api/v1/admin/preview-key` gives the current revision. Send it as `revision` in a JSON object to `POST` at the same address. Rotation invalidates all outstanding preview keys. The signing secret stays on the server. Administrators see only the revision and timestamp, even at rotation.
+
+Send a string of 1 to 100 characters or get 400. A stale revision, including a repeat after success, gives 409. Read the current revision before deciding whether to rotate again.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `revision` | string | Identifies this generation of the key |
+| `updatedAt` | integer | When the server set it |
+
+### Read live settings
+
+`GET /api/v1/admin/settings` gives the current settings. The list can change. Discover the keys on each server and ignore unknown ones.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `settings[]` | object | One setting |
+| `settings[].key` | string | Name to use in a change |
+| `settings[].kind` | "enum" or "int" or "list" | A choice, a whole number or a comma-separated string |
+| `settings[].value` | string or integer | Effective value |
+| `settings[].source` | "console" or "environment" | Whether a saved value overrides the environment |
+| `settings[].env` | string | Environment variable name |
+| `settings[].envValue` | string or integer | Value without an override |
+| `settings[].updatedAt` | integer or null | When the override was saved, or null if none |
+
+### Choices for an enum
+
+Each `enum` setting also gives its allowed values.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `options[]` | string | One allowed choice |
+
+### Change live settings
+
+`PUT /api/v1/admin/settings` takes `{"values":{"<key>":42}}` for an integer. For a list or choice, send a string instead. Send `null` to restore the environment value. An unknown key or invalid value gives 400 and saves nothing. Success returns [all settings](#read-live-settings) and the following list. Repeating the same change leaves the list empty unless someone changed a value in between.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `changed` | array | Keys changed by this request |
+| `changed[]` | string | One changed key |
+
+### List or remove tag groups
+
+`GET /api/v1/admin/tag-groups` lists groups. `DELETE` with `?name=<name>` removes the group and returns the remaining list. Existing tags stay. An unknown name or a second deletion gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `groups[]` | object | One group |
+| `groups[].name` | string | Group name for tags and deletion |
+| `groups[].label` | string | Display label |
+
+### Save a tag group
+
+`POST /api/v1/admin/tag-groups` takes `name` and an optional `label`, each up to 100 characters. The server lowercases the name and replaces spaces with hyphens. Use 1 to 24 ASCII letters, digits, hyphens or underscores, starting with a letter or digit. An invalid name or oversized field gives 400. The server keeps up to 40 characters of the trimmed label. A blank or omitted label uses the name with its first letter capitalized. Sending the same name again replaces its label.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `group.name` | string | Saved name |
+| `group.label` | string | Saved label |
+
+### Check a workspace slug
+
+`GET /api/v1/admin/tenants/availability?slug=maps` checks without reserving. Someone else can take the slug between calls. Use 2 to 63 ASCII letters, digits or hyphens, starting with a letter. Invalid or reserved names (`init`, `anonymous`) give 400.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Trimmed, lowercase name |
+| `available` | boolean | Whether you can use it now |
+
+### Run maintenance
+
+`POST /api/v1/admin/maintenance` takes a `task` named below. Each call starts another pass over eligible items. Earlier work can survive a failure. Unknown tasks give 400. Only `reconcile` accepts `dryRun: true`.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `result` | object | Counts for this pass, by task below |
+
+### purge-deleted
+
+Permanently remove deleted artifacts past the retention period.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `purged` | integer | Artifacts removed |
+| `errors` | integer | Failed removals |
+
+### expire-anonymous
+
+Delete unclaimed artifacts past their lifetime. They can be recovered until removal begins.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `expired` | integer | Artifacts deleted |
+
+### sweep-uploads
+
+Remove expired uploads.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `swept` | integer | Expired uploads found |
+
+### prune-audit
+
+Permanently remove old log entries.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `deleted.admin_log` | integer | Administrator entries removed |
+| `deleted.audit_log` | integer | Artifact entries removed |
+| `deleted.rbac_audit` | integer | Permission entries removed |
+| `budgetExhausted` | boolean | Whether another pass may be needed |
+
+### backfill-text
+
+Index text for search.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `indexed` | integer | Successfully indexed |
+| `skipped` | integer | Skipped this pass |
+| `failed` | integer | Failed attempts |
+| `remaining` | integer | Still waiting |
+
+### reconcile
+
+Find unused files. Send `{"task":"reconcile","dryRun":true}` to count them or `dryRun: false` to remove them permanently. This task defaults to a preview. The separate `POST /api/v1/admin/reconcile` **deletes** unless you pass `?dryRun=1`. It returns these fields directly.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `dryRun` | boolean | True for a preview |
+| `scannedVersions` | integer | Stored versions examined |
+| `orphanVersions` | integer | Unused versions found |
+| `skippedByGrace` | integer | Unused versions still too new to remove |
+| `deletedVersions` | integer | Versions removed |
+| `orphanContentObjects` | integer or missing | Unused shared objects on stores that count them |
+| `errors` | integer | Failed removals |
 
 ## Show a version in an app
 
@@ -451,6 +609,220 @@ Treat a value you don't know like a missing one: a later release can add another
 - **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
 - **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
+
+## Find artifacts and people
+
+These reads return the current results each time. Times are Unix milliseconds. See also [account checks](#say-which-account-a-request-is-for).
+
+### Browse public artifacts
+
+Anyone can call `GET /api/v1/explore`. Signing in adds no private results. Use the [library](#show-a-persons-library) parameters `page`, `pageSize`, `q`, `kind`, `sort`, `include_drafts` and `include_retired`. Repeat `tag` to require every listed tag. An unsupported page size falls back to 12. An empty page means no matches.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `total` | integer | Matches across all pages |
+| `query.page` | integer | Page returned, starting at zero |
+| `query.pageSize` | integer | Maximum items on a page |
+| `query.q` | string | Title search |
+| `query.scope` | "public" | Public directory |
+| `query.sort` | string | `updated` or `title` |
+| `query.kind` | string | Selected kind or `all` |
+| `query.tags[]` | string | Selected tag |
+| `query.includeDrafts` | boolean or missing | True when drafts were requested |
+| `query.includeRetired` | boolean or missing | True when retired artifacts were requested |
+| `kindCounts.single` | integer | Single pages |
+| `kindCounts.folder` | integer | Folders |
+| `kindCounts.document` | integer | Documents |
+| `sites[]` | object | One matching artifact |
+| `sites[].slug` | string | Name in its address |
+| `sites[].title` | string | Title |
+| `sites[].kind` | string | `single`, `folder` or `document` |
+| `sites[].createdAt` | integer | When published |
+| `sites[].updatedAt` | integer | Last change |
+| `sites[].tags[]` | string | One tag on the artifact |
+| `sites[].description` | string or missing | Description if supplied |
+| `sites[].thumbnailVersion` | string or missing | Picture revision if available |
+| `sites[].status` | object | Version and lifecycle as in the [library](#show-a-persons-library) |
+
+### List artifacts published without an account
+
+Send the cookie from publication to `GET /api/v1/anonymous-feed` without signing in. Without proof the list is empty. Servers with sign-in and a configured public URL return 404. Use [the library](#show-a-persons-library) after signing in.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `owned[]` | object | One artifact tied to this browser |
+| `owned[].slug` | string | Name in its address |
+| `owned[].title` | string | Title |
+| `owned[].kind` | string | Artifact kind |
+| `owned[].visibility` | string | `private`, `unlisted` or `public` |
+| `owned[].createdAt` | integer | When published |
+| `owned[].updatedAt` | integer | Last change |
+| `owned[].status` | object | Version and lifecycle as in the [library](#show-a-persons-library) |
+
+### Find people
+
+`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `users[]` | object | Up to ten matches, most recent sign-in first |
+| `users[].id` | string | Account id |
+| `users[].displayName` | string or null | Name if set |
+| `users[].email` | string or null | Verified address if available |
+
+### List submitted uploads
+
+`GET /api/v1/uploads/jobs` returns up to 50 unexpired jobs, newest first. Use the account, operator token or anonymous cookie that submitted them. No identity gives an empty list. An invalid personal token gives 401. The web client can also get 409 if the account changes. A completed job disappears if you lose access to its source. Polling never restarts a job.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `jobs[]` | object | One submitted folder or archive |
+| `jobs[].versionId` | string | Upload id |
+| `jobs[].title` | string | Upload title |
+| `jobs[].targetSlug` | string or null | Artifact being replaced, or null for a new one |
+| `jobs[].status` | string | `queued`, `processing`, `failed` or `completed` |
+| `jobs[].stage` | string | Current processing step |
+| `jobs[].processedFiles` | integer | Files processed |
+| `jobs[].totalFiles` | integer or null | Total if known |
+| `jobs[].attempts` | integer | Processing attempts |
+| `jobs[].retryable` | boolean | Whether a failed job can be retried |
+| `jobs[].error` | string or missing | Failure message |
+| `jobs[].result` | object or missing | [Publication result](#completed-upload) on completion |
+| `jobs[].expiresAt` | integer | When the job expires |
+
+### Completed upload
+
+Inside `result`, a failed change to the metadata leaves the content published. Retry just that change.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Published artifact |
+| `versionId` | string | Published version |
+| `title` | string | Title |
+| `kind` | string | Artifact kind |
+| `url` | string | Reader address |
+| `visibilityError` | string or missing | Access change failed |
+| `descriptionError` | string or missing | Description change failed |
+| `tagsError` | string or missing | Tag change failed |
+| `previewError` | string or missing | Preview change failed |
+
+## Read an artifact
+
+Use the same credentials as for the artifact. An app needs `artifacts:read` or `artifacts:write` to read and `artifacts:write` to change a like. Unless noted, a missing or hidden artifact gives 404. Repeating a read gives the current answer.
+
+### Check your permissions
+
+Any reader can call `GET /api/v1/artifacts/<slug>/permissions`. Permissions can change between requests.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `permissions.canEditContent` | boolean | Edit content |
+| `permissions.canManageSharing` | boolean | Change links and access |
+| `permissions.canManageGrants` | boolean | Assign roles |
+| `permissions.canManageAdmins` | boolean | Appoint administrators |
+| `permissions.canReadAudit` | boolean | Read the artifact's audit trail |
+| `permissions.canReadSource` | boolean | Export source files |
+| `permissions.canDelete` | boolean | Delete the artifact |
+
+### Read administrator activity
+
+`GET /api/v1/artifacts/<slug>/admin-activity` needs `canReadAudit`. Without it you get 403. Too many requests give 429. Entries omit the administrator's identity.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `entries[]` | object | Up to 200 actions, newest first |
+| `entries[].id` | string | Log entry id |
+| `entries[].action` | string | Action name |
+| `entries[].at` | integer | Unix milliseconds |
+| `entries[].reason` | string or null | Reason if given |
+| `truncated` | boolean | Whether older entries were left out |
+
+### Watch for changes
+
+`GET /api/v1/artifacts/<slug>/events?version=<id>` opens a `text/event-stream` for readers. Pass the version you already show. The default is the current one. A fixed-version link gives 403 and too many requests give 429.
+
+Each event carries JSON. A `data` event signals a change to visible shared data and has no required fields. Events can combine changes. Read again after a signal or disconnect and reconnect with the version now shown. There is no replay.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `hello.slug` | string | Artifact named by the greeting |
+| `version.slug` | string | Artifact that changed |
+| `version.versionId` | string | Current version to fetch |
+
+### Read or change a like
+
+Readers use `GET /api/v1/artifacts/<slug>/likes`. Send `{"liked":true}` or `{"liked":false}` by `PUT` to set the state. Repeating it leaves the count unchanged for the same account or anonymous cookie. Keep the cookie returned by an anonymous write. Signing in can attach that like to your account.
+
+Invalid input gives 400, a missing or wrong browser `Origin` gives 401, a refused write gives 403, a body over 64 KiB gives 413 and too many changes give 429.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `count` | integer | Total likes |
+| `liked` | boolean | Whether you like it |
+| `activity` | array or missing | [Recent likes](#recent-likes) if requested and allowed |
+
+### Recent likes
+
+Add `?activity=1` to `GET` or `"activity":true` to the `PUT` body. Only signed-in readers who open the artifact without a separate link get this list.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `activity[]` | object | Up to 100 likes, newest first |
+| `activity[].id` | string | Like id |
+| `activity[].name` | string or null | Name if visible |
+| `activity[].createdAt` | integer | Unix milliseconds |
+| `activity[].own` | boolean | Whether it is yours |
+
+### Open a notification
+
+`GET /api/v1/notifications/<id>` needs the recipient's browser session. A bearer token alone gives 401. A missing, expired or inaccessible notification gives 404. Opening it leaves the read mark unchanged.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Artifact to open |
+| `title` | string | Artifact title |
+| `scope.siteId` | string | Artifact id |
+| `scope.versionId` | string | Version to open |
+| `scope.entry.kind` | "main" or "share" | Main or separate link |
+| `scope.entry.shareId` | string or missing | Id of a separate link |
+| `filePath` | string | Entry file |
+| `packagePaths` | boolean | Whether to use package paths |
+| `threadId` | string | Discussion thread |
+| `messageId` | string | Message to show |
+
+### Open a separate link
+
+Anyone with the token from `/v/<token>` can call `GET /api/v1/shares/<token>`. Keep it private. Use `version` to request a particular version. The answer is 200 even when access is denied. A successful read can record a visit on each call.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `kind` | "read" or "login" or "forbidden" or "passcode" or "gone" | Open the artifact, sign in, use an invited account, unlock the link or stop because the link or version is unavailable |
+
+### Read through a separate link
+
+Only `kind: "read"` includes artifact details. Send the token as `X-Artifact-Share` on subsequent artifact requests.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Artifact to open |
+| `mode` | string | `view`, `comment` or `edit` |
+| `title` | string | Artifact title |
+| `artifactKind` | string | Artifact kind |
+| `description` | string or null | Description if available |
+| `publicCard` | boolean | Whether a public link preview may show this version |
+| `version.id` | string | Version the link opens |
+| `status` | object | Version and lifecycle as in the [library](#show-a-persons-library) |
+
+### Unlock a link
+
+Anyone with the passcode can send `passcode` in an `application/json` object to `POST /api/v1/shares/<token>/unlock` or `POST /api/v1/artifacts/<slug>/main-sharing/unlock`. Keep the returned cookie private and send it on subsequent reads. Repeating the request checks the passcode again and issues a cookie on success.
+
+An empty code gives 400, a wrong code 403, a missing link 404, a body over 4096 bytes 413 and too many attempts 429. A separate link rejects cross-site requests with 401. If no code is needed, a separate link gives 400 and the main link gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True on success |
+| `url` | string | Reader address |
 
 ## Manage folders and sign-ins
 
@@ -587,6 +959,17 @@ Each `policy`, `tenantPolicy`, `before` and `after` below has these fields.
 | --- | --- | --- |
 | `audience` | string | `private` gives no access through the link. `tenant` admits workspace members and `login` admits signed-in users, both excluding guests. `anyone` admits anyone with the link. `public` also lists it in Discover. `passcode` asks for a code and is only for one artifact |
 | `comments` | boolean | Whether comments are on for the main link. [Comment settings](#choose-who-may-comment) can limit who may post |
+
+### Set workspace sharing defaults
+
+`GET /api/v1/tenants/<tenantId>/sharing-defaults` shows the starting policy for new artifacts. `PUT` takes a [sharing policy](#sharing-policy) directly, for example `{"audience":"tenant","comments":false}`. Passcodes and null give 400. A repeat saves the policy again and records another change. Personal defaults still take precedence.
+
+Sign in as a workspace administrator (personal token scope `workspaces`) or server administrator (`admin`). A browser change needs the server's `Origin`. Expect 401 without a sign-in, 403 without the role, scope or correct origin, and 404 for an unknown workspace you may look up.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `policy` | object | Effective [sharing policy](#sharing-policy) |
+| `inherited` | boolean | True while the workspace follows the server default |
 
 ### Where sharing comes from
 
@@ -893,29 +1276,12 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
-- `POST /api/v1/admin/maintenance`
-- `GET, POST /api/v1/admin/preview-key`
-- `GET, PUT /api/v1/admin/settings`
-- `GET, POST, DELETE /api/v1/admin/tag-groups`
-- `GET /api/v1/admin/tenants/availability`
-- `GET /api/v1/anonymous-feed`
-- `GET /api/v1/artifacts/<slug>/admin-activity`
 - `POST /api/v1/artifacts/<slug>/data/runtime`
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
-- `GET /api/v1/artifacts/<slug>/events`
-- `GET, PUT /api/v1/artifacts/<slug>/likes`
-- `POST /api/v1/artifacts/<slug>/main-sharing/unlock`
-- `GET, POST /api/v1/artifacts/<slug>/permissions`
+- `POST /api/v1/artifacts/<slug>/permissions`
 - `POST /api/v1/auth/logout`
 - `POST /api/v1/device/approve`
-- `GET /api/v1/explore`
-- `GET /api/v1/notifications/<id>`
 - `GET /api/v1/oauth/authorize`
-- `GET /api/v1/shares/<token>`
-- `POST /api/v1/shares/<token>/unlock`
-- `GET, PUT /api/v1/tenants/<tenantId>/sharing-defaults`
-- `GET /api/v1/uploads/jobs`
-- `GET /api/v1/users/search`
 
 Retired, always answered with 410:
 
