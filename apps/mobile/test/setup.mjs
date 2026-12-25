@@ -10,7 +10,41 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
   if (window[name]) globalThis[name] ??= window[name];
 }
 const web = await import("react-native-web");
-mock.module("react-native", () => web);
+/** What was read aloud. */
+globalThis.announced = [];
+Object.assign(web.AccessibilityInfo, { announceForAccessibilityWithOptions: text => { announced.push(text); } });
+// The web version drops the hint and the classes.
+const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
+mock.module("react-native", () => ({ ...web, TextInput, PlatformColor: name => name }));
+
+/** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
+globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
+mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() } }));
+mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
+mock.module("expo-file-system", () => ({
+  Paths: { document: "documents" },
+  File: class {
+    constructor(folder, name) { this.name = `${folder}/${name}`; }
+    get exists() { return phone.files.has(this.name); }
+    textSync() { return phone.files.get(this.name); }
+    writeSync(text) {
+      if (phone.full) {
+        phone.files.set(this.name, text.slice(0, 1));
+        throw new Error("No space left");
+      }
+      phone.files.set(this.name, text);
+    }
+    delete() { phone.files.delete(this.name); }
+    // As on both systems, what is in the way goes first and the move comes second.
+    moveSync(to, { overwrite } = {}) {
+      if (to.exists && !overwrite) throw new Error("Already there");
+      phone.files.delete(to.name);
+      if (phone.ends) throw new Error("The app was ended");
+      phone.files.set(to.name, phone.files.get(this.name));
+      phone.files.delete(this.name);
+    }
+  },
+}));
 mock.module("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>
   createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel, ...Object.assign({}, ...modifiers) }, children ?? label);
@@ -20,7 +54,13 @@ const Toolbar = Object.assign(box, { Button: button });
 mock.module("expo-router", () => ({
   Link: web.Text,
   Stack: { Screen: ({ options: { title } }) => title && createElement(web.Text, { role: "heading" }, title), Toolbar },
-  useFocusEffect: useEffect,
+  // A "leave" event stands for another screen that opens over this one.
+  useFocusEffect: effect => useEffect(() => {
+    let end = effect();
+    const leave = () => { end?.(); end = undefined; };
+    window.addEventListener("leave", leave);
+    return () => { window.removeEventListener("leave", leave); leave(); };
+  }, [effect]),
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
 mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
@@ -49,7 +89,7 @@ mock.module("@expo/ui/swift-ui", () => ({
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
-    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle"].map(name => [name, nothing])
+    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
     .concat([["accessibilityLabel", label => ({ "aria-label": label })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
