@@ -31,9 +31,7 @@ export function AccountPage({ data }: { data: Extract<ShellPage, { page: Account
   const { account } = data;
   if (!account.user && account.oidcEnabled) return <AccountLanding instance={data.instance} />;
   if (data.page === "account") return <PageWorkspace title={t("Settings")} account={account}>
-    <SessionGuard userId={account.user?.id ?? null}>
-      <Settings account={account} requested={new URLSearchParams(search).get("tab")} onClaimed={() => void revalidate()} />
-    </SessionGuard>
+    <Settings account={account} requested={new URLSearchParams(search).get("tab")} onClaimed={() => void revalidate()} />
   </PageWorkspace>;
   return <WorkspaceLayout account={account}><SessionGuard userId={account.user?.id ?? null}><SettingsShell account={account}>
     {data.page === "tenants" ? <TenantSettings /> : <AuthorizationConsole />}

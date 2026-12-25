@@ -7,7 +7,7 @@ import { PageSection } from "../page-section";
 import { useUi } from "../runtime";
 import { errorText } from "./classes";
 import { stageLabel, taskState } from "./job-stages";
-import { usePackageJobs, type PackageJobsModel } from "./use-package-jobs";
+import type { PackageJobsModel } from "./use-package-jobs";
 
 type Task = { model: PackageJobsModel; job: Job };
 const canRetry = ({ model, job }: Task) => job.retryable && job.expiresAt > model.now;
@@ -27,12 +27,11 @@ function TaskAction({ model, job, onRetry }: Task & { onRetry?: () => void }) {
 }
 
 /** Uploads that failed on the server. One that is tried again stays in the list, so its result shows here. */
-export function FailedUploads({ accountId, opened }: { accountId: string | null; opened?: boolean }) {
+export function FailedUploads({ model, opened }: { model: PackageJobsModel; opened?: boolean }) {
   const { t } = useUi();
-  const model = usePackageJobs(accountId);
   const [retried, setRetried] = useState<string[]>([]);
   const jobs = model.jobs.filter(job => taskState(job) === "failed" || retried.includes(job.versionId));
-  if (!jobs.length && !model.error) return null;
+  if (!jobs.length) return null;
 
   function details(job: Job) {
     if (taskState(job) !== "failed") return t(stageLabel(job));
@@ -41,9 +40,7 @@ export function FailedUploads({ accountId, opened }: { accountId: string | null;
   }
   return <PageSection id="uploads" title={t("Failed uploads")} opened={opened}>
     <SettingsRows>
-      {model.error && <SettingsItem inline title={<span role="alert">{t(model.error)}</span>}>
-        <Button size="sm" onClick={() => void model.refresh()}>{t("Try again")}</Button>
-      </SettingsItem>}
+      {model.error && !model.unread && <SettingsItem title={<span role="alert">{t(model.error)}</span>} />}
       {jobs.map(job => <div key={job.versionId} data-job-id={job.versionId} className="[&+&]:border-t [&+&]:border-border">
         <SettingsItem inline title={job.title} description={details(job)}>
           <TaskAction model={model} job={job} onRetry={() => setRetried(ids => [...ids, job.versionId])} />

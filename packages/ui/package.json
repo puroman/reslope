@@ -61,6 +61,7 @@
     "./account/job-stages": "./account/job-stages.ts",
     "./account/use-package-jobs": "./account/use-package-jobs.ts",
     "./account/package-jobs": "./account/package-jobs.tsx",
+    "./account/token-powers": "./account/token-powers.ts",
     "./account/settings": "./account/settings.tsx",
     "./page-section": "./page-section.tsx",
     "./account/account-lookup": "./account/account-lookup.ts",

@@ -20,5 +20,8 @@ export function useAccountLookup<T>(owner: string | undefined, load: () => Promi
 
   const current = answer?.owner === owner ? answer : undefined;
   const status = current?.attempt !== attempt ? "loading" : current.error === undefined ? "success" : "error";
-  return { status, value: current?.value, error: current?.error, retry };
+  return { status, value: current?.value, error: current?.error, retry,
+    /** Takes the answer to a change instead of reading again. */
+    set: (value: T) => { if (owner) save({ owner, attempt, value }); } };
 }
+export type AccountLookup<T> = ReturnType<typeof useAccountLookup<T>>;

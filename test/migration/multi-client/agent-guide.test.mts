@@ -30,6 +30,8 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [""] : ["", "/migrati
     assert.equal(page.url(), guide + "/reference");
     assert.equal(await page.$eval("article.prose", el => el.textContent.includes("/api/")), true);
     assert.equal(await page.$eval("#install-skill a", el => (el as HTMLAnchorElement).href), guide + "/skill.zip");
+    await openPage(page, guide + "#install-skill");
+    await page.waitForFunction(expected => location.href === expected, {}, guide + "/reference#install-skill");
     await openPage(page, publicUrl + "/api/auth/login?" + new URLSearchParams({ return_to: path + "/for-agents" }));
     const owner = "button[name=account][value=owner]";
     await page.waitForSelector(owner);

@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { createFolder, EMPTY_FOLDERS, FOLDERS_KEY, newFolderId, parseFolders, serializeFolders } from "@reslope/contracts/folders";
 import { useAccountLookup } from "@reslope/ui/account/account-lookup";
@@ -9,6 +9,8 @@ import { useLocalJson, writeLocal } from "@reslope/ui/local-store";
 import { useUi } from "@reslope/ui/runtime";
 import { AppHead, AppShell } from "./app-shell";
 import { FeedFilters } from "./feed-filters";
+import { SessionGuard } from "./session-guard";
+import { sha256Hex } from "./sha256";
 
 /** Folders of an installation without accounts. They live in this browser. */
 export function useLocalFolders() {
@@ -23,7 +25,7 @@ export function useLocalFolders() {
 /** Settings and the agent guide, beside the same sidebar as the library. None of its places is the current one. */
 export function PageWorkspace({ title, account, children }: { title: string; account: BrowserAccount; children: ReactNode }) {
   const { json } = useUi();
-  const navigate = useNavigate(), { pathname } = useLocation();
+  const navigate = useNavigate();
   const rail = useFeedRail(), local = useLocalFolders();
   const [search, setSearch] = useState("");
   const { user } = account, anonymous = !user && !account.oidcEnabled;
@@ -35,7 +37,7 @@ export function PageWorkspace({ title, account, children }: { title: string; acc
     void navigate("/" + (query.size ? "?" + query : ""));
   }
 
-  return <AppShell rail={rail} account={account} hasSessionHint={Boolean(user)} guide={pathname.startsWith("/for-agents")}
+  const page = <AppShell rail={rail} account={account} hasSessionHint={Boolean(user)}
     side={<FeedFilters listing={{ folders: anonymous ? local.folders : saved.value }} visitor={!user && !anonymous} recent={false} createLocalFolder={anonymous ? local.create : undefined}
       close={() => rail.setMobileRailOpen(false)} change={open}
       search={<form className="mb-2" onSubmit={event => { event.preventDefault(); open({ q: search.trim() }); }}>
@@ -44,4 +46,5 @@ export function PageWorkspace({ title, account, children }: { title: string; acc
     <AppHead title={title} />
     <div className={scrollClass}>{children}</div>
   </AppShell>;
+  return user ? <SessionGuard feedIdentityDigest={sha256Hex(user.id)}>{page}</SessionGuard> : page;
 }

@@ -22,6 +22,7 @@ export function folderSharingApi() {
 
   function answer({ method, path, body }: Call): [number, unknown] {
     const confirmation = `preview-${revision}`, stale = body?.confirmation && body.confirmation !== confirmation;
+    if (path === "/api/v1/me/sharing/summary") return [200, { sharedFolders: [], allShared: false }];
     if (path === "/api/v1/me/sharing/scopes") {
       if (method === "GET") return [200, scope];
       if (stale) return conflict;
@@ -41,7 +42,7 @@ export function folderSharingApi() {
       return [200, { confirmation, items, excluded: 0, unchanged: sites.length - items.length }];
     }
     if (path === "/api/v1/me/sharing/preferences" || path.endsWith("/sharing-defaults")) {
-      if (method === "GET") return [200, { ...defaults, defaultTenant: tenant }];
+      if (method === "GET") return [200, { ...defaults, defaultTenant: tenant, tenants: tenant ? [tenant] : [] }];
       const next = (path.endsWith("/sharing-defaults") ? body : body!.policy) as SharingPolicy | null;
       defaults = { ...defaults, policy: next ?? defaults.tenantPolicy, inherited: !next };
       return [200, defaults];

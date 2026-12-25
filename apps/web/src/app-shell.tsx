@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { Link } from "react-router";
-import { PanelLeft } from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { PanelLeft, Settings } from "lucide-react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { cn } from "@reslope/ui/cn";
-import { Button, Count, Tile, Tooltip } from "@reslope/ui/design";
+import { Button, Count, NavItem, Tile, Tooltip } from "@reslope/ui/design";
 import { ConnectAgent } from "@reslope/ui/guide/connect-agent";
 import { useUi } from "@reslope/ui/runtime";
 import NotificationBell from "@reslope/ui/notifications";
@@ -45,13 +45,12 @@ function useShell() {
   return shell;
 }
 
-export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, guide, children }: Shell & {
-  /** The agent guide is open. */
-  guide?: boolean;
+export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, children }: Shell & {
   side: ReactNode;
   children: ReactNode;
 }) {
   const { t, siteName } = useUi();
+  const { pathname } = useLocation();
   useEffect(() => { for (const mark of ["data-rail-pref", "data-view-pref"]) document.documentElement.removeAttribute(mark); }, []);
   return <ShellContext.Provider value={{ rail, account, hasSessionHint, refreshAuth }}>
     {/* Before first paint, apply the remembered rail state so a collapsed rail never opens and then closes. The desktop app has no HTML to correct. */}
@@ -67,7 +66,10 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, gui
         </div>
         {side}
         <nav className="app-side-foot mt-auto grid gap-0.5 pt-4" aria-label={t("Navigation")}>
-          <ConnectAgent place="sidebar" current={guide} />
+          {/* Everyone else finds it in the menu under their picture. */}
+          {!account.loading && !account.user && !account.oidcEnabled &&
+            <NavItem href="/account" icon={<Settings />} aria-current={pathname === "/account" ? "page" : undefined}>{t("Settings")}</NavItem>}
+          <ConnectAgent place="sidebar" current={pathname.startsWith("/for-agents")} />
         </nav>
       </aside>
       <main className={panelClass} id="main" tabIndex={-1}>

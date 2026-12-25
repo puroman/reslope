@@ -1,5 +1,6 @@
 import type { BrowserIdentity } from "@reslope/contracts/browser";
 import type { Translator } from "@reslope/contracts/i18n";
+import { power } from "@reslope/ui/account/token-powers";
 import { Banner, Button, ButtonLink, Field, FocusCard, Input, Row, Rows } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import { ArrowLeft, CircleAlert, CircleCheck, Loader2, TriangleAlert } from "lucide-react";
@@ -13,14 +14,6 @@ type DeviceProps = { identity: BrowserIdentity; initialCode: string; basename: s
 /** The extra powers that a program asked for. The server approves them only when they come back. */
 type Powers = { name: string | null; scopes: string[]; expiresAt: number };
 type Submission = { state: "ready"; error?: string } | { state: "sending" | "confirm"; powers?: Powers } | { state: "approved" };
-
-function power(scope: string, t: Translator) {
-  switch (scope) {
-    case "sign-ins": return { title: t("Manage your sign-ins"), description: t("See and end your sign-ins and connected apps") };
-    case "workspaces": return { title: t("Manage your workspaces"), description: t("Change the members and settings of the workspaces you administer") };
-    case "admin": return { title: t("Manage this server"), description: t("Change the accounts, artifacts and settings of everyone on it") };
-  }
-}
 
 async function submitCode(endpoint: string, code: string, t: Translator, powers?: Powers): Promise<Submission> {
   try {

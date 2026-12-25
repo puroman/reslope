@@ -246,7 +246,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const text = (value: unknown) => typeof value === "string" ? value : null;
       const user = data.user;
       return { oidcEnabled: data.oidcEnabled, ...(data.localOwner === true ? { localOwner: true } : {}), isAdmin: data.isAdmin === true || (Boolean(options.operatorAuthorization) && data.operator === true), user: user && {
-        id: user.id, displayName: text(user.displayName), email: text(user.email), avatarUrl: text(user.avatarUrl),
+        id: user.id, displayName: text(user.displayName), email: text(user.email), avatarUrl: text(user.avatarUrl), ...(user.guest === true && { guest: true }),
       } };
     },
 

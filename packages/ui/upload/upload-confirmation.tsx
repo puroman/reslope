@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
-import type { ScopeSettings, SharingPolicy } from "@reslope/contracts/sharing-policy";
+import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { fmtBytes } from "@reslope/contracts/editor/edit-base";
 import { countText } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Button, Dialog } from "../design";
 import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
+import { readNewArtifactPolicy } from "../sharing/new-artifact-policy";
 import { sizeOf, type Picked } from "./core/files";
 
 type Audience = SharingPolicy["audience"];
@@ -19,22 +20,14 @@ const READERS: Record<Audience, string> = {
   public: "Everyone will be able to find and open it.",
 };
 
-/** Who can open the next upload: a shared library decides first, then the person's own default.
-    Without an account the server decides and does not say, so nothing is promised. */
+/** Who can open the next upload. Without an account the server decides and does not say, so nothing is promised. */
 function useNextAudience(guest: boolean) {
   const { json } = useUi();
   const [audience, setAudience] = useState<Audience | undefined>(guest ? "private" : undefined);
   useEffect(() => {
     if (guest) return;
     let current = true;
-    const preferences = "/api/v1/me/sharing/preferences";
-    async function read(): Promise<Audience> {
-      const [library, { defaultTenant }] = await Promise.all([
-        json<ScopeSettings>("/api/v1/me/sharing/scopes"), json<{ defaultTenant: { id: string } }>(preferences)]);
-      if (library.enabled) return library.policy.audience;
-      return (await json<{ policy: SharingPolicy }>(`${preferences}?tenantId=${encodeURIComponent(defaultTenant.id)}`)).policy.audience;
-    }
-    read().then(next => { if (current) setAudience(next); }, () => {});
+    readNewArtifactPolicy(json).then(next => { if (current) setAudience(next?.policy.audience); }, () => {});
     return () => { current = false; };
   }, [json, guest]);
   return audience;

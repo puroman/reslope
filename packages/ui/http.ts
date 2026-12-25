@@ -1,12 +1,13 @@
 import type { MountedPath } from "@reslope/contracts/mount-path";
 
-type RequestOptions = { method?: string; body?: unknown };
+type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal };
 
 export function createJsonRequest(path: MountedPath) {
   return async function request<T>(route: string, options: RequestOptions = {}): Promise<T> {
     const response = await fetch(path(route), {
       method: options.method ?? "GET",
       credentials: "same-origin",
+      signal: options.signal,
       headers: options.body === undefined ? undefined : { "content-type": "application/json" },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
