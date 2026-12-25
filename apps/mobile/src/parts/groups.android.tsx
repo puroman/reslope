@@ -1,6 +1,6 @@
 import { FieldGroup, Icon, ListItem, RNHostView, Text } from "@expo/ui";
 import { Box, LazyColumn, Row as ComposeRow } from "@expo/ui/jetpack-compose";
-import { clickable, fillMaxSize, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { clickable, fillMaxSize, fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -61,7 +61,7 @@ export function Group({ title, footer, rows }: GroupProps) {
 function listItem(row: Exclude<Row, { options: string[] }>, colors: Colors, stacked: boolean, menu?: ReactElement) {
   const card = { containerColor: colors.card };
   if ("on" in row) return switchItem(row, colors, row.id ?? row.title);
-  const { title, icon, kind, opens, onPress } = row;
+  const { title, icon, kind, opens, hint, onPress } = row;
   const [subtitle, value] = stacked ? [row.subtitle ?? row.value] : [row.subtitle, row.value];
   const color = kind === "action" ? colors["accent-text"] : kind === "danger" ? colors.destructive : colors.foreground;
   const quiet = colors["muted-foreground"];
@@ -69,7 +69,7 @@ function listItem(row: Exclude<Row, { options: string[] }>, colors: Colors, stac
     <ListItem
       key={row.id ?? title}
       colors={card}
-      modifiers={onPress && [clickable(onPress)]}
+      modifiers={onPress && (hint ? [clickable(onPress), semantics({ contentDescription: `${title}, ${hint}` })] : [clickable(onPress)])}
       leading={icon && <Icon name={icons[icon]} size={24} color={color} />}
       supportingText={subtitle && <Text textStyle={{ ...small, color: quiet }}>{subtitle}</Text>}
       trailing={(value || opens === "choice" || opens === "browser") && (
