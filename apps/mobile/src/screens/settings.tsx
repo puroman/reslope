@@ -1,0 +1,25 @@
+import Constants from "expo-constants";
+import { tellApart, useData } from "@/data";
+import { t } from "@/i18n";
+import { Group, GroupedPage } from "@/parts/groups";
+import { Header } from "@/parts/header";
+
+export function Settings({ onAddServer }: { onAddServer: () => void }) {
+  const { accounts: { libraries }, allowsHttp, setAllowsHttp } = useData();
+  return (
+    <>
+      <Header title={t("Settings")} />
+      <GroupedPage>
+        <Group title={t("Servers")} rows={[
+          ...libraries.map(library => ({ id: library.id, title: library.name, subtitle: tellApart(library, libraries) })),
+          { title: t("Add server"), icon: "add", kind: "action", onPress: onAddServer },
+        ]} />
+        <Group
+          rows={[{ title: t("Allow unencrypted servers"), on: allowsHttp, onChange: setAllowsHttp }]}
+          footer={t("Without encryption, anyone on the network between this phone and the server can read your pages and your sign-in.")}
+        />
+        <Group rows={[]} footer={`Reslope ${Constants.expoConfig?.version ?? ""}`} />
+      </GroupedPage>
+    </>
+  );
+}

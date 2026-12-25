@@ -11,31 +11,6 @@ import { useMarker } from "./marker";
 // These show the parts as the prototype uses them. The real screens replace them. A row whose screen does not exist does nothing.
 const nothing = () => {};
 
-export function Settings() {
-  const [unencrypted, setUnencrypted] = useState(false);
-  return (
-    <>
-      <Header title="Settings" />
-      <GroupedPage>
-        <Group title="Servers" rows={[
-          ...Object.entries(servers).map(([id, { name, email }]) => ({ id, title: name, subtitle: email, opens: "screen" as const, onPress: nothing })),
-          { title: "Add server", icon: "add", kind: "action", onPress: nothing },
-        ]} />
-        <Group rows={[
-          { title: "Offline storage", value: "616 MB of 1 GB", opens: "choice", onPress: nothing },
-          { title: "Library layout", value: "Large covers", opens: "choice", onPress: nothing },
-          { title: "Appearance", value: "System", opens: "choice", onPress: nothing },
-        ]} />
-        <Group
-          rows={[{ title: "Allow unencrypted servers", on: unencrypted, onChange: setUnencrypted }]}
-          footer="Without encryption, anyone on the network between this phone and the server can read your pages and your sign-in."
-        />
-        <Group rows={["Help", "Report a problem", "Licences"].map(title => ({ title, onPress: nothing }))} footer="Reslope 0.5.0" />
-      </GroupedPage>
-    </>
-  );
-}
-
 export function Account({ server: { name, host, person, email, version }, signingOut }: { server: typeof servers.team; signingOut: boolean }) {
   const [asking, setAsking] = useState(signingOut);
   const close = () => setAsking(false);

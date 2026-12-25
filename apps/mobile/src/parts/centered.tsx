@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTopSpace } from "./header";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
 
@@ -20,10 +21,10 @@ const looks = {
 
 /** A page that has one thing to say, with what a person can do about it below. */
 export function Centered({ icon, kind, title, text, children }: CenteredProps & { children: ReactNode }) {
-  const { top, bottom } = useSafeAreaInsets(), look = looks[kind ?? "plain"];
+  const { bottom } = useSafeAreaInsets(), top = useTopSpace(), look = looks[kind ?? "plain"];
   return (
     // With large text it does not fit on the screen.
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="grow items-center justify-center px-7" contentContainerStyle={{ paddingTop: top + 24, paddingBottom: bottom + 24 }}>
+    <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="never" contentContainerClassName="grow items-center justify-center px-7" contentContainerStyle={{ paddingTop: top + 24, paddingBottom: bottom + 24 }}>
       <View className={`size-13 items-center justify-center rounded-[14px] ${look.box}`}><Icon name={icon} color={look.icon} /></View>
       <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{title}</Text>
       <Text className="mt-2.5 text-center text-base text-text-secondary">{text}</Text>

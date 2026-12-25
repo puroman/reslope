@@ -1,4 +1,4 @@
-import type { Data } from "@/data";
+import type { Data, Library } from "@/data";
 
 /** The servers of the approved prototype. */
 export const servers = {
@@ -7,14 +7,16 @@ export const servers = {
 };
 
 const names = Object.values(servers);
+export const [team, studio] = Object.entries(servers).map(([id, { name, host, person, email }]): Library => ({ id, name, baseUrl: `https://${host}`, person, email, insecure: false })) as [Library, Library];
 
 /** Answers from memory. A state that needs another answer replaces that one method. */
-export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp"> = {
+export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrary"> = {
   async checkServer(address) {
     const server = names.find(({ host }) => host === address);
     return server ? { found: { baseUrl: `https://${address}`, allowInsecureHttp: false, name: server.name } } : { problem: "unreachable", address };
   },
   signIn: () => ({ open: async () => ({ ok: false, reason: "closed" }), cancel() {} }),
+  accounts: { libraries: [team], current: team },
 };
 
 /** What its report holds. */
