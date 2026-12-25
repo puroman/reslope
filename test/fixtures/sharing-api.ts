@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { ShareAccess, ShareBinding, SharePanelData, SharePerson, ShareRole } from "@reslope/contracts/share-panel";
 import type { LinkState } from "@reslope/ui/sharing/share-model";
 import { recordedApi, type Call } from "./recorded-api";
@@ -11,8 +12,9 @@ const PAGE = 3;
 
 /** An in-memory sharing API for one artifact owned by Ada. Tests can hold, refuse and inspect its calls. */
 export function sharingApi() {
-  let panel: SharePanelData, main: LinkState;
+  let panel: SharePanelData, main: LinkState, features: string[] | undefined;
   function reset() {
+    features = ["sharing-confirmation"];
     main = { policy: { audience: "tenant", comments: true }, source: "manual", sourceId: null, sourceName: null, revision: 1, pending: false,
       passcode: null, organization: { name: "Sample Workspace", canSelect: true }, links: 1, members: 2, canStop: true,
       follow: { policy: { audience: "public", comments: true }, source: "folder", sourceId: "f1", sourceName: "Launch" } };
@@ -24,6 +26,9 @@ export function sharingApi() {
 
   function answer({ method, path, query, body, reason }: Call): [number, unknown] {
     const allowed = !panel.requiresManagementReason || Boolean(reason);
+    if (path === "/api/v1/instance") return [200, { features }];
+    // An older server knows neither field.
+    if (!features && (body?.expectedFollow || (method === "PUT" && path.endsWith("/sharing") && body?.expectedRevision))) return [400, { error: "Unrecognized key" }];
     if (path === "/api/v1/authorization/bindings") {
       const { subject, roleId } = body as { subject: { id: string }; roleId: ShareRole };
       const added = binding(PEOPLE.find(row => row.id === subject.id)!, roleId);
@@ -42,6 +47,8 @@ export function sharingApi() {
       if (!allowed) return [403, { error: "Reason required" }];
       if (method === "GET") return [200, main];
       if (body!.expectedRevision !== main.revision) return [409, { error: "Sharing changed" }];
+      const { policy: followed, source, sourceId } = main.follow!;
+      if (body!.expectedFollow && !isDeepStrictEqual(body!.expectedFollow, { policy: followed, source, sourceId })) return [409, { error: "Sharing changed" }];
       const policy = body!.action === "custom" ? body!.policy as LinkState["policy"]
         : body!.action === "stop" ? { audience: "private" as const, comments: false }
           : body!.action === "follow" ? main.follow!.policy : main.policy;
@@ -52,6 +59,8 @@ export function sharingApi() {
     }
     if (resource === "sharing") {
       if (method === "PUT" && main.viewerAccess) {
+        if (body!.expectedRevision !== undefined && body!.expectedRevision !== main.revision) return [409, { error: "Sharing changed" }];
+        main.revision++;
         const choice = body!.viewerAccess as typeof main.viewerAccess.choice;
         main.viewerAccess = { ...main.viewerAccess, choice, effective: choice === "inherit" ? main.viewerAccess.inherited : choice };
         return [200, { viewerAccess: main.viewerAccess }];
@@ -70,7 +79,9 @@ export function sharingApi() {
   const { calls, writes, refuse, hold, handle, reset: start } = recordedApi(answer, reset);
   return {
     calls, writes, refuse, hold, handle, reset: start,
-    setup(change: { panel?: Partial<SharePanelData>; main?: Partial<LinkState> }) {
+    main: () => main,
+    setup(change: { panel?: Partial<SharePanelData>; main?: Partial<LinkState>; oldServer?: boolean }) {
+      if (change.oldServer) features = undefined;
       Object.assign(panel, change.panel);
       Object.assign(main, change.main);
     },
