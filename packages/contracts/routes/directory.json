@@ -406,7 +406,6 @@
   "schemas": {
     "PublicDirectorySite": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "slug",
         "title",
@@ -459,7 +458,6 @@
     },
     "FeedSite": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "slug",
         "title",
@@ -557,7 +555,6 @@
     },
     "FeedViewer": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "userId",
         "displayName",
@@ -580,7 +577,6 @@
     },
     "DirectoryKindCounts": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "single",
         "folder",
@@ -603,7 +599,6 @@
     },
     "ExplorePage": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "sites",
         "total",
@@ -624,7 +619,6 @@
         },
         "query": {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "page",
             "q",
@@ -688,7 +682,6 @@
     },
     "FeedPage": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "viewer",
         "sites",
@@ -716,7 +709,6 @@
         },
         "query": {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "page",
             "q",
@@ -794,7 +786,6 @@
         },
         "counts": {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "all",
             "unfiled",
@@ -820,7 +811,6 @@
         },
         "folders": {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "folders",
             "assign"
@@ -830,7 +820,6 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "additionalProperties": false,
                 "required": [
                   "id",
                   "name",
@@ -875,7 +864,6 @@
         },
         "sharingCounts": {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "all",
             "private",
@@ -898,7 +886,6 @@
         },
         "scopeCounts": {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "all",
             "pinned",
@@ -935,7 +922,6 @@
           "type": "array",
           "items": {
             "type": "object",
-            "additionalProperties": false,
             "required": [
               "tag",
               "count"
@@ -956,7 +942,6 @@
           "type": "array",
           "items": {
             "type": "object",
-            "additionalProperties": false,
             "required": [
               "name",
               "label"
@@ -981,7 +966,6 @@
     },
     "FeedPermissions": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "canEditContent",
         "canRename",
@@ -1030,7 +1014,6 @@
     },
     "DirectoryError": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "error"
       ],
@@ -1048,7 +1031,6 @@
     },
     "DirectoryCardDetails": {
       "type": "object",
-      "additionalProperties": false,
       "required": [
         "participants",
         "versionCount"
@@ -1058,7 +1040,6 @@
           "type": "array",
           "items": {
             "type": "object",
-            "additionalProperties": false,
             "required": [
               "name",
               "role",
