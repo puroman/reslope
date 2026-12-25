@@ -1,6 +1,7 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, promises, readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
@@ -32,6 +33,10 @@ app.relaunch = () => note("starts again");
 let login = "not-registered";
 app.getLoginItemSettings = () => ({ status: login, openAtLogin: login === "enabled", wasOpenedAtLogin: process.argv.includes("--at-login") });
 app.setLoginItemSettings = ({ openAtLogin }) => { login = !openAtLogin ? "not-registered" : process.argv.includes("--wants-approval") ? "requires-approval" : "enabled"; };
+/** The free space of the disk is another one at each look, as it can be on a busy computer. */
+let looks = 0;
+promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
+syncBuiltinESMExports();
 /** When some things happened, for tests about their order. */
 const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
 /** The keychain of the person at this computer is never used. Linux has a password store for tests, and elsewhere this key takes its place. */
