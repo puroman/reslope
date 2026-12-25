@@ -119,8 +119,8 @@ it("looks up with the client of the call, so the reason of an administrator neve
   expect(sent.filter(([call]) => !call.startsWith("GET "))).toEqual([]);
 });
 
-it("suggests the ID also in a command that was built before the first request", async ({ server, dir }) => {
-  const { slug } = await new ReslopeClient({ baseUrl: server.url, token: server.token("ann@example.com") }).createPaste("<p>Coast</p>"), next = `reslope --base=${server.url} --tenant=tenant_1 `;
+it("suggests a command that works also when it was built before the first request, with the word as typed", async ({ server, dir }) => {
+  const { slug } = await new ReslopeClient({ baseUrl: server.url, token: server.token("ann@example.com") }).createPaste("<p>Coast</p>"), next = `reslope --base=${server.url} --tenant=design `;
   const { cli } = setup(server, dir, { refuse: /data\/write$|\/pins\b/ }), update = ["data", "update", slug, "notes/one", '{"title":"New"}', "--if-version", "1", "--operation-key", "edit1"];
   const { err } = await cli("--tenant", "design", ...update);
   expect(err).toContain(`Look before you repeat it: ${next}data get ${slug} notes/one`);

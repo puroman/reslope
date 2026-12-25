@@ -78,8 +78,6 @@ const terminal: Io = {
 };
 const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
 const marker = "\u0000slug:";
-/** Where a suggested command names the workspace. Many are built before it was looked up, so it is filled in when they are printed. */
-const PLACE = "--tenant=\ue000";
 /** Without the marks, and without a value that is joined to an option that does not exist: it could be a passcode. */
 const plain = (text: string) => text.replaceAll(marker, "").replace(/(unknown option '--[^'=]+)=[^]*?'(?=\n|$)/, "$1'");
 /** Marks a slug that starts with a dash, and a value like an option that is joined to its own: --reason=--dry-run. */
@@ -117,8 +115,7 @@ const capabilityOption = t("version capability declaration as a JSON file; omit 
 function session(place: Io, make: Factory, argv: string[]) {
   const opened: Opened = {};
   /** Also when the server repeats the token of a link, or the proof that `claim` sends. */
-  const hidden = (text: string) => {
-    const id = tenantId(), line = text.replaceAll(" " + PLACE, id ? " --tenant=" + jsonText(oneLine(quote(id))).slice(1, -1) : "");
+  const hidden = (line: string) => {
     const shown = [opened.token, opened.claimed].reduce<string>((text, secret) => secret ? text.replaceAll(secret, "[redacted]") : text, line);
     return used?.anonymous ? used.redact(shown) : shown;
   };
@@ -276,7 +273,8 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     };
   }
   const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
-  const tenant = () => tenantId() ? [PLACE] : [];
+  /** The ID once it was looked up. A command that is built before that repeats the word as typed, which finds the same workspace. */
+  const tenant = () => { const id = tenantId(); return id ? ["--tenant=" + quote(id)] : []; };
   /** A follow-up command. It names its server, account and tenant, or that it needs no account, so it reaches the same ones whatever is current by then. */
   function next(command: string, ...operands: string[]) {
     const { connection, baseUrl } = current();
