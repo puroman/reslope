@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { seedFeedFixture, type FeedAccount } from "../apps/api/test/feed-fixture.mjs";
 import { disposableDatabase, startApi } from "../apps/api/test/fixture.mjs";
@@ -1556,4 +1557,68 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
     } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
   }, 60_000);
+
+  it("compares versions, waits for the next one, saves an original and edits on top of an earlier one", async () => {
+    const nobody = { token: undefined as unknown as string }, folder = join(dir, "tide-site"), saved = join(dir, "saved");
+    const write = (text: string, notes: string) => { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, "index.html"), `<!doctype html><title>Tide</title>\n<p>${text}</p>\n`); writeFileSync(join(folder, "notes.txt"), notes); };
+    write("First", "one\n");
+    const { slug, versionId: first } = await done("owner", "push", folder, "--title", "Tide versions");
+    write("Second", "two\n");
+    const { versionId: second } = await done("owner", "push", folder);
+    const listed = await done("owner", "versions", "list", slug), { rows: [{ display_name: name }] } = await database!.pool.query("SELECT display_name FROM users WHERE id=$1", [actors.owner.id]);
+    expect(listed.versions).toMatchObject([{ id: second, author: name }, { id: first, author: name }]);
+    expect(await done("owner", "info", slug, "--version-id", first)).toMatchObject({ currentVersionId: second, version: { id: first, author: name }, files: expect.arrayContaining(["index.html", "notes.txt"]) });
+
+    const { code, value } = await reslope("owner", "versions", "diff", slug);
+    expect(code).toBe(6);
+    expect(value).toMatchObject({ from: first, to: second, added: [], removed: [], changed: [{ path: "index.html" }, { path: "notes.txt", lines: ["@@ -1 +1 @@", "-one", "+two", " "] }] });
+
+    const calls = vi.spyOn(globalThis, "fetch");
+    const waiting = done("owner", "versions", "wait", slug, "--timeout", "50");
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    write("Third", "three\n");
+    const { versionId: third } = await done("owner", "push", folder);
+    expect(await waiting).toEqual({ slug, changed: "version", versionId: third, after: second });
+    // The first connection stayed open until the event came, so nothing was asked in between.
+    expect(calls.mock.calls.filter(([url]) => String(url).includes("/events"))).toHaveLength(1);
+    calls.mockRestore();
+    expect(await done("owner", "versions", "wait", slug, "--after", first)).toMatchObject({ versionId: third });
+    expect(await reslope("owner", "versions", "wait", slug, "--timeout", "1")).toMatchObject({ code: 1, err: expect.stringContaining('"timeout"') });
+
+    const edited = join(dir, "edited.html");
+    writeFileSync(edited, "<!doctype html><title>Tide</title><p>Again</p>");
+    const edit = (expected: string) => reslope("owner", "edit", slug, edited, "--file", "index.html", "--expected-version", expected, "--from-version", first);
+    expect(await edit(second)).toMatchObject({ code: 4 });
+    const { value: { versionId: fourth } } = await edit(third);
+    expect((await done("owner", "read", slug, "--file", "notes.txt")).text).toBe("one\n");
+    expect((await reslope("owner", "versions", "diff", slug, first, fourth, "--stat")).value).toMatchObject({ added: [], removed: [], changed: [{ path: "index.html" }] });
+    expect(await reslope("owner", "export", slug, "--original", "-o", saved)).toMatchObject({ code: 1, err: expect.stringContaining("no_original") });
+    expect(await done("owner", "open", slug, "--version-id", first, "--print")).toMatchObject({ url: `${server!.base}/s/${slug}?version=${first}`, opened: false });
+    expect(await reslope("owner", "preview", slug, "--save", saved)).toMatchObject({ code: 1, err: expect.stringContaining("no_picture") });
+
+    // One page, a document, and an archive as it was uploaded.
+    const zip = join(dir, "tide.zip"), pdf = join(dir, "tide.pdf");
+    writeFileSync(zip, zipSync({ "index.html": readFileSync(page) }, { level: 0 }));
+    writeFileSync(pdf, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+    for (const file of [page, pdf, zip]) {
+      const { slug } = await done("owner", "publish", file, "--title", "Original " + file);
+      await done("owner", "export", slug, "--original", "-o", saved);
+      expect(readFileSync(saved).equals(readFileSync(file)), file).toBe(true);
+      if (file !== page) continue;
+      expect(await reslope(nobody, "export", slug, "-o", saved)).toMatchObject({ code: 3, err: expect.stringContaining("reslope login") });
+      await done("owner", "access", slug, "public");
+      expect(await done(nobody, "export", slug, "-o", saved)).toMatchObject({ slug, file: saved });
+      expect(await done(nobody, "export", slug, "--original", "-o", saved)).toMatchObject({ originalName: "index.html" });
+      expect((await done(nobody, "versions", "list", slug)).versions).toMatchObject([{ author: null }]);
+    }
+
+    const declared = join(dir, "db.json");
+    writeFileSync(declared, JSON.stringify({ db: {} }));
+    const { slug: live, versionId } = await done("owner", "publish", page, "--title", "Tide with data", "--capabilities", declared);
+    const change = done("owner", "versions", "wait", live, "--data", "--timeout", "50");
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    await done("owner", "data", "set", live, "docs/one", '{"high":4}');
+    expect(await change).toMatchObject({ changed: "data", after: (await done("owner", "info", live)).currentVersionId });
+    expect(versionId ?? "ver_").toMatch(/^ver_/);
+  }, 120_000);
 });

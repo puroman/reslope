@@ -5,7 +5,7 @@
 # who | ability | routes and live settings | how the command line covers it | agent tools
 #
 # "How" is one of: the commands (with the option that matters) · gap (listed in ability-gaps.txt) ·
-# exception E1 to E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
+# exception E1 to E8 or E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
 
 ## Signing in and accounts
 anyone | Sign in on this machine (a person approves in the browser) | POST /api/v1/device/start, POST /api/v1/device/poll | login | -
@@ -37,7 +37,7 @@ anyone | Publish without an account, keep the proof, claim it after signing in |
 anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | gap | -
 author | Replace the content as a new version | POST /api/v1/artifacts/{slug}/versions, POST /api/v1/publications | update | reslope_update
 author | Edit one file (replacement or patch) | POST /api/v1/artifacts/{slug}/edit | edit | reslope_edit
-author | Edit on top of an earlier version | POST /api/v1/artifacts/{slug}/edit | gap | -
+author | Edit on top of an earlier version | POST /api/v1/artifacts/{slug}/edit | edit --from-version | -
 author | Change declared capabilities | POST /api/v1/publications | update --capabilities | reslope_update, reslope_edit
 author | Publish into a chosen workspace | POST /api/v1/artifacts | --tenant | reslope_publish
 author | Keep a folder linked: push, pull, status | GET /api/v1/artifacts/{slug}/export | push, pull, status | -
@@ -75,33 +75,32 @@ reader | Find drafts and retired artifacts in my library | GET /api/v1/feed | fi
 reader | Find work marked as a template | GET /api/v1/search | find --tag | reslope_templates
 reader | List tags in use | GET /api/v1/tags | tags | reslope_tags
 reader | Inspect one artifact: kind, version, files, status | GET /api/v1/artifacts/{slug} | info | reslope_get_artifact
-reader | Inspect an earlier version: its files and details | GET /api/v1/artifacts/{slug} | gap | reslope_get_artifact
+reader | Inspect an earlier version: its files and details | GET /api/v1/artifacts/{slug} | info --version-id | reslope_get_artifact
 reader | Read the text or one file | GET /api/v1/artifacts/{slug}/text | read | reslope_read
 reader | Show the outline | GET /api/v1/artifacts/{slug}/text | outline | -
 reader | Search inside one artifact | GET /api/v1/artifacts/{slug}/grep | grep | reslope_grep
 reader | Download a version as ZIP, or its manifest | GET /api/v1/artifacts/{slug}/export | export | reslope_export
-reader | Download a public artifact without signing in | GET /api/v1/artifacts/{slug}/export | gap | -
-reader | Download the original file byte for byte | GET /api/v1/artifacts/{slug}/download | gap | -
+reader | Download a public artifact without signing in | GET /api/v1/artifacts/{slug}/export | export | -
+reader | Download the original file byte for byte | GET /api/v1/artifacts/{slug}/download | export --original | -
 editor | Download a version together with its data | GET /api/v1/artifacts/{slug}/export | export --with-data | -
-reader | Save the picture of an artifact, to look at it without a browser | GET /api/thumbnails/{slug} | gap | -
-reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.png, GET /v/{token}/og-image.png, GET /api/slack/card/{slug} | gap | -
-reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | gap | -
+reader | Save the picture of an artifact, to look at it without a browser | GET /api/thumbnails/{slug} | preview --save | -
+reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.png, GET /v/{token}/og-image.png, GET /api/slack/card/{slug} | preview --save --for | -
+reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | open --version-id --print | -
 reader | Read through a share link | GET /api/v1/artifacts/{slug}/text | --share-token | reslope_read
 reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | gap | -
 reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | gap | -
 reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
-reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | gap | -
+reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | -
 reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | -
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -
-signed-in person | Edit by clicking in the page (commands edit the same files) | GET /api/v1/artifacts/{slug}/editor, GET /api/v1/artifacts/{slug}/edit-frame | exception E9 | -
 signed-in person | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | - | exception E10 | -
 
 ## Versions and status
 reader | List versions with the current and official one | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/official | versions list | reslope_get_artifact
-reader | See who made each version | GET /api/v1/artifacts/{slug}/versions | gap | -
+reader | See who made each version | GET /api/v1/artifacts/{slug}/versions | versions list | -
 editor | Restore an earlier version | POST /api/v1/artifacts/{slug}/rollback | versions restore | reslope_restore_version
 editor | Set or clear the official version | PUT /api/v1/artifacts/{slug}/official, DELETE /api/v1/artifacts/{slug}/official | versions official | reslope_set_official, reslope_clear_official
-reader | Compare two versions | GET /api/v1/artifacts/{slug}/export | gap | -
+reader | Compare two versions | GET /api/v1/artifacts/{slug}/export | versions diff --stat | -
 editor | Draft, retired, superseded, active again | PUT /api/v1/artifacts/{slug}/lifecycle | lifecycle set | reslope_set_lifecycle
 
 ## Access to one artifact

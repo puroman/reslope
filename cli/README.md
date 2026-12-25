@@ -52,7 +52,7 @@ Use `reslope whoami --json` to diagnose access. It also shows the server's limit
 leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
 and with 0 when you have none.
 
-Keyword `find`, `find --public`, `read`, `info` and `skill` work without a token where permitted.
+Keyword `find`, `find --public`, `read`, `info`, `export`, `open`, `versions diff`, `versions wait` and `skill` work without a token where permitted.
 CLI publication, updates, sharing and deletion require one. An open local install issues none. Use
 browser uploads or the publishing guide at `/for-agents.md`, or configure OIDC or
 `RESLOPE_PUBLISH_API_TOKEN`.
@@ -235,14 +235,17 @@ the folder. A linked folder only works with the server it was linked on.
 ## Read and revise
 
 - `info <slug>` shows kind, files, version history and official status. `--shares` requests
-  owner-level sharing summaries.
+  owner-level sharing summaries. `--version-id <id>` shows the files and details of an earlier version.
+- `open <slug> [--version-id <id>]` opens the artifact in the browser and prints its address; `--print` only prints it. The address never has a token.
 - `read <slug>` returns extracted text from pages and documents, including PDF, DOCX and PPTX. Use
   `--max-chars` to trim it. `--file <relpath>` reads an original text file verbatim. Reading a
   report does not grant source access.
 - `export <slug> [--version-id <id>] [-o file]` saves a source ZIP and prints the version ID. It
-  defaults to the latest version. Source reads and exports require editor-level
-  rights. Whoever can open an artifact can [copy it](#copy-an-artifact-with-its-data) with `fork <slug>`.
-- `versions <slug>` lists the version history. `versions restore <slug> <versionId>` restores an
+  defaults to the latest version. Whoever can read an artifact can export it, a public one also without signing in.
+  `--original` [saves the uploaded file itself](#compare-versions-and-save-files). Source reads require editor-level rights.
+  Whoever can open an artifact can [copy it](#copy-an-artifact-with-its-data) with `fork <slug>`.
+- `versions <slug>` lists the version history, newest first, and who made each version (`author` with `--json`). The name is unknown
+  to visitors, through a share link and for accounts without one. `versions restore <slug> <versionId>` restores an
   earlier version as a new current version.
 - `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
   only shows them. If one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the
@@ -287,13 +290,36 @@ This is so with the same `--operation-key`, also on another machine, and without
 On editable pages or trees, `edit <slug> <path> --file <relpath> --expected-version <id>` replaces
 just that remote file with local UTF-8 text (`-` reads stdin). Content changes require
 `--expected-version`. On 409 (exit 4), inspect the winning version and reconcile changes on the same
-slug. Never overwrite blindly.
+slug. Never overwrite blindly. With `--from-version <id>` the edit builds on an earlier version, and what came after that is not in
+the new one. `--expected-version` still names the current version. It needs `--file`: `--old`, `--new` and `--edits` always work on the current version.
 
 `set <slug>` changes metadata without a new version: `--title <title>`, `--description <text>` (one
 line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, `""` removes all) and
 `--folder <id|none>`. Combine them in one call. If one change fails, the others are still saved and
 the command exits with code 5. If none was saved, it exits with the code of the cause. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
+
+### Compare versions and save files
+
+```bash
+reslope versions diff SLUG                       # the last two versions; exit 0: the same, 6: differences
+reslope versions diff SLUG VERSION_ID --stat     # that version with the current one, only the list of files
+reslope versions wait SLUG --after VERSION_ID    # prints the ID of the next version
+reslope export SLUG --original -o report.pdf
+reslope preview SLUG --save card.png             # the picture in the library; --for link: the one in chats
+```
+
+- **`versions diff SLUG [FROM] [TO]`** lists the files that were added, removed or changed, and the changed lines of text files. Of
+  binary files and those over 1 MB you see only the sizes. After 500 lines the rest is counted (`linesLeftOut`), and a line is cut
+  after 500 characters. Versions over the upload limits of the server are not compared. Nothing is written to disk.
+- **`versions wait`** ends with 0 and the new version ID. With `--data` it also ends when the shared data that you can read changes;
+  `changed` with `--json` says which it was. After `--timeout` seconds (600 without it) it exits with 1 and the code `timeout`, and
+  `next` is the command that goes on. If there is something newer than `--after` already, it ends at once.
+- **`export --original`** gives back the page, document or archive byte for byte. A version that was uploaded as a folder, or an
+  archive that was edited since, has no original (code `no_original`). Without `--out` the file is named after the slug. It replaces an
+  existing file, as `export` does, but only once everything has arrived.
+- **`preview --save`** ends with the code `no_picture` as long as the server has made none. Chats show a picture only for a link that anybody can open.
+- For an artifact that is itself named `diff` or `wait`, write `reslope versions list diff`.
 
 ### Status, tags and copies
 
@@ -673,8 +699,8 @@ skips known OS metadata, symlinks and special entries.
 
 ZIP, RAR, 7z, TAR, TAR.GZ and TGZ stream unchanged. The default archive limit is 100 MiB, separate
 from expanded limits. Authorized web downloads return the original archive or a source ZIP for a
-directory. CLI `export` always gives a source ZIP excluding generated system files and retained
-originals. Both require source-export rights. Update packages in full.
+directory. CLI `export` gives a source ZIP without generated system files, and `export --original` the archive as it was uploaded.
+Both need only the right to read the version. Update packages in full.
 
 **Older servers.** Use directories or ZIP. The CLI unpacks ZIPs in private temporary storage,
 refusing unsafe paths, duplicates and oversized expansions. It filters `node_modules`, dot paths
@@ -1237,7 +1263,7 @@ Every command follows this table.
 | 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN` |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
-| 6 | Differences found, only from `admin diff`. A result, so no error is printed | Read the differences |
+| 6 | Differences found, only from `admin diff` and `versions diff`. A result, so no error is printed | Read the differences |
 
 - **An option that needs a value never takes the next option as its value.** `--reason --dry-run` exits with 2. If a value
   really looks like an option, join the two: `--reason=--dry-run`.

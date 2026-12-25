@@ -7,16 +7,16 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 15 | 4 | 1 |
-| Publishing and editing | 27 | 0 | 5 |
-| Finding and reading | 19 | 3 | 9 |
-| Versions and status | 4 | 0 | 2 |
+| Publishing and editing | 28 | 0 | 4 |
+| Finding and reading | 26 | 2 | 2 |
+| Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 12 | 0 | 13 |
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 175 | 10 | 43 |
+| **All** | 185 | 9 | 33 |
 
 ## Signing in and accounts
 
@@ -54,7 +54,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List and edit what I published without an account | anyone | Not yet |  |
 | Replace the content as a new version | author | `reslope update` | `reslope_update` |
 | Edit one file (replacement or patch) | author | `reslope edit` | `reslope_edit` |
-| Edit on top of an earlier version | author | Not yet |  |
+| Edit on top of an earlier version | author | `reslope edit --from-version` |  |
 | Change declared capabilities | author | `reslope update --capabilities` | `reslope_update`, `reslope_edit` |
 | Publish into a chosen workspace | author | `reslope --tenant` | `reslope_publish` |
 | Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
@@ -95,25 +95,24 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Find work marked as a template | reader | `reslope find --tag` | `reslope_templates` |
 | List tags in use | reader | `reslope tags` | `reslope_tags` |
 | Inspect one artifact: kind, version, files, status | reader | `reslope info` | `reslope_get_artifact` |
-| Inspect an earlier version: its files and details | reader | Not yet | `reslope_get_artifact` |
+| Inspect an earlier version: its files and details | reader | `reslope info --version-id` | `reslope_get_artifact` |
 | Read the text or one file | reader | `reslope read` | `reslope_read` |
 | Show the outline | reader | `reslope outline` |  |
 | Search inside one artifact | reader | `reslope grep` | `reslope_grep` |
 | Download a version as ZIP, or its manifest | reader | `reslope export` | `reslope_export` |
-| Download a public artifact without signing in | reader | Not yet |  |
-| Download the original file byte for byte | reader | Not yet |  |
+| Download a public artifact without signing in | reader | `reslope export` |  |
+| Download the original file byte for byte | reader | `reslope export --original` |  |
 | Download a version together with its data | editor | `reslope export --with-data` |  |
-| Save the picture of an artifact, to look at it without a browser | reader | Not yet |  |
-| Save the picture that chats show for a link | reader | Not yet |  |
-| Open an artifact or version in the browser, or print its address | reader | Not yet |  |
+| Save the picture of an artifact, to look at it without a browser | reader | `reslope preview --save` |  |
+| Save the picture that chats show for a link | reader | `reslope preview --save --for` |  |
+| Open an artifact or version in the browser, or print its address | reader | `reslope open --version-id --print` |  |
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
 | Open a share link from its address alone: what it is, what it allows | reader | Not yet |  |
 | Read through a passcode (main link or share link) | reader | Not yet |  |
 | List a shared folder or library by its link | reader | `reslope find --collection` |  |
-| Wait for a new version, or for a change of the data | reader | Not yet |  |
+| Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
 | What may I do with this artifact, and why | reader | `reslope access explain` |  |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
-| Edit by clicking in the page (commands edit the same files) | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
 
 ## Versions and status
@@ -121,10 +120,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
 | List versions with the current and official one | reader | `reslope versions list` | `reslope_get_artifact` |
-| See who made each version | reader | Not yet |  |
+| See who made each version | reader | `reslope versions list` |  |
 | Restore an earlier version | editor | `reslope versions restore` | `reslope_restore_version` |
 | Set or clear the official version | editor | `reslope versions official` | `reslope_set_official`, `reslope_clear_official` |
-| Compare two versions | reader | Not yet |  |
+| Compare two versions | reader | `reslope versions diff --stat` |  |
 | Draft, retired, superseded, active again | editor | `reslope lifecycle set` | `reslope_set_lifecycle` |
 
 ## Access to one artifact
@@ -307,7 +306,6 @@ What gives an agent more power needs a person. What only shows or takes away acc
 | Allow or refuse an app that asks for access | A token could otherwise let more programs in. |
 | Claim artifacts that were made in a browser before signing in | Only that browser holds the proof. |
 | Look at an artifact with the eyes: full screen, phone size, side by side | It needs eyes. |
-| Edit by clicking in the page (commands edit the same files) | It needs a mouse. |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | They are stored only in that browser. |
 | Store or replace a connector's key (this also approves it) | Storing the key also approves the connector. |
 | Approve a new or changed connector | It lets an artifact call an outside service with the owner's key. |

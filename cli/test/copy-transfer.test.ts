@@ -137,7 +137,7 @@ it("export --with-data writes nothing when the data is not in the answer", async
   for (const body of [readFileSync(plain), "<html>", "{}"])
     expect(await me("export", reply("/export", "GET", () => new Response(body)))("tide", "--with-data", "--out", file, "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/^Nothing was written/) } });
   page.visibility = "public";
-  expect(await as(other, "export")("tide", "--with-data", "--out", file, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden" } });
+  expect(await as(other, "export")("tide", "--with-data", "--out", file, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "not_granted" } });
   expect(existsSync(file)).toBe(false);
 });
 

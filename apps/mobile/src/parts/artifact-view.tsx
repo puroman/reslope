@@ -1,9 +1,10 @@
 import { readAddress } from "@reslope/connections/check";
 import { useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, Text, View, type GestureResponderEvent } from "react-native";
+import { AccessibilityInfo, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
+import { Button } from "./button";
 import { Icon } from "./icon";
 
 interface Props {
@@ -124,14 +125,7 @@ function Stopped({ onOpen }: { onOpen: () => void }) {
       <View className="size-13 items-center justify-center rounded-[14px] bg-bg-active"><Icon name="stopped" /></View>
       <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{t("This page stopped")}</Text>
       <Text className="mt-2.5 text-center text-base text-text-secondary">{t("Your phone closed it, usually to free memory. What you typed in it may be lost.")}</Text>
-      <Pressable
-        accessibilityRole="button"
-        android_ripple={{ borderless: false }}
-        className="mt-6 min-h-12.5 items-center justify-center self-stretch overflow-hidden rounded-full bg-primary px-4.5 ios:active:opacity-80"
-        onPress={onOpen}
-      >
-        <Text className="text-base font-medium text-primary-foreground">{t("Open again")}</Text>
-      </Pressable>
+      <View className="mt-6 self-stretch"><Button label={t("Open again")} onPress={onOpen} /></View>
     </View>
   );
 }
