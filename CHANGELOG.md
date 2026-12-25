@@ -34,6 +34,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
 - **`reslope publish` and `update` with `--visibility` can be repeated after their upload was cancelled or has expired.** The command sends the files again if the server has no publication for the key, returns the artifact with its access as it is now if it was, and stops when the outcome is unknown. Before, every repetition ended with 404. A repetition from another machine with the same key and settings finds the artifact too. ([#265](https://github.com/puroman/reslope/issues/265))
 - **Publishing several files again with the same key works after the first try stopped and its upload expired.** Before, the server kept answering 404 for up to seven days. ([#273](https://github.com/puroman/reslope/issues/273))
+- **A key is free again once a failed folder or archive has expired.** Before, publishing the same files with the same key was refused for up to seven days. ([#294](https://github.com/puroman/reslope/issues/294))
 - **After cancelling a failed upload, you can publish the same files again with the same key.** Previously the key stayed reserved until the upload expired. ([#244](https://github.com/puroman/reslope/issues/244))
 
 ### Removed
