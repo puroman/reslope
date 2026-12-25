@@ -481,13 +481,18 @@ test("the reader says when the artifact's page did not arrive, and never of one 
   await open("/s/q3", "owner");
   assert.equal(await shown(), null);
   assert.equal(heads(), 1);
+  // Not knowing HEAD is no refusal.
+  api.changePreview(head => head ? { status: 405, body: "" } : { body: "<h1>Silent</h1>" });
+  await open("/s/q3", "owner");
+  assert.equal(await shown(), null);
+  assert.equal(heads(), 2);
   // A slow page has not finished, so nobody asks.
   api.changePreview(head => head ? refused : { body: speaks, wait: 2500 });
   await open("/s/q3", "owner");
   await new Promise(resolve => setTimeout(resolve, 1000));
   assert.equal(await page.$(banner), null);
   assert.equal(await shown(), null);
-  assert.equal(heads(), 1);
+  assert.equal(heads(), 2);
 
   for (const width of [1280, 390]) {
     await page.setViewport({ width, height: 800 });

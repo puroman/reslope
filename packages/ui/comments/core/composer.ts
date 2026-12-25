@@ -215,25 +215,45 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     }
   }
   /**
-   * Sends the text. After an unanswered request that request comes first: the server answers with the comment it has, or
-   * saves it now. That comment then gets the new text, so nobody posts the same comment twice.
+   * Sends the text, but repeats an unanswered request first: the server answers with the comment it has, or saves it now.
+   * With `replaces`, that comment still says the earlier text.
    */
-  async function deliver(target: Target, text: Text): Promise<Posted> {
+  async function deliver(target: Target, text: Text): Promise<Posted & { replaces?: true }> {
     const repeated = request !== null, current = request ??= { id: newId(), text };
     // Stored first: after a reload the same request can be repeated without posting twice.
     save();
+    const unchanged = same(current.text, text);
     let done: Posted;
     try { done = await outbox.send(target, saved(current.text), current.id); }
     catch (cause) {
+      const reason = typeof cause === "object" && cause !== null && "reason" in cause && cause.reason;
+      if (target.kind === "edit" && statusOf(cause) === 409 && !reason) {
+        const conflict = await outbox.latest(target).catch(() => undefined);
+        // An edit whose answer got lost is there already.
+        if (conflict && same(posted({ ...target, message: conflict }), text)) return { thread: target.thread, message: conflict };
+        if (conflict && state.target === target) update({ conflict });
+      }
       if (!nothingSaved(cause, repeated)) throw cause;
       if (request === current) request = null;
-      if (same(current.text, text)) { if (refused) save(); throw cause; }
+      if (unchanged) { if (refused) save(); throw cause; }
       return deliver(target, text);
     }
-    if (!repeated || target.kind === "edit") return done;
-    const { thread, message } = done, edit: Target = { kind: "edit", thread, message };
-    if (message.content.state === "deleted") { request = null; return deliver(target, text); }
-    return same(posted(edit), text) ? done : outbox.send(edit, saved(text), current.id);
+    // The same text again: whatever became of the comment meanwhile stays.
+    if (!repeated || unchanged) return done;
+    if (done.message.content.state === "deleted") { request = null; return deliver(target, text); }
+    return same(posted({ kind: "edit", ...done }), text) ? done : { ...done, replaces: true };
+  }
+  /** The text goes on as an edit of the comment that an unanswered request left behind. */
+  function edits(target: Target, { thread, message }: Posted, text: Text): Target {
+    const { items } = thread.messages;
+    // From its first revision: if somebody has changed the comment since, the reader decides.
+    const edit: Target = { kind: "edit", message: { ...message, revision: 1 }, thread: { ...thread, messages: { ...thread.messages,
+      items: items.some(({ id }) => id === message.id) ? items : [...items, message] } } };
+    request = null;
+    shelf.drop(keyOf(target));
+    shelf.keep({ ...describe(edit), ...toDraft(text), requestId: null });
+    if (state.target === target) update({ target: edit });
+    return edit;
   }
   /** Replaces the whole text and moves the mentions along with it. */
   const retype = (body: string) => ({ body, mentions: rebaseMentions(state.text.body, body, state.text.mentions) });
@@ -335,11 +355,18 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
      * sent. The draft goes when the server accepts it, even if the reader has left the page by then.
      */
     async send(): Promise<CommentThreadDetail | null | undefined> {
-      const { target, text } = state;
+      const { text } = state;
+      let { target } = state;
       if (!target || state.sending || state.uploading || state.conflict || !hasContent({ body: text.body, attachments: text.images })) return undefined;
+      const { kind } = target;
       update({ sending: true });
       try {
-        const { thread, message } = await deliver(target, text);
+        let done = await deliver(target, text);
+        if (done.replaces) {
+          target = edits(target, done, text);
+          done = { ...await deliver(target, text), thread: done.thread };
+        }
+        const { thread, message } = done;
         if (!refused) shelf.release();
         const key = keyOf(target), draft = shelf.find(key);
         // Another page of this tab may have changed the text meanwhile.
@@ -347,15 +374,8 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
         if (state.target === target) clear();
         shelf.save();
         update(listed());
-        return target.kind !== "create" ? null : { ...thread, messages: { ...thread.messages,
+        return kind !== "create" ? null : { ...thread, messages: { ...thread.messages,
           items: thread.messages.items.map(item => item.id === message.id ? { ...item, ...message } : item) } };
-      } catch (cause) {
-        const reason = typeof cause === "object" && cause !== null && "reason" in cause && cause.reason;
-        if (target.kind === "edit" && statusOf(cause) === 409 && !reason) {
-          const conflict = await outbox.latest(target).catch(() => undefined);
-          if (conflict && state.target === target) update({ conflict });
-        }
-        throw cause;
       } finally { update({ sending: false }); }
     },
 

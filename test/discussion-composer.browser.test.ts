@@ -356,6 +356,24 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await stored()).toEqual([]);
   });
 
+  it("shows the comment with the text as an edit when only the change failed", async () => {
+    await open();
+    await write("Total is wrong");
+    api.lose(isPost);
+    await send();
+    await page.waitForSelector(".comment-composer .comment-error");
+    await page.type(editor, "!");
+    api.refuse(503, ({ method }) => method === "PATCH");
+    await send();
+    await typed("Total is wrong!", edit);
+    await page.waitForSelector(".comment-composer[data-kind=edit] .comment-error");
+    await page.click('.comment-composer[data-kind="edit"] button[type="submit"]');
+    await closed();
+    await page.waitForFunction(() => document.querySelector(".comment-conversation")?.textContent.includes("Total is wrong!"));
+    expect(api.posted()).toHaveLength(2);
+    expect(await stored()).toEqual([]);
+  });
+
   it("sends once when the keyboard and the button are used together", async () => {
     await open();
     await write("Only once");

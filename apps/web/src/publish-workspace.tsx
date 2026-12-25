@@ -94,11 +94,12 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
       change({ q: value.trim() || null }, true);
     }, 220);
   };
+  // A search that could not be loaded stays in the field.
+  const wanted = (missed && new URLSearchParams(missed.search).get("q")) ?? search;
   useEffect(() => {
-    // A search that could not be loaded stays in the field.
-    if (lastSubmission.current === null || (!missed && lastSubmission.current !== search)) setDraft(search);
+    if (lastSubmission.current !== wanted) setDraft(wanted);
     lastSubmission.current = null;
-  }, [search, missed]);
+  }, [wanted, missed]);
   useEffect(() => {
     // Back and forward also drop what was typed but not searched yet.
     const moved = () => { clearTimeout(timer.current); setDraft(new URLSearchParams(window.location.search).get("q") ?? ""); };

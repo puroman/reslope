@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import type { ElementHandle } from "puppeteer-core";
+import type { ElementHandle, HTTPRequest } from "puppeteer-core";
 import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
@@ -1030,6 +1030,10 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await page.goBack();
   const stayed = await settled();
   assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Pinned", "?scope=pinned", "Pinned"]);
+  // A second failure does not turn the step back into a new one.
+  await again();
+  await page.waitForNetworkIdle();
+  assert.deepEqual(await seen(), stayed);
   await page.setOfflineMode(false);
   await again();
   await at("All", "");
@@ -1040,10 +1044,29 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await page.setOfflineMode(true);
   await page.type("input[type=search]", "team");
   await settled();
-  assert.equal(await page.$eval("input[type=search]", input => (input as HTMLInputElement).value), "team");
+  const typed = () => page.$eval("input[type=search]", input => (input as HTMLInputElement).value);
+  assert.equal(await typed(), "team");
+  await again();
+  await page.waitForNetworkIdle();
+  assert.equal(await typed(), "team");
   await page.setOfflineMode(false);
   await again();
   await page.waitForFunction(() => location.search === "?scope=pinned&q=team");
+  assert.equal(await typed(), "team");
+
+  // Whoever is refused, or sent to another sign-in, does not go on seeing the list.
+  for (const answer of [{ status: 403, contentType: "text/plain", body: "Forbidden" }, { status: 200, contentType: "text/html", body: "<h1>Sign in</h1>" }]) {
+    await page.goto(origin + "/");
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+    await page.setRequestInterception(true);
+    const answers = (request: HTTPRequest) => void (request.url().includes("scope=pinned") ? request.respond(answer) : request.continue());
+    page.on("request", answers);
+    await page.click("#feed-scope-pinned");
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+    assert.equal(await page.$(".lib-item"), null);
+    page.off("request", answers);
+    await page.setRequestInterception(false);
+  }
 
   // Another kind of page has nothing to keep, and neither has a first visit.
   await page.goto(origin + "/for-agents");
