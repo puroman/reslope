@@ -93,8 +93,8 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       const answer = await ask(page);
       if (!answer) return;
       if (!answer.ok) return set({ stuck: true });
-      if (said) said = { ...said, items: [...said.items, ...answer.items] };
-      show({ next: answer.more ? page + 1 : undefined, long: true });
+      if (said) said = answer.gone ? answer : { ...said, items: [...said.items, ...answer.items] };
+      show({ next: answer.more ? page + 1 : undefined, gone: answer.gone, long: true });
     }
   }
 

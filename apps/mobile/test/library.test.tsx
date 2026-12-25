@@ -16,6 +16,7 @@ import { DataProvider } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
 import { sampleData } from "../src/samples/data.ts";
+import { createFeed } from "../src/screens/feed.ts";
 import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
 
 const team = "https://team.example.test";
@@ -589,6 +590,18 @@ describe("the page of a library", () => {
     await press("Back to the library");
     assert.deepEqual(phone.went, ["dismissTo /"]);
     window.history.replaceState(null, "", "/");
+  });
+
+  it("notices that a folder was deleted when the next page is asked for, too", async () => {
+    const harbour = { id: "f1", name: "Harbour" };
+    sites.alex = Array.from({ length: 30 }, (_, n) => site(`a${n}`));
+    folders.alex = { folders: [harbour], assign: Object.fromEntries(sites.alex.map(({ slug }) => [slug, "f1"])) };
+    const alex = await add("alex"), feed = createFeed((page, stop) => readArtifacts(alex, page, stop, { folder: "f1" }), ({ slug }) => slug);
+    await feed.refresh();
+    assert.deepEqual([feed.now().items.length, feed.now().gone], [24, undefined]);
+    folders.alex = { folders: [], assign: {} };
+    await feed.more();
+    assert.deepEqual([feed.now().items.length, feed.now().next, feed.now().gone], [0, undefined, true]);
   });
 
   it("claims nothing about an empty folder if the person's folders do not come", async () => {
