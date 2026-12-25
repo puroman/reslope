@@ -173,7 +173,7 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "wrong-account": return say("user-round-check", "warn", t("You signed in as {account}", { account }),
       t("{name} belongs to {expected} in this app. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
     case "offline": return say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
-    case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), wait() ? t("It got too many requests. You can try again in {time}.", { time: wait() }) : t("It got too many requests. Wait a minute, then try again."));
+    case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), busyText());
     case "too-old": return say("circle-arrow-up", "warn", release ? t("This server runs Reslope {release}", { release }) : t("This server runs an older Reslope"),
       t("The app needs 0.3.1 or newer. Ask the person who runs the server to update it. It still works in your browser."));
     case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
@@ -183,17 +183,25 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
   }
 }
 
-/** How long a busy server still wants to be left alone, as minutes and seconds. Empty if it did not say, or when the time is over. */
+/** How long a busy server still wants to be left alone, as 1:30 or as 2 h 5 min. Empty when the time is over. */
 function wait() {
-  const seconds = Math.ceil(((state.busyUntil ?? 0) - Date.now()) / 1000);
+  const seconds = Math.ceil(((state.busyUntil ?? 0) - Date.now()) / 1000), minutes = Math.ceil(seconds / 60);
+  if (seconds >= 3600) return t("{hours} h", { hours: Math.floor(minutes / 60) }) + (minutes % 60 ? " " + t("{minutes} min", { minutes: minutes % 60 }) : "");
   return seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
 }
-const againButton = (step: string, again: () => void) => button(t("Try again"), "btn primary", again, { "data-first": true, disabled: step === "busy" && !!wait() });
-// The screen counts down. At the end its button is ready for Enter.
+const busyText = () => wait() ? t("It got too many requests. You can try again in {time}.", { time: wait() }) : t("It got too many requests. You can try again now.");
+/** Brings the card up to date in place. A new one would take the focus and a click that has just begun away from its buttons. */
+function countDown() {
+  const again = document.querySelector<HTMLButtonElement>("[data-wait]");
+  if (!again) return;
+  document.querySelector(".card > p")!.textContent = busyText();
+  again.disabled = !!wait();
+}
+const againButton = (step: string, again: () => void) => button(t("Try again"), "btn primary", again, { "data-first": true, "data-wait": step === "busy", disabled: step === "busy" && !!wait() });
+// At the end the button is ready for Enter.
 setInterval(() => {
-  if (!screen && state.trouble !== "busy" || screen && state.signingIn?.step !== "busy") return;
-  draw();
-  if (document.activeElement === document.body) focusFirst();
+  countDown();
+  if (document.activeElement === document.body) document.querySelector<HTMLElement>("[data-wait]")?.focus();
 }, 1000);
 
 /** In place of the interface, for a person whose session cannot be opened. */
@@ -222,7 +230,7 @@ function signInScreen() {
         !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress(), { disabled: !open }), back));
   }
   if (step === "finishing") {
-    return card(glyph("globe"), h("h1", {}, t("Finishing your sign-in")), h("p", {}, t("Your browser is done. {name} opens your account now.", { name })),
+    return card(glyph("globe"), h("h1", {}, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, t("Waiting for {address}…", { address }))), h("div", { class: "acts" }, back));
   }
   if (step === "done") {
@@ -344,6 +352,7 @@ function draw() {
   if (dialog) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : [])];
+  countDown();
   const old = [...document.body.children];
   for (const [index, part] of parts.entries()) {
     if (!old[index]) document.body.append(part);

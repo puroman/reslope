@@ -188,9 +188,16 @@ async function start() {
   async function sessionOf(id: string): Promise<SessionState | null> {
     const connection = await servers.kept.get(id);
     if (!connection?.account.subject) return null;
-    const ending = cleanUp.get(id);
-    if (ending) return ending === "undo" ? "expired" : "signed-out";
+    const ending = () => {
+      const now = cleanUp.get(id);
+      return now && (now === "undo" ? "expired" : "signed-out");
+    };
+    const before = ending();
+    if (before) return before;
     const result = await openSession(connection);
+    // The person can sign out or remove the server while it is asked.
+    const after = await servers.kept.get(id) ? ending() : "signed-out";
+    if (after) return after;
     if (result.ok) return "ready";
     switch (result.reason) {
       case "busy": case "too-old": case "storage": return result.reason;

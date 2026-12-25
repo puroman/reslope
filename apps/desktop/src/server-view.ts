@@ -80,11 +80,12 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   /**
    * What the interface asks for the person waits here until the person has a session. A session can end while its page is shown, and a request that
    * then failed, or a new load of the page, would lose what the person is doing. If there is no session, the request goes on and the server refuses it.
+   * False if the person signed out meanwhile: then it never leaves.
    */
   async function ready(method: string, address: string) {
     // Not again while the app says what is wrong.
-    if (trouble && trouble !== "loading" || !wantsSession(method, address, server)) return;
-    if (Date.now() >= sure.until || await cookie() !== sure.cookie) await check();
+    if (trouble && trouble !== "loading" || !wantsSession(method, address, server)) return true;
+    return Date.now() < sure.until && await cookie() === sure.cookie || await check() !== "signed-out";
   }
   /** Runs when the interface seems to be signed out. */
   async function checkSession() {

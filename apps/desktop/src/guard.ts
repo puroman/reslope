@@ -6,8 +6,8 @@ import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, may
 export const fromInterface = ({ frame, initiatorOrigin }: { frame?: { parent: unknown } | null; initiatorOrigin?: string }, server: Server) =>
   frame ? !frame.parent : initiatorOrigin === server.origin;
 
-/** `isPrepared` says whether the app is about to answer a page load at this address itself, `account` whose interface it is, and `ready` is what a request of the interface waits for. */
-export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>, ready: (method: string, address: string) => Promise<unknown>) {
+/** `isPrepared` says whether the app is about to answer a page load at this address itself, `account` whose interface it is, and `ready` is what a request of the interface waits for. It says whether the request may still leave. */
+export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>, ready: (method: string, address: string) => Promise<boolean>) {
   session.webRequest.onBeforeRequest((details, done) => {
     const { method, url, resourceType } = details;
     // The page of the window never comes over the network. No other request can take the answer that the app has for it.
@@ -15,8 +15,7 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
     if (page || prepared) return done({ cancel: !(page && prepared) });
     if (!fromInterface(details, server)) return done({ cancel: !mayRequest(url, server.origin) });
     if (isShipped(url) || !mayInterfaceRequest(url, server)) return done({ cancel: !isShipped(url) });
-    const go = () => done({});
-    ready(method, url).then(go, go);
+    ready(method, url).then(go => done({ cancel: !go }), () => done({}));
   });
   // Without a session the server then refuses the request. Otherwise it could take an upload as one from a visitor.
   session.webRequest.onBeforeSendHeaders((details, done) => {
