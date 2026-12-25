@@ -40,7 +40,7 @@ If the address of a server starts with `http://`, anyone on the network between 
 
 Tap the name at the top, open **Settings**, choose the server and tap **Sign out**. The app then deletes from the phone your sign-in, the pictures it kept, and what you opened and searched for. Your artifacts stay on the server.
 
-This also works without a connection. The server may then still list the phone as "Reslope app" in your account, and you can remove it there in the browser.
+This also works without a connection. The server may then still list "Reslope app" in the browser under **Settings → Apps and tokens**, and you can remove it there.
 
 ## Report a problem
 
