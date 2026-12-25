@@ -184,7 +184,18 @@ export interface AdminOverview {
   overview: Record<"users" | "disabledUsers" | "sites" | "anonymousSites" | "takenDownSites" | "deletedSites" | "byteTotal", number>;
   runtime: Record<"lines" | "warnings" | "errors", string[]>; recent: AdminLogRow[];
 }
-export interface Workspace { id: string; name: string; disabledAt: number | null }
+/** The operator token gets every workspace, with numbers. A person gets their own, with their role. */
+export interface Workspace {
+  id: string; name: string; slug: string; disabledAt: number | null; role: "admin" | "member" | "platform-admin";
+  defaultUserCount?: number; siteCount?: number;
+}
+export interface WorkspaceDetails {
+  sites: { id: string; slug: string; title: string; owner_id: string | null; deleted_at: number | null; taken_down_at: number | null }[];
+  audit: { actor_id: string | null; action: string; target_id: string; reason: string | null; created_at: number }[];
+}
+export interface WorkspaceMember {
+  user_id: string; role: "admin" | "member"; display_name: string | null; email: string | null; disabled_at: number | null; is_default: boolean; site_count: number;
+}
 export interface AdminSetting {
   key: string; kind: "enum" | "int" | "list"; options?: string[]; value: string | number; source: "console" | "environment";
   env: string; envValue: string | number; updatedAt: number | null;
@@ -658,6 +669,18 @@ export class ReslopeClient {
     return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
   }
   workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
+  workspace(id: string) { return this.get<WorkspaceDetails>("/api/v1/tenants/" + enc(id)); }
+  /** Whether a slug is free. Answers with the slug as the server would save it. */
+  workspaceSlug(slug: string) { return this.get<{ slug: string; available: boolean }>("/api/v1/admin/tenants/availability", { slug }); }
+  createWorkspace(slug: string, name: string, adminUserId: string) { return this.post<{ id: string; slug: string }>("/api/v1/tenants", { slug, name, adminUserId }); }
+  editWorkspace(id: string, change: { name: string } | { disabled: boolean }) {
+    return this.request<{ ok: boolean }>("PATCH", "/api/v1/tenants/" + enc(id), { body: change });
+  }
+  members(id: string) { return this.get<{ members: WorkspaceMember[] }>("/api/v1/tenants/" + enc(id) + "/members"); }
+  /** An address adds, a user ID changes or removes (null). Sent once: the server refuses to add or remove twice. */
+  changeMember(id: string, person: { email: string } | { userId: string }, role: "admin" | "member" | null) {
+    return this.request<{ ok: boolean }>("PUT", "/api/v1/tenants/" + enc(id) + "/members", { body: { ...person, role }, retry: false });
+  }
   adminArtifacts(query: { q?: string; owner?: string; anonymous?: 1; state?: "live" | "taken_down" | "deleted"; limit: number; offset: number }) {
     return this.get<{ sites: AdminArtifact[]; total: number }>("/api/v1/admin/artifacts", query);
   }

@@ -209,19 +209,19 @@ owner | Approve a new or changed connector | POST /api/v1/artifacts/{slug}/conne
 owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/artifacts/{slug}/connectors/{name}/google, POST /api/v1/artifacts/{slug}/connectors/{name}/linear, GET /api/connectors/google-docs/callback, GET /api/connectors/linear/callback | exception E7 | -
 
 ## Workspaces
-member | List my workspaces | GET /api/v1/tenants | gap | -
-workspace admin | See a workspace: artifacts, latest records | GET /api/v1/tenants/{tenantId} | gap | -
-workspace admin | Rename a workspace | PATCH /api/v1/tenants/{tenantId} | gap | -
-workspace admin | List members and what blocks their removal | GET /api/v1/tenants/{tenantId}/members | gap | -
-workspace admin | Add a member | PUT /api/v1/tenants/{tenantId}/members | gap | -
-workspace admin | Change a member's role | PUT /api/v1/tenants/{tenantId}/members, POST /api/v1/authorization/bindings | gap | -
-workspace admin | Remove a member | PUT /api/v1/tenants/{tenantId}/members | gap | -
+member | List my workspaces | GET /api/v1/tenants | workspace list | -
+workspace admin | See a workspace: artifacts, latest records | GET /api/v1/tenants/{tenantId} | workspace show | -
+workspace admin | Rename a workspace | PATCH /api/v1/tenants/{tenantId} | workspace rename | -
+workspace admin | List members and what blocks their removal | GET /api/v1/tenants/{tenantId}/members | workspace members list | -
+workspace admin | Add a member | PUT /api/v1/tenants/{tenantId}/members | workspace members add | -
+workspace admin | Change a member's role | PUT /api/v1/tenants/{tenantId}/members, POST /api/v1/authorization/bindings | workspace members set --role | -
+workspace admin | Remove a member | PUT /api/v1/tenants/{tenantId}/members | workspace members remove | -
 workspace admin | See the workspace's sharing defaults | GET /api/v1/tenants/{tenantId}/sharing-defaults | gap | -
 workspace admin | Set the default audience and comments | PUT /api/v1/tenants/{tenantId}/sharing-defaults | gap | -
 workspace admin | See and set whether viewers may edit | GET /api/v1/tenants/{tenantId}/viewer-access, PUT /api/v1/tenants/{tenantId}/viewer-access | gap | -
-server admin | Check whether an identifier is free | GET /api/v1/admin/tenants/availability | gap | -
-server admin | Create a workspace with its first administrator | POST /api/v1/tenants | gap | -
-server admin | Disable or enable a workspace | PATCH /api/v1/tenants/{tenantId} | gap | -
+server admin | Check whether an identifier is free | GET /api/v1/admin/tenants/availability | workspace create --dry-run | -
+server admin | Create a workspace with its first administrator | POST /api/v1/tenants | workspace create --admin | -
+server admin | Disable or enable a workspace | PATCH /api/v1/tenants/{tenantId} | workspace disable, workspace enable | -
 
 ## Running the server
 server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | -

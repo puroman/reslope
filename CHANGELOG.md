@@ -11,6 +11,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Scripts can rely on the addresses that administer a server.** Those for its state, its log, its accounts, and taking down, deleting and recovering artifacts are now part of the public API, so their documented fields stay. ([details](docs/API.md#administer-a-server), [#204](https://github.com/puroman/reslope/issues/204))
 - **Manage any artifact on your server from the command line.** `reslope admin artifacts` finds an artifact, takes it down, deletes it, brings it back, or gives one without an owner an owner. It needs the operator token. ([details](cli/README.md#administer-a-server))
 - **Change server settings and run maintenance from the command line.** `reslope admin config` shows and changes the live settings, and explains each change before you confirm it. `reslope admin tag-groups` manages tag groups, `reslope admin preview-key` replaces the preview key, and `reslope admin maintenance` runs a cleanup or indexing task now. They need the operator token. ([details](cli/README.md#settings-of-the-server))
+- **Manage workspaces and their members from the command line.** `reslope workspace` lists, creates, renames, disables and enables workspaces. `reslope workspace members` adds and removes people and changes their role, and says what blocks a removal. Everybody can list their own workspaces; the rest needs the operator token. ([details](cli/README.md#manage-workspaces-and-their-members))
 
 ### Fixed
 

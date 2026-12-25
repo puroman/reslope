@@ -558,6 +558,54 @@ reslope admin maintenance run reconcile --dry-run
 - **Changed meanwhile:** after your `yes` the settings, the group or the number of days are read again. If they are not as you saw
   them, nothing is sent and the exit code is 4. For the key, the server checks the revision itself.
 
+## Manage workspaces and their members
+
+`workspace list` shows everybody their own workspaces and roles. Everything else needs the operator token, as in
+[Administer a server](#administer-a-server): the server refuses a personal token here, also that of a workspace
+administrator, who uses the browser.
+
+```bash
+reslope workspace list
+reslope workspace show design              # numbers, latest artifacts, latest records
+reslope workspace create design "Design team" --admin anna@example.com --dry-run
+reslope workspace rename design "Brand team"
+reslope workspace disable design --dry-run
+reslope workspace disable design --yes
+reslope workspace enable design
+reslope workspace members list design
+reslope workspace members add design ben@example.com --role admin
+reslope workspace members set design ben@example.com --role member --yes
+reslope workspace members remove design ben@example.com --yes
+```
+
+- **A workspace** is named by its ID or its slug, in full. If the word is the ID of one and the slug of another, the
+  command exits with 2 and lists both.
+- **`create`** makes the person the first administrator. The slug and the ID can never be changed. `--dry-run` says whether the
+  slug is free. If the answer of the server is lost, the command looks whether the workspace exists now and says so. Do not
+  repeat it before you have looked at `workspace list`.
+- **`disable`** closes the workspace for everybody, also for owners and administrators: nobody can open its artifacts, their
+  links stop, and nobody can publish into it. People who have it as default workspace can publish only when they name
+  another one. Nothing is deleted, and `enable` ends it. The built-in workspaces `init` and `anonymous` cannot be disabled.
+- **`members add`** takes an address or a user ID, but the server adds by address. So the account needs a verified address
+  that no other account has verified; otherwise the command exits with 1 and changes nothing. It reads the members
+  afterwards. If the address moved meanwhile and somebody else was added, it exits with 4 and names both; if the members
+  cannot be read, it exits with 1. Guests cannot be added.
+- **A person** is an address or a user ID, as in `admin users`. If several accounts have the address, in the workspace or not,
+  the command exits with 2 and lists their IDs.
+- **A lost answer:** if it is not known whether a change of a member was saved, look at `members list` before you decide.
+  Do not just repeat the command: the address can belong to somebody else by then.
+- **`members remove`** also removes the roles given to this person on single artifacts of the workspace, for good. What comes with
+  membership comes back when they are added again. The server keeps a
+  member whose default workspace this is, who owns artifacts in it, or who is its only active administrator.
+  `members list` shows these reasons (`removalBlockers`), and `remove` names them before anything is sent. No command
+  transfers an artifact to another member yet.
+- **Questions:** `disable`, `members remove` and `members set --role member` ask in a terminal. Elsewhere and with `--json`
+  they need `--yes`. After your `yes` the workspace and the member are read again. If they are not as you saw them, nothing is
+  sent and the exit code is 4.
+- `reason` in the records of `show --json` is the server's own text, which can be JSON.
+- The default audience and comments of a workspace, and whether viewers may edit, are not here yet: the server does not
+  accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
+
 ## Connect an MCP client
 
 For [remote MCP](../docs/MCP.md), point an authorization-capable client such as ChatGPT or Claude at
@@ -637,7 +685,8 @@ Every command follows this table.
   prints a warning on standard error.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
-- **A token that may not administer the server** exits with 1 and `administrator_required` in every `admin` command.
+- **A token that may not administer the server** exits with 1 and `administrator_required` in every `admin` command, and in
+  every `workspace` command except `list`.
 - **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
   meanwhile.
 - **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
@@ -655,7 +704,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `administrator_required`, `artifact_deleted`, `already_owned`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `administrator_required`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
