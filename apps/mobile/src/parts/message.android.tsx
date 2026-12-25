@@ -27,7 +27,7 @@ function Snack({ text, action, above = 0, stays, onDone }: MessageProps) {
   return (
     <Host matchContents={{ vertical: true }} style={{ position: "absolute", left: 0, right: 0, bottom: bottom + above }}>
       <SnackbarHost ref={host}>
-        <Snackbar containerColor={colors.tooltip} contentColor={colors["on-tooltip"]} actionContentColor={colors["on-tooltip"]} />
+        <Snackbar containerColor={colors.tooltip} contentColor={colors["on-tooltip"]} />
       </SnackbarHost>
     </Host>
   );

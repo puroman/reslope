@@ -23,6 +23,8 @@ export function Host(props: Props) {
         // A switch that is off: its track, then its outline and thumb.
         surfaceContainerHighest: colors["bg-active"],
         outline: colors["muted-foreground"],
+        // The action in a snackbar. Its own property for this has no effect.
+        inversePrimary: colors["on-tooltip"],
         error: colors.destructive,
       } as Props["colorOverrides"]}
       {...props}

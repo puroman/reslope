@@ -33,7 +33,7 @@ export function Sheet(props: SheetProps) {
     changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
 function Shown({ sheet, onClose, title, count, button, resizable, footer, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
   const colors = useColors();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
   useEffect(() => {
     if (!resizable) return;
@@ -87,7 +87,8 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, testID
                 {footer}
               </View>
             ) : (
-              <View testID={testID} collapsable={false}>
+              // Measured without a limit, long lines would run off the side. Material's sheet is 640 wide at most.
+              <View testID={testID} collapsable={false} style={{ width: Math.min(width, 640) }}>
                 {top}
                 <ScrollView className="grow-0" style={{ maxHeight: height * 0.75 }} nestedScrollEnabled>{children}</ScrollView>
               </View>
