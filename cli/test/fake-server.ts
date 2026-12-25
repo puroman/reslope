@@ -12,7 +12,7 @@ type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
 export const tokenId = (key: string) => createHash("sha256").update(key).digest("hex");
 /** `ended` is why the server does not accept the token any more. */
-type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" };
+type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired"; guest?: true };
 type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
@@ -208,6 +208,12 @@ export class Library {
   workspaceViewers = new Map<string, "edit" | "view">();
   viewersDefault: "edit" | "view" = "edit";
   requests: { method: string; path: string; auth: string | null }[] = [];
+  /** "METHOD path" and the cookie that came with it, for each request that had one. */
+  cookies: [call: string, cookie: string][] = [];
+  /** With sign-in the server lists nothing by a cookie. */
+  listsAnonymous = true;
+  /** What was put into accounts, as it was asked. */
+  adopted: { tenantId: string; accountId: string; siteIds: string[] }[] = [];
   /** The pictures by their address. */
   pictures = new Map<string, { type: string; bytes: string }>();
   /** When the shared data of an artifact last changed. Without an entry it has none. */
@@ -348,6 +354,28 @@ export class Library {
     if (expected && currentVersionId !== expected) fail(409, "version_conflict", { code: "version_conflict", currentVersionId });
   }
 
+  private setting = (key: string) => this.settings.find(row => row.key === key)!.value;
+  /** What only somebody without an account hears. */
+  private temporary({ owner, visibility }: Page) {
+    const days = Number(this.setting("anonSiteTtlDays"));
+    return owner?.startsWith("anon_") ? { visibility, expiresAt: days ? Date.now() + days * DAY_MS : null } : {};
+  }
+  /** As in src/lib/application/identity/adopt.ts. */
+  private async adopt(request: Request, identity?: Identity, anon?: string) {
+    if (!identity) fail(401, "Please sign in first");
+    const waiting = [...this.sites.values()].filter(page => anon && page.owner === anon && !page.deleted && !this.takenDown.has(page.slug));
+    if (request.method === "GET") return json({ sites: waiting.map(({ slug, title }) => ({ id: "site_" + slug, slug, title })) });
+    if (identity.guest) fail(403, "Guests cannot take ownership");
+    const input = await request.json();
+    if (!input.tenantId) fail(400, "Select a tenant for these artifacts");
+    if (!anon) fail(403, "Return to the browser where you published");
+    if (!this.memberOf.some(row => row.id === input.tenantId)) fail(403, "You are not an active member of this tenant");
+    this.adopted.push(input);
+    const moved = waiting.filter(page => input.siteIds.includes("site_" + page.slug));
+    for (const page of moved) page.owner = identity.id;
+    return json({ adopted: moved.length, slugs: moved.map(page => page.slug) });
+  }
+
   /** An archive that was submitted. It is done, or failed, when somebody asks for the first time. */
   private process(ticket: Ticket, publish: () => Record<string, unknown>) {
     const { versionId, archive, slug, owner, createdAt } = ticket, failure = this.nextFailure;
@@ -424,7 +452,7 @@ export class Library {
     if (existing) this.match(existing, url.searchParams.get("expected_version"));
     const page = existing || this.create(input, owner);
     this.uploads.delete(id);
-    return json({ ...this.save(page, input, "upload", id), editToken: "edit-" + page.slug }, 201);
+    return json({ ...this.save(page, input, "upload", id), ...this.temporary(page), editToken: "edit-" + page.slug }, 201);
   }
 
   private link(page: Page, origin: string, fields: { policy?: ShareLink["policy"]; mode?: ShareLink["mode"]; versionId?: string; passcode?: string; expiresInDays?: number; label?: string }) {
@@ -488,7 +516,7 @@ export class Library {
 
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
-    const visitor = owner === null && (request.headers.has("authorization") || !!page?.owner);
+    const anon = owner?.startsWith("anon_"), visitor = anon ? page?.owner !== owner : owner === null && (request.headers.has("authorization") || !!page?.owner);
     const operator = this.isOperator(request), link = this.shares.find(row => row.token === request.headers.get("x-artifact-share") && row.slug === slug && !row.revoked);
     const everyone = this.mainLinks.get(slug)?.roles?.some(row => row.subject_type === "everyone");
     const asks = this.followed.get(slug)?.audience === "passcode" ? this.mainLinks.get(slug)?.passcode : undefined, through = link && (link.policy !== "passcode" || admitted(request, "ah_pass_" + link.id, link.passcode));
@@ -500,7 +528,7 @@ export class Library {
     }
     // A link can be pinned to an earlier version.
     const head = page.versions.find(row => row.id === link?.versionId) ?? current(page);
-    const canEdit = owner !== null && (page.owner === owner || page.owner === null);
+    const canEdit = owner !== null && (page.owner === owner || page.owner === null && !anon);
     const method = request.method;
     const command = method + " " + action;
     if (link?.versionId && url.searchParams.get("version_id") && url.searchParams.get("version_id") !== link.versionId) fail(404, "site not found");
@@ -1367,9 +1395,9 @@ export class Library {
     return json({ items: rows.slice(0, 3), nextCursor: rows.length > 3 ? { time: last.createdAt, id: last.id } : null });
   }
 
-  private async route(request: Request, url: URL, identity?: Identity) {
+  private async route(request: Request, url: URL, identity?: Identity, anon?: string) {
     const { origin, pathname } = url;
-    const owner = identity?.id ?? null;
+    const owner = identity?.id ?? null, author = owner ?? anon ?? null;
     // Most reads answer an unknown token as if none had been sent. These say so.
     const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
     if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*|notifications)$/.test(pathname))
@@ -1377,7 +1405,7 @@ export class Library {
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email } : null,
+        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email, guest: identity.guest } : null,
           token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
       case "GET /api/v1/instance": return json({ displayName: "Shelf", analytics: { posthog: { apiKey: "phc_public", host: "https://eu.example" } }, signInEnabled: true, signInProvider: "google", signInDomains: ["example.com"], guestSignInEnabled: true, apiVersions: ["1"], release: "0.3.6", features: this.features });
       case "GET /healthz": return json({ status: "ok" });
@@ -1398,18 +1426,20 @@ export class Library {
         return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
       case "POST /api/v1/publications": return this.publication(await request.json(), owner);
       case "GET /api/v1/feed": return this.feed(url.searchParams, owner ?? fail(401, "Please sign in to read the feed", { code: "authentication_required" }));
-      case "GET /api/v1/search": return this.search(url.searchParams, owner);
+      case "GET /api/v1/search": return this.search(url.searchParams, author);
+      case "GET /api/v1/anonymous-feed": return this.listsAnonymous ? json({ owned: [...this.sites.values()].filter(page => anon && page.owner === anon && !page.deleted).map(listing), public: [] }) : fail(404, "Unavailable");
+      case "GET /api/v1/me/adopt": case "POST /api/v1/me/adopt": return this.adopt(request, identity, anon);
       case "POST /api/v1/artifacts": {
         const input = await submission(request);
-        const page = this.create(input, owner);
-        return json({ ...this.save(page, input), editToken: "edit-" + page.slug, liveNextSteps: this.liveNextSteps?.(page.slug),
+        const page = this.create(input, author);
+        return json({ ...this.save(page, input), ...this.temporary(page), editToken: "edit-" + page.slug, liveNextSteps: this.liveNextSteps?.(page.slug),
           notice: identity ? undefined : "Anonymous publish: bind an identity next time" });
       }
       case "POST /api/v1/uploads": {
         const { slug, title, package: bundle } = await request.json().catch(() => ({}));
         if (slug && !this.sites.has(slug)) fail(404, "site not found");
         const versionId = this.key("ver_");
-        this.uploads.set(versionId, { slug, title, versionId, owner, createdAt: Date.now(), source: bundle?.source ?? null, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
+        this.uploads.set(versionId, { slug, title, versionId, owner: author, createdAt: Date.now(), source: bundle?.source ?? null, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
         return json({ versionId }, 201);
       }
     }
@@ -1438,10 +1468,10 @@ export class Library {
       return code === undefined ? fail(404, "This link does not need a passcode") : this.unlock(request, "ah_main_site_" + id, code);
     }
     if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
-    if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
+    if (area === "uploads") return this.transfer(request, url, author, id, action, tail);
     if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
     if (area === "tenants") return this.tenants(request, identity, id, action);
-    if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
+    if (area === "artifacts") return this.site(request, url, author, id, action, tail[0]);
     return fail(404, "not found");
   }
 
@@ -1449,6 +1479,8 @@ export class Library {
     const auth = request.headers.get("authorization");
     const url = new URL(request.url);
     this.requests.push({ auth, path: url.pathname, method: request.method });
+    const cookie = request.headers.get("cookie"), sent = /(?:^|; )reslope_anon=([^;]+)/.exec(cookie ?? "")?.[1];
+    if (cookie) this.cookies.push([request.method + " " + url.pathname, cookie]);
     if (this.rateLimitNext > 0) {
       --this.rateLimitNext;
       return json({ error: "rate limited" }, 429);
@@ -1464,7 +1496,11 @@ export class Library {
       if (saved.slug !== undefined && (!page || page.deleted)) fail(404, "Published artifact is no longer available", { code: "site_not_found" });
       return json(saved);
     }
-    const reply = await this.route(request, url, identity);
+    const creates = request.method === "POST" && /^\/api\/v1\/(artifacts|uploads|artifacts\/[^/]+\/fork)$/.test(url.pathname);
+    if (creates && !auth && this.setting("createPolicy") !== "open") fail(401, "Sign in to create a site");
+    const given = creates && !auth && !sent ? this.key("anon_") : undefined;
+    const reply = await this.route(request, url, identity, sent ?? given);
+    if (given) reply.headers.append("set-cookie", `reslope_anon=${given}; Path=/; HttpOnly`);
     if (key && request.method === "POST" && !url.pathname.includes("/comments") && reply.ok) this.receipts.set(key, await reply.clone().json());
     return reply;
   }

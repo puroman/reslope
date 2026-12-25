@@ -3,8 +3,6 @@
 # When you add the command, write it in abilities.txt and delete the line here.
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
-Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
-List and edit what I published without an account | find --anonymous, edit (without an account)
 Get the agent skill, editor rule or project instructions as files | setup agent --write
 Get the set-up for connecting an agent, or the bookmark that publishes a page | setup mcp CLIENT, setup bookmark
 Manage someone else's artifact with a reason | --reason TEXT

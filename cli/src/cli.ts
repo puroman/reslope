@@ -6,9 +6,10 @@ import { createInterface } from "node:readline";
 import { format } from "node:util";
 import { Argument, Command, CommanderError, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
-import { accounts, dropPowers, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
+import { accounts, dropPowers, loginServer, removeAccount, sameAddress, select, signOut, storedProof, takeOver, useAccount,
   type Selection } from "./accounts.js";
 import { administration } from "./admin.js";
+import { checkAnonymous, claiming, made, proofFor, published, refusedWithout } from "./anonymous.js";
 import { quote, range } from "./arguments.js";
 import { accessLevels } from "./audience.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
@@ -129,7 +130,10 @@ const capabilityOption = t("version capability declaration as a JSON file; omit 
 function session(place: Io, make: Factory, argv: string[]) {
   const opened: Opened = {};
   /** Also when the server repeats the token of a link. */
-  const hidden = (line: string) => opened.token ? line.replaceAll(opened.token, "[redacted]") : line;
+  const hidden = (line: string) => {
+    const shown = opened.token ? line.replaceAll(opened.token, "[redacted]") : line;
+    return used?.anonymous ? used.redact(shown) : shown;
+  };
   const io: Io = { ...place, out: line => place.out(hidden(line)), err: line => place.err(hidden(line)) };
   const end = argv.indexOf("--"), asked = argv.slice(0, end < 0 ? undefined : end).includes("--json");
   const program = new Command("reslope")
@@ -137,6 +141,7 @@ function session(place: Io, make: Factory, argv: string[]) {
     .description(t("Manage your remote artifact library of pages, reports, charts and documents: find previous work, read it, publish updates and share links."))
     .option("--base <url>", t("Reslope base URL (or RESLOPE_URL / the stored config)"))
     .option("--account <name>", t("act as this connection for one call (names: reslope accounts)"))
+    .option("--anonymous", t("work without an account, also if you are signed in; the proof of what you publish stays on this computer"))
     .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
     .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
     .option("--json", t("machine-readable output"))
@@ -156,6 +161,8 @@ Common tasks:
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
+  reslope publish page.html --anonymous      # without an account; find --anonymous lists it
+  reslope claim                              # after signing in: put it into the account
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -183,9 +190,10 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   async function choose({ command = "", ...request }: { folder?: string; stored?: boolean; command?: string } = {}) {
     selection = unselected = undefined;
     // Kept for base(), so that a command reports wrong usage first.
-    try { selection = empower(command, await select({ ...request, account: program.opts().account, base: program.opts().base })); }
+    try { selection = empower(command, await select({ ...request, account: program.opts().account, base: program.opts().base, anonymous: anonymous() })); }
     catch (error) { unselected = error; }
   }
+  const anonymous = () => !!program.opts().anonymous;
   program.hook("preAction", async (_, action) => {
     running = action;
     action.processedArgs = action.processedArgs.map(restore);
@@ -200,6 +208,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     // The parser gives an option of a group to the group, wherever it stands, and no command in the group reads it there.
     for (let group = action.parent; group && group !== program; group = group.parent) for (const option of group.options) if (group.getOptionValue(option.attributeName()) !== undefined)
       usage(t("{flag} does nothing with {command}, so nothing was sent. It is for one artifact: reslope {group} SLUG {flag} VALUE, for example --viewers view", { flag: option.long!, command, group: group.name() }));
+    if (anonymous()) checkAnonymous(command, action, program.opts());
     await takeOver();
     if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", command });
   });
@@ -207,7 +216,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   /** Also when the arguments could not be read to the end. */
   const reportsJson = () => json() || asked;
   const context = () => ({
-    tenantId: program.opts().tenant ?? process.env.RESLOPE_TENANT,
+    tenantId: anonymous() ? undefined : program.opts().tenant ?? process.env.RESLOPE_TENANT,
     // An address says itself which link it is.
     shareToken: opened.token ?? (opened.link ? undefined : program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN),
     passcode: opened.passcode, proof: opened.proof,
@@ -223,9 +232,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   /** `visitor`: the server may answer the same without a token, so success does not prove that it took this one. */
   function client(required = true, visitor = !required) {
     const { baseUrl: url, token } = current();
-    if (required && !token) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", EXIT.signIn);
+    if (required && !token && !anonymous()) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", EXIT.signIn);
     visiting = visitor;
-    return used = make(url, token).setContext(context());
+    return used = make(url, token).setContext({ ...context(), ...anonymous() && { anonymous: proofFor(url) } });
   }
   const out = (line: string) => io.out(t(line));
   const err = (line: string) => io.err(t(line));
@@ -244,16 +253,16 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   }
   const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
   const tenant = () => { const { tenantId } = context(); return tenantId ? ["--tenant=" + quote(tenantId)] : []; };
-  /** A follow-up command. It names its server, account and tenant, so it reaches the same ones whatever is current by then. */
+  /** A follow-up command. It names its server, account and tenant, or that it needs no account, so it reaches the same ones whatever is current by then. */
   function next(command: string, ...operands: string[]) {
     const { connection, baseUrl } = current();
-    return ["reslope", connection ? "--account=" + quote(connection.name) : "--base=" + quote(baseUrl), ...tenant(),
+    return ["reslope", connection ? "--account=" + quote(connection.name) : "--base=" + quote(baseUrl), ...anonymous() && !/^claim\b/.test(command) ? ["--anonymous"] : [], ...tenant(),
       command, ...operands.some(word => word.startsWith("-")) ? ["--"] : [], ...operands.map(quote)].join(" ");
   }
   /** A follow-up that writes: for the text, and for `next` unless it needs the RESLOPE_TOKEN of this call. */
   function repair(command: string, ...operands: string[]) {
     const line = next(command, ...operands);
-    return process.env.RESLOPE_TOKEN ? { line: t("{line} (with the same RESLOPE_TOKEN)", { line }) } : { line, next: line };
+    return process.env.RESLOPE_TOKEN && !anonymous() ? { line: t("{line} (with the same RESLOPE_TOKEN)", { line }) } : { line, next: line };
   }
   /** The command for the next page. */
   const page = (call: RetrievalCall, flags: { filesWithMatches?: boolean } = {}) =>
@@ -338,6 +347,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       [exit, code] = token.code ? [EXIT.signIn, token.code] : [EXIT.failed, "personal_sign_in_required"];
       message += "\n" + token.notice;
     }
+    if (denied && used?.anonymous && code !== "account_required") message += "\n" + refusedWithout(used);
     // With a token that has ended, no other command would help first.
     if (exit === EXIT.signIn && (next === undefined || token?.code)) next = signIn();
     if (code === "usage") next ??= named().help;
@@ -352,7 +362,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     return exit;
   }
   const chosen = () => ({ selection, unselected });
-  return { io, program, opened, out, err, json, context, base, client, emit, source, next, repair, login, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
+  return { io, program, opened, out, err, json, context, anonymous, base, client, emit, source, next, repair, login, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
 }
 export type Session = ReturnType<typeof session>;
 
@@ -401,8 +411,13 @@ function identity(session: Session) {
     .action(async ({ powers }: { powers?: true }) => {
       const url = base(), { connection } = chosen().selection!;
       const { result, gone, endedOnServer } = await ending(session, gone => signOut(gone, url, connection?.id, powers)), removed = result && (!powers || gone.length > 0);
-      emit({ ...powers ? { powers: null } : { signedIn: false }, endedOnServer, ...!removed && { removed } }, () =>
-        out(powers ? removed ? "Extra powers removed." : "No extra powers are stored for this connection." : removed ? "Token removed." : "No token is stored for this address."));
+      let withoutAccount = false;
+      // One that cannot be read is there all the same.
+      if (!powers) try { withoutAccount = storedProof(url) !== null; } catch { withoutAccount = true; }
+      emit({ ...powers ? { powers: null } : { signedIn: false }, endedOnServer, ...!removed && { removed }, ...withoutAccount && { withoutAccount } }, () => {
+        out(powers ? removed ? "Extra powers removed." : "No extra powers are stored for this connection." : removed ? "Token removed." : "No token is stored for this address.");
+        if (withoutAccount) out("The proof of what you published without an account stays on this computer. See it with reslope find --anonymous.");
+      });
     });
   program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
     .action(async () => {
@@ -573,17 +588,17 @@ function publishing(s: Session) {
         message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
         command: next(`preview --png "<local-file>" --expected-version ${args.expected_version} --expected-preview-revision ${args.expected_preview_revision}`, args.slug),
       };
-      const steps = guidance(c, site);
+      const steps = guidance(c, site), own = await made(s, c, site);
       const requested = flags.visibility ? { versionId, access, visibilityError } : {};
       emit({ ...description, ...requested, ...steps, officialVersionId, officialRevision, visibility, slug, kind, title,
-        siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep, ...filed?.fields }, () => {
+        siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep, ...filed?.fields, ...own?.fields }, () => {
         out(`Published ${title} (${kind}, slug ${slug})`);
         out("  site:  " + siteUrl);
         out(`  access: ${requested.access ?? visibility ?? "unknown"} (copying does not change access)`);
         if (share) out(`  share: ${link(share)}  ← give this one to readers`);
-        filed?.lines.forEach(line => io.out(line));
+        [...own?.lines ?? [], ...filed?.lines ?? []].forEach(line => io.out(line));
         if (previewNextStep) out("  " + previewNextStep.message + "\n  " + previewNextStep.command);
-        if ("notice" in site && site.notice) err("note: " + site.notice);
+        if ("notice" in site && site.notice && !own) err("note: " + site.notice);
       });
       report(s, steps);
       const missing = partial(s, site, flags, { description: description.descriptionError, share: shareError });
@@ -670,7 +685,7 @@ function publishing(s: Session) {
 type LinkState = "same" | "changed-here" | "newer-on-server" | "changed-on-both";
 
 function linking(s: Session) {
-  const { program, emit, client, base, out, err, json, choose, next, repair } = s;
+  const { io, program, emit, client, base, out, err, json, choose, next, repair } = s;
   function sameServer(dir: string, link: Link) {
     if (!sameAddress(link.base, base())) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
   }
@@ -775,9 +790,11 @@ function linking(s: Session) {
             { ...values, command: next("pull --take-server", dir) }), EXIT.partly)
           : new CliError(t("{slug} was saved, but {dir} is not linked to it: {message}\nDo not push the folder again: that would publish a second artifact. Get a linked copy with {copy}", { ...values, copy: copy.line }), EXIT.partly, { next: copy.next });
       }
-      emit({ ...described, slug: site.slug, kind: site.kind, versionId, created: !link, siteUrl: c.absolute(site.url) }, r => {
+      const own = link ? undefined : await made(s, c, site);
+      emit({ ...described, slug: site.slug, kind: site.kind, versionId, created: !link, siteUrl: c.absolute(site.url), ...own?.fields }, r => {
         out(`${r.created ? "Published" : "Updated"} ${r.slug}` + (r.versionId ? ": version " + r.versionId : ""));
         out("  site:  " + r.siteUrl);
+        own?.lines.forEach(line => io.out(line));
       });
       const missing = partial(s, site, flags, { description: described.descriptionError, updated: !!link });
       if (unlinked) throw missing ? new CliError(unlinked.message + "\n" + missing.message, EXIT.partly, unlinked.detail) : unlinked;
@@ -934,9 +951,18 @@ function library(s: Session) {
   };
   function section(name: string, rows: SiteRow[]) {
     out(`${name} (${rows.length}):`);
-    for (const row of rows) out(`  ${row.slug.padEnd(14)} ${row.kind.padEnd(9)} ${(row.access ?? row.visibility ?? "").padEnd(9)} ${label(row)}`);
+    for (const row of rows) out(oneLine(`  ${row.slug.padEnd(14)} ${row.kind.padEnd(9)} ${(row.access ?? row.visibility ?? "").padEnd(9)} ${label(row)}`));
   }
   async function browse({ limit = 50, cursor, public: catalog }: Find) {
+    if (s.anonymous() && !catalog) {
+      if (cursor !== undefined) usage("With --anonymous and without words, find shows everything at once and takes no --cursor");
+      const { rows, none } = await published(s), owned = rows.slice(0, limit);
+      return emit({ scope: "anonymous", owned, total: rows.length }, () => {
+        if (!rows.length) return out(none);
+        section(t("published without an account from this computer"), owned);
+        if (owned.length < rows.length) err(t("There are {n}. Show more with --limit", { n: rows.length }));
+      });
+    }
     const c = client(!catalog), scope = catalog ? "public" : "mine";
     const page = await (catalog ? c.publicSites(limit, cursor) : c.mySites(limit, cursor));
     emit({ scope, ...page }, () => {
@@ -1594,6 +1620,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
     });
   deleting(s);
   transferring(s);
+  claiming(s);
   program.command("mcp")
     .description(t("Run a local MCP server over stdio that forwards to this server's /mcp with this CLI's credential"))
     .action(async () => {
