@@ -20,7 +20,7 @@ export function LoveButton({ likes: { count, liked }, known, saving, onPress }: 
     if (await onPress()) setCloud(!matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
   // While the like is saved the button stays enabled, because a disabled one would lose the keyboard.
-  return <Button className={cn("quick-love aria-disabled:opacity-45", barButton)} variant="ghost" size="sm" aria-label={known === "failed" ? t("Reload likes") : t("Like this artifact")}
+  return <Button className={cn("quick-love aria-disabled:opacity-45", barButton)} variant="ghost" size="sm" aria-label={known === "failed" ? t("Reload likes") : t("Like this artifact")} title={known === "failed" ? t("Reload likes") : t("Like")}
     aria-pressed={liked} aria-disabled={saving || undefined} disabled={known === "not yet"} onClick={() => void press()}>
     {known === "failed" ? <RefreshCw /> : <Heart stroke={liked ? "none" : "currentColor"} fill={liked ? "currentColor" : "none"} />}
     <span className="max-sm:truncate">{count}</span>

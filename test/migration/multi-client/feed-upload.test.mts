@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { zipSync, strToU8 } from "fflate";
-import { assertPreviewFrame, mountPath, openPage, openReaderMore, settleWelcome, startClientHarness } from "./fixture.mts";
+import { assertPreviewFrame, mountPath, openPage, openReaderMore, readerMenu, settleWelcome, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 import type { ElementHandle } from "puppeteer-core";
 
@@ -94,7 +94,7 @@ for (const mount of mounts) {
     await page.locator(viewPackage).click();
     await openReaderMore(page);
     const packageRevision = await page.$eval("[data-artifact-version]", el => (el as HTMLElement).dataset.artifactVersion);
-    const directoryItem = '.reader-card [data-package-directory]';
+    const directoryItem = `${readerMenu} :has(> [data-package-directory])`;
     await page.locator(directoryItem).click();
     const packageFrame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
     await packageFrame!.waitForSelector('a[href="index.html"]');

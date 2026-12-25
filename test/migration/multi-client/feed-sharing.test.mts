@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openPage, openReaderMore, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
+import { openPage, openReaderMore, readerItem, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { FeedAccount } from "../../../apps/api/test/feed-fixture.mts";
 import type { Page } from "puppeteer-core";
 
@@ -50,7 +50,7 @@ for (const mount of ["", "/migration"]) {
         }
         await openPage(page, publicUrl + "/s/" + slug);
         await openReaderMore(page);
-        assert.equal(await page.$(".reader-card button.as-title") !== null, manages);
+        assert.equal(await page.$(readerItem("Rename")) !== null, manages);
         const send = (path: string, method: any, body: any) => page.evaluate(async (url, method, body) => (await fetch(url, {
           method, headers: { "content-type": "application/json" }, body: JSON.stringify(body),
         })).status, publicUrl + "/api/v1/artifacts/" + slug + path, method, body);

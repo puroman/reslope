@@ -18,7 +18,7 @@ export default function SharingMore({ data, disabled, onLinks, onViews, onAction
     <MoreHorizontal size={16} />
   </Button>}>
     {onLinks && <MenuItem icon={<Link2 size={16} />} label={links} onClick={onLinks} />}
-    {onViews && <MenuItem icon={<Eye size={16} />} label={t("View history")} onClick={onViews} />}
+    {onViews && <MenuItem icon={<Eye size={16} />} label={t("Who opened it")} onClick={onViews} />}
     {data?.follow && data.source === "manual" && <MenuItem icon={<Folder size={16} />}
       label={t(followLabel[data.follow.source] ?? "Restore default sharing settings")} onClick={() => onAction("follow")} />}
     {data && canStopSharing(data) && <>

@@ -11,17 +11,34 @@ This file lists the changes people notice in each release: what is new, what is 
 - **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
 - **You can choose who may comment, and see who opened an artifact, from the command line.** `reslope comments policy` turns comments off or limits them to signed-in people or members. `reslope views` shows the opens of the last seven days, then who and when. ([details](cli/README.md#choose-who-may-comment))
 - **You can change a separate link from the command line, and its address stays the same.** `reslope access links update` changes its name, who can open it, what they may do, its expiry, version, passcode and people. `reslope access links list` shows the links, and `access links create --to` invites people right away. ([details](cli/README.md#independent-links))
+- **You can see the state of your server and manage its accounts from the command line.** `reslope admin status` and `admin log` show counts, warnings and what administrators did. `reslope admin users` finds accounts, disables and enables them, and sets their default workspace. It needs the operator token. ([details](cli/README.md#administer-a-server))
 
 ### Changed
 
+- **The reader shows the artifact and one button.** Press the button for Back, Like, Comments, Share and "…". The artifact never moves, and the button can still be dragged away. It carries a word only for a draft, a retired artifact or an older version.
+- **The "…" menu is one short list.** It says who can open the artifact and offers Versions, Pin, Download, Rename and Delete, as far as you may use them. The time of the last data change is in this menu too.
+- **Versions are one list.** A press opens a version. An older one offers to restore it, for example "Restore version 2", which adds a new version and keeps the others, and the way back to the current one.
+- **Plainer words.** "View history" is now "Who opened it", also in Share. Before you delete an artifact, one sentence says what happens.
 - **`reslope info --shares --json` no longer contains the secret address of a link.** That address helps to open the link, so it does not belong in logs. **If you have scripts that read `url` there:** use `reslope access links list <slug> --show-urls --json`. ([details](cli/README.md#independent-links))
 - **Scripts and agents can rely on the exit codes and `--json` of the command line.** Each exit code has one meaning in every command, and a token the server does not accept always gives 3. With `--json`, standard output holds one JSON value or nothing, and an error is one line of JSON on standard error. **If you have scripts:** `grep` and `set` now exit with 1 for an artifact that does not exist, `whoami` exits with 3 for a refused token, commands that need your own library, such as `find` and `folders list`, exit with 1 for an operator token, `data import` exits with 5 when it stops halfway, `update --title --description` exits with 5 when only the title was saved, and `skill --json` and `--help --json` print JSON. ([details](cli/README.md#exit-codes), [#179](https://github.com/puroman/reslope/issues/179))
 - **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
 
+### Removed
+
+- **The reader does less, and the command line does the rest.** These left the reader:
+  - Setting an official, draft, retired or replaced version: `reslope versions official` and `reslope lifecycle set`. The marks stay visible.
+  - The data panel: `reslope data`.
+  - Editing the description and tags: `reslope set`. Saving a copy: `reslope fork`.
+  - Opening the browser editor: `reslope edit`, or `reslope pull` and `reslope push`.
+  - Comparing two versions. A comment still shows what it looked like before and after its fix.
+  - The phone and tablet sizes, full screen, the presentation view, "Hide controls", the library list and the administrator activity. Your browser does the first ones. An old address with `presentation=1` or `panel=data` opens the reader.
+
 ### Fixed
 
+- **A forgotten value no longer swallows the next option on the command line.** With `reslope update SLUG report.pdf --title --official`, `--official` became the title, and the version did not become official. Every command now stops with exit code 2. If a value really looks like an option, write `--title=--official`. ([details](cli/README.md#exit-codes))
 - **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
+- **Saving the people of a link keeps everybody on it.** Somebody invited by address and by account lost the account entry, so the link could stop opening for them after their address changed. ([#202](https://github.com/puroman/reslope/issues/202))
 
 ## 0.3.3 (2026-12-24)
 

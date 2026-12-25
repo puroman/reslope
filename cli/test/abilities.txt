@@ -224,12 +224,12 @@ server admin | Create a workspace with its first administrator | POST /api/v1/te
 server admin | Disable or enable a workspace | PATCH /api/v1/tenants/{tenantId} | gap | -
 
 ## Running the server
-server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | gap | -
-server admin | Read the administrator log | GET /api/v1/admin/log | gap | -
-server admin | Find accounts, with storage and workspaces | GET /api/v1/admin/users | gap | -
-server admin | Disable an account, with a reason | PATCH /api/v1/admin/users/{id} | gap | -
-server admin | Enable an account | PATCH /api/v1/admin/users/{id} | gap | -
-server admin | Change an account's default workspace | PATCH /api/v1/admin/users/{id}/tenant | gap | -
+server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | -
+server admin | Read the administrator log | GET /api/v1/admin/log | admin log | -
+server admin | Find accounts, with storage and workspaces | GET /api/v1/admin/users | admin users list | -
+server admin | Disable an account, with a reason | PATCH /api/v1/admin/users/{id} | admin users disable --reason | -
+server admin | Enable an account | PATCH /api/v1/admin/users/{id} | admin users enable | -
+server admin | Change an account's default workspace | PATCH /api/v1/admin/users/{id}/tenant | admin users set-workspace | -
 server admin | Find any artifact: live, taken down, deleted, anonymous | GET /api/v1/admin/artifacts | gap | -
 server admin | Take an artifact down, with a reason | PATCH /api/v1/admin/artifacts/{slug} | gap | -
 server admin | Bring a taken-down artifact back | PATCH /api/v1/admin/artifacts/{slug} | gap | -

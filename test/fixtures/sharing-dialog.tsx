@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { ConfirmProvider, LucideProvider, ToastRegion } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 import SharePanel from "@reslope/ui/sharing/share-panel";
-import ViewHistory from "@reslope/ui/sharing/view-history";
 
 const words = (text: string, values?: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));
@@ -16,7 +15,6 @@ function Screen() {
   return <>
     <h1 tabIndex={-1}>Yours</h1>
     {listed && <button id="share" onClick={event => setAnchor(event.currentTarget)}>Share</button>}
-    <ViewHistory slug="demo" />
     {anchor && <SharePanel slug="demo" artifactTitle="Pricing and plans" visibility="private" anchor={anchor}
       refresh={() => { if (location.search === "?filtered") setListed(false); }} onClose={() => setAnchor(undefined)} />}
   </>;

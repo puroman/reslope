@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { mountPath, openPage, openReaderMore, settleWelcome, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
+import { mountPath, openPage, openReaderMore, readerItem, settleWelcome, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
@@ -143,7 +143,7 @@ for (const mount of mounts) {
       await remembers(owner, [kept]);
       const [{ visitedAt }] = await history(owner);
       await openReaderMore(owner);
-      await owner.locator(".header-title.as-title").click();
+      await owner.locator(readerItem("Rename")).click();
       await owner.waitForSelector(".reader-title-input");
       await owner.$eval(".reader-title-input", input => (input as HTMLInputElement).select());
       await owner.keyboard.type("Renamed while open");

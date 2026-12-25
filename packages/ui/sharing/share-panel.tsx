@@ -138,7 +138,7 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
   const unready = access.loading || !reasonReady;
   return <ToastProvider>
     <Dialog open={open} placement="top" size={main ? "default" : expanded ? "expanded" : "wide"} className={main ? "unified-share sm:w-[min(30rem,100%)] [&_.ds-dialog-title]:truncate" : undefined} closeDisabled={busy}
-      title={main ? t("Share “{title}”", { title: artifactTitle }) : t(tab === "views" ? "View history" : "Independent sharing links")}
+      title={main ? t("Share “{title}”", { title: artifactTitle }) : t(tab === "views" ? "Who opened it" : "Independent sharing links")}
       onOpenChange={next => { if (!next) void leave().then(left => { if (left) setOpen(false); }); }}
       onOpenChangeComplete={next => { if (next) pageToast.close(discardNotice); else onClose(); }}
       initialFocus={() => main && wideScreen() && searchRef.current ? searchRef.current : true}
