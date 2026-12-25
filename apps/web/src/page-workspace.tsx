@@ -28,7 +28,7 @@ export function PageWorkspace({ title, account, children }: { title: string; acc
   const navigate = useNavigate();
   const rail = useFeedRail(), local = useLocalFolders();
   const [search, setSearch] = useState("");
-  const { user } = account, anonymous = !user && !account.oidcEnabled;
+  const { user } = account, anonymous = !user && !account.oidcEnabled, visitor = !user && !anonymous;
   const saved = useAccountLookup(user?.id, useCallback(async () =>
     (await json<{ folders: { id: string; name: string }[] }>("/api/v1/me/folders")).folders, [json]));
   function open(patch: Record<string, string | string[] | null>) {
@@ -38,9 +38,9 @@ export function PageWorkspace({ title, account, children }: { title: string; acc
   }
 
   const page = <AppShell rail={rail} account={account} hasSessionHint={Boolean(user)}
-    side={<FeedFilters listing={{ folders: anonymous ? local.folders : saved.value }} visitor={!user && !anonymous} recent={false} createLocalFolder={anonymous ? local.create : undefined}
+    side={<FeedFilters listing={{ folders: anonymous ? local.folders : saved.value }} visitor={visitor} recent={false} createLocalFolder={anonymous ? local.create : undefined}
       close={() => rail.setMobileRailOpen(false)} change={open}
-      search={<form className="mb-2" onSubmit={event => { event.preventDefault(); open({ q: search.trim() }); }}>
+      search={<form className="mb-2" onSubmit={event => { event.preventDefault(); open({ q: search.trim(), scope: visitor ? "public" : null }); }}>
         <RailSearch value={search} inputRef={rail.searchInputRef} change={setSearch} />
       </form>} />}>
     <AppHead title={title} />
