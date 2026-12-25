@@ -1,3 +1,4 @@
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { backgroundSession, backgroundPasscode, backgroundShare, bindBackgroundSession, bindBackgroundPasscode, bindBackgroundShare } from "@/lib/background-session";
 import { requestBase } from "@/lib/public-base";
 import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
@@ -83,7 +84,7 @@ export function copyRequestContext(from: Request, to: Request) {
   return to;
 }
 
-const common = ["authorization", "host", "x-forwarded-proto", "x-real-ip", "x-forwarded-for", "x-artifact-share", "x-artifact-tenant", "idempotency-key", "x-artifact-operation-input"];
+const common = ["authorization", ACCOUNT_HEADER, "host", "x-forwarded-proto", "x-real-ip", "x-forwarded-for", "x-artifact-share", "x-artifact-tenant", "idempotency-key", "x-artifact-operation-input"];
 const browser = [...common, "origin", "cookie", "x-edit-token", "x-management-reason", "x-management-reason-encoding", "user-agent", "accept-language", ANALYTICS_CLIENT_HEADER];
 
 export function apiRequest(source: Request, route: string, method = "GET", body?: BodyInit, { http }: DispatchOptions = {}) {

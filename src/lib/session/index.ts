@@ -1,4 +1,5 @@
-import { isAdmin } from "@/lib/auth";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { AuthError, isAdmin } from "@/lib/auth";
 import { backgroundSession } from "@/lib/background-session";
 import { acceptedOauthAudience, issuerFor } from "@/lib/bearer";
 import { connections } from "@/lib/connected-apps";
@@ -67,7 +68,14 @@ async function identify(request: Request, readOnly: boolean) {
 }
 
 const decisions = new Map<string, { policy: string; until: number; verdict: SignInVerdict }>();
+/** Who is asking. A request that names its account is for that person or for nobody at all, so any other result is an error. */
 export async function resolveSession(request: Request, { readOnly = false } = {}): Promise<Session | null> {
+  const session = await admittedSession(request, readOnly), account = request.headers.get(ACCOUNT_HEADER);
+  if (account !== null && account !== session?.userId) throw new AuthError("The session of this account has ended. Sign in again.");
+  return session;
+}
+
+async function admittedSession(request: Request, readOnly: boolean): Promise<Session | null> {
   const session = await identify(request, readOnly);
   if (!session) return null;
   const rules = signInRules();
