@@ -19,6 +19,7 @@ const terms = readdirSync("node_modules/pdfjs-dist", { recursive: true })
   .filter(path => /(^|\/)LICENSE/.test(path));
 assert.ok(terms.length >= 11);
 for (const file of terms) assert.equal(read(pdf + file), read("node_modules/pdfjs-dist/" + file));
+assert.equal(read("licenses/emoji-picker-react.txt"), read("node_modules/emoji-picker-react/LICENSE"));
 assert.ok(!readdirSync(pdf + "wasm").some(file => file.startsWith("quickjs-eval.")));
 
 const client = "apps/web/dist/client/";

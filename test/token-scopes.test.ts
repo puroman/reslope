@@ -98,13 +98,14 @@ describe("approving", () => {
     expect(await outcome(ada, ["sign-ins", "workspaces"])).toBe("workspaces");
     expect(await outcome(workspace, ["workspaces"])).toBe("approved");
     expect(await outcome(workspace, ["workspaces", "admin"])).toBe("admin");
-    expect(await outcome(workspace, ["artifacts"])).toBe("artifacts");
+    expect(await outcome(workspace, ["artifacts"])).toBe("approved");
+    expect(await outcome(ada, ["artifacts"])).toBe("artifacts");
     expect(await outcome(server, ["admin"])).toBe("approved");
     expect(await outcome(server, ["admin", "artifacts"])).toBe("approved");
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
     expect(await outcome(ada, ["admin"], bearer("operator"))).toBe("admin");
     await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [INIT_TENANT]);
-    try { expect(await outcome(workspace, ["workspaces"])).toBe("workspaces"); }
+    try { for (const scope of ["workspaces", "artifacts"]) expect(await outcome(workspace, [scope])).toBe(scope); }
     finally { await rbacQuery("UPDATE tenants SET disabled_at=NULL WHERE id=$1", [INIT_TENANT]); }
   });
 
@@ -182,6 +183,29 @@ describe("a token that has ended", () => {
       expect(brief(await send(method, path, headers, data)), path).toEqual([401, "token_expired"]);
       expect(await count()).toEqual(before);
     }
+  });
+
+  it("saves no folder and no pin when it ends during the request", async () => {
+    const ada = await member(), { slug } = await library(ada.headers), { slug: other } = await library(ada.headers);
+    const { folder } = await made("POST", "/api/v1/me/folders", ada.headers, { name: "Work" });
+    await made("PUT", `/api/v1/me/pins/${slug}`, ada.headers);
+    const saved = async () => [await made("GET", "/api/v1/me/folders", ada.headers), await made("GET", "/api/v1/me/pins", ada.headers)];
+    const before = await saved(), file = { slug, folderId: folder.id };
+    const changes = [
+      ["POST", "/api/v1/me/folders", { name: "Late" }], ["PATCH", `/api/v1/me/folders/${folder.id}`, { name: "Late" }],
+      ["DELETE", `/api/v1/me/folders/${folder.id}`], ["PUT", "/api/v1/me/folders/assignments", file],
+      ["POST", "/api/v1/me/folders/import", { folders: [{ id: "x", name: "Late", createdAt: 1 }], assign: { [slug]: "x" } }],
+      ["POST", "/api/v1/me/pins", { slugs: [other] }], ["PUT", `/api/v1/me/pins/${other}`], ["DELETE", `/api/v1/me/pins/${slug}`],
+    ] as const;
+    for (const [method, path, data] of changes) {
+      const { headers, end } = await token(ada);
+      hook.looked = () => end();
+      expect(brief(await send(method, path, headers, data)), `${method} ${path}`).toEqual([401, "token_expired"]);
+      expect(await saved(), `${method} ${path}`).toEqual(before);
+    }
+    const { headers } = await token(ada);
+    for (const [method, path, data] of changes.filter(([method]) => method !== "DELETE")) await made(method, path, headers, data);
+    expect(await saved()).not.toEqual(before);
   });
 
   it("says revoked for one that was revoked first", async () => {

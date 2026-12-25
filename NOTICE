@@ -22,7 +22,8 @@ Web
 - Tailwind CSS, Copyright Tailwind Labs, Inc., MIT. Its notice stays in the built stylesheet.
 - Inter Variable and Inter Variable Italic from inter-ui, SIL OFL 1.1.
 - Lucide React, ISC, including the Feather-derived icons under MIT.
-- Emoji Picker React, MIT. PostHog JS includes Apache-2.0 and MIT notices.
+- Emoji Picker React, MIT. The API has its table of emoji names.
+  See licenses/emoji-picker-react.txt. PostHog JS includes Apache-2.0 and MIT notices.
 - Google G is a trademark of Google LLC, used for Google sign-in.
   Source https://www.gstatic.com/images/branding/productlogos/googleg/v6/24px.svg
   https://developers.google.com/identity/branding-guidelines
@@ -55,6 +56,10 @@ Desktop
 - The desktop app in apps/desktop runs on Electron, MIT, which includes Chromium and Node.js.
   Nothing of it is in the server images or the CLI. The Electron download comes with its own
   LICENSE and LICENSES.chromium.html.
+- For a library on this computer the app will carry PostgreSQL, Bun, sharp with libvips, PDF.js and the
+  archive reader, on Linux with libarchive, zlib, bzip2 and liblzma in it. Bun contains JavaScriptCore of
+  WebKit and TinyCC, LGPL. LICENSES.txt in the folder has the terms of each part. For the libraries inside
+  Bun and libvips it mostly has their names and links to their terms. See apps/desktop/parts.
 
 Mobile
 - The phone app in apps/mobile uses Expo and React Native, MIT. Nothing of it is in the server
