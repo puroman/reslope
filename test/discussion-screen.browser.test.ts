@@ -24,10 +24,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     api.refuse(503, isList);
     await open();
     await page.waitForSelector(".comment-panel .comment-error button");
-    const held = api.hold(isList);
+    const before = api.count(isList), held = api.hold(isList);
     await press("Try again");
     await held.arrived;
-    await page.waitForSelector(".comment-panel .comment-error button:disabled");
+    await page.waitForSelector(".comment-panel .comment-error button", { hidden: true });
+    expect(api.count(isList)).toBe(before + 1);
     held.release();
     await page.waitForSelector(".comment-panel .comment-error", { hidden: true });
   });

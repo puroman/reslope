@@ -81,10 +81,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     expect(await page.$("[role=alert]")).toBeNull();
   });
 
-  it("says that the folder is gone instead of offering to try again", async () => {
-    for (let call = 0; call < 2; call++) api.refuse(404, ({ method }) => method === "GET");
+  it.each([401, 403, 404])("shows a refusal (%i) in the server's words, without offering to try again", async status => {
+    for (let call = 0; call < 2; call++) api.refuse(status, ({ method }) => method === "GET");
     await open("delete");
-    await shows("This folder no longer exists.");
+    await shows("Refused");
     expect(await submitDisabled()).toBe(true);
     expect(await text()).not.toContain("Try again");
   });
