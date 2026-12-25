@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer, request as forward, type IncomingHttpHeaders, type ServerResponse } from "node:http";
+import { createServer, request as forward, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { listen } from "./server.mts";
@@ -13,7 +13,7 @@ export async function startReslope() {
   /** What reached the server, with its answers. `strays` asked for something else than the API. */
   const calls: Call[] = [], strays: string[] = [];
   /** Answers a request in place of the server. */
-  let instead: ((path: string, response: ServerResponse) => boolean) | null = null;
+  let instead: ((path: string, response: ServerResponse, request: IncomingMessage) => boolean) | null = null;
   /** The server gets requests for this address late, and not at all if the app has gone by then. */
   let slow: { path: string; ms: number } | null = null;
   const gateway = createServer(async (request, response) => {
@@ -24,7 +24,7 @@ export async function startReslope() {
     }
     const call: Call = { method: request.method!, path, headers: request.headers, cookies: [], body: "", at: Date.now() };
     calls.push(call);
-    if (instead?.(path, response)) return;
+    if (instead?.(path, response, request)) return;
     if (slow?.path === path) await new Promise(done => setTimeout(done, slow!.ms));
     if (response.destroyed) return;
     const proxy = forward({ hostname: upstream.hostname, port: upstream.port, method: request.method, path: url,
@@ -67,6 +67,8 @@ export async function startReslope() {
     }
     return {
       signIn: () => signIn(address + "/api/auth/login?return_to=/"),
+      /** The session cookie of this browser. */
+      session: () => jar.get("reslope_session")!,
       /** Opens the address that the app sent the browser to, signs in, answers the approval page and returns where the browser goes then. */
       async approve(start: string, decision: "allow" | "deny" = "allow") {
         let at = new URL(start);
@@ -92,6 +94,16 @@ export async function startReslope() {
   return {
     address, calls, strays, browser,
     answerInstead(answer: typeof instead) { instead = answer; },
+    /** Without this no program can reach the server. */
+    async reachable(on: boolean) {
+      if (on) await once(gateway.listen(Number(new URL(address).port), "127.0.0.1"), "listening");
+      else {
+        const closed = once(gateway, "close");
+        gateway.close();
+        gateway.closeAllConnections();
+        await closed;
+      }
+    },
     delay(path: string | null, ms = 0) { slow = path === null ? null : { path, ms }; },
     async stop() {
       api.stdin.end();

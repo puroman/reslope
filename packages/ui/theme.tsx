@@ -1,9 +1,6 @@
-import { segment, segments } from "./account/classes";
-import { cn } from "./cn";
 import { Button } from "./design/button";
-import { Pressable } from "./design/pressable";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import browserColors from "./design/browser-colors.json" with { type: "json" };
 import { useUi } from "./runtime";
 export const INITIAL_THEME_COLOR = browserColors.themeLight;
@@ -119,7 +116,7 @@ export function ThemeToggle() {
         variant="ghost"
         size="sm"
         iconOnly
-        // On a phone the account menu has the theme.
+        // On a phone, Settings has the theme.
         className="theme-toggle max-sm:[.site-header:has(.avatar)_&]:hidden"
         aria-label={label}
         onClick={cycle}
@@ -133,34 +130,5 @@ export function ThemeToggle() {
         )}
       </Button>
     </Tooltip>
-  );
-}
-
-export function ThemeMenuChoices({ onPicked }: { onPicked?: () => void }) {
-  const { t } = useUi();
-  const { mode, setMode } = useTheme();
-  const options: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
-    { id: "light", label: t("Light"), icon: Sun },
-    { id: "dark", label: t("Dark"), icon: Moon },
-    { id: "system", label: t("System"), icon: Monitor },
-  ];
-  return (
-    <div className={cn(segments, "grid grid-flow-col gap-0.5")} role="group" aria-label={t("Theme")}>
-      {options.map(({ id, label, icon: Icon }) => (
-        <Pressable
-          key={id}
-          type="button"
-          className={cn(segment, "px-1")}
-          aria-pressed={mode === id}
-          onClick={() => {
-            setMode(id);
-            onPicked?.();
-          }}
-        >
-          <Icon size={14} aria-hidden="true" />
-          <span>{label}</span>
-        </Pressable>
-      ))}
-    </div>
   );
 }

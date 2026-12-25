@@ -41,7 +41,7 @@ for (const mount of ["", "/migration"]) {
         for (const view of ["list", "grid"]) {
           await openPage(page, publicUrl + "/?" + new URLSearchParams({ scope, view, q: title }));
           const items = await openMenu(page, title);
-          assert.ok(items.includes("Open"), who + view);
+          assert.ok(items.includes("Pin"), who + view);
           assert.equal(items.includes("Share"), manages, who + view);
           assert.ok(!items.includes("Delete"), who + view);
           if (!manages) continue;
@@ -80,6 +80,21 @@ for (const mount of ["", "/migration"]) {
     await page.locator('.unified-share ::-p-aria([name="Change access"][role="button"])').click();
     await page.waitForSelector(row, { hidden: true });
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent === "Anyone with the link", {}, audience);
+    // The server compares both of these with what the dialog showed.
+    const press = (name: string, role = "button") => page.locator(`.unified-share ::-p-aria([name="${name}"][role="${role}"])`).click();
+    const changes: { status: number; body?: string }[] = [];
+    page.on("response", response => { if (response.request().method() === "PUT") changes.push({ status: response.status(), body: response.request().postData() }); });
+    await press("View", "radio");
+    await press("Stop editing by link");
+    await page.waitForSelector('.unified-share [role=radio][aria-label="View"][aria-checked=true]');
+    await page.locator(".unified-share summary").click();
+    await press("Restore default sharing");
+    await page.waitForFunction(() => document.querySelector(".ds-dialog-title")?.textContent === "Restore default sharing?");
+    await press("Restore default sharing");
+    await page.waitForFunction(selector => !["Anyone with the link", undefined].includes(document.querySelector(selector)?.textContent), {}, audience);
+    assert.deepEqual(changes.map(({ status }) => status), [200, 200]);
+    assert.match(changes[0].body!, /"expectedRevision":\d/);
+    assert.match(changes[1].body!, /"expectedFollow":\{/);
     await page.browserContext().overridePermissions(new URL(publicUrl).origin, ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]);
     await page.locator(".unified-share .sharing-copy-button:not(:disabled)").click();
     await page.waitForFunction(async wanted => await navigator.clipboard.readText() === wanted, {}, publicUrl + "/s/fixture-owned-13");

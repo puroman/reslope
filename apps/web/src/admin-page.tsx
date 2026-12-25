@@ -7,7 +7,7 @@ import Settings from "@reslope/ui/admin/settings";
 import System from "@reslope/ui/admin/system";
 import TenantDetail from "@reslope/ui/tenants/tenant-detail";
 import AuthorizationConsole from "@reslope/ui/sharing/authorization-console";
-import { SessionGuard } from "./account-page";
+import { SessionGuard } from "./session-guard";
 import { SettingsShell } from "./settings-layout";
 import type { ShellPage } from "./presentation";
 

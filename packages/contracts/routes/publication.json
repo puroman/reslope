@@ -151,6 +151,50 @@
         }
       }
     },
+    "/api/v1/uploads": {
+      "get": {
+        "operationId": "listOpenUploads",
+        "summary": "List the caller’s open uploads, newest first",
+        "security": [{}, { "ArtifactSession": [] }, { "ArtifactBearer": [] }],
+        "responses": {
+          "200": {
+            "description": "Up to 50 uploads that have not been submitted or expired. Files count once complete. Bytes include unfinished chunks. Times are Unix milliseconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["uploads"],
+                  "properties": {
+                    "uploads": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object",
+                        "required": ["versionId", "source", "name", "title", "targetSlug", "receivedFiles", "receivedBytes", "createdAt", "expiresAt"],
+                        "properties": {
+                          "versionId": { "type": "string" },
+                          "source": { "enum": ["folder", "archive", null] },
+                          "name": { "type": ["string", "null"] },
+                          "title": { "type": ["string", "null"] },
+                          "targetSlug": { "type": ["string", "null"] },
+                          "receivedFiles": { "type": "integer", "minimum": 0 },
+                          "receivedBytes": { "type": "integer", "minimum": 0 },
+                          "createdAt": { "type": "integer" },
+                          "expiresAt": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "The presented credential is no longer valid." },
+          "403": { "description": "The app lacks read permission." },
+          "409": { "description": "The signed-in account changed." }
+        }
+      }
+    },
     "/api/v1/uploads/jobs": {
       "get": {
         "operationId": "listUploadJobs",

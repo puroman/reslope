@@ -5,16 +5,18 @@ import type { SigningIn } from "../sign-in/flow";
 export type Screen = "add" | "servers" | "sign-in";
 
 /**
- * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, or the person's sign-in
- * is over or cannot be used right now.
+ * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
+ * the server ended the sign-in, or it cannot be used right now.
  */
-export type Trouble = "loading" | "down" | "ended" | "signed-out" | "busy" | "too-old" | "storage";
+export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "storage";
 
 export interface State {
   servers: Entry[];
   /** About the page of the current server. */
   trouble: Trouble | null;
   signingIn: SigningIn | null;
+  /** When the server on the screen takes requests again, if it is busy and said so. */
+  busyUntil?: number;
   mac: boolean;
   /** The name of the password store on Linux. */
   keychain?: string;

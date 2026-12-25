@@ -25,6 +25,10 @@ export interface PublishOutcome {
   share?: ShareResult; shareError?: string; replayed?: boolean;
 }
 
+/** Nobody can tell whether something was published, so only a person who looks can go on. */
+export class UnknownOutcomeError extends Error {}
+const unknown = () => new UnknownOutcomeError(t("This server cannot confirm the previous publication outcome. Inspect the artifact before starting a new operation; upgrade the server for automatic recovery."));
+
 export const mb = (bytes: number) => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(bytes / 1024)) + "KB";
 
 async function finish(client: ReslopeClient, transfer: Transfer, policy?: SharePolicy | false): Promise<PublishOutcome> {
@@ -116,22 +120,23 @@ function missing(error: unknown) {
   return error;
 }
 
-// Check both operation keys even when the local journal was lost.
-async function previous(c: ReslopeClient, j: Journal, route: Route, say?: Options["onProgress"]): Promise<Transfer | undefined> {
+// Check both operation keys even when the local journal was lost. `strict` is for a commit that another machine may have sent.
+async function previous(c: ReslopeClient, j: Journal, route: Route, say?: Options["onProgress"], strict = false): Promise<Transfer | undefined> {
   for (const [suffix, tried] of [["inline", j.inlineAttempted], ["commit:" + j.generation, j.commitAttempted]] as const) {
-    try {
-      const status = await c.operationStatus(j.id + ":" + suffix);
-      if (status.status === "running") throw new Error(t("The previous publication is still running; retry later with the same files"));
-      if (status.status === "completed" && status.result) {
-        say?.(t("Recovered the previously published artifact"));
-        return { site: status.result, replayed: true, route: suffix === "inline" ? route : "chunked" };
-      }
-    } catch (error) {
-      if (missing(error).code !== "operation_not_found" && tried)
-        throw new Error(t("This server cannot confirm the previous publication outcome. Inspect the artifact before starting a new operation; upgrade the server for automatic recovery."));
+    const answered = await c.operationStatus(j.id + ":" + suffix).catch(error => {
+      if (missing(error).code !== "operation_not_found" && (tried || strict)) throw unknown();
+    });
+    if (answered === undefined) continue;
+    const { status, result } = answered ?? {};
+    if (status === "running") throw new Error(t("The previous publication is still running; retry later with the same files"));
+    if (status === "completed" && result?.slug && result.versionId) {
+      say?.(t("Recovered the previously published artifact"));
+      return { site: result, replayed: true, route: suffix === "inline" ? route : "chunked" };
     }
+    // Retryable means that an attempt ended and published nothing. Any other answer says nothing, which matters once something was sent.
+    if (status !== "retryable" && (tried || j.versionId)) throw unknown();
   }
-  if (j.result) throw new Error(t("The server cannot verify the cached publication; inspect the artifact before using a new --operation-key"));
+  if (j.result) throw new UnknownOutcomeError(t("The server cannot verify the cached publication; inspect the artifact before using a new --operation-key"));
 }
 
 async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, route: Route, page = false): Promise<Transfer> {
@@ -171,11 +176,23 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
     return c.replaceWithFile(slug, basename(file.absPath), bytes, expectedVersion, official, capabilities);
   }
 
+  /** The server repeats the access it saved then, and its operation status has none. Somebody may have changed it since, so this only looks. */
+  async function asItIs({ site, ...rest }: Transfer): Promise<Transfer> {
+    const now = await c.getVisibility(site.slug).catch(() => undefined), access = now?.access ?? now?.visibility, unconfirmed: string[] = [];
+    if (!site.visibilityError && access !== visibility) unconfirmed.push(access === undefined ? t("the access could not be read")
+      : t("the main link is {access} now, not {visibility}: somebody may have changed it", { access, visibility: visibility! }));
+    if (description !== undefined && site.description === undefined && !site.descriptionError) unconfirmed.push(t("it is not known whether the description was saved"));
+    return { ...rest, site: { ...site, visibility: now?.visibility, access, unconfirmed } as VersionResult };
+  }
+
   async function run(): Promise<Transfer> {
     const limits = await c.uploadLimits();
     const asyncPackage = !!opts.package && limits.asyncPackages === 1;
-    if (j?.versionId && visibility && j.commitAttempted)
-      return { site: await commit(j.versionId, asyncPackage), replayed: true, route: "chunked" };
+    if (j?.versionId && visibility && j.commitAttempted) {
+      try { return { site: await commit(j.versionId, asyncPackage), replayed: true, route: "chunked" }; }
+      // The server has neither a result for the key nor the upload. What follows finds out why. A 409 stops here: the key was used for something else since.
+      catch (error) { if (!(error instanceof ApiError && error.status === 404) || error.code === "site_not_found") throw error; }
+    }
     if (j?.versionId && asyncPackage) {
       const job = await c.packageStatus(j.versionId).catch(error => { missing(error); });
       if (job && job.status !== "uploading") {
@@ -210,8 +227,19 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
           return saved?.bytes === f.size && saved.sha256 === state!.hashes.get(f.relpath);
         }).map(f => f.relpath);
       } catch (error) {
-        missing(error);
-        await state!.save({ versionId: undefined, generation: j.generation + 1, commitAttempted: false, done: [] });
+        // Another machine can have used a key that a person gave. Only the server's own answers show that nothing was and nothing will be published.
+        const strict = !!j.commitAttempted || !!operationKey;
+        if (missing(error).code !== "upload_not_found" && strict) throw unknown();
+        // A result is saved before its upload goes, so this comes second.
+        const found = await previous(c, j, route, say, strict);
+        if (found) return found;
+        // The receipt of an upload that expired stays, and leads everybody with this key to the next round. After a cancellation the round
+        // is free, or somebody has opened a replacement: the keyed start below joins it. Without a clear answer nothing is sent.
+        const start = await c.operationStatus(`${j.id}:start:${j.generation}`).catch(error => { if (missing(error).code !== "operation_not_found") throw unknown(); return { status: "retryable", result: undefined }; });
+        const opened = start?.result?.versionId;
+        if (start?.status === "completed" ? !opened : start?.status !== "running" && start?.status !== "retryable") throw unknown();
+        const generation = opened === j.versionId ? j.generation + 1 : j.generation;
+        await state!.save({ versionId: undefined, generation, commitAttempted: false, done: [] });
       }
     }
     let id = j?.versionId;
@@ -224,9 +252,16 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
       const { relpath, absPath, size } = file;
       if (!j?.done.includes(relpath)) {
         const source = state?.sources.get(relpath) ?? await fileBlob(absPath, file.root);
-        if (opts.package?.source === "archive" && limits.archiveChunks === 1)
-          await c.uploadArchiveChunks(id, source, (bytes, total) => say?.(t("  Uploaded {bytes} / {total}", { bytes: mb(bytes), total: mb(total) })));
-        else await c.uploadFile(id, relpath, source);
+        try {
+          if (opts.package?.source === "archive" && limits.archiveChunks === 1)
+            await c.uploadArchiveChunks(id, source, (bytes, total) => say?.(t("  Uploaded {bytes} / {total}", { bytes: mb(bytes), total: mb(total) })));
+          else await c.uploadFile(id, relpath, source);
+        } catch (error) {
+          // The key can have opened an upload that another machine has published since.
+          const found = j && error instanceof ApiError && error.status === 404 && await previous(c, j, route, say);
+          if (found) return found;
+          throw error;
+        }
         j?.done.push(relpath);
         await state?.save();
       }
@@ -237,7 +272,9 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
   }
 
   try {
-    const result = await run();
+    const found = await run();
+    // Another machine can have used the key, so with one even a first answer can be a repeated one.
+    const result = visibility && (found.replayed || operationKey) ? await asItIs(found) : found;
     await state?.save({ result: result.site as VersionResult });
     return result;
   } catch (error) {

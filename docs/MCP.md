@@ -24,7 +24,7 @@ In Claude Code, run `claude mcp add --transport http reslope https://your-server
 
 In ChatGPT, choose **OAuth** as the authentication and **Dynamic Client Registration** as the registration method. The other method, Client ID Metadata Document, works only when your server can reach `chatgpt.com`.
 
-Disconnect a client from **Account → Connected applications**. Its next request is refused.
+Disconnect a client in **Settings → Apps and tokens**. Its next request is refused.
 
 ### Continue in another AI
 
@@ -36,7 +36,7 @@ Disconnect a client you no longer use. The others keep working.
 
 ### Paste a token
 
-Sign in, open `/for-agents#mcp`, create a named personal token and copy the configuration it shows:
+Sign in, open **Settings → Apps and tokens**, choose **New token** and put the token into this configuration:
 
 ```json
 {
@@ -94,7 +94,7 @@ Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.m
 
 The server also offers prompts for common jobs, such as publishing to the team, working through comments or importing a Claude artifact. In Claude Code they appear as `/mcp__reslope__<name>`. Clients without prompts get the same steps from `reslope_guide` with `topic: "workflows"`.
 
-Clients that attach resources can read `reslope://guide`, `reslope://skill`, `reslope://preview-skill`, `reslope://preview-template` and `reslope://templates/{slug}`. The same instructions can be installed as files from `/for-agents`: a skill archive, a block for `AGENTS.md` and a Cursor rule.
+Clients that attach resources can read `reslope://guide`, `reslope://skill`, `reslope://preview-skill`, `reslope://preview-template` and `reslope://templates/{slug}`. The same instructions can be installed as files from `/for-agents/reference`: a skill archive, a block for `AGENTS.md` and a Cursor rule.
 
 ### Templates
 
@@ -152,7 +152,7 @@ Members of a Claude Team or Enterprise organization can find Reslope already con
 3. Set `RESLOPE_EMA_TRUSTED_ISSUERS` to that URL. Separate several organizations with commas. Set `RESLOPE_ALLOWED_EMAIL_DOMAINS` to your team's domain, because without it every request is refused. Restart the server.
 4. Leave **Tenant ID** empty, run Claude's test and enable the connector.
 
-The server matches people by email address. An address outside your domains is accepted only if the sign-in settings list it and Claude confirms that it is verified, and that person comes in as a guest. Disabling an account here ends its access at once. Removing someone from the Claude organization ends it within an hour. These connections are not listed under **Connected applications**.
+The server matches people by email address. An address outside your domains is accepted only if the sign-in settings list it and Claude confirms that it is verified, and that person comes in as a guest. Disabling an account here ends its access at once. Removing someone from the Claude organization ends it within an hour. These connections are not listed under **Apps and tokens**.
 
 See [Claude's guide](https://claude.com/docs/connectors/building/enterprise-managed-auth) for the Claude side.
 

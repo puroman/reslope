@@ -24,15 +24,3 @@ export function bulkSharingPolicy(policy: SharingPolicy, changes: BulkSharingCha
   const { audience = policy.audience, comments = policy.comments, listInDiscover = policy.audience === "public" } = changes;
   return { audience: changes.audience === "anyone" && listInDiscover ? "public" : audience, comments };
 }
-
-/** How many of the artifacts stop following a folder, open to anyone or leave Discover. */
-export function bulkSharingEffects(items: BulkSharingItem[], changes: BulkSharingChanges): { detach: number; anyone: number; unlist: number } {
-  const effects = { detach: 0, anyone: changes.audience === "anyone" ? items.length : 0, unlist: 0 };
-  for (const { source, policy, requestedPolicy } of items) {
-    const before = requestedPolicy ?? policy, after = bulkSharingPolicy(before, changes);
-    if (before.audience === after.audience && before.comments === after.comments) continue;
-    if (source === "folder" || source === "all") effects.detach++;
-    if (before.audience === "public" && after.audience !== "public") effects.unlist++;
-  }
-  return effects;
-}

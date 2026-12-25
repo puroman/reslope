@@ -17,6 +17,7 @@ export const serverFeatures = {
   "token-scopes": "`scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin`",
   "token-sign-out": "`DELETE /api/v1/me/tokens/current` ends the personal token that the request carries",
   "upload-cancel": "`DELETE /api/v1/uploads/<versionId>` gives up an open upload",
+  "upload-list": "`GET /api/v1/uploads` lists your open uploads. The list and each upload show the target and progress. `GET /api/v1/operations/<key>` identifies the upload holding the key",
 } as const;
 
 /** Names the account a request is for. The answer repeats it. */

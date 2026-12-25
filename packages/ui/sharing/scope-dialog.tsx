@@ -97,7 +97,7 @@ export default function ScopeSharingDialog({ folderId, deleting = false, onSaved
           {t("Restoring defaults does not mean private. Some documents may remain accessible.")}
         </Banner>}
         {!stopping && review && !review.scope.enabled && <Banner icon={<Info size={16} />}>{replacing}</Banner>}
-        {deleting && <p className={hint}>{t("Documents will not be deleted. They will move to Unfiled.")}</p>}
+        {deleting && <p className={hint}>{t("The artifacts are not deleted. They stay in your library, in no folder.")}</p>}
         {!editing ? <p className={hint}>{unchanged}</p> : <details className="scope-rules border-t border-border pt-1">
           <summary className={disclosure}><span>{t("{n} custom settings", { n: saved.custom })}</span><span className={small}>{t("View details")}</span></summary>
           <div className="grid gap-2 pb-1">
