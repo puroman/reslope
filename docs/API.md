@@ -438,7 +438,7 @@ Success gives 200 unless stated otherwise. Times are milliseconds since the Unix
 
 ### Rename a folder
 
-Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`. The server trims the name, reduces runs of whitespace to one space and keeps up to 40 UTF-16 code units. Repeating the change succeeds. A missing, blank or non-string name gives 400. A folder you don't have gives 404.
+Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`. The server trims the name, turns several spaces in a row into one and keeps the first 40 characters. Repeating the change succeeds. A missing, blank or non-string name gives 400. A folder you don't have gives 404.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -543,9 +543,6 @@ You get 401 without a valid sign-in, with the wrong kind of credential or withou
 | `error` | string | What went wrong |
 | `code` | string or missing | The reason, such as `insufficient_scope` or `token_expired` |
 | `scope` | string or missing | The scope missing on a 403 |
-| `limitBytes` | integer or missing | On 413, the server's inline upload limit. Token creation still has its own 4096-byte limit |
-| `effect` | string or missing | On 413, `none` means nothing changed |
-| `recovery` | string or missing | On 413, the general upload hint `upload_files`. For token creation send a smaller body |
 
 ## Addresses that never move
 
