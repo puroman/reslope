@@ -10,8 +10,7 @@ import { readWebApiBaseUrl, readWebPublicBase } from "./config";
 import { DocumentContext, type DocumentState } from "./document";
 import { LOCALE_COOKIE, URL_LOCALE_COOKIE, localeFor } from "./i18n";
 import { createPageLoader } from "./page-loader";
-import { isAccountRoute, READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
-import { adminRoutes } from "./admin-routes";
+import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
 import { routes } from "./routes";
 import { metadataResponse } from "./metadata-response";
 import { isCardImagePath, relayCardImage } from "./card-image-proxy";
@@ -182,12 +181,11 @@ export function createWebHandler({
       }
 
       const routeId = matchRoutes(handler.dataRoutes, path, basename)?.at(-1)?.route.id;
-      const adminPage = adminRoutes.some(route => route.id === routeId);
       const approvalPage = routeId === "authorize" || routeId === "activate";
       responseHeaders.set("X-Frame-Options", approvalPage ? "DENY" : "SAMEORIGIN");
       responseHeaders.set("Content-Security-Policy", approvalPage ? "frame-ancestors 'none'" : "frame-ancestors 'self'");
       if (approvalPage) responseHeaders.set("Referrer-Policy", "same-origin");
-      const noIndex = !indexingEnabled || adminPage || approvalPage || isAccountRoute(routeId) || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
+      const noIndex = !indexingEnabled || approvalPage || routeId === "account" || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
       const robots = noIndex ? "noindex, nofollow" : undefined;
       if (robots) responseHeaders.set("X-Robots-Tag", robots);
 
@@ -199,7 +197,6 @@ export function createWebHandler({
       const contextHeaders = artifactOpening ? ARTIFACT_READER_HEADERS :
         routeId === "share" ? SHARE_READER_HEADERS : routeId === "authorize" ? CLIENT_ADDRESS_HEADERS : [];
       const forwardedHeaders = ["accept-language", "cookie", ...contextHeaders];
-      if (adminPage) forwardedHeaders.push("authorization");
       for (const name of forwardedHeaders) {
         const header = request.headers[name];
         if (typeof header === "string") headers.set(name, header);
@@ -208,7 +205,7 @@ export function createWebHandler({
       if (artifactOpening) headers.set(READER_NAVIGATION_HEADER, "1");
       if (routeId === "share" && (head || routeData)) headers.set("sec-purpose", "prefetch");
       const context = await handler.query(new Request(url, { headers, signal }));
-      responseHeaders.set("Vary", adminPage ? "Accept, Accept-Language, Cookie, Authorization" : "Accept, Accept-Language, Cookie");
+      responseHeaders.set("Vary", "Accept, Accept-Language, Cookie");
       if (context instanceof Response) {
         for (const [name, value] of context.headers) responseHeaders.set(name, value);
         return new Response(head ? null : context.body, { status: context.status, headers: responseHeaders });
@@ -233,7 +230,7 @@ export function createWebHandler({
         }
       }
       if (context.statusCode >= 400) page.errorStatus = context.statusCode;
-      page.robots = robots ?? (context.statusCode >= 400 ? "noindex" : undefined);
+      page.robots = robots ?? (context.statusCode >= 400 || page.page === "administration" ? "noindex" : undefined);
       if (!robots && page.robots) responseHeaders.set("X-Robots-Tag", page.robots);
       if (routeData) {
         return send(context.statusCode, SHELL_MEDIA_TYPE, JSON.stringify(page));

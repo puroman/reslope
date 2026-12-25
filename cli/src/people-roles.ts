@@ -1,6 +1,6 @@
 /** Who has a role on an artifact: `reslope access people`, `grant`, `revoke`, `roles` and `managed`, `people search` and `audit`. */
 import { InvalidArgumentError, Option, type Command } from "commander";
-import { artifactWord } from "./admin.js";
+import { logWord } from "./admin.js";
 import type { Administered } from "./admin-access.js";
 import { checkCursor, PAGE, when } from "./admin-shared.js";
 import { quote, reads } from "./arguments.js";
@@ -255,7 +255,7 @@ export function peopleAndRoles(session: Session) {
   reads(program.command("audit")).description(t("Show what administrators of the server did to an artifact, newest first")).argument("<slug>", slugText)
     .addHelpText("after", t("Such as looking at it, taking it down or deleting it, with the reason. The server does not say here who it was. You need to manage the artifact."))
     .action(async (slug: string) => {
-      const { entries, truncated } = await client().adminActivity(slug), records = entries.map(({ id, action, at, reason }) => ({ id, at, action: artifactWord(action), reason }));
+      const { entries, truncated } = await client().adminActivity(slug), records = entries.map(({ id, action, at, reason }) => ({ id, at, action: logWord(action), reason }));
       emit({ slug, records, olderRecordsExist: truncated }, () => lines([...records.length ? records.map(({ at, action, reason }) => cells(when(at), action, reason ?? "")) : [t("No administrator has done anything to it.")], ...truncated ? [t("Older records exist and are not shown.")] : []]));
     });
 }

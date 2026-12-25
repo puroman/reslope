@@ -163,11 +163,27 @@ bun run --cwd apps/desktop parts
 | `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
 | `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |
 
-The app will carry the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
+The packed app carries the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
 
 The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
 
 `parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until its notices are there: `parts/licenses/bun-<version>.md` is `LICENSE.md` from Bun's repository.
+
+## Packing the app
+
+After `parts`, this makes the app as people will install it, for the computer you are on, and tries it:
+
+```sh
+bun run --cwd apps/desktop package
+```
+
+It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no installer and no update yet. On macOS it has no signature of a developer, so it is for this computer only.
+
+`package/package.mjs` uses `@electron/packager`, which Electron's own tools are built on. Electron itself comes from its releases on GitHub, and has to have the SHA-256 that its npm package names. The test runs a second app that differs only in its first file, so that nothing shows on the screen.
+
+The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
+
+`identifier` in `package/package.mjs` is the app's name for macOS. It can change until the first signed release. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
 
 ## The keeper of the database
 
@@ -179,7 +195,7 @@ The app has to give the database a new, private folder for its socket at each st
 
 ## Running a library on this computer
 
-`src/local` starts the keeper with the database, then the server, and watches them. The app does not come with the parts yet, so only a switch puts "This Mac", or "This computer" on Linux, in the switcher. A packaged app ignores the switch:
+`src/local` starts the keeper with the database, then the server, and watches them. A packed app has the parts inside. From the source, a switch says where they are, and without it there is no "This Mac", or "This computer" on Linux, in the switcher:
 
 ```sh
 bun run --cwd apps/desktop parts
@@ -188,6 +204,8 @@ bun run --cwd apps/desktop dev -- --local-parts=parts/dist/local
 
 - **In the app's data folder.** `library` holds the database, the files and the address, for this person only. Only the first start makes something there: it makes the database beside its place and renames it when it is whole. Later starts repair and remove nothing. If the database is gone but the files are there, the app does not make a new one. `this-computer.log` has what the app, the database and the server say, up to 1 MB.
 - **Its place in the app** is the first in the switcher, in the menu "Servers" and for the number keys. Nothing starts before a person chooses it. From then on it runs until the app quits, also behind a server, and the next start of the app starts it only if it was on the screen. Its page is the app's interface in a view like a server's, with a browser session of its own and no preload script. It cannot be removed, and it has no sign-in: if the session is lost, "Sign in" starts the library again, because each start opens one, and the page stays as it was. If another program has taken the port during a restart, the library gets another address, and with it a new page.
+- **In Settings** it has a part of its own: how it is and since when, "Restart", the log, and the data folder with what it takes and what is free on its disk.
+- **Opening at login** is a switch there, on macOS only, and it is off until a person turns it on. Turning it on needs a library, turning it off does not. The app then starts the library without a window, also if a server was on the screen last. If the library does not start or stops for good while there is no window, the window comes up and says why. It is a login item of the system, so macOS can ask for an approval, and it works reliably only in a signed and notarised app.
 - **States.** `starting`, `running` and `stopped`, with a reason: the disk is full, another copy of the app has the library open, a newer version has used it, a part of the app is missing or damaged, or something else, which the log explains. After a failure the app starts everything again, up to three times and after longer pauses. It does not when another try would end the same way. A library that is in use can belong to this app's last run, which may still be ending, so the app waits up to 30 seconds for that one.
 - **Quitting** closes the window at once, stops the server and then the database, and waits 15 seconds at most. A server that hangs is killed after 6 seconds. The database goes on ending without the app if it needs longer, and then the keeper uses force. The log says when a stop was not clean.
 - **The address** is a name of its own under `reslope.localhost` with a port that is kept, so the browser storage stays. Another program can have the port, and then the app takes a new one and keeps that. The app makes Chromium look for these names only at 127.0.0.1, because another program could answer at `::1`.

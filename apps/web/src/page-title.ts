@@ -10,9 +10,7 @@ export function pageTitle(data: ShellPage, t: Translator): string {
   const headings = {
     account: t("Settings"),
     "notification-target": t("Notifications"),
-    tenants: t("Tenant settings"),
-    "admin-console": t("Administration"),
-    authorization: t("Authorization"),
+    administration: t("Administration is in the command line"),
     "agent-setup": t("Connect an agent"),
     "agent-reference": t("Full publishing guide"),
     home: name,
