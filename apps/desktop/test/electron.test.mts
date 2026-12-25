@@ -897,7 +897,8 @@ it("removes a server and what the app stored for it", async () => {
   await eventually(async () => (await ask("cleared")).length, 4);
   await eventually(() => ask("cookies", 3), 0);
   await eventually(() => shows(".dialog"), null);
-  assert.deepEqual(readList(), ["Studio"]);
+  // The list comes last, so that a crash in the middle cannot leave a sign-in that nothing shows.
+  await eventually(readList, ["Studio"]);
 });
 
 it("keeps both buttons in view when a server with a long address is removed", async () => {
@@ -1019,6 +1020,8 @@ it("shows the colour of the theme until a page has drawn something", async () =>
 
 it("says that a page is loading until it arrives", async () => {
   await startWithServers();
+  // The text of the load before this one goes first.
+  await eventually(() => shows(".wait"), null);
   held.set("Brief", { asked: 0, answers: [] });
   // A page that arrives quickly must not make the text flash, so the text stays hidden at first.
   await ask("run", 0, `{
