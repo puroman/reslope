@@ -361,3 +361,13 @@ it("passes on a refusal, and says who may when the token is a person's", async (
   expect(empty).toMatchObject({ code: 1, error: { code: "not_found" } });
   expect(writes(server)).toEqual([]);
 });
+
+it("a token that the server rejects after the list needs a sign-in, not an administrator", async ({ server }) => {
+  design(server);
+  const token = server.token("ann@example.com"), refusal = { error: "Administrator access required" };
+  for (const code of ["token_expired", undefined]) {
+    const intercept = (_: string, url: URL) => url.pathname.endsWith("/admin/log") ? Response.json({ ...refusal, code }, { status: 401 })
+      : url.pathname.endsWith("/auth/me") ? Response.json({ user: null, operator: false }) : undefined;
+    expect(await workspace(server, { token, intercept })("show", "design", "--json")).toMatchObject({ code: 3, value: undefined, error: { code: code ?? "token_unknown" } });
+  }
+});
