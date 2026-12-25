@@ -21,6 +21,8 @@ mock.module("react-native", () => ({ ...web, TextInput, PlatformColor: name => n
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
 mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() } }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
+/** Where the app's own pages wanted to go. */
+phone.went = [];
 /** The phone's secure store, and what a test makes the system's browser do. */
 Object.assign(phone, { secrets: new Map(), browser: async () => ({ type: "cancel" }) });
 const refuses = () => { if (phone.locked) throw new Error("The keychain is locked"); };
@@ -68,7 +70,8 @@ const Toolbar = Object.assign(box, { Button: button });
 // The parts of the router that a screen under test uses. A test puts the route's parameters into the page's address.
 mock.module("expo-router", () => ({
   Link: web.Text,
-  Stack: { Screen: ({ options: { title } }) => title && createElement(web.Text, { role: "heading" }, title), Toolbar },
+  Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), Toolbar },
+  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${to}`); }])),
   // A "leave" event stands for another screen that opens over this one.
   useFocusEffect: effect => useEffect(() => {
     let end = effect();
@@ -78,6 +81,8 @@ mock.module("expo-router", () => ({
   }, [effect]),
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
+mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
+mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
 mock.module("uniwind", () => ({ useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
 
@@ -111,7 +116,7 @@ mock.module("@expo/ui/swift-ui", () => ({
   LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
-  ["accessibilityAddTraits", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
+  ["accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
     "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
     .concat([["accessibilityLabel", label => ({ "aria-label": label })],
       // A double click stands for dragging the sheet to its full height.
@@ -149,5 +154,6 @@ mock.module("@expo/ui/jetpack-compose", () => ({
 mock.module("@expo/ui/jetpack-compose/modifiers", () => ({
   animateContentSize: nothing, fillMaxHeight: nothing, height: nothing, padding: nothing, size: nothing,
   clickable: onClick => ({ onClick }), fillMaxSize: nothing, fillMaxWidth: nothing, testID: id => ({ "data-testid": id }), verticalScroll: nothing,
+  background: nothing, clip: nothing, IntrinsicSize: {}, Shapes: {}, weight: nothing, width: nothing, semantics: ({ contentDescription }) => ({ "aria-label": contentDescription }),
   toggleable: (on, onClick, { role }) => ({ "aria-checked": on, onClick, role }),
 }));

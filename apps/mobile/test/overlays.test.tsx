@@ -58,6 +58,16 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       assert.deepEqual(calls, ["studio", "settings"]);
     });
 
+    it("says more about a menu than its short label, and shows a person by the first letter", async () => {
+      await draw(<Menu label="Team" about="Team, alex@example.test" maxWidth={200} groups={[{ items: [{ title: "Alex Morgan", subtitle: "alex@example.test", avatar: true, onPress: call("person") }] }]} />);
+      if (system === "Android") await press(named("Team, alex@example.test"));
+      const person = [...document.querySelectorAll("nav button")].find(each => each.textContent!.includes("Alex Morgan"))!;
+      if (system === "Android") assert.match(person.textContent!, /A$|^A/);
+      else assert.ok(person.querySelector("[data-icon='a.circle.fill']"));
+      await press(person);
+      assert.deepEqual(calls, ["person"]);
+    });
+
     it("gives every floating button its name and its own action", async () => {
       await draw(<Floating at="bottom" actions={[{ icon: "comments", label: "Comments, 4 unread", badge: 4, onPress: call("comments") }, { icon: "share", label: "Share", onPress: call("share") }]} />);
       await press(named("Comments, 4 unread"));

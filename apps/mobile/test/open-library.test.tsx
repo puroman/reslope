@@ -26,7 +26,7 @@ const team = { found: { baseUrl: "https://team.example.test", allowInsecureHttp:
 
 function App(props: Parameters<typeof OpenLibrary>[0]) {
   const [allowsHttp, setAllowsHttp] = useState(false);
-  return <DataProvider value={{ checkServer, signIn: () => assert.fail(), allowsHttp, setAllowsHttp }}><OpenLibrary onFound={server => found.push(server.name)} {...props} /></DataProvider>;
+  return <DataProvider value={{ checkServer, signIn: () => assert.fail(), accounts: { libraries: [] }, openLibrary() {}, allowsHttp, setAllowsHttp }}><OpenLibrary onFound={server => found.push(server.name)} {...props} /></DataProvider>;
 }
 const draw = (props: Parameters<typeof OpenLibrary>[0] = {}) => act(async () => root.render(<App key={JSON.stringify(props)} {...props} />));
 /** Types an address, presses Continue and answers. */

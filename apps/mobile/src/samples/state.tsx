@@ -2,15 +2,17 @@ import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState, type ReactElement, type ReactNode } from "react";
 import { LogBox, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DataProvider, type Data, type Problem } from "@/data";
+import { DataProvider, useData, type Data, type Library as Shown, type Problem } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
-import { sampleData, servers } from "@/samples/data";
+import { sampleData, servers, studio, team } from "@/samples/data";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
-import { Library, Reader } from "@/samples/over";
-import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
-import { Library as SignedIn } from "@/screens/library";
+import { Reader } from "@/samples/over";
+import { Account, HeaderAndIcons } from "@/samples/parts";
+import { Library } from "@/screens/library";
 import { OpenLibrary } from "@/screens/open-library";
+import { Settings } from "@/screens/settings";
+import { SignIn } from "@/screens/sign-in";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
 
 /** The first screen after an answer that the app cannot use the server. */
@@ -18,6 +20,17 @@ const refused = (problem: Problem["problem"], address: string) => <OpenLibrary i
 
 /** The person came back from the browser without being signed in. */
 const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting address={servers.team.host} problem={{ ok: false, reason }} onOpen={() => {}} onCancel={() => {}} />;
+
+/** The library that is open, as the first page shows it. */
+function Current({ signedIn }: { signedIn?: boolean }) {
+  const { current } = useData().accounts;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} onSettings={() => {}} />;
+}
+
+const only = (library: Shown) => ({ libraries: [library], current: library });
+const two = { accounts: { libraries: [team, studio], current: team } };
+/** Not in the prototype. */
+const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -37,12 +50,14 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "first-waiting": { screen: waiting("closed") },
   "first-declined": { screen: waiting("declined") },
   "first-no-answer": { screen: waiting("offline") },
-  "first-signed-in": { screen: <SignedIn library={{ id: "sample", name: servers.team.name, insecure: false }} signedIn /> },
-  "accounts-insecure": { screen: <SignedIn library={{ id: "sample", name: servers.team.name, insecure: true }} /> },
-  "settings-main": { screen: <Settings /> },
+  "first-done": { screen: <Current signedIn /> },
+  "accounts-one": { screen: <Current />, tap: ["Team, alex@example.test. Account and settings", "Settings"] },
+  "accounts-two": { screen: <Current />, data: two, tap: ["Team, alex@example.test. Switch server", "Settings"] },
+  "accounts-long": { screen: <Current />, data: long },
+  "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
+  "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
+  "settings-main": { screen: <Settings onAddServer={() => {}} />, data: two },
   "accounts-signout": { screen: <Account server={servers.team} signingOut /> },
-  "accounts-two": { screen: <Library />, tap: ["Team", "Settings"] },
-  "first-done": { screen: <Library signedIn /> },
   "reader-controls": { screen: <Reader dark={false} /> },
   "reader-controls-over-dark": { screen: <Reader dark /> },
   "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
@@ -76,10 +91,12 @@ export function State() {
   );
 }
 
-/** The setting lasts as long as the state is open. */
+/** The setting and the choice of a library last as long as the state is open. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
-  return <DataProvider value={{ ...sampleData, ...data, allowsHttp, setAllowsHttp }}>{children}</DataProvider>;
+  const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
+  const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, allowsHttp, setAllowsHttp }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

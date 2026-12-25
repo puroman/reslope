@@ -1,12 +1,11 @@
 import { createArtifactClient } from "@reslope/client";
-import { createConnections, type Connection, type Secret } from "@reslope/connections";
-import { checkServer as check, readAddress, shortAddress, type Found } from "@reslope/connections/check";
+import { createConnections, type Secret } from "@reslope/connections";
+import { checkServer as check, readAddress, shortAddress } from "@reslope/connections/check";
 import { createRequests, type SessionCookie } from "@reslope/connections/requests";
 import { createSignIn } from "@reslope/connections/sign-in";
 import { uuid } from "expo";
 import { CryptoDigestAlgorithm, digest, getRandomValues } from "expo-crypto";
-import { openAuthSessionAsync } from "expo-web-browser";
-import type { Checked, Library, SigningIn } from "@/data";
+import type { Checked } from "@/data";
 import { jsonFile } from "@/files";
 import { ask, sender } from "@/request";
 import { secrets } from "@/secrets";
@@ -22,7 +21,7 @@ export const connections = createConnections({
   createId: () => uuid.v4(),
 });
 
-const signIn = createSignIn({
+export const signIn = createSignIn({
   connections,
   platform: {
     // It asks only the server that the person signs in to. `sender` decides about http.
@@ -64,43 +63,4 @@ export async function checkServer(typed: string): Promise<Checked> {
   const client = createArtifactClient({ baseUrl: server.baseUrl, fetch: sender(server.baseUrl) as typeof fetch });
   const signsIn = await client.appSignIn(JSON.parse(instance), "phone");
   return signsIn === "ready" ? checked : { problem: signsIn === "off" ? "off" : "old", address: shortAddress(server) };
-}
-
-const library = ({ id, label, allowInsecureHttp }: Connection): Library => ({ id, name: label, insecure: allowInsecureHttp });
-
-/** The library that the app opens with, or `null` if nobody is signed in. */
-export async function currentLibrary(): Promise<Library | null> {
-  try {
-    const connection = await connections.current();
-    // A new phone gets the list from the old one's backup, but not the secrets.
-    return connection && await connections.readTokens(connection.id) ? library(connection) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Where the browser returns to. The server knows exactly this address, with one slash. */
-export const returnAddress = "dev.reslope.app:/signed-in";
-
-/** Signs in to a server that the app can use. The attempt lives in memory: if the app was closed, the person starts again. */
-export function signInTo({ baseUrl, allowInsecureHttp, name }: Found): SigningIn {
-  const attempt = signIn.start({ baseUrl, allowInsecureHttp, redirectUri: returnAddress });
-  return {
-    async open() {
-      const { address, finish } = await attempt;
-      let back;
-      // In a task of its own, Android would show an old tab again instead of this address.
-      try { back = await openAuthSessionAsync(address, returnAddress, { createTask: false }); } catch { return { ok: false, reason: "no-browser" }; }
-      if (back.type !== "success") return { ok: false, reason: "closed" };
-      // An address came back, also after Cancel. Only `finish` knows what it means.
-      const result = await finish(back.url);
-      if (!result.ok) return result;
-      const { connection, added } = result.value;
-      if (!added) return { ok: true, value: library(connection) };
-      // It is saved with the person's email as its name. If the phone cannot save another one now, the sign-in still counts.
-      await connections.rename(connection.id, name).catch(() => {});
-      return { ok: true, value: library({ ...connection, label: name }) };
-    },
-    cancel() { void attempt.then(({ cancel }) => cancel()); },
-  };
 }

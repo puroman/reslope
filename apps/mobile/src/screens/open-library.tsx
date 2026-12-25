@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Problem } from "@/data";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
+import { useTopSpace } from "@/parts/header";
 import { Notice, type NoticeProps } from "@/parts/notice";
 import { SwitchCard } from "@/parts/switch";
 
@@ -17,11 +18,13 @@ interface Props {
   onFound?: (server: Found) => void;
   /** The server was found and the person is signing in to it. */
   signingIn?: boolean;
+  /** The person has a library and adds another one. The page has a header with a title then. */
+  adding?: boolean;
 }
 
-/** The first screen of a new installation: it asks for the server's address, and says at once if the app cannot use it. */
-export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn }: Props) {
-  const { top, bottom } = useSafeAreaInsets();
+/** The first screen of a new installation and the page "Add server": it asks for the server's address, and says at once if the app cannot use it. */
+export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn, adding }: Props) {
+  const { bottom } = useSafeAreaInsets(), top = useTopSpace();
   const { checkServer, allowsHttp, setAllowsHttp } = useData();
   const [typed, setTyped] = useState(initialAddress);
   const [typing, setTyping] = useState(false);
@@ -63,20 +66,24 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
     AccessibilityInfo.announceForAccessibilityWithOptions(`${title}. ${text}`, { queue: true });
   };
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5" contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <View style={{ paddingTop: top + (typing ? 24 : problem ? 36 : 64) }}>
-        <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">
-          <View className="size-8 rounded-full border-7 border-brand" />
-        </View>
-        <Text accessibilityRole="header" className="text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{t("Open your library")}</Text>
-        <Text className="mt-2 text-base text-text-secondary">{t("Enter the address you use for Reslope in the browser.")}</Text>
+    <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="never" contentContainerClassName="px-5" contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <View style={{ paddingTop: top + (adding ? 8 : typing ? 24 : problem ? 36 : 64) }}>
+        {!adding && (
+          <>
+            <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">
+              <View className="size-8 rounded-full border-7 border-brand" />
+            </View>
+            <Text accessibilityRole="header" className="mb-2 text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{t("Open your library")}</Text>
+          </>
+        )}
+        <Text className="text-base text-text-secondary">{t("Enter the address you use for Reslope in the browser.")}</Text>
       </View>
       <TextInput
         accessibilityLabel={t("Server address")}
         // React Native has no way to mark a field as wrong, so a screen reader hears why.
         accessibilityHint={wrong ? notice.title : undefined}
         // The thicker border takes its pixel from the padding. An outline that appears on focus resets the padding on Android.
-        className={`mt-8 rounded-[14px] border bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
+        className={`${adding ? "mt-4" : "mt-8"} rounded-[14px] border bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
         placeholder="team.example.test"
         placeholderTextColorClassName="accent-muted-foreground"
         cursorColorClassName="accent-ring"
