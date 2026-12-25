@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ConnectionStore } from "@reslope/connections";
 
@@ -15,8 +15,13 @@ function damaged(json: string) {
 export async function replaceFile(path: string, content: string | Buffer) {
   await mkdir(dirname(path), { recursive: true });
   const next = path + ".next";
-  await writeFile(next, content, { mode: 0o600 });
-  await rename(next, path);
+  try {
+    await writeFile(next, content, { mode: 0o600 });
+    await rename(next, path);
+  } catch (error) {
+    await rm(next, { force: true });
+    throw error;
+  }
 }
 
 /** Keeps the list of servers in one file. It holds addresses and names, and no secrets. */

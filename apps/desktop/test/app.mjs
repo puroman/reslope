@@ -183,6 +183,7 @@ const actions = {
   loseCookies: view => sessions[view].clearStorageData({ storages: ["cookies"] }),
   /** Puts a cookie where the app sends its sign-in requests from. */
   plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
+  windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
   order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),

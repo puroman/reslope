@@ -103,6 +103,9 @@ it("does not replace a list that it cannot read", async () => {
     await writeFile(newer, '{"version":2}');
     await assert.rejects(createServers(fileStore(newer)));
     await assert.rejects(createServers(fileStore(folder)));
+    // Nor does a write that fails leave anything behind.
+    await assert.rejects(fileStore(folder).write("{}"));
+    await assert.rejects(stat(folder + ".next"), { code: "ENOENT" });
     assert.equal(await readFile(newer, "utf8"), '{"version":2}');
   } finally { await rm(folder, { recursive: true }); }
 });

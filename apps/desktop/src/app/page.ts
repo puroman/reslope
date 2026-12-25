@@ -52,7 +52,7 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 function go(next: typeof screen) {
   turn++;
-  if (screen === "sign-in" && next !== screen) void app.stopSignIn();
+  if (next !== "sign-in" && (screen === "sign-in" || form.checking)) void app.stopSignIn();
   screen = next;
   menu = false;
   removing = null;
@@ -61,14 +61,14 @@ function go(next: typeof screen) {
   document.querySelector<HTMLElement>("[data-first]")?.focus();
 }
 
-/** Starts a sign-in and shows it. */
+/** Starts a sign-in and shows it. If the person is still signed in, there is none, and the server shows. */
 async function signIn(start: () => Promise<void>) {
   const mine = ++turn;
   await start();
   const next = await app.state();
   if (mine !== turn) return void app.stopSignIn();
   state = next;
-  go("sign-in");
+  go(state.signingIn ? "sign-in" : null);
 }
 
 function openServer(id: string) {
@@ -157,7 +157,7 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "done">, { name, ad
   const say = (drawing: string, tone: string, title: string, text: string) => [glyph(drawing, tone), h("h1", {}, title), h("p", {}, text)];
   switch (step) {
     case "declined": case "expired": return say("circle-x", "danger", t("Sign-in wasn’t approved"),
-      expected ? t("{address} said the request was declined or timed out. Nothing was changed.", { address }) : t("{address} said the request was declined or timed out. Nothing was added.", { address }));
+      t("{address} said the request was declined or timed out.", { address }));
     case "wrong-account": return say("user-round-check", "warn", t("You signed in as {account}", { account }),
       t("{name} belongs to {expected} in this app. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
     case "offline": return say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));

@@ -215,6 +215,41 @@ it("does not take a request of an uploaded page for one of the interface", async
   assert.ok(!server.calls.slice(before).some(({ path }) => path === "/oauth/revoke"));
 });
 
+it("goes to a server that is in the list and still signed in, without the browser", async () => {
+  const before = opened.length, owner = server.browser("owner");
+  await owner.signIn();
+  const connections = (await owner.connections()).map(({ id }) => id);
+  await enterAddress();
+  await eventually(() => shows("h1"), null);
+  assert.deepEqual(await ask("order"), [0, 1]);
+  assert.equal(await personIn(1), "owner@team.example.test");
+  assert.deepEqual([opened.length, listed().length, (await owner.connections()).map(({ id }) => id)], [before, 1, connections]);
+});
+
+it("ends a sign-out that is still going on before the app itself ends", async () => {
+  const before = opened.length, owner = server.browser("owner");
+  await owner.signIn();
+  server.delay("/oauth/revoke", 3000);
+  const revoked = () => server.calls.filter(({ path }) => path === "/oauth/revoke").length, earlier = revoked();
+  try {
+    await ask("run", 1, `void fetch("/api/v1/auth/logout", { method: "POST" })`);
+    await eventually(revoked, earlier + 1);
+    spoken += await ask("spoken");
+    app.send([0, "quit"]);
+    await eventually(() => ask("windows"), 0, 2000);
+    await once(app, "exit");
+  } finally { server.delay(null); }
+  assert.deepEqual([await owner.connections(), await filesOf(join(profile, "sign-ins"))], [[], []]);
+  await start();
+  await eventually(() => shows("h1"), "Sign in to Reslope again");
+
+  await press("Sign in");
+  await fetch(await owner.approve(await browserOpens(before)));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+});
+
 it("stays signed out after the person signs out in the interface", async () => {
   const before = opened.length, owner = server.browser("owner");
   await owner.signIn();
@@ -387,7 +422,41 @@ it("leaves nothing of a sign-in that was cancelled while its session opens", asy
   } finally { server.answerInstead(null); }
 });
 
+it("does not go to a server whose sign-in was cancelled before its session opened", async () => {
+  const other = createServer((_request, response) => response.writeHead(200, { "content-type": "application/json" })
+    .end(JSON.stringify({ displayName: "Other", signInEnabled: false, apiVersions: ["1"] })));
+  const otherAddress = await listen(other), session = "/api/v1/auth/app-session";
+  const shown = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).currentId;
+  try {
+    await startFresh();
+    const owner = await signIn();
+    await press("Open Reslope");
+    await enterAddress(otherAddress);
+    await eventually(() => listed().map(({ label }) => label), ["Reslope", "Other"]);
+    await owner.signIn();
+    for (const { id } of await owner.connections()) await owner.disconnect(id);
+    const [, { id }] = listed(), before = ofApp(session).length, browsers = opened.length;
+    await eventually(shown, id);
+    // It opens, but only after the person has cancelled.
+    await enterAddress();
+    const back = await owner.approve(await browserOpens(browsers));
+    server.delay(session, 2000);
+    await fetch(back);
+    await eventually(() => ofApp(session).length > before, true);
+    await press("Cancel");
+    await eventually(() => server.calls.findLast(({ path }) => path === session)!.status, 200);
+    await eventually(owner.connections, []);
+    await pause(500);
+    assert.equal(shown(), id);
+    assert.equal(await shows(".switch"), `Other ${new URL(otherAddress).host}`);
+  } finally {
+    server.delay(null);
+    other.close();
+  }
+});
+
 it("says that it is signed in only when the session opened, and waits as long as the server asks", async () => {
+  await startFresh();
   const owner = server.browser("owner"), session = "/api/v1/auth/app-session";
   const count = (path: string) => ofApp(path).length;
   await owner.signIn();

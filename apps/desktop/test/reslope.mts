@@ -14,7 +14,9 @@ export async function startReslope() {
   const calls: Call[] = [], strays: string[] = [];
   /** Answers a request in place of the server. */
   let instead: ((path: string, response: ServerResponse) => boolean) | null = null;
-  const gateway = createServer((request, response) => {
+  /** The server gets requests for this address late, and not at all if the app has gone by then. */
+  let slow: { path: string; ms: number } | null = null;
+  const gateway = createServer(async (request, response) => {
     const url = request.url!, path = url.split("?")[0];
     if (!/^\/(api|oauth|\.well-known)\//.test(path) || path === "/oauth/authorize") {
       strays.push(url);
@@ -23,6 +25,8 @@ export async function startReslope() {
     const call: Call = { method: request.method!, path, headers: request.headers, cookies: [], body: "", at: Date.now() };
     calls.push(call);
     if (instead?.(path, response)) return;
+    if (slow?.path === path) await new Promise(done => setTimeout(done, slow!.ms));
+    if (response.destroyed) return;
     const proxy = forward({ hostname: upstream.hostname, port: upstream.port, method: request.method, path: url,
       headers: { ...request.headers, "x-forwarded-proto": "http", "x-forwarded-host": request.headers.host, "x-real-ip": "127.0.0.1", "x-forwarded-for": "127.0.0.1" } }, answer => {
       call.status = answer.statusCode;
@@ -88,6 +92,7 @@ export async function startReslope() {
   return {
     address, calls, strays, browser,
     answerInstead(answer: typeof instead) { instead = answer; },
+    delay(path: string | null, ms = 0) { slow = path === null ? null : { path, ms }; },
     async stop() {
       api.stdin.end();
       await exit;
