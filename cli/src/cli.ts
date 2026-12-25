@@ -26,7 +26,9 @@ import { notifying } from "./notifications.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { signIns } from "./sign-ins.js";
+import { opening, readable, saveOriginal, savePicture } from "./saved-files.js";
 import { uploading } from "./uploads.js";
+import { authorText, comparing, identifier, withAuthor } from "./versions.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
@@ -149,6 +151,9 @@ Common tasks:
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
+  reslope open YOUR_SLUG                     # in the browser; --print only shows the address
+  reslope versions diff YOUR_SLUG            # what the newest version changed
+  reslope versions wait YOUR_SLUG            # until there is a new version
   reslope uploads list                       # my uploads: open, submitted, and what failed
   reslope data ls YOUR_SLUG                  # ${t("visible shared data collections")}
   reslope admin status                       # run the server: state, accounts, artifacts, settings
@@ -801,12 +806,13 @@ function revisions(s: Session) {
     .action(designate);
   official.command("clear").argument("<slug>")
     .action((slug: string) => designate(slug, null));
-  const versions = program.command("versions").description(t("List, restore and designate versions of an artifact"));
-  versions.command("list", { isDefault: true }).description(t("Show the version history, newest first")).argument("<slug>")
+  const versions = program.command("versions").description(t("List, compare, await, restore and designate versions of an artifact"));
+  versions.command("list", { isDefault: true }).description(t("Show the version history, newest first, and who made each version")).argument("<slug>")
     .action(async (slug: string) => {
-      const c = client(false), [{ versions: rows, currentVersionId }, { officialVersionId }] = await Promise.all([c.listVersions(slug), c.getOfficial(slug)]);
-      emit({ slug, currentVersionId, officialVersionId, versions: rows }, () => rows.forEach(row => out([row.id, new Date(row.createdAt).toISOString(), row.source ?? "",
-        [row.id === currentVersionId && "current", row.id === officialVersionId && "official"].filter(Boolean).join(",")].join("\t"))));
+      const c = client(false), [{ versions: rows, currentVersionId }, { officialVersionId }] = await Promise.all([c.listVersions(slug, { authors: true }), c.getOfficial(slug)]);
+      const authored = rows.map(withAuthor);
+      emit({ slug, currentVersionId, officialVersionId, versions: authored }, () => authored.forEach(row => out([row.id, new Date(row.createdAt).toISOString(), row.source ?? "",
+        [row.id === currentVersionId && "current", row.id === officialVersionId && "official"].filter(Boolean).join(","), authorText(row.author)].join("\t"))));
     });
   versions.command("restore").description(t("Restore an earlier version as a new current version")).argument("<slug>").argument("<versionId>")
     .action(async (slug: string, id: string) => restore(slug, id));
@@ -838,7 +844,7 @@ function revisions(s: Session) {
       emit(await c.setLifecycle(slug, parsed.data), r => out(statusLabel(r.status) || "Active"));
     });
 
-  type Edit = { file?: string; old?: string; new?: string; edits?: string; capabilities?: string; expectedVersion: string };
+  type Edit = { file?: string; old?: string; new?: string; edits?: string; capabilities?: string; expectedVersion: string; fromVersion?: string };
   program.command("edit")
     .description(t("Edit one remote text file using exact replacements or a complete local file"))
     .argument("<slug>").argument("<path>", t("Remote file to patch, or local replacement file (- for stdin) with --file"))
@@ -847,23 +853,25 @@ function revisions(s: Session) {
     .option("--old <text>", t("Exact text to match once"))
     .option("--new <text>", t("Replacement text, or an empty string to delete the match"))
     .requiredOption("--expected-version <id>", t("Version read before editing. Conflicts exit 4."))
+    .option("--from-version <id>", t("With --file: build on this earlier version instead of the current one. What came after it is not in the new version."), identifier)
     .option("--capabilities <file>", capabilityOption)
     .action(async (slug: string, path: string, opts: Edit) => {
-      const { file, old, new: replacement, edits, expectedVersion } = opts;
+      const { fromVersion, file, old, new: replacement, edits, expectedVersion } = opts;
       const patch = old !== undefined || replacement !== undefined;
       const whole = !patch && edits === undefined;
       if (!whole && (file !== undefined || (patch && (edits !== undefined || old === undefined || replacement === undefined))))
         usage("Use either --edits or both --old and --new for a patch. Omit --file.");
+      if (!whole && fromVersion !== undefined) usage("--from-version needs a complete file with --file: the server applies --old, --new and --edits only to the current version. Get the old text with reslope read SLUG --file PATH --version-id ID");
       if (whole && file === undefined) usage("A complete replacement requires --file.");
       const declaration = await capabilities(opts.capabilities);
       if (file !== undefined) {
-        const content = await source(path), c = client(), info = await c.getSite(slug);
+        const content = await source(path), c = client(), info = await c.getSite(slug, fromVersion);
         if (!info.files) throw new CliError("You do not have edit access to this artifact", EXIT.failed, { code: "forbidden", denied: true });
         const single = info.kind === "single";
         if (single && !info.files.includes(file)) usage("--file must name the single page shown by info");
-        const result = await c.edit(slug, { path: single ? undefined : file, content, capabilities: declaration }, expectedVersion);
-        const steps = guidance(c, result);
-        emit({ ...result, liveNextSteps: steps.liveNextSteps }, r => out(`Edited ${slug}/${file}: new version ${r.versionId}`));
+        const result = await c.edit(slug, { path: single ? undefined : file, content, capabilities: declaration, baseVersionId: fromVersion }, expectedVersion);
+        const steps = guidance(c, result), notIncluded = fromVersion === undefined || fromVersion === expectedVersion ? undefined : t("It builds on version {id}. What came after that is not in it.", { id: fromVersion });
+        emit({ ...result, liveNextSteps: steps.liveNextSteps, fromVersion, notIncluded }, r => { out(`Edited ${slug}/${file}: new version ${r.versionId}`); if (notIncluded) out(notIncluded); });
         return report(s, steps);
       }
       const raw = edits === undefined ? undefined : await readFile(edits, "utf8");
@@ -949,12 +957,14 @@ function library(s: Session) {
   program.command("list", { hidden: true }).description(t("Compatibility alias: use find without keywords"))
     .action(() => browse({}));
   program.command("info").description(t("Inspect a remote artifact: kind, current version, files and history; optionally sharing records")).argument("<slug>").option("--shares", t("include share summaries (requires owner permission)"))
-    .action(async (slug: string, opts: { shares?: boolean }) => {
+    .option("--version-id <id>", t("show the files and details of this version"), identifier)
+    .action(async (slug: string, opts: { shares?: boolean; versionId?: string }) => {
       const c = client(!!opts.shares);
-      const [info, history, designation] = await Promise.all([c.getSite(slug), c.listVersions(slug), c.getOfficial(slug)]);
+      const [info, history, designation] = await Promise.all([c.getSite(slug, opts.versionId), c.listVersions(slug, { authors: true }), c.getOfficial(slug)]);
+      if (opts.versionId !== undefined && info.version.id !== opts.versionId) throw new CliError("The server did not show this version");
       const shares = opts.shares ? { shares: (await c.listShares(slug)).shares.map(share => ({ ...share, url: undefined })) } : undefined;
-      const { currentVersionId, versions } = history;
-      emit({ ...info, ...shares, ...designation, content: undefined, currentVersionId, versions }, () => {
+      const { currentVersionId } = history, versions = history.versions.map(withAuthor), asked = opts.versionId === undefined ? undefined : { ...info.version, author: versions.find(row => row.id === opts.versionId)?.author ?? null };
+      emit({ ...info, ...shares, ...designation, ...asked && { version: asked }, content: undefined, currentVersionId, versions }, () => {
         out(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`);
         const status = statusLabel(info.status);
         if (status) out(status);
@@ -963,6 +973,7 @@ function library(s: Session) {
         const summary = shared ? `${count} ${count === 1 ? "version" : "versions"} visible through this share link` : count + " in history";
         out(`current version: ${currentVersionId ?? (shared ? "not opened by this share link" : "none")}  (${summary})`);
         out("official version: " + (designation.officialVersionId ?? "none"));
+        if (asked) out(oneLine(t("this version: {id}, {date}, {source}, by {author}", { id: asked.id, date: new Date(asked.createdAt ?? 0).toISOString(), source: asked.source ?? "", author: authorText(asked.author) })));
         if (shares) out(`share records: ${shares.shares.length} (secret links are not returned)`);
         const files = info.files;
         out(files ? `files (${files.length}): ${files.slice(0, 20).join(", ")}${files.length > 20 ? ", …" : ""}`
@@ -1063,9 +1074,9 @@ function library(s: Session) {
       const r = write ? await c.setSiteDescription(slug, clear ? "" : words.join(" ")) : await c.siteDescription(slug);
       emit(r, value => out(value.description ?? "no description"));
     });
-  type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string };
+  type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string; save?: string; for?: "link" };
   program.command("preview").description(t("Show or set an artifact's feed card without a new version; works for single pages too"))
-    .argument("<slug>", t("artifact identifier"))
+    .argument("<slug>", t("artifact identifier"), identifier)
     .option("--card <json>", 'server-rendered card, e.g. \'{"headline":"Q3 churn","summary":"Who left and why","facts":["Cloud","Q3"]}\'')
     .option("--html <file>", t("static HTML card (scripts are removed), 1280x800"))
     .option("--png <file>", t("PNG card, 1280x800"))
@@ -1074,7 +1085,13 @@ function library(s: Session) {
     .option("--clear", t("remove the custom preview"))
     .option("--expected-version <id>", t("require this current artifact version before writing"))
     .option("--expected-preview-revision <n>", t("require this preview revision before writing"))
-    .action(async (slug: string, flags: Preview) => {
+    .option("--save <file>", t("save the picture that the library shows to this file"))
+    .addOption(new Option("--for <what>", t("with --save: the picture that chats show for a link to the artifact")).choices(["link"]))
+    .action(async (slug: string, { save, for: shown, ...flags }: Preview) => {
+      if (save !== undefined || shown) {
+        if (!save || Object.keys(flags).length) usage("--save FILE stands alone, or with --for link");
+        return savePicture(s, slug, save, !!shown);
+      }
       const { expectedVersion: expected_version, expectedPreviewRevision: expected_preview_revision, ...actions } = flags;
       const choices = Object.entries(actions).filter(([, v]) => v !== undefined && v !== false);
       if (choices.length > 1) usage("choose one of --card, --html, --png, --auto, --page or --clear");
@@ -1330,16 +1347,18 @@ function sharing(s: Session) {
       }
     });
   program.command("export").description(t("Download the current version as a zip; prints the version id for --expected-version"))
-    .argument("<slug>").option("--version-id <id>", t("export this exact authorized version")).option("-o, --out <file>", t("output file (default <slug>.zip)"))
+    .argument("<slug>", undefined, identifier).option("--version-id <id>", t("export this exact authorized version"), identifier).option("-o, --out <file>", t("output file (default <slug>.zip)"))
     .option("--manifest", t("return the file list, version and capability declaration as JSON"))
-    .action(async (slug: string, flags: { out?: string; manifest?: boolean; versionId?: string }) => {
-      const c = client();
+    .addOption(new Option("--original", t("the uploaded file itself, byte for byte (default <slug> with its own ending)")).conflicts("manifest"))
+    .action(async (slug: string, flags: { out?: string; manifest?: boolean; versionId?: string; original?: true }) => {
+      if (flags.original) return saveOriginal(s, slug, flags);
+      const c = client(false);
       if (flags.manifest) {
-        const body = JSON.stringify(await c.exportManifest(slug, flags.versionId), null, 2);
+        const body = JSON.stringify(await readable(c, () => c.exportManifest(slug, flags.versionId)), null, 2);
         return flags.out ? writeFile(flags.out, body + "\n") : out(body);
       }
       const file = flags.out ?? slug + ".zip";
-      const { versionId, zip } = await c.export(slug, flags.versionId);
+      const { versionId, zip } = await readable(c, () => c.export(slug, flags.versionId));
       await writeFile(file, zip);
       emit({ slug, versionId, file, bytes: zip.byteLength }, r => out(`${file} (${mb(r.bytes)}), version ${versionId}`));
     });
@@ -1541,6 +1560,8 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   publishing(s);
   linking(s);
   revisions(s);
+  comparing(s);
+  opening(s);
   library(s);
   reading(s);
   sharing(s);

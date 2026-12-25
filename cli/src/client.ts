@@ -107,7 +107,8 @@ export interface SiteInfo extends Artifact {
 export interface SearchResult extends Partial<Pick<Hit, "versionId" | "matched" | "missing" | "matches" | "stale">> { relationship?: "owned" | "collaborating" | "team" | "anonymous" | "public"; slug: string; title: string; kind: SiteKind; visibility?: string; access?: string; takenDownAt?: number | null; updatedAt?: number; url: string; snippet: string; snippetVersionId?: string; tags?: string[]; status?: ArtifactStatus }
 export interface SiteText { outline?: OutlineRow[]; slug: string; url: string; title: string; kind: SiteKind; versionId: string; file: string | null; chars: number; truncated?: boolean; text: string; status?: ArtifactStatus; at?: string; next?: string; total?: number; changed?: boolean; notice?: string }
 
-export interface VersionRow extends VersionCapabilities { id: string; createdAt: number; source?: string; fileCount?: number; bytes?: number }
+/** `actor` is who made it, for signed-in readers who ask. */
+export interface VersionRow extends VersionCapabilities { id: string; createdAt: number; source?: string; fileCount?: number; bytes?: number; actor?: { name: string | null } }
 
 export interface SiteRow { slug: string; title: string; kind: SiteKind; visibility?: string; access?: string; updatedAt?: number; createdAt?: number; status?: ArtifactStatus }
 
@@ -307,6 +308,7 @@ const session = (id: string) => "/api/v1/uploads/" + enc(id);
 const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
 const version = (expected_version?: string) => ({ expected_version });
 const bytesOf = (res: Response) => res.bytes();
+function decoded(value?: string) { try { return value && decodeURIComponent(value); } catch { return undefined; } }
 
 function form(mode: "file" | "zip", name: string, bytes: Uint8Array, official?: boolean, capabilities?: CapabilityDeclaration, title?: string, draft?: boolean) {
   const data = new FormData();
@@ -528,7 +530,7 @@ export class ReslopeClient {
   replaceWithZip(slug: string, bytes: Uint8Array, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration) {
     return this.post<VersionResult>(site(slug) + "/versions", form("zip", "site.zip", bytes, official, capabilities), version(expected));
   }
-  edit(slug: string, body: { content: string; path?: string; capabilities?: CapabilityDeclaration }, expected?: string) {
+  edit(slug: string, body: { content: string; path?: string; capabilities?: CapabilityDeclaration; baseVersionId?: string }, expected?: string) {
     return this.post<VersionResult>(site(slug) + "/edit", body, version(expected));
   }
   patch(args: PatchRequest, capabilities?: CapabilityDeclaration) {
@@ -642,8 +644,29 @@ export class ReslopeClient {
     return result as VersionResult;
   }
 
-  getSite(slug: string) { return this.get<SiteInfo>(site(slug)); }
-  listVersions(slug: string) { return this.get<{ versions: VersionRow[]; currentVersionId: string }>(site(slug) + "/versions"); }
+  getSite(slug: string, version_id?: string) { return this.get<SiteInfo>(site(slug), { version_id }); }
+  /** With a signal it is sent once. */
+  private look<T>(path: string, signal?: AbortSignal, query?: Query) { return this.request<T>("GET", path, { query, ...signal && { retry: false, mcp: { signal } } }); }
+  /** Newest first. The current one is null through a link to a fixed version. */
+  listVersions(slug: string, { authors, signal }: { authors?: boolean; signal?: AbortSignal } = {}) {
+    return this.look<{ versions: VersionRow[]; currentVersionId: string }>(site(slug) + "/versions", signal, { activity: authors ? 1 : undefined });
+  }
+  /** When the shared data that this caller may read last changed. */
+  dataFreshness(slug: string, signal?: AbortSignal) { return this.look<{ updatedAt: number | null }>(site(slug) + "/data/freshness", signal); }
+  pause(ms: number) { return (this.options.sleep ?? delay)(ms); }
+  /** Ends when the server announces one of these events, and also when it closes the connection or refuses it. */
+  announced(slug: string, shown: string, events: string[], signal: AbortSignal): Promise<void> {
+    return this.request("GET", site(slug) + "/events", { query: { version: shown }, retry: false, mcp: { signal, headers: { accept: "text/event-stream" } } }, async res => {
+      const decoder = new TextDecoder();
+      let line = "";
+      if (res.ok) for await (const part of res.body ?? []) {
+        const lines = (line + decoder.decode(part, { stream: true })).split(/\r?\n/);
+        if (lines.some(row => events.includes(/^event: ?(.*)$/.exec(row)?.[1] ?? ""))) return;
+        line = lines.at(-1)!.slice(-100);
+      }
+      else await res.body?.cancel();
+    });
+  }
   getOfficial(slug: string) { return this.get<{ officialVersionId: string | null; officialRevision?: number }>(site(slug) + "/official"); }
   setOfficial(slug: string, id: string | null, expectedRevision?: number) {
     return this.request<{ officialVersionId: string | null; previousOfficialVersionId: string | null }>(id ? "PUT" : "DELETE",
@@ -699,6 +722,18 @@ export class ReslopeClient {
   export(slug: string, version_id?: string) {
     return this.request("GET", site(slug) + "/export", { query: { version_id } }, async res =>
       ({ zip: await bytesOf(res), versionId: res.headers.get("x-artifact-version") }));
+  }
+  /** A version as it was uploaded, or a ZIP of its files. `name` is the server's suggestion. */
+  download(slug: string, version?: string) {
+    return this.request("GET", site(slug) + "/download", { query: { version } }, async res => {
+      const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
+      return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name) };
+    });
+  }
+  /** The picture in the library. With `share`, the one that chats show for that share link, or with null for the main link. */
+  picture(slug: string, share?: string | null) {
+    const path = share === undefined ? "/api/thumbnails/" + enc(slug) : (share === null ? "/s/" + enc(slug) : "/v/" + enc(share)) + "/og-image.png";
+    return this.request("GET", path, {}, async res => ({ bytes: await bytesOf(res), type: res.headers.get("content-type")?.split(";")[0].trim() ?? "" }));
   }
   exportManifest(slug: string, version_id?: string) {
     return this.get<VersionCapabilities & { slug: string; versionId: string; files: string[] }>(site(slug) + "/export", { version_id, manifest: 1 });
