@@ -17,7 +17,7 @@ export type Presentation = {
   viewer?: { identityDigest: string; name: string | null; guest: boolean };
   anonymous?: AnonymousFeedPage;
   items: (Pick<FeedSite, "title" | "description" | "kind" | "status"> & Partial<Pick<FeedSite, "updatedAt" | "tags" | "authorName" | "access" | "relationship" | "thumbnailVersion" | "dataUpdatedAt"> & DirectoryCardDetails> & {
-    history?: { href: string; preview: string; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
+    history?: { href: string; preview: string; canCopy: boolean; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
     id: string; folderId?: string; pinned?: boolean; visibility?: FeedSite["visibility"];
     permissions?: Pick<FeedPermissions, "canManageSharing" | "canEditContent" | "canReadSource" | "canDelete" | "canManageLifecycle">;
   })[];
