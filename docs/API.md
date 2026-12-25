@@ -155,7 +155,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
-| `POST /api/v1/uploads/<versionId>/commit` | Publish it |
+| `POST /api/v1/uploads/<versionId>/commit` | Publish it. A new artifact goes to the workspace the upload was opened for: naming another one in `X-Artifact-Tenant` answers `400`, and the upload stays open |
 | `POST /api/v1/uploads/<versionId>/retry` | Try a failed archive again |
 | `POST, PUT /api/v1/uploads/<versionId>/handoff` | Get a one-time ticket; send an archive with it |
 
