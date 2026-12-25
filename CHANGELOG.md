@@ -10,6 +10,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
 - **You can choose who may comment, and see who opened an artifact, from the command line.** `reslope comments policy` turns comments off or limits them to signed-in people or members. `reslope views` shows the opens of the last seven days, then who and when. ([details](cli/README.md#choose-who-may-comment))
 - **You can change a separate link from the command line, and its address stays the same.** `reslope access links update` changes its name, who can open it, what they may do, its expiry, version, passcode and people. `reslope access links list` shows the links, and `access links create --to` invites people right away. ([details](cli/README.md#independent-links))
+- **A personal token can end itself, cancel an upload and read your notifications over the API.** Before, this needed a browser or an agent. An app's token can also cancel an upload and read notifications, and mark them as read if it may write. ([details](docs/API.md#public-addresses), [#174](https://github.com/puroman/reslope/issues/174))
 
 ### Changed
 
