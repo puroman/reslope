@@ -27,8 +27,8 @@ function sample(snapshot) {
 async function tap(device, { state, button, item }) {
   let rect;
   JSON.parse(await device("snapshot", "--json", "--raw"), (_, value) => {
-    // The page around a button can have its name too, so the smallest one is the button.
-    if (value?.label === button && value.rect && !(rect?.width * rect?.height <= value.rect.width * value.rect.height)) rect = value.rect;
+    // The page around a button can have its name too, so the smallest one that is drawn is the button.
+    if (value?.label === button && value.rect?.width > 0 && value.rect.height > 0 && !(rect?.width * rect?.height <= value.rect.width * value.rect.height)) rect = value.rect;
     return value;
   });
   if (!rect) throw new Error(`"${state}" has no button "${button}"`);
