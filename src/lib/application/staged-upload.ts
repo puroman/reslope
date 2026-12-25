@@ -10,7 +10,6 @@ import { packageJobContext } from "@/lib/package-job-context";
 import { packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
 import type { PackageProgress } from "@/lib/package-processing";
 import { giveUpFailedJob } from "@/lib/packages/jobs";
-import { releaseOperation } from "@/lib/publishing/operations";
 import { getUploads, safeRelativePath } from "@/lib/storage";
 import { assertUploadComplete, claimUpload, discardUploadSession, getUploadSession, ownerKeyFor, recordUploadedFile, type UploadSession } from "@/lib/upload-session";
 import { refusesContent, uploadBusy } from "@/lib/uploads";
@@ -143,11 +142,12 @@ export async function cancelUpload(request: Request, id: string) {
   return packageJobContext.run({ versionId: id, lease: "", publicationEffects: false }, () => claimUpload(upload, async () => {
     // Waits for a submission that is still being saved. No later one gets past the claim, and a retry comes first or not at all.
     await rbacTransaction(async q => {
-      const operation = await giveUpFailedJob(q, id, key, Date.now());
+      const operation = await giveUpFailedJob(q, id, key);
       await assertIdle();
-      if (operation) await releaseOperation(q, operation, true);
+      if (operation) await q("DELETE FROM publish_operations WHERE id=$1 AND lease=$2 AND state='running' AND owner_key=$3",
+        [operation.id, operation.lease, key]);
       // Only an upload opening saves this exact answer. A published version also has a slug.
-      await q(`UPDATE publish_operations SET state='running',lease_until=0,result=NULL
+      await q(`DELETE FROM publish_operations
         WHERE owner_key=$1 AND state='completed' AND http_status=201 AND result=$2`, [key, JSON.stringify({ versionId: id })]);
     });
     if (!await discardUploadSession(id)) throw uploadBusy();

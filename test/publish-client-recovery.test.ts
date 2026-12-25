@@ -216,8 +216,7 @@ describe("Continuing a transfer with a new CLI client", () => {
     const versionId = desk.versionId;
     const job = await takeJob(rbacQuery, versionId, randomUUID(), Date.now());
     await failJob(rbacQuery, job!, Object.assign(new Error("Folder refused"), { statusCode: 400 }), Date.now());
-    const forget = () => rm(desk.journal, { recursive: true, force: true });
-    if (journal === "lost") await forget();
+    if (journal === "lost") await rm(desk.journal, { recursive: true, force: true });
     await expect(desk.publish(options)).rejects.toThrow(journal === "lost" ? /still running/ : /Folder refused/);
     expect(desk.requests.filter(route => route === "commit")).toHaveLength(1);
 
@@ -227,8 +226,6 @@ describe("Continuing a transfer with a new CLI client", () => {
     expect(await (await cancel(request, params({ versionId }))).json()).toEqual({ cancelled: true });
     const { site } = await desk.publish(options);
     expect(site.versionId).not.toBe(versionId);
-    expect((await desk.publish(options)).site.slug).toBe(site.slug);
-    await forget();
     expect((await desk.publish(options)).site.slug).toBe(site.slug);
     expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
   });

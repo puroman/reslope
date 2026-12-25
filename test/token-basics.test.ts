@@ -31,7 +31,7 @@ const moments = vi.hoisted(() => ({} as { opened?: () => Promise<unknown>; disca
 async function reach(name: keyof typeof moments) {
   const run = moments[name];
   delete moments[name];
-  await run?.();
+  return run?.();
 }
 vi.mock("@/lib/upload-session", async load => {
   const real = await load<typeof import("@/lib/upload-session")>();
@@ -42,7 +42,7 @@ vi.mock("@/lib/upload-session", async load => {
     if (moments.opened && ++opened === 2) { opened = 0; await reach("opened"); }
     return upload;
   }, async discardUploadSession(id) {
-    await reach("discarding");
+    if (await reach("discarding") === false) return false;
     return real.discardUploadSession(id);
   } } satisfies typeof real;
 });
@@ -300,7 +300,7 @@ describe("Giving up an upload", () => {
     await fail(old);
     expect(await open()).toEqual({ versionId: old });
     expect(await cancel(old, headers)).toEqual([200, true]);
-    expect((await submit(old, publication)).status).toBe(404);
+    expect(brief(await send("GET", "operations/" + publication["idempotency-key"], headers))).toEqual([404, "operation_not_found"]);
     const { versionId: next } = await open();
     expect(next).not.toBe(old);
     expect(await open()).toEqual({ versionId: next });
@@ -325,6 +325,43 @@ describe("Giving up an upload", () => {
     expect(await runNextPackageJob()).toBe(true);
     expect((await publish(second.id)).json.versionId).toBe(second.id);
     expect(brief(await publish(first.id))).toEqual([409, "idempotency_conflict"]);
+  });
+
+  it("removes only the opening receipt of an unsubmitted upload", async () => {
+    const owner = await member(), other = await member(), key = randomUUID();
+    const open = ({ headers }: Member, receipt = key) => made("POST", "uploads", { ...headers, "idempotency-key": receipt }, pack);
+    const first = await open(owner), secondKey = randomUUID(), second = await open(owner, secondKey);
+    await open(other);
+    // Even the same answer in another account is outside this cancellation.
+    await rbacQuery("UPDATE publish_operations SET result=$1 WHERE owner_key=$2", [JSON.stringify(first), "u:" + other.id]);
+    expect(await cancel(first.versionId, owner.headers)).toEqual([200, true]);
+    expect(await open(owner)).not.toEqual(first);
+    expect(await open(owner, secondKey)).toEqual(second);
+    expect(await open(other)).toEqual(first);
+  });
+
+  it("preserves a completed publication even if a failed job still names its lease", async () => {
+    const { id: ownerId, headers } = await member(), key = randomUUID();
+    const publish = () => made("POST", "artifacts", { ...headers, "idempotency-key": key }, draft);
+    const published = await publish();
+    const [operation] = await rbacQuery("SELECT id,lease FROM publish_operations WHERE owner_key=$1 AND state='completed'", ["u:" + ownerId]);
+    expect(operation).toBeDefined();
+    const { id } = await upload(headers, pack);
+    await submit(id, headers);
+    await rbacQuery("UPDATE package_jobs SET state='failed',payload=$1 WHERE version_id=$2", [JSON.stringify({ operation }), id]);
+    expect(await cancel(id, headers)).toEqual([200, true]);
+    expect((await publish()).versionId).toBe(published.versionId);
+  });
+
+  it("preserves another owner's operation even with a stale reference to it", async () => {
+    const { headers } = await member(), other = await member(), key = randomUUID();
+    const mine = await upload(headers, pack), theirs = await upload(other.headers, pack);
+    await submit(theirs.id, { ...other.headers, "idempotency-key": key });
+    await fail(theirs.id);
+    await submit(mine.id, headers);
+    await rbacQuery("UPDATE package_jobs SET state='failed',payload=(SELECT payload FROM package_jobs WHERE version_id=$1) WHERE version_id=$2", [theirs.id, mine.id]);
+    expect(await cancel(mine.id, headers)).toEqual([200, true]);
+    expect((await made("GET", "operations/" + key, other.headers)).upload.versionId).toBe(theirs.id);
   });
 
   it("never reports or releases a subsequent lease for the same key", async () => {
@@ -357,8 +394,8 @@ describe("Giving up an upload", () => {
     const cancelled = await send("DELETE", "uploads/" + id, headers);
     if (winner === "cancel") {
       expect(cancelled.json).toEqual({ cancelled: true });
-      expect(retried).toBeGreaterThanOrEqual(400);
-      expect(await lookup()).toEqual({ status: "retryable", expiresAt: expect.any(Number) });
+      expect(retried).toBe(404);
+      expect(brief(await send("GET", "operations/" + key, headers))).toEqual([404, "operation_not_found"]);
       expect(await runNextPackageJob()).toBe(false);
     } else {
       expect([retried, cancelled.status]).toEqual([202, 409]);
@@ -427,6 +464,18 @@ describe("Giving up an upload", () => {
     expect(await cancel(draft.id, headers)).toEqual([200, false]);
   });
 
+  it("can cancel again if discarding the files failed after removing the job", async () => {
+    const { headers } = await member(), draft = await upload(headers, pack);
+    await submit(draft.id, headers);
+    await fail(draft.id);
+    moments.discarding = async () => false;
+    expect((await send("DELETE", "uploads/" + draft.id, headers)).status).toBe(409);
+    expect((await made("GET", "uploads/" + draft.id, headers)).status).toBe("uploading");
+    expect(await draft.files()).toContain("index.html");
+    expect(await cancel(draft.id, headers)).toEqual([200, true]);
+    expect([await draft.open(), await draft.files()]).toEqual([false, []]);
+  });
+
   it.each(["meanwhile", "afterwards"])("offers no retry of a package that was given up: %s", async when => {
     const { headers } = await token(await member()), draft = await upload(headers, pack);
     await submit(draft.id, headers);
@@ -436,8 +485,10 @@ describe("Giving up an upload", () => {
     if (when === "meanwhile") moments.discarding = retry;
     expect(await cancel(draft.id, headers)).toEqual([200, true]);
     if (when === "afterwards") await retry();
-    expect(retried).toBe(400);
-    expect(await made("GET", "uploads/" + draft.id, headers)).toMatchObject({ status: "failed", retryable: false, error: "The upload was cancelled" });
+    expect(retried).toBe(404);
+    expect(brief(await send("GET", "uploads/" + draft.id, headers))).toEqual([404, "upload_not_found"]);
+    expect(await runNextPackageJob()).toBe(false);
+    expect([await draft.open(), await draft.files()]).toEqual([false, []]);
   });
 });
 

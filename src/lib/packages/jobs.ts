@@ -72,17 +72,12 @@ export async function requeueJob(q: RbacQuery, versionId: string, owner: string 
     WHERE version_id=$2 AND owner_key=$3 AND state='failed' AND expires_at>$1 AND payload=$5`, [now, versionId, owner, payload, String(row.payload)]);
 }
 
-/** Its files are about to go. A retry that has already read the job finds another payload and changes nothing. */
-export async function giveUpFailedJob(q: RbacQuery, versionId: string, owner: string, now: number) {
-  const row = await find(q, versionId, owner, now);
-  if (row?.state !== "failed") return;
-  const { operation } = JSON.parse(String(row.payload)) as { operation?: { id: string; lease: string } };
-  const failure: Failure = { status: 409, body: { error: "The upload was cancelled" } };
-  // A client with a saved key opens a replacement only when its former upload is gone.
-  const changed = await q(`UPDATE package_jobs SET retryable=0,payload='{}',error=$3,expires_at=$4
-    WHERE version_id=$1 AND owner_key=$2 AND state='failed' AND payload=$5 RETURNING version_id`,
-  [versionId, owner, JSON.stringify(failure), operation ? 0 : Number(row.expires_at), String(row.payload)]);
-  return changed.length ? operation : undefined;
+/** A retry that already read this job finds no row to requeue. */
+export async function giveUpFailedJob(q: RbacQuery, versionId: string, owner: string) {
+  const [job] = await q("DELETE FROM package_jobs WHERE version_id=$1 AND owner_key=$2 AND state='failed' RETURNING payload", [versionId, owner]);
+  if (!job) return;
+  const { operation } = JSON.parse(String(job.payload)) as { operation?: { id: string; lease: string } };
+  return operation;
 }
 
 /** The oldest job that can start. An upload whose lease still runs may belong to a crashed worker that is not dead yet. */
