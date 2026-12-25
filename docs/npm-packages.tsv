@@ -155,6 +155,7 @@ Package	Version	Declared license	Lockfile
 @expo/local-build-cache-provider	58.0.14	MIT	workspace
 @expo/log-box	58.0.16	MIT	workspace
 @expo/log-box-utils	58.0.2	MIT	workspace
+@expo/material-symbols	0.1.1	MIT	workspace
 @expo/metro	58.1.1	MIT	workspace
 @expo/metro-config	58.0.29	MIT	workspace
 @expo/metro-file-map	58.0.10	MIT	workspace
@@ -174,6 +175,7 @@ Package	Version	Declared license	Lockfile
 @expo/sdk-runtime-versions	1.0.1	MIT	workspace
 @expo/spawn-async	1.8.0	MIT	workspace
 @expo/sudo-prompt	9.3.2	MIT	workspace
+@expo/ui	58.2.1	MIT	workspace
 @expo/ws-tunnel	2.1.2	MIT	workspace
 @expo/xcpretty	4.4.7	MIT	workspace
 @floating-ui/core	1.8.0	MIT	workspace

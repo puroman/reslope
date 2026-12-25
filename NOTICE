@@ -59,6 +59,8 @@ Desktop
 Mobile
 - The phone app in apps/mobile uses Expo and React Native, MIT. Nothing of it is in the server
   images or the CLI.
+- Its icons on Android are Google's Material Symbols, Apache-2.0, from @expo/material-symbols.
+  Source https://github.com/google/material-design-icons
 
 Source and packaging
 - The RAR fixtures are from libarchive v3.8.2. See test/fixtures/archives/LICENSE
