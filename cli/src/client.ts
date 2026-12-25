@@ -237,8 +237,10 @@ export interface ScopeSettings {
 }
 /** The main link of one artifact, as whoever manages it sees it. `follow` is what it would follow, null without an owner. */
 export interface MainLink extends Followed {
-  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { choice?: ViewerAccess; effective: string }; organization?: { name?: string; canSelect: boolean };
+  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { choice?: ViewerAccess; effective: string }; organization?: { canSelect: boolean };
   follow: (Followed & Pick<MainLink, "policy" | "sourceId">) | null; links: number; members: number; canStop: boolean;
+  /** With `workspace-admin-sharing`, and only at the addresses for administrators. */
+  artifact?: Pick<AdminArtifact, "title" | "tenantId" | "ownerId" | "takenDownAt">;
 }
 export interface MainLinkChange {
   action: "custom" | "follow" | "stop" | "reset-passcode"; expectedRevision: number; policy?: FollowedPolicy;

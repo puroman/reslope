@@ -15,7 +15,7 @@ const POWERS = {
   "admin": "the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded",
   "workspaces": "the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove",
   "sign-ins": "your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect",
-  "artifacts": "who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it, and admin includes it",
+  "artifacts": "who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you download each one with reslope admin artifacts export, and admin includes it",
 };
 export type Power = keyof typeof POWERS;
 /** What a command needs. `download` takes the scope `artifacts` too, but only an administrator of the server can use it, so `admin` is the word to ask with. */
@@ -100,13 +100,15 @@ export async function allowPowers(session: Session, words: Power[], ask: Ask) {
 
   // An older server refuses the whole request for a word that it does not know.
   const wanted = (name: Power) => words.includes(name) || !!held?.scopes.includes(name), server = wanted("admin") && features.includes("admin-download"), known = server || features.includes("workspace-admin-sharing");
-  if (words.includes("artifacts") && !known)
-    throw new CliError(t("Nothing was asked for: {base} does not give the power artifacts to administrators of a workspace. Its version is too old.", { base: baseUrl }), EXIT.failed, { code: "not_supported" });
-  const scopes = names.filter(name => name === "artifacts" ? known && (wanted(name) || server && words.includes("admin")) : wanted(name)), downloads = server && scopes.includes("artifacts");
+  const refused = [...new Set<string>([...words, ...held?.scopes ?? []])].filter(name => name === "artifacts" ? !known : !names.includes(name as Power)), end = refused.some(name => held?.scopes.includes(name)) ? next("logout --powers") : null;
+  if (refused.length) throw new CliError([t("Nothing was asked for: {base} does not give the power {scopes} with this request. Its version is too old, or its rules do not allow it.", { base: baseUrl, scopes: refused.join(", ") }),
+    ...end ? [t("You have it already, and the new token would be without it. To go on like that, end your powers first: {command}", { command: end })] : []].join("\n"), EXIT.failed, { code: "not_supported", next: end });
+  const scopes = names.filter(name => wanted(name) || name === "artifacts" && server && words.includes("admin")), downloads = server && scopes.includes("artifacts");
   if (held) err(t("This connection has {line}. You are asked for {scopes} now, and the new token replaces the old one. To leave one out, end them first: {command}", { line: powersLine(held), scopes: scopes.join(", "), command: next("logout --powers") }));
   if (downloads) err(features.includes("admin-sharing") ? "This includes downloading anybody's artifact and changing who can open it, with reslope admin artifacts export and access. Each request is recorded with its reason, and the artifact's owner sees both."
     : "This includes downloading anybody's artifact with reslope admin artifacts export. Each download is recorded with its reason, and the artifact's owner sees both.");
-  else if (scopes.includes("artifacts")) err("This includes seeing and changing who can open the artifacts of others in the workspaces you administer, with reslope admin artifacts access. If you administer the server, it reaches every artifact on it. Each request is recorded with its reason, and the artifact's owner sees both.");
+  else if (scopes.includes("artifacts")) err(features.includes("admin-download") ? "This includes seeing and changing who can open the artifacts of others in the workspaces you administer, with reslope admin artifacts access. If you administer the server, it reaches every artifact on it and also lets you download each one, with reslope admin artifacts export. Each request is recorded with its reason, and the artifact's owner sees both."
+    : "This includes seeing and changing who can open the artifacts of others in the workspaces you administer, with reslope admin artifacts access. If you administer the server, it reaches every artifact on it. Each request is recorded with its reason, and the artifact's owner sees both.");
   const start = await ask(c, { name: programName(hostname()), scopes });
   err("A person has to open the link and approve, as the same account. An agent cannot. If the account lacks the role for a power, the browser says so.");
   const { before, expiresAt } = await approved(session, c, start, person, async ({ token: fresh, scopes: got = [], expiresAt }) => {
