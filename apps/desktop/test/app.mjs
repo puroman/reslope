@@ -169,6 +169,16 @@ const actions = {
   quit: () => app.quit(),
   /** File > Close window. On macOS the system does what the item says, so this is its method. */
   shut: () => { BaseWindow.getAllWindows()[0].close(); },
+  /** From now on the window says that it fills the screen, until the app ends that. A real change would show on the screen of the person at this computer. */
+  pretendFullScreen: () => {
+    const window = BaseWindow.getAllWindows()[0];
+    window.isFullScreen = () => true;
+    window.setFullScreen = on => setTimeout(() => {
+      note("full screen " + on);
+      delete window.isFullScreen;
+      window.emit("leave-full-screen");
+    }, 300);
+  },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },

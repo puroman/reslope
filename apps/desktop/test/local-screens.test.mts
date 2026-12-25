@@ -284,3 +284,108 @@ it("cuts a long name in the strip, and no short one", async () => {
   await until(async () => await app.ask("run", 0, `document.querySelectorAll(".switch span").length`) === 0, "It is not the name alone");
   assert.deepEqual(await strip(), { name: long, cut: true, fits: true });
 });
+
+/** Whether macOS has the window on a screen, asked of the system itself. */
+const onScreen = () => execFileSync("osascript", ["-l", "JavaScript", "-e", `ObjC.import("CoreGraphics");
+  ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, 0))).some(window => window.kCGWindowOwnerPID === ${app.pid} && window.kCGWindowLayer === 0 && window.kCGWindowIsOnscreen)`], { encoding: "utf8" }).trim() === "true";
+const shown = () => until(onScreen, "The window is not there"), gone = () => until(() => !onScreen(), "The window is still there");
+const place = () => JSON.parse(readFileSync(join(profile, "window.json"), "utf8"));
+const onMac = { skip: process.platform !== "darwin" };
+
+it("goes on without its window on macOS, and shows it again as it was", onMac, async () => {
+  app = openApp(profile, parts, "--server=" + address);
+  await until(async () => await inFront() === 1, "The server is not there");
+  await shown();
+  const offers = async () => (await app.ask<Record<string, string[]>>("menus")).View.filter(item => /^(Reload page|Zoom in)/.test(item));
+  const on = await offers(), focused = () => app.ask<boolean>("run", 1, "document.hasFocus()");
+  assert.ok(!on.join().includes(" off"), String(on));
+  await until(focused, "The page has no keyboard");
+  await app.ask("run", 1, "window.left = 'as it was'");
+  await app.ask("shut");
+  await gone();
+  assert.equal(place().maximized, false);
+  assert.equal(app.exitCode, null);
+  // The menu bar is still there. What is about the page has nothing to show.
+  assert.deepEqual(await offers(), ["Reload page off CmdOrCtrl+R", "Zoom in off CmdOrCtrl+Plus"]);
+  await app.ask("activate");
+  await shown();
+  await until(focused, "The page has no keyboard");
+  assert.equal(await app.ask("run", 1, "window.left"), "as it was");
+  assert.deepEqual(await offers(), on);
+
+  // With Settings open.
+  await app.ask("key", 1, ",", ["meta"]);
+  await says("Settings");
+  await app.ask("shut");
+  await gone();
+  await app.ask("activate");
+  await shown();
+  assert.equal(await inFront(), 0);
+  assert.match(await text(), /Settings/);
+  await app.ask("run", 0, `document.querySelector(".back").click()`);
+  await until(async () => await inFront() === 1, "The server is not back");
+
+  // What a person chooses in the menu bar needs the window.
+  await app.ask("shut");
+  await gone();
+  await app.ask("menu", "File", "Add server…");
+  await shown();
+  await says("Add a server");
+  await app.ask("shut");
+  await gone();
+  await app.ask("menu", "Servers", address.slice(7));
+  await shown();
+  await until(async () => await inFront() === 1, "The server is not back");
+
+  // Opening the app a second time shows the window of the first.
+  await app.ask("shut");
+  await gone();
+  const second = openApp(profile, parts);
+  await second.gone;
+  await shown();
+
+  // It leaves the full screen first, and stays when the person opens it again meanwhile.
+  const steps = async () => (await app.ask<{ step: string }[]>("steps")).filter(({ step }) => step === "full screen false").length;
+  await app.ask("pretendFullScreen");
+  await app.ask("shut");
+  assert.equal(await steps(), 0);
+  await gone();
+  assert.equal(await steps(), 1);
+  await app.ask("activate");
+  await shown();
+  await app.ask("pretendFullScreen");
+  await app.ask("together", ["shut"], ["activate"]);
+  await until(async () => await steps() === 2, "It is still in full screen");
+  await pause(300);
+  assert.equal(onScreen(), true);
+  assert.equal(await app.ask("run", 1, "window.left"), "as it was");
+  await quit();
+});
+
+it("starts and runs the library without the window on macOS, and stops it when the system asks the app to quit", onMac, async () => {
+  set("hold-server");
+  app = openApp(profile, parts);
+  await says("Welcome to Reslope");
+  await press(name);
+  await until(async () => (await steps())[2]?.startsWith("now"), "It is not at the library");
+  await app.ask("shut");
+  await gone();
+  await app.ask("activate");
+  await shown();
+  assert.deepEqual(await steps(), ["ok: Data folder created", "ok: Creating the database", "now: Opening the library"]);
+  await app.ask("shut");
+  await gone();
+  unset("hold-server");
+  await until(async () => await inFront() === 1, "The page is not there");
+  assert.equal(onScreen(), false);
+  await app.ask("activate");
+  await shown();
+  await app.ask("shut");
+  await gone();
+  assert.doesNotMatch(log(), /Stopped after/);
+  // What the Dock and a shutdown send too.
+  execFileSync("osascript", ["-l", "JavaScript", "-e", `ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${app.pid}).terminate`]);
+  assert.deepEqual(await app.gone, [0, null]);
+  assert.match(log(), /Stopped after \d+ ms\n$/);
+  assert.equal(place().here, true);
+});
