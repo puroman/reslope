@@ -1,12 +1,9 @@
-import { Button } from "./design/button";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { Moon, Sun } from "lucide-react";
 import browserColors from "./design/browser-colors.json" with { type: "json" };
-import { useUi } from "./runtime";
+
 export const INITIAL_THEME_COLOR = browserColors.themeLight;
 export const MINIMAL_STATUS_COLOR = browserColors.previewLight;
 export const MINIMAL_STATUS_DARK = browserColors.previewDark;
-import { Tooltip } from "./design/tooltip-primitive";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
@@ -19,14 +16,12 @@ interface ThemeContextValue {
   mode: ThemeMode;
   resolved: ResolvedTheme;
   setMode: (mode: ThemeMode) => void;
-  cycle: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   mode: "system",
   resolved: "light",
   setMode: () => {},
-  cycle: () => {},
 });
 
 function readStoredMode(): ThemeMode {
@@ -94,11 +89,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     modeListeners.forEach((listener) => listener());
   }, []);
 
-  const cycle = useCallback(() => {
-    setMode(resolved === "dark" ? "light" : "dark");
-  }, [resolved, setMode]);
-
-  const value = useMemo(() => ({ mode, resolved, setMode, cycle }), [mode, resolved, setMode, cycle]);
+  const value = useMemo(() => ({ mode, resolved, setMode }), [mode, resolved, setMode]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
