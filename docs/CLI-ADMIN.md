@@ -30,6 +30,7 @@ The operator token is the `RESLOPE_PUBLISH_API_TOKEN` of the server's `.env`. It
 Exit code 3 means that the server does not accept it, and 1 with `not_reachable` can also mean that its proxy keeps `/readyz` closed.
 
 ```sh
+set +x                                    # the shell writes no command, and so no token, into a log
 umask 077                                 # only you can read the files that follow
 export RESLOPE_CONFIG_DIR="$PWD/profile"  # leaves your own sign-ins alone
 export RESLOPE_URL=https://artifacts.example.test
@@ -79,6 +80,7 @@ sed 's/label: Client$/label: Clients/' server.yaml > wanted.yaml
 reslope admin diff wanted.yaml --json                      # exit 6, "same": false, "serverChanged": false
 reslope admin apply wanted.yaml --dry-run --json           # read "notDone": the steps and their effects
 reslope admin apply wanted.yaml --yes --json               # "changed": true, "failed": null, "notDone": []
+reslope admin diff wanted.yaml --json                      # "same": true, "differences": []
 reslope admin apply server.yaml --yes --json               # exit 4, "code": "conflict": this file is older than the server
 reslope admin export --out server.yaml --force --json      # "invalidSettings": []; start the next change from here
 ```
@@ -106,7 +108,7 @@ Taking down closes the artifact for everybody except its owner, people with a ro
 
 ```sh
 reslope admin artifacts list --query weekly --json                                              # "state": "live" for SLUG; SITE_ID is .artifacts.0.id
-reslope admin artifacts access show SLUG --reason "Asked for by its owner" --json               # "audience": "login": every signed-in person
+reslope admin artifacts access show SLUG --reason "Asked for by its owner" --json               # "audience": "login": every signed-in person except guests
 reslope admin artifacts access set SLUG --audience private --reason "Leaked link" --yes --json  # "after.audience": "private", "openToMore": false
 reslope admin artifacts access links revoke SLUG LINK_ID --reason "Leaked link" --json          # "ok": true
 reslope admin artifacts access show SLUG --reason "Check after the change" --json               # "mainLink.audience": "private", "status": "revoked" for LINK_ID
@@ -137,9 +139,9 @@ reslope admin maintenance run purge-deleted --yes --json                        
 
 ## 8. Under your own name
 
-Instead of the operator token, an administrator can use their own account, and the log names them. `login` prints an address and waits up to
-10 minutes, until the person has approved it in a browser. The [extra powers](../cli/README.md#administer-under-your-own-name) last 30 days.
-`workspace defaults set … team` lets the members of Design open and edit what is published there from then on, unless its author chooses otherwise.
+Instead of the operator token, an administrator can use their own account, here Anna, and the log names them. `login` prints an address and waits up to
+10 minutes, until Anna has approved it in a browser. The [extra powers](../cli/README.md#administer-under-your-own-name) last 30 days.
+`workspace defaults set … team` lets the members of Design open, and usually edit, what is published there from then on, unless its author chooses otherwise.
 
 ```sh
 unset RESLOPE_TOKEN
