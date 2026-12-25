@@ -15,6 +15,7 @@ import { Account } from "@/screens/account";
 import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
+import { License, LicenseList } from "@/screens/licenses";
 import { OpenLibrary } from "@/screens/open-library";
 import { Settings } from "@/screens/settings";
 import { SignIn } from "@/screens/sign-in";
@@ -81,9 +82,11 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-long": { screen: <Current />, data: long },
   "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
-  "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two },
-  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
-  "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
+  "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two },
+  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
+  "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
+  "settings-licenses": { screen: <LicenseList onPart={() => {}} /> },
+  "settings-license": { screen: <License name="react-native" /> },
   "settings-account": { screen: <Account library={team} onSignedOut={() => {}} /> },
   "accounts-signout": { screen: <Account library={team} onSignedOut={() => {}} />, tap: ["Sign out", "Cancel"] },
   "accounts-expired": { screen: <Current />, data: expired },
@@ -95,7 +98,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
   "library-feed": { screen: <Current /> },
   "library-nofolders": { screen: <Current />, data: { readFolders: async () => ({ ok: true, more: false, pinned: [], items: [] }) }, tap: ["Folders", "No folders yet"] },
-  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} /> },
+  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} /> },
+  "library-gonefolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [], gone: true }) } },
   // The menu is opened by holding a card: "Pin" in it fails here.
   "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
   "library-grid": { screen: <Current />, data: { twoColumns: true } },
@@ -103,7 +107,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
   "library-problem": { screen: <Current />, ...answer("refused") },
-  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} /> },
+  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} onBack={() => {}} /> },
   "library-folders": { screen: <Current />, tap: ["Folders", "Finance, 1 artifact"] },
   "library-search": { screen: <Current />, tap: [search, "Recently opened"] },
   "library-results": { screen: <Current searchFor="northwind" />, tap: [search, "Customer interview notes, Lena Fischer, 9 days ago"] },

@@ -89,8 +89,9 @@ export interface Artifact {
   cover?: string;
 }
 
-/** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. */
-export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean } | { ok: false; reason: "offline" | "refused" };
+/** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
+    was deleted. */
+export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean } | { ok: false; reason: "offline" | "refused" };
 
 /** Why an artifact does not open. `missing`: it is gone, or this person may not see it. `unreachable`: there was no answer. */
 export type Unopened = "missing" | "unreachable" | "problem";

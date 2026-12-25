@@ -1,6 +1,7 @@
 import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
 import { loadCover, openArtifact, previewAddress, readArtifacts, readFolders, setPinned } from "@/artifacts";
@@ -29,9 +30,15 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance">
 };
 
 export default function Layout() {
-  const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
-  const colors = useColors();
+  const phone = useColorScheme(), colors = useColors();
   const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), accounts = useAccounts();
+  // After another text size, language or the like, Android starts this page anew and names the phone's light or dark here, not the app's.
+  const base = (appearance === "system" ? phone : appearance) === "dark" ? DarkTheme : DefaultTheme, bars = base.dark ? "light" : "dark";
+  // Its window is new then too. The component below only sends what has changed since the last window.
+  useEffect(() => {
+    if (Platform.OS === "android") for (const style of [bars === "light" ? "dark" : "light", bars] as const) NavigationBar.setStyle(style);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The system shows its start screen until there is a page.
   if (!accounts) return null;
   return (
@@ -59,8 +66,8 @@ export default function Layout() {
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
       </DataProvider>
-      <StatusBar style="auto" />
-      <NavigationBar style="auto" />
+      <StatusBar style={bars} />
+      <NavigationBar style={bars} />
     </ThemeProvider>
   );
 }
