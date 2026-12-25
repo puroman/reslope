@@ -338,12 +338,20 @@ function strip() {
   const about = !server ? [] : server.account ? [namesake && server.address, server.account] : [server.address];
   return h("header", { class: "strip" },
     button(icon("panel-left"), "btn ghost icon", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
-    h("button", { type: "button", class: "switch", title: server && inFull(server), "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
-    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), icon("chevrons-up-down", 14)));
+    h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
+    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), h("i", { class: "marks" }), icon("chevrons-up-down", 14)));
 }
 
 /** For the tooltip, because the strip and the menu cut off what is too long. */
 const inFull = ({ name, address, account }: Account) => [name, address !== name && address, account].filter(Boolean).join(" · ");
+/** What an account wants to tell the person: that it needs them, or what is unread. */
+function news({ signedIn, expired, unread }: Account): [kind: "alert" | "unread", text: string] | null {
+  if (signedIn === false) return ["alert", expired ? t("Session expired") : t("Signed out")];
+  if (!unread?.count) return null;
+  const { count, more } = unread;
+  return ["unread", count === 1 && !more ? t("1 unread mention or reply") : t("{count} unread mentions and replies", { count: more ? count + "+" : count })];
+}
+const mark = (kind: "alert" | "unread") => kind === "alert" ? icon("triangle-alert", 13, "alert") : h("i", { class: "dot" });
 /** A long account goes on in the next line at its "@". */
 const breakable = (account: string): Child[] => account.split(/(?=@)/).flatMap((part, index) => index ? [h("wbr"), part] : [part]);
 
@@ -360,7 +368,7 @@ function switcher() {
         shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),
         h("button", { type: "button", class: shared ? "conn under" : "conn", role: "menuitemradio", "data-id": id, "aria-checked": String(current), "aria-label": shared && title, title: inFull(server),
           click: () => openServer(id) },
-        icon("check", 16, current ? "on" : "off"), h("span", { class: "what" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]),
+        icon("check", 16, current ? "on" : "off"), h("span", { class: "what" }, h("span", { class: "line" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]), h("i", { class: "news" })),
         index < 9 && h("kbd", {}, key + (index + 1))),
       ];
     }),
@@ -405,12 +413,29 @@ function dialog() {
 }
 
 const focusFirst = () => document.querySelector<HTMLElement>("[data-first]")?.focus();
-/** The state of the sidebar button, set in place like the countdown. */
-function markSidebar(within: ParentNode) {
-  const button = within.querySelector<HTMLButtonElement>("#sidebar");
-  if (!button) return;
-  button.disabled = !state.sidebar;
-  button.ariaPressed = String(state.sidebar === "open");
+/** The state of the sidebar button and what is new, set in place like the countdown. */
+function markNews(within: ParentNode) {
+  const sidebar = within.querySelector<HTMLButtonElement>("#sidebar"), name = within.querySelector<HTMLElement>(".switch"), server = current();
+  if (sidebar) {
+    sidebar.disabled = !state.sidebar;
+    sidebar.ariaPressed = String(state.sidebar === "open");
+  }
+  const fill = (box: Element, ...parts: Child[]) => {
+    const next = h("i", {}, ...parts);
+    if (next.innerHTML !== box.innerHTML) box.replaceChildren(...next.childNodes);
+  };
+  if (name && server) {
+    // The strip tells about the other accounts only. The page itself has a bell.
+    const others = state.servers.filter(other => !other.current).map(other => [other.title, ...news(other) ?? []]).filter(({ length }) => length > 1);
+    name.title = [inFull(server), ...others.map(([title, , text]) => `${title}: ${text}`)].join("\n");
+    fill(name.querySelector(".marks")!, ...(["alert", "unread"] as const).map(kind => others.some(([, other]) => other === kind) && mark(kind)));
+  }
+  for (const row of within.querySelectorAll<HTMLElement>(".conn")) {
+    const account = state.servers.find(({ id }) => id === row.dataset.id), [kind, text] = account && news(account) || [];
+    fill(row.querySelector(".news")!, kind && mark(kind), text);
+    // A row under its server has a name of its own, which says only whose it is.
+    if (account?.shared) row.setAttribute("aria-description", text ?? "");
+  }
 }
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: Step | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
@@ -424,8 +449,8 @@ function draw() {
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : [])];
   countDown();
-  // Also in the strip on the screen, which then stays, with a click that has just begun.
-  for (const strip of [document, under[0]]) markSidebar(strip);
+  // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
+  for (const part of [document, ...parts]) markNews(part);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
   const top = document.querySelector(".scroll")?.scrollTop ?? 0, at = rows().findIndex(row => row.contains(focused)), id = rows()[at]?.dataset.id;
   const old = [...document.body.children];
