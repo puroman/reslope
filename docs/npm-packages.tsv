@@ -124,7 +124,13 @@ Package	Version	Declared license	Lockfile
 @csstools/selector-specificity	6.0.1	MIT-0	workspace
 @dual-bundle/import-meta-resolve	4.2.1	MIT	workspace
 @electron-internal/extract-zip	1.0.11	MIT	workspace
+@electron/asar	4.3.4	MIT	workspace
 @electron/get	5.1.1	MIT	workspace
+@electron/notarize	3.1.2	MIT	workspace
+@electron/osx-sign	2.7.3	BSD-2-Clause	workspace
+@electron/packager	20.3.1	BSD-2-Clause	workspace
+@electron/universal	3.0.6	MIT	workspace
+@electron/windows-sign	2.1.0	BSD-2-Clause	workspace
 @emnapi/core	1.11.3	MIT	workspace
 @emnapi/runtime	1.11.3	MIT	workspace
 @emnapi/wasi-threads	1.2.3	MIT	workspace
@@ -232,6 +238,7 @@ Package	Version	Declared license	Lockfile
 @jridgewell/trace-mapping	0.3.31	MIT	workspace
 @keyv/bigmap	1.3.1	MIT	workspace
 @keyv/serialize	1.1.1	MIT	workspace
+@malept/cross-spawn-promise	2.0.0	Apache-2.0	workspace
 @modelcontextprotocol/client	2.4.0	Apache-2.0	workspace
 @modelcontextprotocol/core	2.4.0	Apache-2.0	workspace
 @modelcontextprotocol/sdk	1.32.2	MIT	cli
@@ -545,6 +552,7 @@ commander	12.1.0	MIT	workspace
 commander	15.0.0	MIT	cli
 commander	2.20.3	MIT	workspace
 commander	7.2.0	MIT	workspace
+commander	9.5.0	MIT	workspace
 compressible	2.0.18	MIT	workspace
 compression	1.8.2	MIT	workspace
 concat-map	0.0.1	MIT	workspace
@@ -613,6 +621,7 @@ enhanced-resolve	5.27.3	MIT	workspace
 entities	9.0.0	BSD-2-Clause	workspace
 env-paths	2.2.1	MIT	workspace
 env-paths	3.0.0	MIT	workspace
+err-code	2.0.3	MIT	workspace
 error-ex	1.3.4	MIT	workspace
 error-stack-parser	2.1.4	MIT	workspace
 es-abstract	1.24.2	MIT	workspace
@@ -703,6 +712,8 @@ fflate	0.8.3	MIT	cli
 fflate	0.8.3	MIT	workspace
 file-entry-cache	11.1.5	MIT	workspace
 file-entry-cache	8.0.0	MIT	workspace
+filename-reserved-regex	3.0.0	MIT	workspace
+filenamify	6.0.0	MIT	workspace
 fill-range	7.1.1	MIT	workspace
 finalhandler	1.1.2	MIT	workspace
 finalhandler	2.1.1	MIT	cli
@@ -711,6 +722,7 @@ find-up	5.0.0	MIT	workspace
 flat-cache	4.0.1	MIT	workspace
 flat-cache	6.1.23	MIT	workspace
 flatted	3.4.2	ISC	workspace
+flora-colossus	3.0.2	MIT	workspace
 flow-enums-runtime	0.0.6	MIT	workspace
 flow-estree	0.327.0	MIT	workspace
 flow-estree	0.336.0	MIT	workspace
@@ -730,6 +742,7 @@ function-bind	1.1.2	MIT	cli
 function-bind	1.1.2	MIT	workspace
 function.prototype.name	1.2.0	MIT	workspace
 functions-have-names	1.2.3	MIT	workspace
+galactus	2.0.2	MIT	workspace
 generator-function	2.0.1	MIT	workspace
 gensync	1.0.0-beta.2	MIT	workspace
 get-caller-file	2.0.5	ISC	workspace
@@ -739,6 +752,7 @@ get-intrinsic	1.3.0	MIT	workspace
 get-proto	1.0.1	MIT	cli
 get-proto	1.0.1	MIT	workspace
 get-symbol-description	1.1.0	MIT	workspace
+glob	14.0.9	BlueOak-1.0.0	workspace
 glob-parent	5.1.2	ISC	workspace
 glob-parent	6.0.2	ISC	workspace
 global-modules	2.0.0	MIT	workspace
@@ -830,6 +844,7 @@ is-weakref	1.1.1	MIT	workspace
 is-weakset	2.0.4	MIT	workspace
 is-wsl	2.2.0	MIT	workspace
 isarray	2.0.5	MIT	workspace
+isbinaryfile	4.0.10	MIT	workspace
 isexe	2.0.0	ISC	cli
 isexe	2.0.0	ISC	workspace
 jest-get-type	29.6.3	MIT	workspace
@@ -854,6 +869,7 @@ json-schema-typed	8.0.2	BSD-2-Clause	cli
 json-schema-typed	8.0.2	BSD-2-Clause	workspace
 json-stable-stringify-without-jsonify	1.0.1	MIT	workspace
 json5	2.2.3	MIT	workspace
+junk	4.0.1	MIT	workspace
 keyv	4.5.4	MIT	workspace
 keyv	5.6.0	MIT	workspace
 kind-of	6.0.3	MIT	workspace
@@ -965,6 +981,7 @@ mimic-fn	1.2.0	MIT	workspace
 minimatch	10.2.6	BlueOak-1.0.0	workspace
 minimatch	11.0.13	BlueOak-1.0.0	workspace
 minimatch	3.1.5	ISC	workspace
+minipass	7.1.3	BlueOak-1.0.0	workspace
 mitt	3.0.1	MIT	workspace
 modern-tar	0.8.7	MIT	workspace
 ms	2.0.0	MIT	workspace
@@ -1020,10 +1037,12 @@ path-exists	4.0.0	MIT	workspace
 path-key	3.1.1	MIT	cli
 path-key	3.1.1	MIT	workspace
 path-parse	1.0.7	MIT	workspace
+path-scurry	3.0.3	BlueOak-1.0.0	workspace
 path-to-regexp	8.4.2	MIT	cli
 path-to-regexp	8.4.2	MIT	workspace
 pathe	2.0.3	MIT	workspace
 pdfjs-dist	6.3.289	Apache-2.0	workspace
+pe-library	1.0.1	MIT	workspace
 pg	8.23.0	MIT	workspace
 pg-cloudflare	1.4.0	MIT	workspace
 pg-connection-string	2.14.0	MIT	workspace
@@ -1041,6 +1060,7 @@ picomatch	4.0.7	MIT	workspace
 pkce-challenge	5.0.1	MIT	cli
 pkce-challenge	5.0.1	MIT	workspace
 plist	3.1.1	MIT	workspace
+plist	5.2.2	MIT	workspace
 pngjs	3.4.0	MIT	workspace
 possible-typed-array-names	1.1.0	MIT	workspace
 postcss	8.5.28	MIT	workspace
@@ -1054,6 +1074,7 @@ postgres-date	1.0.7	MIT	workspace
 postgres-interval	1.2.0	MIT	workspace
 posthog-js	1.455.4	(Apache-2.0 AND MIT)	workspace
 posthog-node	5.74.0	MIT	workspace
+postject	1.0.0-alpha.6	MIT	workspace
 preact	10.29.8	MIT	workspace
 prelude-ls	1.2.1	MIT	workspace
 pretty-format	29.7.0	MIT	workspace
@@ -1061,6 +1082,7 @@ proc-log	4.2.0	ISC	workspace
 progress	2.0.3	MIT	workspace
 promise	7.3.1	MIT	workspace
 promise	8.3.0	MIT	workspace
+promise-retry	2.0.1	MIT	workspace
 prompts	2.4.2	MIT	workspace
 proxy-addr	2.0.8	MIT	cli
 proxy-addr	2.0.8	MIT	workspace
@@ -1107,12 +1129,14 @@ regjsparser	1.0.2	BSD-2-Clause	workspace
 require-directory	2.1.1	MIT	workspace
 require-from-string	2.0.2	MIT	cli
 require-from-string	2.0.2	MIT	workspace
+resedit	2.0.3	MIT	workspace
 reselect	5.3.0	MIT	workspace
 resolve	1.22.14	MIT	workspace
 resolve-from	4.0.0	MIT	workspace
 resolve-from	5.0.0	MIT	workspace
 resolve-workspace-root	2.0.1	MIT	workspace
 restore-cursor	2.0.0	MIT	workspace
+retry	0.12.0	MIT	workspace
 reusify	1.1.0	MIT	workspace
 rolldown	1.4.0	MIT	cli
 rolldown	1.4.0	MIT	workspace

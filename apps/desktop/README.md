@@ -163,11 +163,27 @@ bun run --cwd apps/desktop parts
 | `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
 | `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |
 
-The app will carry the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
+The packed app carries the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
 
 The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
 
 `parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until its notices are there: `parts/licenses/bun-<version>.md` is `LICENSE.md` from Bun's repository.
+
+## Packing the app
+
+After `parts`, this makes the app as people will install it, for the computer you are on, and tries it:
+
+```sh
+bun run --cwd apps/desktop package
+```
+
+It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no installer and no update yet. On macOS it has no signature of a developer, so it is for this computer only.
+
+`package/package.mjs` uses `@electron/packager`, which Electron's own tools are built on. Electron itself comes from its releases on GitHub, and has to have the SHA-256 that its npm package names. The test runs a second app that differs only in its first file, so that nothing shows on the screen.
+
+The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
+
+`identifier` in `package/package.mjs` is the app's name for macOS. It can change until the first signed release. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
 
 ## The keeper of the database
 
@@ -179,7 +195,7 @@ The app has to give the database a new, private folder for its socket at each st
 
 ## Running a library on this computer
 
-`src/local` starts the keeper with the database, then the server, and watches them. The app does not come with the parts yet, so only a switch puts "This Mac", or "This computer" on Linux, in the switcher. A packaged app ignores the switch:
+`src/local` starts the keeper with the database, then the server, and watches them. A packed app has the parts inside. From the source, a switch says where they are, and without it there is no "This Mac", or "This computer" on Linux, in the switcher:
 
 ```sh
 bun run --cwd apps/desktop parts
