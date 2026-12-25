@@ -16,7 +16,7 @@ import { approved } from "./powers.js";
 
 interface Flags { dryRun?: true; yes?: true }
 /** Each word once. An empty one, or one of dots, would lead to another address. */
-function distinct(words: string[], what: string) {
+export function distinct(words: string[], what: string) {
   if (words.some(word => /^\s*\.{0,2}\s*$/.test(word))) usage(t("{what} is empty or not valid", { what }));
   return [...new Set(words)];
 }

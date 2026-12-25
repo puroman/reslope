@@ -36,7 +36,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Setting | First match wins |
 | --- | --- |
 | Server | `--account <name>`, `--base <url>`, `RESLOPE_URL`, saved address |
-| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin`, `workspace`, and [what shows or ends your sign-ins](#your-tokens-and-apps) use its [extra powers](#administer-under-your-own-name) |
+| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin`, `workspace`, and [what shows or ends your sign-ins](#your-tokens-apps-and-notifications) use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
 | Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
@@ -452,7 +452,7 @@ also lists files.
 - `reslope update <slug> --capabilities <file> --expected-version <id>` reuses server files.
 - `reslope connectors status <slug>` shows results and schedules.
 - `reslope connectors run <slug> <name>` refreshes an approved connector.
-- `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-and-apps).
+- `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-apps-and-notifications).
 
 If your installed CLI lacks these commands, build this checkout or use HTTP or MCP as described
 under Live in `/for-agents.md`.
@@ -618,7 +618,7 @@ reslope logout --powers                    # ends them; you stay signed in
 | --- | --- | --- |
 | `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `rename`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
-| `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-and-apps). `admin` does not include it | Everybody, for their own account |
+| `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
@@ -633,7 +633,7 @@ reslope logout --powers                    # ends them; you stay signed in
   helps. Without the role it exits with 1, and the message says who can give it.
 - **It needs a server with the feature `token-scopes`.** `login --allow` says so before it opens anything.
 
-## Your tokens and apps
+## Your tokens, apps and notifications
 
 ```bash
 reslope login --allow sign-ins             # once, for tokens list and revoke, apps, and connectors disconnect
@@ -643,6 +643,8 @@ reslope tokens revoke TOKEN_ID --dry-run
 reslope apps list
 reslope apps disconnect APP_ID --yes
 reslope connectors disconnect SLUG NAME --yes
+reslope notifications list --unread
+reslope notifications mark-read --all
 ```
 
 - **`tokens list`** marks the tokens that this connection uses (`usedHere` in `--json`: `sign-in`, `extra-powers` or, if it is
@@ -658,9 +660,11 @@ reslope connectors disconnect SLUG NAME --yes
   app without a `host` chose its own name.
 - **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the
   browser. Data that it brought stays. A key stays valid at the other service until you end it there.
+- **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
+  as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
 - **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
   they need `--yes`.
-- **A lost answer** is never reported as done. Several tokens or apps go one by one, up to the first that fails
+- **A lost answer** is never reported as done. Several tokens, apps or notifications go one by one, up to the first that fails
   (exit code 5), and `--json` has what is certain, unclear and left.
 
 ## Administer a server

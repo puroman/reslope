@@ -71,8 +71,6 @@ See unread comments, mark them read | comments unread, comments mark-read
 Find people to mention | comments add --mention EMAIL
 Like or unlike, see likes | like SLUG, unlike SLUG
 See versions, likes and comments as one history | activity SLUG
-Read my notifications | notifications list
-Mark notifications read | notifications mark-read
 Look up the people behind the data | data profiles
 Update some fields, or replace text in a field | data update
 Delete a document | data delete

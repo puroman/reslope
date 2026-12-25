@@ -5,7 +5,7 @@ import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
@@ -127,8 +127,10 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["upload-cancel", "token-scopes", "token-sign-out"];
+  features = ["upload-cancel", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
+  /** Newest first. */
+  notifications: Notification[] = [];
   /** The connectors of each artifact. */
   connectors = new Map<string, ConnectorKey[]>();
   /** The addresses that administer the server. A token needs the power too. */
@@ -896,12 +898,25 @@ export class Library {
     Object.assign(row, { addedAt: null, state: "needs_key" });
     return new Response(null, { status: 204 });
   }
+  /** Pages of three. */
+  private async inbox(request: Request, url: URL, identity?: Identity) {
+    if (!identity) fail(401, "Sign in to see your notifications");
+    if (request.method === "POST") {
+      const { id, through = Infinity } = await request.json();
+      for (const row of this.notifications) if (id === undefined ? row.createdAt <= through : row.id === id) row.readAt ??= 5000;
+      return json({ ok: true });
+    }
+    const { unread, before, id } = Object.fromEntries(url.searchParams), time = Number(before);
+    const rows = this.notifications.filter(row => (!unread || row.readAt === null && row.available) && (!before || row.createdAt < time || row.createdAt === time && row.id < id)), last = rows[2];
+    return json({ items: rows.slice(0, 3), nextCursor: rows.length > 3 ? { time: last.createdAt, id: last.id } : null });
+  }
+
   private async route(request: Request, url: URL, identity?: Identity) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null;
     // Most reads answer an unknown token as if none had been sent. These say so.
     const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
-    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*)$/.test(pathname))
+    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*|notifications)$/.test(pathname))
       fail(401, "This server does not know this publish token", { code: this.tokens.get(request.headers.get("authorization")!.slice(7))?.ended ?? "token_unknown" });
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
@@ -945,6 +960,7 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "me" && ["tokens", "connections"].includes(id)) return this.signIns(request, identity, id, action);
+    if (area === "notifications") return this.inbox(request, url, identity);
     if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);

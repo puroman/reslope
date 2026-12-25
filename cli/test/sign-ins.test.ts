@@ -235,3 +235,44 @@ it("connectors disconnect removes a stored key once it is confirmed, and says wh
   state.tokens.get(power)!.ended = "token_revoked";
   expect(await cli(...args, "--yes", "--json")).toMatchObject({ code: 3, error: { code: "token_revoked", next: expect.stringMatching(/login --allow sign-ins$/) } });
 });
+
+const message = (n: number, more: object = {}) => ({ id: "ntf_" + n, createdAt: n * 1000, readAt: null, available: true as const, threadId: "thr_1", messageId: "msg_" + n, author: "Bob", agent: false, mentioned: n % 2 === 0,
+  excerpt: "Tide " + n, siteTitle: "Report", versionNumber: 2, shared: false, shareLabel: null, ...more });
+
+it("notifications list goes through the pages with the everyday sign-in", async ({ server }) => {
+  const { cli, everyday } = await ann(server, ["sign-ins"]), { state } = server;
+  state.notifications = [message(8, { excerpt: nasty, siteTitle: nasty, author: null }), message(7, { agent: true, excerpt: "" }), message(6, { readAt: 9 }), message(5), { id: "ntf_4", createdAt: 4000, readAt: null, available: false }, message(3), message(2), message(1)];
+  const ids = ({ value }: { value: { notifications: { id: string }[] } }) => value.notifications.map(row => row.id.slice(4)).join("");
+  const all = await cli("notifications", "list", "--json");
+  expect([ids(all as never), all.value.nextCursor]).toEqual(["87654321", null]);
+  expect(state.requests.filter(row => row.path.endsWith("/notifications")).every(row => row.auth === "Bearer " + everyday)).toBe(true);
+  expect(all.value.notifications[3]).toEqual({ id: "ntf_5", createdAt: 5000, readAt: null, available: true, mentioned: false, author: "Bob", agent: false, excerpt: "Tide 5", title: "Report", version: 2, shared: false, link: null, threadId: "thr_1", messageId: "msg_5" });
+  const first = await cli("notifications", "list", "--limit", "4", "--json");
+  expect([ids(first as never), first.value.nextCursor]).toEqual(["8765", "5000:ntf_5"]);
+  expect(first.err).toMatch(/^Next page: reslope --account=\S+ notifications list --limit 4 --cursor 5000:ntf_5 --json$/);
+  expect(ids(await cli("notifications", "list", "--limit", "4", "--cursor", "5000:ntf_5", "--json") as never)).toBe("4321");
+  expect(ids(await cli("notifications", "list", "--unread", "--json") as never)).toBe("875321");
+  expect((await cli("notifications", "list")).out).toMatch(/^ntf_8\t[^\n]*\tunread\tSomebody mentioned you in [^\n]*\n[^\n]*Bob \(through an agent\) replied in "Report", v2\t\(only an image\)\n[^\n]*\tread\t[^]*cannot be opened any more/);
+  expect((await cli("notifications", "list", "--cursor", "soon")).code).toBe(2);
+  expect(state.notifications.filter(row => row.readAt === null)).toHaveLength(7);
+  state.features = [];
+  expect(await cli("notifications", "list", "--json")).toMatchObject({ code: 1, error: { code: "not_supported" } });
+});
+
+it("notifications mark-read marks what was named, or all that were there when it looked", async ({ server }) => {
+  const { cli, terminal } = await ann(server), { state } = server, unread = () => state.notifications.filter(row => row.readAt === null).map(row => row.id);
+  state.notifications = [message(5), message(4), message(3), message(2), message(1, { readAt: 9 })];
+  for (const args of [[], ["ntf_1", "--all"], [""]]) expect((await cli("notifications", "mark-read", ...args)).code).toBe(2);
+  expect(await cli("notifications", "mark-read", "ntf_5", "ntf_9", "--json")).toMatchObject({ code: 1, error: { code: "not_found", message: "Nothing was marked. Not among your notifications: ntf_9" } });
+  expect(sent(server, "POST")).toEqual([]);
+  expect((await cli("notifications", "mark-read", "ntf_2", "ntf_1", "--json")).value).toEqual({ marked: ["ntf_2"], alreadyRead: ["ntf_1"], unclear: [], notMarked: [], changed: true });
+  expect(unread()).toEqual(["ntf_5", "ntf_4", "ntf_3"]);
+  expect(await terminal(losing("/notifications", "POST"))("notifications", "mark-read", "ntf_3", "ntf_4", "--json")).toMatchObject({ code: 5, value: { marked: [], unclear: ["ntf_3"], notMarked: ["ntf_4"] } });
+  // One arrives between the look and the change.
+  const late: Send = async (input, init) => { if (init.method === "POST") state.notifications.unshift(message(6)); return fetch(input, init); };
+  expect((await terminal(late)("notifications", "mark-read", "--all", "--json")).value).toEqual({ through: 5000, changed: true });
+  expect(unread()).toEqual(["ntf_6"]);
+  expect(await terminal(losing("/notifications", "POST"))("notifications", "mark-read", "--all", "--json")).toMatchObject({ code: 1, value: undefined, error: { next: expect.stringMatching(/notifications list --unread$/) } });
+  state.notifications = [];
+  expect((await cli("notifications", "mark-read", "--all", "--json")).value).toEqual({ through: null, changed: false });
+});

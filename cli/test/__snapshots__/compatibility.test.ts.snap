@@ -99,6 +99,8 @@ Commands:
                                    make one for another program
   apps                             The apps that are connected to my account:
                                    list and disconnect them
+  notifications                    Mentions of me, and replies in discussions
+                                   that I follow
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
@@ -1363,6 +1365,37 @@ Options:
   --unfiled      remove the current folder assignment
   -h, --help     display help for command
 Choose exactly one of --folder or --unfiled. Repeating a move is safe. Missing/inaccessible targets fail explicitly. If publication succeeded but moving failed, retry only the move.",
+  "reslope notifications": "Usage: reslope notifications [options] [command]
+
+Mentions of me, and replies in discussions that I follow
+
+Options:
+  -h, --help                   display help for command
+
+Commands:
+  list [options]               Show my notifications, newest first
+  mark-read [options] [id...]  Mark notifications as read
+  help [command]               display help for command",
+  "reslope notifications list": "Usage: reslope notifications list [options]
+
+Show my notifications, newest first
+
+Options:
+  --unread           only those I have not read
+  --limit <n>        how many, 1 to 200 (default: 30)
+  --cursor <cursor>  continue after a page, with its nextCursor
+  -h, --help         display help for command
+Listing marks nothing as read.",
+  "reslope notifications mark-read": "Usage: reslope notifications mark-read [options] [id...]
+
+Mark notifications as read
+
+Arguments:
+  id          IDs from notifications list
+
+Options:
+  --all       all up to the newest one there is now
+  -h, --help  display help for command",
   "reslope official": "Usage: reslope official [options] [command]
 
 Compatibility alias: use versions official

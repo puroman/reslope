@@ -193,6 +193,10 @@ export interface TokenRow { id: string; name: string; createdAt: number; lastUse
 export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
 /** `addedAt` is null when no key or connection is stored. The rest of the answer has the whole declaration. */
 export interface ConnectorKey { name: string; host: string; state: string; addedAt: number | null }
+/** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
+export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
+  available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
+  siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
 export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
 
 /**
@@ -469,6 +473,12 @@ export class ReslopeClient {
   revokeToken(id: string) { return this.confirmed("DELETE", "/api/v1/me/tokens/" + enc(id)); }
   apps() { return this.get<{ connections: AppRow[] }>("/api/v1/me/connections"); }
   disconnectApp(id: string) { return this.confirmed("DELETE", "/api/v1/me/connections/" + enc(id)); }
+  /** Newest first, 30 at once. Needs the feature `token-notifications`, as `markRead` does. */
+  notifications(query: { unread?: 1; before?: number; id?: string } = {}) {
+    return this.get<{ items: Notification[]; nextCursor: { time: number; id: string } | null }>("/api/v1/notifications", query);
+  }
+  /** One, or all up to a time. The server also confirms an ID that it does not know. */
+  markRead(which: { id: string } | { through: number }) { return this.confirmed("POST", "/api/v1/notifications", which); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
   private preflight() {
     if (this.identity) return this.identity;

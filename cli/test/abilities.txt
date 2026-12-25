@@ -187,8 +187,8 @@ reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comm
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | gap | -
 reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | gap | -
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | gap | -
-signed-in person | Read my notifications | GET /api/v1/notifications, GET /api/v1/notifications/{id} | gap | -
-signed-in person | Mark notifications read | POST /api/v1/notifications | gap | -
+signed-in person | Read my notifications | GET /api/v1/notifications, GET /api/v1/notifications/{id} | notifications list --unread --limit --cursor | -
+signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -
 
 ## Shared data and live connectors
 reader | List collections, limits and rules | GET /api/v1/artifacts/{slug}/data | data ls | reslope_data_read

@@ -1099,7 +1099,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
   }, 60_000);
 
-  it("tokens, apps and a connector key, with the power sign-ins", async () => {
+  it("tokens, apps, a connector key and notifications, with the power sign-ins", async () => {
     const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");
     /** With the token of the file, as another program. */
     const program = async (...args: string[]) => {
@@ -1112,7 +1112,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       const created = await ok("tokens", "create", "Nightly backup", "--out", file);
       expect(created).toMatchObject({ name: "Nightly backup", file, email: ann.email });
       expect(await program("whoami")).toMatchObject({ code: 0, value: { email: ann.email, powers: null } });
-      expect((await program("publish", page, "--title", "Tide of the backup")).code).toBe(0);
+      const { value: { slug } } = await program("publish", page, "--title", "Tide of the backup");
 
       await ok("login", "--allow", "sign-ins");
       const { tokens } = await ok("tokens", "list"), used = (where: string) => tokens.find((row: { usedHere: string | null }) => row.usedHere === where);
@@ -1121,6 +1121,26 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(used("extra-powers")).toMatchObject({ powers: ["sign-ins"], expiresAt: expect.any(Number) });
       expect(await cli("tokens", "revoke", used("sign-in").id, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("logout") });
       expect(await program("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
+
+      // A reply in a discussion that Ann started.
+      await ok("access", slug, "team");
+      const everyday = JSON.parse(readFileSync(join(dir, "ann/connections.json"), "utf8")).connections[0].id;
+      const bearer = JSON.parse(readFileSync(join(dir, "ann/credentials", everyday), "utf8")).tokens.accessToken;
+      const post = async (token: string, path: string, body: object) => {
+        const reply = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments${path}`, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ clientRequestId: crypto.randomUUID(), ...body }) });
+        expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+        return reply.json();
+      };
+      const { rows: [site] } = await pool.query("SELECT id, current_version_id FROM sites WHERE slug=$1", [slug]);
+      const { thread } = await post(bearer, "", { scope: { siteId: site.id, versionId: site.current_version_id, entry: { kind: "main" } }, body: "More contrast", anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } });
+      for (const body of ["Use blue", "Or green"]) await post(actors.team.token, `/${thread.id}/messages`, { body });
+      const { notifications, nextCursor } = await ok("notifications", "list", "--unread", "--limit", "1");
+      expect(notifications).toMatchObject([{ excerpt: "Or green", title: "Tide of the backup", readAt: null, available: true }]);
+      expect((await ok("notifications", "list", "--cursor", nextCursor)).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      expect(await ok("notifications", "mark-read", notifications[0].id)).toMatchObject({ marked: [notifications[0].id], changed: true });
+      expect((await ok("notifications", "list", "--unread")).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      await ok("notifications", "mark-read", "--all");
+      expect(await ok("notifications", "list", "--unread")).toEqual({ notifications: [], nextCursor: null });
 
       const now = Date.now();
       await pool.query(`INSERT INTO oauth_tokens (id, kind, grant_id, user_id, client_id, client_name, scope, resource, grant_created_at, created_at, expires_at, absolute_expires_at)
