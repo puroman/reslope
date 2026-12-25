@@ -62,29 +62,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect([unusable, await failure()]).toEqual([["Failed to download"], ["Failed to download"]]);
   });
 
-  it("offers the data that can be copied, and only an empty copy once the owner has refused", async () => {
-    answers["GET /fork"] = { body: { data: { state: "ready", documents: 1, collections: 2 } } };
-    answers["POST /fork"] = nth => nth === 1 ? { status: 403, body: { error: "Off", code: "data_copy_disabled" } } : { body: { slug: "copy" } };
-    await open("copy");
-    await page.locator('[role="radio"][data-unchecked], [role="radio"][aria-checked="false"]').click();
-    expect((await text('[role="dialog"]'))[0]).toContain("1 readable document · 2 collections");
-    await press("Create copy");
-    await page.waitForFunction(() => document.body.textContent!.includes("The owner has turned off copying data for this site."));
-    await press("Create copy");
-    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("copy");
-    expect(bodies).toEqual([{ data: "copy", source_version_id: "id7" }, { data: "empty", source_version_id: "id7" }]);
-  });
-
-  it("still allows an empty copy when the data cannot be checked", async () => {
-    answers["GET /fork"] = { status: 503, body: {} };
-    answers["POST /fork"] = { status: 413, body: { error: "Too much", code: "quota_exceeded" } };
-    await open("copy");
-    await page.waitForSelector(alert);
-    const unread = await text(alert);
-    await press("Create copy");
-    await expect.poll(async () => [unread, await text(alert)]).toEqual([["Could not check which data can be copied."], ["This copy exceeds the storage or document limit."]]);
-  });
-
   it("saves the owner's choice about copies", async () => {
     answers["PATCH /fork"] = { status: 500, body: {} };
     await open("copy-settings");

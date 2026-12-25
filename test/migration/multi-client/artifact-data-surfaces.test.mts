@@ -4,10 +4,7 @@ import { openPage, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const rules = { db: { rules: [{ path: "scores/owner", read: "owner", write: "owner" }] } };
-const visualSelector = "iframe.visual-editor-frame";
-const sourceSelector = "iframe.editor-preview";
 const readerSelector = "iframe.fs-frame";
-const sourceButton = ".editor-bar .ve-secondary";
 const fixturePage = (heading: string, link = "") => `<!doctype html><html><head><title>Surface fixture</title></head>
 <body><h1>${heading}</h1><p>Text to edit or read.</p>${link}<output></output>
 <script>
@@ -27,7 +24,7 @@ const fixturePage = (heading: string, link = "") => `<!doctype html><html><head>
 </script></body></html>`;
 
 for (const mount of ["", "/migration"]) {
-  test("Data through presentation and editor previews at " + (mount || "/"), {
+  test("Data through presentation previews at " + (mount || "/"), {
     timeout: 120_000,
     skip: Boolean(process.env.RESLOPE_MULTI_CLIENT_URL) && "Requires the disposable managed deployment",
   }, async t => {
@@ -144,38 +141,6 @@ for (const mount of ["", "/migration"]) {
     }
 
     const assertReleased = (tab: Page, index: any) => tab.waitForFunction((index: any) => window.hostCalls[index]?.aborted, { timeout: 3000 }, index);
-    async function assertNoWrites(api: any) {
-      assert.ok((await owner.evaluate(() => window.hostCalls)).every((call: any) => call.path !== mount + api + "/data/write"));
-      const stored = await json(api + "/data/read", "POST", { action: "get", path: "scores/open" });
-      assert.notEqual(stored.document.data.score, 999);
-    }
-
-    await watchRequests(owner);
-    await owner.bringToFront();
-    await openPage(owner, singleUrl + "/edit?version=" + single.versionId);
-    const visual = await frame(owner, visualSelector, "Historical", 43, true);
-    await owner.waitForSelector(".ve-mode button:first-child[aria-pressed=true]:not([disabled])");
-    await assertReadOnly(visual);
-    await owner.locator(".ve-mode button:last-child:not([disabled])").click();
-    await owner.waitForSelector(".ve-mode button:last-child[aria-pressed=true]");
-    await assertReadOnly(visual);
-    const visualStream = await stream(owner, singleApi, single.versionId);
-    await owner.locator(sourceButton).click();
-    await assertReleased(owner, visualStream);
-    const live = await frame(owner, sourceSelector, "Historical", 43, true);
-    await assertReadOnly(live);
-    const liveStream = await stream(owner, singleApi, single.versionId, visualStream);
-    await owner.$eval("textarea.editor-textarea", input => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input,
-        input.value.replace("<h1>Historical</h1>", "<h1>Draft</h1>"));
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await assertReleased(owner, liveStream);
-    const draft = await frame(owner, sourceSelector, "Draft", 43, true);
-    await assertReadOnly(draft);
-    await stream(owner, singleApi, single.versionId, liveStream);
-    await assertNoWrites(singleApi);
-
     const { versionId: uploadId } = await json("/api/v1/uploads", "POST", { title: "Folder preview" });
     for (const [name, html] of [
       ["index.html", fixturePage("Folder", '<a id="next" href="next.html">Next page</a>')],
@@ -189,32 +154,19 @@ for (const mount of ["", "/migration"]) {
     const folderApi = "/api/v1/artifacts/" + folder.slug;
     await seed(folderApi);
     const folderUrl = publicUrl + "/s/" + folder.slug;
-    const editor = await browser.newPage();
-    await watchRequests(editor);
-    await editor.bringToFront();
-    await openPage(editor, folderUrl + "/edit?version=" + folder.versionId);
-    await assertReadOnly(await frame(editor, visualSelector, "Folder", 42, true));
-    await editor.locator(sourceButton).click();
-    const saved = await frame(editor, sourceSelector, "Folder", 42, true);
-    await assertReadOnly(saved);
-    const [next] = await Promise.all([
-      saved!.waitForNavigation({ waitUntil: "domcontentloaded" }),
-      saved!.$eval("#next", (link: any) => link.click()),
-    ]);
-    assert.match(next!.headers()["content-security-policy"], /^sandbox /);
-    await assertReadOnly(await frame(editor, sourceSelector, "Folder next", 42, true));
-    assert.ok((await editor.evaluate(() => window.hostCalls)).every((call: any) => call.path !== mount + folderApi + "/data/write"));
-
-    await openPage(editor, folderUrl + "?presentation=1");
-    const presenting = await frame(editor, readerSelector, "Folder", 42, true);
-    const presentationStream = await stream(editor, folderApi, folder.versionId);
+    const viewer = await browser.newPage();
+    await watchRequests(viewer);
+    await viewer.bringToFront();
+    await openPage(viewer, folderUrl + "?presentation=1");
+    const presenting = await frame(viewer, readerSelector, "Folder", 42, true);
+    const presentationStream = await stream(viewer, folderApi, folder.versionId);
     const [presented] = await Promise.all([
       presenting!.waitForNavigation({ waitUntil: "domcontentloaded" }),
       presenting!.$eval("#next", (link: any) => link.click()),
     ]);
     assert.match(presented!.headers()["content-security-policy"], /^sandbox /);
-    await assertReleased(editor, presentationStream);
-    await frame(editor, readerSelector, "Folder next", 42, true);
-    await stream(editor, folderApi, folder.versionId, presentationStream);
+    await assertReleased(viewer, presentationStream);
+    await frame(viewer, readerSelector, "Folder next", 42, true);
+    await stream(viewer, folderApi, folder.versionId, presentationStream);
   });
 }

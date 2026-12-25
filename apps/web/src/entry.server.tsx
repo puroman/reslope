@@ -187,7 +187,7 @@ export function createWebHandler({
       responseHeaders.set("X-Frame-Options", approvalPage ? "DENY" : "SAMEORIGIN");
       responseHeaders.set("Content-Security-Policy", approvalPage ? "frame-ancestors 'none'" : "frame-ancestors 'self'");
       if (approvalPage) responseHeaders.set("Referrer-Policy", "same-origin");
-      const noIndex = !indexingEnabled || adminPage || approvalPage || routeId === "editor" || isAccountRoute(routeId) || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
+      const noIndex = !indexingEnabled || adminPage || approvalPage || isAccountRoute(routeId) || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
       const robots = noIndex ? "noindex, nofollow" : undefined;
       if (robots) responseHeaders.set("X-Robots-Tag", robots);
 

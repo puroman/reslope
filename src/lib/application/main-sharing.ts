@@ -19,7 +19,10 @@ const changeSchema = z.object({
   action: z.enum(["custom", "follow", "stop", "reset-passcode"]),
   policy: sharingPolicySchema.optional(),
   expectedRevision: z.number().int().nonnegative().optional(),
-}).strict();
+  expectedFollow: z.object({
+    policy: sharingPolicySchema, source: z.enum(["default", "folder", "all"]), sourceId: z.string().nullable(),
+  }).strict().optional(),
+}).strict().refine(change => change.action === "follow" || !change.expectedFollow, "expectedFollow belongs to the action follow");
 
 async function managedSite(request: Request, context: Context) {
   const site = await getSiteBySlug((await context.params).slug);

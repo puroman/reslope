@@ -7,7 +7,6 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { Page } from "puppeteer-core";
 import { feedAccounts, seedFeedFixture, startFeedOidcFixture } from "../../../apps/api/test/feed-fixture.mts";
@@ -20,9 +19,8 @@ const types: Record<string, string> = { ".js": "text/javascript", ".css": "text/
 
 /** Does what the desktop app will do: answers a page load at the server's address with the shipped page, whose files come from an origin of their own. */
 async function startInterface(t: TestContext, basePath: string) {
-  const pages: string[] = [], frames: string[] = [], refused: string[] = [], assets: string[] = [];
+  const pages: string[] = [], refused: string[] = [], assets: string[] = [];
   let origin = "";
-  const slow = { frames: 0 };
   const server = createServer(async (request, response) => {
     const path = request.url!.split("?")[0];
     if ("http://" + request.headers.host === origin) {
@@ -30,12 +28,6 @@ async function startInterface(t: TestContext, basePath: string) {
       if (!body) refused.push("asset " + path);
       else assets.push(path);
       response.writeHead(body ? 200 : 404, { "content-type": types[extname(path)] ?? "", "access-control-allow-origin": "*" }).end(body);
-      return;
-    }
-    if (request.headers["sec-fetch-dest"] === "iframe" && path === basePath + "/desktop-frame.html") {
-      frames.push(path);
-      await delay(slow.frames);
-      response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(await readFile(join(output, "desktop-frame.html")));
       return;
     }
     if (request.headers["sec-fetch-dest"] !== "document") {
@@ -55,7 +47,7 @@ async function startInterface(t: TestContext, basePath: string) {
   await once(server.listen(0, "127.0.0.1"), "listening");
   t.after(() => { server.closeAllConnections(); server.close(); });
   origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
-  return { origin, pages, frames, refused, assets, slow };
+  return { origin, pages, refused, assets };
 }
 
 export async function startDesktop(t: TestContext, basePath: string) {

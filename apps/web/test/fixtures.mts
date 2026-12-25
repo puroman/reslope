@@ -8,7 +8,6 @@ import type { TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseDirectoryPageSize } from "@reslope/contracts/directory";
-import { EDITOR_NONCE_HEADER, EDITOR_VERSION_HEADER } from "@reslope/contracts/editor/protocol";
 import { settingsBody } from "./fixtures-settings.mts";
 
 type SiteKind = "single" | "folder" | "document";
@@ -411,7 +410,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (route === "/api/v1/shares/reader-share") return read({ kind: "read", slug: "q3", title: readerTitle,
         description: readerDescription, artifactKind: "single", mode: "view", version, publicCard: false });
       if (route === "/api/v1/artifacts/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
-        kind: "single", version, discussion, editorAction: "edit",
+        kind: "single", version, discussion,
         ...(actor && liveSetup && { liveSetup: true }),
         ...(edits && { management: { visibility: "private", viewerId: readerUser, emailDomains: [] } }),
         details: { visibility: "private", audience: "private", tags: [], tagGroups: [], pinned: false,
@@ -423,27 +422,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (route === "/api/preview/q3/") {
         return response.writeHead(200, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(readerPreview);
       }
-      if (route === "/api/v1/artifacts/q3/edit-frame" && actor) {
-        const nonce = "fixture-reader-editor";
-        const editorPreview = readerPreview.replace("</body>", `<script>
-          addEventListener("message", event => {
-            if (event.source !== parent || event.data?.protocol !== "reslope-editor/1" || event.data.nonce !== "${nonce}") return;
-            event.ports[0]?.postMessage({ protocol: "reslope-editor/1", type: "ready", nonce: "${nonce}" });
-          });
-        </script></body>`);
-        return response.writeHead(200, {
-          "content-type": "text/html", "content-security-policy": "sandbox allow-scripts",
-          [EDITOR_NONCE_HEADER]: nonce, [EDITOR_VERSION_HEADER]: version.id,
-        }).end(editorPreview);
-      }
-      if (route === "/api/v1/artifacts/q3/editor") return read(requested ? { mode: "source", source: {
-        slug: "q3", title: readerTitle, kind: "single", entry: "index.html", versionId: version.id,
-        latestVersionId: readerVersions[0].id, canEdit: true, canPickVersion: true, connectSrc: [],
-        files: [{ path: "index.html", content: readerPreview, editable: true }],
-      } } : { mode: "picker", picker: {
-        slug: "q3", title: readerTitle, kind: "single", versions: readerVersions,
-        currentVersionId: readerVersions[0].id, currentEntry: "index.html", notice: null,
-      } });
       if (route === "/api/v1/artifacts/q3/official" || route === "/api/v1/artifacts/q3/versions") {
         return read({ versions: readerVersions.map(item => ({ ...item, actor: creator })),
           currentVersionId: readerVersions[0].id, officialVersionId: readerVersions[0].id, canManage: false });
@@ -637,7 +615,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (actor !== "member" && actor !== "admin" && actor !== "guest") return response.writeHead(401).end("{}");
       const guest = actor === "guest";
       const scope = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
-      const sites = guest ? [] : memberSites.filter(site => (
+      const sites = guest ? [] : scope === "public" ? publicSites : memberSites.filter(site => (
         scope === "feed" || (scope === "owned" && site.relationship === "owned") ||
         (scope === "collab" && site.relationship === "shared") || (scope === "pinned" && site.pinned)
       ));

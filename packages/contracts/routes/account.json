@@ -3,7 +3,7 @@
     "/api/v1/admin/log": {
       "get": {
         "operationId": "readAdminLog",
-        "summary": "Read the administrator audit log",
+        "summary": "Read what administrators did",
         "security": [
           {
             "ArtifactSession": []
@@ -14,15 +14,78 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the administrator audit log."
+            "description": "The newest log entries that match.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminLog"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is outside its limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "target",
+            "description": "Only entries with exactly this targetId.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "description": "How many entries. There are no pages.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ]
       }
     },
     "/api/v1/admin/maintenance": {
@@ -82,7 +145,7 @@
     "/api/v1/admin/overview": {
       "get": {
         "operationId": "readAdminOverview",
-        "summary": "Read platform administration counts",
+        "summary": "Read the state of the server",
         "security": [
           {
             "ArtifactSession": []
@@ -93,13 +156,44 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for platform administration counts."
+            "description": "Counts, the setup and the newest log entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverview"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         }
       }
@@ -272,7 +366,7 @@
     "/api/v1/admin/artifacts/{slug}": {
       "patch": {
         "operationId": "updateAdminSite",
-        "summary": "Update an artifact as an administrator",
+        "summary": "Take an artifact down or bring one back",
         "security": [
           {
             "ArtifactSession": []
@@ -283,19 +377,54 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an artifact as an administrator."
+            "description": "The artifact after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminArtifactState"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Unknown artifact, already in that state, no reason to take it down, deleted when it should be live, or the server has started to remove its files and it cannot be recovered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -307,11 +436,21 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminArtifactChange"
+              }
+            }
+          }
+        }
       },
       "delete": {
         "operationId": "deleteAdminSite",
-        "summary": "Delete an artifact as an administrator",
+        "summary": "Delete any artifact",
         "security": [
           {
             "ArtifactSession": []
@@ -322,16 +461,54 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an artifact as an administrator."
+            "description": "The artifact after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminArtifactState"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
-          "404": {
-            "description": "The resource was not found for this caller."
+          "400": {
+            "description": "Unknown or already deleted artifact, or no reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -343,7 +520,17 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminArtifactDeletion"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/artifacts/{slug}/owner": {
@@ -489,7 +676,7 @@
     "/api/v1/admin/users": {
       "get": {
         "operationId": "readAdminUsers",
-        "summary": "Read the administrator account listing",
+        "summary": "List accounts",
         "security": [
           {
             "ArtifactSession": []
@@ -500,21 +687,119 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the administrator account listing."
+            "description": "One page of the accounts that match.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccounts"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is outside its limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "description": "Text in the email address or the name, in any case.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "description": "The latest sign-in, the most stored bytes or the most artifacts first.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "storage",
+                "sites"
+              ],
+              "default": "recent"
+            }
+          },
+          {
+            "in": "query",
+            "name": "disabled",
+            "description": "1 for disabled accounts only. Leave it out for all.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "description": "Accounts per page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "description": "How many accounts to skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ]
       }
     },
     "/api/v1/admin/users/{id}": {
       "patch": {
         "operationId": "updateAdminUser",
-        "summary": "Update an account as an administrator",
+        "summary": "Disable or enable an account",
         "security": [
           {
             "ArtifactSession": []
@@ -525,19 +810,54 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an account as an administrator."
+            "description": "The account after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountState"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Unknown account, already in that state, no reason to disable, or an account that cannot be disabled: your own, an administrator of this server, or the only active administrator of an enabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -549,13 +869,23 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAccountChange"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/users/{id}/tenant": {
       "patch": {
         "operationId": "updateAdminUserTenant",
-        "summary": "Update an account's default workspace",
+        "summary": "Set an account's default workspace",
         "security": [
           {
             "ArtifactSession": []
@@ -566,19 +896,44 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an account's default workspace."
+            "description": "The default workspace after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDefaultWorkspace"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Unknown account, a workspace that is unknown, disabled or anonymous, a guest and any workspace but init, or an unknown field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -590,7 +945,17 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminDefaultWorkspaceChange"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/authorization/bindings": {
@@ -1280,7 +1645,7 @@
       },
       "post": {
         "operationId": "createNotifications",
-        "summary": "Create the account's notifications",
+        "summary": "Mark the account's notifications as read",
         "security": [
           {
             "ArtifactSession": []
@@ -1899,6 +2264,486 @@
         },
         "excluded": {
           "type": "integer"
+        }
+      }
+    },
+    "AdminLogEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "createdAt",
+        "action",
+        "actorKind",
+        "actorUserId",
+        "targetKind",
+        "targetId",
+        "reason",
+        "ip"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Milliseconds since 1970."
+        },
+        "action": {
+          "type": "string",
+          "description": "What was done, for example user.disable. New actions can appear."
+        },
+        "actorKind": {
+          "type": "string",
+          "enum": [
+            "user",
+            "token",
+            "system"
+          ],
+          "description": "user is an administrator, token the operator token, and system the server itself."
+        },
+        "actorUserId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The administrator's account. Null unless actorKind is user."
+        },
+        "targetKind": {
+          "type": "string",
+          "description": "What it was done to: user, site (an artifact) or system. New kinds can appear."
+        },
+        "targetId": {
+          "type": "string",
+          "description": "The ID of the account or artifact, or the name of a task or setting."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The reason given, or a summary of the change. Text for people."
+        },
+        "ip": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The network address the request came from."
+        }
+      }
+    },
+    "AdminOverview": {
+      "type": "object",
+      "required": [
+        "overview",
+        "runtime",
+        "recent"
+      ],
+      "properties": {
+        "overview": {
+          "type": "object",
+          "required": [
+            "users",
+            "disabledUsers",
+            "sites",
+            "anonymousSites",
+            "takenDownSites",
+            "deletedSites",
+            "byteTotal"
+          ],
+          "properties": {
+            "users": {
+              "type": "integer",
+              "description": "All accounts."
+            },
+            "disabledUsers": {
+              "type": "integer",
+              "description": "Accounts that are disabled."
+            },
+            "sites": {
+              "type": "integer",
+              "description": "Artifacts that are not deleted."
+            },
+            "anonymousSites": {
+              "type": "integer",
+              "description": "Those of them without an owner."
+            },
+            "takenDownSites": {
+              "type": "integer",
+              "description": "Those of them that are taken down."
+            },
+            "deletedSites": {
+              "type": "integer",
+              "description": "Deleted artifacts whose files are not yet removed for good."
+            },
+            "byteTotal": {
+              "type": "integer",
+              "description": "Stored bytes, with older versions and deleted artifacts whose files are not yet removed for good."
+            }
+          }
+        },
+        "runtime": {
+          "type": "object",
+          "required": [
+            "lines",
+            "warnings",
+            "errors"
+          ],
+          "properties": {
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The setup in use. Text for people."
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What should be looked at. Text for people."
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What is wrong with the setup. Text for people."
+            }
+          }
+        },
+        "recent": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminLogEntry"
+          },
+          "description": "The 20 newest log entries, newest first."
+        }
+      }
+    },
+    "AdminLog": {
+      "type": "object",
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminLogEntry"
+          },
+          "description": "Newest first."
+        }
+      }
+    },
+    "AdminAccount": {
+      "type": "object",
+      "required": [
+        "id",
+        "email",
+        "emailVerified",
+        "displayName",
+        "isAdmin",
+        "tenantId",
+        "memberships",
+        "siteCount",
+        "byteTotal",
+        "lastLoginAt",
+        "disabledAt",
+        "disabledReason"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "displayName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isAdmin": {
+          "type": "boolean",
+          "description": "Whether the verified address is in RESLOPE_ADMIN_EMAILS. A disabled account administers nothing."
+        },
+        "tenantId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The default workspace."
+        },
+        "memberships": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The workspaces the account belongs to."
+        },
+        "siteCount": {
+          "type": "integer",
+          "description": "Artifacts it owns that are not deleted."
+        },
+        "byteTotal": {
+          "type": "integer",
+          "description": "Stored bytes, with older versions and deleted artifacts whose files are not yet removed for good."
+        },
+        "lastLoginAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Milliseconds since 1970."
+        },
+        "disabledAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Milliseconds since 1970. Null for an active account."
+        },
+        "disabledReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "AdminAccounts": {
+      "type": "object",
+      "required": [
+        "users",
+        "total"
+      ],
+      "properties": {
+        "users": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminAccount"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "description": "How many accounts match. It is 0 on a page behind the last one."
+        }
+      }
+    },
+    "AdminAccountChange": {
+      "type": "object",
+      "required": [
+        "disabled"
+      ],
+      "properties": {
+        "disabled": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Required to disable. The person sees it when they try to sign in."
+        }
+      }
+    },
+    "AdminAccountState": {
+      "type": "object",
+      "required": [
+        "user"
+      ],
+      "properties": {
+        "user": {
+          "type": "object",
+          "required": [
+            "id",
+            "disabledAt",
+            "disabledReason"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "disabledAt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Milliseconds since 1970. Null for an active account."
+            },
+            "disabledReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "AdminDefaultWorkspaceChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenantId"
+      ],
+      "properties": {
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "An enabled workspace."
+        }
+      }
+    },
+    "AdminDefaultWorkspace": {
+      "type": "object",
+      "required": [
+        "tenantId",
+        "membershipAdded"
+      ],
+      "properties": {
+        "tenantId": {
+          "type": "string",
+          "description": "The default workspace now."
+        },
+        "membershipAdded": {
+          "type": "boolean",
+          "description": "Whether the account joined the workspace with this change."
+        }
+      }
+    },
+    "AdminArtifactChange": {
+      "type": "object",
+      "properties": {
+        "takenDown": {
+          "type": "boolean",
+          "description": "True takes the artifact down, false ends that."
+        },
+        "deleted": {
+          "type": "boolean",
+          "enum": [
+            false
+          ],
+          "description": "False recovers a deleted artifact. To delete one, use DELETE."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Required to take down. The owner can see it."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "takenDown"
+          ]
+        },
+        {
+          "required": [
+            "deleted"
+          ]
+        }
+      ]
+    },
+    "AdminArtifactDeletion": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "The owner can see it."
+        }
+      }
+    },
+    "AdminArtifactState": {
+      "type": "object",
+      "required": [
+        "site"
+      ],
+      "properties": {
+        "site": {
+          "type": "object",
+          "required": [
+            "id",
+            "slug",
+            "updatedAt",
+            "takenDownAt",
+            "takenDownReason",
+            "deletedAt"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "integer",
+              "description": "Milliseconds since 1970."
+            },
+            "takenDownAt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Milliseconds since 1970. Null unless it is taken down."
+            },
+            "takenDownReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "deletedAt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Milliseconds since 1970. Null unless it is deleted."
+            }
+          }
+        }
+      }
+    },
+    "AdminError": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string",
+          "description": "Text for people."
+        },
+        "code": {
+          "type": "string",
+          "description": "insufficient_scope for an app's token without the scope."
         }
       }
     }

@@ -1,7 +1,6 @@
 import type { Translator } from "@reslope/contracts/i18n";
 import { browserRandomId } from "../browser-random-id";
-import { rememberEditToken } from "../editor/edit-token";
-import { createUploads, type Upload, type UploadBrowser, type UploadEvents } from "./core/publish";
+import { createUploads, type UploadBrowser } from "./core/publish";
 
 /** Private browsing and blocked storage only cost the memory of interrupted archives. */
 const optional = <T>(step: () => T) => { try { return step(); } catch { return null; } };
@@ -30,14 +29,6 @@ export function uploadBrowser(request: typeof fetch, base = ""): UploadBrowser {
   };
 }
 
-/** The upload core of one screen. A guest's edit token is kept, or they could not change the page later. */
-export function browserUploads(request: typeof fetch, t: Translator, base: string) {
-  const uploads = createUploads(uploadBrowser(request, base.replace(/\/$/, "")), t);
-  return {
-    async publish(upload: Upload, events?: UploadEvents) {
-      const result = await uploads.publish(upload, events);
-      if (result && "editToken" in result && result.editToken) rememberEditToken(result.slug, result.editToken);
-      return result;
-    },
-  };
-}
+/** The upload core of one screen. */
+export const browserUploads = (request: typeof fetch, t: Translator, base: string) =>
+  createUploads(uploadBrowser(request, base.replace(/\/$/, "")), t);

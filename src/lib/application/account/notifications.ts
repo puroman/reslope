@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertPresentedBearerAlive } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { resolveCommentAccess } from "@/lib/comments/access";
 import { commentResponse, commentBody } from "@/lib/comments/http";
@@ -8,10 +9,10 @@ import type { BrowserNotificationTarget } from "@reslope/contracts/browser";
 import { fail } from "@/lib/comments/store";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getSite, getVersion } from "@/lib/db-sites";
-import { isTokenSession } from "@/lib/publish-token";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
 import { safeRelativePath } from "@/lib/storage";
+import type { Session } from "@/lib/types";
 import { canReadVersion } from "@/lib/share";
 import {
   listNotifications,
@@ -21,12 +22,12 @@ import {
   type Inbox,
 } from "@/lib/notifications/service";
 
-async function browserSession(request: Request) {
+async function person(request: Request) {
   const session = await resolveSession(request);
-  return session && !isTokenSession(session) ? session : fail(401, "A browser session is required");
+  await assertPresentedBearerAlive(request, session);
+  return session ?? fail(401, "Sign in to see your notifications");
 }
-async function openInbox(request: Request): Promise<Inbox> {
-  const session = await browserSession(request);
+async function openInbox(request: Request, session: Session): Promise<Inbox> {
   await assertSessionCurrent(rbacQuery, session);
   return {
     q: rbacQuery, userId: session.userId, retentionDays: policy.notificationRetentionDays,
@@ -49,7 +50,7 @@ export function GET(request: Request) {
     const input = query.parse(
       Object.fromEntries(new URL(request.url).searchParams),
     );
-    const inbox = await openInbox(request);
+    const inbox = await openInbox(request, await person(request));
     if (input.badge) return { hasUnread: await hasUnreadNotifications(inbox) };
     return listNotifications(inbox, {
       unread: Boolean(input.unread),
@@ -66,7 +67,7 @@ export function POST(request: Request) {
       })
       .strict()
       .parse(await commentBody(request));
-    const session = await browserSession(request);
+    const session = await person(request);
     if (!csrfSafe(request)) fail(403, "Invalid request origin");
     return rbacTransaction(async q => {
       await assertSessionCurrent(q, session);
@@ -85,7 +86,8 @@ export function readTarget(request: Request, { params }: { params: Promise<{ id:
     const account = request.headers.get(ACCOUNT_HEADER);
     const headers = { cookie: request.headers.get("cookie") ?? "", ...(account !== null && { [ACCOUNT_HEADER]: account }) };
     const browser = new Request(url, { headers, signal: request.signal });
-    const target = await notificationTarget(await openInbox(browser), id);
+    const session = await resolveSession(browser) ?? fail(401, "A browser session is required");
+    const target = await notificationTarget(await openInbox(browser, session), id);
     if (!target) return fail(404, "Notification not available");
     const { site, scope, threadId, messageId } = target;
     const versionId = scope.entry.kind === "main" && !await canReadVersion(browser, site, scope.versionId)
