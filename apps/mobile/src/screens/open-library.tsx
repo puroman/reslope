@@ -18,7 +18,7 @@ interface Props {
 
 /** The first screen of a new installation: it asks for the server's address, and says at once if the app cannot use it. */
 export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Props) {
-  const { top } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const { checkServer, allowsHttp, setAllowsHttp } = useData();
   const [typed, setTyped] = useState(initialAddress);
   const [typing, setTyping] = useState(false);
@@ -29,6 +29,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
   const notice = problem && words(problem);
   const wrong = notice?.kind === "problem";
   const address = typed.trim();
+  const action = asking ? t("Checking…") : wrong ? t("Try again") : t("Continue");
   const ready = address !== "" && !asking && (problem?.problem !== "insecure" || allowsHttp);
 
   const drop = useCallback(() => {
@@ -58,7 +59,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
     AccessibilityInfo.announceForAccessibilityWithOptions(`${title}. ${text}`, { queue: true });
   };
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pb-6" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5" contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ paddingTop: top + (typing ? 24 : problem ? 36 : 64) }}>
         <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">
           <View className="size-8 rounded-full border-7 border-brand" />
@@ -111,6 +112,8 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
       )}
       <Pressable
         accessibilityRole="button"
+        // Without it, Android names the button "busy" while it asks, and an iPhone reads the spinner first.
+        accessibilityLabel={action}
         android_ripple={{ borderless: false }}
         aria-busy={asking}
         className="mt-4 min-h-12.5 flex-row items-center justify-center gap-2.5 overflow-hidden rounded-full bg-primary px-4.5 disabled:opacity-64 ios:active:opacity-80"
@@ -120,7 +123,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
         onPress={submit}
       >
         {asking && <ActivityIndicator colorClassName="accent-primary-foreground" />}
-        <Text className="text-base font-medium text-primary-foreground">{asking ? t("Checking…") : wrong ? t("Try again") : t("Continue")}</Text>
+        <Text className="text-base font-medium text-primary-foreground">{action}</Text>
       </Pressable>
     </ScrollView>
   );
