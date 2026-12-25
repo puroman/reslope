@@ -1,6 +1,6 @@
 /** `reslope admin export` and `admin diff`: the configuration of the server as a file. Neither changes the server. */
 import { randomUUID } from "node:crypto";
-import { rename, rm, writeFile } from "node:fs/promises";
+import { link, rename, rm, writeFile } from "node:fs/promises";
 import type { Command } from "commander";
 import { reads } from "./arguments.js";
 import { count, type AdminTools } from "./admin-shared.js";
@@ -18,11 +18,16 @@ export async function store(file: string, content: string | Uint8Array, force?: 
   const options = { mode: 0o600, flag: "wx" }, temp = file + "." + randomUUID();
   try {
     await writeFile(temp, content, options);
-    // An empty file holds a new name. Unlike a link, this works on every file system.
-    if (!force) await writeFile(file, "", options).catch((error: NodeJS.ErrnoException) => {
+    if (force) return await rename(temp, file);
+    const taken = (error: NodeJS.ErrnoException) => {
       throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file, or replace it with --force.", { file }), EXIT.usage) : error;
+    };
+    // A link never replaces a file. Where the file system has none, an empty file holds the new name.
+    await link(temp, file).catch(async (error: NodeJS.ErrnoException) => {
+      if (error.code === "EEXIST") taken(error);
+      await writeFile(file, "", options).catch(taken);
+      await rename(temp, file);
     });
-    await rename(temp, file);
   } finally { await rm(temp, { force: true }); }
 }
 
