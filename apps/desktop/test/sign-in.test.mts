@@ -1150,18 +1150,21 @@ it("keeps two accounts on one server apart, and says which one is shown", async 
   assert.equal(listed().length, 2);
 });
 
+/** The first account publishes an artifact for the team. */
+const publishShared = () => ask("run", 1, `(async () => {
+  const { slug, versionId } = await fetch("/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Shared", mode: "folder", files: [{ path: "index.html", content: "<h1>Shared</h1>" }] }) }).then(answer => answer.json());
+  await fetch("/api/v1/artifacts/" + slug + "/sharing", { method: "PUT", headers: { "content-type": "application/json" }, body: '{"visibility":"team"}' });
+  const { discussion: { siteId } } = await fetch("/api/v1/artifacts/" + slug + "?view=metadata&controls=reader").then(answer => answer.json());
+  return { slug, versionId, siteId };
+})()`);
+
 it("sends an upload and a comment under the account that made them, also while the person switches and a session is renewed", async () => {
   await startWithTwo();
   const ids: string[] = [];
   for (const view of [1, 2]) ids.push((await ask("run", view, `fetch("/api/v1/auth/me").then(answer => answer.json())`)).user.id);
   // The sample artifacts have no files, and a comment needs one.
-  const page = await ask("run", 1, `(async () => {
-    const { slug, versionId } = await fetch("/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: "Shared", mode: "folder", files: [{ path: "index.html", content: "<h1>Shared</h1>" }] }) }).then(answer => answer.json());
-    await fetch("/api/v1/artifacts/" + slug + "/sharing", { method: "PUT", headers: { "content-type": "application/json" }, body: '{"visibility":"team"}' });
-    const { discussion: { siteId } } = await fetch("/api/v1/artifacts/" + slug + "?view=metadata&controls=reader").then(answer => answer.json());
-    return { slug, versionId, siteId };
-  })()`);
+  const page = await publishShared();
   const place = `/api/v1/artifacts/${page.slug}/comments`, scope = { entry: { kind: "main" }, siteId: page.siteId, versionId: page.versionId };
   const before = server.calls.length, rounds = 4;
   server.delay("/api/v1/auth/app-session", 300);
@@ -1188,6 +1191,71 @@ it("sends an upload and a comment under the account that made them, also while t
   const { items } = await ask("run", 1, `fetch("${place}?versionId=${scope.versionId}").then(answer => answer.json())`);
   const written = items.map(({ messages }: { messages: { items: { authorUserId: string; content: { body: string } }[] } }) => messages.items[0].authorUserId + " " + messages.items[0].content.body);
   assert.deepEqual(written.sort(), ids.flatMap((id, at) => Array.from({ length: rounds }, (_, round) => `${id} From ${at + 1}, ${round}`)).sort());
+});
+
+it("says what is unread for each account, as the bell of that account counts it, and when a sign-in has ended", async () => {
+  const [owner] = await startWithTwo(), { slug, versionId, siteId } = await publishShared();
+  const inbox = "/api/v1/notifications", place = `/api/v1/artifacts/${slug}/comments`;
+  const send = (view: number, path: string, body: object) => ask("run", view, `fetch(${JSON.stringify(path)}, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ clientRequestId: crypto.randomUUID(), ...${JSON.stringify(body)} }) }).then(async answer => [answer.status, await answer.json()])`);
+  const scope = { entry: { kind: "main" }, siteId, versionId };
+  const [status, { thread }] = await send(1, place, { body: "First", anchor: { filePath: "index.html", schemaVersion: 1, kind: "document" }, scope });
+  assert.equal(status, 201);
+  const reply = async (view: number, body: string) => assert.equal((await send(view, `${place}/${thread.id}/messages`, { body }))[0], 200);
+  const bell = (view: number) => ask("run", view, `Promise.all(["?badge=1", "?unread=1"].map(query => fetch("${inbox}" + query).then(answer => answer.json()))).then(([{ hasUnread }, { items }]) => [hasUnread, items.length])`);
+  const lines = () => ask("run", 0, `[...document.querySelectorAll(".menu .conn")].map(row => row.querySelector(".news").innerText)`);
+  const marks = () => ask("run", 0, `[...document.querySelectorAll(".switch .marks > *")].map(({ classList }) => classList.value)`);
+  const openMenu = () => ask("run", 0, `void document.querySelector(".switch").click()`);
+  const tip = () => ask("run", 0, `document.querySelector(".switch").title.split("\\n").slice(1)`);
+
+  // Each writes to the other. The owner gets one answer, and the collaborator, who follows the discussion from then on, two.
+  await reply(2, "One");
+  await reply(1, "Two");
+  await reply(1, "Three");
+  assert.deepEqual([await bell(1), await bell(2)], [[true, 1], [true, 2]]);
+  assert.deepEqual(await marks(), []);
+  await openMenu();
+  await eventually(lines, ["1 unread mention or reply", "2 unread mentions and replies"]);
+  assert.deepEqual([await marks(), await tip()], [["dot"], [`Reslope · ${emails[0]}: 1 unread mention or reply`]]);
+  // The answers arrive while the menu is open, and the focus stays in it.
+  assert.equal(await ask("run", 0, "document.activeElement.dataset.id === document.querySelector('.conn[aria-checked=true]').dataset.id"), true);
+  // Asking has marked nothing as read, and each question named its own account.
+  assert.deepEqual([await bell(1), await bell(2)], [[true, 1], [true, 2]]);
+
+  // Whoever reads them in the page finds no mark after the switch.
+  await show(1);
+  await eventually(marks, ["dot"]);
+  assert.deepEqual(await tip(), [`Reslope · ${emails[1]}: 2 unread mentions and replies`]);
+  assert.equal(await ask("run", 1, `fetch("${inbox}", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ through: Date.now() }) }).then(answer => answer.status)`), 200);
+  await show(2);
+  await eventually(marks, []);
+  assert.deepEqual([await bell(1), await bell(2)], [[false, 0], [true, 2]]);
+
+  // The server cannot say it. Then there is no mark, and not the number from before.
+  await show(1);
+  await eventually(marks, ["dot"]);
+  server.answerInstead((path, response) => path === inbox && !!response.writeHead(404, { "content-type": "application/json" }).end("{}"));
+  try {
+    await openMenu();
+    await eventually(marks, []);
+    assert.deepEqual(await lines(), ["", ""]);
+  } finally { server.answerInstead(null); }
+
+  // The server ends a sign-in while its page is behind the other one. The app finds out by itself, and says so in Settings too.
+  await show(2);
+  await quiet();
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  await openSettings();
+  await eventually(accounts, [emails[0] + signedOutRow, emails[1] + signedInRow]);
+  await press("Back to Reslope");
+  assert.deepEqual([await marks(), await tip()], [["alert"], [`Reslope · ${emails[0]}: Session expired`]]);
+  assert.equal(await personIn(2), emails[1]);
+  await quiet();
+  const before = server.calls.length;
+  await openMenu();
+  await quiet();
+  const asked = server.calls.slice(before).filter(({ path }) => path === inbox);
+  assert.equal(asked.length, 1, "It asks for an account whose sign-in has ended");
 });
 
 for (const [ending, killed] of [["a sign-out", false], ["a sign-out", true], ["a removal", false], ["a removal", true]] as const) {
@@ -1379,7 +1447,7 @@ it("switches to another account without signing anybody out, and keeps the page 
   await eventually(() => ask("run", 2, `!!document.querySelector(".account-trigger > button")`), true);
   count = opened.length;
   await switchInPage(2);
-  await eventually(() => ask("run", 0, `[...document.querySelectorAll(".menu .conn .what")].map(({ innerText }) => innerText)`), emails);
+  await eventually(() => ask("run", 0, `[...document.querySelectorAll(".menu .conn .line")].map(({ innerText }) => innerText)`), emails);
   await press("Reslope · " + emails[0]);
   await eventually(() => shows(".switch"), "Reslope " + emails[0]);
   assert.equal(await shows(".menu"), null);
