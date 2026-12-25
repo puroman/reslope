@@ -1291,16 +1291,17 @@ reslope workspace defaults set design --viewers view
 
 - **`--audience` and `--comments` are for new artifacts:** of everybody in the workspace who has no
   [defaults of their own](#what-new-artifacts-start-with), unless they choose the access when they publish. Existing artifacts keep theirs.
-- **`--viewers` changes existing artifacts too, at once,** whoever owns them. With `edit`, viewers may change the content, and read and
-  download the source files; `view` ends that, unless a role allows it. This counts for accounts that the main link lets in by itself
+- **`--viewers` changes existing artifacts too, at once,** whoever owns them. With `edit`, viewers may change the content and read its
+  source; `view` ends that, unless a role allows it. This counts for accounts that the main link lets in by itself
   (`team`, `login`, `unlisted`, `public`), not for guests, people who came in with a passcode, or artifacts without an owner.
+  Whoever can open an artifact can download it, with either setting.
   An artifact with a setting of its own (`reslope access SLUG --viewers`) keeps it.
 - **What you do not name stays.** `inherited` and `viewersInherited` say whether the value still comes from the server. Once a workspace
   has its own audience and comments, the server offers no way back to that; for `viewers`, the settings in the browser do.
 - **It asks** if new artifacts would be open to more people, if the workspace followed the server until now, and always for `--viewers edit`. Without a terminal and with `--json`
   that needs `--yes` (otherwise exit code 2).
 - **Exit code 4:** the defaults changed before yours were sent, and nothing was saved. **Exit code 5:** `--viewers` is a request of
-  its own, and only the first of the two was saved. What closes goes first: `--viewers view` before the audience and comments, `edit` after them.
+  its own. The first of the two was saved, and the second was not, or its answer was lost (`failed.maybeSaved`). What closes goes first: `--viewers view` before the audience and comments, `edit` after them.
   **A lost answer** to the first is exit code 1, and the second is not sent: look with `defaults show` before you repeat the command.
 - **It needs a person,** an administrator of the workspace or of the server after `login --allow workspaces`. The operator token alone is
   refused (`personal_sign_in_required`). In a disabled workspace, only an administrator of the server can see or change them.

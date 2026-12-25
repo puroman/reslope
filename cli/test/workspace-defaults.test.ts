@@ -68,9 +68,9 @@ it("says first that a change for viewers counts for existing artifacts, and othe
   for (const viewers of ["view", "edit"]) for (const more of [[], ["--audience", "public"]])
     expect((await effects("--viewers", viewers, ...more))[0]).toMatch(/^This also changes artifacts that exist already, at once and whoever owns them, except those with a setting of their own\.$/);
   // The server gives viewers `site.content.edit` and `site.source.export`, and only to accounts that the main link itself lets in.
-  const reach = "This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner.";
-  expect((await effects("--viewers", "edit")).slice(1, 3)).toEqual(["Viewers may then change the content, and read and download the source files.", reach]);
-  expect((await effects("--viewers", "view")).slice(1, 3)).toEqual(["Viewers may then no longer change the content, or read and download the source files, unless a role allows it.", reach]);
+  const reach = "This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner. Whoever can open an artifact can download it, with either setting.";
+  expect((await effects("--viewers", "edit")).slice(1, 3)).toEqual(["Viewers may then change the content and read its source.", reach]);
+  expect((await effects("--viewers", "view")).slice(1, 3)).toEqual(["Viewers may then no longer change the content or read its source, unless a role allows it.", reach]);
   expect((await effects("--comments", "off")).join("\n")).toMatch(/Artifacts that exist already keep their access/);
   expect((await effects("--comments", "off")).join("\n")).not.toMatch(/also changes artifacts/);
 });
