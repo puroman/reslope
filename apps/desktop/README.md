@@ -140,3 +140,11 @@ It takes the source from postgresql.org, compares its SHA-256, keeps only the fi
 The result needs macOS 12, or a Linux with glibc 2.34, such as RHEL 9, Debian 12 or Ubuntu 22.04. Built on a newer system, it can need a newer glibc. For a new release of PostgreSQL, change the version and the SHA-256 at the top of `postgres/build.sh`.
 
 When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. For a release, `gh workflow run desktop-postgres.yml` on `main` makes all three.
+
+## The keeper of the database
+
+The app will run its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
+
+The app has to give the database a new, private folder for its socket at each start, and removes the older ones after the keeper has said `ready`. The folder that holds them belongs to one library only, because another library's socket in it would go too. PostgreSQL leaves its number beside the socket when it is killed, and refuses to start if another program has that number by then.
+
+`keeper/keeper.c` says how. Nothing uses it yet. `bun run --cwd apps/desktop keeper` builds it and ends each program in every way, on macOS or Linux. It needs a C compiler and the archive from `bun run --cwd apps/desktop postgres`.
