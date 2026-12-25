@@ -223,7 +223,9 @@ async function start() {
     if (after) return after;
     if (result.ok) return "ready";
     switch (result.reason) {
-      case "busy": case "too-old": case "storage": return result.reason;
+      // It lacks what the app asks for, which can also be because it is newer.
+      case "too-old": return (await askSignIn(connection.baseUrl).catch(() => null))?.can === "too-new" ? "too-new" : "too-old";
+      case "busy": case "storage": return result.reason;
       // Not by the person, who is asked above.
       case "signed-out": case "wrong-account": return "expired";
       default: return "down";
@@ -279,7 +281,10 @@ async function start() {
       const { id } = current, kept = !!await servers.kept.get(id);
       const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
-        reached: async () => "found" in await checkServer(current.baseUrl, true, read),
+        reached: async () => {
+          const result = await checkServer(current.baseUrl, true, read);
+          return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
+        },
         session: () => sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,

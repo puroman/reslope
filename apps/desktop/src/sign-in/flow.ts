@@ -4,8 +4,8 @@ import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@res
 /** The server to sign in to. With a connection, `expected` is the person who has to sign in to it again. `another` is for a person who is not signed in there yet. */
 export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string; another?: boolean }
 
-/** Where a sign-in is, or how it ended. `finishing` is after the browser came back, `timed-out` when it did not in time, and `off` a server without any sign-in. */
-export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out">;
+/** Where a sign-in is, or how it ended. `finishing` is after the browser came back, `timed-out` when it did not in time, `off` a server without any sign-in, and `too-new` one that needs a newer app. */
+export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | "too-new" | Exclude<Reason, "invalid-return" | "signed-out">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
 export interface SigningIn {
@@ -31,7 +31,7 @@ export interface Host {
   /** Whether this computer can keep a sign-in without storing it as plain text. */
   canKeep(): boolean;
   /** What the server can do. Fails if it gives no answer. */
-  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "busy"; release?: string }>;
+  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "too-new" | "busy"; release?: string }>;
   /** Waits for the browser at an address of this computer. `arrive` says whether the return was the right one. */
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
   openBrowser(address: string): void;

@@ -583,6 +583,69 @@ it("signs out while the server cannot be reached, and asks it nothing about that
   assert.deepEqual(asked(), before);
 });
 
+/** Lets the server say something else about itself, and take back addresses that it does not know then. */
+const pretend = (instance: object, ...unknown: string[]) => server.answerInstead((path, response) => {
+  if (path !== "/api/v1/instance" && !unknown.includes(path)) return false;
+  return !!response.writeHead(unknown.includes(path) ? 404 : 200, { "content-type": "application/json" }).end(JSON.stringify({ displayName: "Reslope", signInEnabled: true, ...instance }));
+});
+const tooOld = "The server has to be on version 0.3.1 or newer. Ask the person who runs it to update it. Until then, use it in your browser.";
+const tooNew = "Update the app. Until then, use the server in your browser.";
+
+it("signs in to a server that reports itself as release 0.3.1 does, and shows its library without a warning", async () => {
+  await startFresh();
+  // It names the version of its API, and neither its release nor its features.
+  pretend({ apiVersions: ["1"] });
+  try {
+    await signIn();
+    assert.equal(await shows(".row"), `O owner@team.example.test ${host()}`);
+    await press("Open Reslope");
+    await showsPage(1, "Owned 13");
+    assert.equal(await personIn(1), "owner@team.example.test");
+    assert.equal(await shows("h1"), null);
+    assert.ok(ofApp("/api/v1/auth/app-session").some(({ method, status }) => method === "GET" && status === 405), "The app did not find out what the server can do");
+  } finally { server.answerInstead(null); }
+});
+
+it("says which side is too old when a person opens a server or signs in to it, and opens no browser", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  const session = ["/api/v1/auth/me", "/api/v1/auth/app-session"], count = opened.length;
+  for (const [instance, title, text] of [
+    [{ release: "0.2.4" }, "This server runs an older Reslope", tooOld],
+    [{ apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }, "This app is too old for this server", tooNew],
+  ] as const) {
+    pretend(instance, ...session);
+    try {
+      await ask("run", 1, "void location.reload()");
+      await eventually(() => shows("h1"), title);
+      assert.equal(await shows(".card > p"), text);
+    } finally { server.answerInstead(null); }
+    await press("Try again");
+    await eventually(() => shows("h1"), null);
+    await showsPage(1, "Owned 13");
+  }
+  await pressSignOut();
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  for (const [instance, title, text] of [
+    [{ release: "0.2.4" }, "This server runs Reslope 0.2.4", tooOld],
+    [{ apiVersions: ["2"], features: ["app-session"] }, "This app is too old for this server", tooNew],
+    [{ apiVersions: ["1"], features: ["app-session"], signInEnabled: false }, "Sign-in isn’t set up on this server",
+      "The app can’t open this library until it is. Ask the person who runs the server to set up sign-in."],
+  ] as const) {
+    pretend(instance, "/api/v1/auth/app-session");
+    try {
+      await press("Sign in");
+      await eventually(() => shows("h1"), title);
+      assert.equal(await shows(".card > p"), text);
+      await press("Back");
+      await eventually(() => shows("h1"), "Signed out of Reslope");
+    } finally { server.answerInstead(null); }
+  }
+  assert.equal(opened.length, count);
+});
+
 it("says that the person signed out only if they did, also after a sign-in that did not work out", async () => {
   await startFresh();
   const owner = await signIn(), session = "/api/v1/auth/app-session", expired = "Sign in to Reslope again", signedOut = "Signed out of Reslope";
@@ -755,7 +818,7 @@ it("leaves nothing of a sign-in that was cancelled while its session opens", asy
 
 it("does not go to a server whose sign-in was cancelled before its session opened", async () => {
   const other = createServer((_request, response) => response.writeHead(200, { "content-type": "application/json" })
-    .end(JSON.stringify({ displayName: "Other", signInEnabled: false, apiVersions: ["1"] })));
+    .end(JSON.stringify({ displayName: "Other", signInEnabled: false, apiVersions: ["1"], features: ["app-session"] })));
   const otherAddress = await listen(other), session = "/api/v1/auth/app-session";
   const shown = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).currentId;
   try {
