@@ -1,10 +1,19 @@
 import { useCallback, useRef, useState } from "react";
-import { requestFork } from "../reader/fork-data-dialog";
+import { call } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { removed, sourceLink } from "./core/links";
 
 type Services = { request: typeof fetch; refresh(): void; navigate(path: string): void; forgetRecent?(slug: string): void };
 type Target = { title: string; slug: string };
+
+/** Copies an artifact. A failure carries the server's words, or none: the caller then has its own. */
+async function requestFork(request: typeof fetch, slug: string, versionId?: string, shareToken?: string) {
+  const result = await call<{ slug: string }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/fork`, "", {
+    method: "POST", body: versionId ? { source_version_id: versionId } : undefined, headers: shareToken ? { "x-artifact-share": shareToken } : undefined,
+  });
+  if (typeof result.slug !== "string") throw new Error();
+  return result;
+}
 
 export function useSiteActions(io: Services) {
   const { path, t } = useUi();
