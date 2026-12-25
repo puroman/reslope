@@ -76,6 +76,24 @@ it("sends one that is taken down, and none that is deleted or in a disabled work
   expect(await entries(slug)).toHaveLength(before.length + 2);
 });
 
+it("lists the versions for the same people and on the same terms, with a record", async () => {
+  const { ada, ben, slug, first, second, id, headers } = await start(), sent = { ...headers, ...why };
+  const list = (who: Headers, name = slug) => send("GET", `/api/v1/admin/artifacts/${name}/versions`, who);
+  const { versions, currentVersionId } = (await made("GET", `/api/v1/artifacts/${slug}/versions`, ben.headers));
+  await rbacQuery("UPDATE sites SET taken_down_at=1 WHERE slug=$1", [slug]);
+  const answer = await list(sent);
+  expect([answer.status, answer.json]).toEqual([200, { versions, currentVersionId }]);
+  expect(answer.json.versions).toMatchObject([{ id: second, number: 2, current: true, official: false }, { id: first, number: 1, current: false, official: false }]);
+  expect(await entries(slug)).toEqual([{ actor_user_id: ada.id, token_id: id, action: "site.versions_view", reason: "Ada left: сохранить отчёт" }]);
+  expect(brief(await list(headers))).toEqual([400, "reason_required"]);
+  expect((await list(sent, "nothing")).status).toBe(404);
+  expect(brief(await list({ ...(await token(ada, "admin")).headers, ...why }))).toEqual([403, "insufficient_scope"]);
+  // Not for an administrator of the workspace.
+  await administers(ben);
+  expect(brief(await list({ ...(await token(ben, "artifacts")).headers, ...why }))).toEqual([403, "role_required"]);
+  expect(await entries(slug)).toHaveLength(1);
+});
+
 it("needs a usable reason, and says nothing about the artifact without one", async () => {
   const { slug, headers } = await start(), long = "x".repeat(501);
   for (const reason of [{}, { "x-management-reason": "" }, { "x-management-reason": "  " }, { "x-management-reason": long },
