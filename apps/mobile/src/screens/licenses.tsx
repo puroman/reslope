@@ -15,7 +15,7 @@ export function LicenseList({ onPart }: { onPart: (name: string) => void }) {
         data={parts}
         keyExtractor={part => part.name}
         renderItem={({ item: { name, license }, index }) => (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${license}`} onPress={() => onPart(name)} className={`${rowClass(endsOf(index, parts.length))} py-2.5`}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${license}`} onPress={() => onPart(name)} className={`${rowClass(endsOf(index, parts.length))} py-2 android:py-2.5`}>
             <View className="flex-1">
               <Text className="text-base/[21px] font-medium text-foreground">{name}</Text>
               <Text className="text-[14px]/[19px] text-muted-foreground">{license}</Text>
