@@ -552,7 +552,31 @@
           "200": {
             "description": "The archive as it was uploaded, or a ZIP of the version's files. `x-artifact-version` names the version.",
             "content": {
-              "application/octet-stream": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.rar": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/x-tar": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/gzip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/x-7z-compressed": {
                 "schema": {
                   "type": "string",
                   "format": "binary"

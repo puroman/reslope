@@ -187,7 +187,7 @@ describe("never, with every scope and every role", () => {
     expect(sites.resources).toEqual([]);
   });
 
-  it("gives the tools of an agent anything", async () => {
+  it.each([{}, { "x-management-reason": "support" }] as Headers[])("gives the tools of an agent anything, with the headers %j", async extra => {
     const { ada, headers } = await everything(), ordinary = await token(ada), ben = await member(), { slug } = await library(ben.headers);
     const tool = async (sent: Headers, name: string, args = {}) => {
       const answer = await send("POST", "/mcp", { ...sent, accept: "application/json, text/event-stream" }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
@@ -195,7 +195,7 @@ describe("never, with every scope and every role", () => {
       return plain(answer.text.replace(/\\"token\\":\{.*?\}/, ""), {} as never);
     };
     for (const [name, args] of [["reslope_connection", {}], ["reslope_get_artifact", { slug }], ["reslope_find", { query: "survey" }], ["reslope_delete", { slug }]] as const) {
-      expect(await tool(headers, name, args), name).toEqual(await tool(ordinary.headers, name, args));
+      expect(await tool({ ...headers, ...extra }, name, args), name).toEqual(await tool({ ...ordinary.headers, ...extra }, name, args));
     }
   });
 

@@ -3,6 +3,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { managementReasonHeaders } from "@reslope/contracts/management-reason";
 import { rbacQuery } from "@/lib/db";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
+import { ARCHIVE_TYPES } from "@/lib/reading/download";
+import contract from "../packages/contracts/routes/account.json";
 import { draft, home, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { administers, app, brief, library, made, send, serverAdmins, token, type Headers } from "./fixtures/scoped-tokens";
 
@@ -41,6 +43,8 @@ const asked = async (slug: string, headers: Headers) => brief(await send("GET", 
 
 it("sends any version and records the person, the token and the reason", async () => {
   const { ada, ben, slug, first, second, id, headers } = await start();
+  const types = Object.keys(contract.paths["/api/v1/admin/artifacts/{slug}/download"].get.responses[200].content);
+  expect(types.sort()).toEqual(Object.values(ARCHIVE_TYPES).sort());
   const current = await get(address(slug), { ...headers, ...why }), older = await get(`${address(slug)}?version=${first}`, { ...headers, ...why });
   expect([current.status, current.version, older.status, older.version]).toEqual([200, second, 200, first]);
   expect(page(current.bytes)).toContain("Second");
@@ -73,7 +77,9 @@ it("needs a usable reason, and says nothing about the artifact without one", asy
   const { slug, headers } = await start(), long = "x".repeat(501);
   for (const reason of [{}, { "x-management-reason": "" }, { "x-management-reason": "  " }, { "x-management-reason": long },
     { "x-management-reason": "%", "x-management-reason-encoding": "percent" }, { "x-management-reason": "support", "x-management-reason-encoding": "base64" }] as Headers[]) {
-    for (const name of [slug, "nothing"]) expect(await asked(name, { ...headers, ...reason })).toEqual([400, "reason_required"]);
+    expect(await asked(slug, { ...headers, ...reason })).toEqual([400, "reason_required"]);
+    const [real, missing] = [await send("GET", address(slug), { ...headers, ...reason }), await send("GET", address("nothing"), { ...headers, ...reason })];
+    expect([real.status, real.text]).toEqual([missing.status, missing.text]);
   }
   expect(await entries(slug)).toEqual([]);
 });
