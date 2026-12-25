@@ -586,6 +586,10 @@ export class ReslopeClient {
   /** One, or all up to a time. The server also confirms an ID that it does not know. */
   markRead(which: { id: string } | { through: number }) { return this.confirmed("POST", "/api/v1/notifications", which); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
+  /** Instructions for agents as a file. Everybody may read them, so ask with a client that has no token. */
+  agentFile(name: string) {
+    return this.request("GET", "/for-agents/" + name, {}, async res => ({ bytes: await bytesOf(res), type: res.headers.get("content-type")?.split(";")[0].trim() ?? "" }));
+  }
   private preflight() {
     if (this.identity) return this.identity;
     const pending = this.identity = this.me();

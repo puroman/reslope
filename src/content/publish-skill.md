@@ -51,6 +51,7 @@ In the CLI, add `--json` and decide by the exit code: 0 done, 1 failed or not fo
 needed, 4 changed meanwhile, 5 partly done. Only `grep` differs: 1 without an error means no match. Standard output
 holds one JSON value or nothing. An error is the last line on standard error,
 `{"error":{"code","message","next"}}`, where `next`, if present, is the command to run.
+`reslope help --json` lists every command with its arguments and options; `reslope help --json comments` only one group.
 
 Use `reslope://skill` for this reference and `docs/MCP.md` in the repository for the catalog and migration
 notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-comments`, `find-template` and

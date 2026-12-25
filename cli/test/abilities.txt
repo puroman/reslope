@@ -59,8 +59,9 @@ reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{s
 owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | set --data-copy | -
 owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | transfer SLUG --to EMAIL | -
 author | Read the publishing guide | GET /for-agents.md | skill | reslope_guide
-author | Get the agent skill, editor rule or project instructions as files | GET /for-agents/skill.zip, GET /for-agents/AGENTS.md, GET /for-agents/cursor-rule.mdc, GET /for-agents/guide.md | gap | -
-anyone | Get the set-up for connecting an agent, or the bookmark that publishes a page | - | gap | -
+author | Get the agent skill, editor rule or project instructions as files | GET /for-agents/skill.zip, GET /for-agents/AGENTS.md, GET /for-agents/cursor-rule.mdc, GET /for-agents/guide.md | setup agent --write --out --user --project --dry-run --force | -
+anyone | Get the set-up for connecting an agent | GET /api/v1/instance | setup mcp | -
+anyone | See every command with its arguments and options, also as data | - | help | -
 author | Give an agent on this machine the agent tools | POST /mcp | mcp | -
 
 ## Finding and reading

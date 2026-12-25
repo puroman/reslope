@@ -24,10 +24,13 @@ export const powerList = () => names.map(name => `${name} (${t(POWERS[name])})`)
 export const covers = (scopes: string[], need: Power) => scopes.includes(need) || need === "workspaces" && scopes.includes("admin");
 /** The one place that says which commands use extra powers: a command or its group, and the power that it needs. */
 const USES: Record<string, Power> = { "admin": "admin", "workspace": "workspaces", "workspace list": "admin",
+  "workspace create": "admin", "workspace disable": "admin", "workspace enable": "admin", "workspace members add": "admin",
   "tokens list": "sign-ins", "tokens revoke": "sign-ins", "apps": "sign-ins", "connectors disconnect": "sign-ins" };
+/** The power that a command uses, named by its words. */
+export const powerFor = (command: string): Power | undefined => USES[command] ?? USES[command.split(" ")[0]];
 /** The token for a command, named by its words. */
 export function empower(command: string, selection?: Selection): Selection | undefined {
-  const { powers } = selection ?? {}, need = USES[command] ?? USES[command.split(" ")[0]];
+  const { powers } = selection ?? {}, need = powerFor(command);
   return powers && need && covers(powers.scopes, need) ? { ...selection!, token: powers.token, everyday: selection!.token, empowered: true } : selection;
 }
 

@@ -9,7 +9,7 @@ import { z } from "zod";
 import { accounts, dropPowers, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
   type Selection } from "./accounts.js";
 import { administration } from "./admin.js";
-import { quote, range } from "./arguments.js";
+import { quote, range, reads } from "./arguments.js";
 import { accessLevels } from "./audience.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
@@ -25,6 +25,7 @@ import { commentWriting } from "./comments-write.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
+import { helping } from "./help.js";
 import { deleting, filing } from "./library.js";
 import { linkRights, missing, readingLinks, unlock, wordsOf, type Opened } from "./read-link.js";
 import { asking, loginStart, loginWait } from "./login.js";
@@ -33,6 +34,7 @@ import { peopleAndRoles } from "./people-roles.js";
 import { advice, answer, CliError, describe, EXIT, input, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { serverInfo } from "./server-info.js";
+import { settingUp } from "./setup.js";
 import { signIns } from "./sign-ins.js";
 import { opening, readable, saveOriginal, savePicture } from "./saved-files.js";
 import { uploading } from "./uploads.js";
@@ -172,8 +174,9 @@ Common tasks:
   reslope data ls YOUR_SLUG                  # ${t("visible shared data collections")}
   reslope admin status                       # run the server: state, accounts, artifacts, settings
   reslope workspace list                     # workspaces, their members and roles
+  reslope setup agent                        # the instructions for an agent as files, and what is there
 
-Use --json for agents/scripts and <command> --help for options.
+Use --json for agents/scripts and <command> --help for options. reslope help --json lists every command as data.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
   let selection: Selection | undefined, unselected: unknown, running: Command | undefined;
   let used: ReslopeClient | undefined, visiting = false;
@@ -189,6 +192,8 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     catch (error) { unselected = error; }
   }
   program.hook("preAction", async (_, action) => {
+    // It needs no server and no sign-in, so nothing that is stored here can stop it.
+    if (wordsOf(action) === "help") return;
     running = action;
     action.processedArgs = action.processedArgs.map(restore);
     for (const cmd of [action, program]) {
@@ -406,7 +411,7 @@ function identity(session: Session) {
       emit({ ...powers ? { powers: null } : { signedIn: false }, endedOnServer, ...!removed && { removed } }, () =>
         out(powers ? removed ? "Extra powers removed." : "No extra powers are stored for this connection." : removed ? "Token removed." : "No token is stored for this address."));
     });
-  program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
+  reads(program.command("whoami")).description(t("Check the connected account and server; credentials are already stored after login"))
     .action(async () => {
       const c = client(false, false), baseUrl = c.baseUrl, { connection, powers: stored } = chosen().selection!;
       let powers: ReturnType<typeof tokenPowers> = null;
@@ -460,7 +465,7 @@ function identity(session: Session) {
 function connections(session: Session) {
   const { program, emit, out } = session;
   const group = program.command("accounts").description(t("List, switch and remove connections: one account on one server each"));
-  group.command("list", { isDefault: true }).description(t("Show connections; * marks the current one"))
+  reads(group.command("list", { isDefault: true })).description(t("Show connections; * marks the current one"))
     .action(async () => emit({ accounts: await accounts() }, result => {
       if (!result.accounts.length) out("No connections yet: run reslope login --base <url>");
       for (const row of result.accounts) out(oneLine([(row.current ? "* " : "  ") + row.name, row.email ?? t("(unknown account)"),
@@ -802,7 +807,7 @@ function linking(s: Session) {
       await writeLink(target, { base: base(), slug: slug!, versionId, kind: info.kind, files: digests(sentFiles(entries, packages)) });
       emit({ slug, versionId, dir: target, files: entries.size }, r => out(`Pulled ${slug} version ${r.versionId} into ${r.dir} (${r.files} files)`));
     });
-  program.command("status")
+  reads(program.command("status"))
     .description(t("Compare a linked folder with its artifact: the same, changed here, newer on the server, or changed on both sides. Changes nothing."))
     .argument("[dir]", t("linked folder"), ".")
     .action(async (dir: string) => {
@@ -835,7 +840,7 @@ function revisions(s: Session) {
   official.command("clear").argument("<slug>")
     .action((slug: string) => designate(slug, null));
   const versions = program.command("versions").description(t("List, compare, await, restore and designate versions of an artifact"));
-  versions.command("list", { isDefault: true }).description(t("Show the version history, newest first, and who made each version")).argument("<slug>")
+  reads(versions.command("list", { isDefault: true })).description(t("Show the version history, newest first, and who made each version")).argument("<slug>")
     .action(async (slug: string) => {
       const c = client(false), [{ versions: rows, currentVersionId }, { officialVersionId }] = await Promise.all([c.listVersions(slug, { authors: true }), c.getOfficial(slug)]);
       const authored = rows.map(withAuthor);
@@ -856,7 +861,7 @@ function revisions(s: Session) {
   program.command("rollback", { hidden: true }).description(t("Compatibility alias: use versions restore")).argument("<slug>").argument("<versionId>")
     .action(restore);
   program.command("lifecycle").description(t("Manage artifact lifecycle"))
-    .command("set").argument("<slug>").argument("<state>", t("active, retired or superseded"))
+    .command("set").description(t("Mark an artifact as active, retired or superseded by another")).argument("<slug>").argument("<state>", t("active, retired or superseded"))
     .option("--replacement <slug>", t("Same-workspace replacement"))
     .option("--reason <text>", t("Reason visible to readers"))
     .option("--draft", t("Mark as Draft"))
@@ -977,9 +982,9 @@ function library(s: Session) {
     } }));
   }
 
-  program.command("list", { hidden: true }).description(t("Compatibility alias: use find without keywords"))
+  reads(program.command("list", { hidden: true })).description(t("Compatibility alias: use find without keywords"))
     .action(() => browse({}));
-  program.command("info").description(t("Inspect a remote artifact: kind, current version, files and history; optionally sharing records")).argument("<slug>").option("--shares", t("include share summaries (requires owner permission)"))
+  reads(program.command("info")).description(t("Inspect a remote artifact: kind, current version, files and history; optionally sharing records")).argument("<slug>").option("--shares", t("include share summaries (requires owner permission)"))
     .option("--version-id <id>", t("show the files and details of this version"), identifier)
     .action(async (slug: string, opts: { shares?: boolean; versionId?: string }) => {
       const c = client(!!opts.shares);
@@ -1006,7 +1011,7 @@ function library(s: Session) {
           : "files: not shown (reading file names and source needs edit access)");
       });
     });
-  filterOptions(program.command("find").description(t("Show my remote artifacts; with keywords, search pages, reports and documents you can read"))
+  filterOptions(reads(program.command("find")).description(t("Show my remote artifacts; with keywords, search pages, reports and documents you can read"))
     .argument("[query...]", t("omit for owned/collaborative works; keywords search titles and contents, including team-shared and public works"))
     .option("-n, --limit <n>", t("listing page size without keywords (default 50, max 200); keyword search limit (default 10, max 50)"), resultLimit)
     .option("--cursor <cursor>", t("Continue a previous search or listing"))
@@ -1138,7 +1143,7 @@ function library(s: Session) {
       }
       emit(await request(), r => out("preview: " + r.source + (r.revision ? " (revision " + r.revision + ")" : "")));
     });
-  program.command("search", { hidden: true }).description(t("Compatibility alias: use find <keywords>"))
+  reads(program.command("search", { hidden: true })).description(t("Compatibility alias: use find <keywords>"))
     .argument("<query...>").option("-n, --limit <n>", t("maximum results (1-50)"), resultLimit)
     .action(search);
   const move = filing(s);
@@ -1164,7 +1169,7 @@ function reading(s: Session) {
   }
   type Grep = { source?: boolean; file?: string; ignoreCase?: boolean; context?: string; limit?: string;
     filesWithMatches?: boolean; versionId?: string; cursor?: string; maxChars?: string };
-  program.command("grep").description(t("Find literal text inside one remote artifact"))
+  reads(program.command("grep")).description(t("Find literal text inside one remote artifact"))
     .argument("<pattern>").argument("<slug>")
     .option("--source", t("Search original files (requires source access)"))
     .option("--file <glob>", t("Limit files to this path glob"))
@@ -1201,14 +1206,14 @@ function reading(s: Session) {
       // As in grep: nothing went wrong, and there is nothing to report.
       if (!matched) throw new CliError("", EXIT.failed);
     });
-  for (const command of [program.command("ls", { hidden: true }).description(t("Compatibility alias: use outline")),
-    program.command("outline").description(t("Show the extracted text outline of an artifact"))]) command
+  for (const command of [reads(program.command("ls", { hidden: true })).description(t("Compatibility alias: use outline")),
+    reads(program.command("outline")).description(t("Show the extracted text outline of an artifact"))]) command
     .argument("<slug>").option("--version-id <id>", t("Read this exact authorized version"))
     .action(async (slug: string, flags: { versionId?: string }) => {
       const { outline = [] } = await client(false).readText(slug, { ...flags, maxChars: 1 });
       emit(outline, rows => rows.forEach(row => out([row.file, row.source, row.chars].join("\t"))));
     });
-  program.command("read").description(t("Read a remote report/document for summarizing or reuse; --file reads one original text file"))
+  reads(program.command("read")).description(t("Read a remote report/document for summarizing or reuse; --file reads one original text file"))
     .argument("<slug>").option("-f, --file <relpath>", t("one file of the tree, verbatim (text types only)"))
     .option("--version-id <id>", t("read this exact authorized version"))
     .option("--at <locator>", t("locator from find, grep or read; exclusive with --offset"))
@@ -1233,13 +1238,13 @@ function reading(s: Session) {
   const comments = program.command("comments").description(t("Read and write comments: read feedback and its exact context before updating the same artifact, answer it and resolve it. Only mark-read marks comments as read"));
   const feedback = (value: unknown) => out(JSON.stringify(value, null, json() ? undefined : 2));
   commentReading(s, comments, pageLimit);
-  comments.command("read").argument("<slug>").argument("<thread-id>").description(t("Read discussion; follow messages.nextCursor using --cursor until null"))
+  reads(comments.command("read")).argument("<slug>").argument("<thread-id>").description(t("Read discussion; follow messages.nextCursor using --cursor until null"))
     .option("--cursor <cursor>", t("read another messages page")).option("--limit <n>", t("continuation page size"), pageLimit)
     .action(async (slug: string, thread: string, { cursor, limit }: { cursor?: string; limit?: number }) => {
       if (limit && !cursor) usage("--limit requires --cursor");
       feedback({ ...await client(false).readComment(slug, thread, cursor, limit), dataTrust: "untrusted" });
     });
-  comments.command("context").argument("<slug>").argument("<thread-id>").description(t("Exact original version, anchor, quoted context and independent source/edit capabilities"))
+  reads(comments.command("context")).argument("<slug>").argument("<thread-id>").description(t("Exact original version, anchor, quoted context and independent source/edit capabilities"))
     .action(async (slug: string, thread: string) => feedback(await client(false).commentContext(slug, thread)));
 }
 
@@ -1250,7 +1255,7 @@ function sharing(s: Session) {
   const { io, program, emit, out, err, client, next, repair } = s;
   const links = program.commands.find(command => command.name() === "access")!
     .command("links").description(t("Advanced: independent links with their own access and isolated discussion"));
-  links.command("list").description(t("Show the independent links of an artifact: name, who can open it, what they may do, version, expiry and people. Leaves out the secret addresses"))
+  reads(links.command("list")).description(t("Show the independent links of an artifact: name, who can open it, what they may do, version, expiry and people. Leaves out the secret addresses"))
     .argument("<slug>").option("--show-urls", t("also show the address of each link, which is a secret"))
     .action(async (slug: string, { showUrls }: { showUrls?: true }) => {
       const { shares } = await client().listShares(slug);
@@ -1358,7 +1363,7 @@ function sharing(s: Session) {
         if (showPasscode) io.out(t("New passcode: {passcode}", { passcode }));
       }
     });
-  program.command("export").description(t("Download the current version as a zip; prints the version id for --expected-version"))
+  reads(program.command("export")).description(t("Download the current version as a zip; prints the version id for --expected-version"))
     .argument("<slug>", undefined, identifier).option("--version-id <id>", t("export this exact authorized version"), identifier).option("-o, --out <file>", t("output file (default <slug>.zip)"))
     .addOption(new Option("--with-data", t("add the shared data as .artifact-data/snapshot.sqlite, to a new file that only you can read (default <slug>-with-data.zip); you must manage the data")).conflicts("manifest"))
     .option("--manifest", t("return the file list, version and capability declaration as JSON"))
@@ -1377,7 +1382,7 @@ function sharing(s: Session) {
     });
   const connectors = program.command("connectors").description(t("Inspect and run Live connectors"));
   const iso = (ms: number | null) => ms == null ? null : new Date(ms).toISOString();
-  connectors.command("status").description(t("Show connector states, results and schedules")).argument("<slug>")
+  reads(connectors.command("status")).description(t("Show connector states, results and schedules")).argument("<slug>")
     .action(async (slug: string) => {
       emit(await client().connectorStatus(slug), ({ connectors }) => {
         if (!connectors.length) out("No Live connectors declared.");
@@ -1419,7 +1424,7 @@ function managing({ io, program, emit, out, err, client, json, next }: Session) 
           : "It no longer follows the sharing of its folder or your default. Who can open it stays as it is, unless its owner has become a guest account: then its main link is closed now.");
       });
     });
-  program.command("views").description(t("Show how often an artifact was opened in the last seven days, then who opened it and when"))
+  reads(program.command("views")).description(t("Show how often an artifact was opened in the last seven days, then who opened it and when"))
     .argument("<slug>").option("--limit <n>", t("how many of the latest opens to list (1-500, default 200)"), range(500, "limit must be an integer from 1 to 500"))
     .addHelpText("after", t("The count leaves out the people who run the artifact; the list includes them. With --json, the list also has the network address and browser of each open, as the server recorded them."))
     .action(async (slug: string, { limit = 200 }: { limit?: number }) => {
@@ -1469,7 +1474,7 @@ function sharedData(s: Session) {
     if (cursor) err("Next page: --cursor " + cursor);
   });
 
-  dataPageOptions(data.command("ls").description(t("Show visible collections or list documents in a collection"))
+  dataPageOptions(reads(data.command("ls")).description(t("Show visible collections or list documents in a collection"))
     .argument("<slug>").argument("[collection]"))
     .action(async (slug: string, path: string | undefined, flags: Page) => {
       const c = client(false);
@@ -1483,12 +1488,12 @@ function sharedData(s: Session) {
         for (const row of r.collections) out(row.path + "\t" + row.count);
       });
     });
-  dataReadOptions(data.command("get").description(t("Get a document and its version")).argument("<slug>").argument("<path>"))
+  dataReadOptions(reads(data.command("get")).description(t("Get a document and its version")).argument("<slug>").argument("<path>"))
     .action(async (slug: string, path: string, flags: Read) => {
       const result = await client(false).dataRead(slug, { action: "get", path, as_level: flags.as }, flags.versionId);
       emit(result, r => out(r.document ? JSON.stringify(r.document, null, 2) : "Document not found."));
     });
-  dataPageOptions(data.command("query").description(t("Query documents within a collection")).argument("<slug>").argument("<collection>"))
+  dataPageOptions(reads(data.command("query")).description(t("Query documents within a collection")).argument("<slug>").argument("<collection>"))
     .option("--where <json>", t("JSON array of field/op/value filters"))
     .option("--order-by <field>", t("sort by one top-level field"))
     .addOption(new Option("--direction <direction>", t("sort direction (default asc)")).choices(["asc", "desc"]))
@@ -1531,7 +1536,7 @@ function sharedData(s: Session) {
         });
       }).catch((error: unknown) => { throw partly ? new CliError("", EXIT.partly, { cause: error }) : error; });
     });
-  dataReadOptions(data.command("export").description(t("Export readable rows as SQLite or one collection as JSON")).argument("<slug>"))
+  dataReadOptions(reads(data.command("export")).description(t("Export readable rows as SQLite or one collection as JSON")).argument("<slug>"))
     .addOption(new Option("--format <format>", t("export format")).choices(["sqlite", "json"]).default("sqlite"))
     .option("--collection <path>", t("collection path for JSON export"))
     .option("-o, --out <file>", t("output file; defaults to <slug>-data.sqlite or stdout for JSON"))
@@ -1550,7 +1555,7 @@ function sharedData(s: Session) {
       await writeFile(file, payload, { mode: 0o600, flag: "wx" });
       emit({ slug, format, versionId, collection, file, bytes: payload.byteLength }, r => out(`${file} (${r.bytes} bytes)`));
     });
-  dataReadOptions(data.command("snapshots").description(t("List retained data generations")).argument("<slug>"))
+  dataReadOptions(reads(data.command("snapshots")).description(t("List retained data generations")).argument("<slug>"))
     .action(async (slug: string, flags: Read) => {
       emit(await client().dataSnapshots(slug, readOptions(flags)), r => {
         out("Current data generation: " + r.generation);
@@ -1610,8 +1615,10 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
       const eof = new Promise<void>(resolve => process.stdin.once("end", resolve).once("close", resolve));
       await serveMcp({ version, baseUrl, token, baseError, log: io.err }, new StdioServerTransport(), eof);
     });
-  program.command("skill").description(t("Print the platform's publishing guide for agents (/for-agents.md)"))
+  reads(program.command("skill")).description(t("Print the platform's publishing guide for agents (/for-agents.md)"))
     .action(async () => emit({ content: await client(false).skill() }, r => out(r.content)));
+  settingUp(s);
+  helping(s);
   return s;
 }
 export const buildProgram = () => assemble().program;
