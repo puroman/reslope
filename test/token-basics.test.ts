@@ -283,6 +283,19 @@ describe("Giving up an upload", () => {
     expect(await cancel(draft.id, headers)).toEqual([200, true]);
     expect(await cancel(draft.id, headers)).toEqual([200, false]);
   });
+
+  it.each(["meanwhile", "afterwards"])("offers no retry of a package that was given up: %s", async when => {
+    const { headers } = await token(await member()), draft = await upload(headers, pack);
+    await submit(draft.id, headers);
+    await fail(draft.id);
+    let retried = 0;
+    const retry = async () => { retried = (await send("POST", `uploads/${draft.id}/retry`, headers, {})).status; };
+    if (when === "meanwhile") moments.discarding = retry;
+    expect(await cancel(draft.id, headers)).toEqual([200, true]);
+    if (when === "afterwards") await retry();
+    expect(retried).toBe(400);
+    expect(await made("GET", "uploads/" + draft.id, headers)).toMatchObject({ status: "failed", retryable: false, error: "The upload was cancelled" });
+  });
 });
 
 describe("Notifications with a token", () => {
