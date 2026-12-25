@@ -193,6 +193,10 @@ export class Library {
   memberOf = [{ id: "ws_design", name: "Design" }, { id: "ws_sales", name: "Sales" }];
   home: { id: string; name: string; disabledAt: number | null } | null = { id: "ws_design", name: "Design", disabledAt: null };
   ownDefaults = new Map<string, Policy>();
+  /** What a workspace has set for its new artifacts and for viewers. Without an entry it follows `sharingDefault` and `viewersDefault`. */
+  workspacePolicies = new Map<string, Policy>();
+  workspaceViewers = new Map<string, "edit" | "view">();
+  viewersDefault: "edit" | "view" = "edit";
   requests: { method: string; path: string; auth: string | null }[] = [];
   /** The pictures by their address. */
   pictures = new Map<string, { type: string; bytes: string }>();
@@ -885,6 +889,19 @@ export class Library {
     const tenant = this.workspaces.find(row => row.id === id);
     if (!tenant) fail(404, "Tenant not found");
     if (id === "anonymous") fail(403, "The anonymous tenant has no editable membership");
+    if (item === "sharing-defaults" || item === "viewer-access") {
+      if (!identity) fail(401, "Please sign in first");
+      if (tenant.disabledAt !== null && !this.administers(identity)) fail(403, "This account does not have the role", { code: "role_required", scope: "workspaces" });
+      const input = write ? await request.json() : undefined;
+      if (item === "viewer-access") {
+        if (input) this.workspaceViewers.set(id, input.viewerAccess);
+        const choice = this.workspaceViewers.get(id);
+        return json({ choice: choice ?? "inherit", effective: choice ?? this.viewersDefault, inherited: this.viewersDefault, source: choice ? "organization" : "installation" });
+      }
+      if (input) this.workspacePolicies.set(id, { audience: input.audience, comments: input.comments });
+      const own = this.workspacePolicies.get(id), policy = own ?? this.sharingDefault;
+      return json({ policy, tenantPolicy: policy, inherited: !own, configured: true });
+    }
     if (!write) return json(item ? { members: this.membersOf(id) } : { audit: this.records.filter(row => row.tenant === id).slice(0, 200).map(({ tenant: _, ...row }) => row),
       sites: sites.filter(page => page.tenantId === id).slice(0, 200).map(page => ({ id: page.id, slug: page.slug, title: page.title, owner_id: page.ownerId, deleted_at: page.deletedAt, taken_down_at: page.takenDownAt })) });
     const input = await request.json();
@@ -896,9 +913,9 @@ export class Library {
       this.note(id, "tenant.update", id, JSON.stringify(input));
       return json({ ok: true });
     }
-    const { email, role } = input, add = email !== undefined;
-    const account = this.accounts.find(row => add ? row.emailVerified && row.email?.toLowerCase() === email.trim().toLowerCase() : row.id === input.userId);
-    if (add && !account) fail(404, "No verified account matches that address", { code: "user_not_found" });
+    const { email, role } = input, add = email !== undefined, exact = add && this.features.includes("exact-account") ? input.userId : undefined;
+    const account = this.accounts.find(row => add ? row.emailVerified && row.email?.toLowerCase() === email.trim().toLowerCase() && row.id === (exact ?? row.id) : row.id === input.userId);
+    if (add && !account) fail(404, "No verified account matches that address" + (exact === undefined ? "" : " and ID"), { code: "user_not_found" });
     if (tenant.disabledAt !== null) fail(403, "Active tenant and account required");
     const members = this.membersOf(id), member = members.find(row => row.user_id === account?.id);
     if (add && member) fail(409, "This account is already a member. Change its role in the member list");
@@ -959,7 +976,7 @@ export class Library {
     if (item === "owner") {
       if (!row || row.deletedAt !== null) fail(404, "site not found");
       if (row.ownerId) fail(409, "This site already has an owner", { code: "already_owned" });
-      const owner = this.accounts.find(row => row.emailVerified && row.email?.toLowerCase() === input.email.toLowerCase());
+      const owner = this.accounts.find(row => row.emailVerified && row.email?.toLowerCase() === input.email.toLowerCase() && (!this.features.includes("exact-account") || row.id === (input.userId ?? row.id)));
       if (!owner || owner.disabledAt !== null) fail(404, "An active account with this verified email must sign in first", { code: "user_not_found" });
       const tenantId = row.tenantId === "anonymous" ? "init" : row.tenantId;
       if (!owner.memberships.some(member => member.id === tenantId)) fail(403, "The new owner must be an active member of the destination tenant");
@@ -1277,7 +1294,9 @@ export class Library {
       case "GET /api/v1/auth/me":
         return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email } : null,
           token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
-      case "GET /api/v1/instance": return json({ name: "Shelf", features: this.features });
+      case "GET /api/v1/instance": return json({ displayName: "Shelf", analytics: { posthog: { apiKey: "phc_public", host: "https://eu.example" } }, signInEnabled: true, signInProvider: "google", signInDomains: ["example.com"], guestSignInEnabled: true, apiVersions: ["1"], release: "0.3.6", features: this.features });
+      case "GET /healthz": return json({ status: "ok" });
+      case "GET /readyz": return json({ status: "ready" });
       case "DELETE /api/v1/me/tokens/current":
         if (!identity) fail(401, "Send the personal token that should end");
         identity.ended = "token_revoked";

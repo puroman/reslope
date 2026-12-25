@@ -31,6 +31,7 @@ import { notifying } from "./notifications.js";
 import { peopleAndRoles } from "./people-roles.js";
 import { advice, answer, CliError, describe, EXIT, input, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
+import { serverInfo } from "./server-info.js";
 import { signIns } from "./sign-ins.js";
 import { opening, readable, saveOriginal, savePicture } from "./saved-files.js";
 import { uploading } from "./uploads.js";
@@ -1566,6 +1567,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   signIns(s);
   notifying(s);
   administration(s);
+  serverInfo(s);
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
