@@ -2,6 +2,7 @@
 # Builds the PostgreSQL that the desktop app will carry, from the official source, and packs only what the app needs.
 # The result is apps/desktop/postgres/out/postgresql-<version>-<system>-<processor>.tar.xz with its SHA-256 beside it.
 # It needs a C compiler, make, bison, flex, perl, curl and xz. It installs nothing on this computer.
+# No pipes here: sh sees only the last command of one fail.
 set -eu
 version=18.7
 # From https://ftp.postgresql.org/pub/source/v18.7/postgresql-18.7.tar.bz2.sha256
@@ -24,7 +25,8 @@ sum() { if [ $system = darwin ]; then shasum -a 256 "$@"; else sha256sum "$@"; f
 
 cd "$work"
 curl -fsSL --retry 3 -o source.tar.bz2 "https://ftp.postgresql.org/pub/source/v$version/postgresql-$version.tar.bz2"
-echo "$sha256  source.tar.bz2" | sum -c -
+echo "$sha256  source.tar.bz2" > source.sha256
+sum -c source.sha256
 tar xjf source.tar.bz2
 cd "postgresql-$version"
 
@@ -41,12 +43,13 @@ to=$work/$name
 mkdir -p "$to"
 cd "$work/all/reslope"
 # -L: libpq is a link to the file with the full version.
-tar chf - bin/postgres bin/initdb "lib/$libpq" "lib/postgresql/plpgsql.$library" "lib/postgresql/dict_snowball.$library" share/postgresql/postgres.bki \
+tar chf "$work/files.tar" bin/postgres bin/initdb "lib/$libpq" "lib/postgresql/plpgsql.$library" "lib/postgresql/dict_snowball.$library" share/postgresql/postgres.bki \
   share/postgresql/postgresql.conf.sample share/postgresql/pg_hba.conf.sample share/postgresql/pg_ident.conf.sample \
   share/postgresql/information_schema.sql share/postgresql/snowball_create.sql share/postgresql/system_constraints.sql \
   share/postgresql/system_functions.sql share/postgresql/system_views.sql share/postgresql/sql_features.txt share/postgresql/errcodes.txt \
   share/postgresql/timezone share/postgresql/timezonesets share/postgresql/tsearch_data \
-  share/postgresql/extension/plpgsql.control share/postgresql/extension/plpgsql--1.0.sql | tar xf - -C "$to"
+  share/postgresql/extension/plpgsql.control share/postgresql/extension/plpgsql--1.0.sql
+tar xf "$work/files.tar" -C "$to"
 cd "$to"
 for file in bin/postgres bin/initdb "lib/$libpq" "lib/postgresql/plpgsql.$library" "lib/postgresql/dict_snowball.$library"; do
   if [ $system = linux ]; then strip --strip-unneeded "$file"; continue; fi
@@ -59,24 +62,31 @@ for file in bin/postgres bin/initdb "lib/$libpq" "lib/postgresql/plpgsql.$librar
   codesign --force --sign - "$file"
 done
 
-# The licences: PostgreSQL's, two that have a file, and the notices that are only in the source of what was compiled.
+# The licences: PostgreSQL's, three that have a file, and the notices that are only in the source of what was compiled.
 {
   cat "$work/postgresql-$version/COPYRIGHT"
   printf '\n----\nWord stemming, from the Snowball project:\n\n'; cat "$here/snowball-license.txt"
+  printf '\n----\nTables of characters, made from the data of Unicode:\n\n'; cat "$here/unicode-license.txt"
   printf '\n----\n'; cat "$work/postgresql-$version/src/backend/regex/COPYRIGHT"
   cd "$work/postgresql-$version"
-  find src/backend src/common src/include src/interfaces/libpq src/pl/plpgsql src/port src/timezone -name '*.[ch]' ! -path '*/regex/*' | LC_ALL=C sort | xargs perl -0777 -ne '
+  find src/backend src/common src/include src/interfaces/libpq src/pl/plpgsql src/port src/timezone -name '*.[ch]' ! -path '*/regex/*' > "$work/sources"
+  LC_ALL=C sort -o "$work/sources" "$work/sources"
+  xargs perl -0777 -ne '
     for (m{/\*.*?\*/}gs) {
       next unless /Redistribution and use|Permission is hereby granted|Permission to use, copy/;
       s{^/\*+[-\s]*|\s*\*+/$}{}g; s/^[ \t]*\*?[ \t]?//gm; s/\s+$//;
       (my $same = $_) =~ s/\W+//g;
       print "\n----\nFrom $ARGV:\n\n$_\n" unless $seen{lc $same}++;
-    }'
+    }' < "$work/sources"
 } > "$to/LICENSE.txt"
 
-mkdir -p "$here/out"
 cd "$work"
-tar cf - "$name" | xz -9e > "$here/out/$name.tar.xz"
+tar cf "$name.tar" "$name"
+xz -9e "$name.tar"
+mkdir -p "$here/out"
 cd "$here/out"
+# Also those of earlier versions.
+rm -f postgresql-*-$system-$processor.tar.xz*
+mv "$work/$name.tar.xz" .
 sum "$name.tar.xz" > "$name.tar.xz.sha256"
 cat "$name.tar.xz.sha256"

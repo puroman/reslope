@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { after, it } from "node:test";
 import { SQL } from "bun";
@@ -11,7 +11,8 @@ import { SQL } from "bun";
 const out = join(import.meta.dirname, "out"), mac = process.platform === "darwin";
 const [archive, ...others] = readdirSync(out).filter(name => name.endsWith(`-${process.platform}-${process.arch}.tar.xz`));
 assert.ok(archive && !others.length, "Expected one build for this computer in " + out);
-const temporary = mkdtempSync(join(tmpdir(), "reslope-postgres-"));
+// Not in TMPDIR: the path of a socket has room for about 100 characters.
+const temporary = mkdtempSync("/tmp/reslope-postgres-");
 after(() => rmSync(temporary, { recursive: true, force: true }));
 // The app can lie in a folder with a space, and never where PostgreSQL was built.
 const place = join(temporary, "The App");
@@ -29,10 +30,19 @@ it("has the sum that is written beside it", () => {
 it("holds only what the app needs, and the licences", () => {
   const files = (readdirSync(folder, { recursive: true }) as string[]).filter(name => statSync(join(folder, name)).isFile());
   assert.deepEqual(files.filter(name => !name.startsWith("share/")).sort(), ["LICENSE.txt", ...programs]);
+  // Hundreds of time zones, and the stop words of each language, which PostgreSQL's own list names.
+  const shared = files.filter(name => name.startsWith("share/postgresql/")).map(name => name.slice("share/postgresql/".length));
+  assert.deepEqual(shared.filter(name => !/^(timezone|timezonesets|tsearch_data)\//.test(name)).sort(), ["errcodes.txt", "extension/plpgsql--1.0.sql", "extension/plpgsql.control",
+    "information_schema.sql", "pg_hba.conf.sample", "pg_ident.conf.sample", "postgres.bki", "postgresql.conf.sample", "snowball_create.sql", "sql_features.txt",
+    "system_constraints.sql", "system_functions.sql", "system_views.sql"]);
+  const stops = [...readFileSync(join(folder, "share/postgresql/snowball_create.sql"), "utf8").matchAll(/StopWords ?= ?(\w+)/gi)].map(([, language]) => `tsearch_data/${language}.stop`);
+  assert.ok(stops.length > 10);
+  for (const name of [...stops, "timezone/UTC", "timezone/Europe/Berlin", "timezonesets/Default"]) assert.ok(shared.includes(name), name);
+  assert.ok(shared.filter(name => name.startsWith("timezone/")).length > 400);
   const size = files.reduce((sum, name) => sum + statSync(join(folder, name)).size, 0);
   assert.ok(size < 20_000_000, `${size} bytes`);
   const licences = readFileSync(join(folder, "LICENSE.txt"), "utf8");
-  for (const owner of ["PostgreSQL Global Development Group", "Dr Martin Porter", "Henry Spencer", "Aaron D. Gifford", "Internet Software Consortium", "Todd C. Miller"]) assert.ok(licences.includes(owner), owner);
+  for (const owner of ["PostgreSQL Global Development Group", "Dr Martin Porter", "Henry Spencer", "Aaron D. Gifford", "Internet Software Consortium", "Todd C. Miller", "Unicode, Inc."]) assert.ok(licences.includes(owner), owner);
 });
 
 it("uses nothing but the system's own library, also on older systems", () => {
@@ -43,10 +53,12 @@ it("uses nothing but the system's own library, also on older systems", () => {
       assert.deepEqual(uses.filter(used => used !== "/usr/lib/libSystem.B.dylib"), name === "bin/initdb" ? ["@executable_path/../lib/libpq.5.dylib"] : name === libpq ? ["@rpath/libpq.5.dylib"] : [], name);
       assert.match(run("otool", "-l", file), /minos 12\.0\n/);
     } else {
-      const uses = [...run("readelf", "-d", file).matchAll(/\(NEEDED\).*\[(.*)\]/g)].map(([, used]) => used);
+      const dynamic = run("readelf", "-d", file), uses = [...dynamic.matchAll(/\(NEEDED\).*\[(.*)\]/g)].map(([, used]) => used);
       assert.deepEqual(uses.filter(used => !/^(libc|libm|ld-linux-.*)\.so\.\d$/.test(used)), name === "bin/initdb" ? ["libpq.so.5"] : [], name);
+      // Without it, initdb would take a libpq of the system, or find none.
+      assert.deepEqual([...dynamic.matchAll(/\((?:RUNPATH|RPATH)\).*\[(.*)\]/g)].map(([, path]) => path), name.startsWith("bin/") ? ["$ORIGIN/../lib"] : [], name);
       const newest = Math.max(...[...run("readelf", "-V", file).matchAll(/GLIBC_2\.(\d+)/g)].map(([, minor]) => Number(minor)));
-      assert.ok(newest <= 35, `${name} needs glibc 2.${newest}`);
+      assert.ok(newest <= 34, `${name} needs glibc 2.${newest}`);
     }
   }
 });
