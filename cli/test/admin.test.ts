@@ -261,6 +261,16 @@ it("set-workspace changes the default, and names the workspaces when the ID is w
   expect(writes(server)).toHaveLength(2);
 });
 
+it("says the same when a newer server names the power or the role that is missing", async ({ server }) => {
+  for (const code of ["insufficient_scope", "role_required"]) {
+    const refused = administrator(server, { intercept: () => Response.json({ error: "Not with this token", code, scope: "admin" }, { status: 403 }) });
+    const { error } = await refused("status", "--json");
+    expect(error).toEqual({ code: "administrator_required", message: expect.stringMatching(/^error 403: Not with this token\nFrom the command line, only the operator token/) });
+  }
+  const other = administrator(server, { intercept: () => Response.json({ error: "Not from here" }, { status: 403 }) });
+  expect(await other("status", "--json")).toMatchObject({ code: 1, error: { code: "forbidden" } });
+});
+
 it("passes on the refusal and says who may, without advice to sign in", async ({ server }) => {
   const ann = server.state.account("ann@example.com"), personal = server.token("ann@example.com");
   const commands = [["status"], ["log"], ["users", "list"], ["users", "disable", ann.id, "--reason", "Left", "--yes"], ["users", "enable", ann.id], ["users", "set-workspace", ann.id, "init"]];

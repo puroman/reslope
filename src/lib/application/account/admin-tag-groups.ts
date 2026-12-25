@@ -35,6 +35,7 @@ export async function POST(request: Request): Promise<Response> {
 export async function DELETE(request: Request): Promise<Response> {
   try {
     checkRateLimit(request);
+    await requireAdminWrite(request);
     const name = new URL(request.url).searchParams.get("name") ?? "";
     const removed = await adminChange(request, async (_, actor) => {
       if (!await removeTagGroup(name)) return false;
