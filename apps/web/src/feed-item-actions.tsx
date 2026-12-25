@@ -92,7 +92,7 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
   const dialogs = <>
     {lifecycle && <ArtifactLifecycleDialog key={lifecycle.item.id} slug={lifecycle.item.id} title={lifecycle.item.title}
       onClose={() => setLifecycle(null)} onSaved={() => { actions.flash(t("Artifact status saved")); refresh(); }} restoreFocus={lifecycle.anchor} />}
-    {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} visibility={sharing.item.visibility ?? "private"} anchor={sharing.anchor}
+    {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
     {upload && <VersionUpload key={upload.id} target={{ slug: upload.id, title: upload.title, kind: upload.kind, canOfficial: Boolean(upload.permissions?.canManageSharing) }}
       request={request} onClose={() => setUpload(null)} onPublished={refresh} />}
