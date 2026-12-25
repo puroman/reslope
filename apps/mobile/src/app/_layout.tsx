@@ -50,13 +50,16 @@ export default function Layout() {
       primary: colors["accent-text"], background: colors.background, card: colors.background, text: colors.foreground,
       border: colors.border, notification: colors.destructive,
     } }}>
+      {/* The last one that appears counts. So these come before the screens: one that opens together with the app may have its own. */}
+      <StatusBar style={bars} />
+      <NavigationBar style={bars} />
       <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace }}>
         <Stack screenOptions={{
           headerShown: false,
           headerTintColor: colors.foreground,
           headerShadowVisible: false,
           ...Platform.select({
-            // StatusBar below asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
+            // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
             ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
             // Material's title for a small top bar. The navigator's own theme names the medium family.
             android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
@@ -69,8 +72,6 @@ export default function Layout() {
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
       </DataProvider>
-      <StatusBar style={bars} />
-      <NavigationBar style={bars} />
     </ThemeProvider>
   );
 }
