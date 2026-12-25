@@ -374,7 +374,7 @@ Options:
                  or maintenance task (ID as the log shows it)
   --limit <n>    how many entries (1-500, default 100)
   -h, --help     display help for command
-The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; servers up to 0.3.3 do not show it here.",
+The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here.",
   "reslope admin status": "Usage: reslope admin status [options]
 
 Show accounts, artifacts, storage, warnings and errors of the server's setup,

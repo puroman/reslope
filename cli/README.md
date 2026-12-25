@@ -454,7 +454,7 @@ reslope admin artifacts set-owner SLUG anna@example.com --dry-run
   look at `runtime.warnings` and `runtime.errors`.
 - **`log`** shows the newest entries first, at most 500, and has no pages. It says when older entries may exist
   (`olderMayExist`). `--target` takes a user ID, an email address, or the ID of an artifact or maintenance task as the log
-  shows it. A change of a default workspace is always recorded with that workspace; servers up to 0.3.3 do not show it here.
+  shows it. A change of a default workspace is always recorded with that workspace; older servers do not show it here.
   With `--json`, an entry also has the network address it came from.
 - **A person** is an email address or a user ID. The address has to match in full; upper and lower case are the same. If
   several accounts have it, the command exits with 2, lists their IDs and changes nothing.
