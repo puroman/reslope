@@ -8,6 +8,7 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [""] : ["", "/migrati
     const path = mountPath(publicUrl);
     const page = await browser.newPage();
     page.setDefaultTimeout(8_000);
+    await page.setViewport({ width: 1280, height: 900 });
     await page.evaluateOnNewDocument(() => Object.defineProperty(navigator, "clipboard", { value: { async writeText(text: string) { window.copied = text; } } }));
     const guide = publicUrl + "/for-agents";
     // Older links name a tab. All three are on the one page now.
