@@ -6,6 +6,7 @@ import { SCOPE_WRITE } from "@/lib/delegation/scopes";
 import { isSecureRequest, requestCookies } from "@/lib/http";
 import { createId, toSite } from "@/lib/metadata-model";
 import { checkRateLimit } from "@/lib/ratelimit";
+import { nameColumn } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { canReadVersion, readAccess, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
@@ -41,11 +42,11 @@ async function recentLikes(q: RbacQuery, request: Request, site: Site, session: 
   const access = await readAccess(request, site, session, false);
   if (!access || access === "share") return;
   const rows = await q(
-    `SELECT r.id, r.created_at, r.user_id, u.display_name, u.avatar_url FROM reactions r
+    `SELECT r.id, r.created_at, r.user_id, ${await nameColumn(session, site)} AS name, u.avatar_url FROM reactions r
      LEFT JOIN users u ON u.id=r.user_id WHERE r.site_id=$1 AND r.message_id IS NULL
      ORDER BY r.created_at DESC, r.id DESC LIMIT 100`, [site.id]);
-  return rows.map(({ id, display_name, avatar_url, created_at, user_id }) => ({
-    id: String(id), name: display_name == null ? null : String(display_name),
+  return rows.map(({ id, name, avatar_url, created_at, user_id }) => ({
+    id: String(id), name: name == null ? null : String(name),
     avatar: avatar_url == null ? null : String(avatar_url), createdAt: Number(created_at), own: user_id === session.userId,
   }));
 }
