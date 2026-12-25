@@ -6,6 +6,8 @@ import * as iosAlert from "../src/parts/alert.tsx";
 import * as androidAlert from "../src/parts/alert.android.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
+import * as iosSwitch from "../src/parts/switch.tsx";
+import * as androidSwitch from "../src/parts/switch.android.tsx";
 
 let root: Root;
 const draw = (element: ReactElement) => act(async () => root.render(element));
@@ -53,6 +55,17 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
         assert.deepEqual(changes, [!on]);
       }
     });
+  });
+}
+
+for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {
+  it(`makes one switch of a card with two lines on ${system}`, async () => {
+    const changes: boolean[] = [];
+    await draw(<SwitchCard title="Allow" subtitle="For all" on={false} onChange={on => changes.push(on)} />);
+    const [card, ...others] = buttons();
+    assert.deepEqual([others.length, card!.getAttribute("role"), card!.getAttribute("aria-checked"), card!.textContent], [0, "switch", "false", "AllowFor all"]);
+    await press(card);
+    assert.deepEqual(changes, [true]);
   });
 }
 
