@@ -12,6 +12,9 @@ interface NavigateEvent extends Event {
 }
 type Navigation = EventTarget & { traverseTo(key: string): { finished: Promise<unknown> } };
 
+/** Another view of the same page keeps the upload. A link that loads the page again is caught as a reload. */
+const staysHere = ({ origin, pathname }: { origin: string; pathname: string }) => origin === location.origin && pathname === location.pathname;
+
 /** While an upload is active, leaving the page needs a confirmation. */
 export function useUploadLeaveGuard(active: boolean, resumable: boolean, t: Translator) {
   const released = useRef(false);
@@ -35,7 +38,7 @@ export function useUploadLeaveGuard(active: boolean, resumable: boolean, t: Tran
       if (released.current || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.download || !["", "_self"].includes(link.target) || !/^https?:$/.test(link.protocol)) return;
-      if (link.hash && link.pathname === location.pathname && link.search === location.search) return;
+      if (staysHere(link)) return;
       event.stopPropagation();
       hold(event, () => location.assign(link.href));
     }, { capture: true, signal });
@@ -43,7 +46,7 @@ export function useUploadLeaveGuard(active: boolean, resumable: boolean, t: Tran
     // The back button and scripts.
     navigation?.addEventListener("navigate", event => {
       const { cancelable, hashChange, downloadRequest, navigationType, destination: { url, key } } = event as NavigateEvent;
-      if (released.current || !cancelable || hashChange || downloadRequest != null || navigationType === "reload" || !/^https?:/.test(url)) return;
+      if (released.current || !cancelable || hashChange || downloadRequest != null || navigationType === "reload" || !/^https?:/.test(url) || staysHere(new URL(url))) return;
       hold(event, () => navigationType === "traverse" ? navigation.traverseTo(key).finished
         : navigationType === "replace" ? location.replace(url) : location.assign(url));
     }, { signal });

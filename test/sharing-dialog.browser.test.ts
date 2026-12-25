@@ -123,11 +123,21 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.writes().map(call => call.body!.roleId)).toEqual(["viewer", "viewer"]);
     api.refuse(409, saves);
     await pick('button[aria-label="Access for Ben Cole"]', "Can edit");
-    await shows("Access unavailable");
+    await shows("Access changed elsewhere or could not be loaded.");
     expect(await page.$(".unified-members")).toBeNull();
     await button("Try again").click();
     await page.waitForSelector('button[aria-label="Access for Ben Cole"]');
     expect(api.writes()).toHaveLength(3);
+  });
+
+  it("loads the page of people that failed on Try again", async () => {
+    const row = (index: number) => binding({ id: `p${index}`, name: `Person ${index}`, email: null, avatarUrl: null }, "viewer");
+    api.setup({ panel: { bindings: [1, 2, 3, 4, 5].map(row) } });
+    await open();
+    api.refuse(503, ({ query }) => query.has("cursor"));
+    await button("Load more").click();
+    await button("Try again").click();
+    await page.waitForSelector('button[aria-label="Access for Person 5"]');
   });
 
   it("keeps the pages of a long list after a change", async () => {
@@ -171,7 +181,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await choose("Private");
     api.setup({ main: { revision: 8 } });
     await button("Change access").click();
-    await shows("Access unavailable");
+    await shows("Access changed elsewhere or could not be loaded.");
     expect(await page.$(LEVEL)).toBeNull();
     expect(api.writes()).toHaveLength(1);
   });
@@ -188,7 +198,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
       expect.soft(await disabled()).toBe(true);
       api.refuse(500, readsLink);
       await refresh();
-      await shows("Access unavailable");
+      await shows("Access changed elsewhere or could not be loaded.");
       expect(await disabled()).toBe(true);
     } finally { read.release(); }
   });
@@ -197,11 +207,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await open();
     api.refuse(500, readsLink);
     await refresh();
-    await shows("Access unavailable");
+    await shows("Access changed elsewhere or could not be loaded.");
     const read = api.hold(readsLink);
     await button("Try again").click();
     await read.arrived;
-    expect(await text()).toContain("Checking who can open this…");
+    await shows("Loading…");
     expect(await text()).not.toContain("Members of this workspace");
     read.release();
     await page.waitForSelector(LEVEL);
@@ -218,7 +228,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(await text()).not.toMatch(guesses);
     api.refuse(500, reads);
     await refresh();
-    await shows("Access unavailable");
+    await shows("Access changed elsewhere or could not be loaded.");
     for (const read of held) read.release();
     expect(await text()).not.toMatch(guesses);
     await button("Copy link").click();
@@ -281,7 +291,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await focusOn("Cancel");
     api.setup({ main: change });
     await yes();
-    await shows("It changed elsewhere or couldn't be loaded.");
+    await shows("Access changed elsewhere or could not be loaded.");
     expect(api.writes()).toHaveLength(1);
     expect(api.main()).toMatchObject({ source: "manual", viewerAccess: { effective: "view" } });
   });
@@ -349,7 +359,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await read.arrived;
     try {
       await shows("No answer from the server. The change may have been saved, so check who has access now.");
-      expect(await text()).toContain("Checking who can open this…");
+      await shows("Loading…");
       expect(await text()).not.toMatch(/Members of this|remain in effect|Could not change/);
       expect(await page.$eval('button[aria-label="Close"]', node => node.matches(":disabled"))).toBe(false);
     } finally { save.release(); read.release(); }

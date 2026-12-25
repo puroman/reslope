@@ -95,7 +95,7 @@ export async function assertShareFlow({ browser, cli, mcp, publicUrl, slug, vers
     assert.equal(retried.pathname, protectedLink.pathname);
     assert.equal(retried.searchParams.get("e"), "wrong");
     assert.equal(retried.searchParams.get("version"), versionId);
-    assert.equal(await reader.$eval("main [role='alert']", element => element.textContent), "Incorrect passcode. Please try again.");
+    assert.equal(await reader.$eval("main [role='alert']", element => element.textContent), "Incorrect passcode. Try again.");
     assert.equal(await reader.$("main iframe"), null);
 
     await submitPasscode(reader, protectedShare.passcode);
