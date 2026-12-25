@@ -8,7 +8,7 @@ import { getUser, getUserByVerifiedEmail } from "@/lib/db-accounts";
 import * as records from "@/lib/db-organisations";
 import { BadRequestError } from "@/lib/errors";
 import { createId } from "@/lib/metadata-model";
-import { checkEdit, identifier, membership, register, setDefault, update } from "@/lib/organisations";
+import { checkEdit, checkMembershipChange, identifier, membership, register, setDefault, update } from "@/lib/organisations";
 import { changeTenantMember, requireTenantManager } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { auditor } from "@/lib/token-powers";
@@ -100,9 +100,12 @@ export const changeMember = endpoint(async (request, route: Route) => {
   const input = await request.json() ?? {};
   await requireTenantManager(request, tenantId);
   const byEmail = typeof input.email === "string";
-  const user = byEmail ? (await getUserByVerifiedEmail(input.email.trim()))?.id : input.userId;
-  if (byEmail && !user) return json({ code: "user_not_found", error: "No verified account matches that address" }, 404);
-  const { userId, role } = membership(user, input.role);
-  await changeTenantMember(request, tenantId, userId, role, byEmail ? "add" : "change");
-  return { ok: true };
+  const expected = byEmail ? z.string().optional().parse(input.userId) : undefined;
+  // Before the lookup, so that a request which cannot succeed says nothing about the account.
+  const { role } = membership(byEmail ? input.email : input.userId, input.role);
+  if (byEmail) checkMembershipChange("add", false, role === null);
+  const user = byEmail ? (await getUserByVerifiedEmail(input.email.trim(), expected))?.id : input.userId;
+  if (byEmail && !user) return json({ code: "user_not_found", error: `No verified account matches that address${expected === undefined ? "" : " and ID"}` }, 404);
+  await changeTenantMember(request, tenantId, user, role, byEmail ? "add" : "change");
+  return { ok: true, userId: user };
 });
