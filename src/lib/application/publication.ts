@@ -73,8 +73,16 @@ async function publishContent(request: Request, input: PublicationInput, dispatc
   const headers = new Headers(request.headers), key = headers.get("idempotency-key");
   if (key) headers.set("idempotency-key", sha256(`${key}:inline-fallback-start`));
   const starting = copyRequestContext(request, new Request(request.url, { headers, signal: request.signal }));
-  const { versionId } = await callApi(starting, "upload_start", { body: { title, slug, package: options } }, dispatch);
-  const upload = await callApi(request, "upload_status", { versionId }, dispatch);
+  const open = async () => {
+    const { versionId } = await callApi(starting, "upload_start", { body: { title, slug, package: options } }, dispatch);
+    return callApi(request, "upload_status", { versionId }, dispatch);
+  };
+  // The upload of an earlier try can have expired. Asking for it frees its key, so the second time opens a new one.
+  const upload = await open().catch(error => {
+    if (error instanceof ApplicationResponseError && error.statusCode === 404) return open();
+    throw error;
+  });
+  const versionId = upload.versionId as string;
   if (upload.status !== "uploading") return upload;
 
   // Two paths can name one file, and the last one counts. A receipt is stale once its file is sent again.

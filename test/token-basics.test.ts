@@ -12,6 +12,7 @@ import { runNextPackageJob } from "@/lib/package-jobs";
 import { takeJob } from "@/lib/packages/jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { getPublisher } from "@/lib/storage";
+import { sweepExpiredSessions } from "@/lib/upload-session";
 import { routes } from "../apps/api/src/http/listener";
 import { bearer, draft, home, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, callback } from "./fixtures/oauth-app";
@@ -343,6 +344,41 @@ describe("Giving up an upload", () => {
     expect(await open(owner)).not.toEqual(first);
     expect(await open(owner, secondKey)).toEqual(second);
     expect(await open(other)).toEqual(first);
+  });
+
+  it("publishes several files once if the upload of an earlier try has expired", async () => {
+    const { headers } = await member(), keyed = { ...headers, "idempotency-key": randomUUID() }, title = randomUUID();
+    const files = [{ path: "index.html", content: "<h1>Transect</h1>" }, { path: "map.txt", content: "North" }];
+    const publish = () => send("POST", "publications", keyed, { title, files });
+    vi.stubEnv("RESLOPE_MAX_BYTES", "10");
+    expect((await publish()).status).toBe(400);
+    vi.stubEnv("RESLOPE_MAX_BYTES", undefined);
+    const [{ version_id }] = await rbacQuery("SELECT version_id FROM upload_sessions WHERE title=$1", [title]) as { version_id: string }[];
+    await rbacQuery("UPDATE upload_sessions SET created_at=1 WHERE version_id=$1", [version_id]);
+    const { status, json } = await publish();
+    expect([status, json.versionId === version_id]).toEqual([202, false]);
+    expect(await runNextPackageJob()).toBe(true);
+    expect((await publish()).json).toMatchObject({ versionId: json.versionId, slug: expect.any(String) });
+    expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [title])).toHaveLength(1);
+  });
+
+  it.each(["published", "failed"])("keeps the opening receipt of an upload that expired after it %s", async end => {
+    const { headers } = await member(), opening = { ...headers, "idempotency-key": randomUUID() };
+    const open = () => made("POST", "uploads", opening, { title: "Transect", ...pack });
+    const { id } = await upload(opening, pack);
+    await submit(id, headers);
+    if (end === "failed") await fail(id);
+    else {
+      expect(await runNextPackageJob()).toBe(true);
+      // As when removing the session failed after the publication, and the job is long gone.
+      const row = (await getUploadSessionRow((await upload(headers, pack)).id))!;
+      await rbacQuery("UPDATE upload_sessions SET version_id=$1 WHERE version_id=$2", [id, row.versionId]);
+      await rbacQuery("DELETE FROM package_jobs WHERE version_id=$1", [id]);
+    }
+    await rbacQuery("UPDATE upload_sessions SET created_at=1 WHERE version_id=$1", [id]);
+    expect(await sweepExpiredSessions()).toBe(1);
+    expect(await getUploadSessionRow(id)).toBeNull();
+    expect((await open()).versionId).toBe(id);
   });
 
   it("preserves a completed publication even if a failed job still names its lease", async () => {
