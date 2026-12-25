@@ -6,10 +6,27 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Breaking changes
 
+- **"Upload new version" no longer offers "Set as official version" and "Choose folder".** An official version stays the official one; `reslope versions official` changes it. For an artifact made from a folder, choose an archive, or use `reslope update` with the folder.
+
+### Changed
+
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
+- **"Upload new version" works like "Upload".** It opens the file dialog at once, then asks one short question that names the next version and who will be able to open it. You can go on reading while the file is on its way, and then see the new version. An older version that you opened stays open and offers the new one. If someone else published meanwhile, you are asked again.
+
+### Fixed
+
+- **A refused or interrupted upload keeps your file.** The message offers "Try again", so you do not have to choose the file again. ([#300](https://github.com/puroman/reslope/issues/300))
+- **"Upload new version" refuses a file of the wrong kind at once.** If you choose an archive for a PDF, for example, it says which files fit, before anything is sent. ([#86](https://github.com/puroman/reslope/issues/86))
+
+## 0.3.6 (2026-12-25)
+
+The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.
+
+### Breaking changes
+
 - **Changing several artifacts at once in the library is gone.** In a terminal, `reslope access set`, `reslope set --folder` and `reslope delete` take several artifacts.
 - **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads, and "Copy link" is in Share. Without an account the menu keeps "Copy link" and "Download", and an installation without accounts also keeps "Save a copy".
-- **Choosing the official version and marking a draft are gone from the library and from new uploads.** Use `--official` or `--draft` when you publish, and `reslope versions official` or `reslope lifecycle set` later.
-- **"Upload new version" no longer offers "Set as official version" and "Choose folder".** An official version stays the official one; `reslope versions official` changes it. For an artifact made from a folder, choose an archive, or use `reslope update` with the folder.
+- **Choosing the official version and marking a draft are gone from the library and from new uploads.** Use `--official` or `--draft` when you publish, and `reslope versions official` or `reslope lifecycle set` later. "Upload new version" in the reader still offers the official version.
 - **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours. In a terminal, `reslope find` has all these filters.
 - **Sharing a folder or your whole library is gone from the browser.** Use `reslope folders share`, `unshare` and `sharing`, with a folder ID or `all`. Shared folders and their links keep working, and the library still renames and deletes folders. ([details](cli/README.md#share-a-folder-or-the-whole-library))
 - **"Copying data" is gone from the reader's menu.** The owner decides with `reslope set SLUG --data-copy off` or `on` whether the shared data can be copied; `off` counts for the owner too. What you chose before stays.
@@ -21,9 +38,11 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Added
 
 - **Use several accounts on one server in the desktop app.** Settings lists each server with its accounts. There you add an account, sign out of one, or remove one, and the others stay signed in. ([details](apps/desktop/README.md))
+- **The desktop app shows what is new in your other accounts.** A dot at the top says that something is unread there, and a triangle that an account needs you to sign in. The menu says how many mentions and replies wait for each account. ([details](apps/desktop/README.md))
 - **Organize your library from the command line.** `reslope folders` creates, renames and deletes folders, and saves them to a file and brings them back. `reslope pins` lists, adds and removes pins. `reslope set` files several artifacts at once, and `reslope delete` deletes several after a question. ([details](cli/README.md#find-and-file-work))
 - **Share a folder or your whole library from the command line.** `reslope folders share` shows first which artifacts change and which open to more people, then gives you the link; `folders unshare` stops it. `reslope set --folder` can now also move artifacts into and out of a shared folder. ([details](cli/README.md#share-a-folder-or-the-whole-library))
 - **Administer from the command line under your own name.** After `reslope login --allow admin` and your approval in the browser, `reslope admin` and `reslope workspace` work for 30 days. `--allow workspaces` is for the workspaces you administer. The operator token still works too. `reslope logout` now also ends the sign-in on the server, and says so if it could not. ([details](cli/README.md#administer-under-your-own-name))
+- **The API lets a server administrator download any artifact and change who can open it, for a recorded reason.** A personal token can do it with the new scope `artifacts`, which a person approves in the browser for 30 days. Tokens you approved before do not have it. The artifact's owner sees what was done and the reason. ([details](docs/API.md#administer-a-server), [#353](https://github.com/puroman/reslope/issues/353))
 - **The unreleased phone app signs you in and lists your artifacts.** After you enter your server's address, you approve the app in the phone's browser. The library shows your artifacts with their pictures, the pinned ones on top and your folders beside them, and opens them in the browser. Search finds an artifact while you type and offers what you opened last. In an artifact's menu you pin it or share its link. Settings has a layout with two columns. You can add several servers and accounts, switch between them in the menu at the top, and sign out on the account's page. ([details](apps/mobile/README.md#the-library), [#35](https://github.com/puroman/reslope/issues/35))
 - **`reslope uploads list` also shows uploads that are still open.** You see what has arrived and until when the server keeps it. After you cancel a failed upload, the command no longer asks for a new key, because the same one works again. This needs a server from 0.3.5 on. ([details](cli/README.md#look-after-an-upload), [#264](https://github.com/puroman/reslope/issues/264))
 - **Change who can open several artifacts at once, and what new ones start with, from the command line.** `reslope access set` shows first how each artifact changes, then changes all of them or none; `access show` says where the access of each comes from. `reslope defaults` shows, sets and clears the access of your new artifacts; existing ones keep theirs. ([details](cli/README.md#change-several-artifacts-at-once))
@@ -52,7 +71,6 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The desktop app shows the server's name once.** The strip at the top has the sidebar button now, so the row with the logo and the second button are gone from the page. ([details](apps/desktop/README.md))
 - **"Switch account" in the desktop app signs nobody out.** It lets you pick another account of the server, or add one, and the page you were on stays as it was. ([#259](https://github.com/puroman/reslope/issues/259))
 - **The desktop app says which side is too old.** If a server is older than 0.3.1 or needs a newer app, you see that and what to do, also for a server that is already in your list. ([details](apps/desktop/README.md))
-- **"Upload new version" works like "Upload".** It opens the file dialog at once, then asks one short question that names the next version and who will be able to open it. You can go on reading while the file is on its way, and then see the new version. An older version that you opened stays open and offers the new one. If someone else published meanwhile, you are asked again.
 - **With an account, you see who will be able to open an upload before you send it.** One sentence follows your own sharing default, or that of your shared library.
 - **On a server with accounts, the sidebar shows only Public until you sign in.** It no longer leads to a sign-in page.
 - **Settings is one page.** It has the theme, who can open what you publish, and the apps and tokens that act as you. Uploads that failed and artifacts made in this browser show there only when there are some. A change to who can open new artifacts is saved at once. While you share your whole library, that decides, and Settings says so. For a token with extra powers it shows what the token may do and when it ends. Old addresses open the right part of the page.
@@ -63,8 +81,6 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
-- **A refused or interrupted upload keeps your file.** The message offers "Try again", so you do not have to choose the file again. ([#300](https://github.com/puroman/reslope/issues/300))
-- **"Upload new version" refuses a file of the wrong kind at once.** If you choose an archive for a PDF, for example, it says which files fit, before anything is sent. ([#86](https://github.com/puroman/reslope/issues/86))
 - **What you end in the desktop app stays ended.** After you sign out, remove a server or cancel a sign-in, the app finishes the job at its next start if it was closed or crashed before the end. ([#245](https://github.com/puroman/reslope/issues/245), [#246](https://github.com/puroman/reslope/issues/246))
 - **The desktop app keeps your work when a session ends.** It opens a new session without loading the page again, so an open dialog, a chosen file or an unfinished comment stays. ([#279](https://github.com/puroman/reslope/issues/279))
 - **"Remove" in the desktop app always removes the server on the screen.** If two signed-out servers had the same name and you used the same email on both, it could remove the other one.
@@ -73,6 +89,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Choosing a server twice in quick succession in the desktop app no longer shows an error.** The app opened its page twice. ([#343](https://github.com/puroman/reslope/issues/343))
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
+- **Recent no longer offers "Pin" for an artifact that is pinned.** Where it does not know, the menu leaves the action out; Pinned and the reader have it. ([#268](https://github.com/puroman/reslope/issues/268))
+- **Versions keeps a running restore and its error when you turn the phone.** Before, the list started anew and a failure did not show. ([#205](https://github.com/puroman/reslope/issues/205))
+- **A very long server name no longer runs under the buttons of Administration.** It ends in "…". ([#212](https://github.com/puroman/reslope/issues/212))
+- **Share says when the link lets someone edit who is listed with less.** One sentence names them, and only in that case. ([#235](https://github.com/puroman/reslope/issues/235))
 - **A long folder name is no longer cut through an emoji.** The name then ended in a broken character. ([#340](https://github.com/puroman/reslope/issues/340))
 - **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 - **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))

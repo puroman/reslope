@@ -71,6 +71,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.writes()).toEqual([]);
   });
 
+  it("says that the link lets someone edit who is listed with less, and only then", async () => {
+    api.setup({ panel: { bindings: [binding(PEOPLE[1], "viewer"), binding(PEOPLE[2], "viewer")] }, main: { viewerAccess } });
+    await open();
+    expect(await text()).not.toContain("because the link");
+    await item("Edit", "radio").click();
+    await button("Allow editing").click();
+    await shows("Ben Cole can also edit, because the link lets them.");
+    await page.type(SEARCH, "Dana");
+    await button("Add Dana Evans").click();
+    await shows("Ben Cole and others on the list can also edit, because the link lets them.");
+    await choose("Private");
+    await button("Change access").click();
+    await levelIs("Private");
+    expect(await text()).not.toContain("because the link");
+  });
+
   it("adds View on Enter when the workspace link is the only access", async () => {
     await open();
     await page.type(SEARCH, "Dana");
