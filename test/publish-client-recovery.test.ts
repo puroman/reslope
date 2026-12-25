@@ -14,12 +14,13 @@ import { POST as inline } from "@/lib/application/site-collection";
 import { PUT as chunk } from "@/lib/application/upload-chunk";
 import { POST as commit } from "@/lib/application/upload-commit";
 import { PUT as file } from "@/lib/application/upload-file";
-import { GET as progress } from "@/lib/application/upload-status";
+import { DELETE as cancel, GET as progress } from "@/lib/application/upload-status";
 import { POST as open } from "@/lib/application/uploads";
 import { rbacQuery } from "@/lib/db";
 import { discardUploadSession } from "@/lib/upload-session";
 import { getVersion } from "@/lib/db-sites";
 import { runNextPackageJob } from "@/lib/package-jobs";
+import { failJob, takeJob } from "@/lib/packages/jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { exportSiteZip } from "@/lib/sites";
 import { ReslopeClient } from "../cli/src/client";
@@ -215,6 +216,28 @@ describe("Continuing a transfer with a new CLI client", () => {
     await rbacQuery("DELETE FROM package_jobs WHERE version_id=$1", [desk.versionId]);
     expect((await desk.publish(options)).site.slug).toBe(JSON.parse(String(done.result)).slug);
     expect(desk.transfers).toEqual(sent);
+  });
+
+  it.each(["kept", "lost"])("publishes once after cancelling a failed package with its journal %s", async journal => {
+    const desk = await endpoint(), options = { title: randomUUID(), operationKey: "coast-album" };
+    await desk.gallery();
+    desk.faults.loseReply = true;
+    await expect(desk.publish(options)).rejects.toThrow("commit reply lost");
+    const versionId = desk.versionId;
+    const job = await takeJob(rbacQuery, versionId, randomUUID(), Date.now());
+    await failJob(rbacQuery, job!, Object.assign(new Error("Folder refused"), { statusCode: 400 }), Date.now());
+    if (journal === "lost") await rm(desk.journal, { recursive: true, force: true });
+    await expect(desk.publish(options)).rejects.toThrow(journal === "lost" ? /still running/ : /Folder refused/);
+    expect(desk.requests.filter(route => route === "commit")).toHaveLength(1);
+
+    const request = new Request(baseUrl + "/api/v1/uploads/" + versionId, {
+      method: "DELETE", headers: { authorization: "Bearer " + desk.token },
+    });
+    expect(await (await cancel(request, params({ versionId }))).json()).toEqual({ cancelled: true });
+    const { site } = await desk.publish(options);
+    expect(site.versionId).not.toBe(versionId);
+    expect((await desk.publish(options)).site.slug).toBe(site.slug);
+    expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
   });
 
   it.each(["cancelled", "expired"])("publishes once with the access asked for after its upload was %s", async end => {
