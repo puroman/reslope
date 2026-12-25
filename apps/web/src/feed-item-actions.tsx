@@ -84,7 +84,7 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
     const href = item.history?.href ?? artifactReferenceHref(slug, item.status);
     return <FeedActionsMenu slug={slug} href={href} title={title} permissions={permissions} request={request} SiteLink={FeedLink}
         folders={folders} folderId={item.folderId ?? null} pinned={Boolean(item.pinned)} moving={busy} appearance={appearance}
-        onShare={anchor => setSharing({ item, anchor })} onCopy={() => void actions.copyLink(slug, item.history?.href)} onFork={!ownLibrary || item.history?.unavailable ? undefined : () => void actions.fork(slug, href)}
+        onShare={anchor => setSharing({ item, anchor })} onCopy={() => void actions.copyLink(slug, item.history?.href)} onFork={item.history?.unavailable || !(ownLibrary || item.history?.canCopy) ? undefined : () => void actions.fork(slug, href)}
         onPin={ownLibrary ? () => void togglePin(item) : undefined} onUpload={() => setUpload(item)} onDelete={() => actions.remove(slug, title)}
         onLifecycle={permissions?.canManageLifecycle ? anchor => setLifecycle({ item, anchor }) : undefined}
         onFile={ownLibrary ? (id, name) => void fileIn(item, id, name) : undefined} />;
