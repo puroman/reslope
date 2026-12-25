@@ -187,8 +187,9 @@ it("hands an archive over with a ticket that is only in the output", async ({ di
   expect(JSON.stringify(handed)).not.toMatch(/elsewhere|rm -rf/);
   expect(curl.slice(0, 6)).toEqual(["curl", "--fail-with-body", "-sS", "-g", "-T", name]);
   expect(curl.at(-1)).toBe(`${server.url}/api/v1/uploads/${handed.id}/handoff`);
-  // zip adds to an archive that is there. Through a pipe it makes a new one, and only once the folder is open.
-  expect(handed.pack).toBe(`(cd FOLDER && zip -qr - . > "$OLDPWD"/${/-T (.*) -H/.exec(handed.send)![1]})`);
+  // zip adds to an archive that is there. Through a pipe it makes a new one, which takes its place at the end.
+  const there = `"$OLDPWD"/${/-T (.*) -H/.exec(handed.send)![1]}`;
+  expect(handed.pack).toBe(`(cd FOLDER && zip -qr - . > ${there}.part && mv -f ${there}.part ${there})`);
   const [header, ticket] = curl[7].split(": "), transfer = (value: string) => fetch(curl.at(-1)!, { method: "PUT", headers: { [header]: value }, body: archive });
   expect(handed.publish + handed.pack).not.toContain(ticket);
 
@@ -202,7 +203,7 @@ it("hands an archive over with a ticket that is only in the output", async ({ di
 
   expect(await ann.done("uploads", "publish", handed.id, "--title", "Tide")).toMatchObject({ id: handed.id, artifact: { title: "Tide", kind: "folder" }, access: "private", notSaved: [] });
   const human = await ann.plain(["uploads", "handoff", "tide.tar.gz"]);
-  expect(human.out.join("\n")).toMatch(/\(cd FOLDER && tar -czf - \. > "\$OLDPWD"\/'tide\.tar\.gz'\)[^]*X-Upload-Ticket: aup_[^]*uploads publish ver_/);
+  expect(human.out.join("\n")).toMatch(/\(cd FOLDER && tar -czf - \. > "\$OLDPWD"\/'tide\.tar\.gz'\.part [^]*X-Upload-Ticket: aup_[^]*uploads publish ver_/);
   expect(human.err).toEqual([]);
   expect(human.out.join("\n")).toMatch(/already is replaced[^]*look first: .*uploads status ver_[^]*If nothing has arrived, get a new ticket/);
   expect(human.out.join("\n")).not.toMatch(/fails, the ticket|works once/);
