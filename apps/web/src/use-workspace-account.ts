@@ -3,8 +3,10 @@ import { createArtifactClient } from "@reslope/client";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
 import { useUi } from "@reslope/ui/runtime";
+import { sha256Hex } from "./sha256";
 
-export function useWorkspaceAccount(signInEnabled: boolean) {
+/** `madeFor` is the digest of the account that the page itself was made for, or null for nobody. Without it the first answer counts. */
+export function useWorkspaceAccount(signInEnabled: boolean, madeFor?: string | null) {
   const { path } = useUi();
   const [account, setAccount] = useState<BrowserAccount & { loading?: boolean; error?: boolean }>({
     user: null, isAdmin: false, oidcEnabled: signInEnabled, loading: true,
@@ -13,7 +15,7 @@ export function useWorkspaceAccount(signInEnabled: boolean) {
   useEffect(() => {
     const client = createArtifactClient({ baseUrl: window.location.origin + path("/") });
     let pending: AbortController | undefined;
-    let knownId: string | null | undefined;
+    let known = madeFor;
     async function check() {
       pending?.abort();
       const controller = new AbortController();
@@ -21,9 +23,9 @@ export function useWorkspaceAccount(signInEnabled: boolean) {
       try {
         const current = await client.browserAccount({ signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) });
         if (controller.signal.aborted) return;
-        const id = current.user?.id ?? null;
-        if (knownId !== undefined && knownId !== id) { window.location.reload(); return; }
-        knownId = id;
+        const digest = current.user && sha256Hex(current.user.id);
+        if (known !== undefined && known !== digest) { window.location.reload(); return; }
+        known = digest;
         setAccount(current);
       } catch {
         if (!controller.signal.aborted) setAccount({ user: null, isAdmin: false, oidcEnabled: signInEnabled, error: true });
@@ -40,6 +42,6 @@ export function useWorkspaceAccount(signInEnabled: boolean) {
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);
     };
-  }, [path, signInEnabled, attempt]);
+  }, [path, signInEnabled, madeFor, attempt]);
   return { account, refreshAuth: () => setAttempt(value => value + 1) };
 }
