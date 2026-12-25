@@ -236,12 +236,13 @@ it("keeps a passcode out of errors, and says when it may already be valid", asyn
 
 it("create keeps the passcode you chose out of errors", async ({ server }) => {
   const { slug } = await linked(server);
-  for (const json of [[], ["--json"]]) {
-    const refused = await cli(["access", "links", "create", slug, "--policy", "passcode", "--passcode", "Harbor-77", ...json],
+  // The last two look different inside the JSON that comes back.
+  for (const json of [[], ["--json"]]) for (const passcode of ["Harbor-77", 'Har"bor77', "Harbor\\77"]) {
+    const refused = await cli(["access", "links", "create", slug, "--policy", "passcode", "--passcode", passcode, ...json],
       (method, _, body) => method === "POST" ? Response.json({ error: "refused " + body }, { status: 400 }) : undefined);
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("[redacted]");
-    expect(refused.err + refused.out).not.toContain("Harbor-77");
+    expect(refused.err + refused.out).not.toMatch(/Har|77/);
   }
 });
 

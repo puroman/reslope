@@ -304,7 +304,7 @@ reslope access links revoke SLUG LINK_ID
   and `"changed": false`. `--new-passcode` and a number of days are always a change: the days count from now.
 - **People:** `pending` marks somebody invited by address and not by account. The link opens for whoever signs in
   with that verified address, if the server lets them sign in. The mark stays after that. `list` shows a user ID for somebody without a verified address,
-  and `--remove` takes that ID too. A link can have at most 500 people. Without `--to`, a new `people` link opens for nobody. If `create` makes the link
+  and `--remove` takes that ID too. At most 500 people can be saved on a link at once. Without `--to`, a new `people` link opens for nobody. If `create` makes the link
   but cannot invite the people, it exits with code 5 and names the command that invites them.
 - **A new passcode** needs a place: `--out FILE` writes it to a new file with mode 0600, `--show-passcode`
   prints it. The same goes for `--policy passcode` on a link that had no passcode. Nobody can look it up later.
