@@ -26,10 +26,10 @@ for (const mount of ["", "/migration"]) {
     await approveDevice(t, page, cli, publicUrl, oidc);
     assert.equal(await page.$eval('main [role="status"]', el => el.textContent), "Authorized");
     const usedCode = new URL(page.url()).searchParams.get("code");
-    const account = 'main ::-p-aria([name="account page"][role="link"])';
+    const account = 'main ::-p-aria([name="Settings"][role="link"])';
     assert.equal(await page.$eval(account, el => (el as HTMLAnchorElement).href), publicUrl + "/account?tab=tokens");
     await page.locator(account).click();
-    await page.waitForSelector('nav[aria-label="Settings"] a[href$="/account?tab=tokens"][aria-current="page"]', { visible: true });
+    await page.waitForFunction(() => document.activeElement?.id === "apps");
 
     await openPage(page, publicUrl + "/account?tab=uploads");
     await openPage(page, activation);

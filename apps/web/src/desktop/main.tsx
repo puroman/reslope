@@ -20,7 +20,7 @@ const apiClient = createArtifactClient({ baseUrl: publicBase });
 const loadPage = createPageLoader({
   // The agent guide and the approvals open in the browser, so their text, settings and requests are not read.
   apiClient: {
-    ...apiClient, publishingGuide: async () => "", supportsDynamicRegistration: async () => false,
+    ...apiClient, publishingGuide: async () => "",
     oauthAuthorization: async () => ({ kind: "invalid", title: "", message: "" }),
   },
   basePath, publicBase: new URL(publicBase),

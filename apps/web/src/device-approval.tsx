@@ -56,8 +56,8 @@ function insert(translate: (placeholder: string) => string, element: ReactNode) 
 }
 
 function Confirmation({ t }: { t: Translator }) {
-  const description = insert(accountPage => t("Authorization is complete; that side will pick up the token and continue within seconds. You can close this page. The token can be revoked at any time from your {accountPage}.", { accountPage }),
-    <Link to="/account?tab=tokens">{t("account page")}</Link>);
+  const description = insert(settings => t("Authorization is complete; that side will pick up the token and continue within seconds. You can close this page. The token can be revoked at any time in {settings}.", { settings }),
+    <Link to="/account?tab=tokens">{t("Settings")}</Link>);
   return <FocusCard glyph={<CircleCheck size={20} />} description={description} title={t("Back to your terminal")}>
     <span role="status">{t("Authorized")}</span>
   </FocusCard>;
@@ -116,7 +116,7 @@ export function DeviceActivationPage({ identity, basename, initialCode, t }: Dev
   const powers = "powers" in submission ? submission.powers : undefined;
   const disabled = pending || !code.trim();
   const account = identity.user.displayName || identity.user.email || t("your account");
-  const description = insert(name => t("A terminal / agent session is requesting a publish token. If you allow it, the sites it publishes belong to {name}; the token is long-lived and can be revoked at any time from your account page.", { name }),
+  const description = insert(name => t("A terminal / agent session is requesting a publish token. If you allow it, the sites it publishes belong to {name}; the token is long-lived and can be revoked at any time in Settings.", { name }),
     <b>{account}</b>);
   const rule = t("Only click Allow when the code comes from a session you started yourself");
 

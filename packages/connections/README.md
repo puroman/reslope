@@ -107,7 +107,7 @@ in the program throw, such as an invalid server address in `start`.
   It first ends the earlier approval and its session, so call `openSession` next. If
   the server does not confirm that, nothing changes here: open the address again.
 - **An approval nobody keeps**, for example of a wrong account, is ended too. If the
-  server fails twice, it stays under **Connected applications** until it runs out.
+  server fails twice, it stays under **Apps and tokens** in Settings until it runs out.
 - **`openSession`** is safe at any time. It first asks whether the session is still
   good and then opens nothing. `expiresAt` is there only for a new session. Calls
   for one connection at the same time share the result.

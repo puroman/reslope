@@ -3,8 +3,11 @@ import { act, createElement as h, type ComponentProps, type ReactElement } from 
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AccountButton from "@reslope/ui/account-button";
-import AccountTools from "@reslope/ui/account/tools";
+import Settings from "@reslope/ui/account/settings";
+import { ConfirmProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
+import { ThemeProvider } from "@reslope/ui/theme";
+import type { BrowserAccount } from "@reslope/contracts/browser";
 import { translatorFor } from "@reslope/contracts/i18n";
 
 const user = { id: "member", email: "sam@example.org", displayName: "Sam", avatarUrl: null };
@@ -76,7 +79,7 @@ it("limits admin links and returns focus on Escape", async () => {
   await menu();
   await click("Sam");
   const links = () => [...host.querySelectorAll("a")].map(link => link.getAttribute("href"));
-  expect(links()).toEqual(["/?scope=owned", "/account", "/me/sharing"]);
+  expect(links()).toEqual(["/account"]);
   expect(host.textContent).toContain(user.email);
   await menu({ account: { ...member, isAdmin: true } });
   expect(links().at(-1)).toBe("/admin");
@@ -106,73 +109,146 @@ it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes a
   expect(button("Sign out").disabled || button("Switch account").disabled).toBe(false);
 });
 
-function settings(requested: string, auth: typeof guest | typeof member = member) {
-  return show(h(AccountTools, { requested, auth, loginHref: "/team/login", packageJobs: {
-    now: 0, jobs: [], receipts: {}, markRead: vi.fn(), retry: vi.fn(), pending: [], scope: null, loaded: true, error: "",
-  } }));
-}
+type Answer = { status?: number; body: unknown };
+const workspace = { id: "studio", name: "Studio", disabledAt: null };
+const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };
+const nothing: Record<string, Answer> = {
+  "/uploads/jobs": { body: { jobs: [] } }, "/me/adopt": { body: { sites: [] } }, "/tenants": { body: { tenants: [] } },
+  "/me/sharing/preferences": { body: { defaultTenant: workspace } }, "/me/sharing/preferences?tenantId=studio": { body: defaults },
+  "/me/connections": { body: { connections: [] } }, "/me/tokens": { body: { tokens: [] } },
+};
 
-it("never requests credentials from a signed-out account tab", async () => {
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  await settings("tokens", guest);
-  await settings("connections", guest);
-  expect(host.querySelector("h1")?.textContent).toBe("Upload tasks");
-  expect(fetch).not.toHaveBeenCalled();
+/** Settings on a server that has only what the test names; `calls` holds what was changed. */
+async function settings(answers: Record<string, Answer> = {}, { account = member as BrowserAccount, requested = null as string | null } = {}) {
+  const now = { ...nothing, ...answers }, calls: [string, string, unknown][] = [], reads: string[] = [];
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("fetch", vi.fn(async (url: string, { method = "GET", body }: RequestInit = {}) => {
+    const route = url.replace("/team/api/v1", "");
+    if (method === "GET") reads.push(route);
+    else calls.push([method, route, body && JSON.parse(String(body))]);
+    const answer = now[method === "GET" ? route : method + " " + route] ?? { status: 404, body: { error: "SQLITE_BUSY" } };
+    return Response.json(answer.body, { status: answer.status });
+  }));
+  await show(h(ThemeProvider, null, h(ConfirmProvider, null, h(Settings, { account, requested, onClaimed: vi.fn() }))));
+  return { calls, reads, change: (more: Record<string, Answer>) => { Object.assign(now, more); } };
+}
+const refused = { status: 503, body: { error: "SQLITE_BUSY" } };
+const headings = () => [...host.querySelectorAll("h2")].map(el => el.textContent);
+const dialog = () => document.querySelector<HTMLElement>("[role=dialog],[role=alertdialog]")!;
+const answer = (name: string) => act(async () => {
+  [...dialog().querySelectorAll("button")].find(el => el.textContent === name)!.click();
+});
+const token = { id: "example", name: "Preview", createdAt: 1000, lastUsedAt: null };
+const app = { clientName: "Studio", clientHost: "studio.example.org", scope: "artifacts:write", connectedAt: 1000, lastUsedAt: 2000 };
+
+it("shows a signed-out visitor nothing that belongs to an account", async () => {
+  const { reads } = await settings({}, { account: guest, requested: "tokens" });
+  expect(headings()).toEqual(["Appearance"]);
+  expect(new Set(reads)).toEqual(new Set(["/uploads/jobs"]));
 });
 
-it("shows a new token once, clears it on dismissal and revokes only the selected row", async () => {
-  const sample = "synthetic-value-for-this-test";
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const row = { id: "example", name: "Preview", createdAt: 1000, lastUsedAt: null };
-  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ tokens: [] }))
-    .mockResolvedValueOnce(Response.json({ token: sample }))
-    .mockResolvedValueOnce(Response.json({ tokens: [row] }))
-    .mockResolvedValueOnce(Response.json({ ok: true }))
-    .mockResolvedValueOnce(Response.json({ tokens: [] }));
-  vi.stubGlobal("fetch", fetch);
-  await settings("tokens");
-  expect(host.textContent).toContain("No tokens yet");
-  const input = host.querySelector("input")!;
+it("adds uploads and browser artifacts only when there are some", async () => {
+  await settings();
+  expect(headings()).toEqual(["Appearance", "New artifacts", "Apps and tokens"]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  const job = { versionId: "ver_one", title: "Notes", status: "failed", stage: "failed", retryable: true, expiresAt: Date.now() + 60_000, targetSlug: null };
+  await settings({
+    "/uploads/jobs": { body: { jobs: [job, { ...job, versionId: "ver_two", title: "Finished", status: "completed" }] } },
+    "/me/adopt": { body: { sites: [{ id: "a", slug: "a", title: "Draft" }] } },
+  });
+  expect(headings()).toEqual(["Appearance", "New artifacts", "Apps and tokens", "Failed uploads", "Made in this browser"]);
+  expect(host.textContent).toContain("Notes");
+  expect(host.textContent).not.toContain("Finished");
+});
+
+it.each([["sharing", "new-artifacts"], ["tokens", "apps"], ["connections", "apps"]])("opens the section that has %s now", async (requested, id) => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  await settings({}, { requested });
+  expect(scroll).toHaveBeenCalledOnce();
+  expect(document.activeElement!.id).toBe(id);
+});
+
+it("offers the workspace pages to the person who manages one, unless Administration has them", async () => {
+  const managed = { "/tenants": { body: { tenants: [{ id: "studio", role: "admin", disabledAt: null }] } } };
+  await settings(managed);
+  expect(host.querySelector('#workspace a[href="/team/tenants"]')).not.toBeNull();
+  await settings(managed, { account: { ...member, isAdmin: true } });
+  expect(host.querySelector("#workspace")).toBeNull();
+});
+
+it("shows no value and no server text when something cannot be loaded, and tries again", async () => {
+  const { change } = await settings(Object.fromEntries(Object.keys(nothing).map(route => [route, refused])));
+  expect(host.querySelector("select, [role=switch]")).toBeNull();
+  expect(host.textContent).not.toContain("SQLITE");
+  for (const text of ["who can open new artifacts", "your apps", "your tokens"]) expect(host.textContent).toContain("Could not load " + text);
+  expect([...host.querySelectorAll("button")].filter(el => el.textContent === "Try again")).toHaveLength(6);
+  change(nothing);
+  await act(async () => { host.querySelector<HTMLButtonElement>("#new-artifacts button")!.click(); });
+  expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe("inherit");
+});
+
+it("saves who can open new artifacts at once, and shows no old value after a failure", async () => {
+  const { calls, change } = await settings();
+  const choose = (value: string) => act(async () => {
+    const select = host.querySelector<HTMLSelectElement>("#new-artifacts select")!;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(host.textContent).toContain("Workspace default: ");
+  change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
+  await choose("private");
+  expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true } }]]);
+  expect(host.textContent).toContain("Only you and administrators.");
+  change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences": refused });
+  await choose("inherit");
+  expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null }]);
+  expect(host.querySelector("#new-artifacts select")).toBeNull();
+  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save this setting");
+});
+
+it("shows a new token once and revokes only the selected row, after a question", async () => {
+  const sample = "synthetic-value-for-this-test", log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const { calls, change } = await settings();
+  change({ "POST /me/tokens": { body: { token: sample } }, "/me/tokens": { body: { tokens: [token] } }, "DELETE /me/tokens/example": { body: { ok: true } } });
+  await click("New token");
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, row.name);
+    const input = dialog().querySelector("input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, token.name);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await click("Create personal token");
-  expect(fetch).toHaveBeenCalledWith("/team/api/v1/me/tokens", expect.objectContaining({ method: "POST", body: JSON.stringify({ name: row.name }) }));
+  await answer("Create");
+  expect(calls).toEqual([["POST", "/me/tokens", { name: token.name }]]);
   expect(host.textContent.split(sample)).toHaveLength(2);
+  expect(document.activeElement?.className).toContain("token-secret");
   expect(host.textContent).toContain("Never used");
-  await click("Dismiss token");
+  await click("Done");
   expect(host.innerHTML.includes(sample)).toBe(false);
-  await click("Revoke token");
-  expect(fetch).toHaveBeenCalledWith("/team/api/v1/me/tokens/example", { method: "DELETE" });
-  expect(host.textContent).toContain("No tokens yet");
+  await click("Revoke “Preview”");
+  await answer("Cancel");
+  expect(calls).toHaveLength(1);
+  change({ "/me/tokens": { body: { tokens: [] } } });
+  await click("Revoke “Preview”");
+  await answer("Revoke");
+  expect(calls.at(-1)!.slice(0, 2)).toEqual(["DELETE", "/me/tokens/example"]);
+  expect(host.textContent).not.toContain("Preview");
   expect(host.innerHTML.includes(sample) || JSON.stringify(log.mock.calls).includes(sample)).toBe(false);
 });
 
-it("distinguishes exact write scopes and encodes the connection id for removal", async () => {
-  const app = { clientName: "Studio", clientHost: "studio.example.org", connectedAt: 1000, lastUsedAt: 2000 };
-  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ connections: [
-    { ...app, id: "a/b?", scope: "openid artifacts:write" }, { ...app, id: "second", scope: "artifacts:write-extra" },
-  ] })).mockResolvedValueOnce(Response.json({ error: "Try later" }, { status: 503 }))
-    .mockResolvedValueOnce(Response.json({ connections: [] }));
-  vi.stubGlobal("fetch", fetch);
-  await settings("connections");
+it("encodes the connection id for removal and explains a failure in its own words", async () => {
+  const { calls } = await settings({ "/me/connections": { body: { connections: [{ ...app, id: "a/b?" }] } }, "DELETE /me/connections/a%2Fb%3F": refused });
   expect(host.textContent).toContain("Studio · studio.example.org");
-  expect(host.textContent).toContain("Read and change");
-  expect(host.textContent).toContain("Read only");
-  await click("Disconnect");
-  expect(fetch).toHaveBeenCalledWith("/team/api/v1/me/connections/a%2Fb%3F", { method: "DELETE" });
-  expect(host.textContent).toContain("Try later");
-  expect(host.textContent).toContain("No applications are connected");
+  await click("Revoke “Studio”");
+  await answer("Revoke");
+  expect(calls.map(call => call[1])).toEqual(["/me/connections/a%2Fb%3F"]);
+  expect(host.querySelector("#apps [role=alert]")?.textContent).toBe("Could not revoke “Studio”. Try again.");
 });
 
 it.each([
   ["openid artifacts:read session", "Full access"], ["artifacts:read artifacts:write session", "Full access"],
-  ["artifacts:read artifacts:write", "Read and change"], ["openid artifacts:read", "Read only"],
+  ["openid artifacts:write", "Read and change"], ["openid artifacts:read", "Read only"], ["artifacts:write-extra", "Read only"],
 ])("shows a connection with %s as %s", async (scope, access) => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ connections: [
-    { id: "a", clientName: "Reslope app", clientHost: null, scope, connectedAt: 1, lastUsedAt: null }] })));
-  await settings("connections");
-  expect(host.textContent).toContain(access + " · ");
+  await settings({ "/me/connections": { body: { connections: [{ ...app, id: "a", clientHost: null, scope }] } } });
+  expect(host.textContent).toContain("App · " + access + " · ");
 });

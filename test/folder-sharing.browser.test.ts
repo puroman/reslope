@@ -162,21 +162,16 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
     await shows("closed, saved 1");
   });
 
-  it("saves personal defaults and stops saying so once they are edited again", async () => {
+  it("saves who can open new artifacts at once and can follow the workspace again", async () => {
     await open("personal");
-    await shows("Source: tenant defaults");
-    await page.click('input[value="custom"]');
-    await audience("private");
-    await button("Save settings").click();
-    await shows("Sharing preferences saved");
-    expect(bodies()).toEqual([{ tenantId: "t1", policy: { audience: "private", comments: true } }]);
-    await page.select("select", "anyone");
-    await page.waitForFunction(() => document.querySelector("select")!.value === "anyone");
-    expect(await text()).not.toContain("Sharing preferences saved");
-    await button("Restore inheritance").click();
-    await button("Save settings").click();
-    await shows("Sharing preferences saved");
-    expect(bodies().at(-1)).toEqual({ tenantId: "t1", policy: null });
+    await ready();
+    expect(await page.$eval("select", node => node.value)).toBe("inherit");
+    await page.select("select", "private");
+    await shows("Only you and administrators.");
+    await ready();
+    await page.select("select", "inherit");
+    await page.waitForFunction(() => document.querySelector("select")!.value === "inherit" && !document.querySelector("select")!.disabled);
+    expect(bodies()).toEqual([{ tenantId: "t1", policy: { audience: "private", comments: true } }, { tenantId: "t1", policy: null }]);
   });
 
   it("saves organization defaults and explains a missing default organization", async () => {
@@ -187,6 +182,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
     expect(api.writes()).toMatchObject([{ path: "/api/v1/tenants/t1/sharing-defaults", body: { audience: "tenant", comments: true } }]);
     api.setup({ tenant: null });
     await open("personal");
-    await shows("Your default publishing tenant is unavailable.");
+    await shows("Your workspace is not available.");
   });
 });

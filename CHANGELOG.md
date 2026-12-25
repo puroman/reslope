@@ -21,10 +21,16 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
 - **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
 - **Before an upload you see who will be able to open it.** One sentence follows your own sharing default, or that of your shared library.
+- **Settings is one page.** It has the theme, who can open what you publish, and the apps and tokens that act as you. Uploads that failed and artifacts made in this browser show there only when there are some. A change to who can open new artifacts is saved at once. Old addresses open the right part of the page.
+- **The menu under your picture is short.** It has Settings, Switch account and Sign out, and Administration for administrators.
+- **Connecting an agent takes one page.** Copy the prompt or the server address. The full guide has the rest, with the commands that install the skill at its end.
+- **Signing in is one button.** The page before it has only that, the guest sign-in if your server allows it, and the way to connect an agent.
 - **Without an account you see only the places that work without one.** The sidebar has Public and no longer leads to a sign-in page.
 
 ### Fixed
 
+- **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
+- **Settings shows no value that it could not load.** It says so and offers to try again. Before, it could show the text of the server's error.
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
 - **A folder packed again for a shell upload no longer brings back deleted files.** The command that an agent gets for a ZIP file added to an archive of the same name, so files deleted since the last time were published again. If you kept the old command, delete the archive before you pack. ([#247](https://github.com/puroman/reslope/issues/247))
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
@@ -43,7 +49,9 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads. "Copy link" is in Share, and an installation without accounts keeps "Save a copy".
 - **Choosing the official version in the library or while uploading is gone.** Use `reslope versions official`, or `--official` when you publish.
 - **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours.
-- **The theme button beside the title is gone.** The theme is in your account menu.
+- **The theme button beside the title is gone.** The theme is in Settings.
+- **The list of running and finished uploads is gone.** The progress shows where you upload, and a finished upload is in your library. Settings lists only those that failed.
+- **The agent guide no longer has tabs for each client and a form for tokens.** Create a token in Settings. The configuration for each client is in the [MCP guide](docs/MCP.md) and the [command line guide](cli/README.md).
 - **Share does less, and the command line does the rest.** These left Share:
   - The forms for separate links: `reslope access links list`, `create`, `update` and `revoke`. Share still says how many there are.
   - Who may comment: `reslope comments policy`. Share still says "Comments are off".

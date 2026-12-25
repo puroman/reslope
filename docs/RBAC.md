@@ -86,7 +86,7 @@ Unlike the other defaults, a change here also applies to existing artifacts with
 
 ### Where the main link gets its setting
 
-New artifacts start with your own default from **Account → Sharing preferences**, or else the default of the
+New artifacts start with your own default from **Settings → New artifacts**, or else the default of the
 workspace, or else that of the server. A change to a default does not touch existing
 artifacts.
 

@@ -668,8 +668,8 @@ reslope workspace members remove design ben@example.com --yes
 
 For [remote MCP](../docs/MCP.md), point an authorization-capable client such as ChatGPT or Claude at
 `/mcp` and approve access. No local Bun or CLI is needed. The server requires a Bearer token
-from OAuth, a personal token or an operator credential. Find personal tokens and configuration at
-`/for-agents#mcp` and CLI setup at `/for-agents#cli`.
+from OAuth, a personal token or an operator credential. Create personal tokens in **Settings → Apps and tokens**.
+The MCP address is at `/for-agents`.
 
 ### Local MCP (stdio)
 

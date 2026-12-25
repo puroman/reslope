@@ -1,19 +1,16 @@
 import { useUi } from "@reslope/ui/runtime";
-import SetupGuide from "@reslope/ui/guide/setup";
-import Connection from "@reslope/ui/guide/connection";
-import { touchLink } from "@reslope/ui/design";
-import { cn } from "@reslope/ui/cn";
-import { guidePage, guideTitle, prose } from "@reslope/ui/guide/classes";
+import SetupGuide, { Downloads } from "@reslope/ui/guide/setup";
+import { prose } from "@reslope/ui/guide/classes";
 import type { ShellPage } from "./presentation";
+import { PageWorkspace } from "./page-workspace";
 
 export function AgentPage({ data }: { data: Extract<ShellPage, { page: "agent-setup" | "agent-reference" }> }) {
-  const { t, path } = useUi();
-  const { account } = data;
-  return data.page === "agent-reference"
-        ? <div className={cn(guidePage, "sm:pt-8")}><a className={cn(touchLink, "text-(--color-text-secondary) underline-offset-4 hover:text-foreground")} href={path("/for-agents")}>{t("Agent guide")}</a>
-            <h1 className={cn(guideTitle, "mt-2 mb-8")}>{t("Full publishing guide")}</h1>
-            <article className={prose} dangerouslySetInnerHTML={{ __html: data.html }} />
-          </div>
-        : <SetupGuide base={data.base}><Connection base={data.base} oidcEnabled={account.oidcEnabled}
-            dcrEnabled={data.dcrEnabled} signedIn={Boolean(account.user)} /></SetupGuide>;
+  const { t } = useUi();
+  const setup = data.page === "agent-setup";
+  return <PageWorkspace title={t(setup ? "Connect an agent" : "Full publishing guide")} account={data.account}>
+    {setup ? <SetupGuide base={data.base} /> : <div className="mx-auto max-w-[49rem] px-6 pt-5 pb-16 max-sm:px-4">
+      <article className={prose} dangerouslySetInnerHTML={{ __html: data.html }} />
+      <Downloads base={data.base} />
+    </div>}
+  </PageWorkspace>;
 }
