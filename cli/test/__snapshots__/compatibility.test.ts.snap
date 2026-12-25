@@ -801,8 +801,6 @@ Options:
                        never writes a second comment
   --file <path>        the page of a folder it is about (default: the first
                        page)
-  --share-id <id>      write in the separate discussion of this link; you need
-                       to manage the links, or to pass its --share-token
   -h, --help           display help for command
 It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Reslope tells nobody about a new thread. People see it when they look at the comments.",
   "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
@@ -838,7 +836,7 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-A mention stays if the new text still has the @name; the command names those that went. Nobody gets a notification about the change. If the message changed meanwhile, nothing is saved (exit code 4). The text has at most 10,000 characters.",
+The mentions in the unchanged beginning and end of the text stay; the command names those that went. Nobody gets a notification about the change. If the message changed meanwhile, nothing is saved (exit code 4). The text has at most 10,000 characters.",
   "reslope comments list": "Usage: reslope comments list [options] <slug>
 
 Defaults to current version/current entrance; explicit aggregate requires

@@ -4,15 +4,20 @@ import { type Command, InvalidArgumentError } from "commander";
 import { z } from "zod";
 import { when } from "./admin-shared.js";
 import { safeRelativePath } from "./archive.js";
+import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import type { CommentMention, CommentMessage, CommentThread, ReslopeClient } from "./client.js";
+import type { CommentMessage, CommentThread, ReslopeClient } from "./client.js";
 import { t } from "./i18n.js";
 import { tools } from "./library.js";
+import { rebaseMentions } from "./mention-types.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { distinct } from "./sign-ins.js";
 
 /** COMMENT_LIMITS.body in packages/contracts/src/discussions/contracts.ts. The server counts without the space around the text. */
 const LIMIT = 10_000;
+
+/** The main discussion, or the one of a separate link. */
+type Entry = { kind: "main" } | { kind: "share"; shareId: string };
 
 /** One sign that a person sees. The server knows the exact list. */
 function parseEmoji(value: string) {
@@ -27,22 +32,6 @@ function parseRequestId(value: string) {
 /** The server saves some emoji with a variation selector and some without. */
 const plainEmoji = (emoji: string) => emoji.replaceAll("\ufe0f", "");
 
-/** The mentions that the new text still has, at their new places. The server drops every mention that is not sent again. */
-function keepMentions(text: string, mentions: CommentMention[]) {
-  const kept: CommentMention[] = [];
-  // Longer names first, so that "@Ann" does not take the place of "@Ann Lee".
-  for (const mention of [...mentions].sort((a, b) => b.label.length - a.label.length)) {
-    const name = "@" + mention.label;
-    for (let start = text.indexOf(name); start >= 0; start = text.indexOf(name, start + 1)) {
-      const end = start + name.length;
-      if (/^[\p{L}\p{N}_]/u.test(text.slice(end)) || kept.some(other => start < other.end && end > other.start)) continue;
-      kept.push({ ...mention, start, end });
-      break;
-    }
-  }
-  return kept;
-}
-
 /** What a list shows of a message. */
 function summary({ id, authorUserId, authorDisplayName, createdAt, content, attachments = [] }: CommentMessage) {
   const line = content.state === "visible" ? content.body.split("\n").find(line => line.trim())?.trim() ?? "" : "";
@@ -50,7 +39,7 @@ function summary({ id, authorUserId, authorDisplayName, createdAt, content, atta
 }
 
 export function commentWriting(session: Session) {
-  const { program, client, emit, io, next, context, confirmation } = session, { say, save, look, settle } = tools(session);
+  const { program, client, emit, io, next, context, shareNotice, confirmation } = session, { say, save, look, settle } = tools(session);
   const group = program.commands.find(command => command.name() === "comments")!;
   const reading = (slug: string, thread: string) => next("comments read", slug, thread);
 
@@ -75,10 +64,23 @@ export function commentWriting(session: Session) {
     for (;;) {
       const message = page.items.find(row => row.id === id);
       if (message) return { message, rights: rights[id] };
-      if (!page.nextCursor) throw new CliError(t("This thread has no message with the ID {id}.", { id }), EXIT.failed, { code: "not_found", next: reading(slug, thread) });
+      if (!page.nextCursor) return linked(new CliError(t("This thread has no message with the ID {id}.", { id }), EXIT.failed, { code: "not_found", next: reading(slug, thread) }));
       const more = await c.readComment<CommentThread["messages"] & { permissions: typeof rights }>(slug, thread, page.nextCursor, 100);
       [page, rights] = [more, more.permissions];
     }
+  }
+  /** Whoever came through a link needs its token again for the command in `next`. */
+  function linked(error: unknown): never {
+    const notice = shareNotice();
+    throw notice && error instanceof CliError && error.detail.next ? new CliError(error.message + "\n" + notice, error.exitCode, error.detail) : error;
+  }
+  /** Changes a message that the first look allowed to change. The server also answers 403 when somebody has deleted it since. */
+  async function change(c: ReslopeClient, [slug, thread, id]: [string, string, string], send: () => Promise<CommentMessage>, nothing: string, refused: string) {
+    await settle(send, ["id", "content"], reading(slug, thread), nothing + " The message changed meanwhile, so read it again.").catch(async error => {
+      if (answer(error)?.status !== 403) throw error;
+      const now = await find(c, slug, thread, id).catch(() => undefined);
+      throw now?.message.content.state === "deleted" ? new CliError(nothing + " Somebody deleted the message meanwhile.", EXIT.changed, { next: reading(slug, thread) }) : refuse(refused, error);
+    }).catch(linked);
   }
   /** Sends a new comment. The client repeats it with the same ID, so the server writes it once. */
   async function write<T extends object>(send: (clientRequestId: string) => Promise<T>, need: (keyof T)[], command: string, id: string = randomUUID()) {
@@ -86,9 +88,9 @@ export function commentWriting(session: Session) {
     return save(() => send(id), { need, next: command, doubt }).catch(error => {
       const status = answer(error)?.status;
       if (error instanceof CliError) throw error;
-      if (status === 409) throw new CliError(t("This request ID was used before, for another text, file or version. Look what was written then: {command}", { command }), EXIT.changed, { cause: error, next: command });
+      if (status === 409) throw new CliError(t("Nothing was written now: this request ID was used before, for another text, file, version or thread. That comment can be in another version or thread than the one this shows: {command}", { command }), EXIT.changed, { cause: error, next: command });
       throw status === 403 ? refuse("The server does not let you comment here.", error) : error;
-    });
+    }).catch(linked);
   }
 
   const text = t("the text, or - to read it from standard input"), named = t("It appears under the name of the signed-in person.");
@@ -99,21 +101,20 @@ export function commentWriting(session: Session) {
 
   repeatable(group.command("add").description(t("Start a thread about the whole artifact, on its current version")).argument("<slug>").argument("<text>", text))
     .option("--file <path>", t("the page of a folder it is about (default: the first page)"))
-    .option("--share-id <id>", t("write in the separate discussion of this link; you need to manage the links, or to pass its --share-token"))
     .addHelpText("after", [named, limits, t("Reslope tells nobody about a new thread. People see it when they look at the comments.")].join(" "))
-    .action(async (slug: string, given: string, { file, shareId, requestId }: { file?: string; shareId?: string; requestId?: string }) => {
-      const body = await words(given), c = await open(slug, ...shareId === undefined ? [] : [shareId]), { discussion, version } = await c.discussion(slug);
-      if (!discussion?.siteId || !version?.id) throw new CliError("Nothing was written. The server did not say where the comments of this artifact are.", EXIT.failed, { code: "not_supported" });
-      let filePath = discussion.filePath, versionId = version.id, entry: { kind: "main" } | { kind: "share"; shareId: string } = { kind: "main" };
+    .action(async (slug: string, given: string, { file, requestId }: { file?: string; requestId?: string }) => {
+      const body = await words(given), c = await open(slug), { discussion, version } = await c.discussion(slug), versionId = version?.id;
+      if (!discussion?.siteId || !versionId) throw new CliError("Nothing was written. The server did not say where the comments of this artifact are.", EXIT.failed, { code: "not_supported" });
+      let filePath = discussion.filePath, entry: Entry = { kind: "main" };
       if (file !== undefined) try { filePath = safeRelativePath(file, discussion.packagePaths); } catch (error) { usage((error as Error).message); }
-      if (context().shareToken) ({ versionId, entry } = (await c.listComments(slug, { shareId, limit: 1 })).scope as { versionId: string; entry: typeof entry });
-      else if (shareId !== undefined) {
-        const link = (await c.listShares(slug)).shares.find(row => row.id === shareId);
-        if (!link) throw new CliError(t("This artifact has no separate link with the ID {id}.", { id: shareId }), EXIT.failed, { code: "not_found", next: next("access links list", slug) });
-        [versionId, entry] = [link.versionId ?? versionId, { kind: "share", shareId }];
+      if (context().shareToken) {
+        const scope = (await c.listComments(slug, { limit: 1 })).scope as { versionId: string; entry: Entry };
+        if (scope.versionId !== versionId) linked(new CliError("Nothing was written. There is a new version meanwhile, so read it first.", EXIT.changed, { next: next("read", slug) }));
+        entry = scope.entry;
       }
       const scope = { siteId: discussion.siteId, versionId, entry }, anchor = { kind: "document", schemaVersion: 1, filePath };
-      const listing = entry.kind === "main" || context().shareToken ? next("comments list", slug) : next(`comments list --aggregate --version-id=${versionId} --share-id=${entry.shareId}`, slug);
+      // With the ID of the link, the list fails without its token instead of showing the main discussion.
+      const listing = next(["comments list --version-id=" + quote(versionId), ...entry.kind === "share" ? ["--share-id=" + quote(entry.shareId)] : []].join(" "), slug);
       const { thread, messages } = await write(clientRequestId => c.addComment(slug, { scope, clientRequestId, anchor, body }), ["thread", "messages"], listing, requestId).catch(error => {
         // The artifact was there just now, so it is the discussion that this person cannot open.
         throw !(error instanceof CliError) && answer(error)?.status === 404 ? refuse("The server does not let you comment here.", error) : error;
@@ -131,15 +132,16 @@ export function commentWriting(session: Session) {
     });
 
   onMessage("edit", "Replace the text of your own message. Its images stay").argument("<text>", text)
-    .addHelpText("after", t("A mention stays if the new text still has the @name; the command names those that went. Nobody gets a notification about the change. If the message changed meanwhile, nothing is saved (exit code 4). The text has at most 10,000 characters."))
+    .addHelpText("after", t("The mentions in the unchanged beginning and end of the text stay; the command names those that went. Nobody gets a notification about the change. If the message changed meanwhile, nothing is saved (exit code 4). The text has at most 10,000 characters."))
     .action(async (slug: string, thread: string, id: string, given: string) => {
       const body = await words(given), c = await open(slug, thread, id), { message: { content, revision }, rights } = await find(c, slug, thread, id), place = { slug, threadId: thread, messageId: id };
       if (content.state === "deleted") throw new CliError("This message was deleted, so it has no text to change.", EXIT.failed, { code: "deleted" });
-      if (!rights?.canEdit) throw refuse("The server does not let you change this message. Only its author may.");
+      const refused = "The server does not let you change this message. Only its author may.";
+      if (!rights?.canEdit) throw refuse(refused);
       if (content.body === body.trim()) return emit({ ...place, changed: false }, () => say([t("Nothing changed: the message has this text already.")]));
-      const before = content.mentions ?? [], mentions = keepMentions(body.trim(), before), gone = [...new Set(before.map(row => row.userId))].filter(user => !mentions.some(row => row.userId === user));
+      const before = content.mentions ?? [], mentions = rebaseMentions(content.body, body.trim(), before), gone = [...new Set(before.map(row => row.userId))].filter(user => !mentions.some(row => row.userId === user));
       const mentionsRemoved = gone.map(user => before.find(row => row.userId === user)!.label);
-      await settle(() => c.editComment(slug, thread, id, { expectedRevision: revision, body, mentions, bodyFormat: content.format }), ["id", "content"], reading(slug, thread), "Nothing was saved. The message changed meanwhile, so read it again.");
+      await change(c, [slug, thread, id], () => c.editComment(slug, thread, id, { expectedRevision: revision, body, mentions, bodyFormat: content.format }), "Nothing was saved.", refused);
       emit({ ...place, changed: true, mentionsRemoved }, () => say([t("Message changed."), ...gone.length ? [t("Not mentioned any more: {names}", { names: mentionsRemoved.join(", ") })] : []]));
     });
 
@@ -149,14 +151,15 @@ export function commentWriting(session: Session) {
     .action(async (slug: string, thread: string, id: string, { dryRun, yes }: { dryRun?: true; yes?: true }) => {
       const confirm = confirmation(yes ?? dryRun), c = await open(slug, thread, id), { message, rights } = await find(c, slug, thread, id), row = summary(message), place = { slug, threadId: thread, message: row };
       if (message.content.state === "deleted") return emit({ ...place, changed: false }, () => say([t("Nothing changed: the message was deleted already.")]));
-      if (!rights?.canDelete) throw refuse("The server does not let you delete this message. Its author may, and whoever edits or runs the artifact.");
+      const refused = "The server does not let you delete this message. Its author may, and whoever edits or runs the artifact.";
+      if (!rights?.canDelete) throw refuse(refused);
       const shown = [t("{author}, {date}: {text}", { author: row.author, date: when(row.createdAt), text: row.firstLine || t("(only an image)") }), ...row.images ? [t("Images: {n}", { n: row.images })] : []];
       const effects = [t("Its text, images and mentions go, and you cannot bring them back."), t("In its place people see that a comment was deleted, with the name of its author and the date."),
         ...message.isRoot ? [t("It is the first message. The thread and its answers stay, but the passage and the place in the page that it was about go too.")] : []];
       const report = (head: string) => emit({ ...place, changed: true, effects, dryRun }, () => say([t(head), ...[...shown, ...effects].map(line => "  " + line)]));
       if (dryRun) return report("Nothing was sent. This would be deleted:");
       await confirm([t("Delete this message?"), ...shown, ...effects]);
-      await settle(() => c.deleteComment(slug, thread, id, message.revision), ["id", "content"], reading(slug, thread), "Nothing was deleted. The message changed meanwhile, so read it again.");
+      await change(c, [slug, thread, id], () => c.deleteComment(slug, thread, id, message.revision), "Nothing was deleted.", refused);
       report("Deleted:");
     });
 
@@ -171,7 +174,7 @@ export function commentWriting(session: Session) {
         const { thread: { resolution, revision }, permissions } = await c.readComment<CommentThread>(slug, id), changed = resolution.status !== status;
         if (changed) {
           if (!permissions[status === "open" ? "canReopen" : "canResolve"]) throw refuse("The server does not let you do this. Whoever started the thread may, and whoever edits or runs the artifact.");
-          await settle(() => c.setCommentStatus(slug, id, { status, expectedRevision: revision }), ["id", "resolution"], reading(slug, id), "Nothing was changed. The thread changed meanwhile, so read it again.");
+          await settle(() => c.setCommentStatus(slug, id, { status, expectedRevision: revision }), ["id", "resolution"], reading(slug, id), "Nothing was changed. The thread changed meanwhile, so read it again.").catch(linked);
         }
         threads.push({ id, changed });
       } catch (error) {
@@ -183,7 +186,7 @@ export function commentWriting(session: Session) {
       }
       emit({ slug, status, threads, changed: threads.some(row => row.changed) || (threads.some(row => row.changed === null) ? null : false) },
         () => say(threads.map(({ id, changed, error }) => `${id}  ${error ? t(changed === null ? "unclear: {reason}" : "failed: {reason}", { reason: error.message }) : t(changed ? done : already)}`)));
-      if (failures.length) throw new CliError(t("Threads that failed: {n} of {total}.", { n: failures.length, total: ids.length }), failures.length < ids.length ? EXIT.partly : describe(failures[0]).exit, { cause: failures[0], next: next("comments list", slug) });
+      if (failures.length) linked(new CliError(t("Threads that failed: {n} of {total}.", { n: failures.length, total: ids.length }), failures.length < ids.length ? EXIT.partly : describe(failures[0]).exit, { cause: failures[0], next: next("comments list", slug) }));
     });
 
   onMessage("react", "Add an emoji to a message, or take yours back").argument("<emoji>", t("one emoji"), parseEmoji).option("--remove", t("take your emoji back"))
@@ -198,7 +201,7 @@ export function commentWriting(session: Session) {
         const status = error instanceof CliError ? undefined : answer(error)?.status;
         // The server's 409 means too many different emoji, not that something changed meanwhile.
         throw status === 409 ? new CliError(describe(error).message, EXIT.failed, { cause: error, code: "too_many_reactions" }) : status === 403 ? refuse("The server does not let you react here.", error) : error;
-      });
+      }).catch(linked);
       report(true, remove ? "Took back your {emoji}." : "Reacted with {emoji}.");
     });
 }
