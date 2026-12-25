@@ -78,8 +78,8 @@ for (const mount of mounts) {
     const menu = await openActions();
     assert.equal(page.url(), feed, "Actions stays on the feed");
     const labels = (el: any) => Array.from(el.querySelectorAll('[role=menuitem]')).filter((item: any) => item.checkVisibility()).map((item: any) => item.textContent.trim());
-    assert.deepEqual(await page.$eval(menu, labels), ["Open", "Share", "Copy link", "Pin artifact", "Download", "Edit", "Upload new version", "Artifact status", "Save a copy", "Move to folder", "Delete"]);
-    assert.deepEqual(await page.$$eval(menu + " a", els => els.map(el => new URL((el as HTMLAnchorElement).href).pathname)), [mount + "/s/" + slug, mount + "/s/" + slug + "/edit"]);
+    assert.deepEqual(await page.$eval(menu, labels), ["Open", "Share", "Copy link", "Pin artifact", "Download", "Upload new version", "Artifact status", "Save a copy", "Move to folder", "Delete"]);
+    assert.deepEqual(await page.$$eval(menu + " a", els => els.map(el => new URL((el as HTMLAnchorElement).href).pathname)), [mount + "/s/" + slug]);
     await page.keyboard.press("Escape");
     await page.waitForSelector(trigger + "[aria-expanded=false]:focus");
     await page.keyboard.press("ArrowDown");
@@ -113,9 +113,6 @@ for (const mount of mounts) {
     assert.ok(Object.values(files).some(bytes => strFromU8(bytes).includes("First revision")));
     await named(page, "dialog[open]", "Close", "button").click();
     await page.waitForSelector("dialog[open]", { hidden: true });
-    await action("Edit");
-    await page.waitForFunction(path => location.pathname === path, {}, mount + "/s/" + slug + "/edit");
-    await page.waitForSelector("main#main.editor-page");
     await openPage(page, feed);
     await action("Upload new version");
     await named(page, dialog, "Upload new version", "heading").wait();

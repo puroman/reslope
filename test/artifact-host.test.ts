@@ -26,8 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture({ readOnly, pageWrites = false, commentComposer, confirmDownload, shareToken, runtime, discovery }: {
-  readOnly?: boolean;
+function fixture({ pageWrites = false, commentComposer, confirmDownload, shareToken, runtime, discovery }: {
   runtime?: (url: URL, init: RequestInit) => Response;
   discovery?: Response;
   pageWrites?: boolean;
@@ -103,7 +102,7 @@ function fixture({ readOnly, pageWrites = false, commentComposer, confirmDownloa
   };
   async function connect(name: RuntimeCapability) {
     const reader = bindArtifactHost(frame as unknown as HTMLIFrameElement, {
-      binding, slug: "site", versionId: "version", readOnly, commentComposer, confirmDownload, shareToken,
+      binding, slug: "site", versionId: "version", commentComposer, confirmDownload, shareToken,
     }, request);
     dispose = reader.dispose;
     frame.dispatchEvent(new Event("load"));
@@ -249,15 +248,6 @@ it.each(["load", "unbind", "pagehide"] as const)("cancels an acknowledgement whe
   expect(f.replies().some(reply => "id" in reply && reply.id === 3)).toBe(false);
 });
 
-it("rejects direct self-publish messages in editor previews", async () => {
-  const { reads, replies, send, subscribe } = fixture({ readOnly: true });
-  await subscribe(0, false);
-  send({ id: 2, method: "artifact.publish", params: "<p>Updated</p>" }, true);
-  await tick();
-  expect(reads).toHaveLength(0);
-  expect(replies().at(-1)).toMatchObject({ id: 2, error: { data: { code: "not_granted" } } });
-});
-
 it("opens the composer only on the bound port, with a fresh grant and a live frame", async () => {
   const open = vi.fn(() => true);
   const { reads, replies, send, subscribe, load } = fixture({ commentComposer: { current: open } });
@@ -330,16 +320,6 @@ it("saves nothing once the page is gone, even when the viewer agreed", async () 
   reads[1].resolve(Response.json({ downloads: "granted" }));
   await tick();
   expect(save).not.toHaveBeenCalled();
-});
-
-it("suppresses the session write grant and refuses writes on a read-only host port", async () => {
-  const { reads, replies, send, subscribe } = fixture({ readOnly: true, pageWrites: true });
-  await subscribe(0, false);
-  expect(replies()).toEqual([{ jsonrpc: "2.0", id: 1, result: true }]);
-
-  send({ id: 2, method: "db.write", params: { action: "set", path: "scores/open", data: {} } }, true);
-  expect(replies().at(-1)).toMatchObject({ id: 2, error: { data: { code: "not_granted" } } });
-  expect(reads).toHaveLength(0);
 });
 
 it("coalesces continuous data events and serves pending subscriptions in order with four refreshes in flight", async () => {

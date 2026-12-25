@@ -4,6 +4,58 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+## 0.3.5 (2026-12-25)
+
+Share now fits in one dialog, and commands replace the browser editor, the publishing bookmark, Explore and the notifications page. You can administer a server from the command line and approve extra permissions for a personal token in your browser.
+
+### Breaking changes
+
+- **The browser editor is gone.** Change one file with `reslope edit`, or a whole artifact with `reslope pull` and `reslope push`. An old `/edit` address opens the artifact.
+- **The "Publish this page" bookmark is gone.** Use `reslope publish`, or Upload in the library. A bookmark you still have opens the library and publishes nothing.
+- **Explore is now the library's Public view.** It needs no account, and `/explore` leads there. In a terminal, use `reslope find --public`.
+- **The notification center page is gone.** The bell keeps the same list and now also shows on a phone. In a terminal, `reslope comments list <slug>` shows the comments of an artifact. `/notifications` opens the library.
+- **Some sharing controls moved to the command line.** Use these commands instead.
+  - Manage separate links with `reslope access links list`, `create`, `update` and `revoke`. Share still says how many there are.
+  - Choose who may comment with `reslope comments policy`. Share still says "Comments are off".
+  - See who opened an artifact with `reslope views`. “Who opened it” also left the reader’s menu.
+  - List an artifact publicly with `reslope access <slug> public`. Share still says when it is listed.
+
+### Added
+
+- **Approve extra permissions for a personal token.** A program can ask to manage your sign-ins, workspaces you administer or the server. You approve the request in your browser. Your role still limits every request, the token expires after 30 days and the log names both you and the token. Existing tokens gain no permissions. ([details](docs/API.md#give-a-token-extra-powers), [#174](https://github.com/puroman/reslope/issues/174))
+- **Sign in to the desktop app through your usual browser.** Once you approve the app, it opens the server as you and keeps you signed in across restarts. It encrypts tokens using the system keychain. ([details](apps/desktop/README.md#how-signing-in-works), [#35](https://github.com/puroman/reslope/issues/35))
+- **Personal tokens can revoke themselves, cancel uploads and read notifications through the API.** Previously you needed a browser or an agent. App tokens can also cancel uploads and read notifications, and can mark notifications as read with write permission. ([details](docs/API.md#public-addresses), [#174](https://github.com/puroman/reslope/issues/174))
+- **Apps can check that a sharing change still matches what you approved.** If the main link changed in the meantime, the server rejects the change so nobody else gets unintended viewing or editing access. ([details](docs/RBAC.md))
+- **Administrator scripts can identify an account by ID and email together** when adding a member or assigning an owner to an unowned artifact. The server rejects mismatches. Previously a reassigned address or one verified by several accounts could select the wrong person. ([details](docs/API.md#what-a-server-can-do), [#240](https://github.com/puroman/reslope/issues/240))
+- **Scripts can rely on documented fields in the public administration API.** It now covers server status, logs, accounts and taking down, deleting and recovering artifacts. ([details](docs/API.md#administer-a-server), [#204](https://github.com/puroman/reslope/issues/204))
+- **Manage any artifact with `reslope admin artifacts`.** With the operator token you can find, take down, delete or restore an artifact and assign an owner to one that has none. ([details](cli/README.md#administer-a-server))
+- **Change server settings and run maintenance from the command line.** `reslope admin config` shows and changes live settings and explains each change before you confirm. Use `reslope admin tag-groups` to manage tag groups, `reslope admin preview-key` to replace the preview key and `reslope admin maintenance` to run cleanup or indexing immediately. These commands require the operator token. ([details](cli/README.md#settings-of-the-server))
+- **Manage workspaces and members from the command line.** Anyone can list their own workspaces with `reslope workspace`. With the operator token you can also create, rename, disable and enable workspaces. Use `reslope workspace members` with that token to add or remove people, change roles and see what blocks a removal. ([details](cli/README.md#manage-workspaces-and-their-members))
+- **Keep server configuration in a YAML file.** With the operator token, `reslope admin export` writes settings, tag groups, workspaces and members, `reslope admin diff` compares the file with the server and `reslope admin apply` applies the file. Only `--prune` removes members and tag groups you deleted from the file. ([details](cli/README.md#the-configuration-as-a-file))
+- **Inspect failed uploads and retry without resending files.** Use `reslope uploads` to list submitted folders and archives, see why an upload failed, retry it or cancel it. `reslope uploads operation` finds a publication by key and `reslope uploads handoff` lets a machine without your credentials send an archive. `reslope whoami` now shows upload and data limits. ([details](cli/README.md#look-after-an-upload))
+
+### Changed
+
+- **Share is one short dialog.** Add people, assign each a role, and choose who can open the link and whether they can view or edit. Before the link opens to more or fewer people, the dialog says what changes, and "Stop all sharing" names everyone who loses it. If access details are unavailable, the dialog shows no access level.
+- **The same names for access everywhere.** "Members of this workspace", "Signed-in users" and "Anyone with the link" now appear in both the interface and API labels.
+
+### Fixed
+
+- **Share refreshes access details if someone changes them while you confirm.** It leaves access untouched, including when you change editing by link or choose “Restore default sharing”. ([#237](https://github.com/puroman/reslope/issues/237))
+- **The desktop app contacts only your servers.** On Linux and Windows it no longer checks Google for dictionaries at startup. Spell checking is temporarily unavailable on both platforms. ([#208](https://github.com/puroman/reslope/issues/208))
+- **The desktop app shows “Loading…” instead of a blank page while a slow server responds.** ([#209](https://github.com/puroman/reslope/issues/209))
+- **Using Back and Forward in quick succession in the desktop app no longer leaves a blank page or an error.** ([#210](https://github.com/puroman/reslope/issues/210))
+- **The desktop app rejects a mistyped `https//` as an invalid address.** It used to send a request to a server named “https”. ([#282](https://github.com/puroman/reslope/issues/282))
+- **The reader shows “Connections” only for artifacts with a connector.** Previously it appeared on every artifact you owned. ([#226](https://github.com/puroman/reslope/issues/226))
+- **Repacking a folder for a shell upload no longer restores deleted files.** The ZIP command given to agents used to append to an existing archive of the same name. If you saved the old command, delete the archive before packing. ([#247](https://github.com/puroman/reslope/issues/247))
+- **The administrator log now records default workspace changes.** It shows who made the change, whose default changed and the old and new workspaces. Previously only the workspace’s own record showed this. ([#207](https://github.com/puroman/reslope/issues/207))
+- **You can repeat `reslope publish` and `reslope update` with `--visibility` after an upload expires or is cancelled.** Previously every retry returned 404. The command resends files if the key has no publication, returns the artifact with its current access if it was published and stops if the outcome is unknown. The same key and settings also find the artifact from another machine. ([#265](https://github.com/puroman/reslope/issues/265))
+- **Cancelling a failed upload frees its key immediately.** You can publish the same files again with that key without waiting for the upload to expire. ([#244](https://github.com/puroman/reslope/issues/244))
+
+### Upgrade steps
+
+Back up your database before upgrading. The API runs `0005-token-scopes` and `0006-token-log` automatically at startup. Both add only nullable columns. No new settings are required. If you return to 0.3.4, you can keep the upgraded database. Tokens with extra permissions work as ordinary personal tokens on 0.3.4.
+
 ## 0.3.4 (2026-12-25)
 
 The artifact fills the window, with one small row of controls and a short menu. The command line now handles more of the work, with consistent output, errors and exit codes for scripts and agents.

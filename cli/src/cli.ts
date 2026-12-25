@@ -15,12 +15,13 @@ import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, 
   type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
-import { oneLine, t } from "./i18n.js";
+import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
 import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
-import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
+import { uploading } from "./uploads.js";
+import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
 
@@ -141,8 +142,10 @@ Common tasks:
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
+  reslope uploads list                       # what was sent as a folder or archive, and what failed
   reslope data ls YOUR_SLUG                  # ${t("visible shared data collections")}
-  reslope admin status                       # run the server: state, log, accounts
+  reslope admin status                       # run the server: state, accounts, artifacts, settings
+  reslope workspace list                     # workspaces, their members and roles
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
@@ -194,7 +197,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   const out = (line: string) => io.out(t(line));
   const err = (line: string) => io.err(t(line));
   function emit<T>(result: T, human: (result: T) => void) {
-    if (json()) io.out(JSON.stringify(result, null, 2));
+    if (json()) io.out(jsonText(result, 2));
     else human(result);
   }
   /** For a change that cannot be taken back. Stops before anything is read when nobody can answer; then asks, with what was found. */
@@ -240,8 +243,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       ? t("{base} does not accept the stored token and answers as to a visitor. Sign in again: {login}", values)
       : t("{base} does not accept the token in RESLOPE_TOKEN and answers as to a visitor. Replace RESLOPE_TOKEN or unset it.", values) };
   }
-  /** What to run after a conflict: it shows the state that won. */
-  function afterConflict(error: unknown) {
+  /** What to run after a conflict, or when nobody knows what happened: it shows the state that won. */
+  function lookAfter(error: unknown) {
+    if (error instanceof UnknownOutcomeError || answer(error)?.code === "operation_expired") return next("find");
     const conflict = answer(error), argument = (name: string): string | undefined =>
       running?.processedArgs[running.registeredArguments.findIndex(row => row.name() === name)];
     const slug = argument("slug"), path = argument("path");
@@ -296,13 +300,13 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     }
     if (exit === EXIT.signIn && next === undefined) next = signIn();
     if (code === "usage") next ??= named().help;
-    const look = next === undefined ? afterConflict(error) : undefined;
+    const look = next === undefined ? lookAfter(error) : undefined;
     if (look) {
       next = look;
       message = [message, shareNotice()].filter(Boolean).join("\n");
     }
     if (!message) await succeeded(); // grep without a match.
-    else if (reportsJson()) io.err(JSON.stringify({ error: { code, message, next: next ?? undefined } }));
+    else if (reportsJson()) io.err(jsonText({ error: { code, message, next: next ?? undefined } }));
     else if (!told) for (const line of message.split("\n")) io.err(oneLine(line));
     return exit;
   }
@@ -310,6 +314,21 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   return { io, program, out, err, json, context, base, client, emit, source, next, repair, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
 }
 export type Session = ReturnType<typeof session>;
+
+/** The limits that matter to a person. The server also sends what it supports. */
+function limitsView({ uploadLimits: files, dataLimits: data }: Me) {
+  return {
+    uploadLimits: files ? { maxBytes: files.maxBytes, maxFileBytes: files.maxFileBytes, maxFiles: files.maxFiles, archiveMaxBytes: files.archiveMaxBytes ?? null } : null,
+    dataLimits: data ? { maxBytes: data.maxBytes, maxDocs: data.maxDocs, keepGenerations: data.keepGenerations } : null,
+  };
+}
+function limitLines({ uploadLimits: files, dataLimits: data }: ReturnType<typeof limitsView>) {
+  return [
+    ...files ? [t("upload limits: {total} in {count} files, {file} for one file", { total: mb(files.maxBytes), count: files.maxFiles, file: mb(files.maxFileBytes) })
+      + (files.archiveMaxBytes ? t(", {archive} for an archive as it is sent", { archive: mb(files.archiveMaxBytes) }) : "")] : [],
+    ...data ? [t("data limits for each artifact: {total} in {count} documents", { total: mb(data.maxBytes), count: data.maxDocs })] : [],
+  ];
+}
 
 function identity({ program, base, client, chosen, context, make, noServer, io, out, err, emit, json }: Session) {
   program.command("login")
@@ -338,11 +357,13 @@ function identity({ program, base, client, chosen, context, make, noServer, io, 
     .action(async () => {
       const c = client(false, false), baseUrl = c.baseUrl, { connection } = chosen().selection!;
       let user: Me["user"] = null, operator = false, tokenStatus = "none", refused: string | null | undefined;
+      let limits: ReturnType<typeof limitsView> = { uploadLimits: null, dataLimits: null };
       if (c.authenticated) {
         try {
           const me = await c.me();
           ({ user, operator = false } = me);
           refused = refusedToken(me);
+          limits = limitsView(me);
           tokenStatus = user ? "ok" : operator ? "operator" : "unidentified";
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 401)) throw e;
@@ -360,10 +381,11 @@ function identity({ program, base, client, chosen, context, make, noServer, io, 
         if (refused) return `the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``;
         return c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate";
       }
-      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus }, () => {
+      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus, ...limits }, () => {
         out("base: " + baseUrl);
         if (connection) out("connection: " + oneLine(connection.name) + (connection.current ? " (current)" : ""));
         out(standing());
+        limitLines(limits).forEach(out);
       });
       if (refused) throw new CliError(standing(), EXIT.signIn, { code: refused, told: true });
     });
@@ -427,11 +449,16 @@ async function details(c: ReslopeClient, site: CreatedSite | VersionResult, opts
 }
 type Unsaved = { description?: string; share?: string; updated?: boolean };
 /** The error for a publication that was saved with something missing. */
-function partial({ repair }: Session, site: CreatedSite | VersionResult, flags: Pick<PublicationFlags, "visibility" | "description" | "share">, { description, share, updated }: Unsaved) {
+function partial({ next: follow, repair }: Session, site: CreatedSite | VersionResult, flags: Pick<PublicationFlags, "visibility" | "description" | "share">, { description, share, updated }: Unsaved) {
   if (flags.visibility) {
     const failures = [];
     if (description) failures.push("description: " + description);
     if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
+    if (site.unconfirmed?.length) {
+      // Only "info" shows the description.
+      const look = follow(site.access === flags.visibility ? "info" : "access", site.slug), what = [...failures, ...site.unconfirmed].join("; ");
+      return new CliError(t("The content was saved, but {what}. Look before you change anything: {look}", { what, look }), EXIT.partly, { next: look });
+    }
     if (failures.length) return new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, EXIT.partly);
   }
   if (share) {
@@ -886,6 +913,7 @@ function library({ program, emit, out, err, client, context, page: follow }: Ses
         out(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`);
         const status = statusLabel(info.status);
         if (status) out(status);
+        if (info.description) out("description: " + oneLine(info.description));
         const count = versions.length, shared = !!context().shareToken;
         const summary = shared ? `${count} ${count === 1 ? "version" : "versions"} visible through this share link` : count + " in history";
         out(`current version: ${currentVersionId ?? (shared ? "not opened by this share link" : "none")}  (${summary})`);
@@ -1469,6 +1497,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   sharing(s);
   managing(s);
   sharedData(s);
+  uploading(s);
   administration(s);
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {

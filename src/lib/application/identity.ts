@@ -1,9 +1,10 @@
-import { resolveAdmin } from "../admin";
+import { resolveAdmin, tokenAdmin } from "../admin";
 import { errorResponse, json } from "../api-http";
 import { assertPresentedBearerAlive, isAdmin } from "../auth";
 import { config, dataLimits, limits } from "../config";
 import { sha256hex } from "../crypto";
-import { getUser } from "../db-accounts";
+import { getPublishToken, getUser } from "../db-accounts";
+import { scopeList } from "../delegation/token-scopes";
 import { resolveSession } from "../session";
 import { autoLoginAllowed } from "../session/preferences";
 
@@ -13,7 +14,7 @@ function uploadCapabilities() {
     packagePaths: 1, asyncPackages: 1, archiveMaxBytes, maxBytes, maxFileBytes, maxFiles };
 }
 
-async function profile(request: Request) {
+async function profile(request: Request, powers: boolean) {
   const session = await resolveSession(request);
   await assertPresentedBearerAlive(request, session);
   const oidcEnabled = config.oidcEnabled, operator = isAdmin(request);
@@ -26,13 +27,18 @@ async function profile(request: Request) {
   }
   const { id, email, displayName, avatarUrl } = account;
   const user = { id, email, displayName, avatarUrl, ...(session?.guest && { guest: true }) };
+  const token = session?.id.startsWith("pt:") && await getPublishToken(session.id.slice(3));
   const feed = new URL(request.url).searchParams.get("controls") === "feed";
-  return { user, ...features, ...(feed && { identityDigest: sha256hex(id) }), isAdmin: !!await resolveAdmin(request, session) };
+  return { user, ...(token && { token: { id: token.id, name: token.name, scopes: scopeList(token.scopes), expiresAt: token.expiresAt } }),
+    ...features, ...(feed && { identityDigest: sha256hex(id) }), isAdmin: !!(await resolveAdmin(request, session) || powers && await tokenAdmin(session)) };
 }
 
-export async function GET(request: Request) {
-  const reply = await profile(request).then(json).catch(errorResponse);
+const answer = (powers: boolean) => async (request: Request) => {
+  const reply = await profile(request, powers).then(json).catch(errorResponse);
   reply.headers.set("cache-control", "private, no-store");
   reply.headers.set("vary", "Cookie, Authorization");
   return reply;
-}
+};
+export const GET = answer(true);
+/** For the tools of an agent, where a token has no extra power. */
+export const forTools = answer(false);

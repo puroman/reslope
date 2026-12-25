@@ -132,9 +132,6 @@ for (const mount of ["", "/migration"]) {
         await open(link.token);
         await modeLabel(label);
         assert.deepEqual(await reader.$$eval(`${readerMenu} [role=menuitem]`, items => items.map(item => item.textContent)), ["Versions"]);
-        const blocked = await reader.goto(canonical + "/edit?share=" + link.token);
-        assert.equal(blocked!.status(), 403);
-        assert.equal(await reader.$(".editor-bar"), null);
       }
       const passcode = await share(owner, site, { policy: "passcode", mode: "view" });
       await open(passcode.token);
@@ -150,33 +147,21 @@ for (const mount of ["", "/migration"]) {
       assert.equal((await reader.goto(canonical))!.status(), 403);
       assert.equal(await reader.$("main iframe"), null);
       await open(editable.token);
-      await openPage(reader, canonical + "/edit?share=" + editable.token);
-      await reader.waitForSelector(".ve-mode button:not([disabled])");
-      await reader.locator('.editor-bar ::-p-aria([name="Edit source"][role="button"])').click();
-      const draft = ".editor textarea";
-      await reader.waitForSelector(draft);
-      const save = ".editor-bar [data-ui-action=update]";
-      async function draftAndSave(value: any) {
-        const html = "<h1>" + value + "</h1>";
-        await reader.locator(draft).click();
-        await reader.$eval(draft, input => input.select());
-        await reader.keyboard.type(html);
-        assert.equal(await reader.$eval(draft, input => input.value), html);
-        await reader.waitForSelector(save + ":enabled");
-        const [saved] = await Promise.all([reader.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === mount + "/api/v1/artifacts/" + slug + "/edit"), reader.click(save)]);
-        return saved;
-      }
+      const save = (heading: string, version: string) => reader.evaluate(async ({ url, token, content }) => {
+        const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-artifact-share": token,
+          "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ content }) });
+        return { status: response.status, data: await response.json() };
+      }, { url: site + "/edit?expected_version=" + version, token: editable.token, content: "<h1>" + heading + "</h1>" });
       const changed = "Authorized independent edit";
-      const saved = await draftAndSave(changed);
-      assert.equal(saved.status(), 200);
-      const next = (await saved.json()).versionId;
+      const saved = await save(changed, versionId);
+      assert.equal(saved.status, 200);
+      const next = saved.data.versionId;
       assert.notEqual(next, versionId);
       await openPage(owner, canonical);
       await assertPreviewFrame(owner, { publicUrl, slug, versionId: next, heading: changed });
       assert.equal((await request(owner, site + "/shares/" + editable.share.id, "DELETE")).status, 200);
-      const rejected = await draftAndSave("Revoked grant must not save");
-      assert.ok([403, 404].includes(rejected.status()));
-      assert.match(await reader.$eval(draft, input => input.value), /Revoked grant must not save/);
+      const rejected = await save("Revoked grant must not save", next);
+      assert.ok([403, 404].includes(rejected.status));
       await openPage(owner, canonical);
       await assertPreviewFrame(owner, { publicUrl, slug, versionId: next, heading: changed });
       const afterRevocation = await guest.newPage();

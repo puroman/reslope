@@ -1,9 +1,10 @@
 import { config } from "@/lib/config";
-import { first, rbacQuery, rbacTransaction, siteDataTransaction } from "@/lib/db";
+import { first, joinTransaction, rbacQuery, rbacTransaction, siteDataTransaction } from "@/lib/db";
 import { insertAdminLog } from "@/lib/db-admin";
 import { toAudit, toSite, toSummary, toVersion, type InsertAuditInput, type ListViewer } from "@/lib/metadata-model";
+import { moveRevision } from "@/lib/sharing/main";
 import { publicDiscoverySql } from "@/lib/sharing-sql";
-import type { AdminLogEntry, AuditEntry, Site, SiteSummary, Version } from "@/lib/types";
+import type { AuditEntry, NewAdminLogEntry, Site, SiteSummary, Version } from "@/lib/types";
 
 // Who sees a site in a list: `s` is the site, $1 the person and $2 the browser.
 const listed = `s.deleted_at IS NULL AND s.current_version_id IS NOT NULL
@@ -92,7 +93,7 @@ export async function expireAnonymousSites(before: number, now = Date.now(), lim
 
 /** `at` null puts the site back. False when it already is in the asked state. */
 export async function setSiteTakenDown(id: string, at: number | null, reason: string | null): Promise<boolean> {
-  const changed = await rbacTransaction(q => q(
+  const changed = await joinTransaction(q => q(
     `UPDATE sites SET taken_down_at=$1, taken_down_reason=$2, updated_at=$3
      WHERE id=$4 AND ${at === null ? "taken_down_at IS NOT NULL" : "taken_down_at IS NULL AND deleted_at IS NULL"} RETURNING id`,
     [at, at === null ? null : reason, at ?? Date.now(), id]));
@@ -100,16 +101,18 @@ export async function setSiteTakenDown(id: string, at: number | null, reason: st
 }
 
 /** Gives a site without an owner to an active member of its team, with its log entries, or changes nothing. */
-export function claimSiteAudited(siteId: string, ownerId: string, audit: InsertAuditInput, adminLog?: AdminLogEntry): Promise<boolean> {
+export function claimSiteAudited(siteId: string, ownerId: string, audit: InsertAuditInput, adminLog?: NewAdminLogEntry): Promise<boolean> {
   const team = "CASE sites.tenant_id WHEN 'anonymous' THEN 'init' ELSE sites.tenant_id END";
-  return rbacTransaction(async q => {
-    const claimed = await q(
+  return joinTransaction(async q => {
+    const now = Date.now();
+    const [claimed] = await q(
       `UPDATE sites SET owner_id=$1, anon_owner_id=NULL, edit_token='', tenant_id=${team}, updated_at=$2
        WHERE id=$3 AND owner_id IS NULL AND deleted_at IS NULL AND EXISTS (
          SELECT 1 FROM authorization_tenant_members m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id
-         WHERE m.user_id=$1 AND m.tenant_id=${team} AND u.disabled_at IS NULL AND t.disabled_at IS NULL) RETURNING id`,
-      [ownerId, Date.now(), siteId]);
-    if (!claimed.length) return false;
+         WHERE m.user_id=$1 AND m.tenant_id=${team} AND u.disabled_at IS NULL AND t.disabled_at IS NULL) RETURNING *`,
+      [ownerId, now, siteId]);
+    if (!claimed) return false;
+    await moveRevision(q, toSite(claimed), now);
     await insertAudit(audit);
     if (adminLog) await insertAdminLog(adminLog);
     return true;

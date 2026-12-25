@@ -66,6 +66,14 @@ mock.module("expo-router", () => ({
 mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
 mock.module("uniwind", () => ({ useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
 
+/** What the web view was told last. */
+globalThis.webView = {};
+mock.module("react-native-webview", () => ({ WebView: props => {
+  webView.told = props;
+  useEffect(() => { webView.made = (webView.made ?? 0) + 1; }, []);
+  return createElement("iframe");
+} }));
+
 // The systems' own parts, as plain elements. A modifier that handles a tap or a switch becomes its attribute, the others do nothing.
 const toggle = ({ label, isOn, onIsOnChange, children }) => createElement("button", { role: "switch", "aria-checked": isOn, onClick: () => onIsOnChange(!isOn) }, label ?? children);
 const symbol = ({ name, systemName, accessibilityLabel }) => createElement("i", { "data-icon": name ?? systemName, "aria-label": accessibilityLabel });

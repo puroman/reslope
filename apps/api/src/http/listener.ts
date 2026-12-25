@@ -2,6 +2,7 @@ import { API_VERSION, API_VERSION_HEADER } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse, privateJson } from "@/lib/api-http";
+import { assertTokenNotEnded } from "@/lib/auth";
 import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
 import { resolveSession } from "@/lib/session";
@@ -14,8 +15,8 @@ import { PUT as writeChunk } from "@/lib/application/upload-chunk";
 import { POST as commitUpload } from "@/lib/application/upload-commit";
 import { PUT as writeFile } from "@/lib/application/upload-file";
 import * as uploadHandoff from "@/lib/application/upload-handoff";
-import { GET as uploadStatus } from "@/lib/application/upload-status";
-import { POST as openUpload } from "@/lib/application/uploads";
+import { DELETE as cancelUpload, GET as uploadStatus } from "@/lib/application/upload-status";
+import { GET as listUploads, POST as openUpload } from "@/lib/application/uploads";
 import { routePath } from "./api-paths";
 import { agentDocumentRoutes } from "./agent-document-routes";
 import { previewRoutes } from "./preview-routes";
@@ -65,6 +66,13 @@ export function routes(basePath: string, shutdown: AbortSignal) {
       c.res = ended;
     }
   });
+  // What a program needs to sign in again stays open to it.
+  const renewal = ["/api/v1/instance", "/api/v1/device/start", "/api/v1/device/poll"].map(path => basePath + path);
+  app.use(basePath + "/api/*", async (c, next) => {
+    if (renewal.includes(c.req.path)) return next();
+    try { await assertTokenNotEnded(c.req.raw); } catch (error) { return errorResponse(error); }
+    return next();
+  });
   const mounted = new Hono().basePath(basePath || "/");
   const version = "/api/v1/uploads/:versionId";
   const files = `${version}/files/:relpath{.+}`;
@@ -99,8 +107,10 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   for (const path of OIDC_CALLBACK_PATHS) mounted.get(path, c => finishBrowserLogin(c.req.raw));
   mounted.post("/mcp", c => mcp.POST(c.req.raw));
   mounted.on(["GET", "DELETE"], "/mcp", () => mcp.GET());
+  mounted.get("/api/v1/uploads", c => listUploads(c.req.raw));
   mounted.post("/api/v1/uploads", c => openUpload(c.req.raw));
   mounted.get(version, c => uploadStatus(c.req.raw, params(c.req.param("versionId"))));
+  mounted.delete(version, c => cancelUpload(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(`${version}/chunks`, c => writeChunk(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(files, c => writeFile(c.req.raw, {
     params: Promise.resolve({ versionId: c.req.param("versionId"), relpath: c.req.param("relpath").split("/") }),
@@ -117,8 +127,8 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     ["/api/auth/login", "GET, HEAD, OPTIONS"],
     ...OIDC_CALLBACK_PATHS.map(path => [path, "GET, HEAD, OPTIONS"] as const),
     ["/mcp", "DELETE, GET, HEAD, OPTIONS, POST"],
-    ["/api/v1/uploads", "OPTIONS, POST"],
-    [version, "GET, HEAD, OPTIONS"],
+    ["/api/v1/uploads", "GET, HEAD, OPTIONS, POST"],
+    [version, "DELETE, GET, HEAD, OPTIONS"],
     [`${version}/chunks`, "OPTIONS, PUT"],
     [files, "OPTIONS, PUT"],
     [`${version}/commit`, "OPTIONS, POST"],

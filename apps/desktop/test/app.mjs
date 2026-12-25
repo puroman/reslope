@@ -1,11 +1,49 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
 import { once } from "node:events";
-import { app, BaseWindow, dialog, Menu, nativeTheme, shell, WebContentsView } from "electron";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, WebContentsView } from "electron";
 
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
+// No test writes the clipboard of the person at this computer: not the app, and not a page, which reports through its console.
+clipboard.writeText = text => { process.send({ copied: text }); };
+const copies = "Copied in a test: ";
+const keepClipboard = `(() => {
+  const report = text => { console.debug(${JSON.stringify(copies)} + text); return true; };
+  if (navigator.clipboard) Object.assign(navigator.clipboard, { writeText: async text => { report(text); }, write: async () => { report("data"); } });
+  const run = document.execCommand;
+  document.execCommand = function (command, ...more) { return /^(copy|cut)$/i.test(command) ? report(String(getSelection())) : run.call(this, command, ...more); };
+})()`;
+app.on("web-contents-created", (_event, contents) => {
+  // A page copies only after a press, so this comes in time.
+  for (const loaded of ["dom-ready", "did-frame-finish-load"]) contents.on(loaded, () => {
+    for (const frame of contents.mainFrame.framesInSubtree) frame.executeJavaScript(keepClipboard).catch(() => {});
+  });
+  contents.on("console-message", ({ message }) => { if (message.startsWith(copies)) process.send({ copied: message.slice(copies.length) }); });
+});
+app.focus = () => note("to the front");
+app.relaunch = () => note("starts again");
+/** When some things happened, for tests about their order. */
+const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
+/** The keychain of the person at this computer is never used. Linux has a password store for tests, and elsewhere this key takes its place. */
+if (process.platform === "linux") safeStorage.setUsePlainTextEncryption(!process.argv.includes("--no-keychain"));
+else {
+  const key = Buffer.alloc(32, 7);
+  safeStorage.isEncryptionAvailable = () => !process.argv.includes("--no-keychain");
+  safeStorage.encryptString = text => {
+    const start = randomBytes(12), cipher = createCipheriv("aes-256-gcm", key, start);
+    const body = Buffer.concat([cipher.update(text), cipher.final()]);
+    return Buffer.concat([start, cipher.getAuthTag(), body]);
+  };
+  safeStorage.decryptString = file => {
+    const cipher = createDecipheriv("aes-256-gcm", key, file.subarray(0, 12)).setAuthTag(file.subarray(12, 28));
+    return Buffer.concat([cipher.update(file.subarray(28)), cipher.final()]).toString();
+  };
+}
 dialog.showErrorBox = (title, text) => { process.send({ box: `${title} ${text}` }); };
 /** Downloads are reported and then dropped, so that no window asks where to save them. */
 app.on("session-created", session => session.on("will-download", (event, item) => {
@@ -24,6 +62,8 @@ app.on("session-created", session => {
   let late = true;
   session.clearData = async () => {
     cleared.push(ended.has(session));
+    const list = join(app.getPath("userData"), "servers.json");
+    note("cleared", { listed: existsSync(list) ? JSON.parse(readFileSync(list, "utf8")).connections.length : 0 });
     await clear();
     if (late) await session.cookies.set({ url: "http://127.0.0.1", name: "late", value: "1" });
     late = false;
@@ -38,7 +78,7 @@ WebContentsView.prototype.setBackgroundColor = function (colour) {
 /** While pages are held, a page load of a window waits. */
 let held = null;
 /** How often the app has prepared an answer, and what runs after the next one that it gives. */
-let prepared = 0, afterAnswer = null;
+let prepared = 0, afterAnswer = null, emptied = 0;
 app.on("session-created", ({ webRequest, protocol }) => {
   const set = webRequest.onBeforeRequest.bind(webRequest);
   webRequest.onBeforeRequest = listener => set((details, done) => {
@@ -59,10 +99,39 @@ app.on("session-created", ({ webRequest, protocol }) => {
 for (const fault of ["unhandledRejection", "uncaughtExceptionMonitor"]) process.on(fault, error => process.send({ fault: String(error?.stack ?? error) }));
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
+/** Everything that the main process and a page said to each other. */
+const spoken = [];
+/** With this, the first answer about the state arrives after the next message about it, as can happen when the page is busy. */
+let late = process.argv.includes("--late-answer"), messages = 0;
 app.on("web-contents-created", (_event, contents) => {
+  // Pages in a transparent window still count as visible. Nobody at this computer has to see it.
+  if (process.platform === "darwin" && !views.length) {
+    const window = BaseWindow.getAllWindows()[0];
+    window.setOpacity(0);
+    window.setIgnoreMouseEvents(true);
+  }
+  const { handle } = contents.ipc, { send } = contents;
+  contents.ipc.handle = (name, answer) => handle.call(contents.ipc, name, async (event, ...values) => {
+    const result = await answer(event, ...values);
+    if (late && name === "state") {
+      late = false;
+      for (const sent = messages; sent === messages;) await new Promise(done => setTimeout(done, 100));
+      note("late answer");
+    }
+    spoken.push(JSON.stringify([name, values, result]));
+    return result;
+  });
+  contents.send = (...values) => {
+    if (values[0] === "state") messages++;
+    spoken.push(JSON.stringify(values));
+    send.apply(contents, values);
+  };
   const view = views.push(contents) - 1;
   sessions.push(contents.session);
-  contents.on("render-process-gone", () => ended.add(sessions[view]));
+  contents.on("render-process-gone", () => {
+    ended.add(sessions[view]);
+    note("page ended");
+  });
   if (view) contents.on("did-navigate", (_event, address) => process.send({ load: address }));
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
@@ -88,6 +157,8 @@ const actions = {
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
   quit: () => app.quit(),
+  /** A click on the app in the Dock. */
+  activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },
   background: () => BaseWindow.getAllWindows()[0].getBackgroundColor(),
   colour: view => colours.get(BaseWindow.getAllWindows()[0].contentView.children.find(child => child.webContents === views[view])),
@@ -103,10 +174,24 @@ const actions = {
   /** Chooses "Reload page" some time after the app has answered the next page load. */
   reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
   prepared: () => prepared,
-  hold: on => {
+  /** Goes one page back and, some time later, forward again. By place, because Chromium passes over pages that no person has clicked in. */
+  backAndForward: (view, ms) => {
+    const history = views[view].navigationHistory, place = history.getActiveIndex();
+    let arrived = false;
+    const arrive = () => { arrived = true; }, start = ({ isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) arrived = false; };
+    const fail = (_event, code, _text, _address, isMainFrame) => { if (isMainFrame && code === -3 && arrived) emptied++; };
+    views[view].on("did-navigate", arrive).on("did-start-navigation", start).prependListener("did-fail-load", fail);
+    setTimeout(() => views[view].off("did-navigate", arrive).off("did-start-navigation", start).off("did-fail-load", fail), 200);
+    history.goToIndex(place - 1);
+    setTimeout(() => history.goToIndex(place), ms);
+  },
+  /** How many pages Chromium has left empty since the last question. */
+  emptied: () => [emptied, emptied = 0][0],
+  /** With "drop", the loads that waited get no answer at all. */
+  hold: (on, drop) => {
     const waiting = held;
     held = on ? [] : null;
-    waiting?.forEach(go => go());
+    if (!drop) waiting?.forEach(go => go());
   },
   /** Whether the app stands between this view's session and its server. */
   answering: view => sessions[view].protocol.isProtocolHandled("http"),
@@ -130,6 +215,15 @@ const actions = {
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),
   cookies: async view => (await sessions[view].cookies.get({})).length,
   cleared: () => cleared,
+  steps: () => steps,
+  spoken: () => spoken.join("\n"),
+  /** The names of the cookies in a view's session, and whether they outlive the app. */
+  jar: async view => (await sessions[view].cookies.get({})).map(({ name, httpOnly, session }) => `${name} ${httpOnly ? "http-only" : ""} ${session ? "session" : "kept"}`),
+  /** The person's session cookie gets lost, as after a long time. */
+  loseCookies: view => sessions[view].clearStorageData({ storages: ["cookies"] }),
+  /** Puts a cookie where the app sends its sign-in requests from. */
+  plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
+  windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
   order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),

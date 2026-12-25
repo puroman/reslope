@@ -94,6 +94,7 @@ in the program throw, such as an invalid server address in `start`.
 | `signed-out` | No valid sign-in for this connection: sign in again |
 | `declined` | The person pressed Cancel on the approval page |
 | `wrong-account` | Somebody else signed in. `account` says who, and the new tokens were revoked |
+| `already-signed-in` | Only with `onlyNew`. `connection` says which one. It stays as it is, and the new tokens were revoked |
 | `invalid-return` | Not the return of this attempt. Ignore it and keep listening |
 | `expired` | The code was exchanged too late: start again |
 | `too-old` | The server is from before 0.3.1. `release` is there if the server says it |
@@ -103,6 +104,10 @@ in the program throw, such as an invalid server address in `start`.
   `connectionId`. To add another account, pass `chooseAccount: true`. The address
   works until `finish` succeeds or you call `cancel()`. An attempt lives in memory:
   if the app was closed meanwhile, drop the return and start again.
+- **`onlyNew: true`** in `start` is for "Add account". If the person who comes back is
+  signed in here already, `finish` answers `already-signed-in` and their connection keeps
+  working. The same address then takes another account. An account that you signed out
+  of but kept in the list is signed in again, with `added: false`.
 - **`finish`** renews the connection if the person already has one on this server.
   It first ends the earlier approval and its session, so call `openSession` next. If
   the server does not confirm that, nothing changes here: open the address again.
@@ -129,6 +134,51 @@ What the app has to supply:
   would not end it.
 - **`secrets`** in the system's keychain or secure store, one small entry for each
   connection.
+
+## Requests
+
+`@reslope/connections/requests` gives every connection a `fetch` of its own. It
+reaches only the connection's server, carries only its session and opens a new
+session when the old one has ended.
+
+```ts
+import { createRequests } from "@reslope/connections/requests";
+
+const requests = createRequests({ connections, signIn, network });
+const client = createArtifactClient({ baseUrl, fetch: requests.fetchFor(id) });
+await requests.signOut(id); // instead of signIn.signOut
+```
+
+- **Desktop:** `network` is `{ send: (id, url, init) => session.fromPartition("persist:" + id).fetch(url, init) }`.
+  The partition keeps the cookie. Clear it after `signOut`.
+- **Phone:** `send` calls a `fetch` without a cookie store. Also give `cookies`, which
+  reads, writes and removes one secure store entry per connection, apart from the tokens.
+  Only the session cookie is kept, so a passcode for a share is not remembered.
+- **`send` must obey `signal`.** Sign-out ends a session that is still being opened, and
+  waits until that request has ended. After that `send` must not store a cookie.
+- **Addresses** are complete. One outside the connection, a `Request`, or a `Cookie`,
+  `Authorization`, `Origin` or `Reslope-Account` header throws before anything is sent.
+- **The right person or nobody.** Every request with the session
+  [names its account](../../docs/API.md#say-which-account-a-request-is-for). If the server
+  answers `session_ended`, nothing has begun: a new session is opened and the request, also a
+  write, is sent once more. Nothing else is ever repeated.
+- **Without the session:** pass `credentials: "omit"` for what works with a ticket, such as
+  an upload handoff. The server refuses the account's name there.
+- **Older servers**, up to 0.3.3, ignore the name. Their answers do not repeat it, so each
+  request first asks who is signed in. One gap stays: if the session ends between
+  that question and the request, the server treats the request as one from a visitor.
+  The same can happen around the moment when a server goes back to such a release while
+  the app is running.
+- **Failures** throw a `RequestError`. Its `failure` has the reasons above, or `cancelled`
+  (your signal ended a write that was already sent), `session-ended` (a stream cannot be
+  sent again: make the request again) or `no-cookie` (`send` shows no cookie that the
+  server takes). A read or an unsent write that you end throws the signal's own reason.
+- **Unconfirmed writes.** If `unconfirmed` is true, the write may have been carried out:
+  look before you send it again. Any other answer is a normal `Response`, but after a 5xx,
+  or a 401 without `session_ended`, a write is just as uncertain.
+- **Time limits** are yours: pass a `signal`. Only opening a session has a limit.
+- **Remove an account:** `requests.signOut`, close its views, clear its cookie store, then
+  `connections.remove`. Running requests end with `signed-out`.
 
 ## Compatibility with the current command line
 
