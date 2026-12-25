@@ -221,6 +221,34 @@ test("the versions stay open until a restore has its answer", async t => {
   await page.waitForFunction(() => !location.search);
 });
 
+for (const [from, to] of [[1280, 390], [390, 1280]]) {
+  test(`a restore goes on and shows its error when the width changes from ${from} to ${to}px`, async t => {
+    const { page, open } = await start(t);
+    await page.setViewport({ width: from, height: 800 });
+    await open("/s/q3?version=ver-prior", "owner");
+    await openReaderMore(page);
+    await page.locator(readerItem("Versions")).click();
+    const answers: (() => void)[] = [];
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      if (!request.url().endsWith("/rollback")) return void request.continue();
+      answers.push(() => void request.respond({ status: 409, contentType: "application/json", body: '{"error":"The artifact changed"}' }));
+    });
+    await page.locator(".version-list ::-p-text(Restore version 2)").click();
+    await page.waitForSelector(".version-list button:disabled .spin");
+    await page.setViewport({ width: to, height: 800 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.ok(await page.$(".version-list button:disabled .spin"), "still running");
+    answers[0]();
+    await page.waitForSelector(".version-list [role=alert] ::-p-text(The artifact changed)");
+    const inside = await page.$eval(".version-list", list => { const { left, right } = list.getBoundingClientRect(); return left >= 0 && right <= innerWidth; });
+    assert.ok(inside, "the list stays in the window");
+    await page.setViewport({ width: from, height: 800 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.ok(await page.$(".version-list [role=alert]"), "the error stays");
+  });
+}
+
 test("a restore or a new name without an answer gives the dialog back", async t => {
   const { page, open } = await start(t);
   const soon = () => page.evaluate(() => { const timeout = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = () => timeout(500); });

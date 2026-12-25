@@ -1,5 +1,6 @@
 import { membershipRefusal, strongestGrant } from "@/lib/access/membership";
 import { resolveAdmin, tokenAdmin } from "@/lib/admin";
+import { administers } from "@/lib/administered-site";
 import { EditForbiddenError } from "@/lib/auth";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getUser } from "@/lib/db-accounts";
@@ -37,6 +38,15 @@ export async function memberRole(tenant: string, user: string) {
   return (await memberRoles(tenant, [user])).get(user) ?? null;
 }
 
+/** The workspaces whose people this account may see: its own ones, and none for a guest or without signing in. */
+export async function peopleTenants(session: Pick<Session, "userId" | "guest"> | null): Promise<Set<string>> {
+  if (!session || session.guest || await isGuestUser(session.userId)) return new Set();
+  const rows = await rbacQuery(`SELECT m.tenant_id FROM authorization_tenant_members m
+    JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
+    WHERE m.user_id=$1`, [session.userId]);
+  return new Set(rows.map(row => String(row.tenant_id)));
+}
+
 export async function administersAnyTenant(user: string) {
   const rows = await rbacQuery(`SELECT 1 FROM authorization_tenant_members m JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
     WHERE m.user_id=$1 AND m.role='admin' AND t.id<>$2 LIMIT 1`, [user, ANONYMOUS_TENANT]);
@@ -61,7 +71,9 @@ async function administrator(request: Request, tenant: string, session: Session 
 }
 
 export async function managementRole(request: Request, site: Site, session: Session | null): Promise<ResourceRole | null> {
-  return managementReason(request) ? administrator(request, site.tenantId, session) : null;
+  if (!managementReason(request)) return null;
+  if (administers(request, site.id) && await tokenAdmin(session, "artifacts")) return "platform-admin";
+  return administrator(request, site.tenantId, session);
 }
 
 /** What `administrator` is for a browser, for a personal token. Only the management of a workspace asks here, never access to an artifact. */
