@@ -11,36 +11,36 @@ Some servers only answer on a company network or VPN. Your phone has to be on it
 
 ## Sign in
 
-Enter the address and tap **Sign in**. Your phone's browser opens. Sign in there as usual and approve the app. You then come back to it by yourself.
+Enter the address and tap **Continue**. Your phone's browser opens. Sign in there as usual and tap **Allow**. You then come back to it by yourself.
 
 If your sign-in ends, the library stays in the app, and its page asks you to sign in again.
 
 ## Use several servers and accounts
 
-Tap the name at the top, then **Add server**. You can also add another account on the same server. The same menu switches between them. Nothing of one account shows up in another.
+Tap the name at the top, open **Settings** and tap **Add server**. For another account on the same server, enter its address again and sign in with the other account. The menu under the name switches between them. Nothing of one account shows up in another.
 
 ## Find an artifact
 
 - **All** has the newest artifacts and your pinned ones at the top. **Folders** has the folders that you made in the browser.
 - **Search** looks while you type. Before you type, it offers what you opened and searched for last on this phone.
 - **Pin** an artifact to keep it at the top: touch and hold it, then choose **Pin**. The pin is there in your browser too.
-- For two columns with smaller pictures, open **Settings** and change **Library layout**.
+- For two columns with smaller pictures, open **Settings** and change **Library layout**. **Appearance** below it sets light or dark.
 
 An artifact opens in your phone's browser. You may have to sign in there once more.
 
 ## Share a link
 
-Touch and hold an artifact, then choose **Share**. You pass on its address and nothing else: sharing changes nobody's access. To let more people open it, change its access in the browser.
+Touch and hold an artifact, then choose **Share**. You pass on its title and address. This changes nobody's access. To let more people open it, change its access in the browser.
 
 ## Servers without encryption
 
-If the address of a server starts with `http://`, anyone on the network between your phone and the server can read your pages and your sign-in. The app refuses such servers until you turn on **Allow unencrypted servers** in **Settings**. Use an `https://` address if the server has one.
+If the address of a server starts with `http://`, anyone on the network between your phone and the server can read your pages and your sign-in. The app refuses such servers until you turn on **Allow unencrypted servers**. The switch appears below the address when you enter one, and it is in **Settings**. It counts for all servers. Use an `https://` address if the server has one.
 
 ## Sign out
 
-Tap the name at the top, open **Settings**, choose the account and tap **Sign out**. The app then deletes from the phone your sign-in, the pictures it kept, and what you opened and searched for. Your artifacts stay on the server.
+Tap the name at the top, open **Settings**, choose the server and tap **Sign out**. The app then deletes from the phone your sign-in, the pictures it kept, and what you opened and searched for. Your artifacts stay on the server.
 
-This also works without a connection. The server may then still list the phone among your connected apps, and you can remove it there in the browser.
+This also works without a connection. The server may then still list the phone as "Reslope app" in your account, and you can remove it there in the browser.
 
 ## Report a problem
 
