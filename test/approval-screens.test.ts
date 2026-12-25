@@ -4,12 +4,15 @@ import { act, createElement as h, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
+import { createArtifactClient } from "@reslope/client";
 import type { BrowserAuthorization } from "@reslope/contracts/browser";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { UiProvider } from "@reslope/ui/runtime";
 import { AccountLanding } from "../apps/web/src/account-page";
 import { AuthorizationPage } from "../apps/web/src/approval";
 import { DeviceActivationPage } from "../apps/web/src/device-approval";
+import { sha256Hex } from "../apps/web/src/sha256";
+import { AccountWatch } from "../apps/web/src/shell";
 
 const t = translatorFor("en");
 const basename = "/team";
@@ -116,6 +119,20 @@ it.each([
   }
 });
 
+it("shows the email address of the account once, and only when the server sends one that is not its name", async () => {
+  for (const [scopes, accountEmail, times] of [[own.scopes, "hana@example.org", 1], [["email"], "hana@example.org", 1], [own.scopes, undefined, 0], [["email"], null, 0]] as const) {
+    const answer = { ...own, scopes: [...scopes], accountEmail };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer)));
+    const result = await createArtifactClient({ baseUrl: "https://reslope.example.org/" }).oauthAuthorization(new URLSearchParams());
+    await show(h(AuthorizationPage, { basename, t, result: result as typeof own }));
+    expect(host.textContent.split("hana@example.org")).toHaveLength(times + 1);
+    expect(host.textContent).toContain("as Hana. You can revoke this in Settings.");
+    await act(async () => root.unmount());
+  }
+  await show(h(AuthorizationPage, { basename, t, result: { ...own, accountLabel: user.email, accountEmail: user.email } }));
+  expect(host.textContent.split(user.email)).toHaveLength(2);
+});
+
 it("keeps the list of permissions for another app that uses the same name", async () => {
   await show(h(AuthorizationPage, { basename, t, result: { ...own, scopes: ["artifacts:read"] } }));
   expect(host.querySelector("h1")!.textContent).toBe("Allow Reslope app to use your artifacts?");
@@ -147,6 +164,20 @@ it("says who the program acts as, what it may do and how to stop it, with one bu
     "until you revoke it in Settings.");
   expect(host.querySelector(".ds-banner")!.textContent).toBe("Only allow a code from a program you started yourself, never one somebody sent you.");
   expect([...host.querySelectorAll("a, button")].map(control => control.textContent.trim())).toEqual(["Allow"]);
+});
+
+it.each([
+  ["another account", "ben", 1], ["nobody", null, 1], ["the same account", "ada", 0],
+])("notices %s even when the first check failed", async (_, id, reloads) => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { origin: "https://reslope.example.org", reload });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: id && { id }, isAdmin: false, oidcEnabled: true })).mockRejectedValueOnce(new TypeError("Failed to fetch")));
+  await show(h(AccountWatch, { signInEnabled: true, madeFor: sha256Hex("ada") }));
+  expect(reload).not.toHaveBeenCalled();
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve)); });
+  expect(reload).toHaveBeenCalledTimes(reloads);
 });
 
 it("offers no approval when sign-in is unavailable", async () => {

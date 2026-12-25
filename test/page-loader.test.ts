@@ -64,8 +64,9 @@ it("loads the library in a page without a secure context", async () => {
   expect(data).toMatchObject({ page: "home", locale: "en", canonicalUrl: "http://reslope.example.test/team" });
   expect(data.presentation).toMatchObject({ total: 40_000,
     viewer: { identityDigest: createHash("sha256").update("member").digest("hex"), name: "Member" } });
-  expect(data.presentation.items, "a server that sends more than a page does not freeze the browser").toHaveLength(48);
-  expect(requests.sort()).toEqual(["feed", "instance"]);
+  expect(data.presentation.items, "a server that sends more than was asked for does not freeze the browser").toHaveLength(12);
+  expect((await load("/?pageSize=24", "home")).data.presentation.items).toHaveLength(24);
+  expect(requests.sort()).toEqual(["feed", "feed", "instance", "instance"]);
 });
 
 it("opens an artifact with a reader binding and no cookie of its own", async () => {

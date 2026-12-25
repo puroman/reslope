@@ -24,8 +24,8 @@ export type Sidebar = "open" | "closed" | null;
 /** What the person has chosen in the interface. */
 export type Theme = "system" | "light" | "dark";
 
-/** The data folder, in bytes what it takes and what is free on its disk, and whether the app opens when the person logs in. macOS can want their approval first. Elsewhere the app cannot do it. */
-export interface LibraryFacts { folder: string; used: number; free: number; login?: "on" | "off" | "approval" }
+/** The data folder if there is a library, in bytes what it takes and what is free on its disk, as far as the system tells, and whether the app opens when the person logs in. macOS can want their approval first. Elsewhere the app cannot do it. */
+export interface LibraryFacts { folder?: string; used?: number; free?: number; login?: "on" | "off" | "approval" }
 
 export interface State {
   servers: Account[];
@@ -65,7 +65,7 @@ export interface Calls {
   retry(): Promise<boolean>;
   /** Shows the log of the library on this computer in its folder. */
   showLog(): Promise<void>;
-  /** What Settings says about the library on this computer. Null if there is none yet. */
+  /** What Settings says about the library on this computer. Null if the app cannot have one. */
   library(): Promise<LibraryFacts | null>;
   /** Starts the library on this computer again, also while it runs. */
   restart(): Promise<void>;

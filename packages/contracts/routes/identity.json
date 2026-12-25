@@ -886,26 +886,57 @@
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
-        ]
+        ],
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
       },
       "post": {
         "operationId": "createPersonalToken",
         "responses": {
-          "200": {
+          "201": {
             "description": "Created token with its one-time secret."
           },
+          "400": {
+            "description": "Invalid JSON, invalid token name or too many active tokens."
+          },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "A browser session with a matching Origin header is required."
           },
           "403": {
             "description": "The caller lacks the required permissions."
+          },
+          "413": {
+            "description": "The request body exceeds 4096 bytes."
+          },
+          "429": {
+            "description": "Too many requests."
           }
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
           }
         ]
       }
@@ -961,9 +992,22 @@
         ],
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
-        ]
+        ],
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
       }
     },
     "/api/v1/me/connections": {
@@ -982,9 +1026,22 @@
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
-        ]
+        ],
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
       }
     },
     "/api/v1/me/connections/{id}": {
@@ -1016,9 +1073,22 @@
         ],
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
-        ]
+        ],
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
       }
     },
     "/api/v1/me/adopt": {
