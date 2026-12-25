@@ -1,6 +1,6 @@
 /** `reslope admin config`: read the live settings of the server, save them, and return them to the environment. */
 import type { Command } from "commander";
-import { when, type AdminTools } from "./admin-shared.js";
+import { when, type AdminTools, type Save } from "./admin-shared.js";
 import type { Session } from "./cli.js";
 import type { AdminSetting, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -134,9 +134,27 @@ function consequences(all: AdminSetting[], changes: Change[]) {
   return [...lines, ...signInMeaning(all, changes)];
 }
 
+const summary = (rows: AdminSetting[]) => oneLine(rows.map(row => `${row.key} = ${text(row.value)} (${origin(row)})`).join("; "));
+const asAsked = (rows: AdminSetting[], after: AdminSetting[]) => rows.every((row, i) => settled(row, after[i]));
+/** The settings as they are and as they would be, and what that does. */
+export function planSettings(all: AdminSetting[], values: Values) {
+  const before = pick(all, values.keys()), after = before.map(row => planned(row, values.get(row.key)!));
+  const changes = before.map((row, i) => ({ before: row, after: after[i] })).filter(({ before, after }) => !settled(before, after));
+  return { before, after, changes, effects: consequences(all, changes),
+    unchecked: changes.some(({ after }) => after.source === "console" && after.kind !== "enum") ? t("The server refuses a number that is too high or too low, and an entry of a list that is not valid.") : undefined };
+}
+/** All values go in one request, and the server saves all of them or none. */
+export async function sendSettings(c: ReslopeClient, save: Save, after: AdminSetting[]) {
+  // Nothing at all would return the setting to the environment, so a comma stands for the empty list.
+  const wire = ({ source, value }: AdminSetting) => source === "environment" ? null : value === "" ? "," : value;
+  const { settings, changed } = await save(() => c.saveAdminSettings(Object.fromEntries(after.map(row => [row.key, wire(row)]))), { need: ["settings", "changed"] });
+  const now = pick(settings, after.map(row => row.key));
+  if (!asAsked(now, after)) throw new CliError(t("The change was saved, but the settings are not as you asked. Somebody else may have changed them again: {settings}", { settings: summary(now) }), EXIT.changed);
+  return { now, changed };
+}
+
 export function administerConfig(admin: Command, session: Session, { asAdmin, save, reports }: AdminTools) {
   const { emit, io, confirmation } = session;
-  const summary = (rows: AdminSetting[]) => oneLine(rows.map(row => `${row.key} = ${text(row.value)} (${origin(row)})`).join("; "));
   const { changed: report, unchanged } = reports<AdminSetting[]>("settings", { view: rows => rows.map(settingView), line: summary, name: rows => oneLine(rows.map(row => row.key).join(", ")) });
   const config = admin.command("config").description(t("Read and change the live settings of the server"));
 
@@ -148,32 +166,23 @@ export function administerConfig(admin: Command, session: Session, { asAdmin, sa
       emit({ settings: rows.map(settingView) }, () => rows.forEach(row => io.out(settingLine(row))));
     }));
 
-  /** All values go in one request, and the server saves all of them or none. */
   async function change(values: Values, { dryRun, yes }: { dryRun?: true; yes?: true }) {
     const confirm = confirmation(yes ?? dryRun);
     await asAdmin(async c => {
-      const all = await readSettings(c), keys = [...values.keys()], before = pick(all, keys);
-      const after = before.map(row => planned(row, values.get(row.key)!));
-      const asAsked = (rows: AdminSetting[]) => rows.every((row, i) => settled(row, after[i]));
-      if (asAsked(before)) return unchanged(before);
-      const changes = before.map((row, i) => ({ before: row, after: after[i] })).filter(({ before, after }) => !settled(before, after));
-      const title = t("Settings changed"), effects = consequences(all, changes);
-      if (dryRun) return report({ title, before, after, effects, dryRun, more: { changedKeys: changes.map(({ after }) => after.key) },
-        unchecked: changes.some(({ after }) => after.source === "console" && after.kind !== "enum") ? t("The server refuses a number that is too high or too low, and an entry of a list that is not valid.") : undefined });
+      const all = await readSettings(c), keys = [...values.keys()], { before, after, changes, effects, unchecked } = planSettings(all, values);
+      if (!changes.length) return unchanged(before);
+      const title = t("Settings changed");
+      if (dryRun) return report({ title, before, after, effects, dryRun, more: { changedKeys: changes.map(({ after }) => after.key) }, unchecked });
       await confirm([t("Change the settings of this server for everybody?"), ...effects]);
       if (!yes) {
         const now = await readSettings(c);
-        if (asAsked(pick(now, keys))) return unchanged(pick(now, keys));
+        if (asAsked(pick(now, keys), after)) return unchanged(pick(now, keys));
         // What the question said about signing in depends on all three settings.
         const watched = new Set([...keys, ...keys.some(key => signIn.includes(key)) ? signIn : []]);
         const moved = now.filter(row => watched.has(row.key) && !all.some(old => old.key === row.key && old.source === row.source && old.envValue === row.envValue && invalid(old) === invalid(row) && sameValue(old, row)));
         if (moved.length) throw new CliError(t("Nothing was changed. These settings are not as you saw them any more: {settings}", { settings: summary(moved) }), EXIT.changed);
       }
-      // Nothing at all would return the setting to the environment, so a comma stands for the empty list.
-      const wire = ({ source, value }: AdminSetting) => source === "environment" ? null : value === "" ? "," : value;
-      const { settings, changed } = await save(() => c.saveAdminSettings(Object.fromEntries(after.map(row => [row.key, wire(row)]))), { need: ["settings", "changed"] });
-      const now = pick(settings, keys);
-      if (!asAsked(now)) throw new CliError(t("The change was saved, but the settings are not as you asked. Somebody else may have changed them again: {settings}", { settings: summary(now) }), EXIT.changed);
+      const { now, changed } = await sendSettings(c, save, after);
       if (!changed.length) return unchanged(now);
       report({ title, before, after: now, effects, more: { changedKeys: changed } });
     });

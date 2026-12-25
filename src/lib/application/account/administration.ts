@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  disableUser, enableUser, expireAnonymousSitesJob, isAdminUser, purgeDeletedSites,
+  adminChange, disableUser, enableUser, expireAnonymousSitesJob, isAdminUser, purgeDeletedSites,
   recordAdminAction, requireAdmin, requireAdminWrite, type AdminActor,
 } from "@/lib/admin";
 import { errorResponse, json } from "@/lib/api-http";
@@ -55,18 +55,18 @@ export const users = admin(requireAdmin, async request => {
 });
 
 const change = z.object({ disabled: z.boolean(), reason: z.string().max(500).optional() });
-export const updateUser = admin(requireAdminWrite, async (request, actor, context: { params: Promise<{ id: string }> }) => {
+export const updateUser = admin(requireAdminWrite, async (request, _, context: { params: Promise<{ id: string }> }) => {
   const { id } = await context.params;
   const { disabled, reason } = change.parse(await request.json());
   const update = disabled ? disableUser : enableUser;
-  return { user: profile(await update(request, actor, id, reason)) };
+  return { user: profile(await adminChange(request, (_q, actor) => update(request, actor, id, reason))) };
 });
 
 export const previewKey = admin(requireAdmin, () => previewSecretStatus());
-export const rotateKey = admin(requireAdminWrite, async (request, actor) => {
+export const rotateKey = admin(requireAdminWrite, async request => {
   const revision = (await request.json())?.revision;
   return typeof revision === "string" && revision.length >= 1 && revision.length <= 100
-    ? rotatePreviewSecret(revision, actor) : json({ error: "Current key revision is required" }, 400);
+    ? adminChange(request, (_, actor) => rotatePreviewSecret(revision, actor)) : json({ error: "Current key revision is required" }, 400);
 });
 
 const jobs = {
@@ -90,8 +90,9 @@ export const reconcile = admin(requireAdminWrite, async (request, actor) => {
   return result;
 });
 
-export const maintenance = admin(requireAdminWrite, async (request, actor) => {
+export const maintenance = admin(requireAdminWrite, async request => {
   const { task, dryRun } = maintenanceInput.parse(await request.json());
+  const actor = await requireAdminWrite(request); // A job is many transactions. It finishes once it has started.
   const { action, run } = jobs[task];
   const result = await run(dryRun, actor, request);
   // Expiry records its own changes. Only an explicit dry run skips the reconcile audit.

@@ -19,8 +19,8 @@ export interface FileMember { id: string; email: string | null; role: Role }
 export interface FileWorkspace { id: string; slug: string; name: string; disabled: boolean; members: FileMember[] }
 export interface Content { settings: Record<string, SettingValue>; tagGroups: TagGroup[]; workspaces: FileWorkspace[] }
 export interface ServerState extends Content {
-  /** What each setting takes. */
-  kinds: Pick<AdminSetting, "key" | "kind" | "options">[];
+  /** The settings as the server sent them. */
+  rows: AdminSetting[];
   /** Settings with a saved value that the server cannot use. */
   invalidSettings: string[];
 }
@@ -33,7 +33,7 @@ const entries = (value: string | number) => items(value).sort();
 async function outline(c: ReslopeClient) {
   const rows = await readSettings(c), { tenants } = await c.workspaces();
   return {
-    kinds: rows.map(({ key, kind, options }) => ({ key, kind, options })), invalidSettings: rows.filter(invalid).map(row => row.key),
+    rows, invalidSettings: rows.filter(invalid).map(row => row.key),
     settings: Object.fromEntries(rows.map(({ key, kind, value, source }): [string, SettingValue] => [key, source !== "console" ? null : kind === "list" ? entries(value) : value])),
     workspaces: tenants.filter(row => row.id !== ANONYMOUS).map(({ id, slug, name, disabledAt }) => ({ id, slug, name, disabled: disabledAt !== null })).sort(byId),
   };
@@ -181,8 +181,8 @@ export function matchFile(file: Given, state: ServerState, accounts: AdminAccoun
     else if (once(seen, [item], place)) return true;
   }
   function setting(key: string, value: unknown, place: string): SettingValue | undefined {
-    const row = state.kinds.find(row => row.key === key);
-    if (!row) return void note(place, t("this server has no such setting. It has: {names}", { names: state.kinds.map(row => row.key).join(", ") }));
+    const row = state.rows.find(row => row.key === key);
+    if (!row) return void note(place, t("this server has no such setting. It has: {names}", { names: state.rows.map(row => row.key).join(", ") }));
     if (value === null) return null;
     if (row.kind === "enum") {
       if (typeof value === "string" && (!row.options || row.options.includes(value))) return value;
@@ -263,7 +263,7 @@ export function compare(file: Matched, state: ServerState): { differences: Chang
     else if (JSON.stringify(value) !== JSON.stringify(about.server)) differences.push({ ...about, file: value });
   }
   for (const { place, key, value } of file.settings ?? []) check({ kind: "setting", place, setting: key, server: state.settings[key] }, value);
-  for (const { key } of state.kinds) if (!file.settings?.some(row => row.key === key)) check({ kind: "setting", place: "settings." + key, setting: key, server: state.settings[key] }, undefined);
+  for (const { key } of state.rows) if (!file.settings?.some(row => row.key === key)) check({ kind: "setting", place: "settings." + key, setting: key, server: state.settings[key] }, undefined);
 
   for (const { place, name, label } of file.tagGroups ?? []) check({ kind: "tagGroup", place, tagGroup: name, server: state.tagGroups.find(row => row.name === name)?.label ?? null }, label);
   for (const { name, label } of state.tagGroups) if (!file.tagGroups?.some(row => row.name === name)) check({ kind: "tagGroup", place: "tagGroups", tagGroup: name, server: label }, undefined);

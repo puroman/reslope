@@ -23,7 +23,10 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { seal } from "@/lib/secret-box";
 import { isSameOrigin, resolveSession } from "@/lib/session";
+import { canReadSite } from "@/lib/share";
+import { RoleRequiredError } from "@/lib/sign-in/errors";
 import { approveConnectorDeclaration, connectorStatus, readSiteConnectors, removeConnectorKey, storeConnectorKey } from "@/lib/site-connectors";
+import { auditor, personalTokenId, powerSession } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 const approvalBody = z.strictObject({
@@ -77,6 +80,7 @@ async function requireOwnerBrowserSession(request: Request, sameOrigin = true) {
 
 async function assertConnectorOwner(site: Site, session: Session) {
   if (site.takenDownAt != null || await accountSiteRole(site, session) !== "owner") {
+    if (personalTokenId(session)) throw new RoleRequiredError("sign-ins");
     throw new EditForbiddenError("Active artifact owner required");
   }
 }
@@ -91,7 +95,8 @@ type OAuthProvider = keyof typeof oauthProviders;
 
 async function mutate(request: Request, slug: string, name: string, action: "put" | "delete" | "approve" | OAuthProvider): Promise<Response> {
   try {
-    const session = await requireOwnerBrowserSession(request);
+    // Taking a key away is the one thing a token may do here.
+    const session = action === "delete" && await powerSession(request, "sign-ins") || await requireOwnerBrowserSession(request);
 
     const input = action === "put" ? await readBody(request, secretBody) : null;
     const approval = action === "approve" || action === "google" || action === "linear" ? await readBody(request, approvalBody) : input;
@@ -106,6 +111,7 @@ async function mutate(request: Request, slug: string, name: string, action: "put
       const [row] = await q(`SELECT * FROM sites WHERE slug=$1 AND deleted_at IS NULL${lockSite()}`, [slug]);
       if (!row) return siteNotFound();
       const site = toSite(row);
+      if (personalTokenId(session) && !await canReadSite(request, site, session, false)) return siteNotFound();
       await assertConnectorOwner(site, session);
       const current = await readSiteConnectors(q, site.id);
       if (!current) return siteNotFound();
@@ -153,7 +159,7 @@ async function mutate(request: Request, slug: string, name: string, action: "put
       } else if (await approveConnectorDeclaration(q, site.id, name, connector.host, current.declarationHash)) {
         auditAction = "site.connector.change.approved";
       }
-      if (auditAction) await recordRbacAudit(q, site.tenantId, session.userId, auditAction, site.id, JSON.stringify({ name }));
+      if (auditAction) await recordRbacAudit(q, site.tenantId, auditor(session), auditAction, site.id, JSON.stringify({ name }));
       return new Response(null, { status: 204 });
     });
   } catch (error) {

@@ -1,9 +1,9 @@
 import { committedQuery, rbacQuery } from "@/lib/db";
 import {
-  likeContains, toAdminLog, toAdminOverview, toAdminSiteRow, toAdminUserRow, toSettingRow, type AdminSiteQuery, type AdminUserQuery,
+  likeContains, toAdminLog, toLogToken, toAdminOverview, toAdminSiteRow, toAdminUserRow, toSettingRow, type AdminSiteQuery, type AdminUserQuery,
 } from "@/lib/metadata-model";
 import { storedBytesSql } from "@/lib/quota-usage";
-import type { AdminAction, AdminLogEntry, AdminOverview, AdminSiteRow, AdminSiteState, AdminUserRow, SettingRow } from "@/lib/types";
+import type { AdminAction, AdminLogEntry, AdminOverview, AdminSiteRow, AdminSiteState, AdminUserRow, NewAdminLogEntry, SettingRow } from "@/lib/types";
 
 const siteStates: Record<AdminSiteState, string> = {
   live: "s.deleted_at IS NULL",
@@ -19,16 +19,18 @@ export async function listSettings(scope: string): Promise<SettingRow[]> {
   return (await committedQuery("SELECT * FROM settings WHERE scope=$1 ORDER BY key", [scope])).map(toSettingRow);
 }
 
-export async function insertAdminLog(entry: AdminLogEntry): Promise<void> {
+export async function insertAdminLog(entry: NewAdminLogEntry): Promise<void> {
   await rbacQuery(
-    `INSERT INTO admin_log (id, actor_kind, actor_user_id, action, target_kind, target_id, reason, ip, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [entry.id, entry.actorKind, entry.actorUserId, entry.action, entry.targetKind, entry.targetId, entry.reason, entry.ip, entry.createdAt]);
+    `INSERT INTO admin_log (id, actor_kind, actor_user_id, action, target_kind, target_id, reason, ip, created_at, token_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [entry.id, entry.actorKind, entry.actorUserId, entry.action, entry.targetKind, entry.targetId, entry.reason, entry.ip, entry.createdAt, entry.tokenId ?? null]);
 }
 
 export async function listAdminLog({ targetId = null, limit = 50 }: { targetId?: string | null; limit?: number } = {}): Promise<AdminLogEntry[]> {
   return (await rbacQuery(
-    "SELECT * FROM admin_log WHERE target_id=COALESCE($1, target_id) ORDER BY created_at DESC, id LIMIT $2", [targetId, limit])).map(toAdminLog);
+    `SELECT l.*, t.name AS token_name FROM admin_log l LEFT JOIN publish_tokens t ON t.id=l.token_id
+     WHERE l.target_id=COALESCE($1, l.target_id) ORDER BY l.created_at DESC, l.id LIMIT $2`, [targetId, limit]))
+    .map(row => ({ ...toAdminLog(row), token: toLogToken(row) }));
 }
 
 export async function hasRecentAdminLog(actorUserId: string, action: AdminAction, targetId: string, since: number): Promise<boolean> {

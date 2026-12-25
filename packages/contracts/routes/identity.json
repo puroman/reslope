@@ -315,7 +315,7 @@
                         "admin"
                       ]
                     },
-                    "description": "Powers beyond an ordinary token. A person sees and approves them, and the token ends after 30 days. No address accepts one yet."
+                    "description": "Powers beyond an ordinary token. A person sees and approves them, and the token ends after 30 days."
                   }
                 }
               }
@@ -881,7 +881,7 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           }
         },
         "security": [
@@ -943,7 +943,7 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           },
           "404": {
             "description": "The requested object was not found for this account."
@@ -977,7 +977,7 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           }
         },
         "security": [
@@ -998,7 +998,7 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           },
           "404": {
             "description": "The requested object was not found for this account."

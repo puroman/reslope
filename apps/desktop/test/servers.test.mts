@@ -28,8 +28,9 @@ it("lists an address once", async () => {
   const servers = await createServers(memoryStores().store);
   await servers.addForThisRun("https://team.example.test/");
   assert.deepEqual((await servers.entries()).map(({ name, saved }) => [name, saved]), [["team.example.test", false]]);
-  await servers.add(found("Team"));
-  await servers.add(found("Studio"));
+  const temporary = (await servers.current())!.id;
+  assert.deepEqual(await servers.add(found("Team")), { opened: true, replaced: temporary });
+  assert.deepEqual(await servers.add(found("Studio")), { opened: true, replaced: undefined });
   await servers.add(found("Team"));
   await servers.addForThisRun("https://team.example.test");
   assert.deepEqual(await names(servers), ["Team*", "Studio"]);
@@ -37,15 +38,29 @@ it("lists an address once", async () => {
 });
 
 it("opens the first server left after the current one is removed", async () => {
-  const servers = await createServers(memoryStores().store);
+  const { store } = memoryStores(), servers = await createServers(store);
+  const remove = async (id: string) => {
+    assert.equal(await servers.remove(id), true);
+    assert.equal(await servers.remove(id), false, "It is already leaving");
+    const listed = await names(servers);
+    // Until everything is cleared, the file still has it.
+    await servers.forget(id);
+    assert.deepEqual(await names(servers), listed);
+  };
   await servers.add(found("Team"));
   await servers.add(found("Studio"));
   await servers.addForThisRun("http://127.0.0.1:4310");
-  await servers.remove((await servers.current())!.id);
+  await remove((await servers.current())!.id);
   assert.deepEqual(await names(servers), ["Team*", "Studio"]);
-  await servers.remove((await servers.entries())[1].id);
-  assert.deepEqual(await names(servers), ["Team*"]);
-  await servers.remove((await servers.current())!.id);
+  const [team, studio] = await servers.entries();
+  await servers.remove(studio.id);
+  assert.deepEqual(await names(await createServers(store)), ["Team*", "Studio"]);
+  // Added again meanwhile, it is a new one.
+  await servers.add(found("Studio"));
+  assert.deepEqual(await names(servers), ["Team", "Studio*"]);
+  await servers.forget(studio.id);
+  await remove((await servers.current())!.id);
+  await remove(team.id);
   assert.equal(await servers.current(), null);
 });
 
@@ -61,7 +76,7 @@ it("keeps the list and the choice between starts, without servers of one run", a
     assert.deepEqual(await names(await createServers(fileStore(path))), ["Team*", "Studio"]);
     assert.deepEqual(await readdir(join(folder, "new")), ["servers.json"]);
     assert.equal((await stat(path)).mode & 0o777, 0o600);
-    assert.doesNotMatch(await readFile(path, "utf8"), /token|secret|4310/i);
+    assert.doesNotMatch(await readFile(path, "utf8"), /token|secret|127\.0\.0\.1/i);
   } finally { await rm(folder, { recursive: true }); }
 });
 
@@ -88,6 +103,9 @@ it("does not replace a list that it cannot read", async () => {
     await writeFile(newer, '{"version":2}');
     await assert.rejects(createServers(fileStore(newer)));
     await assert.rejects(createServers(fileStore(folder)));
+    // Nor does a write that fails leave anything behind.
+    await assert.rejects(fileStore(folder).write("{}"));
+    await assert.rejects(stat(folder + ".next"), { code: "ENOENT" });
     assert.equal(await readFile(newer, "utf8"), '{"version":2}');
   } finally { await rm(folder, { recursive: true }); }
 });
