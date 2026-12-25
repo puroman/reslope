@@ -1,4 +1,5 @@
 /** `reslope folders` and `reslope pins`, and moving or deleting several artifacts at once. */
+import { severalCommands } from "./access-several.js";
 import { adminTools, count } from "./admin-shared.js";
 import { store, wrong } from "./admin-file.js";
 import type { Session } from "./cli.js";
@@ -29,7 +30,10 @@ function tools(session: Session) {
   /** For a change without a clear answer. `command` only reads. */
   const look = (command: string) => ({ next: command, doubt: () => t("The server did not confirm the change, so it may have been saved. Look before you repeat it: {command}", { command }) });
   /** Sends a confirmed change. The server refuses it with 409 when it would not do any more what was shown. */
-  const settle = <T extends object>(send: () => Promise<T>, need: keyof T, command: string, refused = changedMeanwhile) => save(send, { need: [need], ...look(command) }).catch(error => {
+  const settle = <T extends object>(send: () => Promise<T>, need: keyof T | (keyof T)[], command: string, refused = changedMeanwhile) => save(async () => {
+    const saved = await send();
+    return (saved as { applied?: unknown }).applied === false ? undefined : saved;
+  }, { need: [need].flat() as (keyof T)[], ...look(command) }).catch(error => {
     if (answer(error)?.status !== 409) throw error;
     throw new CliError(refused, EXIT.changed, { cause: error, next: command });
   });
@@ -201,6 +205,7 @@ export function filing(session: Session) {
     });
 
   sharingCommands(session, folders, shared);
+  severalCommands(session, shared);
 
   const pins = program.command("pins").description(t("Pin artifacts to the top of my library; only I see my pins")), pinned = next.bind(null, "pins list");
   pins.command("list").description(t("List my pinned artifacts, the last pinned first"))

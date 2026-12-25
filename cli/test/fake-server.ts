@@ -141,6 +141,10 @@ export class Library {
   followed = new Map<string, Policy & { source: string }>();
   sharingDefault: Policy = { audience: "private", comments: true };
   organization = true;
+  /** The workspaces of whoever asks, their default one, and their own defaults by workspace. `sharingDefault` is the one of each workspace. */
+  memberOf = [{ id: "ws_design", name: "Design" }, { id: "ws_sales", name: "Sales" }];
+  home: { id: string; name: string; disabledAt: number | null } | null = { id: "ws_design", name: "Design", disabledAt: null };
+  ownDefaults = new Map<string, Policy>();
   requests: { method: string; path: string; auth: string | null }[] = [];
   approveAfterPolls = 1;
   /** Who the next device sign-in approves. A server reports no email for an account without a verified one. */
@@ -806,6 +810,15 @@ export class Library {
       return json({ states: Object.fromEntries(slugs.map(slug => [slug, { policy: policy(stateOf(slug)), ...origin(stateOf(slug).source) }])),
         sharedFolders: [...this.scopes].filter(([id, scope]) => id && scope.enabled).map(([id]) => id), allShared: !!this.scopes.get("")?.enabled });
     }
+    if (area === "preferences") {
+      const input = request.method === "PUT" ? await request.json() : undefined, id: string | null = input?.tenantId ?? query.get("tenantId");
+      if (!id) return input ? fail(400, "Invalid request") : json({ defaultTenant: this.home, tenants: this.memberOf });
+      if (!this.memberOf.some(row => row.id === id)) fail(404, "Tenant not found");
+      if (input?.policy) this.ownDefaults.set(id, policy(input.policy)); else if (input) this.ownDefaults.delete(id);
+      const own = this.ownDefaults.get(id);
+      return json({ policy: own ?? this.sharingDefault, tenantPolicy: this.sharingDefault, inherited: !own, configured: true });
+    }
+    if (area === "batch") return this.batch(await request.json(), owner);
     if (request.method === "GET") {
       const folderId = query.get("folderId"), scope = this.scopes.get(folderId ?? ""), slugs = mine(folderId), from = (test: (source: string) => boolean) => slugs.filter(slug => test(stateOf(slug).source)).length;
       known(folderId);
@@ -837,6 +850,27 @@ export class Library {
       folders.splice(folders.findIndex(row => row.id === folderId), 1);
       for (const slug of Object.keys(assign)) if (assign[slug] === folderId) delete assign[slug];
     }
+    return json({ ...preview, applied: true });
+  }
+
+  /** As in src/lib/sharing/bulk.ts and the schema in src/lib/application/account/sharing-batch.ts. */
+  private batch({ slugs, changes, confirmation }: { slugs: string[]; changes: { audience?: string; comments?: boolean; listInDiscover?: boolean }; confirmation?: string }, owner: string) {
+    const { audience, comments, listInDiscover } = changes;
+    if (!slugs.length || slugs.length > 12 || slugs.some(slug => !slug) || new Set(slugs).size !== slugs.length || audience !== undefined && !["private", "tenant", "login", "anyone"].includes(audience)
+      || listInDiscover !== undefined && audience !== "anyone") fail(400, "Invalid request");
+    const items = [...slugs].sort().map(slug => {
+      const page = this.sites.get(slug);
+      if (!page || page.deleted) return fail(404, "Site not found");
+      if (page.owner !== owner) fail(403, "You cannot manage sharing for this site");
+      const { source, ...policy } = this.followed.get(slug) ?? { ...this.sharingDefault, source: "default" }, folder = !["manual", "default", ""].includes(source);
+      const after = { audience: audience === "anyone" && (listInDiscover ?? policy.audience === "public") ? "public" : audience ?? policy.audience, comments: comments ?? policy.comments };
+      return { slug, title: page.title, policy, source: folder ? "folder" : source || "all", sourceName: folder ? "Atlases" : null, after, changed: after.audience !== policy.audience || after.comments !== policy.comments };
+    });
+    if (audience === "tenant" && !this.organization) fail(400, "Organization access is unavailable for the selected sites");
+    const preview = { items, canSelectOrganization: this.organization, confirmation: JSON.stringify([changes, items]) };
+    if (!confirmation) return json(preview);
+    if (confirmation !== preview.confirmation) fail(409, "Sharing settings changed. Refresh before applying your changes.");
+    for (const { slug, after, changed } of items) if (changed) this.followed.set(slug, { ...after, source: "manual" });
     return json({ ...preview, applied: true });
   }
 
