@@ -5,7 +5,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { fetchFor } from "@/accounts";
 import { keepCover, tidyCovers } from "@/covers";
 import { half, type Artifact, type Folder, type Library, type Page, type Where } from "@/data";
-import { renewOpened } from "@/recents";
+import { renewOpened, renewPin } from "@/recents";
 import { readBytes } from "@/request";
 
 const pageSize = 24;
@@ -82,10 +82,11 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
 }
 
 /** Goes on after the page is closed: the person has asked for it. */
-export async function setPinned(library: Library, artifact: Artifact, pinned: boolean) {
-  const address = `${library.baseUrl}/api/v1/me/pins/${encodeURIComponent(artifact.slug)}`;
+export async function setPinned(library: Library, { slug }: Artifact, pinned: boolean) {
+  const address = `${library.baseUrl}/api/v1/me/pins/${encodeURIComponent(slug)}`;
   const done = await within(20_000, new AbortController().signal, async signal => (await fetchFor(library.id)(address, { method: pinned ? "PUT" : "DELETE", signal })).ok).catch(() => false);
-  if (done) renewOpened(library, [{ ...artifact, pinned }]);
+  // Without the server it is as it was before the tap.
+  renewPin(library, slug, done === pinned);
   return done;
 }
 

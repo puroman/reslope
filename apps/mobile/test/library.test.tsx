@@ -937,6 +937,31 @@ describe("the page of a library", () => {
     assert.equal(await offered(), "Pin");
   });
 
+  it("changes only the pin of a recent artifact that is newer than the card", async () => {
+    sites.alex = [site("a")];
+    const alex = await add("alex");
+    await draw();
+    rememberOpened(alex, { ...art("a"), title: "Second version", page: "/s/a?version=2" });
+    await choose("Title of a", "Pin");
+    assert.deepEqual(recentsOf(alex).opened.map(({ title, page, pinned }) => [title, page, pinned]), [["Second version", "/s/a?version=2", true]]);
+  });
+
+  it("knows that a recent artifact is still pinned if the server did not unpin it", async () => {
+    sites.alex = [site("a")];
+    const alex = await add("alex"), slow = Promise.withResolvers<void>();
+    await draw();
+    await choose("Title of a", "Pin");
+    held["alex /api/v1/me/pins/a"] = slow.promise;
+    await choose("Title of a", "Unpin");
+    await press("Title of a");
+    away = true;
+    slow.resolve();
+    await wait();
+    assert.equal(recentsOf(alex).opened[0]!.pinned, true);
+    await search.open();
+    assert.deepEqual(Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]), ["Unpin", "Share"]);
+  });
+
   it("knows the newest title of a recent artifact, and the last one if it is gone", async () => {
     sites.alex = [site("a"), site("b")];
     const alex = await add("alex");
