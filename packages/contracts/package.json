@@ -5,10 +5,6 @@
   "type": "module",
   "exports": {
     "./i18n": "./src/portable/language.ts",
-    "./editor/edit-base": "./src/editor/edit-base.ts",
-    "./editor/text-writeback": "./src/editor/text-writeback.ts",
-    "./editor/protocol": "./src/editor/protocol.ts",
-    "./editor/preview-policy": "./src/editor/preview-policy.ts",
     "./mount-path": "./src/portable/paths.ts",
     "./session-change": "./src/session-change.ts",
     "./agent-recovery": "./src/agent-recovery.ts",
@@ -40,7 +36,6 @@
     "./skill-text": "./src/skill-text.ts",
     "./notifications": "./src/notifications.ts",
     "./package-job": "./src/package-job.ts",
-    "./editor": "./src/editor.ts",
     "./discussions/contracts": "./src/discussions/contracts.ts",
     "./discussions/mention-types": "./src/discussions/mention-types.ts",
     "./discussions/preview-path": "./src/discussions/preview-path.ts",
@@ -51,7 +46,6 @@
     "./tag-format": "./src/tag-format.ts"
   },
   "dependencies": {
-    "parse5": "8.1.1",
     "zod": "4.6.7"
   }
 }
