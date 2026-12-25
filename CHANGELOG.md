@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+## 0.3.6 (2026-12-25)
+
+The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.
+
 ### Breaking changes
 
 - **Changing several artifacts at once in the library is gone.** In a terminal, `reslope access set`, `reslope set --folder` and `reslope delete` take several artifacts.
