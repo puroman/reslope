@@ -1072,6 +1072,88 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await mine("folders", "delete", folder.id, "--yes");
   });
 
+  it("changes shared data only where nobody else wrote in between, and shows a connector before its approval", async () => {
+    const declared = join(dir, "live.json"), batch = join(dir, "batch.json"), get = async (path: string) => (await done("owner", "data", "get", slug, path)).document;
+    writeFileSync(declared, JSON.stringify({ db: { rules: [{ path: "closed", write: "admin" }] }, user: { scopes: ["profile"] }, connectors: { prices: { type: "http", host: "api.example.com", every: "1h", auth: { header: "X-Api-Key" }, requests: { all: { get: "/v1/prices", query: { days: 7 }, keep: ["rows"], into: "live/prices" } } } } }));
+    const { slug } = await done("owner", "publish", page, "--title", "Tide " + ++published, "--capabilities", declared), mine = (...args: string[]) => done("owner", "data", args[0], slug, ...args.slice(1));
+    const refused = (caller: Caller, ...args: string[]) => reslope(caller, "data", args[0], slug, ...args.slice(1));
+    await done("owner", "access", slug, "public");
+    expect(await mine("ls")).toMatchObject({ collections: [], updated_at: null });
+    await mine("set", "docs/one", '{"title":"Low tide","sub":{"a":1,"b":2}}');
+    const first = (await get("docs/one")).version;
+
+    // Fields and a text, and a second person who writes in between.
+    expect(await mine("update", "docs/one", '{"sub":{"b":3},"gone":1}')).toMatchObject({ if_version: first, if_version_read: true, writes: [{ version: first + 1 }] });
+    await mine("update", "docs/one", '{"gone":{"__delete__":true}}');
+    await mine("update", "docs/one", "--field", "title", "--old", "Low", "--new", "High");
+    expect((await get("docs/one")).data).toEqual({ title: "High tide", sub: { a: 1, b: 3 } });
+    expect(await refused("owner", "update", "docs/one", "--field", "title", "--old", "Low", "--new", "High")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("exactly one match") });
+    const seen = (await get("docs/one")).version;
+    await done("team", "data", "update", slug, "docs/one", '{"by":"team"}');
+    expect(await refused("owner", "update", "docs/one", '{"by":"owner"}', "--if-version", String(seen))).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining(`now it has version ${seen + 1}`) });
+    expect((await get("docs/one")).data.by).toBe("team");
+    const once = ["update", "docs/one", '{"n":1}', "--if-version", String(seen + 1), "--operation-key", "tide-1"];
+    expect(await mine(...once)).toEqual(await mine(...once));
+    expect((await get("docs/one")).version).toBe(seen + 2);
+
+    // All or nothing, also when the team writes between the preview and the batch.
+    await mine("set", "docs/a~b:c@d", '{"odd":true}');
+    const odd = (await get("docs/a~b:c@d")).version, write = (rows: object[]) => writeFileSync(batch, JSON.stringify(rows));
+    write([{ action: "set", path: "docs/new", data: { n: 1 } }, { action: "update", path: "docs/a~b:c@d", data: { odd: false }, if_version: odd }, { action: "delete", path: "docs/one" }]);
+    expect(await mine("batch", batch, "--dry-run")).toMatchObject({ saved: 2, deleted: [{ path: "docs/one", version: seen + 2 }], dryRun: true });
+    await done("team", "data", "update", slug, "docs/a~b:c@d", '{"by":"team"}');
+    expect(await refused("owner", "batch", batch, "--yes")).toMatchObject({ code: 4, value: undefined });
+    expect([await get("docs/new"), (await get("docs/one")).version]).toEqual([null, seen + 2]);
+    write([{ action: "set", path: "docs/one", data: {} }]);
+    expect(await refused("owner", "batch", batch)).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("There is a document at docs/one already") });
+    write([{ action: "set", path: "docs/new", data: { n: 1 } }, { action: "str_replace", path: "docs/one", data: { field: "title", old: "High", new: "Low" }, if_version: seen + 2 }]);
+    expect(await mine("batch", batch)).toMatchObject({ saved: 2, deleted: [] });
+
+    // A reservation refuses the reservation of somebody else, and nothing else.
+    expect(await mine("acquire", "docs/job", '{"by":"owner"}', "--for", "10m")).toMatchObject({ acquired: true, if_version_read: false });
+    expect(await refused("team", "acquire", "docs/job")).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("reserved") });
+    expect(await mine("acquire", "docs/job", "--for", "1m")).toMatchObject({ acquired: true, if_version_read: true });
+    await done("team", "data", "update", slug, "docs/job", '{"by":"team"}');
+    expect((await get("docs/job")).data).toEqual({ by: "team" });
+
+    const { profiles } = await done("owner", "data", "profiles", slug);
+    expect(profiles.map((row: { name: string }) => row.name)).toEqual(expect.arrayContaining([expect.any(String), expect.any(String)]));
+    expect((await mine("profiles", profiles[0].id, "u_nobody")).profiles).toEqual([profiles[0], { id: "u_nobody", name: null }]);
+    expect(await done(operator, "data", "profiles", slug)).toEqual({ slug, profiles: null });
+
+    // Who may not write, and what is not there.
+    await mine("set", "closed/one", "{}");
+    for (const [caller, path] of [["team", "closed/one"], [operator, "docs/job"]] as const) for (const args of [["update", path, '{"x":1}'], ["delete", path, "--yes"], ["acquire", path]])
+      expect(await refused(caller, ...args), args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not let you write there") });
+    expect(await refused("owner", "delete", "docs/one", "docs/none", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("no document at docs/none") });
+
+    // Deleted for everybody, and back with an earlier state.
+    const { generation, snapshots } = await mine("snapshots"), changed = (await mine("ls")).updated_at;
+    expect(snapshots.length).toBeGreaterThan(1);
+    expect(await mine("delete", "docs/one", "docs/a~b:c@d", "--yes")).toMatchObject({ documents: [{ path: "docs/one" }, { path: "docs/a~b:c@d" }], generation: generation + 1 });
+    expect([await get("docs/one"), await get("docs/a~b:c@d")]).toEqual([null, null]);
+    expect((await mine("ls")).updated_at).toBeGreaterThanOrEqual(changed);
+    await mine("restore", String(generation), "--if-generation", String(generation + 1));
+    expect((await get("docs/one")).data).toMatchObject({ title: "Low tide" });
+
+    const { connectors, approval } = await done("owner", "connectors", "show", slug, "prices");
+    expect(connectors).toMatchObject([{ name: "prices", state: "needs_key", host: "api.example.com", keyStored: false, declaration: { every: "1h", auth: { header: "X-Api-Key" }, requests: { all: { get: "/v1/prices", query: { days: 7 }, into: "live/prices" } } } }]);
+    expect(approval).toContain(`/s/${slug}?panel=live`);
+    const { pool } = database!;
+    await pool.query(`INSERT INTO site_connectors (site_id, name, host, sealed, wrapped_key, key_version, hint, added_by, added_at, state)
+      SELECT id, 'prices', 'api.example.com', 'x', 'x', 'x', 'wxyz', $2, '2026-01-01T00:00:00.000Z', 'live' FROM sites WHERE slug=$1
+      ON CONFLICT (site_id, name) DO UPDATE SET sealed=excluded.sealed, hint=excluded.hint, added_by=excluded.added_by, added_at=excluded.added_at`, [slug, actors.owner.id]);
+    const stored = await done("owner", "connectors", "show", slug);
+    expect(stored.connectors[0].keyStored).toBe(true);
+    expect(JSON.stringify(stored)).not.toMatch(new RegExp("wxyz|" + actors.owner.id));
+    expect(await reslope("team", "connectors", "show", slug)).toMatchObject({ code: 1, value: undefined });
+
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Client data", "--yes");
+    expect((await refused("owner", "update", "docs/one", '{"x":1}')).code).toBe(1);
+    const plain = await publish();
+    expect(await reslope("owner", "data", "delete", plain, "docs/one", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("has no shared data") });
+  }, 60_000);
+
   it("shares a folder, moves an artifact out and in, and stops the sharing", async () => {
     // This person has no sharing defaults of their own, so what follows nothing is private.
     const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];

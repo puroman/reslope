@@ -193,18 +193,18 @@ signed-in person | Mark notifications read | POST /api/v1/notifications | notifi
 ## Shared data and live connectors
 reader | List collections, limits and rules | GET /api/v1/artifacts/{slug}/data | data ls | reslope_data_read
 reader | Get, list and query documents | POST /api/v1/artifacts/{slug}/data/read | data get, data query | reslope_data_read
-reader | Look up the people behind the data | POST /api/v1/artifacts/{slug}/data/read | gap | reslope_data_read
+reader | Look up the people behind the data | POST /api/v1/artifacts/{slug}/data/read | data profiles | reslope_data_read
 writer | Create or replace a document | POST /api/v1/artifacts/{slug}/data/write | data set | reslope_data_write
-writer | Update some fields, or replace text in a field | POST /api/v1/artifacts/{slug}/data/write | gap | reslope_data_write
-writer | Delete a document | POST /api/v1/artifacts/{slug}/data/write | gap | reslope_data_write
-writer | Write several changes as one | POST /api/v1/artifacts/{slug}/data/write | gap | reslope_data_write
-writer | Reserve a document for a time | POST /api/v1/artifacts/{slug}/data/write | gap | -
+writer | Update some fields, or replace text in a field | POST /api/v1/artifacts/{slug}/data/write | data update --field --old --new | reslope_data_write
+writer | Delete a document | POST /api/v1/artifacts/{slug}/data/write | data delete --yes --dry-run | reslope_data_write
+writer | Write several changes as one | POST /api/v1/artifacts/{slug}/data/write | data batch --yes --dry-run | reslope_data_write
+writer | Reserve a document for a time | POST /api/v1/artifacts/{slug}/data/write | data acquire --for | -
 writer | Import JSON or JSONL | POST /api/v1/artifacts/{slug}/data/write | data import | -
 editor | Export as SQLite or JSON | GET /api/v1/artifacts/{slug}/data/export | data export | -
 editor | List and restore earlier states | GET /api/v1/artifacts/{slug}/data/snapshots, POST /api/v1/artifacts/{slug}/data/restore | data snapshots, data restore | -
-reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/freshness | gap | -
+reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/freshness | data ls | -
 editor | See connector state | GET /api/v1/artifacts/{slug}/connectors | connectors status | reslope_connector_status
-editor | See the full connector declaration before approval | GET /api/v1/artifacts/{slug}/connectors | gap | -
+editor | See the full connector declaration before approval | GET /api/v1/artifacts/{slug}/connectors | connectors show | -
 editor | Run an approved connector | POST /api/v1/artifacts/{slug}/connectors/{name}/run | connectors run | reslope_connector_run
 owner | Remove a connector's key or connection | DELETE /api/v1/artifacts/{slug}/connectors/{name}/secret | connectors disconnect --yes --dry-run | -
 owner | Store or replace a connector's key (this also approves it) | PUT /api/v1/artifacts/{slug}/connectors/{name}/secret | exception E5 | -
