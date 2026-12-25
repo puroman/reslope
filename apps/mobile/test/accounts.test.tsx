@@ -2,46 +2,57 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { accountsNow, loadAccounts, openLibrary, signInTo, useAccounts } from "../src/accounts.ts";
+import { accountsNow, closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "../src/accounts.ts";
+import AccountPage from "../src/app/account/[id].tsx";
 import AddServer from "../src/app/add-server.tsx";
 import Start from "../src/app/index.tsx";
 import SettingsPage from "../src/app/settings.tsx";
 import Welcome from "../src/app/welcome.tsx";
 import { checkServer, connections, requests } from "../src/connections.ts";
 import { DataProvider } from "../src/data.ts";
+import { sampleData } from "../src/samples/data.ts";
 import { setAllowsHttp, useAllowsHttp } from "../src/settings.ts";
 
 const team = { baseUrl: "https://team.example.test", allowInsecureHttp: false, name: "Team" };
 const studio = { baseUrl: "https://studio.example.test", allowInsecureHttp: false, name: "Studio" };
 const plain = { baseUrl: "http://10.0.4.12", allowInsecureHttp: true, name: "Depot" };
 
-interface Asked { origin: string; path: string; headers: Headers }
+interface Asked { origin: string; path: string; headers: Headers; body: string }
 let asked: Asked[];
 /** Addresses that the browser opened, and who approves there. */
 let opened: URL[], person: string;
-/** Holds back the answers to requests for this path. */
-let held: { path: string; go: Promise<void> } | undefined;
+/** Servers that do not answer, and "server person" for everybody whose sign-in has ended there. */
+let away: Set<string>, ended: Set<string>;
+/** Holds back the answers to requests for these paths. */
+let held: Record<string, Promise<void>>;
 
 /** Servers where everybody can sign in. A token, a code and a session are the person's name. */
-function answer({ path, headers }: Asked, body: string) {
-  const json = (value: object, more = {}) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json", ...more } });
-  if (path === "/oauth/token") { const name = new URLSearchParams(body).get("code"); return json({ access_token: name, refresh_token: name, expires_in: 3600 }); }
+function answer({ origin, path, headers, body }: Asked) {
+  const json = (value: object, more = {}, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...more } });
+  if (path === "/oauth/token") {
+    const fields = new URLSearchParams(body), name = fields.get("code") ?? fields.get("refresh_token");
+    if (fields.has("code")) ended.delete(`${origin} ${name}`);
+    return ended.has(`${origin} ${name}`) ? json({ error: "invalid_grant" }, {}, 400) : json({ access_token: name, refresh_token: name, expires_in: 3600 });
+  }
   if (path === "/oauth/revoke") return json({});
-  const name = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
-  if (path === "/api/v1/auth/app-session") return json({ account: { id: name }, expiresAt: Date.now() + 1e6 }, { "set-cookie": `__Host-reslope_session=${name}; Path=/` });
+  if (path === "/api/v1/instance") return json({ displayName: "Team", signInEnabled: true, apiVersions: ["1"], release: "0.3.5", features: ["app-session", "app-sign-in-phone", "preview-address"] });
+  const known = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1], name = ended.has(`${origin} ${known}`) ? undefined : known;
+  if (!name && path !== "/api/v1/auth/me") return json({ code: "session_ended" }, { "reslope-account": headers.get("reslope-account") ?? "" }, 401);
+  if (path === "/api/v1/auth/app-session") return json({ account: { id: name }, expiresAt: Date.now() + 1e6 }, { "set-cookie": `${origin.startsWith("https") ? "__Host-" : ""}reslope_session=${name}; Path=/` });
   if (path === "/api/v1/auth/me") return json({ user: name ? { id: name, email: `${name}@example.test`, displayName: name } : null });
   return json({ of: name }, { "reslope-account": headers.get("reslope-account") });
 }
 
 const real = phone.fetch;
 beforeEach(() => {
-  [asked, opened, person, held] = [[], [], "alex", undefined];
+  [asked, opened, person, held, away, ended] = [[], [], "alex", {}, new Set(), new Set()];
   phone.went.length = 0;
   phone.fetch = async (address, init) => {
-    const { origin, pathname } = new URL(address), request = { origin, path: pathname, headers: new Headers(init.headers) };
+    const { origin, pathname } = new URL(address), request = { origin, path: pathname, headers: new Headers(init.headers), body: String(init.body ?? "") };
     asked.push(request);
-    if (pathname === held?.path) await held.go;
-    return answer(request, String(init.body ?? ""));
+    await held[pathname];
+    if (away.has(origin)) throw new Error("No route");
+    return answer(request);
   };
   phone.browser = async (address, to) => {
     const url = new URL(address), back = url.searchParams.get("return_to");
@@ -51,7 +62,8 @@ beforeEach(() => {
   };
 });
 afterEach(async () => {
-  phone.full = false;
+  phone.full = phone.locked = false;
+  phone.files.delete("documents/servers.json.new");
   for (const { id } of await connections.list()) {
     await requests.signOut(id);
     await connections.remove(id);
@@ -67,6 +79,9 @@ const add = async (server: typeof team, name: string) => {
   return accountsNow()!.current!.id;
 };
 const listed = () => accountsNow()!.libraries.map(({ name, email }) => `${name} ${email}`);
+const expired = () => accountsNow()!.libraries.map(each => each.expired);
+/** Long enough for every answer that nobody waits for. */
+const settled = () => new Promise(done => setTimeout(done, 20));
 const current = () => { const { name, email } = accountsNow()!.current!; return `${name} ${email}`; };
 
 describe("several accounts", () => {
@@ -111,12 +126,46 @@ describe("several accounts", () => {
     assert.equal(accountsNow()!.current!.id, alex);
   });
 
-  it("leaves out an account whose secrets are gone, also if it was the last one open", async () => {
+  it("asks for a new sign-in only where the secrets are gone", async () => {
     await add(team, "alex");
     const sam = await add(studio, "sam");
     phone.secrets.delete(`tokens.${sam}`);
     await loadAccounts();
-    assert.deepEqual([listed(), current()], [["Team alex@example.test"], "Team alex@example.test"]);
+    assert.deepEqual([expired(), current()], [[false, true], "Studio sam@example.test"]);
+  });
+
+  it("asks nobody to sign in while the phone cannot read the secrets", async () => {
+    await add(team, "alex");
+    phone.locked = true;
+    await loadAccounts();
+    await settled();
+    assert.deepEqual([expired(), current()], [[false], "Team alex@example.test"]);
+  });
+
+  it("does not take a list that it cannot read for an empty one, and reads it when the person comes back", async () => {
+    await add(team, "alex");
+    const { list } = connections;
+    connections.list = async () => { throw new Error("The phone is locked"); };
+    try { await loadAccounts(); } finally { connections.list = list; }
+    assert.deepEqual(accountsNow(), { libraries: [], unreadable: "now" });
+    comeBack();
+    await settled();
+    assert.equal(current(), "Team alex@example.test");
+  });
+
+  it("knows a list of a newer version of the app", async () => {
+    const name = "documents/servers.json", before = phone.files.get(name)!;
+    phone.files.set(name, JSON.stringify({ version: 2, connections: [] }));
+    try { await loadAccounts(); } finally { phone.files.set(name, before); }
+    assert.equal(accountsNow()!.unreadable, "newer");
+  });
+
+  it("shows after a sign-in everybody whom the phone has kept", async () => {
+    await add(team, "alex");
+    await connections.add({ ...studio, label: "Studio", account: { subject: "sam", email: "sam@example.test" } }, { accessToken: "sam", refreshToken: "sam" });
+    assert.equal(listed().length, 1);
+    await add(team, "alex");
+    assert.deepEqual(listed(), ["Team alex@example.test", "Studio sam@example.test"]);
   });
 
   for (const [where, second] of [["the same server", team], ["two servers", studio]] as const) {
@@ -124,7 +173,7 @@ describe("several accounts", () => {
       const alex = await add(team, "alex"), sam = await add(second, "sam");
       openLibrary(alex);
       const late = Promise.withResolvers<void>();
-      held = { path: "/api/v1/late", go: late.promise };
+      held = { "/api/v1/late": late.promise };
       const of = async (id: string, base: string, path: string) => (await (await requests.fetchFor(id)(base + path)).json()).of;
       const first = of(alex, team.baseUrl, "/api/v1/late");
       openLibrary(sam);
@@ -151,6 +200,7 @@ describe("several accounts", () => {
     };
     await late(studio);
     assert.deepEqual([listed().length, accountsNow()!.current!.id, accountsNow()!.arrival], [2, alex, arrival]);
+    assert.equal((await connections.current())!.id, alex);
     // Without another library there is nothing to stay with.
     for (const { id } of await connections.list()) await connections.remove(id);
     await loadAccounts();
@@ -159,12 +209,224 @@ describe("several accounts", () => {
   });
 });
 
+describe("signing out", () => {
+  const secretsOf = (id: string) => [...phone.secrets.keys()].filter(name => name.endsWith(id));
+  const revoked = () => asked.filter(({ path }) => path === "/oauth/revoke").map(({ origin, body }) => `${origin} ${new URLSearchParams(body).get("token")}`);
+
+  for (const [where, second] of [["the same server", team], ["another server", studio]] as const) {
+    it(`takes one account off the phone and leaves the one on ${where} alone`, async () => {
+      const alex = await add(team, "alex"), sam = await add(second, "sam");
+      for (const [id, { baseUrl }] of [[alex, team], [sam, second]] as const) await fetchFor(id)(`${baseUrl}/api/v1/feed`);
+      const late = Promise.withResolvers<void>();
+      held = { "/api/v1/late": late.promise };
+      const [mine, other] = [fetchFor(sam)(`${second.baseUrl}/api/v1/late`), fetchFor(alex)(`${team.baseUrl}/api/v1/late`)];
+      const refused = assert.rejects(mine, /signed-out/), kept = secretsOf(alex).map(name => [name, phone.secrets.get(name)]);
+      await settled();
+      assert.equal(secretsOf(sam).length, 2);
+
+      assert.equal(await signOut(sam), true);
+      await refused;
+      assert.deepEqual([listed(), current(), expired()], [["Team alex@example.test"], "Team alex@example.test", [false]]);
+      assert.deepEqual(accountsNow()!.left, { name: second.name, baseUrl: second.baseUrl, confirmed: true });
+      assert.deepEqual([secretsOf(sam), revoked()], [[], [`${second.baseUrl} sam`]]);
+      assert.deepEqual((await connections.list()).map(({ id }) => id), [alex]);
+      assert.doesNotMatch([...phone.files.values()].join(), /sam/);
+      assert.deepEqual(secretsOf(alex).map(name => [name, phone.secrets.get(name)]), kept);
+      late.resolve();
+      assert.equal((await (await other).json()).of, "alex");
+      const before = asked.length;
+      await assert.rejects(fetchFor(sam)(`${second.baseUrl}/api/v1/feed`), /signed-out/);
+      assert.equal(asked.slice(before).some(({ path }) => path === "/api/v1/feed"), false);
+      await loadAccounts();
+      assert.equal(current(), "Team alex@example.test");
+    });
+  }
+
+  it("stays with the library on the screen when another one goes", async () => {
+    const alex = await add(team, "alex");
+    await add(studio, "sam");
+    const shown = accountsNow()!;
+    await signOut(alex);
+    assert.deepEqual([accountsNow()!.current, accountsNow()!.arrival], [shown.current, shown.arrival]);
+    closeLeft();
+    assert.equal(accountsNow()!.left, undefined);
+  });
+
+  for (const [why, server] of [["without a connection", team], ["with http switched off", plain]] as const) {
+    it(`removes everything from the phone ${why}, and does not claim that the server knows`, async () => {
+      setAllowsHttp(true);
+      const id = await add(server, "alex");
+      await fetchFor(id)(`${server.baseUrl}/api/v1/feed`);
+      if (server === plain) setAllowsHttp(false); else away.add(server.baseUrl);
+      const before = asked.length;
+      assert.equal(await signOut(id), true);
+      if (server === plain) assert.equal(asked.length, before);
+      assert.deepEqual([accountsNow()!.libraries, accountsNow()!.current, accountsNow()!.left?.confirmed], [[], undefined, false]);
+      assert.deepEqual([secretsOf(id), await connections.list()], [[], []]);
+    });
+  }
+
+  for (const [why, break_] of [["the secrets", () => { phone.locked = true; }], ["the list", () => { phone.full = true; }]] as const) {
+    it(`says so if the phone cannot delete ${why}, and can be tried again`, async () => {
+      const id = await add(team, "alex");
+      await settled();
+      break_();
+      assert.equal(await signOut(id), false);
+      assert.deepEqual([listed(), accountsNow()!.left], [["Team alex@example.test"], undefined]);
+      phone.locked = phone.full = false;
+      assert.equal(await signOut(id), true);
+      assert.deepEqual([secretsOf(id), await connections.list(), listed()], [[], [], []]);
+    });
+  }
+
+  it("happens once for two presses", async () => {
+    const id = await add(team, "alex");
+    assert.deepEqual(await Promise.all([signOut(id), signOut(id)]), [true, true]);
+    assert.equal(revoked().length, 1);
+  });
+
+  it("ends a sign-in again that is still going on, also on the server", async () => {
+    const id = await add(team, "alex");
+    await settled();
+    const [token, revoke] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    held = { "/oauth/token": token.promise, "/oauth/revoke": revoke.promise };
+    const again = signInTo(team, id).open(), { remove } = connections;
+    // Time enough to write new tokens after the old ones are gone and before the account is.
+    connections.remove = async gone => { await settled(); return remove(gone); };
+    try {
+      await settled();
+      const out = signOut(id);
+      token.resolve();
+      await settled();
+      revoke.resolve();
+      assert.deepEqual([(await again).ok, await out], [false, true]);
+    } finally { connections.remove = remove; }
+    assert.deepEqual([secretsOf(id), await connections.list(), listed(), revoked().length], [[], [], [], 2]);
+  });
+
+  it("does not ask for a new sign-in while it goes on", async () => {
+    const id = await add(team, "alex");
+    await settled();
+    const revoke = Promise.withResolvers<void>();
+    held = { "/oauth/revoke": revoke.promise, "/api/v1/late": revoke.promise };
+    const refused = assert.rejects(fetchFor(id)(`${team.baseUrl}/api/v1/late`), /signed-out/), out = signOut(id);
+    await refused;
+    assert.deepEqual(expired(), [false]);
+    revoke.resolve();
+    await out;
+  });
+
+  it("does not say it is done while the session is still on the phone", async () => {
+    const id = await add(team, "alex");
+    await settled();
+    const { secrets } = phone;
+    secrets.delete = name => { if (name.startsWith("session.")) throw new Error("Not now"); return Map.prototype.delete.call(secrets, name); };
+    try { assert.equal(await signOut(id), false); } finally { Reflect.deleteProperty(secrets, "delete"); }
+    assert.deepEqual([listed(), expired(), secretsOf(id)], [["Team alex@example.test"], [true], [`session.${id}`]]);
+    assert.equal(await signOut(id), true);
+    assert.deepEqual([secretsOf(id), listed()], [[], []]);
+  });
+});
+
+describe("a sign-in that has ended", () => {
+  /** The tokens were renewed so long ago that the app asks for new ones. */
+  const age = (id: string) => {
+    const kept = phone.secrets.get(`tokens.${id}`)!, secret = JSON.parse(kept.value);
+    secret.tokens.expiresAt = Date.now() - 8 * 86_400_000;
+    phone.secrets.set(`tokens.${id}`, { ...kept, value: JSON.stringify(secret) });
+  };
+
+  it("shows after any request that finds it out, and only for that account", async () => {
+    const alex = await add(team, "alex");
+    await add(team, "sam");
+    await settled();
+    ended.add(`${team.baseUrl} alex`);
+    await assert.rejects(fetchFor(alex)(`${team.baseUrl}/api/v1/feed`), /signed-out/);
+    assert.deepEqual([expired(), current()], [[true, false], "Team sam@example.test"]);
+  });
+
+  it("shows when the library is opened", async () => {
+    const alex = await add(team, "alex");
+    await add(studio, "alex");
+    await settled();
+    ended.add(`${team.baseUrl} alex`);
+    openLibrary(alex);
+    await settled();
+    assert.equal(accountsNow()!.current!.expired, true);
+  });
+
+  it("shows at the start for every account, and again after a day, but not without an answer", async t => {
+    const alex = await add(team, "alex"), sam = await add(studio, "sam");
+    await settled();
+    age(alex);
+    age(sam);
+    ended.add(`${team.baseUrl} alex`).add(`${studio.baseUrl} sam`);
+    away.add(studio.baseUrl).add(team.baseUrl);
+    await loadAccounts();
+    await settled();
+    assert.deepEqual(expired(), [false, false]);
+    away.delete(team.baseUrl);
+    await loadAccounts();
+    await settled();
+    assert.deepEqual(expired(), [true, false]);
+
+    away.clear();
+    comeBack();
+    await settled();
+    assert.deepEqual(expired(), [true, false]);
+    const now = Date.now() + 86_400_000;
+    t.mock.method(Date, "now", () => now);
+    comeBack();
+    await settled();
+    assert.deepEqual(expired(), [true, true]);
+  });
+
+  it("is over after signing in again to exactly that account, which stays where it was", async () => {
+    const alex = await add(team, "alex"), sam = await add(team, "sam");
+    openLibrary(alex);
+    await settled();
+    ended.add(`${team.baseUrl} alex`);
+    await fetchFor(alex)(`${team.baseUrl}/api/v1/feed`).catch(() => {});
+    const attempt = signInTo(team, alex);
+    person = "sam";
+    const wrong = await attempt.open();
+    assert.equal(!wrong.ok && wrong.reason, "wrong-account");
+    assert.deepEqual([expired(), (await connections.readTokens(sam))!.accessToken], [[true, false], "sam"]);
+    person = "alex";
+    assert.deepEqual(await attempt.open(), { ok: true });
+    // The first try takes the account that the browser knows. After a wrong one, the server asks which.
+    assert.deepEqual(opened.slice(-2).map(({ pathname }) => pathname), ["/oauth/authorize", "/api/auth/login"]);
+    assert.notEqual(...opened.slice(-2).map(url => /state(?:=|%3D)([\w-]+)/.exec(url.href)![1]) as [string, string]);
+    assert.deepEqual([expired(), accountsNow()!.current!.id], [[false, false], alex]);
+    assert.equal((await (await fetchFor(alex)(`${team.baseUrl}/api/v1/feed`)).json()).of, "alex");
+  });
+
+  it("is not reported by an answer from before the new sign-in", async () => {
+    const id = await add(team, "alex");
+    await settled();
+    ended.add(`${team.baseUrl} alex`);
+    const late = Promise.withResolvers<void>(), { fetchFor: real } = requests;
+    // The answer comes from the server in time and reaches the screen's request only later.
+    requests.fetchFor = (...all) => async (...request) => { try { return await real(...all)(...request); } catch (error) { await late.promise; throw error; } };
+    try {
+      const old = fetchFor(id)(`${team.baseUrl}/api/v1/feed`).catch(() => {});
+      await settled();
+      requests.fetchFor = real;
+      await signInTo(team, id).open();
+      late.resolve();
+      await old;
+    } finally { requests.fetchFor = real; }
+    assert.deepEqual(expired(), [false]);
+  });
+});
+
 describe("the pages", () => {
   let root: Root;
-  const pages = { "/": Start, "/welcome": Welcome, "/settings": SettingsPage, "/add-server": AddServer };
+  const pages = { "/": Start, "/welcome": Welcome, "/settings": SettingsPage, "/add-server": AddServer, "/account": AccountPage };
   function App({ at }: { at: keyof typeof pages }) {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), Page = pages[at];
-    return accounts && <DataProvider value={{ checkServer, signIn: signInTo, accounts, openLibrary, allowsHttp, setAllowsHttp }}><Page /></DataProvider>;
+    const openInBrowser = (baseUrl: string, page = "") => { phone.went.push(`browser ${baseUrl}${page}`); };
+    return accounts && <DataProvider value={{ ...sampleData, checkServer, signIn: signInTo, signOut, closeLeft, serverRelease, readAccounts: () => void loadAccounts(), openInBrowser, accounts, openLibrary, allowsHttp, setAllowsHttp }}><Page /></DataProvider>;
   }
   const draw = (at: keyof typeof pages = "/") => act(async () => root.render(<App key={at} at={at} />));
   const text = () => document.body.textContent!;
@@ -187,9 +449,6 @@ describe("the pages", () => {
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, "team.example.test");
       input.dispatchEvent(new window.Event("input", { bubbles: true }));
     });
-    const other = phone.fetch;
-    phone.fetch = async (address, init) => address.endsWith("/api/v1/instance")
-      ? new Response(JSON.stringify({ displayName: "Team", signInEnabled: true, apiVersions: ["1"], features: ["app-session", "app-sign-in-phone", "preview-address"] })) : other(address, init);
     await press("Continue");
     await act(async () => { while (!accountsNow()!.current) await new Promise(done => setTimeout(done, 5)); });
     assert.deepEqual(phone.went, ["redirect /"]);
@@ -203,7 +462,8 @@ describe("the pages", () => {
     assert.equal(document.querySelectorAll("[role=switch]").length, 0);
     assert.equal(button("alex").textContent, "alexalex@example.test");
     await press("Settings");
-    assert.deepEqual(phone.went, ["navigate /settings"]);
+    await press("alex");
+    assert.deepEqual(phone.went, ["navigate /settings", `navigate /account/${accountsNow()!.current!.id}`]);
     assert.ok(menuLabel());
   });
 
@@ -248,13 +508,14 @@ describe("the pages", () => {
     assert.equal(current(), "Team alex@example.test");
   });
 
-  it("lists the accounts in Settings, without a button on them, and tells equal ones apart by address", async () => {
-    await add(team, "alex");
+  it("lists the accounts in Settings, each leading to its page, and tells equal ones apart by address", async () => {
+    const alex = await add(team, "alex");
     await add({ ...studio, name: "Team" }, "alex");
     await add(studio, "sam");
     await draw("/settings");
     for (const part of ["Servers", "Teamteam.example.test", "Teamstudio.example.test", "Studiosam@example.test", "Reslope 1.2.3"]) assert.ok(text().includes(part), part);
-    assert.deepEqual([...document.querySelectorAll("button")].map(each => each.textContent), ["Add server", "Allow unencrypted servers"]);
+    await press("Team");
+    assert.deepEqual(phone.went.splice(0), [`navigate /account/${alex}`]);
     await press("Allow");
     assert.equal(button("Allow").getAttribute("aria-checked"), "true");
     await press("Add server");
@@ -266,5 +527,96 @@ describe("the pages", () => {
     await draw("/add-server");
     await act(async () => document.querySelector<HTMLElement>("[aria-label=Cancel]")!.click());
     assert.deepEqual(phone.went, ["dismissTo /settings"]);
+  });
+
+  const page = async (id: string) => { window.history.replaceState(null, "", `?id=${id}`); await draw("/account"); };
+
+  it("shows an account with its server's release, and opens only the saved address in the browser", async () => {
+    await page(await add(team, "alex"));
+    await act(settled);
+    for (const part of ["alex@example.test", "Addressteam.example.test", "VersionReslope 0.3.5"]) assert.ok(text().includes(part), part);
+    await press("Open in browser");
+    assert.deepEqual(phone.went, ["browser https://team.example.test"]);
+  });
+
+  it("asks before it signs out, and then says on the next page that it is done", async () => {
+    await add(studio, "sam");
+    const alex = await add(team, "alex");
+    await page(alex);
+    await press("Sign out");
+    assert.match(text(), /Sign out of Team\?Your artifacts stay on the server\.CancelSign out/);
+    await press("Cancel");
+    assert.equal(listed().length, 2);
+    await press("Sign out");
+    await act(async () => { document.querySelector<HTMLElement>("[role=alertdialog] button:last-child")!.click(); await settled(); });
+    assert.deepEqual([phone.went, listed()], [["dismissTo /"], ["Studio sam@example.test"]]);
+    await draw("/");
+    assert.match(text(), /Signed out of Team/);
+    await act(async () => closeLeft());
+    assert.doesNotMatch(text(), /Signed out/);
+  });
+
+  it("says on the first screen what to do if the server did not confirm it", async () => {
+    const alex = await add(team, "alex");
+    away.add(team.baseUrl);
+    await signOut(alex);
+    await draw("/welcome");
+    assert.match(text(), /Open your library.*Signed out of TeamTeam didn’t confirm it/);
+    await press("Open in browser");
+    assert.deepEqual(phone.went, ["browser https://team.example.test/account?tab=connections"]);
+    assert.doesNotMatch(text(), /Signed out/);
+  });
+
+  it("stays on the account's page if the phone could not delete it", async () => {
+    const alex = await add(team, "alex");
+    await page(alex);
+    await act(settled);
+    phone.full = true;
+    await press("Sign out");
+    await act(async () => { document.querySelector<HTMLElement>("[role=alertdialog] button:last-child")!.click(); await settled(); });
+    assert.match(text(), /couldn’t remove Team/);
+    assert.deepEqual(phone.went, []);
+  });
+
+  it("leads from an ended sign-in back into the library, from the page and from the menu", async () => {
+    const alex = await add(team, "alex");
+    for (const from of ["Sign in", "Sign in again"]) {
+      await act(settled);
+      ended.add(`${team.baseUrl} alex`);
+      await act(async () => { await fetchFor(alex)(`${team.baseUrl}/api/v1/feed`).catch(() => {}); });
+      await draw();
+      assert.match(text(), /Sign in to Team againYour session has expired\./);
+      const pressed = [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => each.textContent!.replace("alex@example.test", "") === from)!;
+      await act(async () => { pressed.click(); await settled(); });
+      assert.match(text(), /Signed in to Team/);
+      assert.deepEqual([expired(), accountsNow()!.current!.id], [[false], alex]);
+    }
+  });
+
+  it("asks for the setting first where http is switched off, not for a sign-in that cannot work", async () => {
+    setAllowsHttp(true);
+    const depot = await add(plain, "alex");
+    await act(settled);
+    ended.add(`${plain.baseUrl} alex`);
+    await fetchFor(depot)(`${plain.baseUrl}/api/v1/feed`).catch(() => {});
+    setAllowsHttp(false);
+    await draw();
+    assert.match(text(), /isn’t encrypted/);
+    assert.doesNotMatch(text(), /Sign in again/);
+    await act(async () => setAllowsHttp(true));
+    assert.match(text(), /Sign in to Depot again/);
+  });
+
+  it("offers to read the list again in place of the first screen", async () => {
+    await add(team, "alex");
+    const { list } = connections;
+    connections.list = async () => { throw new Error("The phone is locked"); };
+    try { await loadAccounts(); } finally { connections.list = list; }
+    await draw("/welcome");
+    assert.deepEqual(phone.went, ["redirect /"]);
+    await draw("/");
+    await act(async () => { button("Try again").click(); await settled(); });
+    assert.match(text(), /Team/);
+    assert.equal(accountsNow()!.unreadable, undefined);
   });
 });

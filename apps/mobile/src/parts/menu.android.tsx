@@ -11,7 +11,7 @@ import type { MenuItem, MenuProps } from "./menu";
 const body = { fontSize: 16, lineHeight: 24 };
 const small = { fontSize: 14, lineHeight: 20 };
 
-export function Menu({ label, icon, about = label, maxWidth, groups }: MenuProps) {
+export function Menu({ label, icon, about = label, warning, maxWidth, groups }: MenuProps) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
   const menu = (
@@ -24,6 +24,7 @@ export function Menu({ label, icon, about = label, maxWidth, groups }: MenuProps
             {/* As wide as it wants to be, and then the text gives way, not the arrow. */}
             <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 4 }} modifiers={[width(IntrinsicSize.Max)]}>
               <Text color={colors.foreground} style={{ fontSize: 22, lineHeight: 28 }} maxLines={1} overflow="ellipsis" modifiers={[weight(1)]}>{label}</Text>
+              {warning && <Icon name={icons.warning} size={20} color={colors["warning-foreground"]} />}
               <Icon name={icons.open} size={24} color={colors["text-secondary"]} />
             </Row>
           </TextButton>
@@ -70,7 +71,8 @@ function menuItem({ id, title, subtitle, icon, avatar, on, danger, onPress }: Me
     );
   }
   return (
-    <DropdownMenuItem key={id ?? title} shape={shape} onClick={onClick}>
+    // Without a name of its own, a screen reader would begin with the letter in the circle.
+    <DropdownMenuItem key={id ?? title} shape={shape} onClick={onClick} modifiers={avatar ? [semantics({ contentDescription: [title, subtitle].filter(Boolean).join(", ") })] : undefined}>
       <DropdownMenuItem.Text>{name}</DropdownMenuItem.Text>
       {second && <DropdownMenuItem.SupportingText>{second}</DropdownMenuItem.SupportingText>}
       {avatar && (
@@ -80,7 +82,7 @@ function menuItem({ id, title, subtitle, icon, avatar, on, danger, onPress }: Me
           </Box>
         </DropdownMenuItem.LeadingIcon>
       )}
-      {icon && <DropdownMenuItem.LeadingIcon><Icon name={icons[icon]} size={24} color={color} /></DropdownMenuItem.LeadingIcon>}
+      {icon && <DropdownMenuItem.LeadingIcon><Icon name={icons[icon]} size={24} color={icon === "warning" ? colors["warning-foreground"] : color} /></DropdownMenuItem.LeadingIcon>}
     </DropdownMenuItem>
   );
 }

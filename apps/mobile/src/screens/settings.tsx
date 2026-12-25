@@ -4,14 +4,14 @@ import { t } from "@/i18n";
 import { Group, GroupedPage } from "@/parts/groups";
 import { Header } from "@/parts/header";
 
-export function Settings({ onAddServer }: { onAddServer: () => void }) {
+export function Settings({ onAccount, onAddServer }: { onAccount: (id: string) => void; onAddServer: () => void }) {
   const { accounts: { libraries }, allowsHttp, setAllowsHttp } = useData();
   return (
     <>
       <Header title={t("Settings")} />
       <GroupedPage>
         <Group title={t("Servers")} rows={[
-          ...libraries.map(library => ({ id: library.id, title: library.name, subtitle: tellApart(library, libraries) })),
+          ...libraries.map(library => ({ id: library.id, title: library.name, subtitle: tellApart(library, libraries), opens: "screen" as const, onPress: () => onAccount(library.id) })),
           { title: t("Add server"), icon: "add", kind: "action", onPress: onAddServer },
         ]} />
         <Group

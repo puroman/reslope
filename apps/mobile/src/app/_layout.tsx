@@ -1,10 +1,10 @@
 import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Platform, useColorScheme } from "react-native";
-import { loadAccounts, openLibrary, signInTo, useAccounts } from "@/accounts";
+import { AppState, Linking, Platform, useColorScheme } from "react-native";
+import { closeLeft, comeBack, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
 import { checkServer } from "@/connections";
-import { DataProvider } from "@/data";
+import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { setAllowsHttp, useAllowsHttp } from "@/settings";
 import { useColors } from "@/theme";
@@ -14,6 +14,13 @@ import "../global.css";
 export const unstable_settings = { anchor: "index" };
 
 void loadAccounts();
+AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
+
+const world: Omit<Data, "accounts" | "allowsHttp"> = {
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp,
+  readAccounts: () => void loadAccounts(),
+  openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
+};
 
 export default function Layout() {
   const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
@@ -27,7 +34,7 @@ export default function Layout() {
       primary: colors["accent-text"], background: colors.background, card: colors.background, text: colors.foreground,
       border: colors.border, notification: colors.destructive,
     } }}>
-      <DataProvider value={{ checkServer, signIn: signInTo, accounts, openLibrary, allowsHttp, setAllowsHttp }}>
+      <DataProvider value={{ ...world, accounts, allowsHttp }}>
         <Stack screenOptions={{
           headerShown: false,
           headerTintColor: colors.foreground,

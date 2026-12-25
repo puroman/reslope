@@ -7,7 +7,7 @@ export const servers = {
 };
 
 const names = Object.values(servers);
-export const [team, studio] = Object.entries(servers).map(([id, { name, host, person, email }]): Library => ({ id, name, baseUrl: `https://${host}`, person, email, insecure: false })) as [Library, Library];
+export const [team, studio] = Object.entries(servers).map(([id, { name, host, person, email }]): Library => ({ id, name, baseUrl: `https://${host}`, person, email, insecure: false, expired: false })) as [Library, Library];
 
 /** Answers from memory. A state that needs another answer replaces that one method. */
 export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrary"> = {
@@ -17,6 +17,11 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   },
   signIn: () => ({ open: async () => ({ ok: false, reason: "closed" }), cancel() {} }),
   accounts: { libraries: [team], current: team },
+  signOut: async () => true,
+  closeLeft() {},
+  readAccounts() {},
+  serverRelease: async id => servers[id as keyof typeof servers]?.version,
+  openInBrowser() {},
 };
 
 /** What its report holds. */

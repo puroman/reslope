@@ -30,6 +30,8 @@ export interface MenuProps {
   icon?: IconName;
   /** Read aloud in place of the label, for example with what the menu holds. */
   about?: string;
+  /** A sign beside the label: something here needs the person. Say what in `about`. */
+  warning?: boolean;
   /** A longer label ends in "…". */
   maxWidth?: number;
   /** A line or a gap separates the groups. */
@@ -39,8 +41,8 @@ export interface MenuProps {
 type SymbolName = ComponentProps<typeof Image>["systemName"];
 
 /** A button that opens the system's menu. */
-export function Menu({ label, icon, about = label, maxWidth, groups }: MenuProps) {
-  const ink = foregroundStyle(useColors().foreground);
+export function Menu({ label, icon, about = label, warning, maxWidth, groups }: MenuProps) {
+  const colors = useColors(), ink = foregroundStyle(colors.foreground);
   return (
     <Host matchContents>
       <NativeMenu
@@ -50,6 +52,7 @@ export function Menu({ label, icon, about = label, maxWidth, groups }: MenuProps
             {icon
               ? <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 17, weight: "medium" })]} />
               : <Text modifiers={[font({ size: 17, weight: "semibold" }), lineLimit(1)]}>{label}</Text>}
+            {warning && <Image systemName={icons.warning as SymbolName} modifiers={[font({ size: 15, weight: "medium" }), foregroundStyle(colors["warning-foreground"])]} />}
             {!icon && <Image systemName={icons.open as SymbolName} modifiers={[font({ size: 11, weight: "semibold" })]} />}
           </HStack>
         )}
