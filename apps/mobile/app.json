@@ -2,7 +2,7 @@
   "expo": {
     "name": "Reslope",
     "slug": "reslope",
-    "scheme": "reslope",
+    "scheme": "dev.reslope.app",
     "version": "0.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -21,7 +21,11 @@
     "plugins": [
       "expo-router",
       ["expo-navigation-bar", { "enforceContrast": false }],
-      ["expo-splash-screen", { "backgroundColor": "#fcfcfc", "dark": { "backgroundColor": "#000000" } }]
+      ["expo-splash-screen", {
+        "backgroundColor": "#fcfcfc",
+        "dark": { "backgroundColor": "#000000" },
+        "android": { "backgroundColor": "#f7f9fa", "dark": { "backgroundColor": "#121316" } }
+      }]
     ]
   }
 }

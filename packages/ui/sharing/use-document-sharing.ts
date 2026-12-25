@@ -9,7 +9,7 @@ export function useDocumentSharing(slug: string, enabled: boolean, request: type
   const [data, setData] = useState<DocumentSharingState | null>(null);
   const [current, setCurrent] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [discussion, setDiscussion] = useState<MainDiscussion | null>(null);
   const writing = useRef(false), reading = useRef<AbortController>(null);
   const site = `/api/v1/artifacts/${encodeURIComponent(slug)}`, endpoint = `${site}/main-sharing`, discussionEndpoint = `${site}/comment-settings`;
@@ -19,6 +19,7 @@ export function useDocumentSharing(slug: string, enabled: boolean, request: type
     reading.current?.abort();
     const { signal } = reading.current = new AbortController();
     setCurrent(false);
+    setFailed(false);
     try {
       const [next, settings] = await Promise.all([
         sharingRequest<DocumentSharingState>(request, endpoint, { signal }),
@@ -51,18 +52,20 @@ export function useDocumentSharing(slug: string, enabled: boolean, request: type
     if (!enabled || !current || !data || writing.current) return null;
     writing.current = true;
     reading.current?.abort();
-    setBusy(true);
+    setStatus("saving");
     setFailed(false);
     try {
-      return await send(data);
+      const result = await send(data);
+      setStatus("saved");
+      return result;
     } catch (error) {
+      setStatus("idle");
       if (refusedWith(error, 401, 403, 404)) setData(null);
       if (refusedWith(error, 401, 403, 404, 409)) setCurrent(false);
       setFailed(true);
       throw error;
     } finally {
       writing.current = false;
-      setBusy(false);
     }
   }
   const save = (action: SharingAction | "custom", policy?: SharingPolicy) => write(async shown => {
@@ -83,6 +86,7 @@ export function useDocumentSharing(slug: string, enabled: boolean, request: type
     setDiscussion(saved);
     return saved;
   });
-  return { data, discussion, busy, failed, load, save, saveViewerAccess, saveCommenters, unavailable: !enabled || !current, loading: enabled && !current && !failed };
+  return { data, discussion, busy: status === "saving", saved: status === "saved", failed, load, save, saveViewerAccess, saveCommenters,
+    unavailable: !enabled || !current, loading: enabled && !current && !failed };
 }
 export type DocumentSharingController = ReturnType<typeof useDocumentSharing>;

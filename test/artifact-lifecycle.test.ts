@@ -54,7 +54,8 @@ describe("artifact status HTTP and client contract", () => {
     const item = `/api/v1/artifacts/${site.slug}`;
     const http = await (await request(item)).json();
     expect(http.version.id).toBe(latest.id);
-    expect(http.status).toMatchObject({ official: { versionId: official.id, number: 1 }, recommended: { slug: site.slug, versionId: official.id, basis: "official" }, selected: { role: "latest" } });
+    expect(http.status).toMatchObject({ official: { versionId: official.id, number: 1 }, recommended: { slug: site.slug, versionId: official.id, basis: "official" }, selected: { role: "latest", number: 2 } });
+    expect((await (await request(item + "?version=" + official.id)).json()).status.selected).toEqual({ versionId: official.id, role: "official", number: 1 });
     expect((await client.getSite(site.slug)).status).toEqual(http.status);
     expect((await client.readText(site.slug)).versionId).toBe(latest.id);
     expect(await client.readText(http.status.recommended.slug, { versionId: http.status.recommended.versionId })).toMatchObject({ versionId: official.id, text: "Approved shapes" });
@@ -64,6 +65,8 @@ describe("artifact status HTTP and client contract", () => {
     const fixed = await (await request(item + "/text", { headers: { "x-artifact-share": token } })).json();
     expect(fixed).toMatchObject({ versionId: latest.id, status: { official: null, selected: { versionId: latest.id } } });
     expect(fixed.status.revision).toBeUndefined();
+    const listed = await (await request(item + "/official", { headers: { "x-artifact-share": token } })).json();
+    expect(listed.versions, "the link shows the number already").toEqual([expect.objectContaining({ id: latest.id, number: fixed.status.selected.number })]);
   });
 
   it("returns a conflict snapshot and redacts a replacement that became unlisted", async () => {

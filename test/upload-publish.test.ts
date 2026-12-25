@@ -23,7 +23,9 @@ const screen = (changes: Partial<UploadBrowser> = {}, fetcher = request) => crea
 
 const page = (name = "report.html", body = "<title>Report</title>") => pickedFiles([new File([body], name, { lastModified: 1 })]);
 const folder = (): Picked => pickedFolder(["index.html", "style.css", "logo.svg"].map(name => ({ path: `site/${name}`, file: new File([name], name, { lastModified: 1 }) })));
-const archive = (body: string | Uint8Array<ArrayBuffer> = zipSync({ "index.html": Buffer.from("<h1>Hi</h1>") }) as Uint8Array<ArrayBuffer>) => pickedFiles([new File([body], "site.zip", { lastModified: 1 })]);
+// Made once: a ZIP holds the time it was made, so a later one is another file.
+const zipped = zipSync({ "index.html": Buffer.from("<h1>Hi</h1>") }) as Uint8Array<ArrayBuffer>;
+const archive = (body: string | Uint8Array<ArrayBuffer> = zipped) => pickedFiles([new File([body], "site.zip", { lastModified: 1 })]);
 const problem = (kind: UploadProblem["kind"]) => expect.objectContaining({ kind });
 const big = () => page("large.html", "<title>Large</title>" + " ".repeat(21 * MiB));
 

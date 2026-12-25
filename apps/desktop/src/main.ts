@@ -5,9 +5,10 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import { app, BaseWindow, dialog, Menu, nativeTheme, session, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
+import { registerInterface } from "./interface";
 import { read } from "./read";
 import { partition } from "./rules";
-import { createServerView } from "./server-view";
+import { createServerView, type ServerView } from "./server-view";
 import { checkServer, type Found } from "./servers/check";
 import { createServers } from "./servers/list";
 import { fileStore } from "./store";
@@ -26,7 +27,7 @@ async function start() {
   const servers = await createServers(fileStore(join(app.getPath("userData"), "servers.json")));
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
-  const views = new Map<string, WebContentsView>();
+  const views = new Map<string, ServerView>();
   const troubles = new Map<string, Trouble>();
   /** The ids that were in the list at the last update. */
   let listed: string[] = [];
@@ -67,7 +68,7 @@ async function start() {
     retry: async () => {
       const id = (await servers.current())?.id;
       if (!id) return;
-      views.get(id)?.webContents.reload();
+      views.get(id)?.reload();
       await update();
     },
   });
@@ -79,7 +80,7 @@ async function start() {
 
   /** The app's own view says why there is no page to show. */
   const front = () => {
-    const page = [...views].find(([id, view]) => view === shown && !troubles.has(id))?.[1];
+    const page = [...views].find(([id, { view }]) => view === shown && !troubles.has(id))?.[1].view;
     return covered || !page ? ownView.view : page;
   };
 
@@ -87,7 +88,7 @@ async function start() {
   function arrange() {
     const { width, height } = window.getContentBounds();
     ownView.view.setBounds({ x: 0, y: 0, width, height });
-    for (const view of views.values()) {
+    for (const { view } of views.values()) {
       view.setBounds({ x: 0, y: strip, width, height: Math.max(0, height - strip) });
       view.setVisible(view === shown);
     }
@@ -104,16 +105,19 @@ async function start() {
     const forgotten = gone.map(forget);
     if (current && !views.has(current.id)) {
       const { id } = current;
-      const view: WebContentsView = createServerView(isolated, current, {
-        inFront: () => view === front(),
+      const server: ServerView = createServerView(isolated, current, {
+        inFront: () => server.view === front(),
+        reached: async () => "found" in await checkServer(current.baseUrl, true, read),
+        signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
         onTrouble: trouble => {
-          if (views.get(id) !== view) return;
+          if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);
           else troubles.delete(id);
-          if (view === shown) arrange();
+          if (server.view === shown) arrange();
           void state().then(ownView.sendState);
         },
       });
+      const { view } = server;
       view.setBackgroundColor(background());
       view.webContents.on("before-input-event", shortcut);
       // A page that loads again after a crash takes the keyboard, even from behind.
@@ -123,7 +127,7 @@ async function start() {
       }));
       // A page can close itself. "Try again" and the next switch to this server open it again.
       view.webContents.on("destroyed", () => {
-        if (window.isDestroyed() || views.get(id) !== view) return;
+        if (window.isDestroyed() || views.get(id) !== server) return;
         views.delete(id);
         troubles.set(id, "down");
         window.contentView.removeChildView(view);
@@ -133,10 +137,10 @@ async function start() {
         void state().then(ownView.sendState);
       });
       troubles.set(id, "loading");
-      views.set(id, view);
+      views.set(id, server);
       window.contentView.addChildView(view, 0);
     }
-    shown = current ? views.get(current.id) : undefined;
+    shown = current ? views.get(current.id)?.view : undefined;
     // On Linux the menu bar takes space from the window, so it comes first.
     setMenu(connections.map(connection => connection.label));
     arrange();
@@ -146,7 +150,7 @@ async function start() {
 
   /** Ends the page of a removed server and its process first, because they can go on writing after the view is closed. Then clears what they stored. */
   async function forget(id: string) {
-    const view = views.get(id);
+    const view = views.get(id)?.view;
     views.delete(id);
     troubles.delete(id);
     if (view) {
@@ -197,7 +201,7 @@ async function start() {
         : { role: "fileMenu", submenu: [settings, { type: "separator" }, { role: "quit" }] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", view => view.webContents.reload()),
+        page(t("Reload page"), "CmdOrCtrl+R", shownView => [...views.values()].find(({ view }) => view === shownView)?.reload()),
         { type: "separator" },
         page(t("Actual size"), "CmdOrCtrl+0", zoom(0)),
         page(t("Zoom in"), "CmdOrCtrl+Plus", zoom(0.5)),
@@ -226,7 +230,7 @@ async function start() {
   }, 200));
   nativeTheme.on("updated", () => {
     window.setBackgroundColor(background());
-    for (const view of views.values()) view.setBackgroundColor(background());
+    for (const { view } of views.values()) view.setBackgroundColor(background());
   });
 
   window.contentView.addChildView(ownView.view);
@@ -236,6 +240,7 @@ async function start() {
   await Promise.all([ownView.load(), update()]);
 }
 
+registerInterface();
 app.enableSandbox();
 app.on("window-all-closed", () => app.quit());
 start().catch(error => {
