@@ -109,6 +109,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** While a version is being restored, its list stays and nothing leads away: the answer belongs there. */
   const restoring = useRef(false);
   const setSurface = useCallback<typeof changeSurface>(next => { if (!restoring.current) changeSurface(next); }, []);
+  /** Versions stays a sheet or a popover while it is open, or a turned phone would lose a restore and its error. */
+  const [sheet, setSheet] = useState(phone);
+  if (surface !== "versions" && sheet !== phone) setSheet(phone);
   const [comparison, setComparison] = useState<readonly ReaderVersion[]>();
   const comparisonDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (comparison) comparisonDialog.current?.showModal(); }, [comparison]);
@@ -246,7 +249,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   function follow(event: MouseEvent) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (!allowVersionChange()) event.preventDefault();
-    else if (phone) setSurface(undefined);
+    else if (sheet) setSurface(undefined);
   }
   /** A dialog that the menu opened gives the keyboard back to the button of the menu. */
   function closeSurface() {
@@ -318,7 +321,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={moreTrigger} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
-    {phone ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>{versionList}</Dialog>
+    {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...popup} anchor={tools} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
           <Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => setSurface(undefined)}><X /></Button></div>

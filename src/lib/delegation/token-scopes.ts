@@ -1,5 +1,5 @@
 /** What a personal token may be asked to do beyond an ordinary one. OAuth and its discovery do not know these names. */
-export const TOKEN_SCOPES = ["sign-ins", "workspaces", "admin"] as const;
+export const TOKEN_SCOPES = ["sign-ins", "workspaces", "admin", "artifacts"] as const;
 export type TokenScope = typeof TOKEN_SCOPES[number];
 export const scopedLifetime = 30 * 86_400_000;
 

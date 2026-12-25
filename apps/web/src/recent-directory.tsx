@@ -12,7 +12,7 @@ export function ForgetUnavailableVisit() {
   return null;
 }
 
-export function recentListing(shelf: RecentShelf, params: URLSearchParams, locale: string, listing?: Presentation): Presentation {
+export function recentListing(shelf: RecentShelf, params: URLSearchParams, locale: string, listing?: Presentation, pins?: ReadonlySet<string>): Presentation {
   const q = params.get("q")?.trim() ?? "";
   const requested = params.get("kind");
   const kind = requested === "folder" || requested === "single" || requested === "document" ? requested : "all";
@@ -33,7 +33,8 @@ export function recentListing(shelf: RecentShelf, params: URLSearchParams, local
       return { ...(pinned ? {} : current), id: summary.slug, title: summary.title, kind: summary.kind, updatedAt: summary.updatedAt,
         authorName: summary.authorName, versionCount: summary.versionCount, takenDownAt: summary.takenDownAt,
         status: summary.status,
-        permissions: current?.permissions, pinned: current?.pinned, folderId: current?.folderId,
+        // Undefined where nobody knows: then the menu offers neither Pin nor Unpin.
+        permissions: current?.permissions, pinned: pins ? pins.has(summary.slug) : current?.pinned, folderId: current?.folderId,
         history: { href, preview, unavailable } };
     }),
   };

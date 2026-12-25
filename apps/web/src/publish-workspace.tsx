@@ -67,7 +67,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
     const items = source.slice(page * pageSize, (page + 1) * pageSize).map(site => ({ ...site, id: site.slug, pinned: pins.pinnedSet.has(site.slug), folderId: localFolders.assign[site.slug], permissions: anonymous.permissions[site.slug] }));
     return { ...listing, query: { ...query, page }, items, total, folders: localFolders.folders };
   }, [anonymous, listing, locale, pins.slugs, pins.pinnedSet, localFolders]);
-  const navigationListing = recent || !listing ? recentListing(shelf, params, locale, anonymousListing ?? listing) : anonymousListing ?? listing;
+  const navigationListing = recent || !listing ? recentListing(shelf, params, locale, anonymousListing ?? listing, anonymous && pins.pinnedSet) : anonymousListing ?? listing;
   const search = params.get("q") ?? "";
   const [draft, setDraft] = useState(search);
   const lastSubmission = useRef<string | null>(null);
