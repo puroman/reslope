@@ -675,6 +675,158 @@
         ]
       }
     },
+    "/api/v1/admin/artifacts/{slug}/versions": {
+      "get": {
+        "operationId": "listAdminSiteVersions",
+        "summary": "List the versions of any artifact, with a reason that is recorded",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`versions`, the newest first, and `currentVersionId`. Every version has at least these fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "versions",
+                    "currentVersionId"
+                  ],
+                  "properties": {
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "number",
+                          "createdAt",
+                          "current",
+                          "official"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "integer",
+                            "description": "Unix milliseconds."
+                          },
+                          "current": {
+                            "type": "boolean"
+                          },
+                          "official": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "currentVersionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact, a deleted one, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
     "/api/v1/admin/artifacts/{slug}/sharing": {
       "get": {
         "operationId": "readAdminSharing",
@@ -3852,6 +4004,142 @@
             "schema": {
               "type": "string"
             }
+          }
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenantId}/artifacts": {
+      "get": {
+        "operationId": "findTenantArtifacts",
+        "summary": "Find an artifact in a workspace, for its administrator",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 artifacts that are not deleted, the newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "artifacts",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "artifacts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "slug",
+                          "title",
+                          "owner_id",
+                          "taken_down_at"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "owner_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "taken_down_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Unix milliseconds."
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Send it as `cursor` for the next page. Null at the end."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one that the server gave.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "Not an administrator of this workspace or of the server. A personal token needs the scope `workspaces`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Part of the title or the slug."
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            },
+            "description": "`nextCursor` of the last answer."
           }
         ]
       }
