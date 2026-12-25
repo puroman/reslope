@@ -20,7 +20,13 @@ async function until<T>(ready: () => T, what: () => string, ms = 20_000) {
     assert.ok(Date.now() < end, "Not in time: " + what());
   }
 }
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+/** In a container nobody may collect a program that has ended, and then Linux still lists it, as a zombie. */
+function alive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return process.platform !== "linux" || !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
+  } catch { return false; }
+}
 const kill = (signal: NodeJS.Signals, ...pids: number[]) => { for (const pid of pids) process.kill(pid, signal); };
 /** Every program that a test has started, also those that lost their parent. */
 const seen = new Set<number>();
@@ -35,9 +41,9 @@ function programs(app: number) {
 }
 
 /** Starts the app on a folder. */
-function open(data: string, { from = parts, pauses }: { from?: string; pauses?: string } = {}) {
+function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_000 }: { from?: string; pauses?: string; rival?: number } = {}) {
   mkdirSync(data, { recursive: true });
-  const child = spawn(String(electron), [join(temporary, "app.mjs"), from, data, ...pauses ? [pauses] : []], { env: { PATH: "/usr/bin:/bin", TMPDIR: tmpdir(), ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(String(electron), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: tmpdir(), ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
   const states: LocalState[] = [], proofs: string[] = [], pid = child.pid!;
   let cookie = "", errors = "", at = 0;
   seen.add(pid);
@@ -179,7 +185,7 @@ it("goes on after everything was killed but the database", async () => {
 });
 
 it("does not touch a library that another app has open", async () => {
-  const app = await start(), { all } = app.programs(), rival = open(data), stopped = await rival.next("stopped");
+  const app = await start(), { all } = app.programs(), rival = open(data, { rival: 1000 }), stopped = await rival.next("stopped");
   assert.deepEqual([stopped.reason, stopped.restarts], ["in-use", 0]);
   await intact(app);
   assert.ok(all.every(alive));
@@ -187,6 +193,25 @@ it("does not touch a library that another app has open", async () => {
   await until(() => !alive(rival.pid), () => "the end of the second app");
   await intact(app);
   await app.quit();
+});
+
+it("waits for an app that is still ending, also when that takes long", async () => {
+  const app = await start(), { server, database } = app.programs();
+  await intact(app);
+  // The database stands still, as on a very busy computer.
+  kill("SIGSTOP", database);
+  app.say("quit");
+  await until(() => !alive(server), app.log);
+  const next = open(data);
+  await next.next("starting", ({ step }) => step === "database");
+  // The keeper of the second app gives up after 6 s.
+  await until(() => next.log().includes("another app has this library open"), next.log);
+  assert.equal(next.state()?.is, "starting");
+  kill("SIGCONT", database);
+  await next.next("running");
+  assert.ok(next.states.every(state => state.is !== "stopped" && (state.is !== "starting" || state.restart === 0)), JSON.stringify(next.states));
+  await intact(next);
+  await next.quit();
 });
 
 it("quits in every state", async () => {
