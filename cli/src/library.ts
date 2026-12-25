@@ -30,7 +30,10 @@ function tools(session: Session) {
   /** For a change without a clear answer. `command` only reads. */
   const look = (command: string) => ({ next: command, doubt: () => t("The server did not confirm the change, so it may have been saved. Look before you repeat it: {command}", { command }) });
   /** Sends a confirmed change. The server refuses it with 409 when it would not do any more what was shown. */
-  const settle = <T extends object>(send: () => Promise<T>, need: keyof T, command: string, refused = changedMeanwhile) => save(send, { need: [need], ...look(command) }).catch(error => {
+  const settle = <T extends object>(send: () => Promise<T>, need: keyof T | (keyof T)[], command: string, refused = changedMeanwhile) => save(async () => {
+    const saved = await send();
+    return (saved as { applied?: unknown }).applied === false ? undefined : saved;
+  }, { need: [need].flat() as (keyof T)[], ...look(command) }).catch(error => {
     if (answer(error)?.status !== 409) throw error;
     throw new CliError(refused, EXIT.changed, { cause: error, next: command });
   });

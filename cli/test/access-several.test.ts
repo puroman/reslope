@@ -44,7 +44,7 @@ it("access set shows each artifact, the ones that open first, then changes all w
   const reply = (word: string) => access(server, { ask: async question => { asked.push(question); return word; } });
   expect(await reply("no")("set", ...slugs, "--audience", "login")).toMatchObject({ code: 1, err: "Nothing was changed." });
   expect([at(server, plain), asked[0]]).toEqual([undefined, expect.stringMatching(/^Change the access of [^\n]*: signed-in people\?\nArtifacts whose access or comments change: 2\. Open to more people than before: 1\.\nOpen to more people \(1\):\n/)]);
-  expect(asked[0]).toContain(`(1):\n  ${plain} "Plain": private, comments on (follows your sharing defaults) -> signed-in people, comments on (follows nothing); open to more people\nThe others (1):\n  ${open} "Open": public`);
+  expect(asked[0]).toContain(`(1):\n  ${plain} "Plain": private, comments on (from your sharing defaults) -> signed-in people, comments on (follows nothing); open to more people\nThe others (1):\n  ${open} "Open": public`);
   expect(asked[0]).toMatch(new RegExp(`Staying as they are: 1\n[^]*Set by hand from now on[^\n]*: ${plain}\n[^]*Independent links`));
   expect(asked[0]).not.toMatch(controls);
 
@@ -125,7 +125,7 @@ it("defaults show gives my own choice or the workspace's, in my default workspac
   expect((await defaults(server)("show", "--json")).value).toEqual({ workspace: { id: "ws_design", name: "Design" }, ...workspaceDefault, inherited: true, workspaceDefault });
   server.state.ownDefaults.set("ws_sales", own);
   expect((await defaults(server)("show", "--workspace", "ws_sales", "--json")).value).toEqual({ workspace: { id: "ws_sales", name: "Sales" }, audience: "team", comments: false, inherited: false, workspaceDefault });
-  expect((await defaults(server)("show", "--workspace", "ws_sales")).out.split("\n")).toEqual(['Workspace: "Sales" (ws_sales)', "Your new artifacts start with: members of the workspace, comments off", "This is your own choice. The default of the workspace: private, comments on"]);
+  expect((await defaults(server)("show", "--workspace", "ws_sales")).out.split("\n")).toEqual(['Workspace: "Sales" (ws_sales)', "New artifacts that you publish start with: members of the workspace, comments off", "This is your own choice. The default of the workspace: private, comments on"]);
 });
 
 it("defaults name the possible workspaces when there is none to use", async ({ server }) => {
@@ -145,7 +145,7 @@ it("defaults set keeps what is not named, and asks only when the default opens f
   const { plain } = await fixture(server), own = () => server.state.ownDefaults.get("ws_design"), asked: string[] = [];
   expect(await defaults(server)("set", "--audience", "login", "--json")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
   expect(await defaults(server, { ask: async question => { asked.push(question); return "no"; } })("set", "--audience", "login")).toMatchObject({ code: 1 });
-  expect(asked[0]).toMatch(/^Sharing defaults in "Design" \(ws_design\): private, comments on -> signed-in people, comments on; open to more people\?\nNew artifacts start with it[^\n]*\nArtifacts that exist already keep their access/);
+  expect(asked[0]).toMatch(/^Sharing defaults in "Design" \(ws_design\): private, comments on -> signed-in people, comments on; open to more people\?\nNew artifacts that you publish start with it[^\n]*A copy never opens further[^\n]*guest accounts[^\n]*\nArtifacts that exist already keep their access/);
   expect((await defaults(server)("set", "--audience", "login", "--dry-run", "--json")).value).toMatchObject({ changed: true, dryRun: true, audience: "login", inherited: false, before: { audience: "private", inherited: true } });
   expect([own(), sent(server, "PUT")]).toEqual([undefined, 0]);
   expect((await defaults(server)("set", "--audience", "login", "--yes", "--json")).value).toMatchObject({ changed: true, openToMore: true, audience: "login", comments: true });
@@ -173,4 +173,75 @@ it("a lost answer about the defaults is never reported as done", async ({ server
     expect([code, value]).toEqual([1, undefined]);
     expect(error).toMatchObject({ message: expect.stringContaining("may have been saved"), next: expect.stringMatching(/ defaults show --workspace=ws_sales$/) });
   }
+});
+
+it("an option of access that its commands do not use is refused in every position", async ({ server }) => {
+  const { plain } = await fixture(server), set = ["set", plain, "--audience", "login", "--yes"];
+  for (const args of [["--viewers", "view", ...set], ["--viewers=view", ...set], [...set, "--viewers", "view"], ["set", "--viewers", "view", plain, "--audience", "login", "--yes"], ["show", plain, "--viewers", "view"], ["--viewers", "edit", "links", "list", plain], ["links", "create", plain, "--viewers", "view"]])
+    for (const json of [[], ["--json"]]) expect(await access(server)(...args, ...json), args.join(" ")).toMatchObject({ code: 2, value: undefined, ...json.length ? { error: { code: "usage", message: expect.stringContaining("reslope access SLUG --viewers") } } : { err: expect.stringContaining("reslope access SLUG --viewers") } });
+  expect(server.state.requests).toEqual([]);
+  expect((await access(server)(plain, "--viewers", "view")).code).toBe(0);
+});
+
+it("sends new defaults once, also when only the first answer is lost", async ({ server }) => {
+  let puts = 0;
+  const cli = defaults(server, { after: method => { if (method === "PUT" && ++puts === 1) dropped(); } });
+  expect(await cli("set", "--comments", "off", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved"), next: expect.stringMatching(/ defaults show --workspace=ws_design$/) } });
+  expect(sent(server, "PUT")).toBe(1);
+});
+
+it("defaults that changed after they were shown are exit 4, with and without a question, and nothing is sent", async ({ server }) => {
+  const { state } = server, own = (audience: string) => state.ownDefaults.set("ws_design", { audience, comments: true }), changed = { code: 4, value: undefined, error: { message: expect.stringMatching(/^Nothing was changed\./), next: expect.stringMatching(/ defaults show --workspace=ws_design$/) } };
+  /** Changes something after the policy was read for the first time. */
+  const meanwhile = (then: () => void) => { let reads = 0; return defaults(server, { after: (method, url) => { if (method === "GET" && url.searchParams.has("tenantId") && ++reads === 1) then(); } }); };
+  own("public");
+  expect(await meanwhile(() => { own("private"); })("set", "--comments", "off", "--json")).toMatchObject(changed);
+  state.sharingDefault = { audience: "tenant", comments: true };
+  expect(await meanwhile(() => { state.sharingDefault = { audience: "public", comments: true }; })("clear", "--yes", "--json")).toMatchObject(changed);
+  state.sharingDefault = { audience: "tenant", comments: true };
+  const asked = defaults(server, { ask: async () => { state.sharingDefault = { audience: "public", comments: true }; return "yes"; } });
+  expect(await asked("clear")).toMatchObject({ code: 4, err: expect.stringContaining("Nothing was changed.") });
+  expect([sent(server, "PUT"), state.ownDefaults.get("ws_design")?.audience]).toEqual([0, "private"]);
+});
+
+it("reports the defaults that the server answered, and says when they are more open than shown", async ({ server }) => {
+  const { state } = server, atSend = () => defaults(server, { intercept: method => { if (method === "PUT") state.sharingDefault = { audience: "public", comments: true }; } });
+  const start = () => { state.ownDefaults.set("ws_design", { audience: "private", comments: true }); state.sharingDefault = { audience: "tenant", comments: true }; };
+  start();
+  expect((await atSend()("clear", "--yes", "--json")).value).toMatchObject({ changed: true, audience: "public", workspaceDefault: { audience: "public" }, openToMore: true, effects: expect.arrayContaining([expect.stringMatching(/more people than was shown/)]) });
+  start();
+  expect((await atSend()("clear", "--yes")).out).toMatch(/ -> public, comments on; open to more people\n[^]*more people than was shown/);
+  expect((await defaults(server)("set", "--audience", "private", "--json")).value.effects.join()).not.toMatch(/than was shown/);
+  const partly = defaults(server, { intercept: method => method === "PUT" ? Response.json({ policy: {} }) : undefined });
+  expect(await partly("clear", "--yes", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved") } });
+});
+
+it("a preview that leaves out an artifact or its confirmation changes nothing, and applied: false is not done", async ({ server }) => {
+  const { plain, open } = await fixture(server), args = ["set", plain, open, "--audience", "login", "--yes", "--json"], item = (slug: string) => ({ slug, title: "Tide", policy: { audience: "private", comments: true }, after: { audience: "login", comments: true }, changed: true, source: "manual", sourceName: null });
+  for (const reply of [{ confirmation: "yes", items: [item(plain)] }, { confirmation: "yes", items: [item(plain), item(plain)] }, { confirmation: "yes", items: [item(plain), item(open), item("other")] }, { confirmation: "", items: [item(plain), item(open)] }, { confirmation: "yes" }]) {
+    server.state.requests = [];
+    let posts = 0;
+    const cli = access(server, { intercept: method => { if (method === "POST") { posts++; return Response.json({ canSelectOrganization: true, ...reply }); } } });
+    expect(await cli(...args)).toMatchObject({ code: 1, value: undefined, error: { message: "Nothing was changed. The server did not say what this would change." } });
+    expect(posts).toBe(1);
+  }
+  const refused = () => Response.json({ applied: false });
+  expect(await from(access, server, "POST", 2, refused)(...args)).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved") } });
+  const folders: typeof access = (server, options) => administrator(server, { ...options, token: server.token(email) }, "folders");
+  expect(await from(folders, server, "POST", 2, refused)("share", "all", "--audience", "login", "--yes", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved") } });
+});
+
+it("after an unclear answer about an artifact of somebody else, the next command shows that one too", async ({ server }) => {
+  const { plain, open } = await fixture(server), lost = (options: Options = {}) => {
+    let posts = 0;
+    return access(server, { intercept: (method, url) => {
+      if (method === "POST" && ++posts === 2) return new Response("", { status: 502 });
+      // An artifact that I only administer is not in this answer.
+      if (url.pathname.endsWith("/summary")) return Response.json({ states: { [plain]: {} }, sharedFolders: [], allShared: false });
+    }, ...options });
+  };
+  const { error } = await lost()("set", plain, open, "--audience", "unlisted", "--discover", "--comments", "off", "--yes", "--json");
+  expect(error.next).toMatch(new RegExp(` access set --audience=public --comments=off --dry-run ${plain} ${open}$`));
+  const words = error.next.split(" "), shown = await access(server)(...words.slice(words.indexOf("set")), "--json");
+  expect(shown).toMatchObject({ code: 0, value: { dryRun: true, changing: 2 } });
 });

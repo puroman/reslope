@@ -960,7 +960,7 @@ Options:
   --dry-run         show what would change, and change nothing
   --yes             do it without asking
   -h, --help        display help for command
-New artifacts start with it, unless you choose their access when you publish, or your whole library is shared. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
   "reslope defaults set": "Usage: reslope defaults set [options]
 
 Choose the access that my new artifacts start with
@@ -982,7 +982,7 @@ Audiences:
   unlisted  anyone who has the link, without signing in
   public    everybody, and it is listed in Discover
 
-New artifacts start with it, unless you choose their access when you publish, or your whole library is shared. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
   "reslope defaults show": "Usage: reslope defaults show [options]
 
 Show the access that my new artifacts start with, and the default of the
@@ -991,7 +991,7 @@ workspace
 Options:
   --workspace <id>  workspace ID (default: your default workspace)
   -h, --help        display help for command
-New artifacts start with it, unless you choose their access when you publish, or your whole library is shared. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing.",
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing.",
   "reslope delete": "Usage: reslope delete [options] <slug...>
 
 Delete artifacts you own. Several are shown first, and need a yes

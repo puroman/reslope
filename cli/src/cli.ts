@@ -172,10 +172,13 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
         if (unwrapped !== value) cmd.setOptionValue(name, unwrapped);
       }
     }
-    await takeOver();
     const name = action.name();
     const words = [name];
     for (let group = action.parent; group && group !== program; group = group.parent) words.unshift(group.name());
+    // The parser gives an option of a group to the group, wherever it stands, and no command in the group reads it there.
+    for (let group = action.parent; group && group !== program; group = group.parent) for (const option of group.options) if (group.getOptionValue(option.attributeName()) !== undefined)
+      usage(t("{flag} does nothing with {command}, so nothing was sent. It is for one artifact: reslope {group} SLUG {flag} VALUE, for example --viewers view", { flag: option.long!, command: words.join(" "), group: group.name() }));
+    await takeOver();
     if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", command: words.join(" ") });
   });
   const json = () => !!program.opts().json;

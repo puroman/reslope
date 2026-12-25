@@ -57,16 +57,20 @@ export function severalCommands(session: Session, { say, settle }: Tools) {
       const changes = { audience: open ? "anyone" : audience && serverWord(audience), comments: comments && comments === "on", listInDiscover };
       const look = (change: typeof changes | object) => c.changeAccess(slugs, change).catch(error => explain(c, slugs, error));
       if (audience === "team" && !(await look({})).canSelectOrganization) usage("team is not possible: your account or one of the artifacts is in no workspace of an organization. Choose another --audience, for example login for every signed-in person");
-      const found = await look(changes), changing = found.items?.filter(row => row.changed);
+      const found = await look(changes), complete = String(found.items?.map(row => row.slug).sort()) === String([...slugs].sort());
+      const changing = complete ? found.items.filter(row => !samePolicy(row.policy, row.after)) : undefined;
       const preview = { ...found, unchanged: slugs.length - (changing?.length ?? 0), excluded: 0,
         items: changing?.map(({ slug, title, policy, after }) => ({ slug, title, before: policy, after, source: "manual", sourceName: null })) } as SharingPreview;
       const { lines, details } = await impact(c, preview, Object.fromEntries((changing ?? []).map(row => [row.slug, row])));
       if (!changing!.length) return emit({ ...details, changed: false, dryRun }, () => say([t("Nothing changed. It is so already: {slugs}", { slugs: list(slugs) })]));
-      const stopFollowing = changing!.filter(row => row.source !== "manual").map(row => row.slug), command = next("access show", ...slugs);
+      const stopFollowing = changing!.filter(row => row.source !== "manual").map(row => row.slug);
       const effects = [...stopFollowing.length ? [t("Set by hand from now on, so they no longer follow a folder, the library or defaults: {slugs}", { slugs: list(stopFollowing) })] : [], linksStay()];
       const what = [...audience ? [audienceText(listInDiscover ? "public" : serverWord(audience))] : [], ...comments ? [t(comments === "on" ? "comments on" : "comments off")] : []].join(", ");
       const title = t("Change the access of {slugs}: {what}", { slugs: list(changing!.map(row => row.slug)), what });
       if (!dryRun) {
+        // access show knows only my own artifacts. For others, the same change as a preview says whether it was saved.
+        const { states } = await c.sharingSummary(slugs), flags = [...audience ? ["--audience=" + (listInDiscover ? "public" : audience)] : [], ...comments ? ["--comments=" + comments] : [], "--dry-run"];
+        const command = next(slugs.every(slug => Object.hasOwn(states, slug)) ? "access show" : ["access set", ...flags].join(" "), ...slugs);
         await confirm([title + "?", ...lines, ...effects]);
         await settle(() => c.changeAccess(slugs, changes, found.confirmation), "applied", command);
       }
@@ -86,7 +90,7 @@ export function severalCommands(session: Session, { say, settle }: Tools) {
 
   const defaults = program.command("defaults").description(t("The access that my new artifacts start with, in each workspace"));
   const facts = () => [
-    t("New artifacts start with it, unless you choose their access when you publish, or your whole library is shared."),
+    t("New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private."),
     t("Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing."),
   ];
   const inWorkspace = (command: Command) => command.option("--workspace <id>", t("workspace ID (default: your default workspace)"), (id: string) => {
@@ -102,19 +106,25 @@ export function severalCommands(session: Session, { say, settle }: Tools) {
   }
   const place = ({ id, name }: Workspace) => `"${name}" (${id})`;
   const view = ({ id, name }: Workspace, { policy, tenantPolicy, inherited }: SharingDefaults) => ({ workspace: { id, name }, ...policyView(policy), inherited, workspaceDefault: policyView(tenantPolicy) });
-  const text = ({ policy, tenantPolicy, inherited }: SharingDefaults) => [t("Your new artifacts start with: {policy}", { policy: policyText(policy) }),
+  const text = ({ policy, tenantPolicy, inherited }: SharingDefaults) => [t("New artifacts that you publish start with: {policy}", { policy: policyText(policy) }),
     inherited ? t("This is the default of the workspace.") : t("This is your own choice. The default of the workspace: {policy}", { policy: policyText(tenantPolicy) })];
 
   /** `pick` gives my own choice, or null for the default of the workspace. */
   async function change(id: string | undefined, pick: (now: SharingDefaults) => FollowedPolicy | null, { dryRun, yes }: Flags) {
     const c = client(), workspace = await find(c, id), now = await c.sharingDefaults(workspace.id), own = pick(now), before = view(workspace, now);
     if (own ? !now.inherited && samePolicy(now.policy, own) : now.inherited) return emit({ ...before, changed: false, dryRun }, () => say([t("Nothing changed in {workspace}.", { workspace: place(workspace) }), ...text(now)]));
-    let after: SharingDefaults = { policy: own ?? now.tenantPolicy, tenantPolicy: now.tenantPolicy, inherited: !own };
-    const openToMore = opensFurther(now.policy.audience, after.policy.audience), effects = facts();
-    const title = t("Sharing defaults in {workspace}: {before} -> {after}", { workspace: place(workspace), before: policyText(now.policy), after: policyText(after.policy) }) + (openToMore ? "; " + t("open to more people") : "");
-    if (openToMore) await confirmation(yes ?? dryRun)([title + "?", ...effects]);
-    if (!dryRun) after = { ...after, ...await settle(() => c.setSharingDefaults(workspace.id, own), "policy", next("defaults show --workspace=" + quote(workspace.id))) };
-    emit({ ...view(workspace, after), changed: true, before, openToMore, effects, dryRun }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], title, ...text(after), ...effects]));
+    const planned: SharingDefaults = { policy: own ?? now.tenantPolicy, tenantPolicy: now.tenantPolicy, inherited: !own }, effects = facts(), opens = ({ policy }: SharingDefaults) => opensFurther(now.policy.audience, policy.audience);
+    const title = (after: SharingDefaults) => t("Sharing defaults in {workspace}: {before} -> {after}", { workspace: place(workspace), before: policyText(now.policy), after: policyText(after.policy) }) + (opens(after) ? "; " + t("open to more people") : "");
+    if (opens(planned)) await confirmation(yes ?? dryRun)([title(planned) + "?", ...effects]);
+    let after = planned;
+    if (!dryRun) {
+      const command = next("defaults show --workspace=" + quote(workspace.id)), still = view(workspace, await c.sharingDefaults(workspace.id));
+      if (JSON.stringify(still) !== JSON.stringify(before)) throw new CliError("Nothing was changed. The defaults changed meanwhile, so look again.", EXIT.changed, { next: command });
+      after = await settle(() => c.setSharingDefaults(workspace.id, own), ["policy", "tenantPolicy", "inherited"], command);
+    }
+    // The server takes no condition with this change, so the default of the workspace can still change between the two.
+    if (opensFurther(planned.policy.audience, after.policy.audience)) effects.unshift(t("This is open to more people than was shown before, because somebody changed the default at the same moment."));
+    emit({ ...view(workspace, after), changed: true, before, openToMore: opens(after), effects, dryRun }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], title(after), ...text(after), ...effects]));
   }
   const asks = t("It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).");
   inWorkspace(defaults.command("show").description(t("Show the access that my new artifacts start with, and the default of the workspace"))).addHelpText("after", facts().join(" "))
