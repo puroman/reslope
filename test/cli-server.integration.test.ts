@@ -3,7 +3,7 @@
  * RESLOPE_CLI_SERVER_TEST=1 bun --bun vitest run test/cli-server.integration.test.ts
  * It needs Docker, or an empty PostgreSQL 18 in RESLOPE_TRANSPORT_TEST_DATABASE_URL, and a built server: bun run --cwd apps/api build
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -99,5 +99,68 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(summary).toMatchObject({ opens: 1, uniqueViewers: 1, windowMs: 604_800_000 });
     expect((await done("owner", "views", slug, "--limit", "1")).views).toHaveLength(1);
     expect(await reslope("team", "views", slug)).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("access links creates a link for people, changes it in place and revokes it", async () => {
+    const slug = await publish(), { team, collaborator } = actors, [invited, second, later] = ["member", "collaborator", "later"].map(name => name + "@team.example.test");
+    const { share: { id }, token, url, people } = await done("owner", "access", "links", "create", slug, "--to", invited);
+    expect(people).toMatchObject([{ userId: team.id, email: invited, pending: false }]);
+    /** What somebody gets who opens the link. */
+    const opens = async (account: FeedAccount) => (await (await get(account, "/api/v1/shares/" + token)).json()).kind;
+    const update = (...args: string[]) => done("owner", "access", "links", "update", slug, id, ...args);
+    const list = async (...args: string[]) => (await done("owner", "access", "links", "list", slug, ...args)).links;
+    expect([await opens("team"), await opens("collaborator")]).toEqual(["read", "forbidden"]);
+
+    const before = await list();
+    expect(before).toMatchObject([{ id, policy: "people", mode: "view", label: null, expiresAt: null, status: "live", people: [{ email: invited }] }]);
+    for (const shown of [before, await done("owner", "info", slug, "--shares")]) expect(JSON.stringify(shown)).not.toContain(token);
+    expect(await list("--show-urls")).toMatchObject([{ id, url }]);
+
+    // Terms and people. The preview says the same and saves nothing.
+    const change = ["--label", "Board", "--mode", "comment", "--expires", "30", "--add", second, later, "--remove", invited];
+    const preview = await update(...change, "--dry-run");
+    expect(await list()).toEqual(before);
+    const changed = await update(...change);
+    const more = [expect.stringContaining(`${second}, ${later}`), expect.stringContaining("can comment")];
+    expect(preview).toMatchObject({ changed: true, dryRun: true, moreAccess: more, link: { label: "Board", mode: "comment" } });
+    expect(changed).toMatchObject({ changed: true, moreAccess: more, link: { id, label: "Board", mode: "comment", policy: "people" } });
+    expect([changed.link]).toEqual(await list());
+    expect(changed.link.people).toMatchObject([{ userId: collaborator.id, pending: false }, { userId: null, email: later, pending: true }]);
+    expect(changed.link.expiresAt).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    expect([await opens("team"), await opens("collaborator")]).toEqual(["forbidden", "read"]);
+    expect(await update("--label", "Board", "--mode", "comment", "--add", second, "--remove", invited)).toMatchObject({ changed: false });
+    expect((await update("--expires", "never", "--version-id", (await done("owner", "versions", slug)).currentVersionId)).link).toMatchObject({ expiresAt: null, versionId: expect.any(String) });
+
+    // A passcode: only in the file, and only the newest one opens the link.
+    const file = join(dir, "passcode.txt"), unlock = async (passcode: string) => (await fetch(`${server!.base}/api/v1/shares/${token}/unlock`, {
+      method: "POST", headers: { "content-type": "application/json", origin: new URL(url).origin }, body: JSON.stringify({ passcode }),
+    })).status;
+    const locked = await update("--policy", "passcode", "--out", file), first = readFileSync(file, "utf8").trim();
+    expect(locked).toMatchObject({ passcodeFile: file, link: { policy: "passcode", hasPasscode: true } });
+    expect(JSON.stringify(locked)).not.toContain(first);
+    expect(await unlock(first)).toBe(200);
+    const { passcode } = await update("--new-passcode", "--show-passcode");
+    expect([await unlock(first), await unlock(passcode)]).toEqual([403, 200]);
+
+    // Somebody else saves between the read and the write of this command.
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        vi.unstubAllGlobals();
+        await send(input, { ...init, body: JSON.stringify({ label: "Theirs" }) });
+      }
+      return send(input, init);
+    });
+    try {
+      const conflict = await reslope("owner", "access", "links", "update", slug, id, "--label", "Mine", "--policy", "public");
+      expect(conflict).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("share_revision_conflict") });
+    } finally { vi.unstubAllGlobals(); }
+    expect(await list()).toMatchObject([{ label: "Theirs", policy: "passcode" }]);
+
+    for (const args of [["list", slug], ["update", slug, id, "--mode", "edit"]]) expect(await reslope("team", "access", "links", ...args)).toMatchObject({ code: 1, value: undefined });
+    await done("owner", "access", "links", "revoke", slug, id);
+    expect(await list()).toMatchObject([{ id, status: "revoked" }]);
+    expect(await reslope("owner", "access", "links", "update", slug, id, "--label", "Again")).toMatchObject({ code: 1, err: expect.stringContaining("share_revoked") });
+    expect(await unlock(passcode)).not.toBe(200);
   });
 });

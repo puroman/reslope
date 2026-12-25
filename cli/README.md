@@ -267,15 +267,48 @@ reslope update SLUG report.html --expected-version BASELINE \
   --operation-key review-001 --description "Review draft" --visibility unlisted
 ```
 
-For an independent reader URL and discussion, use `reslope access links create <slug>` after publishing.
-Revoke one with `reslope access links revoke <slug> <share-id>`. A public
-share leaves main-link access alone.
+### Independent links
 
-| Option | Choices |
-| --- | --- |
-| `--policy` | `public` (default), `login`, `people` (also `email`), `passcode`. Supply `--passcode` or let the server generate one |
-| `--mode` | `view` (default), `comment` or `edit`. Only view and comment links accept `--version-id`. A pinned link stays on that version after updates |
-| `--label`, `--expires` | Name the link and optionally expire it in 7, 30 or 90 days |
+An independent link has its own address, audience and discussion. It leaves main-link access alone. You need
+to manage the artifact.
+
+```bash
+reslope access links create SLUG --to anna@example.com ben@example.com --mode comment
+reslope access links list SLUG
+reslope access links update SLUG LINK_ID --mode view --expires 30 --dry-run
+reslope access links update SLUG LINK_ID --add cy@example.com --remove ben@example.com
+reslope access links update SLUG LINK_ID --new-passcode --out passcode.txt
+reslope access links revoke SLUG LINK_ID
+```
+
+| Option | `create` | `update` |
+| --- | --- | --- |
+| `--policy` | `public` (default), `login`, `people` (also `email`) or `passcode` | The same |
+| `--mode` | `view` (default), `comment` or `edit` | The same |
+| `--version-id` | Pins a view or comment link to a version. It stays there after updates | A version, or `latest` to follow the newest. That also opens the official version |
+| `--label` | Names the link | The same. `""` removes the name |
+| `--expires` | 7, 30 or 90 days. Without it the link never expires | 7, 30 or 90 days from now, or `never` |
+| People | `--to EMAIL...`. The link then has policy `people` | `--add EMAIL...` and `--remove EMAIL...` |
+| Passcode | `--passcode CODE`, or the server generates one. Printed with the address | `--new-passcode` |
+
+- **The address of a link is a secret.** For a `public` link it is all that somebody needs. `create` prints it.
+  `list` leaves it out, also with `--json`, unless you add `--show-urls`. `info --shares` never has it.
+- **`update` changes only what you name,** and keeps the address. Each version has its own discussion, so with
+  another `--version-id` the link leads to the discussion of that version. If somebody else changed the link meanwhile,
+  it saves nothing and exits with code 4. Only a change of nothing but `--add` and `--remove` does not check that.
+- **Taking access away reaches this link only.** Whoever loses it keeps access they have another way: a role, the
+  main link or another independent link.
+- **`--dry-run`** shows the link before and after. Lines with `More access` (`moreAccess` with `--json`)
+  say what lets more people in or lets them do more. You also see them when you save.
+- **Repeating is safe.** What is already so is not sent again. If nothing is left, the command exits with 0
+  and `"changed": false`. `--new-passcode` and a number of days are always a change: the days count from now.
+- **People** are added and removed one by one, after the other changes. If some fail, the others are saved, and the
+  command exits with code 5 and names the command for the rest. `pending` marks an address
+  that no account here has verified yet: the link opens for them once they sign in with it, if the server lets them
+  sign in. Without `--to`, a new `people` link opens for nobody.
+- **A new passcode** needs a place: `--out FILE` writes it to a new file with mode 0600, `--show-passcode`
+  prints it. The same goes for `--policy passcode` on a link that had no passcode. Nobody can look it up later.
+- Write the slug and the link ID before `--to`, `--add` and `--remove`. These take every word up to the next option.
 
 `publish --share` remains for older scripts. Leave it at `none` when using `--visibility`.
 
