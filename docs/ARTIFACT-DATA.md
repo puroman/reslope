@@ -128,7 +128,7 @@ holds a large block of JSON that would be better kept here.
 
 A copy starts with no data. Send `data: "copy"` with
 `POST /api/v1/artifacts/<slug>/fork` or `reslope_fork`, to take along what you can read. Personal documents and everything
-under a `{self}` rule stay behind. The owner can turn copying off in **Data settings**.
+under a `{self}` rule stay behind. The owner can turn copying off with `reslope set SLUG --data-copy off`.
 
 ## Storage
 

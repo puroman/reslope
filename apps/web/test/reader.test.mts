@@ -68,7 +68,7 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
   await page.keyboard.press("Escape");
   await page.waitForSelector(readerMenu, { hidden: true });
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
-  for (const [name, surface] of [["Versions", versions], ["Rename", ".reader-title-input"], ["Download", "dialog[open]"], ["Delete", "[role=alertdialog]"], ["Copying data", "[role=dialog] input[type=checkbox]"]]) {
+  for (const [name, surface] of [["Versions", versions], ["Rename", ".reader-title-input"], ["Download", "dialog[open]"], ["Delete", "[role=alertdialog]"]]) {
     await openReaderMore(page);
     await page.locator(readerItem(name)).click();
     await page.waitForSelector(surface, { visible: true });
@@ -91,7 +91,7 @@ test("each reader sees only what they may do", async t => {
   const { api, page, open } = await start(t);
   const everyone = ["Versions", "Pin", "Download"];
   for (const [account, expected, upload] of [
-    ["owner", [...everyone, "Rename", "Delete", "Connections", "Copying data"], true],
+    ["owner", [...everyone, "Rename", "Delete", "Connections"], true],
     ["editor", [...everyone, "Rename", "Connections"], true],
     ["viewer", [...everyone, "Connections"], false],
     [undefined, everyone, false],

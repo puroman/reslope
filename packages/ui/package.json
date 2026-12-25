@@ -24,7 +24,6 @@
     "./use-phone": "./use-phone.ts",
     "./theme": "./theme.tsx",
     "./reader/reader.css": "./reader/reader.css",
-    "./reader/fork-data-dialog": "./reader/fork-data-dialog.tsx",
     "./reader/download": "./reader/download.ts",
     "./reader/site-data": "./reader/site-data.ts",
     "./reader/viewer-brand": "./reader/viewer-brand.tsx",
