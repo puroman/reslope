@@ -21,15 +21,17 @@ export function downloading(artifacts: Command, { make, base, emit, next }: Sess
       const slug = name.trim(), own = encodeURIComponent(slug);
       if (out !== undefined && (!out.trim() || out === "-")) usage("The download goes only into a new file, never to the output. Name one with --out FILE");
       // The ending comes only with the download, so whatever has the name with any ending counts as in the way.
-      const there = out ?? (await readdir(".")).find(file => ending(file) && file === own + ending(file)) ?? own + ".zip", place = await placeFor(there);
+      const there = out ?? (await readdir(".")).find(file => ending(file) && file.toLowerCase() === (own + ending(file)).toLowerCase()) ?? own + ".zip", place = await placeFor(there);
       // Asked without a token, and before the reason leaves this computer.
       if (!(await make(base(), null).features()).includes("admin-download"))
         throw new CliError(t("{base} does not let administrators download artifacts from the command line: its version is too old.", { base: base() }), EXIT.failed, { code: "not_supported" });
       const { bytes, versionId, name: originalName = null } = await asAdmin(c => save(async () => {
         const sent = await c.downloadAsAdmin(slug, reason, asked);
-        if (sent.versionId && asked !== undefined && sent.versionId !== asked) throw new Error(t("The server sent another version: {id}", { id: sent.versionId }));
+        // Such as the page of a gateway.
+        if (!sent.versionId || !sent.bytes.length || /^(text\/|application\/json)/i.test(sent.type ?? "")) throw new Error(t("The server did not send an archive."));
+        if (asked !== undefined && sent.versionId !== asked) throw new Error(t("The server sent another version: {id}", { id: sent.versionId }));
         return sent;
-      }, { need: ["versionId"], next: next("admin log"),
+      }, { next: next("admin log"),
         doubt: () => t("No file was saved, but the server may have recorded the download with your reason already. Look before you repeat it, because each download is recorded: {command}", { command: next("admin log") }),
       }).catch(error => {
         if (answer(error)?.status !== 404) throw error;
@@ -37,7 +39,7 @@ export function downloading(artifacts: Command, { make, base, emit, next }: Sess
         throw new CliError([describe(error).message, t(asked === undefined ? "There is no such artifact, it is deleted, or its workspace is disabled." : "There is no such artifact or version, the artifact is deleted, or its workspace is disabled."),
           t("Find it, or with --state deleted a deleted one: {command}", { command: list })].join("\n"), EXIT.failed, { cause: error, code: "not_found", denied: false, next: list });
       }), "artifacts");
-      const file = out ?? own + ending(originalName ?? "");
+      const file = out ?? own + (ending(originalName ?? "") || ".zip");
       try { await writePrivate(join(dirname(place), basename(file)), bytes); }
       catch (error) { throw new CliError(t("{message}\nNo file was saved, but the server has recorded the download with your reason.", { message: (error as Error).message }), EXIT.failed, { cause: error }); }
       const effects = [t("The server recorded the download with your reason. The artifact's owner sees both, but not who it was. Administrators see that too.")];

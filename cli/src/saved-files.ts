@@ -30,6 +30,7 @@ export async function save(file: string, bytes: Uint8Array) {
 const taken = (file: string, exit: number) => new CliError(t("{file} exists already. Name a new file.", { file }), exit);
 /** Before anything is asked for that would have no place. Gives the real one: a link in the path can change meanwhile. */
 export async function placeFor(file: string) {
+  if (/[\\/]$/.test(file)) usage(t("{file} names a folder. Give the name of a new file.", { file }));
   if (await lstat(file).catch(() => null)) throw taken(file, EXIT.usage);
   try {
     const folder = await realpath(dirname(file));

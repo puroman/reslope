@@ -101,6 +101,7 @@ export async function allowPowers(session: Session, words: Power[], ask: Ask) {
   const downloads = features.includes("admin-download") && (words.includes("admin") || held?.scopes.includes("artifacts"));
   const scopes: Need[] = [...names.filter(name => words.includes(name) || held?.scopes.includes(name)), ...downloads ? ["artifacts" as const] : []];
   if (held) err(t("This connection has {line}. You are asked for {scopes} now, and the new token replaces the old one. To leave one out, end them first: {command}", { line: powersLine(held), scopes: scopes.join(", "), command: next("logout --powers") }));
+  if (downloads) err("This includes downloading anybody's artifact with reslope admin artifacts export. Each download is recorded with its reason, and the artifact's owner sees both.");
   const start = await ask(c, { name: programName(hostname()), scopes });
   err("A person has to open the link and approve, as the same account. An agent cannot. If the account lacks the role for a power, the browser says so.");
   const { before, expiresAt } = await approved(session, c, start, person, async ({ token: fresh, scopes: got = [], expiresAt }) => {
@@ -110,7 +111,6 @@ export async function allowPowers(session: Session, words: Power[], ask: Ask) {
   });
   // Only now, so that a failure above leaves the old ones as they were.
   if (before) await endTokens(session, [before].map(old => ({ ...old, baseUrl })));
-  if (downloads) err("This includes downloading anybody's artifact with reslope admin artifacts export. Each download is recorded with its reason, and the artifact's owner sees both.");
   if (process.env.RESLOPE_TOKEN) err("RESLOPE_TOKEN is set and goes first. Unset it to use the extra powers.");
   const powers = { scopes, expiresAt };
   emit({ signedIn: true, email: person.email ?? null, baseUrl, connection: connection.name, powers }, () =>
