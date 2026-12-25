@@ -94,9 +94,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
       <span className={cn(picture, "bg-(--color-bg-active) motion-safe:animate-pulse")} />
     </span>;
   }
-  if (!user && error) return <span className="flex items-center gap-2 text-sm/5">
-    <span role="alert" className="max-sm:sr-only">{t("Could not check your account.")}</span><Button size="sm" onClick={() => refreshAuth()}>{t("Try again")}</Button>
-  </span>;
+  if (!user && error) return <Button size="sm" onClick={() => refreshAuth()}>{t("Check account again")}</Button>;
   if (!configured && !oidcEnabled && !localOwner) return avatar ? <span aria-hidden="true" className="auth-slot" /> : null;
   if (!user) return signIn();
 
