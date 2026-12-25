@@ -111,7 +111,7 @@ export function createRemoteMcpServer(source: Request) {
   const url = new URL(source.url);
   const fallback = new Headers({ host: url.host, "x-forwarded-proto": url.protocol.slice(0, -1) });
   const base = resolvePublicBase({ get: field => source.headers.get(field) ?? fallback.get(field) });
-  const server = new McpServer({ name: "reslope", version: "0.3.5" }, { instructions: serverInstructions(), capabilities: { extensions: { [SKILLS_EXTENSION]: {} } } });
+  const server = new McpServer({ name: "reslope", version: "0.3.7" }, { instructions: serverInstructions(), capabilities: { extensions: { [SKILLS_EXTENSION]: {} } } });
   function tool<S extends z.ZodRawShape>(key: Tool, description: string, fields: S, run: (args: z.infer<z.ZodObject<S>>, context: Context) => unknown) {
     const name = `reslope_${key}` as const;
     const inputSchema = z.strictObject({ ...fields, ...(keyed.has(key) && { operation_key: operationKey }), ...contextFields });

@@ -53,7 +53,7 @@ export function WorkspaceLayout({ account, children, section, headerCenter, hasS
     )}>
       <div className="flex min-w-0 items-center gap-2">
         <a className={cn(touchLink, "flex items-center gap-1.5 text-base font-medium tracking-(--tracking-tight) whitespace-nowrap text-foreground no-underline sm:text-sm")}
-          href={path("/")} aria-label={t("{siteName} home", { siteName })}><Tile /><span className="max-sm:hidden">{siteName}</span></a>
+          href={path("/")} aria-label={t("{siteName} home", { siteName })}><Tile /><bdi className="max-w-60 truncate max-sm:hidden">{siteName}</bdi></a>
         {admin && <span className="header-section border-s border-border ps-2 text-base/6 text-muted-foreground sm:text-sm/5.5">{t("Administration")}</span>}
       </div>
       <div className="flex min-w-0 items-center justify-center">{headerCenter}</div>
@@ -71,8 +71,8 @@ export function WorkspaceLayout({ account, children, section, headerCenter, hasS
       {children}
     </main>
     <footer className={cn(column, "page-footer mt-12 mb-6 flex items-center justify-between gap-5 pt-[17px] text-[13px]/[18px] text-muted-foreground sm:text-xs")}>
-      <span>{siteName}</span>
-      <a className={cn(touchLink, "no-underline underline-offset-5 hover:text-foreground hover:underline")} href={path("/for-agents")}>{t("Help & docs")}</a>
+      <bdi className="min-w-0 truncate">{siteName}</bdi>
+      <a className={cn(touchLink, "flex-none no-underline underline-offset-5 hover:text-foreground hover:underline")} href={path("/for-agents")}>{t("Help & docs")}</a>
     </footer>
   </div>;
 }

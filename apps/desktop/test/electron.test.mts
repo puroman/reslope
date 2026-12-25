@@ -255,6 +255,8 @@ before(async () => {
   reads.clear();
   await openHostile();
   assert.equal(await ask("address", 1), pagesAddress() + "/s/hostile");
+  // The first start on a computer can take long to draw anything.
+  await drawn(1, "run", 45_000);
   await ask("run", 1, `(${addLinks})("window"); (${watchMouse})("window"); void (${hostile})(${JSON.stringify(neighbourAddress)})`);
   for (const end = Date.now() + 45_000; reports.size < 2; await new Promise(done => setTimeout(done, 100))) {
     assert.equal(app.exitCode, null, "The app stopped early");
@@ -321,19 +323,14 @@ it("opens one outside link in the system browser per click, and none without a c
     ["frame click 1 blank", "/frame/blank", left + 100, top + 225], ["frame click 2 same", "/frame/extra", left + 300, top + 225],
   ];
   const expected: string[] = [];
+  await drawn(1, "runInUpload");
   for (const [seen, address, x, y] of clicks) {
     const log = () => `${seen}:\n${notes.join("\n")}`;
     const arrives = () => notes.some(text => text.includes("page " + seen));
-    // A page may miss a click while it is still starting, so repeat one that it never saw. One that it saw must open the link.
     // Pages number their clicks. If the report of one is lost, the next has the wrong number and the test fails.
-    let tries = 0;
-    for (; tries < 5 && !arrives(); tries++) {
-      note(`test click ${x},${y}`);
-      await ask("click", 1, x, y);
-      await until(arrives, 2000);
-    }
-    if (tries > 1) console.log(`Sent ${tries} times. ${log()}`);
-    assert.ok(arrives(), "The page never saw the click. " + log());
+    note(`test click ${x},${y}`);
+    await ask("click", 1, x, y);
+    assert.ok(await until(arrives, 5000), "The page never saw the click. " + log());
     expected.push(address);
     await until(() => opened.length >= expected.length, 2000);
     await pause(300);
@@ -344,7 +341,7 @@ it("opens one outside link in the system browser per click, and none without a c
 /** What the app's own view shows: its strip, then its screen or menu. */
 const shows = (selector = "body") => ask("run", 0, `document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s+/g, " ").trim() ?? null`);
 /** Chromium drops clicks and keys until a page has drawn something. */
-const drawn = (view: number) => eventually(() => ask("run", view, `performance.getEntriesByType("paint").length > 0`), true);
+const drawn = (view: number, action = "run", ms?: number) => eventually(() => ask(action, view, `performance.getEntriesByType("paint").length > 0`), true, ms);
 async function pointOf(selector: string, text = "") {
   const find = () => ask("run", 0, `(() => {
     const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(text)}));
@@ -910,6 +907,14 @@ it("opens and closes the sidebar of the page from the strip", async () => {
   await ask("key", 2, "Escape", []);
   await sidebarIs(2, "closed");
   assert.equal(await ask("run", 2, "document.activeElement.id"), "main");
+  // Also while a field of the page has the focus, whose own Escape would keep the sidebar open. What is in the field stays.
+  await ask("run", 2, `{ const field = document.createElement("input"); field.value = "draft"; document.querySelector("main").append(field); field.focus(); window.field = field; }`);
+  assert.equal(await ask("run", 2, "document.activeElement === field"), true);
+  await click("#sidebar");
+  await sidebarIs(2, "open");
+  await ask("key", 2, "Escape", []);
+  await sidebarIs(2, "closed");
+  assert.equal(await ask("run", 2, "field.value"), "draft");
 });
 
 it("has no sidebar button to press where there is no sidebar", async () => {
@@ -920,11 +925,12 @@ it("has no sidebar button to press where there is no sidebar", async () => {
   await goTo(2, "/Studio/s/guide");
   await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
   await eventually(sidebarButton, "off");
-  await drawn(2);
-  await click("#sidebar");
-  assert.equal(await ask("run", 2, "document.hasFocus()"), true, "A button that is off took the keyboard");
+  // A click of a test never moves the keyboard to another view. That a real one cannot is due to this: the button that is off belongs to the area that moves the window.
+  const area = () => ask("run", 0, `getComputedStyle(document.querySelector("#sidebar")).webkitAppRegion`);
+  assert.notEqual(await area(), "no-drag");
   await goTo(2, publicList);
   await sidebarIs(2, "open");
+  assert.equal(await area(), "no-drag");
   // Nor has a screen of the app.
   await click(".switch");
   assert.equal(await sidebarButton(), "true");
@@ -1242,22 +1248,26 @@ it("tells several accounts on one server apart, also with long names in the smal
   for (const [place, strip] of [[1, ["Team", host + "/Team", "ann@example.test"]], [2, ["Team", host + "/Team", "ben@example.test"]], [3, ["Studio", host + "/Studio"]],
     [5, ["Team", host + "/other", "Guest (2)"]], [9, ["Quiet", "Unnamed account (2)"]], [7, [long, end + "2@example.test"]]] as [number, string[]][]) {
     await ask("key", 0, String(place), [modifier]);
-    await eventually(() => text(".switch > :not(svg)"), strip);
+    await eventually(() => text(".switch > :is(b, span)"), strip);
     assert.deepEqual([await spoiled(), await outOfReach(".switch, .switch svg")], [[], []], String(place));
   }
   // What the strip cuts off is in its tooltip.
   assert.ok(await ask("run", 0, `[...document.querySelectorAll(".switch b, .switch span")].every(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth)`));
-  assert.equal(await ask("run", 0, `document.querySelector(".switch").title`), `${long} · ${host}/${long} · ${end}2@example.test`);
+  const [tooltip, ...others] = (await ask("run", 0, `document.querySelector(".switch").title`)).split("\n");
+  assert.equal(tooltip, `${long} · ${host}/${long} · ${end}2@example.test`);
+  // It also names the other accounts that need the person. Nobody has the tokens of any of them.
+  assert.deepEqual([others.length, others[0]], [7, `Team · ${host}/Team · ann@example.test: Session expired`]);
   await click(".switch");
   await eventually(() => text(".server b"), ["Team", "Team", long, "Quiet"]);
-  assert.deepEqual(await text(".conn .what"), ["ann@example.test", "ben@example.test", "Studio\n" + host + "/Studio", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
+  assert.deepEqual(await text(".conn .line"), ["ann@example.test", "ben@example.test", "Studio\n" + host + "/Studio", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
+  assert.deepEqual(await text(".conn .news"), Array.from({ length: 9 }, (_, row) => row === 2 ? "" : "Session expired"));
   assert.deepEqual(await spoiled(), []);
   // Nothing of an account is cut off, because two of them can differ at the end.
   assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".under .what span")].filter(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) => scrollWidth > clientWidth || scrollHeight > clientHeight).length`), 0);
   assert.equal(await focus(), `${long} · ${end}2@example.test`);
   await ask("run", 0, "void (document.querySelector('.menu').scrollTop = 0)");
   await click(".conn", "ben@example.test");
-  await eventually(() => text(".switch > :not(svg)"), ["Team", host + "/Team", "ben@example.test"]);
+  await eventually(() => text(".switch > :is(b, span)"), ["Team", host + "/Team", "ben@example.test"]);
 
   // In Settings each server stands once, with all of its accounts.
   await ask("key", 0, ",", [modifier]);

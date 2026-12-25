@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { Platform, Send } from "@reslope/connections/sign-in";
+import type { Platform } from "@reslope/connections/sign-in";
 import { createArtifactClient } from "@reslope/client";
 import { session } from "electron";
 import { read } from "./read";
@@ -12,7 +12,7 @@ export const platform: Platform = {
 };
 
 /** Asks a server with the cookies of a connection. Not through the answer that server-view.ts prepares for the page. */
-export const fetchIn = (partition: string): Send => (url, init) =>
+export const fetchIn = (partition: string) => (url: string, init: RequestInit): Promise<Response> =>
   session.fromPartition(partition).fetch(url, { ...init, cache: "no-store", bypassCustomProtocolHandlers: true });
 
 /** Whether the app can sign in to a server, and the server's release if it says one. Of the two, either can be too old for the other. */
