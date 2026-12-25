@@ -706,7 +706,7 @@ it("says which side is too old when a person opens a server or signs in to it, a
       await press("Sign in");
       await eventually(() => shows("h1"), title);
       assert.equal(await shows(".card > p"), text);
-      await press("Back");
+      await press("Back to Reslope");
       await eventually(() => shows("h1"), "Signed out of Reslope");
     } finally { server.answerInstead(null); }
   }
@@ -1037,7 +1037,7 @@ it("starts no sign-in to a server that was removed meanwhile", async () => {
     await press("Remove Reslope");
     await eventually(() => shows(".dialog h2"), "Remove this Reslope account?");
     await press("Remove");
-    await press("Back");
+    await press("Back to Reslope");
     await eventually(() => shows("h1"), "Welcome to Reslope");
     held[0].writeHead(400, { "content-type": "application/json" }).end('{"error":"invalid_grant"}');
     await eventually(listed, []);
@@ -1604,6 +1604,13 @@ it("switches to another account without signing anybody out, and keeps the page 
   assert.equal(await shows(".menu"), null);
   assert.deepEqual([await page(), await personIn(1), await personIn(2), opened.length], [asItWas, emails[0], emails[1], count]);
   assert.ok(!server.calls.slice(before).some(({ path }) => path === "/api/v1/auth/logout"), "Somebody was signed out");
+  // The person went elsewhere while the app looked at its accounts.
+  await ask("together", ["show", "switch-account"], ["show", "servers"]);
+  await eventually(() => shows("h1"), "Settings");
+  await pause(300);
+  assert.deepEqual([await shows("h1"), await shows(".menu")], ["Settings", null]);
+  await press("Back to Reslope");
+  await eventually(() => shows("h1"), null);
 
   // A person who has signed out in the page gets the screen that says so.
   await pressSignOut();
