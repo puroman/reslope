@@ -13,29 +13,22 @@ export function isAccountRoute(name: string | undefined): name is AccountRoute {
 export type PageName = "admin-console" | "notification-target" | AccountRoute | "agent-setup" | "agent-reference" | "home" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
 
 export type Presentation = {
-  pinnedSites?: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "thumbnailVersion" | "status">[];
   viewer?: { identityDigest: string; name: string | null; guest: boolean };
   anonymous?: AnonymousFeedPage;
-  items: (Pick<FeedSite, "title" | "description" | "kind" | "status"> & Partial<Pick<FeedSite, "updatedAt" | "tags" | "authorName" | "access" | "relationship" | "thumbnailVersion" | "dataUpdatedAt"> & DirectoryCardDetails> & {
-    history?: { href: string; preview: string; canCopy: boolean; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
+  items: (Pick<FeedSite, "title" | "kind" | "status"> & Partial<Pick<FeedSite, "updatedAt" | "authorName" | "access" | "relationship" | "thumbnailVersion">
+    & Pick<DirectoryCardDetails, "versionCount" | "officialVersionId" | "takenDownAt">> & {
+    history?: { href: string; preview: string; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
     id: string; folderId?: string; pinned?: boolean; visibility?: FeedSite["visibility"];
-    permissions?: Pick<FeedPermissions, "canManageSharing" | "canEditContent" | "canReadSource" | "canDelete" | "canManageLifecycle">;
+    permissions?: Pick<FeedPermissions, "canManageSharing" | "canDelete">;
   })[];
   query: (FeedPage | ExplorePage)["query"];
   total: number;
-  publicCount?: number;
   folders?: { id: string; name: string }[];
-  tagGroups?: FeedPage["tagGroups"];
   tagCounts?: FeedPage["tagCounts"];
-  kindCounts?: FeedPage["kindCounts"];
-  sharingCounts?: FeedPage["sharingCounts"];
-  scopeCounts?: FeedPage["scopeCounts"];
-  folderCounts?: FeedPage["counts"];
 };
 
-/** Someone without an account in the public library, where publishing needs one. */
-export const isVisitor = (listing?: Presentation) =>
-  listing !== undefined && listing.query.scope === "public" && !listing.viewer && !listing.anonymous;
+/** Someone without an account, where publishing needs one. */
+export const isVisitor = (listing?: Presentation) => !listing?.viewer && !listing?.anonymous;
 
 export type ShellPage = {
   locale: Locale;

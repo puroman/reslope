@@ -22,14 +22,13 @@ async function assertBrowserArtifact(page: Page, publicUrl: string, slug: string
   assert.match(slug, /^[A-Za-z0-9_-]+$/);
   const artifact = `main [data-artifact-id="${slug}"]`;
   const detailPath = basePath + "/s/" + encodeURIComponent(slug);
-  await openPage(page, publicUrl + "/?" + new URLSearchParams({ q: title, scope: "owned", view: "feed" }));
+  await openPage(page, publicUrl + "/?" + new URLSearchParams({ q: title, scope: "owned" }));
   await page.waitForSelector(".app-account .account-trigger > button");
   assert.equal(await page.$eval(".app-account .account-trigger > button", (element: any) => element.getAttribute("aria-label")),
     feedAccounts.owner.displayName);
   assert.equal(await page.$eval(".skip-link", (element: any) => element.getAttribute("href")), "#main");
   assert.ok(await page.$("main#main"));
   assert.equal(await page.$eval("main [data-result-count]", (output: any) => output.dataset.resultCount), "1");
-  assert.equal(await page.$eval(artifact + " .lib-description", (element: any) => element.textContent.trim()), description);
   const link = artifact + ' a[aria-label="Open ' + title + '"]';
   assert.equal(await page.$eval(link, (anchor: any) => new URL(anchor.href).pathname), detailPath);
   await page.locator(link).click();

@@ -4,7 +4,6 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
-import BulkSharingDialog from "@reslope/ui/sharing/bulk-dialog";
 import DefaultSharingSettings, { PersonalSharingPreferences } from "@reslope/ui/sharing/default-settings";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
 import ScopeSharingDialog from "@reslope/ui/sharing/scope-dialog";
@@ -25,7 +24,6 @@ function Screen() {
     delete: <ScopeSharingDialog folderId="f1" deleting {...actions} />,
     move: <MoveSharingDialog slugs={slugs} folders={folders} initialFolderId={null} {...actions} />,
     dropped: <MoveSharingDialog slugs={slugs.slice(1)} folders={folders} initialFolderId="f1" initialPreview={known} {...actions} />,
-    bulk: <BulkSharingDialog slugs={slugs} {...actions} />,
     personal: <PersonalSharingPreferences />,
     organization: <DefaultSharingSettings tenant tenantId="t1" />,
   }[location.search.slice(1)];

@@ -1,5 +1,5 @@
 import { ArtifactApiError, type BrowserRequestOptions, type createArtifactClient } from "@reslope/client";
-import { parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
+import { DIRECTORY_PAGE_SIZES, parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { parseSkillText } from "@reslope/contracts/skill-text";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
@@ -20,36 +20,31 @@ function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & {
   return { page: Number.isSafeInteger(n) ? Math.max(0, Math.min(n, 100000)) : 0, pageSize: parseDirectoryPageSize(params.get("pageSize")), q: (params.get("q") ?? "").trim().slice(0, 200), sort: params.get("sort") === "title" ? "title" : "updated", kind, tags: [], scope, folder: (params.get("folder") ?? "all").slice(0, 100), sharing: "all" };
 }
 
+/** The largest page there is. A server that sends more must not freeze the browser. */
+const MOST_ITEMS = Math.max(...DIRECTORY_PAGE_SIZES);
+
 /** The library's Public view for a visitor without an account. */
 function publicListing({ sites, total, query }: ExplorePage): Presentation {
-  const items = sites.map(({ slug, title, kind, description, updatedAt, tags, thumbnailVersion, status }) =>
-    ({ id: slug, title, kind, description, updatedAt, tags, thumbnailVersion, status, visibility: "public" as const }));
-  return { items, total, query: { ...query, folder: "all", sharing: "all" } };
+  const items = sites.slice(0, MOST_ITEMS).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) =>
+    ({ id: slug, title, kind, updatedAt, thumbnailVersion, status, visibility: "public" as const }));
+  return { items, total, query: { ...query, scope: "public", folder: "all", sharing: "all" } };
 }
 
-function accountListing({ sites, pinnedSites, total, query, viewer, folders, tagCounts, tagGroups, kindCounts, scopeCounts, sharingCounts, counts, permissions, cards }: FeedPage): Presentation {
+function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage): Presentation {
   return {
-    items: sites.map(({ slug, title, kind, description, pinned, visibility, updatedAt, tags, authorName, access, relationship, thumbnailVersion, dataUpdatedAt, status }) => {
+    items: sites.slice(0, MOST_ITEMS).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
       const permission = permissions[slug];
       const card = cards?.[slug];
-      return { id: slug, title, kind, description, pinned, visibility, updatedAt, tags, authorName, access, relationship, thumbnailVersion, dataUpdatedAt, status,
-        audience: card?.audience, versionCount: card?.versionCount, officialVersionId: card?.officialVersionId, officialVersionNumber: card?.officialVersionNumber,
-        takenDownAt: card?.takenDownAt, participants: card?.participants.map(({ name, avatarUrl, role, tone }) => ({ name, avatarUrl, role, tone })),
+      return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status,
+        versionCount: card?.versionCount, officialVersionId: card?.officialVersionId, takenDownAt: card?.takenDownAt,
         folderId: folders.assign[slug],
-        permissions: permission && { canManageSharing: permission.canManageSharing, canEditContent: permission.canEditContent,
-          canReadSource: permission.canReadSource, canDelete: permission.canDelete, canManageLifecycle: permission.canManageLifecycle } };
+        permissions: permission && { canManageSharing: permission.canManageSharing, canDelete: permission.canDelete } };
     }),
     total,
     query,
-    pinnedSites: pinnedSites?.slice(0, 8).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) => ({ slug, title, kind, updatedAt, thumbnailVersion, status })),
     viewer: { identityDigest: sha256Hex(viewer.userId), name: viewer.displayName, guest: viewer.guest },
     folders: folders.folders.map(({ id, name }) => ({ id, name })),
-    tagGroups: tagGroups?.map(({ name, label }) => ({ name, label })),
     tagCounts: tagCounts?.map(({ tag, count }) => ({ tag, count })),
-    kindCounts: { single: kindCounts.single, folder: kindCounts.folder, document: kindCounts.document },
-    scopeCounts: scopeCounts && { all: scopeCounts.all, owned: scopeCounts.owned, shared: scopeCounts.shared, pinned: scopeCounts.pinned },
-    sharingCounts: sharingCounts && { all: sharingCounts.all, shared: sharingCounts.shared, private: sharingCounts.private },
-    folderCounts: { all: counts.all, unfiled: counts.unfiled, byId: Object.fromEntries(folders.folders.map(({ id }) => [id, counts.byId[id] ?? 0])) },
   };
 }
 
@@ -216,10 +211,6 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
       if (!instance.signInEnabled && result === 401) {
         const anonymous = await apiClient.anonymousFeed(browser);
         presentation = { items: [], total: 0, query: parseAnonymousQuery(url.searchParams), anonymous };
-      }
-      if (presentation?.viewer) {
-        const publicCount = await apiClient.explore({}, signal).then(page => page.total).catch(() => undefined);
-        presentation = { ...presentation, publicCount };
       }
       return data<ShellPage>({ page: "home", locale, instance, base, canonicalUrl, presentation }, { headers });
     } catch (error) {

@@ -68,6 +68,8 @@ for (const mount of mounts) {
       const menu = '[role=menu][id=' + JSON.stringify(menuId) + ']';
       const open = await page.waitForSelector(menu + ' ::-p-aria([name="Open"][role="menuitem"])', { visible: true });
       assert.equal(await open!.evaluate(el => (el as HTMLAnchorElement).href), direct);
+      assert.deepEqual(await page.$$eval(menu + " [role=menuitem]", items => items.map(item => item.textContent)), ["Open", "Copy link"],
+        "Download here would ask for the current version without the link");
       await page.keyboard.press("Escape");
       await page.waitForSelector(trigger + "[aria-expanded=false]");
       await page.locator(link + " .ds-card-title").click();
@@ -90,17 +92,21 @@ for (const mount of mounts) {
       await page.goto(share);
       await page.waitForFunction(() => !JSON.parse(localStorage.getItem("sites:recent:v1") ?? "{}").items?.length);
       await openPage(page, publicUrl + "/?scope=recent");
-      await page.waitForSelector(".ds-empty h3");
-      assert.equal(await page.$eval(".ds-empty h3", el => el.textContent), "No view history yet");
-      const clearHistory = 'main ::-p-aria([name="Clear history"][role="button"])';
+      await page.waitForSelector(".ds-empty h2");
+      assert.equal(await page.$eval(".ds-empty h2", el => el.textContent), "Nothing here yet");
+      const clearHistory = async () => {
+        await owner.waitForSelector(".ds-scrim", { hidden: true });
+        await owner.locator('main button[aria-label="View history"]').click();
+        await owner.locator('::-p-aria([name="Clear history"][role="menuitem"])').click();
+      };
       const confirm = '[role=alertdialog]';
-      await owner.locator(clearHistory).click();
+      await clearHistory();
       await owner.locator(confirm + ' ::-p-aria([name="Cancel"][role="button"])').click();
       await owner.waitForSelector(confirm, { hidden: true });
       await owner.waitForSelector(card);
-      await owner.locator(clearHistory).click();
+      await clearHistory();
       await owner.locator(confirm + ' ::-p-aria([name="Clear history"][role="button"])').click();
-      await owner.waitForSelector(".ds-empty h3");
+      await owner.waitForSelector(".ds-empty h2");
     } finally { await visitor.close(); }
     t.diagnostic("Historical fixture " + slug + ", original " + versionId + ", current " + current + ".");
   });
