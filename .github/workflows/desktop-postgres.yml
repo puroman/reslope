@@ -6,6 +6,7 @@ on:
     paths:
       - apps/desktop/postgres/**
       - apps/desktop/parts/**
+      - apps/desktop/src/local/**
       - scripts/archive/**
       - scripts/local-server.mjs
       - scripts/runtime-notices.mjs
@@ -48,6 +49,11 @@ jobs:
       - run: bun install --frozen-lockfile
       # Everything that the app needs for a library on this computer, and the server from it.
       - run: bun run --cwd apps/desktop parts
+      # The app's side of it: each program is killed, and the app itself starts and quits.
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:local
+      - if: runner.os == 'macOS'
+        run: bun run --cwd apps/desktop test:local
       - uses: actions/upload-artifact@v4
         with:
           name: postgresql-${{ runner.os }}-${{ runner.arch }}
