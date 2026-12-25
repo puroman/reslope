@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createSidebar, scripts } from "../src/sidebar.ts";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -44,12 +46,39 @@ it("takes nothing but the two words", async () => {
   sidebar.watch(true);
   sidebar.page(true);
   await answer(scripts.read, "open");
-  for (const next of ["OPEN", true, { toString: () => "open" }, ["closed"], ""]) {
+  for (const next of ["OPEN", true, { toString: () => "open" }, ["closed"], "", "open;dark", ",", 1]) {
     await answer(scripts.change);
     await answer(scripts.read, next);
     assert.equal(sidebar.state(), null);
   }
   assert.deepEqual(states, ["open", null]);
+});
+
+it("takes the theme that the person has chosen, in three words, and keeps the last one", async () => {
+  const { sidebar, answer, waiting } = setup(), themes: unknown[] = [];
+  sidebar.watch(true);
+  sidebar.page(true);
+  assert.equal(sidebar.theme(), undefined);
+  await answer(scripts.read, ",dark");
+  for (const next of ["open,light", "open,system", "closed,DARK", "closed,red", "open", ["open", "dark"], ",light"]) {
+    await answer(scripts.change);
+    await answer(scripts.read, next);
+    themes.push([sidebar.state(), sidebar.theme()]);
+  }
+  assert.deepEqual(themes, [["open", "light"], ["open", "system"], ["closed", "system"], ["closed", "system"], ["open", "system"], [null, "system"], [null, "light"]]);
+  // A choice that changes nothing on the page is found when the system changes.
+  sidebar.look();
+  await answer(scripts.read, ",dark");
+  assert.deepEqual([sidebar.theme(), waiting(scripts.change).length], ["dark", 1]);
+  sidebar.page(false);
+  assert.equal(sidebar.theme(), "dark");
+  sidebar.look();
+  assert.equal(waiting(scripts.read).length, 0, "There is no page to ask");
+});
+
+it("reads the theme under the name that the interface uses", () => {
+  const key = readFileSync(fileURLToPath(import.meta.resolve("@reslope/ui/theme")), "utf8").match(/THEME_KEY = ("[^"]+")/)![1];
+  assert.ok(scripts.read.includes(`localStorage.getItem(${key})`));
 });
 
 it("does not count an answer of the page before, and asks the new one once", async () => {

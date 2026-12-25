@@ -15,13 +15,17 @@ The first start downloads Electron. Then choose **Add a server** and enter the a
 - **Signing in.** The app opens your browser. Sign in there and approve the app, and it shows the server as you. You stay signed in between starts. If the server ends your sign-in, the app asks you to sign in again. A server without any sign-in opens at once, and the app says that sign-in isn't set up there if you want to add an account.
 - **Several accounts on one server.** Open **Settings** in the menu at the top and press **Add account** next to the server. Your browser lets you choose the other account. If you choose one that the app already has, it says so and adds nothing. **Switch account** in the menu under your picture does the same, or opens the menu at the top if the app has more accounts on this server. It signs nobody out. Settings lists each server once with its accounts, and says which are signed in.
 - **Switching.** The strip at the top says which server you are in, and as whom. Use its menu, or Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). The page you leave stays open and is not loaded again.
+- **The window.** It opens where and as large as it was, or on a screen that is there. The strip at the top moves it. On Linux with Wayland only the title bar does, because Wayland lets no program place its own window.
+- **The menu bar** has Back and Forward (Cmd+[ and Cmd+], elsewhere Alt+Left and Alt+Right), which stay on the pages of the server, and **Open in browser** for the page on the screen. They and the zoom are off while a menu or a screen of the app is above the page.
+- **With the keyboard.** F6 goes from the page to the strip and back.
+- **The theme** that you choose in the interface also holds for the strip and the app's own screens.
 - **The sidebar.** The button in the strip opens and closes it, like Cmd+\ (Ctrl+\). It is off where there is no sidebar, for example in an open artifact.
-- **When there is no page.** The app says that the page is loading, that the server can't be reached, that the page stopped working, or that the server or the app has become too old for the other, and offers to load it again. A server can't be reached when it gives no good answer at `/api/v1/instance`, which the app asks each time it opens a page.
+- **When there is no page.** The app says that the page is loading, that the server can't be reached, that the page stopped working, or that the server or the app has become too old for the other, and offers to try again. Then it asks the server first. The page you had open comes back as you left it, and loads only if it never arrived or has stopped working. A server can't be reached when it gives no good answer at `/api/v1/instance`, which the app asks each time it opens a page.
 - **What is new elsewhere.** A dot beside the server's name says that another account has unread mentions or replies, and a triangle that one needs you to sign in. The menu says it for each account, and the tooltip of the name for the others.
 - **Signing out and removing.** Both are in **Settings**, for each account. After you sign out, the account stays in the menu, so you can sign in again. Removing it also ends your sign-in on the server and deletes what the app stored for it on this computer, and the server leaves the app with its last account. If the server can't be reached, the app forgets its tokens, and the server's own list of connected applications keeps the entry until it runs out.
 - **For one run.** `dev -- --server https://artifacts.example.com` opens a server without keeping it in the list. Signing in to it keeps it.
 
-The list is in `servers.json` in the app's data folder. It holds addresses, names and whose account it is, and no secrets. If the file is damaged, the app renames it and starts with an empty list. If a newer version of the app wrote it, the app says so and stops.
+The list is in `servers.json` in the app's data folder. It holds addresses, names and whose account it is, and no secrets. If the file is damaged, the app renames it, starts with an empty list and says so. If a newer version of the app wrote it, the app says so and stops. `window.json` beside it holds the place of the window and the theme.
 
 The app runs once. A second start shows the window of the first.
 
@@ -51,11 +55,11 @@ The window holds several separate pages, which Electron calls views:
 | | The app's own view | A server's view, one for each |
 | --- | --- | --- |
 | **Shows** | The strip at the top, the menu, “Add a server” and Settings | The interface for that server, below the strip |
-| **Loads** | Four files that ship with the app, and nothing else. It never leaves them | The interface from files that ship with the app, and data and previews from the server |
+| **Loads** | Five files that ship with the app, and nothing else. It never leaves them | The interface from files that ship with the app, and data and previews from the server |
 | **Preload script** | One. It offers the few calls listed in [`src/app/calls.ts`](src/app/calls.ts) | None |
 | **Session** | Its own, in memory | One for each connection |
 
-Both kinds run in Chromium's sandbox without Node.js. The main process answers the calls only for the app's own view, and checks the sender and every argument. A server's view has no way to call the app or to draw over the strip. For the sidebar button the main process runs three fixed scripts in the interface's own frame ([`src/sidebar.ts`](src/sidebar.ts)): they read whether the sidebar is open, wait for a change, and toggle it. An uploaded page has a frame of another origin, so it can neither change nor see any of it. The app shows names from servers as plain text, without control characters, and next to the address.
+Both kinds run in Chromium's sandbox without Node.js. The main process answers the calls only for the app's own view, and checks the sender and every argument. A server's view has no way to call the app or to draw over the strip. For the sidebar button the main process runs three fixed scripts in the interface's own frame ([`src/sidebar.ts`](src/sidebar.ts)): they read whether the sidebar is open and which theme you have chosen, wait for a change, and toggle the sidebar. Of the answers the app takes only the words it knows. An uploaded page has a frame of another origin, so it can neither change nor see any of it. The app shows names from servers as plain text, without control characters, and next to the address.
 
 ## Where the interface comes from
 
@@ -74,7 +78,7 @@ The app takes the place of the server for one page load at a time. Two locks kee
 1. **One prepared load.** When a page load of the window starts, the app notes its exact address. That holds for every load: from the app, from the page itself, and Back and Forward. The app answers only that load of the window. Before it sends the answer, it forgets the address and gives the network back to the page. If the load ends in any other way, gets no answer within five seconds, or another one starts, the app forgets the address too. Until then no other request can go to it. Every page load that is not prepared is cancelled.
 2. **No page from the network.** If a page for the window still arrives from the server, the app drops it and says that the server can't be reached.
 
-Four addresses open in the system browser, when a person presses a link of the interface to them: `/for-agents`, `/for-agents/reference`, `/oauth/authorize` and `/activate`. `src/interface.ts` holds the page, its content policy and the list of files. `src/server-view.ts` holds the prepared load.
+Four addresses open in the system browser, when a person presses a link of the interface to them: `/for-agents`, `/for-agents/reference`, `/oauth/authorize` and `/activate`. **Open in browser** in the menu bar opens the page on the screen, but none of these four, because the address of an approval has a code in it. `src/interface.ts` holds the page, its content policy and the list of files. `src/server-view.ts` holds the prepared load.
 
 ## What a server's view allows and refuses
 
@@ -123,7 +127,7 @@ bun run --cwd apps/desktop test
 bun run --cwd apps/desktop test:electron
 ```
 
-`test:electron` starts the app several times and opens a real window each time. It takes a few minutes. In `electron.test.mts` the servers have only an API, and it fails when the app asks one for anything else. A hostile page tries to get out, as an upload in the reader and as if it were the interface itself. Then the test adds servers, switches between them, removes one, ends the processes of pages and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. One test there needs Openbox, a window manager.
+`test:electron` starts the app several times and opens a real window each time. It takes a few minutes. In `electron.test.mts` the servers have only an API, and it fails when the app asks one for anything else. A hostile page tries to get out, as an upload in the reader and as if it were the interface itself. Then the test adds servers, switches between them, removes one, ends the processes of pages and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. Two tests there need Openbox, a window manager.
 
 `sign-in.test.mts` signs in to a real server from this checkout, with the API's test identity provider. It needs Docker for PostgreSQL 18, or the address of one in `RESLOPE_TRANSPORT_TEST_DATABASE_URL`. The tests never use your keychain: on Linux they use Chromium's password store for tests, and elsewhere a key of their own takes its place.
 
