@@ -10,17 +10,7 @@ Get the agent skill, editor rule or project instructions as files | setup agent 
 Get the set-up for connecting an agent, or the bookmark that publishes a page | setup mcp CLIENT, setup bookmark
 Open a share link from its address alone: what it is, what it allows | info LINK (an address instead of a slug)
 Read through a passcode (main link or share link) | --passcode-file
-See who has access | access people SLUG
-Give a person a role | access grant SLUG --to EMAIL --role ROLE
-Give the workspace or everyone a role | access grant SLUG --to workspace or everyone --role ROLE
-Appoint an artifact administrator | access grant SLUG --to EMAIL --role admin
-Change a role | access grant (same command replaces)
-Remove a role | access revoke SLUG --from EMAIL
-List the roles I can give | access roles SLUG
-List what I can manage | access managed
 Manage someone else's artifact with a reason | --reason TEXT
-Look up a person by name or address | people search TEXT
-See what administrators did to an artifact | audit SLUG
 Search comments, or only those I took part in | comments list --query --participated
 Filter comments: unread, mentions me, answered, by author, over all links | comments list --unread --mentioned --answered --author
 Count comments, by place, author and version | comments summary SLUG

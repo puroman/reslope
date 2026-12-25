@@ -94,6 +94,9 @@ Commands:
   connectors                       Inspect and run Live connectors
   views [options] <slug>           Show how often an artifact was opened in the
                                    last seven days, then who opened it and when
+  people                           Look up people
+  audit <slug>                     Show what administrators of the server did to
+                                   an artifact, newest first
   data                             Inspect, write, import, export and restore
                                    shared artifact data
   uploads                          See what became of an upload, try a failed
@@ -147,6 +150,7 @@ Common tasks:
   reslope comments list YOUR_SLUG --json     # read feedback before revising
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
+  reslope access people YOUR_SLUG            # who has a role on it; access grant and revoke change that
   reslope info YOUR_SLUG                     # version and file names
   reslope open YOUR_SLUG                     # in the browser; --print only shows the address
   reslope versions diff YOUR_SLUG            # what the newest version changed
@@ -165,32 +169,43 @@ access set; manage independent links with access links
 
 Arguments:
   slug
-  state                      private | team (your organization / company
-                             sign-in) | unlisted (link access, not discoverable)
-                             | public (discoverable)
+  state                        private | team (your organization / company
+                               sign-in) | unlisted (link access, not
+                               discoverable) | public (discoverable)
 
 Options:
-  --viewers <choice>         whether signed-in people who can open it may edit:
-                             edit, view or inherit (the default)
-  -h, --help                 display help for command
+  --viewers <choice>           whether signed-in people who can open it may
+                               edit: edit, view or inherit (the default)
+  -h, --help                   display help for command
 
 Commands:
-  set [options] <slug...>    Change who can open several artifacts, or their
-                             comments, together or not at all
-  show <slug...>             Show who can open my artifacts, whether readers may
-                             comment, and where that comes from
-  passcode [options] <slug>  Read the passcode of an artifact's main link, or
-                             replace it
-  follow [options] <slug>    Let an artifact follow its shared folder, the
-                             shared library or the sharing defaults of its owner
-                             again
-  stop [options] <slug>      Stop all sharing of an artifact: close its main
-                             link, end every independent link and remove every
-                             role
-  explain <slug>             Show what I may do with an artifact and why, and
-                             what I may do with its comments
-  links                      Advanced: independent links with their own access
-                             and isolated discussion
+  set [options] <slug...>      Change who can open several artifacts, or their
+                               comments, together or not at all
+  show <slug...>               Show who can open my artifacts, whether readers
+                               may comment, and where that comes from
+  passcode [options] <slug>    Read the passcode of an artifact's main link, or
+                               replace it
+  follow [options] <slug>      Let an artifact follow its shared folder, the
+                               shared library or the sharing defaults of its
+                               owner again
+  stop [options] <slug>        Stop all sharing of an artifact: close its main
+                               link, end every independent link and remove every
+                               role
+  explain <slug>               Show what I may do with an artifact and why, and
+                               what I may do with its comments
+  links                        Advanced: independent links with their own access
+                               and isolated discussion
+  people <slug>                Show who has a role on an artifact: its owner,
+                               people, its workspace and everyone
+  grant [options] <slug>       Give a role on an artifact to a person, its
+                               workspace or everyone, or change the one they
+                               have
+  revoke [options] <slug>      Remove the role of a person, the workspace or
+                               everyone from an artifact
+  roles <slug>                 Show the roles that I can give on an artifact,
+                               and what each allows
+  managed [options] [text...]  List the artifacts that I own or where I have the
+                               role admin
 For an artifact outside the workspace of an organization, team means every signed-in person except guests. access set and folders share call these people login, and refuse team without an organization.",
   "reslope access explain": "Usage: reslope access explain [options] <slug>
 
@@ -209,6 +224,23 @@ Options:
   --yes       do it without asking
   -h, --help  display help for command
 A shared folder counts first, then the shared library, then the defaults. It gets the defaults of this moment; a later change of them does not reach it. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
+  "reslope access grant": "Usage: reslope access grant [options] <slug>
+
+Give a role on an artifact to a person, its workspace or everyone, or change the
+one they have
+
+Arguments:
+  slug           artifact identifier
+
+Options:
+  --to <whom>    email address or user ID of a member of its workspace, or
+                 workspace, or everyone
+  --role <role>  what they may do: see access roles SLUG (choices: "viewer",
+                 "commenter", "editor", "admin")
+  --dry-run      show what would change, and change nothing
+  --yes          do it without asking
+  -h, --help     display help for command
+The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner can give the role admin. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.",
   "reslope access links": "Usage: reslope access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
@@ -281,6 +313,17 @@ Options:
   --dry-run              show the link before and after, and send nothing
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
+  "reslope access managed": "Usage: reslope access managed [options] [text...]
+
+List the artifacts that I own or where I have the role admin
+
+Arguments:
+  text               words in the title, in this order
+
+Options:
+  --cursor <cursor>  continue after a page: its nextCursor
+  -h, --help         display help for command
+50 at once. Artifacts where you are an editor are not in this list. The operator token gets all artifacts.",
   "reslope access passcode": "Usage: reslope access passcode [options] <slug>
 
 Read the passcode of an artifact's main link, or replace it
@@ -293,6 +336,40 @@ Options:
   --show-passcode  print the passcode
   -h, --help       display help for command
 It needs --out or --show-passcode. A new passcode ends the old one at once, also for people who have entered it already. Whoever enters a passcode can open the artifact in that browser for 12 hours. --yes and --dry-run are for --reset. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
+  "reslope access people": "Usage: reslope access people [options] <slug>
+
+Show who has a role on an artifact: its owner, people, its workspace and
+everyone
+
+Arguments:
+  slug        artifact identifier
+
+Options:
+  -h, --help  display help for command
+The main link and independent links let in others too: see access explain and access links list. The server shows addresses only to whoever may change roles, and only confirmed ones.",
+  "reslope access revoke": "Usage: reslope access revoke [options] <slug>
+
+Remove the role of a person, the workspace or everyone from an artifact
+
+Arguments:
+  slug           artifact identifier
+
+Options:
+  --from <whom>  email address or user ID as access people shows it, or
+                 workspace, or everyone
+  --dry-run      show what would change, and change nothing
+  --yes          do it without asking
+  -h, --help     display help for command
+It ends this one role. It also says what can still let them in, such as the main link, an independent link or another role. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.",
+  "reslope access roles": "Usage: reslope access roles [options] <slug>
+
+Show the roles that I can give on an artifact, and what each allows
+
+Arguments:
+  slug        artifact identifier
+
+Options:
+  -h, --help  display help for command",
   "reslope access set": "Usage: reslope access set [options] <slug...>
 
 Change who can open several artifacts, or their comments, together or not at all
@@ -830,6 +907,16 @@ Show connected apps, what each may do, since when, and its last use
 Options:
   -h, --help  display help for command
 Needs the power sign-ins: reslope login --allow sign-ins.",
+  "reslope audit": "Usage: reslope audit [options] <slug>
+
+Show what administrators of the server did to an artifact, newest first
+
+Arguments:
+  slug        artifact identifier
+
+Options:
+  -h, --help  display help for command
+Such as looking at it, taking it down or deleting it, with the reason. The server does not say here who it was. You need to manage the artifact.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read and write comments: read feedback and its exact context before updating the
@@ -1629,6 +1716,27 @@ Show the extracted text outline of an artifact
 Options:
   --version-id <id>  Read this exact authorized version
   -h, --help         display help for command",
+  "reslope people": "Usage: reslope people [options] [command]
+
+Look up people
+
+Options:
+  -h, --help        display help for command
+
+Commands:
+  search <text...>  Find members of my workspaces by the beginning of their name
+                    or address
+  help [command]    display help for command",
+  "reslope people search": "Usage: reslope people search [options] <text...>
+
+Find members of my workspaces by the beginning of their name or address
+
+Arguments:
+  text        at least 2 characters
+
+Options:
+  -h, --help  display help for command
+At most 10 people, without guests. The server shows only confirmed addresses. For access grant, the person must be in the workspace of the artifact.",
   "reslope pins": "Usage: reslope pins [options] [command]
 
 Pin artifacts to the top of my library; only I see my pins
