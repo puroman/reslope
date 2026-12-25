@@ -54,7 +54,7 @@ export async function pack({ test = false } = {}) {
     await cp(join(desktop, "dist"), join(app, "dist"), { recursive: true });
     if (test) await cp(join(desktop, "test/app.mjs"), join(app, "test/app.mjs"));
     // The name of the data folder comes from productName, as when the app starts from the source.
-    await writeFile(join(app, "package.json"), JSON.stringify({ name: "reslope", productName, version, type: "module", main: test ? "test/app.mjs" : "dist/main.js" }));
+    await writeFile(join(app, "package.json"), JSON.stringify({ name: "reslope", productName, version, type: "module", main: test ? "test/app.mjs" : "dist/main.js", desktopName: "reslope.desktop" }));
     if (mac) await writeFile(join(work, "icon.icns"), await macIcon(join(root, "public/icon.svg")));
     await rm(out, { recursive: true, force: true });
     const [folder] = await packager({

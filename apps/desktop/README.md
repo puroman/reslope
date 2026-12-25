@@ -177,11 +177,11 @@ This makes the app as people will install it, for the computer you are on, and t
 bun run --cwd apps/desktop package
 ```
 
-It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no installer and no update yet. On macOS its signature names no developer, so it is for this computer only.
+It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no update yet. On macOS its signature names no developer, so it is for this computer only.
 
 `package/package.mjs` uses `@electron/packager`, which Electron's own tools are built on. Electron itself comes from its releases on GitHub, and has to have the SHA-256 that its npm package names. The test runs a second app that differs only in its first file, so that nothing shows on the screen.
 
-`fuses` in the same file says what Electron allows in the packed app. It cannot run as Node, and takes no `NODE_OPTIONS` and no debugger for its main process. It does not start with Chromium's switches for remote debugging, which no fuse covers, because another program could read every session through them. It loads its code only from the archive, and on macOS only if that has not changed. Cookies that an older app wrote without encryption stay valid. An app from the source cannot read encrypted ones, and opens new sessions with its sign-ins.
+`fuses` in the same file says what Electron allows in the packed app. It cannot run as Node, and takes no `NODE_OPTIONS` and no debugger for its main process. It does not start with Chromium's switches for remote debugging and for a log of the network, which no fuse covers. That closes only the easy ways to read a session: a program that runs as you can still do worse. It loads its code only from the archive, and on macOS only if that has not changed. Cookies that an older app wrote without encryption stay valid. An app from the source cannot read encrypted ones, and opens new sessions with its sign-ins.
 
 On Linux without a keyring, Chromium encrypts the cookies with a key that is the same everywhere, so they are not protected there. On macOS, an app that you packed yourself can ask for the keychain again after each build, because its signature is a new one.
 
@@ -190,6 +190,20 @@ On Linux without a keyring, Chromium encrypts the cookies with a key that is the
 The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
 
 `identifier` in `package/package.mjs` is the app's name for macOS. It can change until the first signed release. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
+
+### The files that people download
+
+After `package`, this puts the app into a disk image and a ZIP on macOS, or into a `.deb` on Linux, and compares what is inside with the app:
+
+```sh
+bun run --cwd apps/desktop installers
+```
+
+They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`.
+
+The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope`, the icon and the entry in the menu in their usual places. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. Removing the package removes the profile, but never your data folder with the library.
+
+`package/installed.test.mts` starts the installed app on a system with that rule. Only the workflow runs it, because it needs the package installed.
 
 ## The keeper of the database
 
