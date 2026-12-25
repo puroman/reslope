@@ -16,6 +16,7 @@ const replacements = new Map([
   [at("src/passcode-submit.ts"), desktop + "passcode-submit.ts"],
   [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
   [at("../../packages/ui/user-avatar.tsx"), desktop + "user-avatar.tsx"],
+  [at("../../packages/ui/account/switch-account.ts"), desktop + "switch-account.ts"],
 ]);
 
 const emojiPictures = "https://cdn.jsdelivr.net/npm/";

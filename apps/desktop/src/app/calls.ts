@@ -55,8 +55,8 @@ export interface Calls {
 
 export interface Bridge extends Calls {
   onState(listener: (state: State) => void): void;
-  /** The menu bar or a number key asks for a screen, or for the server itself. */
-  onShow(listener: (screen: Screen | null) => void): void;
+  /** The menu bar or a number key asks for a screen, or for the server itself. The server on the screen can ask for its other accounts. */
+  onShow(listener: (screen: Screen | "switch-account" | null) => void): void;
 }
 
 const id = (value: unknown) => typeof value === "string" && value.length <= 100;

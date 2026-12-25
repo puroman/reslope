@@ -36,6 +36,6 @@ export function createAppView(isolated: WebPreferences, handlers: Calls) {
     /** Also brings the view back after its process has ended. */
     load: () => contents.loadURL(address),
     sendState: (state: State) => { if (!contents.isDestroyed()) contents.send("state", state); },
-    show: (screen: Screen | null) => contents.send("show", screen),
+    show: (screen: Screen | "switch-account" | null) => contents.send("show", screen),
   };
 }

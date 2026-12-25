@@ -31,7 +31,7 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   session.setPermissionCheckHandler((contents, permission, _origin, { isMainFrame }) => allowed(contents, permission, isMainFrame));
 }
 
-export function guardContents(contents: WebContents, server: Server, signIn: () => void) {
+export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void) {
   // Pages can open windows by themselves, so one click, Enter or Space opens at most one address in the browser.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
@@ -56,7 +56,7 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     const to = destination(url, server);
     // Electron does not say which frame asks. The press was in the frame that has the focus.
     if (!to || contents.focusedFrame !== contents.mainFrame) leave(url);
-    else if (to !== "page" && spendPress()) {
+    else if (to !== "page" && to !== "switch-account" && spendPress()) {
       if (to === "sign-in") signIn();
       else void openPressed(url);
     }
@@ -68,6 +68,8 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     if (event.isMainFrame ? to === "page" || to === "browser" : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
     event.preventDefault();
     if (to === "sign-in") signIn();
+    // The interface has a button for it. An uploaded page must not open it, whatever its frame may do.
+    else if (to === "switch-account") { if (event.initiator === contents.mainFrame) switchAccount(); }
     else leave(event.url);
   });
   // The server can also send a frame elsewhere. Such an address may belong to this session, so it is not passed on.

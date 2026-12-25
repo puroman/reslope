@@ -166,6 +166,7 @@ describe("The interface", () => {
       ["/tools/for-agentsX", "page"], ["/tools/for-agents.md", "page"], ["/tools/for-agents/", "page"], ["/tools/for-agents/other", "page"], ["/tools/for-agents%2Freference", "page"],
       ["/tools/for-agents#x", "page"], ["/tools/x/for-agents", "page"], ["/for-agents", null], ["/tools/for-agents/../api/v1/feed", null], ["/tools/for-agents/%2e%2e/api/v1/feed", null],
       ["/tools/api/auth/login?return_to=/", "sign-in"], ["/tools/api/auth/login?silent=1&return_to=/", null],
+      ["/tools/api/auth/login?return_to=/&switch_account=1", "switch-account"], ["/tools/api/auth/login?silent=1&switch_account=1", null], ["/api/auth/login?switch_account=1", null], ["/tools/api/v1/feed?switch_account=1", null],
       ["/tools/api/v1/instance", null], ["/tools/oauth/decision", null], ["/", null], ["/toolshed", null], ["/api/auth/login", null]] as const) {
       assert.equal(destination(hosted + address, tools), to, address);
     }
