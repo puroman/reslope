@@ -1,6 +1,6 @@
 {
   "name": "reslope-server",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "engines": {
     "bun": ">=1.5.0"
