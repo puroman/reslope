@@ -248,6 +248,7 @@ All addresses start with `/api/v1`.
 
 - **Without the scope** you get `403` with `{"code": "insufficient_scope", "scope": "workspaces"}`. The scope is the word to ask for.
 - **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
+- **For a role you may not know about** you get `404`, as for an ID that does not exist: `/authorization/bindings/<id>` for a role on a workspace you do not administer, and everything under `/authorization/` about an artifact you cannot open.
 - **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tools of an agent and the tokens of apps gain nothing either.
 - **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries.
 
