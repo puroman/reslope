@@ -177,11 +177,13 @@ After `parts`, this makes the app as people will install it, for the computer yo
 bun run --cwd apps/desktop package
 ```
 
-It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no installer and no update yet. On macOS it has no signature of a developer, so it is for this computer only.
+It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no installer and no update yet. On macOS its signature names no developer, so it is for this computer only.
 
 `package/package.mjs` uses `@electron/packager`, which Electron's own tools are built on. Electron itself comes from its releases on GitHub, and has to have the SHA-256 that its npm package names. The test runs a second app that differs only in its first file, so that nothing shows on the screen.
 
 `fuses` in the same file says what Electron allows in the packed app. It cannot run as Node, and takes no `NODE_OPTIONS` and no debugger for its main process. It loads its code only from the archive, and on macOS only if that has not changed. Cookies that an older app wrote without encryption stay valid. An app from the source cannot read encrypted ones, and opens new sessions with its sign-ins.
+
+`package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. As long as the signature names no developer, all of them may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together.
 
 The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
 
