@@ -20,7 +20,7 @@ const looks = {
 } as const;
 
 /** A page that has one thing to say, with what a person can do about it below. */
-export function Centered({ icon, kind, title, text, children }: CenteredProps & { children: ReactNode }) {
+export function Centered({ icon, kind, title, text, children }: CenteredProps & { children?: ReactNode }) {
   const { bottom } = useSafeAreaInsets(), top = useTopSpace(), look = looks[kind ?? "plain"];
   return (
     // With large text it does not fit on the screen.

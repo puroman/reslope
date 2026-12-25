@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BackHandler } from "react-native";
 import { DataProvider, type Data, type SignInProblem, type SigningIn } from "../src/data.ts";
+import { sampleData } from "../src/samples/data.ts";
 import { SignIn } from "../src/screens/sign-in.tsx";
 import { words } from "../src/screens/sign-in-waiting.tsx";
 
@@ -14,6 +15,7 @@ let opened: ((result: Result) => Promise<void>)[], attempts: number, cancelled: 
 let back: (() => boolean | null | undefined) | undefined;
 const adding = { onCancel: () => { left.push("cancelled"); }, onSignedIn: () => { left.push("signed in"); } };
 const data: Data = {
+  ...sampleData,
   checkServer: async () => ({ found: { baseUrl: "https://team.example.test", allowInsecureHttp: false, name: "Team" } }),
   signIn: () => {
     attempts++;

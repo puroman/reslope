@@ -86,7 +86,7 @@ describe("signing in", () => {
     assert.equal(await currentLibrary(), null);
     assert.deepEqual(await signInTo(team).open(), { ok: true });
     const shown = accountsNow()!.current!;
-    assert.deepEqual({ ...shown, id: "" }, { id: "", name: "Team", baseUrl, person: "Alex", email: person.email, insecure: false });
+    assert.deepEqual({ ...shown, id: "" }, { id: "", name: "Team", baseUrl, person: "Alex", email: person.email, insecure: false, expired: false });
     assert.deepEqual(await currentLibrary(), shown);
     const [{ account }] = await connections.list();
     assert.deepEqual(account, { subject: person.id, email: person.email, displayName: person.displayName });
@@ -145,13 +145,13 @@ describe("signing in", () => {
     assert.equal(asked.length, 0);
   });
 
-  it("starts over on a phone that has the list but not the secrets", async () => {
+  it("asks for a new sign-in on a phone that has the list but not the secrets", async () => {
     await signedIn();
     phone.secrets.clear();
-    assert.equal(await currentLibrary(), null);
-    await signedIn();
-    assert.equal((await connections.list()).length, 1);
-    assert.equal((await currentLibrary())!.name, "Team");
+    const { id, name, expired } = (await currentLibrary())!;
+    assert.deepEqual([name, expired], ["Team", true]);
+    assert.deepEqual(await signInTo(team, id).open(), { ok: true });
+    assert.deepEqual([(await connections.list()).length, (await currentLibrary())!.expired], [1, false]);
   });
 });
 

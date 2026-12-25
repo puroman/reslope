@@ -14,6 +14,11 @@ import { allowsHttp } from "@/settings";
 // One of each for the whole app. A second one could renew the same tokens, and that ends the sign-in.
 const file = jsonFile("servers.json");
 
+/** Whether a later version of the app has written the list. This one leaves it alone, so trying again does not help. */
+export function listIsNewer() {
+  try { return JSON.parse(file.read() ?? "{}").version > 1; } catch { return false; }
+}
+
 /** The person's servers. Signing in adds one. */
 export const connections = createConnections({
   store: { read: async () => file.read(), write: async json => file.write(json) },
