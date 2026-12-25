@@ -122,7 +122,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
 
     {resolved && <p className={cn("comment-resolved mt-3 mb-1 flex flex-wrap items-center gap-1", quietText, "text-(--color-text-secondary)")}>
       <Check size={14} />{t("Resolved by {name}", { name: resolved.resolvedByDisplayName || t("Participant") })}
-      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{timeAgo(resolved.resolvedAt, t, locale, true)}</time>{answer && ` · ${answered}`}
+      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{timeAgo(resolved.resolvedAt, t, locale, true)}</time>{answer && ` · ${answered}`}{answer?.resultAssociation?.actorKind === "agent" && ` · ${t("Agent")}`}
     </p>}
   </article>;
 }

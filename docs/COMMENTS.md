@@ -69,8 +69,8 @@ comment but never resolve one.
 - The artifact always fills the window. The controls, the panel, the cards and the sheet on a phone lie over it and
   never move it or change its size. To see what a docked panel covers, close it, or choose another “Panel position” in the
   list options: the other side or floating.
-- The list can be searched, and it can show only what is unread or what a newer version answers. Lists by version, share,
-  author or mention come from the command line, agents and the HTTP API.
+- The list can be searched, and it can show only what is unread or what a version answers. Lists by version, share,
+  author or mention come from the command line and the HTTP API.
 - On a phone the page scrolls so that you see the commented place above the sheet. At the very end of a page nothing is
   left to scroll, so the sheet can cover the place. The quote above the message shows what the comment is about.
 - Pins that a docked panel would cover stand at its edge. In an area of the page that scrolls, a pin stays with its area.

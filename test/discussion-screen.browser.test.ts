@@ -266,6 +266,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await expect.poll(rows).toHaveLength(2);
   });
 
+  it("offers the answers while resolved comments that are not loaded may have one", async () => {
+    for (let n = 0; n < 6; n++) {
+      const id = api.add("u-ben", `Done ${n}`, { minutesAgo: n });
+      if (n === 5) api.alter(id, detail => { Object.assign(detail.thread, { resultVersionId: "v2", resultVersionNumber: 2, resultAssociation: { userId: "u-ada", at: 1, actorKind: "agent" } }); });
+      api.resolve(id, "u-ben");
+    }
+    await open();
+    await page.locator(".comment-tabs ::-p-text(Resolved)").click();
+    await expect.poll(rows).toHaveLength(5);
+    await page.locator(".comment-chips ::-p-text(Answered)").click();
+    await expect.poll(rows).toEqual(["Done 5"]);
+    await page.locator(".comment-summary").click();
+    await page.waitForSelector(".comment-resolved");
+    expect(await text(".comment-resolved")).toContain("Answered in version 2 · Agent");
+  });
+
   it("keeps the menu of the list to order, place, pins and reading marks", async () => {
     api.add("u-ben", "Budget figures", { minutesAgo: 2 });
     await open();
