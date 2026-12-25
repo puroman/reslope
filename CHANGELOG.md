@@ -9,6 +9,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Download anybody's artifact from the command line, as an administrator.** `reslope admin artifacts export` needs a reason, which the server records and the artifact's owner sees. Approve `reslope login --allow admin` again to use it; the approval now includes it. `reslope export` stays as it was. ([details](cli/README.md#download-anybodys-artifact))
 - **See and change who can open anybody's artifact from the command line, as an administrator.** `reslope admin artifacts access` shows and changes the main link, the roles and the independent links. Each command needs a reason, which the server records and the artifact's owner sees, also for a preview. The everyday `reslope access` stays as it was. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
 
+### Changed
+
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
+
 ## 0.3.6 (2026-12-25)
 
 The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.
