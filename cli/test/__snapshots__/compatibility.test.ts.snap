@@ -1359,7 +1359,7 @@ submitted lately, with their state and why one failed
 
 Options:
   -h, --help  display help for command
-The list has your last 50 open uploads and the last 50 folders and archives that were submitted, until they expire. One submitted while the list was read can be missing: reslope uploads status ID shows it. An older server lists only what was submitted, and the output says so.",
+The list has your last 50 open uploads and the last 50 folders and archives that were submitted, until they expire. One submitted while the list was read can be missing: reslope uploads status ID shows it. An older server lists only what was submitted; --json and an empty list say so.",
   "reslope uploads operation": "Usage: reslope uploads operation [options] <key>
 
 Look up what became of a publication by its operation key

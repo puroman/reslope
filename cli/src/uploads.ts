@@ -120,7 +120,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
   const settled = (c: ReslopeClient, id: string) => c.settledPackage(id, progress).catch(error => { throw unclear(id, gone(id, error), " --wait"); });
 
   uploads.command("list").description(t("List your uploads that are still open, and the folders and archives you submitted lately, with their state and why one failed"))
-    .addHelpText("after", t(ALL_LISTED) + " " + t("An older server lists only what was submitted, and the output says so."))
+    .addHelpText("after", t(ALL_LISTED) + " " + t("An older server lists only what was submitted; --json and an empty list say so."))
     .action(async () => {
       const c = client(), complete = (await c.features()).includes("upload-list"), note = t(complete ? ALL_LISTED : LISTED);
       const [{ jobs }, { uploads: open }] = await Promise.all([c.uploadJobs(), complete ? c.openUploads() : { uploads: [] }]);
@@ -173,7 +173,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       }
       const effects = [
         ...upload.status === "failed" ? [t("The files that were sent are deleted for good, so it cannot be tried again."),
-          t(features.includes("upload-list") ? "If reslope publish or update sent them, the same command with the same --operation-key can send them again."
+          t(features.includes("upload-list") ? "If reslope publish or update sent them, the same command with the same files and the same --operation-key can send them again, up to seven days after the first try."
             : "If reslope publish or update sent them, give it a new --operation-key to send the same files again.")]
           : view.receivedBytes ? [t("What was sent is deleted for good: {bytes} bytes.", { bytes: view.receivedBytes })] : [t("Nothing has been received for it yet.")],
         t("Nobody can send files to it any more, also with a ticket from uploads handoff."), t("An artifact that exists already stays as it is."),

@@ -201,7 +201,7 @@ it("cancels an open or failed upload, and nothing else", async ({ server }) => {
   expect(question).toMatch(new RegExp(`${open}.*${archive.length} bytes.*exists already stays`, "s"));
   const cancelled = await ann.done("uploads", "cancel", failed, "--yes");
   expect(cancelled).toMatchObject({ id: failed, cancelled: true });
-  expect(cancelled.effects.join("\n")).toMatch(/same command with the same --operation-key/);
+  expect(cancelled.effects.join("\n")).toMatch(/same files and the same --operation-key can send them again, up to seven days after the first try/);
   expect(cancelled.effects.join("\n")).not.toMatch(/new --operation-key/);
   // The server forgets both, so a second call finds nothing.
   for (const id of [failed, open]) for (const command of [["status"], ["cancel", "--yes"]])
@@ -408,7 +408,7 @@ it("finds a publication by the key that publish takes, and by a key of the API",
 });
 
 /** Looks up the key "tide" on a server that knows only these steps of it. */
-async function tracing(ann: ReturnType<typeof person>, rows: Record<string, unknown>) {
+async function tracing(ann: ReturnType<typeof person>, rows: Record<string, unknown>, token?: string) {
   const key = createHash("sha256").update(JSON.stringify([await ann.api.recoveryIdentity(), "tide"])).digest("hex");
   const steps: typeof fetch = async (url, init) => {
     const name = decodeURIComponent(String(url).split("/api/v1/operations/")[1] ?? "");
@@ -416,8 +416,8 @@ async function tracing(ann: ReturnType<typeof person>, rows: Record<string, unkn
     const row = rows[name.replace(key, "KEY")] as { http?: number } | undefined;
     return Response.json(row ?? { error: "Operation not found", code: "operation_not_found" }, { status: row ? row.http ?? 200 : 404, headers: { "Reslope-Api-Version": "1" } });
   };
-  const { code, value, error } = await ann.json(["uploads", "operation", "tide"], { fetch: steps });
-  return { code, error, rows: value?.publications, text: (await ann.plain(["uploads", "operation", "tide"], { fetch: steps })).out.join("\n") };
+  const { code, value, error } = await ann.json(["uploads", "operation", "tide"], { fetch: steps, token });
+  return { code, error, rows: value?.publications, text: (await ann.plain(["uploads", "operation", "tide"], { fetch: steps, token })).out.join("\n") };
 }
 const opened = (versionId: string) => ({ status: "completed", expiresAt: 9, result: { versionId } }), running = { status: "running", expiresAt: 9 }, released = { status: "retryable", expiresAt: 9 };
 const receipt = (slug: string, versionId = "ver_none") => ({ status: "completed", expiresAt: 9, result: { slug, title: slug, kind: "folder", url: "/s/" + slug, versionId } });
@@ -456,6 +456,11 @@ it("names the upload that has the key, and the command that comes next", async (
     job.status = "processing";
     expect(await tracing(ann, rows())).toMatchObject({ rows: [{ status: "running", upload: { id }, next: expect.stringMatching(status) }], text: expect.stringContaining("See where it stands: ") });
   }
+  // With a stored sign-in the retry can be run as it is.
+  server.state.loginEmail = "ann@example.com";
+  expect((await ann.plain(["login", "--no-open"], { token: "" })).code).toBe(0);
+  Object.assign(job, { status: "failed", retryable: true });
+  expect((await tracing(ann, { tide: held() }, "")).rows).toMatchObject([{ status: "failed", next: expect.stringMatching(new RegExp(`^reslope --account=\\S+ uploads retry ${id}$`)) }]);
   // An older server names none.
   const unnamed = await tracing(ann, { tide: running });
   expect(unnamed).toMatchObject({ rows: [{ status: "running", upload: null, next: null }], text: expect.stringContaining("reslope uploads list shows which") });

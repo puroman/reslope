@@ -435,7 +435,8 @@ reslope uploads operation YOUR_KEY           # the --operation-key of publish or
 ```
 
 - **`list`** has your last 50 open uploads and the last 50 folders and archives that were submitted, newest first, until they
-  expire. An older server lists only what was submitted, and `note` says so; `status` works for open ones there too.
+  expire. An older server lists only what was submitted; `note` in `--json` says so, and so does an empty list. `status` works for
+  open ones there too.
 - **An open upload** has the status `uploading`. `source` says what is being sent: `archive`, `folder` or `files` (single files), and
   `name` is the file name of an archive. `source` is `null` once it was submitted, and on an older server. `receivedFiles` and
   `receivedBytes` say what has arrived. `unfinishedFiles` is only in `status`.
@@ -445,8 +446,9 @@ reslope uploads operation YOUR_KEY           # the --operation-key of publish or
   this is known.
 - **`retry`** works for a failed upload with `"retryable": true`. For any other it exits with 1 and says why. `--no-wait` returns at once.
 - **`cancel`** gives up an open or failed upload. Its files are deleted for good, and no artifact changes. It asks first; without a
-  terminal it needs `--yes`. An upload that the server is working on, or that is published, cannot be cancelled. Afterwards `publish` or
-  `update` can send the same files again with the same `--operation-key`; an older server keeps the key of a failed upload, and the
+  terminal it needs `--yes`. An upload that the server is working on, or that is published, cannot be cancelled. Afterwards the same
+  `publish` or `update` command with the same files and the same `--operation-key` can send them again, up to seven days after the
+  first try; an older server keeps the key of a failed upload, and the
   command says so. A server that cannot cancel gets no request, and the command exits with 1.
 - **`operation`** gives `publications`: one entry, or two if the key was used for files and also as it is, as
   `update --capabilities` without files and the API do. Give the same `--base`, account, `--tenant` and `--share-token` as `publish`.
