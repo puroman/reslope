@@ -7,7 +7,6 @@ import { ConfirmProvider } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import RenameDialog from "@reslope/ui/reader/rename-dialog";
 import SiteDownload from "@reslope/ui/reader/site-download";
-import { DataCopySettings } from "@reslope/ui/reader/fork-data-dialog";
 import VersionHistory, { useVersions } from "@reslope/ui/reader/version-history";
 import { FixtureLocale } from "./ui-locale";
 
@@ -24,7 +23,6 @@ function Panels() {
   const panels: Record<string, ReactNode> = {
     "/history": <Versions selected={new URLSearchParams(location.search).get("version") ?? "id7"} />,
     "/download": <SiteDownload slug={slug} request={request} />,
-    "/copy-settings": <DataCopySettings slug={slug} title="Report" allowed request={request} onSaved={() => note("saved")} onClose={() => note("closed")} />,
     "/title": <RenameDialog slug={slug} title="Quarterly report" onSaved={() => note("renamed")} onClose={() => note(`${document.body.dataset.note ?? ""} closed`)} />,
   };
   return <main id="main" style={{ padding: 24 }}>{panels[location.pathname]}</main>;
