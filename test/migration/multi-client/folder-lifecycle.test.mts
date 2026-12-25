@@ -100,21 +100,21 @@ for (const mount of ["", "/migration"]) {
       const failRename = (request: any) => void (request.method() === "PATCH"
         ? request.respond({ status: 503, contentType: "application/json", body: '{"error":"Try later"}' }) : request.continue());
       imported.on("request", failRename);
-      await imported.locator('::-p-aria(Confirm changes[role="button"])').click();
+      await imported.locator('::-p-aria(Save[role="button"])').click();
       await imported.waitForSelector(renaming + " [role=alert]");
       assert.equal(await imported.$eval(renaming + " input", input => (input as HTMLInputElement).value), "Renamed fixture folder");
-      assert.match(await imported.$eval(".app-title", el => el.textContent), /Imported fixture folder/);
+      assert.match(await imported.$eval(".app-heading", el => el.textContent), /Imported fixture folder/);
       imported.off("request", failRename);
       await imported.setRequestInterception(false);
-      await imported.locator('::-p-aria(Confirm changes[role="button"])').click();
-      await imported.waitForFunction(() => document.querySelector(".app-title")?.textContent.includes("Renamed fixture folder"));
+      await imported.locator('::-p-aria(Save[role="button"])').click();
+      await imported.waitForFunction(() => document.querySelector(".app-heading")?.textContent.includes("Renamed fixture folder"));
       assert.equal((await shelf(imported)).folders.find((row: any) => row.id === folder.id).name, "Renamed fixture folder");
       step = "delete the imported folder";
       await imported.reload({ waitUntil: "domcontentloaded" });
       await imported.waitForSelector("#feed-results[data-ready]");
       await imported.waitForSelector(row);
       await imported.locator('button[aria-label="Folder actions"]').click();
-      await imported.locator('::-p-aria(Delete folder[role="menuitem"])').click();
+      await imported.locator('::-p-aria(Delete[role="menuitem"])').click();
       const deletion = '[role="dialog"]:has(.scope-object)';
       await imported.locator(deletion + " button[type=submit]:not([disabled])").click();
       await imported.locator(deletion + ' ::-p-aria(Delete folder[role="button"])').click();

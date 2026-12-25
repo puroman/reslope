@@ -23,7 +23,11 @@ for (const mount of ["", "/migration"]) {
     const owner = await browser.newPage();
     await owner.setViewport({ width: 800, height: 800 });
     owner.setDefaultTimeout(12_000);
-    const adminLink = `.app-side-foot a[href="${mount}/admin"]`;
+    const adminLink = `[role=menu] a[href="${mount}/admin"]`;
+    const openAccount = async () => {
+      await owner.locator(".app-account .account-trigger > button").click();
+      await owner.waitForSelector("[role=menu]", { visible: true });
+    };
     const route = "/admin/tenants/init";
     const hidden = await owner.goto(publicUrl + route, { waitUntil: "domcontentloaded" });
     assert.equal(hidden!.status(), 404);
@@ -32,6 +36,9 @@ for (const mount of ["", "/migration"]) {
     await signIn(owner, publicUrl, mount, "collaborator");
     await owner.waitForSelector('.app-head button[aria-label="Fixture Collaborator"]', { visible: true });
     await openWorkspaceNavigation(owner, mount);
+    await owner.keyboard.press("Escape");
+    await owner.waitForSelector('button[aria-controls="feed-filters"][aria-expanded="false"]');
+    await openAccount();
     assert.equal(await owner.$(adminLink), null);
     assert.equal((await owner.goto(publicUrl + route, { waitUntil: "domcontentloaded" }))!.status(), 404);
 
@@ -60,7 +67,7 @@ for (const mount of ["", "/migration"]) {
     }
     assert.ok(await owner.$(back + ":focus"), "The Settings return link is reachable with Tab");
     await Promise.all([owner.waitForNavigation({ waitUntil: "domcontentloaded" }), owner.keyboard.press("Enter")]);
-    await openWorkspaceNavigation(owner, mount);
+    await openAccount();
     await owner.waitForSelector(adminLink, { visible: true });
     assert.equal(new URL(owner.url()).pathname, mount + "/");
     assert.equal(await owner.$(".site-header .header-section"), null);

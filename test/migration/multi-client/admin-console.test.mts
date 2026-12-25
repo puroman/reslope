@@ -41,7 +41,8 @@ for (const mount of ["", "/migration"]) {
     await login("collaborator");
     await gate();
     await login("owner");
-    await page.waitForSelector(`.app-side-foot a[href="${mount}/admin"]`, { visible: true });
+    await page.locator(".app-account .account-trigger > button").click();
+    await page.waitForSelector(`[role=menu] a[href="${mount}/admin"]`, { visible: true });
     for (const [route, selector, title] of screens) {
       await openPage(page,publicUrl + route);
       await page.waitForSelector(selector);

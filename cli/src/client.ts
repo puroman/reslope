@@ -10,6 +10,7 @@ import type {
   DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
 } from "./data-contract.js";
 import { t } from "./i18n.js";
+import type { CommentMention } from "./mention-types.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertUnchanged, fileBlob, safeRelativePath } from "./archive.js";
 
@@ -89,6 +90,9 @@ export interface CreatedSite extends PublicationEffects {
   notice?: string;
 }
 
+/** What a copy gets of the shared data. Only "ready" has numbers. */
+export interface ForkData { state: "empty" | "disabled" | "ready"; documents?: number; collections?: number }
+
 export interface VersionResult extends PublicationEffects {
   visibility?: AccessLevel;
   versionId: string;
@@ -133,6 +137,16 @@ export interface SiteViews {
   summary: { windowMs: number; opens: number; uniqueViewers: number; lastViewedAt: number | null };
 }
 
+export interface CommentMessage {
+  id: string; isRoot: boolean; revision: number; createdAt: number; authorUserId: string; authorDisplayName?: string | null;
+  content: { state: "visible"; body: string; format?: "plain" | "lightweight"; mentions?: CommentMention[] } | { state: "deleted" };
+  attachments?: { id: string }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
+}
+export interface CommentThread {
+  thread: { id: string; revision: number; resolution: { status: "open" | "resolved" } };
+  messages: { items: CommentMessage[]; nextCursor: string | null };
+  permissions: { canResolve: boolean; canReopen: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
+}
 export type LinkMode = "view" | "comment" | "edit";
 /** `pending`: invited by address, not by account. It opens the link for whoever signs in with that verified address. */
 export interface LinkPerson { userId: string | null; email: string | null; displayName: string | null; pending?: boolean }
@@ -707,9 +721,14 @@ export class ReslopeClient {
   deletable(slug: string) { return this.get<{ title: string; permissions?: { canDelete?: boolean } }>(site(slug), { view: "metadata", controls: "reader" }); }
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
   rollback(slug: string, versionId: string) { return this.post<VersionResult>(site(slug) + "/rollback", { versionId }); }
-  fork(slug: string) { return this.post<CreatedSite>(site(slug) + "/fork"); }
-  export(slug: string, version_id?: string) {
-    return this.request("GET", site(slug) + "/export", { query: { version_id } }, async res =>
+  /** Whether the shared data can be copied. `allowCopy` is only for the owner. */
+  forkData(slug: string, source_version_id?: string) { return this.get<{ data: ForkData; allowCopy?: boolean }>(site(slug) + "/fork", { source_version_id }); }
+  fork(slug: string, choice: { data?: "copy"; source_version_id?: string } = {}) { return this.post<CreatedSite>(site(slug) + "/fork", choice); }
+  setDataCopy(slug: string, allowCopy: boolean) { return this.request<{ allowCopy: boolean }>("PATCH", site(slug) + "/fork", { body: { allowCopy } }); }
+  /** Not repeated without an answer: the second one would only say that the artifact belongs to somebody else. */
+  transfer(slug: string, email: string) { return this.post<{ ok: true; ownerId: string }>(site(slug) + "/ownership", { email }); }
+  export(slug: string, version_id?: string, withData?: true) {
+    return this.request("GET", site(slug) + "/export", { query: { version_id, include_data: withData && 1 } }, async res =>
       ({ zip: await bytesOf(res), versionId: res.headers.get("x-artifact-version") }));
   }
   exportManifest(slug: string, version_id?: string) {
@@ -835,12 +854,35 @@ export class ReslopeClient {
     const { aggregate, allVersions, ...filters } = opts;
     return this.get<Record<string, unknown>>(site(slug) + "/comments/agent-list", { ...filters, aggregate: aggregate || undefined, allVersions: allVersions || undefined });
   }
-  readComment(slug: string, thread: string, cursor?: string, limit?: number) {
+  readComment<T = Record<string, unknown>>(slug: string, thread: string, cursor?: string, limit?: number) {
     const path = site(slug) + "/comments/" + enc(thread);
-    return this.get<Record<string, unknown>>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
+    return this.get<T>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
   }
   commentContext(slug: string, thread: string) {
     return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
+  }
+  /** Where a new comment goes: the entry file and version that this reader gets. */
+  discussion(slug: string) {
+    return this.get<{ discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader" });
+  }
+  /** The server writes one comment for each `clientRequestId`, so a call without an answer can be sent again. That is what `receipt` turns on. */
+  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string }) {
+    return this.request<CommentThread>("POST", site(slug) + "/comments", { body, receipt: body.clientRequestId });
+  }
+  replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string }) {
+    return this.request<CommentMessage>("POST", site(slug) + "/comments/" + enc(thread) + "/messages", { body, receipt: body.clientRequestId });
+  }
+  editComment(slug: string, thread: string, id: string, body: { expectedRevision: number; body: string; mentions: CommentMention[]; bodyFormat?: string }) {
+    return this.request<CommentMessage>("PATCH", site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id), { body });
+  }
+  deleteComment(slug: string, thread: string, id: string, expectedRevision: number) {
+    return this.request<CommentMessage>("DELETE", site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id), { body: { expectedRevision } });
+  }
+  setCommentStatus(slug: string, thread: string, body: { status: "open" | "resolved"; expectedRevision: number }) {
+    return this.request<CommentThread["thread"]>("PATCH", site(slug) + "/comments/" + enc(thread) + "/status", { body });
+  }
+  reactToComment(slug: string, thread: string, id: string, body: { emoji: string; reacted: boolean }) {
+    return this.put<CommentMessage["reactions"]>(site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id) + "/reactions", body);
   }
   commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
   setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }

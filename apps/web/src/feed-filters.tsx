@@ -1,101 +1,76 @@
-import { Clock3, Folder, House, Inbox, Pin, Plus, User2, Users, Globe, type LucideIcon } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
-import type { FeedScope } from "@reslope/contracts/directory";
-import { cn } from "@reslope/ui/cn";
-import { Button, Count, Input, NavButton, NavGroup } from "@reslope/ui/design";
-import { brandIcon, errorClass } from "@reslope/ui/feed/classes";
-import { DirectoryFilters, FormatFilter } from "@reslope/ui/feed/filter-fields";
-import { RailGroup, RAIL_GROUP_LIMIT } from "@reslope/ui/feed/rail-group";
+import { Clock3, Folder, Globe, Hash, House, Pin, Plus, User2, Users } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Button, Count, NavButton, NavGroup, useConfirm } from "@reslope/ui/design";
+import { errorClass } from "@reslope/ui/feed/classes";
 import { useUi } from "@reslope/ui/runtime";
 import type { Presentation } from "./presentation";
 
 export type FilterChange = (patch: Record<string, string | string[] | null>) => void;
 
-type ScopeEntry = readonly [scope: FeedScope | "recent", label: string, icon: LucideIcon, count: number | undefined];
+export const SCOPES = [
+  ["feed", "All", House],
+  ["owned", "Yours", User2],
+  ["collab", "Shared with you", Users],
+  ["pinned", "Pinned", Pin],
+  ["recent", "Recent", Clock3],
+  ["public", "Public", Globe],
+] as const;
 
-function ScopeRows({ entries, current, select }: { entries: readonly ScopeEntry[]; current: (scope: ScopeEntry[0]) => boolean; select: (scope: ScopeEntry[0]) => void }) {
-  const { t } = useUi();
-  return <NavGroup>
-    {entries.map(([scope, label, Icon, count]) => <NavButton key={scope} id={"feed-scope-" + scope} current={current(scope)}
-      icon={<Icon className={scope === "pinned" ? cn("fill-current", brandIcon) : undefined} />}
-      trailing={Boolean(count) && <Count>{count}</Count>} onClick={() => select(scope)}>{t(label)}</NavButton>)}
-  </NavGroup>;
-}
+/** What narrows a place down. Old addresses still carry filters that have no control any more. */
+export const FILTERS = ["q", "kind", "tag", "sharing", "include_drafts", "include_retired"];
+/** Every place in the sidebar starts without the filters of the one before. */
+const start = Object.fromEntries([...FILTERS, "scope", "folder"].map(key => [key, null]));
 
-export function FeedFilters({ listing, close, change, recent, recentCount, createLocalFolder, search }: {
-  createLocalFolder?: (name: string) => string | null; recent: boolean; recentCount: number; listing: Presentation; close: () => void; change: FilterChange;
+export function FeedFilters({ listing, close, change, recent, createLocalFolder, search, visitor }: {
+  createLocalFolder?: (name: string) => string | null; recent: boolean; close: () => void; change: FilterChange;
   search?: ReactNode;
+  /** Someone without an account, where publishing needs one. */
+  visitor: boolean;
+  /** Without a query, no place is the current one. */
+  listing: Partial<Pick<Presentation, "query" | "total" | "folders" | "tagCounts">>;
 }) {
   const { t, json } = useUi();
-  const { query, scopeCounts, tagCounts, tagGroups, folders, folderCounts } = listing;
-  const [draft, setDraft] = useState<string | null>(null);
+  const { prompt } = useConfirm();
   const [error, setError] = useState("");
-  const editing = useRef(false);
-  const [saving, setSaving] = useState(false);
-  if (!("folder" in query)) return null;
+  const [open, setOpen] = useState(false);
+  const { query, total = 0, folders = [], tagCounts = [] } = listing;
+  const folder = query && "folder" in query ? query.folder : "all", picked = query?.tags ?? [];
+  const tags = [...new Set([...tagCounts.map(({ tag }) => tag), ...picked])].sort((a, b) => a.localeCompare(b));
 
-  const selectedFolder = query.folder;
-  const scopes = [
-    ["feed", "All", House, scopeCounts?.all],
-    ["pinned", "Pinned", Pin, scopeCounts?.pinned],
-    ["owned", "Yours", User2, scopeCounts?.owned],
-    ["collab", "Shared with you", Users, scopeCounts?.shared],
-    ["recent", "Recently viewed", Clock3, recentCount],
-    ["public", "Public", Globe, listing.publicCount],
-  ] as const satisfies readonly ScopeEntry[];
-
-  function selectScope(scope: FeedScope | "recent") {
+  function go(place: Record<string, string>) {
     close();
-    change({ scope: scope === "feed" ? null : scope, folder: null });
+    change({ ...start, ...place });
   }
-  function selectFolder(id: string) {
-    close();
-    change({ folder: id === selectedFolder ? null : id });
-  }
-  async function createFolder() {
-    if (!editing.current) return;
-    editing.current = false;
-    const name = draft?.trim();
-    setDraft(null);
+  async function newFolder() {
+    const name = (await prompt({ title: t("New folder"), label: t("Folder name"), required: true, confirmLabel: t("Create") }))?.trim();
     if (!name) return;
-    if (createLocalFolder) { const id = createLocalFolder(name); if (id) selectFolder(id); return; }
-    setSaving(true);
     setError("");
     try {
-      const result = await json<{ folder: { id: string } }>("/api/v1/me/folders", { method: "POST", body: { name } });
-      selectFolder(result.folder.id);
+      const id = createLocalFolder ? createLocalFolder(name)
+        : (await json<{ folder: { id: string } }>("/api/v1/me/folders", { method: "POST", body: { name } })).folder.id;
+      if (id) go({ folder: id });
     } catch (failure) {
       setError(t("The change was not saved to your account: {error}", { error: failure instanceof Error ? failure.message : t("Failed to load") }));
-    } finally {
-      setSaving(false);
     }
   }
-  const folderEntries = [{ id: "unfiled", name: t("Unfiled") }, ...(folders ?? [])];
+  const entry = (current: boolean) => ({ current, trailing: current && total > 0 && <Count>{total}</Count> });
   return <>
     {search}
-    <ScopeRows entries={scopes.filter(([scope]) => listing.viewer || listing.anonymous || scope === "feed" || scope === "recent" || scope === "public")}
-      current={scope => recent ? scope === "recent" : scope === query.scope && (scope === "pinned" || scope === "public" || selectedFolder === "all")}
-      select={selectScope} />
-    {(listing.viewer || listing.anonymous || recent) && <FormatFilter counts={listing.kindCounts ?? { single: 0, folder: 0, document: 0 }} kind={query.kind} select={id => {
-      close(); change({ kind: query.kind === id ? null : id });
-    }} />}
-    {!recent && listing.viewer && <DirectoryFilters groups={tagGroups ?? []} counts={tagCounts ?? []} tags={query.tags}
-      toggleTag={tag => { close(); change({ tag: query.tags.includes(tag) ? query.tags.filter(value => value !== tag) : [...query.tags, tag] }); }} />}
-    {!recent && (listing.viewer || listing.anonymous) && query.scope !== "public" && <RailGroup id="folders" label={t("Folders")} limit={RAIL_GROUP_LIMIT} actions={
-      <Button variant="ghost" size="xs" iconOnly compactTouch aria-label={t("New folder")} disabled={saving} onClick={() => {
-        if (editing.current) return;
-        editing.current = true; setDraft(""); setError("");
-      }}><Plus aria-hidden="true" /></Button>
-    } items={folderEntries.map(({ id, name }) => {
-      const unfiled = id === "unfiled";
-      const Icon = unfiled ? Inbox : Folder;
-      return { key: id, active: selectedFolder === id, node: <NavButton data-folder-id={id} current={selectedFolder === id} icon={<Icon />}
-        trailing={<Count>{(unfiled ? folderCounts?.unfiled : folderCounts?.byId[id]) ?? 0}</Count>} onClick={() => selectFolder(id)}>{name}</NavButton> };
-    })} footer={draft !== null && <form className="px-1 py-0.5" onSubmit={event => { event.preventDefault(); void createFolder(); }}>
-      <Input autoFocus maxLength={40} placeholder={t("Folder name")} aria-label={t("New folder name")}
-        value={draft} onChange={event => setDraft(event.target.value)} onBlur={() => void createFolder()}
-        onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); editing.current = false; setDraft(null); } }} />
-    </form>} />}
-    {error && <p className={errorClass} role="alert">{error}</p>}
+    <NavGroup>
+      {SCOPES.filter(([scope]) => !visitor || scope === "public").map(([scope, label, Icon]) =>
+        <NavButton key={scope} id={"feed-scope-" + scope} icon={<Icon />} onClick={() => go(scope === "feed" ? {} : { scope })}
+          {...entry(scope === (recent ? "recent" : query?.scope) && folder === "all" && !picked.length)}>{t(label)}</NavButton>)}
+    </NavGroup>
+    {!visitor && <NavGroup heading={t("Folders")} actions={
+      <Button variant="ghost" size="sm" iconOnly aria-label={t("New folder")} onClick={() => void newFolder()}><Plus aria-hidden="true" /></Button>
+    }>
+      {folders.map(({ id, name }) => <NavButton key={id} data-folder-id={id} icon={<Folder />} onClick={() => go({ folder: id })}
+        {...entry(folder === id)}>{name}</NavButton>)}
+      {error && <p className={errorClass} role="alert">{error}</p>}
+    </NavGroup>}
+    {tags.length > 0 && <NavGroup id="feed-tags" heading={t("Tags")} folded={!open} onToggleFold={() => setOpen(!open)}>
+      {tags.filter(tag => open || picked.includes(tag)).map(tag => <NavButton key={tag} icon={<Hash />} onClick={() => go({ tag, ...(query?.scope === "public" && { scope: "public" }) })}
+        {...entry(picked.includes(tag))} title={tag}>{tag}</NavButton>)}
+    </NavGroup>}
   </>;
 }

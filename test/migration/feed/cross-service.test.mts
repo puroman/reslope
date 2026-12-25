@@ -202,7 +202,7 @@ for (const [basePath, callbackPath, account] of [
     await page.waitForSelector("#feed-scope-public", { visible: true });
     await page.waitForFunction(() => Boolean(document.documentElement.dataset.theme));
     if (!await page.$eval("#feed-scope-public", element => element.checkVisibility() && element.getBoundingClientRect().width > 0).catch(() => false)) {
-      await page.click('button[aria-label="Toggle filters"]');
+      await page.click('button[aria-label="Toggle sidebar"]');
       await page.waitForSelector("#feed-scope-public", { visible: true });
     }
     const publicNavigation = page.waitForResponse((response) =>

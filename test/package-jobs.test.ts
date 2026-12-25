@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { acknowledgeJobs, jobNotice, readJobReceipts } from "@reslope/ui/account/job-notices";
 import { setSharingPreference } from "@/lib/application/account/sharing-preferences";
 import { POST as publish } from "@/lib/application/publication";
 import * as effects from "@/lib/application/publication-effects";
@@ -266,7 +265,7 @@ describe("Retrying a failed upload", () => {
     expect(await job.state()).toMatchObject({ status: "completed", attempts: 2, retryable: false });
   });
 
-  it("announces a second exhausted retry budget even after the first failure was read", async () => {
+  it("gives a retried upload a new generation and a full retry budget", async () => {
     const job = await queued();
     vi.spyOn(getPublisher("package"), "sizeOf").mockRejectedValue(new Error("storage offline"));
     async function exhaust() {
@@ -278,8 +277,6 @@ describe("Retrying a failed upload", () => {
     }
     const first = await exhaust();
     expect(first.generation).toEqual(expect.any(String));
-    const receipts = readJobReceipts(JSON.stringify(acknowledgeJobs([first], {})));
-    expect(jobNotice([first], receipts)).toBeNull();
     const payload = async () => JSON.parse(String((await job.row()).payload));
     const before = await payload();
     const again = await (await job.retry()).json();
@@ -290,10 +287,6 @@ describe("Retrying a failed upload", () => {
 
     const second = await exhaust();
     expect(second.generation).toBe(again.generation);
-    expect(jobNotice([second], receipts)).toBe("failed");
-    const refreshed = await job.state();
-    expect(jobNotice([refreshed], receipts)).toBe("failed");
-    expect(jobNotice([refreshed], acknowledgeJobs([second], receipts))).toBeNull();
   });
 });
 

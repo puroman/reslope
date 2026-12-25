@@ -65,6 +65,70 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
   let published = 0;
   const publish = async (): Promise<string> => (await done("owner", "publish", page, "--title", "Tide " + ++published)).slug;
 
+  it("comments add, reply, edit, resolve, reopen, react and delete, each within the rights of the person", async () => {
+    const slug = await publish(), { pool } = database!, comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args);
+    await done("owner", "access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    const stored = async (id: string) => (await pool.query("SELECT body, rich_content, deleted_at FROM comment_messages WHERE id=$1", [id])).rows[0];
+    const requestId = crypto.randomUUID(), started = await comments("owner", "add", slug, "More **contrast**", "--request-id", requestId), { threadId: thread, messageId: first } = started;
+    expect(started).toMatchObject({ slug, file: "index.html", shareId: null });
+    expect(await comments("owner", "add", slug, "More **contrast**", "--request-id", requestId)).toEqual(started);
+    expect(await reslope("owner", "comments", "add", slug, "Something else", "--request-id", requestId)).toMatchObject({ code: 4, value: undefined });
+    expect((await pool.query("SELECT 1 FROM comment_messages m JOIN comment_threads t ON t.id=m.thread_id JOIN comment_spaces s ON s.id=t.space_id JOIN sites a ON a.id=s.site_id WHERE a.slug=$1", [slug])).rows).toHaveLength(1);
+    expect((await stored(first)).rich_content).toMatchObject({ body: "More **contrast**", format: "plain" });
+
+    const { messageId: answer } = await comments("team", "reply", slug, thread, "Use blue");
+    // An edit keeps the format and the mention, which only the browser can write today.
+    const { rows: [{ display_name: label }] } = await pool.query("SELECT display_name FROM users WHERE id=$1", [actors.owner.id]), body = `@${label} **use** blue`;
+    const reply = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments/${thread}/messages`, { method: "POST", headers: { authorization: "Bearer " + actors.team.token, "content-type": "application/json" },
+      body: JSON.stringify({ clientRequestId: crypto.randomUUID(), body, bodyFormat: "lightweight", mentions: [{ userId: actors.owner.id, label, start: 0, end: label.length + 1 }] }) });
+    expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+    const { id: mentioning } = await reply.json();
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: true, mentionsRemoved: [] });
+    expect((await stored(mentioning)).rich_content).toMatchObject({ body: `Please, @${label} **use** blue`, format: "lightweight", mentions: [{ userId: actors.owner.id, start: 8 }] });
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: false });
+
+    expect(await reslope("team", "comments", "delete", slug, thread, first, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not let you delete") });
+    expect(await reslope("team", "comments", "edit", slug, thread, first, "Mine")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("team", "comments", "resolve", slug, thread)).toMatchObject({ code: 1, value: undefined });
+    expect((await stored(first)).deleted_at).toBeNull();
+
+    expect(await comments("team", "react", slug, thread, first, "❤")).toMatchObject({ reacted: true, changed: true });
+    expect(await comments("team", "react", slug, thread, first, "❤️")).toMatchObject({ changed: false });
+    expect(await comments("team", "react", slug, thread, first, "❤", "--remove")).toMatchObject({ reacted: false, changed: true });
+
+    const other = (await comments("team", "add", slug, "Second")).threadId;
+    expect(await comments("owner", "resolve", slug, thread, other)).toMatchObject({ changed: true, threads: [{ id: thread, changed: true }, { id: other, changed: true }] });
+    expect(await comments("owner", "resolve", slug, thread)).toMatchObject({ changed: false });
+    expect(await reslope("team", "comments", "reopen", slug, thread, other)).toMatchObject({ code: 5, value: { threads: [{ id: thread, changed: false }, { id: other, changed: true }] } });
+
+    // Whoever runs the artifact may delete what others wrote. The thread stays without its first message.
+    expect(await comments("owner", "delete", slug, thread, answer, "--dry-run")).toMatchObject({ message: { id: answer, firstLine: "Use blue" }, dryRun: true });
+    expect((await stored(answer)).deleted_at).toBeNull();
+    await comments("owner", "delete", slug, thread, answer, "--yes");
+    await comments("owner", "delete", slug, thread, first, "--yes");
+    expect(await stored(first)).toMatchObject({ body: null, rich_content: null });
+    expect(await comments("owner", "delete", slug, thread, first, "--yes")).toMatchObject({ changed: false });
+    const left = await comments("team", "read", slug, thread);
+    expect(left.messages.items.map((row: { content: { state: string } }) => row.content.state)).toEqual(["deleted", "deleted", "visible"]);
+    expect(left.messages.items[0]).toMatchObject({ id: first, authorUserId: actors.owner.id });
+
+    // Through a link that is pinned to the first version, while the artifact has a new one.
+    const { share, token } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment", versionId: started.versionId }) })).json();
+    const newer = join(dir, "newer.html");
+    writeFileSync(newer, "<!doctype html><title>Tide</title><p>Newer table</p>");
+    await done("owner", "update", slug, newer, "--expected-version", started.versionId);
+    const apart = await comments("team", "add", slug, "On the link", "--share-token", token);
+    expect(apart).toMatchObject({ versionId: started.versionId, shareId: share.id, file: "index.html" });
+    expect((await comments("team", "list", slug, "--version-id", apart.versionId, "--share-id", share.id, "--share-token", token)).items).toMatchObject([{ threadId: apart.threadId }]);
+    expect((await comments("owner", "add", slug, "On the new one")).versionId).not.toBe(started.versionId);
+
+    expect(await reslope(operator, "comments", "add", slug, "Nobody")).toMatchObject({ code: 2, value: undefined });
+    await done("owner", "comments", "policy", slug, "off");
+    expect(await reslope("team", "comments", "reply", slug, thread, "Late")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+    await done("owner", "comments", "policy", slug, "members");
+    expect(await reslope("team", "comments", "add", slug, "Late")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+  }, 60_000);
+
   it("comments policy shows and sets who may comment", async () => {
     // The owner's default is what the artifact follows until somebody sets something on it.
     await database!.pool.query(`INSERT INTO sharing_defaults (tenant_id, user_id, audience, comments, updated_at)
@@ -331,6 +395,40 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     rmSync(join(dir, "profile", "uploads"), { recursive: true });
     expect(await done("owner", ...command)).toMatchObject({ slug });
     expect((await done("owner", "uploads", "operation", "neap tide")).publications).toMatchObject([{ artifact }]);
+  }, 60_000);
+
+  it("publish saves tags, a card and a folder, and a repeat leaves what changed since", async () => {
+    const make = async (name: string) => (await done("owner", "folders", "create", name)).folder.id as string, folder = await make("Filed tables"), other = await make("Filed drafts");
+    const args = ["publish", page, "--title", "Filed tide", "--tag", "Project: Tide", "--tag", "type:report", "--card", '{"headline":"High tide"}', "--operation-key", "filed tide"];
+    const { slug, ...saved } = await done("owner", ...args, "--folder", folder);
+    expect(saved).toMatchObject({ tags: ["project:tide", "type:report"], preview: { source: "card" }, folderId: folder, notSaved: [] });
+    expect(saved).not.toHaveProperty("previewNextStep");
+    expect((await done("owner", "find", "--folder", folder, "--tag", "project:tide")).artifacts.map((row: { slug: string }) => row.slug)).toEqual([slug]);
+    expect(await done("owner", "preview", slug)).toMatchObject({ source: "card", card: { headline: "High tide" } });
+
+    // Another machine has the key, but no record of what was sent.
+    const forget = () => rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    forget();
+    expect(await done("owner", ...args, "--folder", folder)).toMatchObject({ slug, folderId: folder, notSaved: [] });
+    await done("owner", "tags", slug, "email");
+    await done("owner", "set", slug, "--folder", other);
+    forget();
+    expect(await reslope("owner", ...args, "--folder", folder)).toMatchObject({ code: 5, value: { slug, notSaved: ["tags: now it is email", expect.stringContaining("Filed drafts")] } });
+    expect((await done("owner", "tags", slug)).tags).toEqual(["email"]);
+
+    // With --visibility the server gives the content, access and an automatic card in one request.
+    const png = join(dir, "card.png");
+    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    const open = ["publish", page, "--title", "Open tide", "--visibility", "team", "--card-png", png, "--tag", "email", "--operation-key", "open tide"];
+    const first = await done("owner", ...open);
+    expect(first).toMatchObject({ access: "team", tags: ["email"], preview: { source: "png" }, notSaved: [] });
+    await done("owner", "tags", first.slug, "type:report");
+    forget();
+    expect(await reslope("owner", ...open)).toMatchObject({ code: 5, value: { slug: first.slug, preview: { source: "png" }, notSaved: ["tags: now it is type:report"] } });
+
+    await done("owner", "folders", "share", folder, "--audience", "login", "--yes");
+    expect(await reslope("owner", "publish", page, "--title", "Shared tide", "--folder", folder)).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
+    expect((await done("owner", "find", "Shared", "--sort", "title")).artifacts).toEqual([]);
   }, 60_000);
 
   it("uploads finds a publication by the key that publish takes", async () => {
@@ -918,6 +1016,60 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const slug of [first, second]) expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(404);
     expect(await done(operator, "admin", "artifacts", "undelete", first)).toMatchObject({ changed: true });
     expect(await reslope(operator, "folders", "list")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("copies an artifact with its data, and hands one over to a new owner", async () => {
+    const mine = (...args: string[]) => done("owner", ...args), member = "member@team.example.test", rules = join(dir, "db.json"), next = join(dir, "next.html"), zip = join(dir, "with-data.zip");
+    writeFileSync(rules, JSON.stringify({ db: {} }));
+    writeFileSync(next, "<!doctype html><title>Tide</title><p>Second table</p>");
+    const { slug } = await mine("publish", page, "--title", "Tide " + ++published, "--capabilities", rules), { currentVersionId: first } = await mine("info", slug);
+    await mine("data", "set", slug, "docs/one", JSON.stringify({ height: 4 }));
+    await mine("access", slug, "team");
+    expect(await done("team", "fork", slug, "--check")).toEqual({ slug, canCopyData: true, state: "ready", documents: 1, collections: 1 });
+    const copy = await done("team", "fork", slug, "--with-data"), bare = await done("team", "fork", slug);
+    expect(copy).toMatchObject({ data: { documents: 1, collections: 1 } });
+    expect(JSON.stringify(await done("team", "data", "get", copy.slug, "docs/one"))).toContain('"height":4');
+    expect(JSON.stringify((await reslope("team", "data", "get", bare.slug, "docs/one")).value ?? null)).not.toContain("height");
+
+    await mine("update", slug, next, "--expected-version", first);
+    const old = await mine("fork", slug, "--version-id", first);
+    expect((await mine("read", old.slug)).text).toContain("Tide table");
+    expect((await mine("read", slug)).text).toContain("Second table");
+
+    expect(await mine("export", slug, "--with-data", "--out", zip)).toMatchObject({ file: zip, withData: true });
+    expect(await reslope("team", "export", slug, "--with-data", "--out", zip + "2")).toMatchObject({ code: 1, value: undefined });
+    expect([existsSync(zip), existsSync(zip + "2")]).toEqual([true, false]);
+
+    const copies = async () => (await done("team", "find", "--limit", "200")).owned.length, before = await copies();
+    expect(await reslope("team", "set", slug, "--data-copy", "off")).toMatchObject({ code: 1, value: undefined });
+    expect(await mine("set", slug, "--data-copy", "off")).toMatchObject({ dataCopy: false });
+    expect(await mine("fork", slug, "--check")).toMatchObject({ canCopyData: false, state: "disabled", othersMayCopy: false });
+    for (const account of ["team", "owner"] as const) expect(await reslope(account, "fork", slug, "--with-data")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("data_copy_disabled") });
+    expect(await copies()).toBe(before);
+
+    expect(await reslope("team", "transfer", slug, "--to", member, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Only its owner can") });
+    expect(await reslope("owner", "transfer", slug, "--to", "nobody@team.example.test", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("user_not_found") });
+    expect(await mine("transfer", slug, "--to", member, "--dry-run")).toMatchObject({ changed: true, mainLinkCloses: false, dryRun: true });
+    expect(await mine("set", slug, "--title", "Still mine")).toMatchObject({ title: "Still mine" });
+    expect(await mine("transfer", slug, "--to", member, "--yes")).toMatchObject({ owner: member, ownerId: actors.team.id, changed: true });
+    expect(await done("team", "transfer", slug, "--to", member, "--yes")).toMatchObject({ changed: false });
+    expect(await done("team", "set", slug, "--data-copy", "on")).toMatchObject({ dataCopy: true });
+    expect((await reslope("owner", "set", slug, "--data-copy", "off")).code).toBe(1);
+    expect((await reslope("owner", "delete", slug)).code).toBe(1);
+    expect(await reslope("owner", "access", "show", slug)).toMatchObject({ code: 1, value: undefined });
+    // The main link stays open to the workspace.
+    expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(200);
+
+    // A main link that follows a folder of the old owner closes.
+    const filed = await publish(), { folder } = await mine("folders", "create", "Handover");
+    await mine("folders", "share", folder.id, "--audience", "team", "--yes");
+    await mine("set", filed, "--folder", folder.id, "--confirm");
+    expect((await get("collaborator", "/api/v1/artifacts/" + filed)).status).toBe(200);
+    expect(await reslope(operator, "transfer", filed, "--to", member, "--yes")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("admin artifacts set-owner") });
+    expect(await mine("transfer", filed, "--to", member, "--yes")).toMatchObject({ mainLinkCloses: true });
+    for (const account of ["owner", "collaborator"] as const) expect((await get(account, "/api/v1/artifacts/" + filed)).status).toBe(404);
+    expect(await done("team", "access", "show", filed)).toMatchObject({ artifacts: [{ audience: "private", source: "manual" }] });
+    await mine("folders", "delete", folder.id, "--yes");
   });
 
   it("shares a folder, moves an artifact out and in, and stops the sharing", async () => {

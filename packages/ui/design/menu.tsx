@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cva } from "class-variance-authority";
-import { Check, ChevronRight } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Kbd } from "./kbd";
 import { cn } from "../cn";
@@ -10,7 +10,7 @@ import type { PopoverPlacement } from "./popover";
 
 // Rows touch each other and the popup clips, so the ring of the keyboard stays inside the row.
 // The highlight tints the glass instead of using the opaque accent, which disappears over a bright page in dark.
-const itemVariants = cva(["box-border flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-base/6 no-underline sm:min-h-7.5 sm:text-sm/5 pointer-coarse:min-h-11",
+const itemVariants = cva(["box-border flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 py-0.5 text-base/6 no-underline sm:min-h-7.5 sm:text-sm/5 pointer-coarse:min-h-11",
   focusRing, "focus-visible:-outline-offset-2 data-highlighted:bg-foreground/8 data-popup-open:bg-foreground/8 data-disabled:cursor-not-allowed data-disabled:opacity-64",
   "forced-colors:data-highlighted:outline-1! forced-colors:data-highlighted:-outline-offset-1! forced-colors:data-highlighted:outline-solid!",
 ], {
@@ -67,23 +67,9 @@ export function MenuLinkItem({ label, description, icon, shortcut, tone, render,
   </BaseMenu.LinkItem>;
 }
 
-export function MenuSubmenu({ label, icon, children }: { label: string; icon?: ReactNode; children: ReactNode }) {
-  return <BaseMenu.SubmenuRoot>
-    <BaseMenu.SubmenuTrigger className={itemVariants()} label={label}>
-      <MenuItemContent label={label} icon={icon} />
-      <ChevronRight aria-hidden="true" className={trailing} />
-    </BaseMenu.SubmenuTrigger>
-    <BaseMenu.Portal>
-      <BaseMenu.Positioner className={popupPositioner} side="right" align="start" sideOffset={4}>
-        <BaseMenu.Popup className={popupVariants({ content: "menu" })}>{children}</BaseMenu.Popup>
-      </BaseMenu.Positioner>
-    </BaseMenu.Portal>
-  </BaseMenu.SubmenuRoot>;
-}
-
 export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
   return <BaseMenu.Group>
-    <BaseMenu.GroupLabel className={cn(smallText, "px-2 pt-2 pb-1 text-(--color-text-secondary)")}>{label}</BaseMenu.GroupLabel>
+    <BaseMenu.GroupLabel className={cn(smallText, "truncate px-2 pt-2 pb-1 text-(--color-text-secondary)")}>{label}</BaseMenu.GroupLabel>
     {children}
   </BaseMenu.Group>;
 }

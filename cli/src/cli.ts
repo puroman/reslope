@@ -15,8 +15,10 @@ import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js
 import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
   type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
+import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
+import { commentWriting } from "./comments-write.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
@@ -27,6 +29,7 @@ import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { signIns } from "./sign-ins.js";
 import { uploading } from "./uploads.js";
+import { cardOf, filingOptions, prepareFiling, readFiling, type FilingFlags } from "./publish-filing.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, passcodeOptions, personName, planLink, writePasscode, type LinkRequest, type PasscodePlace } from "./share-links.js";
@@ -142,6 +145,7 @@ Common tasks:
   reslope pins add YOUR_SLUG                 # keep it at the top of my library
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
+  reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -520,7 +524,7 @@ function publishing(s: Session) {
   const options = async (flags: PublicationFlags) => ({
     ...flags, capabilities: await capabilities(flags.capabilities), onProgress: json() ? undefined : err,
   });
-  program.command("publish")
+  filingOptions(program.command("publish")
     .option("--operation-key <key>", t("publication identity; reuse to recover, change to publish another copy"))
     .option("--official", t("designate the uploaded version as the only official version"))
     .option("--draft", t("Mark as Draft"))
@@ -530,16 +534,17 @@ function publishing(s: Session) {
     .option("-t, --title <title>", t("site title"))
     .option("--description <text>", t("one-line description, up to 200 characters"))
     .option("--visibility <state>", t("request main-link access with publication (private, team, unlisted or public)"), parseVisibility)
-    .option("-s, --share <policy>", t("deprecated advanced share: public, login, email, passcode, or none (default); creates an independent discussion"), parsePolicy, false)
-    .action(async (target: string, flags: PublicationFlags) => {
+    .option("-s, --share <policy>", t("deprecated advanced share: public, login, email, passcode, or none (default); creates an independent discussion"), parsePolicy, false))
+    .addHelpText("after", t("Tags, card and folder are checked first, and saved right after the content. If one of them is not saved, the exit code is 5 and the message has a command for each that finishes it. A repeated publication does not replace them: it says what is not as you asked."))
+    .action(async (target: string, flags: PublicationFlags & FilingFlags) => {
       if (flags.official && flags.draft) usage("Draft and Official cannot be set together");
       if (flags.visibility && flags.share) usage("--visibility changes main-link access. Create an independent link with reslope share after publishing.");
-      const c = client(), opts = await options(flags);
+      const asked = await readFiling(target, flags), c = client(), opts = await options(flags), file = asked && await prepareFiling(s, c, asked, flags.operationKey);
       const result = target === "-" ? await publishHtml(c, await io.stdin(), { ...opts, onProgress: undefined }) : await publishPath(c, target, opts);
       const { site, siteUrl, readerUrl, route, share, shareError } = result;
       const { slug, kind, title, versionId, access, visibilityError, visibility, officialVersionId, officialRevision } = site;
-      const description = await details(c, site, flags);
-      const preview = !result.replayed && kind !== "document" && versionId
+      const description = await details(c, site, flags), filed = await file?.(site, result.replayed);
+      const preview = !asked?.card && !result.replayed && kind !== "document" && versionId
         ? await c.sitePreview(slug, versionId).catch(() => undefined) : undefined;
       const args = preview?.previewNextStep?.arguments;
       const previewNextStep = args && {
@@ -549,17 +554,19 @@ function publishing(s: Session) {
       const steps = guidance(c, site);
       const requested = flags.visibility ? { versionId, access, visibilityError } : {};
       emit({ ...description, ...requested, ...steps, officialVersionId, officialRevision, visibility, slug, kind, title,
-        siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep }, () => {
+        siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep, ...filed?.fields }, () => {
         out(`Published ${title} (${kind}, slug ${slug})`);
         out("  site:  " + siteUrl);
         out(`  access: ${requested.access ?? visibility ?? "unknown"} (copying does not change access)`);
         if (share) out(`  share: ${link(share)}  ← give this one to readers`);
+        filed?.lines.forEach(line => io.out(line));
         if (previewNextStep) out("  " + previewNextStep.message + "\n  " + previewNextStep.command);
         if ("notice" in site && site.notice) err("note: " + site.notice);
       });
       report(s, steps);
       const missing = partial(s, site, flags, { description: description.descriptionError, share: shareError });
-      if (missing) throw missing;
+      if (missing && filed?.error) throw new CliError(missing.message + "\n" + filed.error.message, EXIT.partly);
+      if (missing ?? filed?.error) throw missing ?? filed?.error;
     });
   const states = t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)");
   program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
@@ -882,12 +889,7 @@ function revisions(s: Session) {
         throw advised(error);
       }
     });
-  program.command("fork").description(t("Copy a remote artifact into a new independent artifact, leaving its source unchanged"))
-    .argument("<slug>")
-    .action(async (slug: string) => {
-      const c = client();
-      emit(await c.fork(slug), r => out(`Copied ${slug}: ${c.absolute(r.url)}`));
-    });
+  copying(s);
 }
 
 /** The server's message, with what to change in the call below it. */
@@ -1012,19 +1014,24 @@ function library(s: Session) {
         if (r.newTags.length) out("new (not used elsewhere yet): " + r.newTags.join(", "));
       });
     });
-  type Settings = { title?: string; description?: string; tags?: string; folder?: string; confirm?: true; dryRun?: true };
-  program.command("set").description(t("Change an artifact's title, description, tags or folder; creates no version"))
+  type Settings = { title?: string; description?: string; tags?: string; folder?: string; dataCopy?: "on" | "off"; confirm?: true; dryRun?: true };
+  program.command("set").description(t("Change an artifact's title, description, tags, folder or whether others may copy its data; creates no version"))
     .argument("<slug...>", t("artifact identifier; several, up to 100, only with --folder alone"))
     .option("-t, --title <title>", t("new display title"))
     .option("--description <text>", t("one-line description, up to 200 characters; \"\" removes it"))
     .option("--tags <list>", t("the complete new set, comma-separated, e.g. project:cloud,type:report; \"\" removes all"))
     .option("--folder <id>", t("folder ID from folders list, or none to unfile"))
+    .addOption(new Option("--data-copy <state>", t("alone, for one artifact: whether the shared data can be copied with fork --with-data; only the owner can set it")).choices(["on", "off"]))
     .option("--confirm", t("with --folder alone: move also if that changes how an artifact is shared"))
     .option("--dry-run", t("with --folder alone: show what the move would change, and change nothing"))
     .addHelpText("after", t("Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding."))
     .action(async (names: string[], flags: Settings) => {
-      const { title, description, tags, folder, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags].every(value => value === undefined);
-      if ([title, description, tags, folder].every(value => value === undefined)) usage("Give at least one of --title, --description, --tags or --folder");
+      const { title, description, tags, folder, dataCopy, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags].every(value => value === undefined);
+      if (dataCopy) {
+        if (more.length || [title, description, tags, folder, confirm, dryRun].some(value => value !== undefined)) usage("--data-copy stands alone, for one artifact. Make the other changes in a call of their own");
+        return setDataCopy(s, input(() => identifier(slug)), dataCopy === "on");
+      }
+      if (alone && folder === undefined) usage("Give at least one of --title, --description, --tags, --folder or --data-copy");
       if (title !== undefined && !title.trim()) usage("--title cannot be empty");
       if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID or none");
       if ((confirm || dryRun) && (!alone || folder === undefined)) usage("--confirm and --dry-run are only for --folder alone");
@@ -1084,14 +1091,7 @@ function library(s: Session) {
           case "clear": return c.clearSitePreview(slug, guard);
           case "auto": return c.setSitePreview(slug, { auto: true }, guard);
           case "page": return c.setSitePreview(slug, { page: true }, guard);
-          case "png": return c.setSitePreview(slug, { png: await readFile(flags.png!, "base64") }, guard);
-          case "html": return c.setSitePreview(slug, { html: await readFile(flags.html!, "utf8") }, guard);
-          case "card": {
-            let card;
-            try { card = JSON.parse(flags.card!); } catch { return usage("--card must be JSON"); }
-            if (!card || typeof card !== "object" || Array.isArray(card)) usage("--card must be a JSON object");
-            return c.setSitePreview(slug, { card }, guard);
-          }
+          case "png": case "html": case "card": return c.setSitePreview(slug, await cardOf(flags), guard);
           default: return c.sitePreview(slug);
         }
       }
@@ -1188,7 +1188,7 @@ function reading({ program, client, out, err, emit, json, page, shareNotice }: S
         } else if (r.truncated) err(`(truncated: ${r.chars} characters in total; raise --max-chars to see more)`);
       });
     });
-  const comments = program.command("comments").description(t("Read feedback and exact context before updating the same artifact; never marks comments read"));
+  const comments = program.command("comments").description(t("Read and write comments: read feedback and its exact context before updating the same artifact, answer it and resolve it. No command here marks comments as read"));
   const feedback = (value: unknown) => out(JSON.stringify(value, null, json() ? undefined : 2));
   comments.command("list").argument("<slug>").description(t("Defaults to current version/current entrance; explicit aggregate requires management access"))
     .option("--version-id <id>", t("exact comment version")).option("--share-id <id>", t("filter one discussion in aggregate mode"))
@@ -1326,18 +1326,19 @@ function sharing(s: Session) {
       }
     });
   program.command("export").description(t("Download the current version as a zip; prints the version id for --expected-version"))
-    .argument("<slug>").option("--version-id <id>", t("export this exact authorized version")).option("-o, --out <file>", t("output file (default <slug>.zip)"))
+    .argument("<slug>", undefined, identifier).option("--version-id <id>", t("export this exact authorized version"), identifier).option("-o, --out <file>", t("output file (default <slug>.zip)"))
+    .addOption(new Option("--with-data", t("add the shared data as .artifact-data/snapshot.sqlite, to a new file that only you can read (default <slug>-with-data.zip); you must manage the data")).conflicts("manifest"))
     .option("--manifest", t("return the file list, version and capability declaration as JSON"))
-    .action(async (slug: string, flags: { out?: string; manifest?: boolean; versionId?: string }) => {
-      const c = client();
+    .action(async (slug: string, flags: { out?: string; manifest?: boolean; versionId?: string; withData?: true }) => {
+      const c = client(), { withData } = flags;
       if (flags.manifest) {
         const body = JSON.stringify(await c.exportManifest(slug, flags.versionId), null, 2);
         return flags.out ? writeFile(flags.out, body + "\n") : out(body);
       }
-      const file = flags.out ?? slug + ".zip";
-      const { versionId, zip } = await c.export(slug, flags.versionId);
-      await writeFile(file, zip);
-      emit({ slug, versionId, file, bytes: zip.byteLength }, r => out(`${file} (${mb(r.bytes)}), version ${versionId}`));
+      const file = flags.out ?? slug + (withData ? "-with-data.zip" : ".zip");
+      const { versionId, zip } = await (withData ? exportWithData(c, slug, file, flags.versionId) : c.export(slug, flags.versionId));
+      if (!withData) await writeFile(file, zip);
+      emit({ slug, versionId, file, bytes: zip.byteLength, withData }, r => out(`${file} (${mb(r.bytes)}), version ${versionId}` + (withData ? t(". It holds what people entered; only you can read the file.") : "")));
     });
   const connectors = program.command("connectors").description(t("Inspect and run Live connectors"));
   const iso = (ms: number | null) => ms == null ? null : new Date(ms).toISOString();
@@ -1541,6 +1542,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   reading(s);
   sharing(s);
   managing(s);
+  commentWriting(s);
   sharedData(s);
   uploading(s);
   signIns(s);
@@ -1551,6 +1553,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
     });
   deleting(s);
+  transferring(s);
   program.command("mcp")
     .description(t("Run a local MCP server over stdio that forwards to this server's /mcp with this CLI's credential"))
     .action(async () => {
