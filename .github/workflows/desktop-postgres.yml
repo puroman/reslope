@@ -9,23 +9,26 @@ on:
 permissions:
   contents: read
 jobs:
-  linux:
+  build:
     strategy:
       matrix:
-        # The oldest system that GitHub offers, because the result needs its C library or a newer one.
         include:
-          - { runner: ubuntu-22.04, processor: x64 }
-          - { runner: ubuntu-22.04-arm, processor: arm64 }
+          # The oldest Ubuntu that GitHub offers, because the result needs its C library or a newer one.
+          - { runner: ubuntu-22.04, name: linux-x64 }
+          - { runner: ubuntu-22.04-arm, name: linux-arm64 }
+          # The standard runner is free for a public repository. The larger ones, with "large" in the name, never are.
+          - { runner: macos-15, name: darwin-arm64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       # Reads the version from packageManager in package.json.
       - uses: oven-sh/setup-bun@v2
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bison flex
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bison flex
       - run: bun run --cwd apps/desktop postgres
       - uses: actions/upload-artifact@v4
         with:
-          name: postgresql-linux-${{ matrix.processor }}
+          name: postgresql-${{ matrix.name }}
           path: apps/desktop/postgres/out/
           if-no-files-found: error
