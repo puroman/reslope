@@ -77,6 +77,8 @@ interface PublicationEffects extends Artifact, VersionCapabilities {
   description?: string | null;
   descriptionError?: string;
   visibilityError?: string;
+  /** Not from the server: what a repeated publication could not confirm. */
+  unconfirmed?: string[];
 }
 
 export interface CreatedSite extends PublicationEffects {

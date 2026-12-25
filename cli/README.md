@@ -384,10 +384,12 @@ the app only. An ambiguous gateway error gives no such assurance.
 3. Unfinished uploads expire six hours after they start. Completed results are recoverable by key
    for seven days. After expiry or deletion, inspect the previous publication first. Choose
    `--operation-key <new-key>` only to publish again deliberately. Repeating the command within
-   seven days sends the files again if the upload is gone and the server has no result for the key.
-   If the server cannot tell, the command publishes nothing and `next` shows where to look.
+   seven days sends the files again only if the server says that the upload is gone and that it has
+   no result for the key. If the outcome is unknown, the command publishes nothing and `next` shows
+   where to look. While a publication still runs, or the server answers 5xx, repeat it later.
 4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
-   repeat the same inputs and key. Retry a failed independent link separately. On older servers
+   repeat the same inputs and key. If `next` is `reslope access SLUG`, look first instead: the access is
+   not the one you asked for, or could not be read, and somebody may have changed it. Retry a failed independent link separately. On older servers
    without operation status, verify uncertain writes manually. Server errors never justify automatic
    replay of a non-idempotent POST.
 
