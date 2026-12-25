@@ -123,7 +123,7 @@ export function workspaceSteps({ next, repair }: Session, save: Save, search: (c
   /** The address by which the server adds exactly this account, looked up just before. */
   async function addressOf(c: ReslopeClient, found: AdminAccount, workspaceId: string) {
     const email = usable(found), rows = email ? await search(c, searchText(email)) : [];
-    if (email && !holders(rows, email).includes(found.id)) throw new CliError(t("Nothing was changed for {person}: {email} is not their address any more.", { email, person: memberName(outsider(found, workspaceId)) }), EXIT.changed);
+    if (email && !holders(rows, email).includes(found.id)) throw new CliError(t("{person} was not added to this workspace: {email} is not their address any more.", { email, person: memberName(outsider(found, workspaceId)) }), EXIT.changed);
     const problem = unaddable(found, rows, workspaceId);
     if (problem) refuse(problem.text, problem.code);
     return email!;
