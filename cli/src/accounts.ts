@@ -27,8 +27,9 @@ export interface Selection {
   connection?: { id: string; name: string; current: boolean };
   /** What the connection may do beyond `token`. Only the command groups that need it use its token. */
   powers?: Powers | null;
-  /** `token` is the one with the extra powers. */
+  /** `token` is the one with the extra powers, and `everyday` the one it stands in for. */
   empowered?: true;
+  everyday?: string | null;
 }
 export interface Powers { token: string; scopes: string[]; expiresAt: number }
 /** A token that is forgotten here and has to be ended on its server. */

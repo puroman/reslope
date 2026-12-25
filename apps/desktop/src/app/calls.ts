@@ -15,6 +15,8 @@ export interface State {
   /** About the page of the current server. */
   trouble: Trouble | null;
   signingIn: SigningIn | null;
+  /** When the server on the screen takes requests again, if it is busy and said so. */
+  busyUntil?: number;
   mac: boolean;
   /** The name of the password store on Linux. */
   keychain?: string;

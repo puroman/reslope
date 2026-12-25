@@ -22,9 +22,11 @@ import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
 import { deleting, filing } from "./library.js";
-import { loginStart, loginWait } from "./login.js";
+import { asking, loginStart, loginWait } from "./login.js";
+import { notifying } from "./notifications.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
+import { signIns } from "./sign-ins.js";
 import { uploading } from "./uploads.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
@@ -351,15 +353,9 @@ function identity(session: Session) {
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
     .option("--no-open", t("do not try to open the browser"))
     .option("--allow <powers>", t("add powers for 30 days to the sign-in you have, with commas or repeated: admin, workspaces, sign-ins"), parsePowers)
-    .addHelpText("after", t("--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: {list}. End them with reslope logout --powers.", { list: powerList() }))
+    .addHelpText("after", t("--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: {list}. If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.", { list: powerList() }))
     .action(async ({ open, allow }: { open: boolean; allow?: Power[] }) => {
-      const ask = async (c: ReslopeClient, request?: { name: string; scopes: string[] }) => {
-        const start = await c.deviceStart(request);
-        (json() ? err : out)(start.user_message);
-        if (open) await io.openUrl?.(start.verification_url).catch(() => {});
-        err("Waiting for you to click Allow…");
-        return start;
-      };
+      const ask = asking(session, open);
       if (allow) {
         await choose({ stored: true });
         return allowPowers(session, allow, ask);
@@ -1553,6 +1549,8 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   managing(s);
   sharedData(s);
   uploading(s);
+  signIns(s);
+  notifying(s);
   administration(s);
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {

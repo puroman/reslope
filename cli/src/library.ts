@@ -25,7 +25,7 @@ async function mine(c: ReslopeClient) {
   return new Map([...collaborating, ...owned].map(row => [row.slug, row.title]));
 }
 
-function tools(session: Session) {
+export function tools(session: Session) {
   const { next } = session, { say, save } = adminTools(session);
   /** For a change without a clear answer. `command` only reads. */
   const look = (command: string) => ({ next: command, doubt: () => t("The server did not confirm the change, so it may have been saved. Look before you repeat it: {command}", { command }) });
