@@ -253,8 +253,7 @@ const others = {
     for (const [name, address, why] of [
       ["fail.missing", `${home}/api/preview/none/?run=${pass.id}`, "missing"],
       ["fail.server", `${home}${folder}broken?run=${pass.id}`, "problem"],
-      // Android says nothing of it, and shows an empty page.
-      ...(values.ios ? [["fail.download", `${home}${folder}file.bin?run=${pass.id}`, "problem"]] : []),
+      ["fail.download", `${home}${folder}file.bin?run=${pass.id}`, "problem"],
       ["fail.no-server", `http://127.0.0.1:47812${folder}`, "unreachable"],
       ["fail.slow", `${home}${folder}slow?run=${pass.id}`, "unreachable"],
     ]) {

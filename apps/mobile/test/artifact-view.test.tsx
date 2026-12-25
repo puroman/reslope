@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Platform } from "react-native";
 import type { WebViewProps } from "react-native-webview";
 import { ArtifactView } from "../src/parts/artifact-view.tsx";
 import { setAllowsHttp } from "../src/settings.ts";
@@ -38,8 +39,8 @@ afterEach(async () => {
 // Each of these closes something. Look at `bun run --cwd apps/mobile hostile` on both systems before you change one.
 it("tells the library exactly this", async () => {
   await draw();
-  const { ref: _view, onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadProgress, onError, onHttpError, renderError, ...told } = webView.told as WebViewProps & { ref: unknown };
-  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadProgress, onError, onHttpError, renderError]) assert.equal(typeof handler, "function");
+  const { ref: _view, onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onError, onHttpError, renderError, ...told } = webView.told as WebViewProps & { ref: unknown };
+  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onError, onHttpError, renderError]) assert.equal(typeof handler, "function");
   assert.deepEqual(told, {
     source: { uri: address },
     dialogTitle: "Message from this artifact",
@@ -149,6 +150,22 @@ it("takes a page that is a download for a problem, and no download after it", as
   await draw(address, "ver_2");
   await download(address);
   assert.deepEqual([fails, page()], [["problem"], null]);
+});
+
+it("takes a page that Android ends without a beginning for a problem", async () => {
+  const system = Platform.OS, done = () => act(async () => webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never));
+  Platform.OS = "android";
+  try {
+    await draw();
+    await act(async () => webView.told.onLoadStart!({} as never));
+    await done();
+    assert.deepEqual(fails, []);
+    await draw(address, "ver_2");
+    await done();
+    assert.deepEqual([fails, page()], [["problem"], null]);
+  } finally {
+    Platform.OS = system;
+  }
 });
 
 it("does not wait for ever for an answer, but for a slow page", async () => {

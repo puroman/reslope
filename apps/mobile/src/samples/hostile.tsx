@@ -30,7 +30,7 @@ export function Hostile() {
       {!!failed && <Text className="p-2 text-foreground">{`failed: ${failed}`}</Text>}
       {as === "library" || as === "bare"
         ? <WebView source={{ uri: address }} originWhitelist={["*"]} onMessage={() => setMessages(count => count + 1)} />
-        : <ArtifactView address={renewed ? address.replace("/hostile/", "/renewed/") : address} page="hostile" onFail={setFailed} onLink={link => setLinks(all => [...all, link])} onStop={() => setStops(count => count + 1)} />}
+        : <ArtifactView address={renewed ? address.replace("/hostile/", "/renewed/") : address} page={address} onFail={setFailed} onLink={link => setLinks(all => [...all, link])} onStop={() => setStops(count => count + 1)} />}
       <Sheet open={as === "sheet"} onClose={() => {}} title="In front"><Text className="p-6 text-foreground">A sheet of the app</Text></Sheet>
     </View>
   );

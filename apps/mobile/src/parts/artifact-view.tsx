@@ -1,6 +1,6 @@
 import { readAddress } from "@reslope/connections/check";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { AccessibilityInfo, Text, View, type GestureResponderEvent } from "react-native";
+import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
@@ -112,7 +112,7 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
     return () => clearTimeout(timer);
   }, [answered]);
 
-  const loaded = useRef(false);
+  const begun = useRef(false), loaded = useRef(false);
   const touch = useRef({ inPlace: false, x: 0, y: 0, ended: -Infinity });
   const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
     if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
@@ -138,9 +138,15 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
           if (link && !isPreview(link, uri) && Date.now() - touch.current.ended < TAP.within) onLink(link.href);
         }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
-        onLoadProgress={({ nativeEvent }) => { if (nativeEvent.progress > 0.15) setAnswered(true); }}
+        onLoadProgress={({ nativeEvent: { progress } }) => {
+          if (progress > 0.15) setAnswered(true);
+          // Android is through without having begun if nothing came of the address, such as a download.
+          if (Platform.OS === "android" && progress === 1 && !begun.current) onFail("problem");
+        }}
         // A page that was on its way during the renewal still has the old address.
         onLoad={() => { loaded.current = true; renew(); }}
+        // Only Android says this, as soon as it has a page.
+        onLoadStart={() => { begun.current = true; }}
         // An iPhone gives up a page that is a download and says only this. What the page itself offers later goes nowhere.
         onFileDownload={({ nativeEvent }) => { if (!loaded.current && nativeEvent.downloadUrl === uri) onFail("problem"); }}
         // Both tell of the page itself, never of a picture or a script in it.
