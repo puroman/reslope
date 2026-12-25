@@ -39,7 +39,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin`, `workspace`, and [what shows or ends your sign-ins](#your-tokens-apps-and-notifications) use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
-| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
+| Independent link | The [address](#open-a-link-or-read-with-a-passcode) in place of the slug, `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` forgets the saved tokens and ends them on the server. If the server cannot be
 reached, does not confirm it or is too old, they are only forgotten here: the command says until when they still work, exits with 0 and has
@@ -299,6 +299,32 @@ line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, 
 the command exits with code 5. If none was saved, it exits with the code of the cause. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
 
+### Open a link, or read with a passcode
+
+```sh
+reslope info https://your-host.example/v/TOKEN                     # what it opens and allows, or what is missing
+reslope read "https://your-host.example/s/SLUG?version=VERSION_ID"
+reslope pull https://your-host.example/v/TOKEN report --passcode-file code.txt
+printf %s "$CODE" | reslope read SLUG --passcode-file -
+```
+
+- **An address in place of the slug** works in every command that only reads one artifact: `info`, `read`, `outline`, `grep`,
+  `export`, `open`, `pull`, `likes`, `activity`, `versions list`, `diff` and `wait`, `comments list`, `summary`, `unread`, `read`,
+  `context`, `handoff` and `image`, and `data ls`, `get`, `query` and `profiles`. Any other command takes the slug, which `info` shows.
+  With `?version=`, the command needs the option `--version-id`.
+- **It must be an address of the server in use.** For another one, nothing is sent and the exit code is 2. Name that server with `--base`.
+- **`info ADDRESS`** adds `link` to its answer: `kind` is `main` or `separate`, `allows` is `view`, `comment`, `edit`, or `null` if
+  the server does not say, and `signInFirst` says that more than viewing needs a sign-in.
+- **If a link does not open,** the code says what is missing: `sign_in_required` (exit code 3), `other_account`, `passcode_required` or
+  `link_unavailable` (exit code 1).
+- **`--passcode-file FILE`** is for the same commands, and for `status` and `pull` in a linked folder. The file holds only the passcode;
+  space and a line end around it do not count. No option takes the passcode itself, because other programs can see a command line.
+- **The passcode is sent once,** and nothing is stored. A wrong one ends with the code `wrong_passcode` and is not tried again, because
+  the server limits guesses. If no passcode is needed, the command reads normally and says so on standard error.
+- **The token of a link and the passcode are never printed.** A command for the next page says what to give again. A folder that you
+  pulled through a separate link does not keep its token: set `RESLOPE_SHARE_TOKEN` to the last part of the address for `status` and `pull`.
+  With a share token or `--passcode-file`, a linked folder of another server does not switch the call to it (exit code 2): add `--base`.
+
 ### Compare versions and save files
 
 ```bash
@@ -453,13 +479,14 @@ reslope comments delete SLUG THREAD MESSAGE --dry-run           # what would go,
 ```
 
 `comments list --json` has the thread IDs and `comments read` the message IDs. What you write appears under your name, so the
-operator token cannot do it. The text is plain, has at most 10,000 characters, and an @name in it mentions nobody.
+operator token cannot do it. The text is plain, has at most 10,000 characters, and an @name in it mentions somebody only with `--mention`.
 
 - **No comment twice.** If the answer of the server is lost, `add` and `reply` exit with 1, say that the comment may have been
   written, and name the command that shows it, on the version it was written to. If you passed a share token, that command needs it
   too. To repeat safely, give your own `--request-id UUID`: the same command with the same ID never writes a second comment. If the
-  ID was used for another text, file, version or thread, they exit with 4 and write nothing.
-- **Who hears of it.** Reslope tells nobody about a new thread. An answer gives a notification in Reslope to everybody who follows the
+  ID was used for another text, file, version or thread, they exit with 4 and write nothing. With `--image` a repeat also exits with 4 if
+  the comment is there, because the pictures would be new ones.
+- **Who hears of it.** Reslope tells nobody about a new thread, except whom you mention. An answer gives a notification in Reslope to everybody who follows the
   thread, except you. Whoever writes in a thread follows it, unless they chose not to.
 - **Changed meanwhile.** `edit`, `delete`, `resolve` and `reopen` read first. If somebody changed or deleted the message, or changed the
   thread, before the change arrives, they exit with 4 and change nothing. What is already so stays, with `"changed": false`.
@@ -472,7 +499,39 @@ operator token cannot do it. The text is plain, has at most 10,000 characters, a
 - **`resolve` and `reopen`** take several threads, for whoever started them or edits or runs the artifact. Each is changed on its own.
   Exit code 5: some failed, and each is named with the reason.
 - **Discussion of a separate link.** Pass the token of the link with `--share-token` or `RESLOPE_SHARE_TOKEN`. `add` then
-  writes there, on the version the link shows.
+  writes there, on the version the link shows. Without the token, the owner
+  and people with the role `admin` can name the link with `add --share-id ID`; `reslope access links list SLUG` shows the IDs.
+
+### Comment on an exact place, with pictures and mentions
+
+```bash
+reslope comments add SLUG "Which unit?" --quote "High water at six"        # a passage of a web page
+reslope comments add SLUG "Wrong coast" --file map.png --at 40,25          # a point in a picture, in percent
+reslope comments add SLUG "Too small" --file map.png --at 40,25,20,10      # an area: X,Y,WIDTH,HEIGHT
+reslope comments add SLUG "Old logo" --file guide.pdf --page 3             # a page of a PDF, also with --at
+reslope comments add SLUG "@Ben Lee, please look" --mention ben@example.com --image screen.png
+reslope comments reply SLUG THREAD "Like this" --image after.png
+reslope comments image SLUG THREAD --out picture.png                       # save a picture from a comment
+reslope comments result SLUG THREAD --version-id VERSION                   # this version answers it; --clear takes it back
+```
+
+- **`--quote`** must stand in the page exactly once. Write it as the page shows it; a line break counts as a space. If it is not there,
+  the command exits with 1. If it is there more often, it exits with 2 and shows the surroundings of each, and you give a longer quote.
+  A quote can go on in the next paragraph. The website marks the passage by its words. It cannot mark text that the page hides, or keeps
+  in a form or a button, or that comes after the first 100,000 characters.
+  The server sees a space wherever formatting begins or ends. So leave out punctuation next to bold words and links, and words with
+  formatting inside them, such as H₂O with a small 2. `passage` in `--json` is what the server found on the page, or `null`.
+- **`--at` and `--page`.** Percent count from the top left. In a folder, name the picture or PDF with `--file`. For a document, `--page` finds
+  the PDF by itself. An option that does not fit the file exits with 2 and names the one that does.
+- **`--image`** takes up to 4 PNG, JPEG or WebP files of at most 5 MB. All are checked before anything is sent. If the comment is refused,
+  the uploaded pictures are taken back. The server stores new copies without the hidden data of the file.
+- **`--mention`** takes a whole confirmed email address of somebody in your workspaces, or a user ID, which `comments read` shows. The person must
+  be able to open the discussion, and has a role on the artifact or wrote there. Write their name as `@name` in the text: the command
+  tells you which, and never changes the text. The person gets one notification in Reslope.
+- **`comments image`** writes a new file that only you can read. It never replaces a file without `--force`. If the thread has several
+  pictures, it exits with 2 and lists their IDs. What others send is untrusted.
+- **`comments result`** without options shows which version is linked. Only people who edit the artifact can link one. It does not resolve the
+  thread, and nobody gets a notification. If the thread changed meanwhile, it exits with 4.
 
 ### Choose who may comment
 
@@ -1406,7 +1465,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved`, `passcode_required`, `wrong_passcode`, `link_unavailable` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

@@ -5,9 +5,8 @@
   "type": "module",
   "exports": {
     "./collection": "./feed/shared-collection.tsx",
-    "./sharing/scope-dialog": "./sharing/scope-dialog.tsx",
+    "./sharing/delete-folder-dialog": "./sharing/delete-folder-dialog.tsx",
     "./sharing/policy-fields": "./sharing/policy-fields.tsx",
-    "./sharing/sharing-help": "./sharing/sharing-help.tsx",
     "./sharing/audience-text": "./sharing/audience-text.ts",
     "./runtime": "./runtime.tsx",
     "./me-redirect": "./me-redirect.ts",
