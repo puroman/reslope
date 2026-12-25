@@ -11,6 +11,7 @@ import { plain } from "./copy-transfer.js";
 import { STATES } from "./folder-sharing.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
+import { among } from "./workspace.js";
 
 /** What the client needs to act for this computer. */
 export const proofFor = (baseUrl: string) => ({ cookie: storedProof(baseUrl), keep: (cookie: string) => keepProof(baseUrl, cookie) });
@@ -62,7 +63,7 @@ export async function published({ client, base, next }: Session) {
 }
 
 export function claiming(session: Session) {
-  const { program, opened, make, client, context, chosen, emit, next, confirmation } = session, { say } = adminTools(session);
+  const { program, opened, make, client, chosen, emit, next, confirmation } = session, { say } = adminTools(session);
   const list = (slugs: string[]) => slugs.join(", ");
 
   /** Who adds them. No extra power is needed, but it has to be a person of this server. */
@@ -84,7 +85,7 @@ export function claiming(session: Session) {
 
   program.command("claim").description(t("Put artifacts that were published without an account from this computer into your account. Without a slug, only lists them"))
     .argument("[slug...]", t("artifact identifiers")).option("--all", t("all that the list shows"))
-    .option("--workspace <id>", t("the workspace they go to (default: your default workspace)"))
+    .option("--workspace <workspace>", t("the workspace they go to: ID or slug (default: your default workspace)"))
     .option("--dry-run", t("show what would happen, and change nothing")).option("--yes", t("do it without asking"))
     .addHelpText("after", t("The everyday sign-in is enough. It shows what is added, and to which workspace. Without --yes it then asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is."))
     .action(async (names: string[], { all, workspace, dryRun, yes }: { all?: true; workspace?: string; dryRun?: true; yes?: true }) => {
@@ -110,7 +111,8 @@ export function claiming(session: Session) {
       if (unknown.length) throw new CliError(t("Nothing was sent. The proof on this computer is not for: {slugs}. They were published from another computer, are in another account by now, or are gone.", { slugs: list(unknown) }), EXIT.failed, { code: "not_found", next: next("claim") });
       if (!rows.length) return emit({ artifacts: [], alreadyMine, changed: false, dryRun }, () => say([alreadyMine.length ? t("Nothing changed. Yours already: {slugs}", { slugs: list(alreadyMine) }) : t("Nothing is waiting: no artifact without an account belongs to this computer.")]));
 
-      const { defaultTenant, tenants } = await c.sharingWorkspaces(), wanted = workspace ?? context().tenantId ?? defaultTenant?.id, place = tenants.find(row => row.id === wanted);
+      const { defaultTenant, tenants } = await c.sharingWorkspaces(), named = workspace ?? await c.tenant(), wanted = named ?? defaultTenant?.id;
+      const place = named === undefined ? tenants.find(row => row.id === wanted) : await among(c, tenants, named, next("workspace list"));
       if (!place) usage([t(wanted === undefined ? "You have no default workspace. Choose one with --workspace." : "You are not in the workspace {id}, or it is disabled. Choose another one with --workspace.", { id: wanted ?? "" }), ...tenants.map(row => oneLine(`  ${row.id}  ${row.name}`))].join("\n"));
       const effects = [
         t("They belong to {account}, in the workspace \"{name}\" ({id}).", { account: user.email ?? user.id, name: place.name, id: place.id }),

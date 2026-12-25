@@ -6,7 +6,7 @@ import { discussionBrowser } from "./fixtures/discussion-browser";
 
 const GONE = "The commented part is not in this version.";
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
-const SLOW = "The preview is still loading. Comment positioning will continue when it is ready.";
+const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
 /** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. */
 const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, goesOn: false, finish: () => {} };
@@ -93,6 +93,15 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().locator('.comment-notice [aria-label="Dismiss"]').click();
     await desk.page().waitForSelector(".comment-notice", { hidden: true });
     expect(api.count(({ path }) => path.endsWith("/comments/missing"))).toBe(1);
+  });
+
+  it("still says that the list did not load after the linked comment is closed", async () => {
+    const id = comment("On the first page");
+    for (let call = 0; call < 3; call++) api.refuse(503, ({ path }) => path.endsWith("/comments/aggregate"));
+    await link(id);
+    await opened("On the first page");
+    await desk.page().locator('[aria-label="All comments"]').click();
+    await desk.page().waitForSelector(".comment-panel .comment-error button", { timeout: 2000 });
   });
 
   it("points at the comment a link names, on the page that is open", async () => {

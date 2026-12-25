@@ -87,7 +87,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     await page.waitForSelector(row + " button");
     api.refuse(503, list);
     await poll();
-    await page.waitForFunction(() => document.querySelector("main [role=alert]")?.textContent.includes("Some settings could not be loaded."));
+    await page.waitForFunction(() => document.querySelector("main [role=alert]")?.textContent.includes("Could not load some settings."));
     expect(await page.$eval(row, el => el.textContent)).toContain("Research notes");
     status = "processing";
     await page.click(row + " button");

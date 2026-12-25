@@ -100,7 +100,8 @@ always private.
 
 A workspace administrator opens or changes someone else's artifact by sending `X-Management-Reason`, up
 to 500 characters. Set `X-Management-Reason-Encoding: percent` if the reason is percent-encoded. This
-works only in a browser session, not with a token. The access and its reason go into the audit log.
+works only in a browser session. With a token they can only [see and change who can open
+it](API.md#administer-a-server). The access and its reason go into the audit log.
 A server administrator can also [download and share any artifact](API.md#administer-a-server) with a
 token that was approved for it, at addresses of their own.
 
@@ -207,4 +208,4 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
   signed-in account has changed, the request returns 409 and nothing moves. Only listed IDs still owned
   by this browser move. Token clients that omit `siteIds` claim all eligible artifacts in the browser.
 - To create an artifact in another workspace, send `X-Artifact-Tenant`, or use `tenant_id` in MCP or
-  `--tenant` in the CLI.
+  `--tenant` in the CLI, which also takes the slug.

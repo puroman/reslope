@@ -60,7 +60,7 @@ it("reserves the avatar during a check unless home can already offer sign-in", a
   expect(host.querySelector("a")).toBeNull();
   const refreshAuth = vi.fn();
   await menu({ account: { ...guest, error: true }, refreshAuth });
-  await click("Retry account check");
+  await click("Check account again");
   expect(refreshAuth).toHaveBeenCalledOnce();
   await menu({ configured: false, account: { ...guest, oidcEnabled: false } });
   expect(host.querySelector("a,button")).toBeNull();
@@ -201,7 +201,7 @@ it("says once that something could not be loaded, hides it, and loads everything
   const { change } = await settings(Object.fromEntries(Object.keys(nothing).map(route => [route, refused])));
   expect(headings()).toEqual(["Appearance"]);
   expect(host.textContent).not.toMatch(/SQLITE|New token/);
-  expect(host.textContent).toContain("Some settings could not be loaded.");
+  expect(host.textContent).toContain("Could not load some settings.");
   expect([...host.querySelectorAll("button")].filter(el => el.textContent === "Try again")).toHaveLength(1);
   change(nothing);
   await click("Try again");

@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -63,7 +63,9 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 
 ## Show a page that nobody vouches for
 
-An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, which asks before it opens anything.
+An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, which asks before it opens anything. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
+
+The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
 [`react-native-webview`](https://github.com/react-native-webview/react-native-webview) alone does not hold a page back, so [`patches/`](../../patches) changes it in both systems' own code:
 
@@ -71,7 +73,9 @@ An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/ar
 | --- | --- | --- |
 | Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
 | Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app |
-| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen |
+| A renewed address | The page loads again from the start | Only the folder changes |
+| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet |
+| Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |
 | Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
 
 A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
@@ -83,7 +87,9 @@ bun run --cwd apps/mobile hostile --android <command> --runs 20
 
 `<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
 
-The server sends each artifact with a policy that keeps it from storing anything. If a server leaves it out, its pages could recognise on Android what an earlier page of the same server stored. Cookies are refused in any case.
+The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time.
+
+If the connection breaks off in the middle of a page, an iPhone shows it as far as it came and the app is not told. A dialog that is open there while the app shows another screen stays until it is answered ([issue 416](https://github.com/puroman/reslope/issues/416)).
 
 An iPhone before iOS 18.4 has no way to refuse the file picker. There a page gets a file if the person taps and picks one.
 
@@ -148,10 +154,11 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 
 - **Requests** go through [`sender()`](src/request.ts): no cookies of the phone, no redirects, nothing outside the one server.
 - **What the app keeps** is one JSON file each for the servers and the settings, through [`src/files.ts`](src/files.ts). A secret never goes there.
-- **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone.
+- **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone unless the person chooses one in Settings: [`src/settings.ts`](src/settings.ts) then sets it for the whole app before the first page, also for what the systems draw.
 - **System parts** of a page, such as the header, groups of rows, icons, alerts, menus, sheets, short messages and floating buttons, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
 - **Shared code** such as [`packages/connections`](../../packages/connections) is read from its TypeScript source, without a build step.
 - **Text** goes through `t("English")` from [`src/i18n.ts`](src/i18n.ts), the same translator as on the web.
+- **Licenses** of everything in the app are in [`src/licenses`](src/licenses), one list for each system. [`scripts/licenses.mjs`](scripts/licenses.mjs) makes them from the release bundles, the linked packages and the lists of Gradle and CocoaPods; do not edit them. After a change of packages run `bun run --cwd apps/mobile licenses`. If native code changed, make both native builds first and add `--native`. Do that after each update of Expo or React Native: the test sees new versions of packages, but not a change that only Gradle, CocoaPods or a library file brings. The script stops where a text is missing and says what to do.
 - **Versions** of React Native and its libraries are the ones Expo names for its SDK, not the newest on npm. `bun run --cwd apps/mobile expo install --check` compares them.
 
 ## Checks
@@ -162,4 +169,4 @@ bun run --cwd apps/mobile test
 bun run lint
 ```
 
-The tests draw a screen with React Native's web version, so they check what it says and does, not how it looks on a phone. The theme test compiles the real stylesheet for both systems. The release test bundles the app for both and fails if it finds sample data, which takes about 20 seconds.
+The tests draw a screen with React Native's web version, so they check what it says and does, not how it looks on a phone. The theme test compiles the real stylesheet for both systems. The release test bundles the app for both and fails if it finds sample data or a part that is not in the list of licenses, which takes about 20 seconds.

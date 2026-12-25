@@ -19,6 +19,8 @@ const it = base.extend<{ server: FakeServer }>({
 });
 async function prepared() {
   const server = await startFakeServer(), { state } = server;
+  // The tests about downloads turn it on again.
+  state.features = state.features.filter(name => name !== "admin-download");
   state.administrators.add(ANN);
   state.loginEmail = ANN;
   state.workspaces.push({ id: "tenant_1", slug: "design", name: "Design", disabledAt: null });

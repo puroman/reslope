@@ -3,23 +3,27 @@ import { InvalidArgumentError } from "commander";
 import { dropPowers } from "./accounts.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import type { ReslopeClient } from "./client.js";
+import { isRefusal, NotSent, type ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
-import { covers, type Power } from "./powers.js";
+import { covers, wordFor, type Need, type Power } from "./powers.js";
 
 /** Who may, by the power that a command needs. */
 const who: Record<Power, string> = {
   "admin": "An administrator of the server can use {command}: a person approves it in the browser, and it lasts 30 days.",
   "workspaces": "An administrator of the workspace can use {command}: a person approves it in the browser, and it lasts 30 days.",
   "sign-ins": "A person can allow it with {command} in the browser.",
+  "artifacts": "An administrator of the artifact's workspace can use {command}: a person approves it in the browser, and it lasts 30 days.",
 };
 const ways = (power: Power, command: string, personal?: true) =>
   t(who[power], { command }) + (personal || power === "sign-ins" ? "" : " " + t("The other way is the operator token: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN."));
+const withoutArtifacts = "This sign-in does not include downloading anybody's artifact or changing who can open it. One where the power admin is approved now does.";
+const withoutSharing = "This sign-in does not include changing who can open the artifacts of others.";
 /** Who can give the role that is missing. */
 const giver: Record<Power, string> = { "admin": "This account does not administer the server. Whoever runs the server can add its verified address to RESLOPE_ADMIN_EMAILS.",
   "workspaces": "This account does not administer the workspace. An administrator of the workspace or of the server can give it that role.",
-  "sign-ins": "Only the owner of the artifact can do this." };
+  "sign-ins": "Only the owner of the artifact can do this.",
+  "artifacts": "This account administers neither the server nor a workspace. An administrator of the workspace or of the server can give it that role." };
 /** The most rows the server sends at once, and the most characters it searches for. */
 export const PAGE = 200;
 export const searchText = (text: string | null) => text?.slice(0, PAGE) ?? "";
@@ -63,29 +67,37 @@ export async function everyRow<T extends { id: string }>(read: (page: { limit: n
 export interface Listing<T> extends Part<T> { cursor: number; limit: number; command: string; flags: string[]; found: string; none: string }
 export interface Report<T> { title: string; before: T; after: T; effects: string[]; dryRun?: true; unchecked?: string; more?: object }
 
-export function adminTools({ io, client, chosen, emit, json, next, login }: Session) {
+export function adminTools({ io, client, chosen, emit, json, next, login, make, base }: Session) {
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
+  /** Whether administrators of a workspace may use the power `artifacts` there. Asked without a token, and only to give advice. */
+  const servesWorkspaces = async () => { try { return (await make(base(), null).features()).includes("workspace-admin-sharing"); } catch { return false; } };
+  /** What is missing, whom to ask for it, and the command. Only the powers somebody has can tell which of the two administrators of artifacts they are. */
+  async function lacking(power: Need, personal?: true, scopes = chosen().selection?.powers?.scopes ?? []) {
+    const command = (word: Power) => next("login --allow " + word), either = power === "artifacts" && !scopes.includes("admin") && await servesWorkspaces(), unknown = either && !["workspaces", "artifacts"].some(scope => scopes.includes(scope));
+    const word = unknown || power === "artifacts" && !either ? "admin" : wordFor(power);
+    return { allow: command(word), way: (unknown ? t(who.artifacts, { command: command("artifacts") }) + " " : "") + ways(word, command(word), personal), why: word === "artifacts" ? withoutSharing : ["artifacts", "download"].includes(power) ? withoutArtifacts : undefined };
+  }
 
   /** Why a command that needs this power was refused. With RESLOPE_TOKEN set, a new sign-in would not be used, so there is no `next`. */
-  async function refusal(c: ReslopeClient, error: unknown, power: Power, personal?: true) {
+  async function refusal(c: ReslopeClient, error: unknown, power: Need, personal?: true) {
     const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope ?? "";
-    if (code === "role_required") return new CliError([describe(error).message, t(giver[Object.hasOwn(giver, scope) ? scope as Power : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
-    const scoped = code === "insufficient_scope", { refused, able } = code?.startsWith("token_") ? { refused: code } : scoped ? {} : await c.standing();
+    if (code === "role_required") return new CliError([describe(error).message, t(giver[Object.hasOwn(giver, scope) && (scope !== "artifacts" || await servesWorkspaces()) ? scope as Power : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
+    const scoped = code === "insufficient_scope", { refused, able, scopes } = code?.startsWith("token_") ? { refused: code } : scoped && power !== "artifacts" ? {} : await c.standing();
     // Not the token but the change was refused, like removing the last administrator. Or nobody can tell.
     if (status === 403 && !scoped && (able || refused === undefined)) return error;
     // There may be new ones by now, and a folder that cannot be written must not hide the refusal.
     if (refused && connection) await dropPowers(connection.id, token!).catch(() => {});
-    const allow = next("login --allow " + power), lines = [scoped ? t("This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], ways(power, allow, personal)];
+    const { allow, way, why } = await lacking(power, personal, scopes), lines = [scoped ? t(why ?? "This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], way];
     if (process.env.RESLOPE_TOKEN && (scoped || refused)) lines.push(t("RESLOPE_TOKEN goes first: replace it, or unset it to use a sign-in."));
     return new CliError(lines.join("\n"), refused || scoped ? EXIT.signIn : EXIT.failed,
       { cause: error, code: refused ?? (scoped ? code : power === "sign-ins" ? "personal_sign_in_required" : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
   }
   /** Runs a command that needs a power. The token is the one with extra powers, or RESLOPE_TOKEN; the everyday sign-in is never sent. Only the server decides who may. `personal` is for what the server refuses to the operator token. */
-  async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Power = "admin", personal?: true) {
+  async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Need = "admin", personal?: true) {
     const c = client(false, false), { selection } = chosen();
     if (!process.env.RESLOPE_TOKEN && !(selection!.empowered && covers(selection!.powers!.scopes, power))) {
-      const allow = next("login --allow " + power), signedIn = c.authenticated;
-      throw new CliError([t(signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), ways(power, allow, personal)].join("\n"),
+      const { allow, way, why } = await lacking(power, personal), signedIn = c.authenticated;
+      throw new CliError([t(signedIn && why ? why : signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), way].join("\n"),
         EXIT.signIn, { code: signedIn ? "insufficient_scope" : "sign_in_required", next: signedIn ? allow : login() });
     }
     try { return await work(c); }
@@ -94,7 +106,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
       // A command that knows how it ended has said so.
       if (status !== 401 && status !== 403 || error instanceof CliError && error.exitCode !== undefined) throw error;
       const { scope } = (body ?? {}) as { scope?: Power };
-      throw await refusal(c, error, scope && Object.hasOwn(who, scope) ? scope : power, personal);
+      throw await refusal(c, error, scope && scope !== "artifacts" && Object.hasOwn(who, scope) ? scope : power, personal);
     }
   }
 
@@ -107,10 +119,10 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
       return saved;
     }
     catch (error) {
-      const { status, explained } = answer(error) ?? {};
-      if (status !== undefined && status < 500 && status !== 408) throw error;
+      const { status, explained, note } = answer(error) ?? {};
+      if (isRefusal(status) || error instanceof NotSent || error instanceof CliError && error.exitCode !== undefined) throw error;
       // Without a message from the server, the client would speak of an upload to resume.
-      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
+      throw new CliError((status !== undefined && !explained ? [t("The server or a gateway answered with status {status} and gave no reason.", { status }), note].filter(Boolean).join("\n") : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
     }
   }
 
