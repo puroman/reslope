@@ -11,12 +11,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 16 | 0 | 18 |
-| Folders, pins, sharing defaults | 2 | 0 | 19 |
+| Folders, pins, sharing defaults | 10 | 0 | 11 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 106 | 10 | 109 |
+| **All** | 114 | 10 | 101 |
 
 ## Signing in and accounts
 
@@ -169,13 +169,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List folders | signed-in person | `reslope folders list` | `reslope_folders` |
 | Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
-| Create a folder | signed-in person | Not yet |  |
-| Rename a folder | signed-in person | Not yet |  |
-| Delete a folder | signed-in person | Not yet |  |
-| Restore folders from a file | signed-in person | Not yet |  |
-| Save folders and what is in them to a file | signed-in person | Not yet |  |
-| List pinned artifacts | signed-in person | Not yet |  |
-| Pin or unpin | signed-in person | Not yet |  |
+| Create a folder | signed-in person | `reslope folders create` |  |
+| Rename a folder | signed-in person | `reslope folders rename` |  |
+| Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
+| Restore folders from a file | signed-in person | `reslope folders import --dry-run` |  |
+| Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
+| List pinned artifacts | signed-in person | `reslope pins list` |  |
+| Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` |  |
 | See my sharing defaults and where they come from | signed-in person | Not yet |  |
 | Set or clear my default audience and comments | signed-in person | Not yet |  |
 | See which folders are shared | signed-in person | Not yet |  |
@@ -187,7 +187,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Change access or comments of several artifacts at once | signed-in person | Not yet |  |
 | See how several artifacts are shared, in one call | signed-in person | Not yet |  |
 | Show or hide several artifacts in Discover | signed-in person | Not yet |  |
-| Move or delete several artifacts at once | signed-in person | Not yet |  |
+| Move or delete several artifacts at once | signed-in person | `reslope set SLUG... --folder`, `reslope delete SLUG... --yes --dry-run` |  |
 
 ## Comments, likes, notifications
 

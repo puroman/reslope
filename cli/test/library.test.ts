@@ -31,11 +31,12 @@ function session(replies: Record<string, unknown> = {}) {
 
 it("maps filing and unfiling to explicit assignments", async () => {
   const folder = { id: "fld_maps", name: "Atlases" };
-  const { command, history } = session({ "/api/v1/me/folders": { folders: [{ ...folder, createdAt: 7 }], assign: {} } });
-  expect(JSON.parse(await command(0, "--json", "folders", "list"))).toMatchObject({ scope: "mine", folders: [folder] });
+  const { command, history } = session({ "/api/v1/me/folders": { folders: [{ ...folder, createdAt: 7 }], assign: { chart: folder.id } },
+    "/api/v1/me/artifacts": { owned: [{ slug: "chart", title: "Chart" }, { slug: "tide", title: "Tide" }], collaborating: [] } });
+  expect(JSON.parse(await command(0, "--json", "folders", "list"))).toEqual({ scope: "mine", folders: [{ ...folder, createdAt: 7, artifactCount: 1 }], unfiled: 1 });
   await command(0, "--json", "move", "chart", "--folder", folder.id);
   await command(0, "move", "chart", "--unfiled");
-  expect(history.slice(1)).toEqual([folder.id, null].map(folderId => ({
+  expect(history.slice(2)).toEqual([folder.id, null].map(folderId => ({
     path: "/api/v1/me/folders/assignments", method: "PUT", body: { slug: "chart", folderId },
   })));
 });

@@ -157,6 +157,11 @@ export type DevicePoll =
   | { status: "approved"; token: string; user: { email?: string; id?: string } };
 
 export interface Folder { id: string; name: string; createdAt: number }
+/** My folders, and the folder of each artifact that is in one. */
+export interface FolderState { folders: Folder[]; assign: Record<string, string> }
+interface FollowedPolicy { audience: string; comments: boolean }
+/** An artifact whose sharing a move changes. */
+export interface MoveItem { slug: string; title: string; before: FollowedPolicy; after: FollowedPolicy; source: string; sourceName: string | null }
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
 export interface Me { operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
@@ -571,11 +576,24 @@ export class ReslopeClient {
   setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
   publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/artifacts", { limit, cursor }); }
   mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/me/artifacts", { limit, cursor }); }
-  listFolders() { return this.get<{ folders: Folder[]; assign: Record<string, string> }>("/api/v1/me/folders"); }
+  listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
+  createFolder(name: string) { return this.post<{ folder: Folder }>("/api/v1/me/folders", { name }); }
+  renameFolder(id: string, name: string) { return this.request<{ ok: boolean }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { name } }); }
+  deleteFolder(id: string) { return this.request<{ deleted: boolean }>("DELETE", "/api/v1/me/folders/" + enc(id)); }
+  importFolders(file: object) { return this.post<FolderState & { report: { foldersCreated: number; sitesFiled: number } }>("/api/v1/me/folders/import", file); }
+  /** Files all of them or none. Without the `confirmation` of a preview it only answers with that preview. */
+  moveArtifacts(slugs: string[], folderId: string | null, confirmation?: string) {
+    return this.post<{ confirmation: string; items: MoveItem[]; excluded: number; applied?: boolean }>("/api/v1/me/sharing/move", { slugs, folderId, confirmation });
+  }
+  pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
+  pin(slug: string) { return this.put<{ pinned: boolean }>("/api/v1/me/pins/" + enc(slug), {}); }
+  unpin(slug: string) { return this.request<{ slug: string }>("DELETE", "/api/v1/me/pins/" + enc(slug)); }
   moveToFolder(slug: string, folderId: string | null) {
     return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/v1/me/folders/assignments", { slug, folderId });
   }
   rename(slug: string, title: string) { return this.request<{ slug: string; title: string }>("PATCH", site(slug), { body: { title } }); }
+  /** Its title, and what I may do with it. */
+  deletable(slug: string) { return this.get<{ title: string; permissions?: { canDelete?: boolean } }>(site(slug), { view: "metadata", controls: "reader" }); }
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
   rollback(slug: string, versionId: string) { return this.post<VersionResult>(site(slug) + "/rollback", { versionId }); }
   fork(slug: string) { return this.post<CreatedSite>(site(slug) + "/fork"); }

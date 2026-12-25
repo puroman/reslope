@@ -115,7 +115,9 @@ describe("personal and public catalogs", () => {
   it("shows CLI assignments over HTTP and returns the same folders over MCP", async () => {
     const { slug, id, owner } = await collection();
     const run = await cli(owner.token);
-    expect(await run(0, "folders", "list")).toEqual(await owner.ok("folders"));
+    const same = await owner.ok("folders"), counted = same.folders.map((row: object) => ({ ...row, artifactCount: expect.any(Number) }));
+    // The command also counts what is in each folder and in none.
+    expect(await run(0, "folders", "list")).toEqual({ ...same, folders: counted, unfiled: expect.any(Number) });
     const move = (...args: string[]) => run(0, "move", ...(slug.startsWith("-") ? [...args, "--", slug] : [slug, ...args]));
     await move("--folder", id);
     const result = await folders(new Request(filingUrl, { headers: owner.headers }));

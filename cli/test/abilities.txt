@@ -140,13 +140,13 @@ editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slu
 ## Folders, pins, sharing defaults
 signed-in person | List folders | GET /api/v1/me/folders | folders list | reslope_folders
 signed-in person | Move an artifact to a folder | PUT /api/v1/me/folders/assignments | set --folder | reslope_move
-signed-in person | Create a folder | POST /api/v1/me/folders | gap | -
-signed-in person | Rename a folder | PATCH /api/v1/me/folders/{id} | gap | -
-signed-in person | Delete a folder | DELETE /api/v1/me/folders/{id} | gap | -
-signed-in person | Restore folders from a file | POST /api/v1/me/folders/import | gap | -
-signed-in person | Save folders and what is in them to a file | GET /api/v1/me/folders | gap | -
-signed-in person | List pinned artifacts | GET /api/v1/me/pins | gap | -
-signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | gap | -
+signed-in person | Create a folder | POST /api/v1/me/folders | folders create | -
+signed-in person | Rename a folder | PATCH /api/v1/me/folders/{id} | folders rename | -
+signed-in person | Delete a folder | DELETE /api/v1/me/folders/{id} | folders delete --yes --dry-run | -
+signed-in person | Restore folders from a file | POST /api/v1/me/folders/import | folders import --dry-run | -
+signed-in person | Save folders and what is in them to a file | GET /api/v1/me/folders | folders export --out | -
+signed-in person | List pinned artifacts | GET /api/v1/me/pins | pins list | -
+signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | pins add, pins remove | -
 signed-in person | See my sharing defaults and where they come from | GET /api/v1/me/sharing/preferences | gap | -
 signed-in person | Set or clear my default audience and comments | PUT /api/v1/me/sharing/preferences | gap | -
 signed-in person | See which folders are shared | GET /api/v1/me/sharing/summary | gap | -
@@ -158,7 +158,7 @@ signed-in person | Move artifacts when sharing changes with the move | POST /api
 signed-in person | Change access or comments of several artifacts at once | POST /api/v1/me/sharing/batch | gap | -
 signed-in person | See how several artifacts are shared, in one call | GET /api/v1/me/sharing/summary | gap | -
 signed-in person | Show or hide several artifacts in Discover | POST /api/v1/me/sharing/batch | gap | -
-signed-in person | Move or delete several artifacts at once | PUT /api/v1/me/folders/assignments, DELETE /api/v1/artifacts/{slug} | gap | -
+signed-in person | Move or delete several artifacts at once | POST /api/v1/me/sharing/move, DELETE /api/v1/artifacts/{slug} | set SLUG... --folder, delete SLUG... --yes --dry-run | -
 
 ## Comments, likes, notifications
 reader | List comments | GET /api/v1/artifacts/{slug}/comments/agent-list | comments list | reslope_comments_list, reslope_feedback

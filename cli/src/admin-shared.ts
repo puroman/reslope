@@ -73,8 +73,8 @@ export function adminTools({ io, client, emit, json, next }: Session) {
   }
 
   /** Sends a change. Without a clear answer nobody knows whether it was saved, and `doubt` says what to do then. */
-  async function save<T extends object>(send: () => Promise<T | undefined>, { need = [], doubt = () => t("The server did not confirm the change, so it may have been saved. You can repeat the command: what is already so stays as it is.") }:
-    { need?: (keyof T)[]; doubt?: () => string | Promise<string> } = {}) {
+  async function save<T extends object>(send: () => Promise<T | undefined>, { need = [], doubt = () => t("The server did not confirm the change, so it may have been saved. You can repeat the command: what is already so stays as it is."), next }:
+    { need?: (keyof T)[]; doubt?: () => string | Promise<string>; next?: string } = {}) {
     try {
       const saved = await send();
       if (!saved || !Object.keys(saved).length || need.some(key => saved[key] == null)) throw new Error(t("The server sent an empty or incomplete answer."));
@@ -84,7 +84,7 @@ export function adminTools({ io, client, emit, json, next }: Session) {
       const { status, explained } = answer(error) ?? {};
       if (status !== undefined && status < 500 && status !== 408) throw error;
       // Without a message from the server, the client would speak of an upload to resume.
-      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error });
+      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
     }
   }
 
