@@ -7,9 +7,9 @@ export const FOLDERS_KEY = "sites:folders:v1";
 const blank = (): FolderState => ({ folders: [], assign: {} });
 export const EMPTY_FOLDERS = blank();
 
-/** The cut can go through the middle of an emoji. Half of one breaks `encodeURIComponent`. */
+/** The cut can leave half an emoji, which breaks `encodeURIComponent`, or a last space. A clean name stays as it is. */
 export const normalizeFolderName = (value: string) =>
-  value.trim().replace(/\s+/g, " ").substring(0, MAX_FOLDER_NAME).replace(/\p{Surrogate}/gu, "").trimEnd();
+  value.trim().replace(/\s+/g, " ").substring(0, MAX_FOLDER_NAME).replace(/[\s\p{Surrogate}]+/gu, " ").trim();
 export function newFolderId() {
   const uuid = globalThis.crypto?.randomUUID?.();
   return "f_" + (uuid?.replaceAll("-", "").substring(0, 12) ?? Math.random().toString(36).substring(2, 10) + Date.now().toString(36));
