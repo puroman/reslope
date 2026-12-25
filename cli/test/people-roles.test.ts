@@ -1,4 +1,4 @@
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { ReslopeClient } from "../src/client.js";
 import { administrator, controls, nasty } from "./administrator.js";
 import type { FakeRole, FakeServer } from "./fake-server.js";
@@ -248,4 +248,13 @@ it("access roles, managed, people search and audit only read", async ({ server }
   expect((await as(server, {}, "audit")(slug)).out).not.toMatch(controls);
   expect((await as(server)("explain", slug)).out).toMatch(new RegExp(`with a role: 1\\. See them: reslope [^\\n]*access people ${slug}`));
   expect(writes(server)).toEqual([]);
+});
+
+it("a change names permissions of a newer server that this version does not know", async ({ server }) => {
+  const slug = await publish(server, [one("viewer")]);
+  const roles = vi.spyOn(ReslopeClient.prototype, "roles").mockResolvedValue({ roles: [{ id: "viewer", permissions: ["site.read", "site.old"] }, { id: "editor", permissions: ["site.read", "site.new"] }] });
+  try {
+    const { value } = await as(server)("grant", slug, "--to", ben, "--role", "editor", "--dry-run", "--json");
+    expect([value.gained, value.lost]).toEqual([[expect.stringContaining("(site.new)")], [expect.stringContaining("(site.old)")]]);
+  } finally { roles.mockRestore(); }
 });

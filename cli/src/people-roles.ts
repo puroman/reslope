@@ -27,7 +27,7 @@ const allows: Record<string, string> = {
 };
 const inWords = (codes: string[]) => {
   const known = Object.keys(allows).filter(code => allows[code] && codes.includes(code)).map(code => t(allows[code]));
-  return codes.every(code => Object.hasOwn(allows, code)) ? known : [...known, t("something that this version of the program does not know")];
+  return [...known, ...codes.filter(code => !Object.hasOwn(allows, code)).map(code => t("something that this version of the program does not know ({code})", { code: oneLine(code) }))];
 };
 /** What a role allows. The permissions of admin and editor are the same, but the server also asks for the role itself (`managesShareDiscussions` and `manageable` there). */
 const powers = (role?: { id: RoleId; permissions: string[] }) => !role ? [] : [...inWords(role.permissions), ...role.id !== "site-admin" ? []
