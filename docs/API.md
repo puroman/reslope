@@ -23,6 +23,9 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
+| `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
+| `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
+| `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
 
 **If you write a client:**
 
@@ -72,6 +75,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
+| `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
 
 ### Artifacts
 
@@ -113,7 +117,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | Address | What it does |
 | --- | --- |
 | `POST /api/v1/uploads` | Open an upload |
-| `GET /api/v1/uploads/<versionId>` | Its progress |
+| `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
 | `POST /api/v1/uploads/<versionId>/commit` | Publish it |
@@ -148,6 +152,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET /api/v1/artifacts/<slug>/comments/overview` | Totals of the open threads, and where the 300 most recently updated ones are. Needs `versionId` |
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
+| `GET, POST /api/v1/notifications` | Your [notifications](COMMENTS.md#notifications), `unread=1` for the unread ones, `badge=1` for whether there are any; mark one (`id`) or all up to a time (`through`) as read |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
 | `GET, DELETE /api/v1/artifacts/<slug>/comments/attachments/<id>` | Read or delete one |
 
@@ -298,7 +303,6 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `GET /api/v1/me/sharing/summary`
 - `GET, POST /api/v1/me/tokens`
 - `DELETE /api/v1/me/tokens/<id>`
-- `GET, POST /api/v1/notifications`
 - `GET /api/v1/notifications/<id>`
 - `GET /api/v1/oauth/authorize`
 - `GET /api/v1/shares/<token>`

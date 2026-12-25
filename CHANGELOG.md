@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **A personal token can end itself, cancel an upload and read your notifications over the API.** Before, this needed a browser or an agent. An app's token can also cancel an upload and read notifications, and mark them as read if it may write. ([details](docs/API.md#public-addresses), [#174](https://github.com/puroman/reslope/issues/174))
+
 ### Fixed
 
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))

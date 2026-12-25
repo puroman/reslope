@@ -1280,7 +1280,7 @@
       },
       "post": {
         "operationId": "createNotifications",
-        "summary": "Create the account's notifications",
+        "summary": "Mark the account's notifications as read",
         "security": [
           {
             "ArtifactSession": []
