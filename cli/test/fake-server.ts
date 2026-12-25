@@ -128,7 +128,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -148,6 +148,11 @@ export class Library {
   scopes = new Map<string, Policy & { enabled: boolean; token: string; revision?: number }>();
   /** What an artifact follows; without an entry, the defaults of its owner. `source` is a folder ID, "" for the library, or one of these words. */
   followed = new Map<string, Policy & { source: string }>();
+  /** The main link of each artifact, once a test or a change has touched it: a passcode, how often it changed, and the roles on it. */
+  mainLinks = new Map<string, { passcode?: string; revision: number; roles?: { subject_type: string; role: string }[]; viewerAccess?: string }>();
+  /** What an artifact goes back to; without an entry, the defaults. */
+  followable = new Map<string, Policy & { source: string }>();
+  takenDown = new Set<string>();
   sharingDefault: Policy = { audience: "private", comments: true };
   /** What each link of a shared folder or library shows to whoever asks. */
   collections = new Map<string, (identity?: Identity) => SharedCollection>();
@@ -425,6 +430,7 @@ export class Library {
         return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
       }
     }
+    if (action === "main-sharing" || action === "permissions" || query.has("panel") || command === "GET comments" && item === "permissions") return this.mainLink(request, page, owner, action, canEdit);
     if (action === "comment-settings") {
       if (!canEdit) fail(404, "Settings not found");
       if (method === "PATCH") {
@@ -907,6 +913,44 @@ export class Library {
     return json({ ...preview, applied: true });
   }
 
+  private can(page: Page, owner: string | null) {
+    const roles = this.mainLinks.get(page.slug)?.roles ?? [], mine = page.owner !== null && page.owner === owner, admin = mine || roles.some(({ role }) => role === "admin");
+    const manages = admin || roles.some(({ role }) => role === "editor"), write = manages && !this.takenDown.has(page.slug);
+    return { manages, permissions: { canEditContent: write, canManageSharing: write, canManageGrants: write, canManageAdmins: write && admin, canReadAudit: manages, canReadSource: manages, canDelete: write && admin } };
+  }
+  /** As in src/lib/application/main-sharing.ts, and what `access explain` reads. */
+  private async mainLink(request: Request, page: Page, owner: string | null, action: string, canEdit: boolean) {
+    const { slug } = page, stored = this.mainLinks.get(slug) ?? { revision: 0 }, { manages, permissions } = this.can(page, owner);
+    if (action === "permissions") return json({ permissions });
+    const terms = this.followed.get(slug) ?? { ...this.sharingDefault, source: "default" };
+    const policy = ({ audience, comments }: Policy) => ({ audience, comments });
+    const origin = (source: string) => ["manual", "default"].includes(source) ? { source, sourceId: null, sourceName: null } : { source: source ? "folder" : "all", sourceId: source || "all", sourceName: source ? "Atlases" : null };
+    if (action === "comments") return json({ canRead: manages || terms.comments, canCreate: owner !== null && (manages || terms.comments), canResolveAny: canEdit, canModerate: manages });
+    if (action === "sharing") return json({ siteId: slug, viewerId: owner, owner: manages ? { id: page.owner } : null, audience: terms.audience, canManageMembers: permissions.canManageGrants });
+    if (!manages) fail(403, "You do not have permission to perform this action on this report");
+    const follow = this.followable.get(slug) ?? { ...this.sharingDefault, source: "default" };
+    const state = () => { const now = this.followed.get(slug) ?? terms; return { policy: policy(now), ...origin(now.source), pending: false, revision: stored.revision, passcode: stored.passcode ?? null }; };
+    if (request.method === "GET") return json({ ...state(), viewerAccess: { effective: stored.viewerAccess ?? "edit" }, follow: page.owner ? { policy: policy(follow), ...origin(follow.source) } : null,
+      links: this.shares.filter(link => link.slug === slug && !link.revoked).length, members: stored.roles?.length ?? 0, canStop: permissions.canManageAdmins });
+    const { action: change, expectedRevision, expectedFollow, policy: wanted } = await request.json();
+    if (this.takenDown.has(slug)) fail(403, "This site has been taken down by an administrator");
+    if (change === "stop" && !permissions.canManageAdmins) fail(403, "You do not have permission to perform this action on this report");
+    if (expectedFollow && !this.features.includes("sharing-confirmation")) fail(400, "Invalid request");
+    if (expectedRevision !== undefined && expectedRevision !== stored.revision || expectedFollow && JSON.stringify([policy(follow), origin(follow.source).source, origin(follow.source).sourceId]) !== JSON.stringify([policy(expectedFollow.policy), expectedFollow.source, expectedFollow.sourceId]))
+      fail(409, "Sharing settings changed; refresh before trying again.");
+    if (change === "reset-passcode" && terms.audience !== "passcode") fail(409, "This link does not need a passcode");
+    if (change === "stop") {
+      for (const link of this.shares) if (link.slug === slug) link.revoked = true;
+      stored.roles = [];
+    }
+    if (change !== "reset-passcode") this.followed.set(slug, change === "follow" ? follow : change === "stop" ? { audience: "private", comments: false, source: "manual" } : { ...wanted, source: "manual" });
+    if (this.followed.get(slug)?.audience !== "passcode") delete stored.passcode;
+    else if (change === "reset-passcode" || !stored.passcode) stored.passcode = "QX7K" + String(22 + stored.revision);
+    stored.revision++;
+    this.mainLinks.set(slug, stored);
+    return json(state());
+  }
+
   /** Only a token with the power sign-ins. */
   private mine(identity?: Identity) {
     if (!identity) fail(401, "Sign in with a browser to continue");
@@ -995,6 +1039,10 @@ export class Library {
     }
     if (area === "me" && ["tokens", "connections"].includes(id)) return this.signIns(request, identity, id, action);
     if (area === "notifications") return this.inbox(request, url, identity);
+    if (area === "authorization" && id === "effective") {
+      const page = this.sites.get(url.searchParams.get("resourceId")!) ?? fail(404, "Resource not found");
+      return json({ permissions: this.can(page, owner).permissions, sources: owner === null || owner === page.owner ? [] : this.mainLinks.get(page.slug)?.roles ?? [] });
+    }
     if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
     if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });

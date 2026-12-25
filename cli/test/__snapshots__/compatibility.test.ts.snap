@@ -155,23 +155,50 @@ access set; manage independent links with access links
 
 Arguments:
   slug
-  state                    private | team (your organization / company sign-in)
-                           | unlisted (link access, not discoverable) | public
-                           (discoverable)
+  state                      private | team (your organization / company
+                             sign-in) | unlisted (link access, not discoverable)
+                             | public (discoverable)
 
 Options:
-  --viewers <choice>       whether signed-in people who can open it may edit:
-                           edit, view or inherit (the default)
-  -h, --help               display help for command
+  --viewers <choice>         whether signed-in people who can open it may edit:
+                             edit, view or inherit (the default)
+  -h, --help                 display help for command
 
 Commands:
-  set [options] <slug...>  Change who can open several artifacts, or their
-                           comments, together or not at all
-  show <slug...>           Show who can open my artifacts, whether readers may
-                           comment, and where that comes from
-  links                    Advanced: independent links with their own access and
-                           isolated discussion
+  set [options] <slug...>    Change who can open several artifacts, or their
+                             comments, together or not at all
+  show <slug...>             Show who can open my artifacts, whether readers may
+                             comment, and where that comes from
+  passcode [options] <slug>  Read the passcode of an artifact's main link, or
+                             replace it
+  follow [options] <slug>    Let an artifact follow its shared folder, the
+                             shared library or the sharing defaults of its owner
+                             again
+  stop [options] <slug>      Stop all sharing of an artifact: close its main
+                             link, end every independent link and remove every
+                             role
+  explain <slug>             Show what I may do with an artifact and why, and
+                             what I may do with its comments
+  links                      Advanced: independent links with their own access
+                             and isolated discussion
 For an artifact outside the workspace of an organization, team means every signed-in person except guests. access set and folders share call these people login, and refuse team without an organization.",
+  "reslope access explain": "Usage: reslope access explain [options] <slug>
+
+Show what I may do with an artifact and why, and what I may do with its comments
+
+Options:
+  -h, --help  display help for command
+It changes nothing. If you may change who can open it, it also shows the main link and the number of independent links and roles.",
+  "reslope access follow": "Usage: reslope access follow [options] <slug>
+
+Let an artifact follow its shared folder, the shared library or the sharing
+defaults of its owner again
+
+Options:
+  --dry-run   show what would change, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+A shared folder counts first, then the shared library, then the defaults. It gets the defaults of this moment; a later change of them does not reach it. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope access links": "Usage: reslope access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
@@ -236,28 +263,44 @@ Options:
   --version-id <id>      fix the link to this version, or latest to follow the
                          newest
   --new-passcode         replace the passcode; needs --out or --show-passcode
-  --out <file>           write a new passcode to this new private file
-  --show-passcode        print a new passcode
+  --out <file>           write the passcode to this new private file
+  --show-passcode        print the passcode
   --add <email...>       invite these people to a link with policy people
   --remove <person...>   take these people off the link: email address, or the
                          user ID that access links list shows
   --dry-run              show the link before and after, and send nothing
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
+  "reslope access passcode": "Usage: reslope access passcode [options] <slug>
+
+Read the passcode of an artifact's main link, or replace it
+
+Options:
+  --reset          replace it with a new one
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --out <file>     write the passcode to this new private file
+  --show-passcode  print the passcode
+  -h, --help       display help for command
+It needs --out or --show-passcode. A new passcode ends the old one at once, also for people who have entered it already. Whoever enters a passcode can open the artifact in that browser for 12 hours. --yes and --dry-run are for --reset. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope access set": "Usage: reslope access set [options] <slug...>
 
 Change who can open several artifacts, or their comments, together or not at all
 
 Arguments:
-  slug                artifact identifiers, up to 12
+  slug                artifact identifiers, up to 12; with --audience passcode
+                      only one
 
 Options:
   --audience <who>    who can open it; left out, it stays as it is (choices:
-                      "private", "team", "login", "unlisted", "public")
+                      "private", "team", "login", "unlisted", "public",
+                      "passcode")
   --comments <state>  whether readers may comment; left out, it stays as it is
                       (choices: "on", "off")
   --dry-run           show what would change, and change nothing
   --yes               do it without asking
+  --out <file>        write the passcode to this new private file
+  --show-passcode     print the passcode
   --discover          with --audience unlisted: list them in Discover too, which
                       is the same as public
   --no-discover       with --audience unlisted: not in Discover, as without this
@@ -270,6 +313,7 @@ Audiences:
   login     every signed-in person on this server, except guests
   unlisted  anyone who has the link, without signing in
   public    everybody, and it is listed in Discover
+  passcode  anyone who has the link and the passcode; for one artifact, with --out or --show-passcode
 
 It always shows first how each artifact changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An artifact that changes counts as set by hand from then on, so it no longer follows its folder, your library or your defaults. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
   "reslope access show": "Usage: reslope access show [options] <slug...>
@@ -283,6 +327,16 @@ Arguments:
 Options:
   -h, --help  display help for command
 It comes from your own choice (manual), a shared folder (folder), your shared library (all) or the sharing defaults (default). What came from the defaults stays when the defaults change. Exit code 5: some are not there or not your own; each is named. For an artifact of somebody else, use access SLUG.",
+  "reslope access stop": "Usage: reslope access stop [options] <slug>
+
+Stop all sharing of an artifact: close its main link, end every independent link
+and remove every role
+
+Options:
+  --dry-run   show what would change, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and people who administer the artifact can do this. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each

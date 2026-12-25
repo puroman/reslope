@@ -91,7 +91,7 @@ reader | Open a share link from its address alone: what it is, what it allows | 
 reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | gap | -
 reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
 reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | gap | -
-reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | gap | -
+reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | -
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -
 signed-in person | Edit by clicking in the page (commands edit the same files) | GET /api/v1/artifacts/{slug}/editor, GET /api/v1/artifacts/{slug}/edit-frame | exception E9 | -
 signed-in person | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | - | exception E10 | -
@@ -108,14 +108,14 @@ editor | Draft, retired, superseded, active again | PUT /api/v1/artifacts/{slug}
 editor | See and set who can open the main link | GET /api/v1/artifacts/{slug}/sharing, PUT /api/v1/artifacts/{slug}/sharing | access | reslope_get_visibility, reslope_set_visibility
 editor | Let viewers edit, view only, or inherit | PUT /api/v1/artifacts/{slug}/sharing | access --viewers | reslope_set_visibility
 editor | Open to every signed-in person, not only the workspace | PUT /api/v1/artifacts/{slug}/main-sharing, POST /api/v1/me/sharing/batch | access set --audience | -
-editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
-editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | gap | -
-editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
+editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access set --audience --out --show-passcode | -
+editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | access passcode --out --show-passcode | -
+editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access passcode --reset --yes --dry-run | -
 editor | Turn comments on or off for one artifact | PATCH /api/v1/artifacts/{slug}/comment-settings, PUT /api/v1/artifacts/{slug}/main-sharing | comments policy | -
 editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | comments policy | -
 editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | -
-editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
-owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
+editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | -
+owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | -
 editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | gap | -
 editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | gap | -
 editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | gap | -
@@ -168,7 +168,7 @@ reader | List comments | GET /api/v1/artifacts/{slug}/comments/agent-list | comm
 reader | Search comments, or only those I took part in | GET /api/v1/artifacts/{slug}/comments/agent-list | gap | reslope_comments_list
 reader | Filter comments: unread, mentions me, answered, by author, over all links | GET /api/v1/artifacts/{slug}/comments, GET /api/v1/artifacts/{slug}/comments/aggregate | gap | -
 reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | gap | -
-reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | gap | -
+reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | access explain | -
 author | Collect open comments as one request for an agent | GET /api/v1/artifacts/{slug}/comments/agent-list | gap | reslope_feedback
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context

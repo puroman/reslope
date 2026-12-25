@@ -29,7 +29,7 @@ import { signIns } from "./sign-ins.js";
 import { uploading } from "./uploads.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
-import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
+import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, passcodeOptions, personName, planLink, writePasscode, type LinkRequest, type PasscodePlace } from "./share-links.js";
 
 export interface Io {
   out(line: string): void;
@@ -1266,8 +1266,8 @@ function sharing(s: Session) {
       if (policy === "people" && !to) err("Nobody is invited yet, so nobody can open this link. Invite people with: " + next("access links update --add=EMAIL", slug, share.id));
     });
 
-  type Update = LinkRequest & { out?: string; showPasscode?: true; dryRun?: true };
-  links.command("update").description(t("Change an independent link in place: its address stays the same"))
+  type Update = LinkRequest & PasscodePlace & { dryRun?: true };
+  passcodeOptions(links.command("update").description(t("Change an independent link in place: its address stays the same"))
     .argument("<slug>").argument("<link-id>", t("ID from access links list"))
     .option("-l, --label <label>", t("a label to tell links apart; \"\" removes it"))
     .option("-p, --policy <policy>", t("who can open it: public | login | people | passcode"), parseLinkPolicy)
@@ -1278,9 +1278,7 @@ function sharing(s: Session) {
       throw new InvalidArgumentError(t("expires must be 7, 30, 90 or never"));
     })
     .option("--version-id <id>", t("fix the link to this version, or latest to follow the newest"))
-    .option("--new-passcode", t("replace the passcode; needs --out or --show-passcode"))
-    .option("--out <file>", t("write a new passcode to this new private file"))
-    .option("--show-passcode", t("print a new passcode"))
+    .option("--new-passcode", t("replace the passcode; needs --out or --show-passcode")))
     .option("--add <email...>", t("invite these people to a link with policy people"), parseEmail)
     .option("--remove <person...>", t("take these people off the link: email address, or the user ID that access links list shows"), parsePerson)
     .option("--dry-run", t("show the link before and after, and send nothing"))
@@ -1312,9 +1310,7 @@ function sharing(s: Session) {
       }
       const passcode = needsPasscode ? newPasscode() : undefined;
       // Before the server knows it: a passcode that cannot be stored must not replace the one in use.
-      if (passcode && file !== undefined) await writeFile(file, passcode + "\n", { mode: 0o600, flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
-        throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file for the passcode.", { file }), EXIT.usage) : error;
-      });
+      if (passcode && file !== undefined) await writePasscode(file, passcode);
       let saved: ShareLink;
       try { saved = (await c.updateShare(slug, id, { ...terms, passcode }, present.revision)).share; }
       catch (error) {
