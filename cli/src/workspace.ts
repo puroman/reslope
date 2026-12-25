@@ -1,7 +1,7 @@
 /** `reslope workspace`: the workspaces of a server, and who belongs to them. */
 import { InvalidArgumentError, Option } from "commander";
 import { count, searchText, when, type AdminTools, type Save } from "./admin-shared.js";
-import { quote } from "./arguments.js";
+import { quote, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, ReslopeClient, Workspace, WorkspaceDetails } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -200,7 +200,7 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
     return found[0];
   }
 
-  workspace.command("list").description(t("List your workspaces with your role. An administrator of the server (login --allow admin) and the operator token see all of them, with their numbers of artifacts and accounts"))
+  reads(workspace.command("list")).description(t("List your workspaces with your role. An administrator of the server (login --allow admin) and the operator token see all of them, with their numbers of artifacts and accounts"))
     .action(async () => {
       const rows = await (session.chosen().selection?.empowered ? asAdmin(all) : all(client()));
       emit({ workspaces: rows.map(workspaceView) }, () => {
@@ -213,7 +213,7 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
   const asks = t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.");
   interface Flags { dryRun?: true; yes?: true }
 
-  workspace.command("show").description(t("Show a workspace: its numbers, the artifacts changed last, and the latest records of who changed its members, roles and settings"))
+  reads(workspace.command("show")).description(t("Show a workspace: its numbers, the artifacts changed last, and the latest records of who changed its members, roles and settings"))
     .argument("<workspace>", id)
     .addHelpText("after", t("The titles of private and deleted artifacts appear here too. A terminal shows the first {shown} artifacts and records, --json up to {sent} of each. A reason can be JSON of the server; it is passed on as text.", { shown: SHOWN, sent: SENT }))
     .action((name: string) => manage(async (c, rows) => {
@@ -366,7 +366,7 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
   const members = workspace.command("members").description(t("List the members of a workspace, add and remove them, and change their role"));
   const person = t("email address or user ID"), roles = () => new Option("--role <role>", t("member or admin (administrator of the workspace)")).choices(["member", "admin"]);
 
-  members.command("list").description(t("List members with their role, number of artifacts, default workspace, and what blocks their removal"))
+  reads(members.command("list")).description(t("List members with their role, number of artifacts, default workspace, and what blocks their removal"))
     .argument("<workspace>", id)
     .action((word: string) => manage(async (c, rows) => {
       const row = await find(c, rows, word), list = await membersOf(c, row);

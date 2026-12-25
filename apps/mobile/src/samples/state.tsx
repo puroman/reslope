@@ -1,16 +1,17 @@
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState, type ReactElement, type ReactNode } from "react";
-import { LogBox, ScrollView, Text, View } from "react-native";
+import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DataProvider, useData, type Data, type Library as Shown, type Problem } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
-import { sampleData, servers, studio, team } from "@/samples/data";
+import { library, sampleData, servers, studio, team } from "@/samples/data";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
+import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { OpenLibrary } from "@/screens/open-library";
 import { Settings } from "@/screens/settings";
@@ -27,7 +28,7 @@ const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting ad
 /** The library that is open, as the first page shows it. */
 function Current({ signedIn }: { signedIn?: boolean }) {
   const { current } = useData().accounts;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} onAccount={() => {}} onSettings={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} onAccount={() => {}} onSettings={() => {}} onFolder={() => {}} />;
 }
 
 /** An Android dialog hides the page with its id, so this one opens after a tap. */
@@ -41,6 +42,9 @@ const expired = { accounts: only({ ...team, expired: true }) };
 const two = { accounts: { libraries: [team, studio], current: team } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
+
+const never = new Promise<never>(() => {});
+const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -67,6 +71,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
   "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two },
+  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
   "settings-account": { screen: <Account library={team} onSignedOut={() => {}} /> },
   "accounts-signout": { screen: <Account library={team} onSignedOut={() => {}} />, tap: ["Sign out", "Cancel"] },
   "accounts-expired": { screen: <Current />, data: expired },
@@ -76,6 +81,20 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-unconfirmed": { screen: <Leaving />, tap: ["Sign out", "Open in browser"], data: { accounts: { ...only(studio), left: { name: "Team", baseUrl: team.baseUrl, confirmed: false } } } },
   "accounts-unreadable": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "now" } } },
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
+  "library-feed": { screen: <Current /> },
+  "library-nofolders": { screen: <Current />, data: { readFolders: async () => ({ ok: true, more: false, pinned: [], items: [] }) }, tap: ["Folders", "No folders yet"] },
+  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} /> },
+  // The menu is opened by holding a card: "Pin" in it fails here.
+  "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
+  "library-grid": { screen: <Current />, data: { twoColumns: true } },
+  "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
+  "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
+  "library-noanswer": { screen: <Current />, ...answer("offline") },
+  "library-problem": { screen: <Current />, ...answer("refused") },
+  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} /> },
+  "library-folders": { screen: <Current />, tap: ["Folders", "Finance, 1 artifact"] },
+  // Short, so that the end is on the screen.
+  "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
   "reader-controls": { screen: <Reader dark={false} /> },
   "reader-controls-over-dark": { screen: <Reader dark /> },
   "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
@@ -112,10 +131,11 @@ export function State() {
 /** The setting and the choice of a library last as long as the state is open. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
+  const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

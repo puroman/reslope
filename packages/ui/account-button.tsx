@@ -2,6 +2,7 @@ import type { BrowserAccount } from "@reslope/contracts/browser";
 import { ChevronDown, LogIn, LogOut, Repeat, Settings, ShieldCheck, User2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "./account/classes";
+import { switchAccount } from "./account/switch-account";
 import { cn } from "./cn";
 import { Button, ButtonLink } from "./design/button";
 import { touchArea } from "./design/control-classes";
@@ -23,11 +24,10 @@ type Props = {
   refreshAuth(): void;
 };
 
-type ExitProps = { pending: boolean; leave: (switchAccount: boolean) => void };
-/* One component for each action, so that the desktop build can do something else for it. */
-function SwitchAccount({ pending, leave }: ExitProps) {
-  const { t } = useUi();
-  return <Button variant="menu" role="menuitem" className={menuRow} disabled={pending} onClick={() => leave(true)}><Repeat size={14} /> {t("Switch account")}</Button>;
+type ExitProps = { pending: boolean; leave: (switchAccount: boolean) => void; close(): void };
+function SwitchAccount({ pending, leave, close }: ExitProps) {
+  const { t, path } = useUi();
+  return <Button variant="menu" role="menuitem" className={menuRow} disabled={pending} onClick={() => switchAccount({ leave, close, path })}><Repeat size={14} /> {t("Switch account")}</Button>;
 }
 function SignOut({ pending, leave }: ExitProps) {
   const { t } = useUi();
@@ -110,7 +110,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
   }
 
   const name = user.displayName || user.email || t("Me");
-  const exits: ExitProps = { pending: exit === "pending", leave: switchAccount => void leave(switchAccount) };
+  const exits: ExitProps = { pending: exit === "pending", leave: switchAccount => void leave(switchAccount), close };
   const item = (href: string, Icon: typeof Settings, label: string) =>
     <ButtonLink variant="menu" component={Link} role="menuitem" href={href} onClick={close} className={menuRow}><Icon size={14} /> {label}</ButtonLink>;
   const triggerProps = { ref: trigger, onClick: toggle, title: user.email ?? undefined, "aria-expanded": open, "aria-haspopup": "menu" } as const;

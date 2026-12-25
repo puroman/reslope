@@ -1,7 +1,7 @@
 /** `reslope notifications`: who mentioned me or answered in a discussion that I follow. With the everyday sign-in. */
 import { InvalidArgumentError } from "commander";
 import { when } from "./admin-shared.js";
-import { quote, range } from "./arguments.js";
+import { quote, range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { Notification, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -48,7 +48,7 @@ export function notifying(session: Session) {
   }
 
   const group = program.command("notifications").description(t("Mentions of me, and replies in discussions that I follow"));
-  group.command("list").description(t("Show my notifications, newest first")).option("--unread", t("only those I have not read"))
+  reads(group.command("list")).description(t("Show my notifications, newest first")).option("--unread", t("only those I have not read"))
     .option("--limit <n>", t("how many, 1 to 200 (default: 30)"), range(200, "limit must be an integer from 1 to 200"))
     .option("--cursor <cursor>", t("continue after a page, with its nextCursor"), parseCursor)
     .addHelpText("after", t("Listing marks nothing as read."))

@@ -1,4 +1,4 @@
-import type { Data, Library } from "@/data";
+import type { Artifact, Data, Library } from "@/data";
 
 /** The servers of the approved prototype. */
 export const servers = {
@@ -8,6 +8,46 @@ export const servers = {
 
 const names = Object.values(servers);
 export const [team, studio] = Object.entries(servers).map(([id, { name, host, person, email }]): Library => ({ id, name, baseUrl: `https://${host}`, person, email, insecure: false, expired: false })) as [Library, Library];
+
+const [hour, day] = [3_600_000, 86_400_000];
+type Sample = [title: string, kind: Artifact["kind"], author: string, age: number, mark?: { official?: true; pinned?: true }];
+const samples: Record<string, Sample[]> = {
+  team: [
+    ["Q3 revenue review", "single", "You", 2 * hour, { official: true, pinned: true }],
+    ["Onboarding flow prototype", "folder", "Priya Nair", 4 * hour],
+    ["Pricing page, option B", "single", "You", day],
+    ["Vendor agreement, signed copy.pdf", "document", "Mei Tanaka", day],
+    ["Support load by hour", "single", "Jonas Weber", 2 * day],
+    ["Northwind brand guide", "folder", "Lena Fischer", 2 * day, { official: true, pinned: true }],
+    ["API latency dashboard", "single", "You", 3 * day],
+    ["Release checklist", "document", "You", 4 * day, { pinned: true }],
+    ["Harbour rollout kickoff", "folder", "Priya Nair", 6 * day],
+    ["Depot routes, week 41", "single", "Sam Okafor", 8 * day],
+    ["Customer interview notes", "document", "Lena Fischer", 9 * day],
+  ],
+  studio: [
+    ["Spring window display", "folder", "You", 40 * 60_000, { pinned: true }],
+    ["Poster grid, round 3", "single", "Ines Moreau", 3 * hour],
+    ["Wayfinding signs, level 2", "single", "You", day, { official: true }],
+    ["Exhibition floor plan", "document", "Tom Reyes", day],
+  ],
+};
+
+/** The library of a server of the prototype. */
+export function library(id: string) {
+  const all = (samples[id] ?? []).map(([title, kind, author, age, mark]) => {
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    return { slug, title, kind, author, own: author === "You", updatedAt: Date.now() - age, official: mark?.official ?? false, page: `/s/${slug}`, pinned: mark?.pinned ?? false };
+  });
+  return { pinned: all.filter(({ pinned }) => pinned), items: all.filter(({ pinned }) => !pinned) };
+}
+
+const folders: Record<string, number[]> = { Finance: [0], Harbour: [1, 8, 9], Northwind: [2, 5, 10], Platform: [4, 6, 7], Legal: [3] };
+
+function folder(name: string) {
+  const { pinned, items } = library("team"), all = [...pinned, ...items].sort((a, b) => b.updatedAt - a.updatedAt);
+  return (Object.entries(folders).find(([each]) => each.toLowerCase() === name)?.[1] ?? []).map(place => all[place]!);
+}
 
 /** Answers from memory. A state that needs another answer replaces that one method. */
 export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrary"> = {
@@ -21,6 +61,14 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   closeLeft() {},
   readAccounts() {},
   serverRelease: async id => servers[id as keyof typeof servers]?.version,
+  readArtifacts: async ({ id }, _page, _signal, name) => ({ ok: true, more: false, ...(name ? { pinned: [], items: folder(name) } : library(id)) }),
+  readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
+  twoColumns: false,
+  setTwoColumns() {},
+  setPinned: async () => true,
+  share() {},
+  keptCover: () => undefined,
+  loadCover: async () => undefined,
   openInBrowser() {},
 };
 

@@ -1,13 +1,14 @@
 import { shortAddress } from "@reslope/connections/check";
 import { useState } from "react";
-import { Text, View } from "react-native";
-import { tellApart, useData, type Library as Shown } from "@/data";
+import { View } from "react-native";
+import { tellApart, useData, type Folder, type Library as Shown } from "@/data";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { Header } from "@/parts/header";
 import type { MenuItem } from "@/parts/menu";
 import { Message } from "@/parts/message";
+import { Artifacts } from "@/screens/artifacts";
 import { useAttempt } from "@/screens/attempt";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
 import { SignedOut } from "@/screens/signed-out";
@@ -18,10 +19,11 @@ interface Props {
   signedIn?: boolean;
   onAccount: () => void;
   onSettings: () => void;
+  onFolder: (folder: Folder) => void;
 }
 
-/** Until the app can list artifacts, it says whose library this is and nothing more. */
-export function Library({ library, signedIn, onAccount, onSettings }: Props) {
+/** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
+export function Library({ library, signedIn, onAccount, onSettings, onFolder }: Props) {
   const { accounts: { libraries, left }, openLibrary, allowsHttp } = useData();
   const [message, setMessage] = useState(signedIn);
   const { attempt, open, cancel } = useAttempt();
@@ -50,10 +52,10 @@ export function Library({ library, signedIn, onAccount, onSettings }: Props) {
     </Centered>
   );
   else page = (
-    <View className="flex-1 items-center justify-center px-7">
-      <Text accessibilityRole="header" className="text-center text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{name}</Text>
+    <>
+      <Artifacts library={library} onFolder={onFolder} />
       {message && !left && <Message text={t("Signed in to {name}", { name })} onDone={() => setMessage(false)} />}
-    </View>
+    </>
   );
   return (
     <View className="flex-1 bg-background">

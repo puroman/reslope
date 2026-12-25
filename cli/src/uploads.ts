@@ -1,6 +1,6 @@
 /** `reslope uploads`: what was sent and not yet published, or failed; another try; giving up; and sending from another machine. */
 import { InvalidArgumentError, Option } from "commander";
-import { quote } from "./arguments.js";
+import { quote, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AccessLevel, OpenUpload, PackageJob, ReslopeClient, VersionResult } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -119,7 +119,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
   }
   const settled = (c: ReslopeClient, id: string) => c.settledPackage(id, progress).catch(error => { throw unclear(id, gone(id, error), " --wait"); });
 
-  uploads.command("list").description(t("List your uploads that are still open, and the folders and archives you submitted lately, with their state and why one failed"))
+  reads(uploads.command("list")).description(t("List your uploads that are still open, and the folders and archives you submitted lately, with their state and why one failed"))
     .addHelpText("after", t(ALL_LISTED) + " " + t("An older server lists only what was submitted; --json and an empty list say so."))
     .action(async () => {
       const c = client(), complete = (await c.features()).includes("upload-list"), note = t(complete ? ALL_LISTED : LISTED);
@@ -135,7 +135,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       });
     });
 
-  uploads.command("status").description(t("Show one upload: open, waiting, processed, failed or published, and until when the server keeps it"))
+  reads(uploads.command("status")).description(t("Show one upload: open, waiting, processed, failed or published, and until when the server keeps it"))
     .argument("<id>", uploadId).option("--wait", t("wait until it is published or failed; exits with 1 if it failed"))
     .addHelpText("after", t("Without --wait the exit code is 0 for every state, also for a failed upload: read status, reason and retryable."))
     .action(async (id: string, { wait }: { wait?: true }) => {
@@ -222,7 +222,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
     return [t("Nothing is published with this key yet. Repeat the same command with the same files, options and key.")];
   }
 
-  uploads.command("operation").description(t("Look up what became of a publication by its operation key"))
+  reads(uploads.command("operation")).description(t("Look up what became of a publication by its operation key"))
     .argument("<key>", t("the --operation-key of publish or update, or an Idempotency-Key of the API"))
     .addHelpText("after", t("The server keeps a result for seven days, and an upload for six hours. For a key of publish or update, use the same server address, account, --tenant and --share-token. The same key can stand for two publications: one sent under the key as it is, as update --capabilities without files and the API do, and one of files. Both are shown. Keys of reslope data set are not covered."))
     .action(async (key: string) => {

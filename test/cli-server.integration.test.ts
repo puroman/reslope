@@ -5,9 +5,9 @@
  */
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { zipSync } from "fflate";
 // @ts-expect-error jsdom ships no types
@@ -18,6 +18,7 @@ import { seedFeedFixture, type FeedAccount } from "../apps/api/test/feed-fixture
 import { disposableDatabase, startApi } from "../apps/api/test/fixture.mjs";
 import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
+import { installCommands } from "../packages/contracts/src/install-commands";
 import { bridgeText } from "../src/lib/comment-bridge/text";
 import { buildCommentPdf } from "./fixtures/comment-pdf";
 
@@ -2048,4 +2049,26 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       vi.stubEnv("RESLOPE_URL", server!.base);
     }
   }, 120_000);
+
+  it("setup agent writes what the commands of the website write", async () => {
+    const website = installCommands(server!.base), [theirs, ours] = ["website", "ours"].map(name => { mkdirSync(join(dir, name, "home"), { recursive: true }); return realpathSync(join(dir, name)); });
+    const files = (folder: string) => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+      .map(entry => join(entry.parentPath, entry.name)).sort().map(file => [relative(folder, file), readFileSync(file, "utf8")]));
+    const { HOME } = process.env, older = "# Rules\n\nKeep this.\n<!-- reslope skill_version: old · source: http://old.example/for-agents/AGENTS.md -->\nstale\n<!-- /reslope -->\n";
+    for (const folder of [theirs, ours]) writeFileSync(join(folder, "AGENTS.md"), older);
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(ours);
+    vi.stubEnv("HOME", join(ours, "home"));
+    try {
+      for (const changed of [true, false]) for (const agent of ["claude", "codex", "agents", "cursor"] as const) {
+        await promisify(execFile)("/bin/sh", ["-c", website[agent]], { cwd: theirs, env: { PATH: process.env.PATH, HOME: join(theirs, "home") } });
+        expect(await done({ token: "" }, "setup", "agent", agent, "--write")).toMatchObject({ changed, targets: [{ agent, offered: { server: "http://cli.example.test", version: expect.stringMatching(/./) } }] });
+      }
+    } finally { cwd.mockRestore(); vi.stubEnv("HOME", HOME); }
+    const written = files(ours);
+    expect(written).toEqual(files(theirs));
+    expect(Object.keys(written)).toEqual([".cursor/rules/reslope.mdc", "AGENTS.md", ...[".agents", ".claude"].flatMap(folder => ["SKILL.md", "references/guide.md", "references/import.md"].map(name => `home/${folder}/skills/reslope/${name}`))]);
+    expect(written["AGENTS.md"]).toMatch(/^# Rules\n\nKeep this\.\n<!-- reslope/);
+    expect(written["AGENTS.md"]).not.toContain("stale");
+    expect(await done({ token: "" }, "setup", "mcp", "claude")).toMatchObject({ url: server!.base + "/mcp" });
+  }, 60_000);
 });

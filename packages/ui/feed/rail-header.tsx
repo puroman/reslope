@@ -61,7 +61,8 @@ export function useFeedRail() {
         toggleRail();
       } else if (event.key === "Escape" && mobileRailOpen && !editing) {
         setMobileRailOpen(false);
-        document.querySelector<HTMLButtonElement>("[aria-controls=feed-filters]")?.focus();
+        // In the desktop app the button is outside the page.
+        (document.querySelector<HTMLElement>("[aria-controls=feed-filters]") ?? document.getElementById("main"))?.focus();
       }
     }
     window.addEventListener("keydown", shortcuts);
