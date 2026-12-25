@@ -10,7 +10,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Changed
 
-- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name. Comments, mentions, notifications, likes and versions name people by the same rule. A name is never an email address.
 
 ## 0.3.6 (2026-12-25)
 
