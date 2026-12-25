@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **Settings in the unreleased phone app has light or dark, help, and a way to report a problem.** The app follows your phone, or stays light or dark. ([details](docs/PHONE.md), [#35](https://github.com/puroman/reslope/issues/35))
+
 ## 0.3.7 (2026-12-25)
 
 Visitors who open an artifact without signing in see the name the author signs in with, or no name.

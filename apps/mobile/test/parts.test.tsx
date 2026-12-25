@@ -61,10 +61,15 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
       }
     });
 
-    it("lets a person choose one of several in the row's own menu", async () => {
+    // The iPhone's own row for a choice cuts the title off with large text, so there it is a menu under a row of ours.
+    for (const scale of [1, 3]) it(`lets a person choose one of several in the row's own menu, with text ${scale} times as large`, async t => {
+      const screen = Dimensions.get("window"), { fontScale } = screen;
+      t.after(() => { screen.fontScale = fontScale; });
+      screen.fontScale = scale;
       const chosen: number[] = [];
       await draw(<GroupedPage><Group rows={[{ title: "Layout", options: ["Large", "Two"], chosen: 0, onChoose: index => chosen.push(index) }]} /></GroupedPage>);
       assert.match(document.body.textContent!, /Layout.*Large/);
+      if (system === "iPhone") assert.equal(document.querySelectorAll("nav").length, scale === 1 ? 0 : 1);
       // On Android the menu opens first.
       if (system === "Android") await press(buttons()[0]);
       const options = buttons().filter(each => each.hasAttribute("aria-checked"));
