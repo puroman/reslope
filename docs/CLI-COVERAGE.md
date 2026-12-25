@@ -10,13 +10,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publishing and editing | 14 | 0 | 17 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
-| Access to one artifact | 4 | 0 | 30 |
+| Access to one artifact | 7 | 0 | 27 |
 | Folders, pins, sharing defaults | 2 | 0 | 19 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 0 | 0 | 13 |
 | Running the server | 0 | 0 | 27 |
-| **All** | 52 | 10 | 163 |
+| **All** | 55 | 10 | 160 |
 
 ## Signing in and accounts
 
@@ -134,8 +134,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Protect the main link with a passcode | editor | Not yet |  |
 | Read the main passcode again | editor | Not yet |  |
 | Replace the main passcode | editor | Not yet |  |
-| Turn comments on or off for one artifact | editor | Not yet |  |
-| Choose who may comment: signed-in readers or members | editor | Not yet |  |
+| Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
+| Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
 | See where the current access comes from | editor | Not yet |  |
 | Follow the folder or default sharing again | editor | Not yet |  |
 | Stop all sharing at once | owner | Not yet |  |
@@ -160,7 +160,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Change the passcode of a link | editor | Not yet |  |
 | Add or remove people on a link | editor | Not yet |  |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
-| See who opened an artifact, and how often | editor | Not yet |  |
+| See who opened an artifact, and how often | editor | `reslope views` |  |
 | See what administrators did to an artifact | editor | Not yet |  |
 
 ## Folders, pins, sharing defaults
