@@ -1,0 +1,92 @@
+import type { Sidebar } from "./app/calls";
+
+/**
+ * All that the app and the interface say to each other about the sidebar. These lines run in the interface's own frame, are the same for every page and server,
+ * and need no preload script. An uploaded page has a frame of its own and another origin, so it can neither send the event nor set the mark.
+ */
+export const scripts = {
+  read: `document.documentElement.dataset.sidebar`,
+  change: `new Promise(done => new MutationObserver((_changes, observer) => { observer.disconnect(); done(); }).observe(document.documentElement, { attributeFilter: ["data-sidebar"] }))`,
+  toggle: `void dispatchEvent(new Event("reslope:toggle-sidebar"))`,
+};
+
+export interface PageSidebar {
+  /** Null if the page has no sidebar or does not answer. */
+  state(): Sidebar;
+  /** A page has loaded, or the page is gone. */
+  page(there: boolean): void;
+  /** Whether this page is the one on the screen. Nobody asks the others. */
+  watch(on: boolean): void;
+  toggle(): Promise<void>;
+}
+
+/** Knows whether the sidebar of one server's page is open. `run` runs one of the scripts in the page, and `changed` hears of each new state. */
+export function createSidebar(run: (script: string) => Promise<unknown>, changed: () => void, { patience = 2000, rest = 200 } = {}): PageSidebar {
+  let state: Sidebar = null, there = false, watched = false;
+  /** Goes up when an answer that is still on its way must not count any more. */
+  let turn = 0;
+  /** The one question that waits in the page for the next change. It stays there while another server is on the screen. */
+  let waiting: Promise<unknown> | undefined;
+  const set = (next: Sidebar) => {
+    if (next === state) return;
+    state = next;
+    changed();
+  };
+
+  /** The button is off while the page does not answer. */
+  async function ask(script: string) {
+    const mine = turn, late = setTimeout(() => { if (mine === turn) set(null); }, patience);
+    try { return await run(script); } finally { clearTimeout(late); }
+  }
+  function nextChange() {
+    if (waiting) return waiting;
+    const question = run(scripts.change);
+    const over = () => { if (waiting === question) waiting = undefined; };
+    question.then(over, over);
+    return waiting = question;
+  }
+
+  async function follow() {
+    const mine = ++turn;
+    try {
+      while (true) {
+        const pause = new Promise(done => setTimeout(done, rest));
+        // First, so that no change is missed between the two.
+        const change = nextChange();
+        const answer = await ask(scripts.read);
+        if (mine !== turn) return;
+        set(answer === "open" || answer === "closed" ? answer : null);
+        await change;
+        // However often a page answers, it is asked only a few times a second.
+        await pause;
+        if (mine !== turn) return;
+      }
+    } catch { if (mine === turn) set(null); }
+  }
+  function update(on: boolean) {
+    if (on) void follow();
+    else turn++;
+  }
+
+  return {
+    state: () => state,
+    page(now) {
+      if (!now) waiting = undefined;
+      there = now;
+      update(there && watched);
+      if (!now) set(null);
+    },
+    watch(on) {
+      if (on === watched) return;
+      watched = on;
+      update(there && watched);
+    },
+    async toggle() {
+      if (!state || !watched) return;
+      const mine = turn;
+      try { await ask(scripts.toggle); } catch { return; }
+      // It answered after all.
+      if (mine === turn && !state) void follow();
+    },
+  };
+}
