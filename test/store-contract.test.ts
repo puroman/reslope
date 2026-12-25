@@ -362,7 +362,7 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
         ({ id: `${name}-${id}`, secretHash: null, name: "App", redirectUris: ["https://x.test/a", "https://x.test/b"], tokenEndpointAuthMethod: "none" as const, createdAt, lastUsedAt });
       for (const [id, times] of Object.entries(clients)) await store.insertOauthClient(record(id, times));
       expect(await store.getOauthClient(`${name}-recent`)).toStrictEqual(record("recent", clients.recent));
-      const [live, justRevoked, longRevoked, ended] = [token(userId, { clientId: `${name}-connected` }), token(userId, { revokedAt: now - 6 * day }), token(userId, { revokedAt: now - 8 * day }), token(userId, { expiresAt: now - 2 * day })];
+      const [live, justRevoked, longRevoked, ended] = [token(userId, { clientId: `${name}-connected` }), token(userId, { revokedAt: now - 6 * day }), token(userId, { revokedAt: now - 8 * day }), token(userId, { expiresAt: now - 8 * day })];
       await store.insertOauthTokens([live, justRevoked, longRevoked, ended]);
       const [open, old] = [request(userId), request(userId, { expiresAt: now - 2 * day })];
       for (const each of [open, old]) await store.insertOauthAuthorization(each);

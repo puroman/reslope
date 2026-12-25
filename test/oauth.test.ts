@@ -420,9 +420,27 @@ describe("renewing a connection", () => {
     const first = await grant(await member());
     advance(0);
     const winner = await expectTokens(await renew(first.refresh_token));
+    expect((await rpc(winner.access_token)).status).toBe(200);
     vi.setSystemTime(Date.now() + delay * 1000);
     await refused(await renew(first.refresh_token), "invalid_grant");
     expect((await rpc(winner.access_token)).status).toBe(delay < 30 ? 200 : 401);
+  });
+  it("a repeat replaces a pair nobody used, but not within 30 seconds, when it may be a second renewal at once", async () => {
+    const user = await member(), first = await grant(user);
+    advance(0);
+    const lost = await expectTokens(await renew(first.refresh_token));
+    vi.setSystemTime(Date.now() + 29_000);
+    await refused(await renew(first.refresh_token), "invalid_grant");
+    vi.setSystemTime(Date.now() + 1000);
+    const next = await expectTokens(await renew(first.refresh_token));
+    expect((await rpc(lost.access_token)).status).toBe(401);
+    expect((await rpc(next.access_token)).status).toBe(200);
+    expect(await showApps(user)).toHaveLength(1);
+  });
+  it("revoking a refresh token that was used already leaves the connection alone", async () => {
+    const pair = await grant(await member()), next = await expectTokens(await renew(pair.refresh_token));
+    expect((await withdraw(pair.refresh_token)).status).toBe(200);
+    expect((await rpc(next.access_token)).status).toBe(200);
   });
   it("treats a second replay after the grace period as a reason to disconnect", async () => {
     const pair = await grant(await member());

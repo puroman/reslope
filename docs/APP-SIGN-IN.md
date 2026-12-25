@@ -74,17 +74,18 @@ The steps are the same, with these differences:
 ## Keep it working
 
 - **Refresh the tokens** at least every 30 days, even if the window is in use. Without a valid refresh token the session ends too. Everything ends 90 days after the approval.
+- **If the answer to a refresh gets lost,** send the same refresh token again. You get new tokens, as long as nobody has used the lost ones, for about 7 days. The lost ones stop working. Servers up to 0.3.9 refuse the repeat, and after 30 seconds it ends the connection.
 - **Leave out `scope` when you refresh.** A refresh without `session` ends the session. A refresh that asks for more than was approved is refused and ends the connection.
 - **One session per connection.** Opening a new one ends the previous one. Give each account its own connection and partition.
 - **Name the account in every request.** Send `Reslope-Account: <account id>` with what the window asks from `/api/v1`. If the session has ended or belongs to someone else, the server answers `401` with `code: "session_ended"` before a write begins. Open a new session with step 3, then repeat the request. Check for the feature `expected-account` first. ([details](API.md#say-which-account-a-request-is-for))
-- **Sign-out.** Signing out in the window ends its session but not the connection. Send the refresh token to `/oauth/revoke` as well.
+- **Sign-out.** Signing out in the window ends its session but not the connection. Send the refresh token to `/oauth/revoke` as well. After 0.3.9 that also works with one you used already, if the answer got lost.
 - **Sign-in pages in the window.** A signed-out web app goes to `/api/auth/login` by itself. Catch that address and start with step 1.
 
 ## Security
 
 - **A stolen code** is useless without the verifier. It works once and for 60 seconds. If anyone uses it again, at any time, the connection and its session end.
 - **A stolen access token** gives full use of the account until it expires, at most one hour. A session opened with it can last until the connection ends, but it also signs the real window out.
-- **A stolen refresh token** is worth the account until the connection ends, at most 90 days after the approval. Keep it in the system's keychain. If both the thief and the app use it, more than 30 seconds apart, the server sees the replay and ends the connection.
+- **A stolen refresh token** is worth the account until the connection ends, at most 90 days after the approval. Keep it in the system's keychain. Each refresh leaves only one of the thief and the app with working tokens. The other one's next refresh ends the connection, if it comes more than 30 seconds later. The exception is a refresh token whose new tokens nobody has used yet: it still works. So use new tokens once right away, for example with `/oauth/userinfo`.
 - **To stop a thief,** the person chooses **Settings → Apps and tokens → Revoke**. The session ends with the next request. A session never outlasts its entry in that list, which shows it as **Full access**. They should also revoke personal tokens they don't recognise: a session can create them, and they outlive it.
 - **The list tells devices apart** by the address the app returned to: "Reslope app (computer)" or "Reslope app (phone)". Two phones have the same name, so look at the dates. Another program can use the same address, so the name proves nothing.
 - **Web pages cannot use this address.** It ignores cookies and refuses every request with an `Origin` header.

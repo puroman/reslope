@@ -35,8 +35,9 @@ jobs:
         run: |
           commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
           git merge-base --is-ancestor "$commit" HEAD || { echo "::error::$TAG is not on main"; exit 1; }
-          # Without the right to write, this finds only what is public. Known now, it saves the build.
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent; then echo "::error::$TAG is published already, and people may have its files"; exit 1; fi
+          # Without the right to write, this lists only what is public. Known now, it saves the build. Without an answer the job ends here.
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == env.TAG) | .tag_name')
+          if [ -n "$published" ]; then echo "::error::$TAG is published already, and people may have its files"; exit 1; fi
           git checkout --quiet "$commit"
           bun apps/desktop/package/release.mjs check "$TAG"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
@@ -90,12 +91,15 @@ jobs:
           name: release
       - run: |
           [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }
-          case $(gh release view "$TAG" --json isDraft --jq .isDraft || echo none) in
-            none) gh release create "$TAG" --draft --verify-tag --title "Reslope ${TAG#v}" --notes-file notes.md ;;
+          # One line for each release of this tag. Without an answer the job ends here, because that is not the same as no release.
+          drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')
+          case $drafts in
+            "") gh release create "$TAG" --draft --verify-tag --title "Reslope ${TAG#v}" --notes-file notes.md ;;
             # From an earlier run. A person may have worked on the notes.
             true) ;;
-            *) echo "::error::$TAG is published already, and people may have its files"; exit 1 ;;
+            *) echo "::error::$TAG is published already, and people may have its files, or it has several drafts"; exit 1 ;;
           esac
+          trap 'echo "::error::The draft of $TAG can have files that are missing or from another build. Do not publish it, and start this again."' ERR
           gh release upload "$TAG" --clobber files/*
           # What GitHub has now is what was built, and nothing else.
           (cd files && sha256sum -- *) | sort > built
