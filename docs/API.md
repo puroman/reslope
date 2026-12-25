@@ -23,6 +23,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
+| `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
