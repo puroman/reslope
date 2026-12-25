@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { beforeEach, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
@@ -6,6 +5,7 @@ import { routes } from "../apps/api/src/http/listener";
 import contract from "../packages/contracts/routes/directory.json";
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { configureLogin, publication, request, signIn, workspace } from "./fixtures/administration";
+import { expectFields, typeOf, values } from "./fixtures/api-contract";
 import { z } from "zod";
 
 /**
@@ -48,31 +48,13 @@ async function library() {
   return { ada, ben, official, latest, theirs, open, nameless };
 }
 
-const section = async () => (await readFile(new URL("../docs/API.md", import.meta.url), "utf8")).split("\n## ").find(part => part.startsWith("Show a person's library\n"))!;
-const rows = async () => [...(await section()).matchAll(/^\| `([^`]+)` \| ([^|]+) \| [^|]+ \|$/gm)].map(([, field, types]) => [field, types.split(" or ").sort()] as const);
-
-/** Every value at a path like `sites[].status.official`. A field that is not there gives undefined, unless what holds it is null. */
-function values(at: unknown, [step, ...rest]: string[]): unknown[] {
-  if (step === undefined) return [at];
-  if (at === null || at === undefined) return [];
-  if (step === "<slug>") return Object.values(at).flatMap(value => values(value, rest));
-  const value = (at as Record<string, unknown>)[step.replace("[]", "")];
-  return step.endsWith("[]") ? (value as unknown[]).flatMap(item => values(item, rest)) : values(value, rest);
-}
-const typeOf = (value: unknown) => value === undefined ? "missing" : value === null ? "null" : Number.isInteger(value) ? "integer" : typeof value;
-
 it("answers with every documented field, with each of its types", async () => {
   const { ada } = await library();
   const nobody = await signIn("nobody");
   await rbacQuery("UPDATE users SET display_name=NULL WHERE id=$1", [nobody.id]);
   const answers = [await feed(ada, "&include_retired=1&include_drafts=1"), await feed(ada, "&scope=pinned"), await feed(nobody)];
-  const promised = await rows();
+  const promised = expectFields("Show a person's library", answers);
   expect(promised.length).toBeGreaterThan(20);
-  for (const [field, types] of promised) {
-    const choices = types.every(type => type.startsWith('"'));
-    const seen = answers.flatMap(answer => values(answer, field.split("."))).map(value => choices ? JSON.stringify(value) : typeOf(value));
-    expect([...new Set(seen)].sort(), field).toEqual(types);
-  }
   // What the person pinned has the same fields.
   for (const [field, types] of promised.filter(([field]) => field.startsWith("sites[]."))) {
     for (const value of values(answers[0], field.replace("sites", "pinnedSites").split("."))) expect(types, "pinned " + field).toContain(types[0].startsWith('"') ? JSON.stringify(value) : typeOf(value));

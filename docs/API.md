@@ -83,7 +83,12 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
+| `GET /api/v1/me/tokens` | [List your personal tokens](#list-personal-tokens) |
+| `POST /api/v1/me/tokens` | [Create a personal token](#create-a-personal-token) in the browser |
+| `DELETE /api/v1/me/tokens/<id>` | [Revoke a personal token](#revoke-a-personal-token) |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
+| `GET /api/v1/me/connections` | [List your connected apps](#list-connected-apps) |
+| `DELETE /api/v1/me/connections/<id>` | [Disconnect an app](#disconnect-an-app) |
 
 `POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces`, `admin` or `artifacts`. A server without the feature `admin-download` does not know `artifacts` and refuses the request.
 
@@ -126,6 +131,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET /api/v1/me/artifacts` | Your artifacts |
 | `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
 | `GET, POST /api/v1/me/folders` | Your folders |
+| `PATCH /api/v1/me/folders/<id>` | [Rename a folder](#rename-a-folder) |
+| `DELETE /api/v1/me/folders/<id>` | [Delete a folder](#delete-a-folder) and keep its artifacts |
+| `POST /api/v1/me/folders/import` | [Import folders](#import-folders) and file artifacts by slug |
 | `PUT /api/v1/me/folders/assignments` | Move an artifact to a folder |
 | `GET, POST /api/v1/me/pins` | The names of what you pinned, as `slugs`; pin several, sent as `slugs` |
 | `PUT, DELETE /api/v1/me/pins/<slug>` | Pin or unpin one |
@@ -419,6 +427,126 @@ Treat a value you don't know like a missing one: a later release can add another
 - **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
 
+## Manage folders and sign-ins
+
+These addresses work on your own account. You can use a browser session for all of them. For changes, the browser must send an `Origin` header that matches the server.
+
+- **Folders** also accept an ordinary personal token or an app token with `artifacts:write`.
+- To **list or revoke tokens and app connections**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). Only a browser session can create a token here. An app token cannot manage sign-ins.
+
+Success gives 200 unless stated otherwise. Times are milliseconds since the Unix epoch. See [errors](#errors-for-folders-and-sign-ins) below.
+
+### Rename a folder
+
+Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`. The server trims the name, reduces runs of whitespace to one space and keeps up to 40 UTF-16 code units. Repeating the change succeeds. A missing, blank or non-string name gives 400. A folder you don't have gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True when the server saved the name |
+
+### Delete a folder
+
+`DELETE /api/v1/me/folders/<id>` leaves its artifacts unfiled. A missing folder gives 404, including on a second delete. If sharing is on for the folder, you get 409. Review its sharing first.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `deleted` | boolean | True when the server deleted the folder |
+| `id` | string | Which folder it deleted |
+
+### Import folders
+
+To file `paris` in Maps, send `POST /api/v1/me/folders/import` with `{"folders":[{"id":"a","name":"Maps"}],"assign":{"paris":"a"}}`. The ids in the file connect slugs to folders. The server chooses its own ids and creation times.
+
+- The server takes the first 50 distinct, nonblank string ids. A missing or blank name becomes `Untitled folder`. Invalid JSON or no `folders` array counts as an empty import.
+- Names match without regard to case. The server creates new folders until you have 50. A repeat matches the ones it made.
+- The server tries the first 500 assignments with a nonempty slug and an id from those folders. It skips artifacts you cannot open, ones already filed and destinations that are shared or could not be created. Each change is saved separately. You can repeat an interrupted import.
+
+The answer includes all your folders and assignments. The counts cover just this request.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `folders[]` | object | One of your folders |
+| `folders[].id` | string | Its id on this server |
+| `folders[].name` | string | Its name |
+| `folders[].createdAt` | integer | When the server created it |
+| `assign` | object | Where each filed artifact belongs |
+| `assign.<slug>` | string | The folder id for this artifact |
+| `report` | object | What this import did |
+| `report.foldersCreated` | integer | How many folders it added |
+| `report.foldersMatched` | integer | How many names it reused, including repeats in the file |
+| `report.sitesFiled` | integer | How many artifacts it filed |
+| `report.sitesSkipped` | integer | Assignments it tried but did not save |
+
+### List personal tokens
+
+`GET /api/v1/me/tokens` gives your current tokens, newest first. Repeat it to refresh the list. It never shows the secrets.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `tokens[]` | object | One active personal token |
+| `tokens[].id` | string | The id to revoke |
+| `tokens[].name` | string | The name given at sign-in or creation |
+| `tokens[].createdAt` | integer | When the server issued it |
+| `tokens[].lastUsedAt` | integer or null | Its last recorded use, or null before the first use |
+| `tokens[].scopes[]` | string | One extra power. The list is empty for an ordinary token |
+| `tokens[].expiresAt` | integer or null | When it expires, or null for no expiry |
+
+### Create a personal token
+
+Send `POST /api/v1/me/tokens` with `{"name":"Laptop"}` from a browser session. Each success gives 201 and a new ordinary token, even for the same name. Save the secret now. You cannot read it again.
+
+Use a string of 1 to 80 characters after trimming. You get 400 for invalid JSON, an invalid name or a missing name. You also get 400 if you already have 100 active tokens. A body over 4096 bytes gives 413.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `id` | string | The id to revoke |
+| `token` | string | The secret to send as a bearer token |
+
+### Revoke a personal token
+
+`DELETE /api/v1/me/tokens/<id>` ends the token with that id. An unknown or already revoked id gives 404. If you revoke the token you sent, using it again gives 401.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True when the server revoked the token |
+
+### List connected apps
+
+`GET /api/v1/me/connections` gives the connections that can still refresh their access, newest first. Repeat it to refresh the list.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `connections[]` | object | One grant of access to an app |
+| `connections[].id` | string | The grant id to disconnect |
+| `connections[].clientId` | string | The app's OAuth client id |
+| `connections[].clientName` | string | The name of the app |
+| `connections[].clientHost` | string or null | The hostname if the client id is an HTTPS URL, otherwise null |
+| `connections[].scope` | string | Granted scopes separated by spaces |
+| `connections[].connectedAt` | integer | When you connected the app |
+| `connections[].lastUsedAt` | integer or null | The last recorded use of any token for this grant, or null if unused |
+
+### Disconnect an app
+
+`DELETE /api/v1/me/connections/<id>` revokes the access and refresh tokens for that grant. An unknown or already disconnected grant gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True when the server disconnected the app |
+| `revoked` | integer | How many tokens it revoked |
+
+### Errors for folders and sign-ins
+
+You get 401 without a valid sign-in, with the wrong kind of credential or without the right browser origin for a change. A missing scope gives 403 with `insufficient_scope`. Folder changes and token creation can give 429 if you send too many requests. The [account header](#say-which-account-a-request-is-for) has its own checks.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `error` | string | What went wrong |
+| `code` | string or missing | The reason, such as `insufficient_scope` or `token_expired` |
+| `scope` | string or missing | The scope missing on a 403 |
+| `limitBytes` | integer or missing | On 413, the server's inline upload limit. Token creation still has its own 4096-byte limit |
+| `effect` | string or missing | On 413, `none` means nothing changed |
+| `recovery` | string or missing | On 413, the general upload hint `upload_files`. For token creation send a smaller body |
+
 ## Addresses that never move
 
 Other services, stored pages or browsers hold these, so they stay outside the version.
@@ -465,17 +593,11 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `GET /api/v1/collections/<token>`
 - `POST /api/v1/device/approve`
 - `GET /api/v1/explore`
-- `GET /api/v1/me/connections`
-- `DELETE /api/v1/me/connections/<id>`
-- `PATCH, DELETE /api/v1/me/folders/<id>`
-- `POST /api/v1/me/folders/import`
 - `POST /api/v1/me/sharing/batch`
 - `POST /api/v1/me/sharing/move`
 - `GET, PUT /api/v1/me/sharing/preferences`
 - `GET, POST /api/v1/me/sharing/scopes`
 - `GET /api/v1/me/sharing/summary`
-- `GET, POST /api/v1/me/tokens`
-- `DELETE /api/v1/me/tokens/<id>`
 - `GET /api/v1/notifications/<id>`
 - `GET /api/v1/oauth/authorize`
 - `GET /api/v1/shares/<token>`
