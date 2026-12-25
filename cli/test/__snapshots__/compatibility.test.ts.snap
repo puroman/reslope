@@ -2590,7 +2590,7 @@ Options:
                       "private", "team", "login", "unlisted", "public")
   --comments <state>  whether readers may comment; left out, it stays as it is
                       (choices: "on", "off")
-  --viewers <right>   whether viewers may edit, and read the source files; also
+  --viewers <right>   whether viewers may edit, and read the source; also
                       changes existing artifacts (choices: "view", "edit")
   --dry-run           show what would change, and change nothing
   --yes               do it without asking
@@ -2603,9 +2603,9 @@ Audiences:
   unlisted  anyone who has the link, without signing in
   public    everybody, and it is listed in Discover
 
-With --viewers edit, viewers may change the content, and read and download the source files. This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner.
+With --viewers edit, viewers may change the content and read its source. This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner. Whoever can open an artifact can download it, with either setting.
 
-It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: only the first of two changes was saved.",
+It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost.",
   "reslope workspace defaults show": "Usage: reslope workspace defaults show [options] <workspace>
 
 Show the access that new artifacts in a workspace start with, and whether
