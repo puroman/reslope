@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiError, type DevicePoll, type DeviceStart, type ReslopeClient } from "./client.js";
-import { signedIn, type Forgotten } from "./accounts.js";
+import { renewed, type Forgotten } from "./accounts.js";
 import type { Session } from "./cli.js";
 import { t } from "./i18n.js";
 
@@ -27,6 +27,17 @@ export const asking = ({ io, json, out, err }: Session, open: boolean): Ask => a
   err("Waiting for you to click Allow…");
   return start;
 };
+
+/** Ctrl+C can come when the server has given the token out and it is not stored yet. Then nobody has it, and only the browser can end it. */
+export async function interruptible<T>({ err }: Pick<Session, "err">, baseUrl: string, work: () => Promise<T>) {
+  const stop = () => {
+    err(t("Stopped. If you had approved, a token may exist that nobody has. End it in the browser: {page}", { page: tokensPage(baseUrl) }));
+    process.exit(130);
+  };
+  process.once("SIGINT", stop);
+  try { return await work(); }
+  finally { process.off("SIGINT", stop); }
+}
 
 export const loginStart = (client: ReslopeClient) => client.deviceStart();
 /** How many answers in a row may get lost. */
@@ -65,6 +76,6 @@ export async function loginWait(client: ReslopeClient, start: DeviceStart, optio
   const reply = await approval(client, start, options);
   const email = reply.user?.email;
   const id = await options.identify?.(reply.token).catch(() => undefined);
-  const connection = await signedIn(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email }, options.gone);
-  return { token: reply.token, email, connection };
+  const { connection, earlier } = await renewed(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email }, options.gone);
+  return { token: reply.token, email, connection, earlier };
 }

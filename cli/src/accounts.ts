@@ -187,7 +187,10 @@ function settleSingleToken() {
   rmSync(join(configDir(), "token"), { force: true });
 }
 
-/** Renews the connection of this account on this server, or adds one, and makes it current. Forgets extra powers of another or an unknown person. */
+/**
+ * Renews the connection of this account on this server, or adds one, and makes it current. Forgets extra powers of another or an unknown person.
+ * `earlier` is the everyday token that a renewed connection had: it still works on the server.
+ */
 async function keep(baseUrl: string, token: string, user: Account, gone: Forgotten[] = []) {
   // A server sends null for what it does not know.
   const account = { subject: user.subject || undefined, email: user.email || undefined };
@@ -197,6 +200,7 @@ async function keep(baseUrl: string, token: string, user: Account, gone: Forgott
   const same = ({ subject, email }: Account) => subject && account.subject ? subject === account.subject
     : !!email && email === account.email;
   let row = rows.find(row => row.baseUrl === baseUrl && same(row.account));
+  const earlier = row && await tokenOf(row);
   if (row) {
     await list.replaceTokens(row.id, { accessToken: token }, { ...account, email: account.email ?? row.account.email });
     if (!account.subject || storedPowers(row)?.userId !== account.subject) await forget(row.id, gone, true);
@@ -210,7 +214,7 @@ async function keep(baseUrl: string, token: string, user: Account, gone: Forgott
     row = await list.add({ baseUrl, account, label, allowInsecureHttp: true }, { accessToken: token });
   }
   await list.setCurrent(row.id);
-  return row.label;
+  return { connection: nameOf(row, await list.list()), earlier: earlier === token ? null : earlier ?? null };
 }
 
 /** Writes the old files to match the list. `before` holds the servers it had, so that a removed one is cleared too. */
@@ -247,9 +251,13 @@ export async function takeOver() {
   } catch { /* See above. */ }
 }
 
-export function signedIn(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}, gone?: Forgotten[]) {
+/** Stores a new sign-in. */
+export function renewed(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}, gone?: Forgotten[]) {
   return change(() => keep(server(baseUrl, true).baseUrl, token, { subject: user.id, email: user.email ?? undefined }, gone));
 }
+
+/** The same, for who needs only the name of the connection. */
+export const signedIn = async (...signIn: Parameters<typeof renewed>) => (await renewed(...signIn)).connection;
 
 /** Without the token. */
 export const powersView = ({ scopes, expiresAt }: Omit<Powers, "token">) => ({ scopes, expiresAt });
