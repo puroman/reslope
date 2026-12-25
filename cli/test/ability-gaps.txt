@@ -4,11 +4,6 @@
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
 See the server's name, version, sign-in options | server info
-List my personal tokens, with last use | tokens list
-Revoke a personal token | tokens revoke ID
-Create a named personal token for another program | tokens create NAME (approved like login)
-List connected apps and what they may do | apps list
-Disconnect an app | apps disconnect ID
 Publish with tags and a card in the same call | publish --tags --card
 Publish straight into a folder | publish --folder
 Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
@@ -69,8 +64,6 @@ See unread comments, mark them read | comments unread, comments mark-read
 Find people to mention | comments add --mention EMAIL
 Like or unlike, see likes | like SLUG, unlike SLUG
 See versions, likes and comments as one history | activity SLUG
-Read my notifications | notifications list
-Mark notifications read | notifications mark-read
 Look up the people behind the data | data profiles
 Update some fields, or replace text in a field | data update
 Delete a document | data delete
@@ -78,7 +71,6 @@ Write several changes as one | data batch FILE
 Reserve a document for a time | data acquire
 See when the data last changed | data ls (updated line)
 See the full connector declaration before approval | connectors show
-Remove a connector's key or connection | connectors disconnect
 # The next three wait for issue 174: the server refuses the operator token there, and personal tokens as workspace administrators.
 See the workspace's sharing defaults | workspace defaults show ID
 Set the default audience and comments | workspace defaults set ID

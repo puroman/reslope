@@ -6,26 +6,29 @@ import { hostname } from "node:os";
 import { InvalidArgumentError } from "commander";
 import { keepPowers, type Forgotten, type Selection } from "./accounts.js";
 import type { Session } from "./cli.js";
-import type { DeviceStart, ReslopeClient } from "./client.js";
+import type { DeviceApproval, DeviceStart, Me, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { approval, tokensPage } from "./login.js";
+import { approval, tokensPage, type Ask } from "./login.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
   "admin": "the server, if you administer it: every command of reslope admin and reslope workspace",
   "workspaces": "the workspaces you administer: reslope workspace show, rename, and members list, set and remove",
-  "sign-ins": "your sign-ins, tokens and connected apps; no command uses it yet",
+  "sign-ins": "your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect",
 };
 export type Power = keyof typeof POWERS;
 const names = Object.keys(POWERS) as Power[];
 export const powerList = () => names.map(name => `${name} (${t(POWERS[name])})`).join("; ");
 
-/** The one place that says which commands use extra powers: a command or its group, and the powers of which it needs one. */
-const USES: Record<string, Power[]> = { "admin": ["admin"], "workspace": ["workspaces", "admin"], "workspace list": ["admin"] };
+/** The one place that says what a power includes: `admin` opens what `workspaces` does, but nobody's `sign-ins`. */
+export const covers = (scopes: string[], need: Power) => scopes.includes(need) || need === "workspaces" && scopes.includes("admin");
+/** The one place that says which commands use extra powers: a command or its group, and the power that it needs. */
+const USES: Record<string, Power> = { "admin": "admin", "workspace": "workspaces", "workspace list": "admin",
+  "tokens list": "sign-ins", "tokens revoke": "sign-ins", "apps": "sign-ins", "connectors disconnect": "sign-ins" };
 /** The token for a command, named by its words. */
 export function empower(command: string, selection?: Selection): Selection | undefined {
-  const { powers } = selection ?? {}, uses = USES[command] ?? USES[command.split(" ")[0]];
-  return powers && uses?.some(name => powers.scopes.includes(name)) ? { ...selection!, token: powers.token, empowered: true } : selection;
+  const { powers } = selection ?? {}, need = USES[command] ?? USES[command.split(" ")[0]];
+  return powers && need && covers(powers.scopes, need) ? { ...selection!, token: powers.token, everyday: selection!.token, empowered: true } : selection;
 }
 
 export function parsePowers(value: string, previous: Power[] = []): Power[] {
@@ -59,9 +62,23 @@ export async function ending<T>(session: Session, work: (gone: Forgotten[]) => P
   return { result, gone, endedOnServer: gone.length ? await endTokens(session, gone) : undefined };
 }
 
+/** Waits until `person` has approved, and hands the new token to `keep`. If anything fails from then on, the token is ended on the server. */
+export async function approved<T>({ make, context, err }: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) {
+  const reply = await approval(c, start, { onPoll: () => err(".") }), fresh = make(c.baseUrl, reply.token).setContext(context());
+  try {
+    const me = await fresh.me(), { user } = me;
+    if (user?.id !== person.id) throw new CliError(t("Another account approved: {other}. This connection belongs to {account}.", { other: user?.email ?? user?.id ?? "?", account: person.email ?? person.id }), EXIT.failed, { code: "other_account" });
+    return await keep(reply, me);
+  } catch (error) {
+    const { message, code } = describe(error);
+    throw new CliError(message + "\n" + (await fresh.endToken() ? t("Nothing was stored, and the new token was ended.")
+      : t("Nothing was stored, but the new token could not be ended and still works on the server. End it in the browser: {page}", { page: tokensPage(c.baseUrl) })), EXIT.failed, { cause: error, code, denied: false, next: null });
+  }
+}
+
 /** `ask` shows the link and opens the browser. */
-export async function allowPowers(session: Session, words: Power[], ask: (c: ReslopeClient, request: { name: string; scopes: string[] }) => Promise<DeviceStart>) {
-  const { make, context, base, chosen, login, emit, err, out } = session;
+export async function allowPowers(session: Session, words: Power[], ask: Ask) {
+  const { make, context, base, chosen, login, emit, err, out, next } = session;
   const baseUrl = base(), { token, connection, powers: held } = chosen().selection!;
   const client = (token: string | null) => make(baseUrl, token).setContext(context());
   const signInFirst = (cause?: unknown) => new CliError(t("Extra powers are added to a sign-in, and there is no valid one for {base}. Sign in first: {login}", { base: baseUrl, login: login() }),
@@ -74,25 +91,14 @@ export async function allowPowers(session: Session, words: Power[], ask: (c: Res
   if (!person) throw signInFirst();
 
   const scopes = names.filter(name => words.includes(name) || held?.scopes.includes(name));
-  if (held) err(t("This connection has {line}. You are asked for {scopes} now, and the new token replaces the old one.", { line: powersLine(held), scopes: scopes.join(", ") }));
+  if (held) err(t("This connection has {line}. You are asked for {scopes} now, and the new token replaces the old one. To leave one out, end them first: {command}", { line: powersLine(held), scopes: scopes.join(", "), command: next("logout --powers") }));
   const start = await ask(c, { name: programName(hostname()), scopes });
   err("A person has to open the link and approve, as the same account. An agent cannot. If the account lacks the role for a power, the browser says so.");
-  const reply = await approval(c, start, { onPoll: () => err(".") });
-
-  const fresh = client(reply.token), expiresAt = reply.expiresAt ?? 0;
-  let before;
-  try {
-    const got = reply.scopes ?? [];
+  const { before, expiresAt } = await approved(session, c, start, person, async ({ token: fresh, scopes: got = [], expiresAt }) => {
     if (got.length !== scopes.length || scopes.some(name => !got.includes(name)) || !expiresAt)
       throw new CliError(t("The server did not give the powers that were asked for ({scopes}).", { scopes: scopes.join(", ") }), EXIT.failed, { code: "other_powers" });
-    const { user } = await fresh.me();
-    if (user?.id !== person.id) throw new CliError(t("Another account approved: {other}. This connection belongs to {account}.", { other: user?.email ?? user?.id ?? "?", account: person.email ?? person.id }), EXIT.failed, { code: "other_account" });
-    before = await keepPowers(connection.id, { baseUrl, token, userId: person.id }, { token: reply.token, scopes, expiresAt });
-  } catch (error) {
-    const { message, code } = describe(error);
-    throw new CliError(message + "\n" + (await fresh.endToken() ? t("Nothing was stored, and the new token was ended.")
-      : t("Nothing was stored, but the new token could not be ended and still works on the server. End it in the browser: {page}", { page: tokensPage(baseUrl) })), EXIT.failed, { cause: error, code, denied: false, next: null });
-  }
+    return { before: await keepPowers(connection.id, { baseUrl, token, userId: person.id }, { token: fresh, scopes, expiresAt }), expiresAt };
+  });
   // Only now, so that a failure above leaves the old ones as they were.
   if (before) await endTokens(session, [before].map(old => ({ ...old, baseUrl })));
   if (process.env.RESLOPE_TOKEN) err("RESLOPE_TOKEN is set and goes first. Unset it to use the extra powers.");
