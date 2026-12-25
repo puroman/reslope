@@ -1,16 +1,25 @@
 import { shell, type Session, type WebContents } from "electron";
 import { isShipped } from "./interface";
-import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, opensInBrowser, type Server } from "./rules";
+import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, namesAccount, opensInBrowser, type Server } from "./rules";
 
-/** `isPrepared` says whether the app is about to answer a page load at this address itself. */
-export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean) {
-  session.webRequest.onBeforeRequest(({ url, resourceType, frame, initiatorOrigin }, done) => {
+/** Whether the interface itself sent a request, and not an uploaded page in it. The frame can be gone by now, for example after a last message to the server. */
+export const fromInterface = ({ frame, initiatorOrigin }: { frame?: { parent: unknown } | null; initiatorOrigin?: string }, server: Server) =>
+  frame ? !frame.parent : initiatorOrigin === server.origin;
+
+/** `isPrepared` says whether the app is about to answer a page load at this address itself, and `account` whose interface it is. */
+export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>) {
+  session.webRequest.onBeforeRequest((details, done) => {
+    const { url, resourceType } = details;
     // The page of the window never comes over the network. No other request can take the answer that the app has for it.
     const page = resourceType === "mainFrame" && !url.startsWith("devtools:"), prepared = isPrepared(url);
     if (page || prepared) return done({ cancel: !(page && prepared) });
-    // A frame can be gone by now, for example after a last message to the server.
-    const own = frame ? !frame.parent : initiatorOrigin === server.origin;
-    done({ cancel: !(own ? isShipped(url) || mayInterfaceRequest(url, server) : mayRequest(url, server.origin)) });
+    done({ cancel: !(fromInterface(details, server) ? isShipped(url) || mayInterfaceRequest(url, server) : mayRequest(url, server.origin)) });
+  });
+  // Without a session the server then refuses the request. Otherwise it could take an upload as one from a visitor.
+  session.webRequest.onBeforeSendHeaders((details, done) => {
+    const { method, url, requestHeaders } = details;
+    if (!fromInterface(details, server) || !namesAccount(method, url, server)) return done({});
+    account().then(id => done(id ? { requestHeaders: { ...requestHeaders, "Reslope-Account": id } } : {}), () => done({ cancel: true }));
   });
   // The second lock: a page for the window that came from the server after all. The app's own answer does not pass here.
   session.webRequest.onHeadersReceived(({ resourceType, url }, done) => done({ cancel: resourceType === "mainFrame" && !url.startsWith("devtools:") }));
