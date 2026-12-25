@@ -19,16 +19,24 @@ export function FirstRun({ onSignedIn }: { onSignedIn: (library: Library) => voi
   const { signIn } = useData();
   const [attempt, setAttempt] = useState<Attempt>();
   const [address, setAddress] = useState("");
-  /** The attempt under way. A person who has given up wants to hear nothing more of it. */
+  /** The attempt that is busy. A person who has given up wants to hear nothing more of it. */
   const current = useRef<SigningIn>(undefined);
 
   const open = async (next: Omit<Attempt, "busy">) => {
+    // A second press can come before the button is drawn as busy.
+    if (current.current) return;
     current.current = next.signingIn;
     setAttempt({ ...next, busy: true });
     const result = await next.signingIn.open();
     // Also after Cancel: if that came too late, the person is signed in.
-    if (result.ok) return onSignedIn(result.value);
+    if (result.ok) {
+      // By then the person may have started another one, which would go on behind the library.
+      current.current?.cancel();
+      current.current = undefined;
+      return onSignedIn(result.value);
+    }
     if (current.current !== next.signingIn) return;
+    current.current = undefined;
     setAttempt({ ...next, busy: false, problem: result });
     const { title, text } = words(result, shortAddress(next.server));
     AccessibilityInfo.announceForAccessibilityWithOptions(`${title}. ${text}`, { queue: true });

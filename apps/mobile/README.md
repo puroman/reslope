@@ -112,7 +112,7 @@ $ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <file>.apk
 
 The person approves the app in the system's browser, as [the page on signing in](../../docs/APP-SIGN-IN.md) describes. The steps, the tokens and the sessions are the work of [`packages/connections`](../../packages/connections/README.md). [`src/connections.ts`](src/connections.ts) connects it to the phone, with one of each part for the whole app.
 
-- **The way back** is `dev.reslope.app:/signed-in`. It is no screen: [`+native-intent.ts`](src/app/+native-intent.ts) keeps it from the router. An attempt lives in memory, so after the app was closed the person starts again. The same goes for an approval in a browser tab that the person had left before.
+- **The way back** is `dev.reslope.app:/signed-in`. It is no screen: [`+native-intent.ts`](src/app/+native-intent.ts) names the addresses that may open one from outside, and a new one belongs there. An attempt lives in memory, so after the app was closed the person starts again. The same goes for an approval in a browser tab that the person had left before.
 - **Secrets** are in the phone's secure store and nowhere else, through [`src/secrets.ts`](src/secrets.ts): one entry for the tokens and one for the session of each connection. They stay on this phone and can be read from its first unlock on. An iPhone keeps them when the app is deleted, so a new installation deletes them first.
 - **A request of an account** goes through `createArtifactClient({ baseUrl, fetch: requests.fetchFor(id) })`. It fails with `offline` also when the person has switched off http, so a screen looks at that first.
 
