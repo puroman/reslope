@@ -219,11 +219,12 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
     }, flags));
 
   const verified = async (c: ReslopeClient, email: string) => (await search(c, searchText(email))).filter(row => row.emailVerified && row.email?.toLowerCase() === email.toLowerCase());
-  /** The account that the server would take for this address: it has to be the only one that has verified it. */
-  function recipient([person, ...others]: AdminAccount[], email: string, row: AdminArtifact, exit: number) {
+  /** The account that the server would take: it has to be the only one that has verified the address, unless it is named by its ID (`exact`). */
+  function recipient([person, ...others]: AdminAccount[], email: string, row: AdminArtifact, exit: number, exact: boolean) {
     const refuse = (message: string, code: string): never => { throw new CliError(message, exit, { code }); };
     if (!person) return refuse(t("No account has signed in with the verified address {email}. The new owner has to sign in once first.", { email }), "user_not_found");
-    if (others.length) return refuse(t("{count} accounts have the verified address {email}: {ids}. The server takes only an address, so nobody can say here which of them gets the artifact. Nothing was changed.",
+    if (others.length) return refuse(t(exact ? "{count} accounts have the verified address {email}: {ids}. Name the one you mean by its user ID. Nothing was changed."
+      : "{count} accounts have the verified address {email}: {ids}. The server takes only an address, so nobody can say here which of them gets the artifact. Nothing was changed.",
       { count: others.length + 1, email, ids: [person, ...others].map(row => row.id).join(", ") }), "several_accounts");
     if (person.disabledAt !== null) return refuse(t("The account {email} ({id}) is disabled.", { email, id: person.id }), "account_disabled");
     const target = row.tenantId === ANONYMOUS ? SHARED : row.tenantId, workspace = person.memberships.find(member => member.id === target);
@@ -233,22 +234,31 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
   }
 
   artifacts.command("set-owner").description(t("Give an artifact without an owner to an account. This cannot be undone from here"))
-    .argument("<slug>", slug).argument("<email>", t("address of the new owner"))
+    .argument("<slug>", slug).argument("<person>", t("address of the new owner, or their user ID if the server has the feature exact-account"))
     .option("--dry-run", dry).option("--yes", sure)
     .addHelpText("after", asks + " " + t("The new owner must have signed in with this verified address and be a member of the artifact's workspace; an anonymous artifact goes to the shared workspace, init. The edit token of the anonymous author ends. The server refuses an artifact that has an owner."))
-    .action((name: string, address: string, { dryRun, yes }: { dryRun?: true; yes?: true }) => {
-      const confirm = confirmation(yes ?? dryRun), email = address.trim();
-      if (!email.includes("@")) usage("Name the new owner by email address");
+    .action((name: string, who: string, { dryRun, yes }: { dryRun?: true; yes?: true }) => {
+      const confirm = confirmation(yes ?? dryRun), named = who.trim(), byId = !named.includes("@");
+      if (!named) usage("Name the new owner by email address or user ID");
       return asAdmin(async c => {
+        const exact = await c.takesExactAccount();
+        if (byId && !exact) usage("Name the new owner by email address: this server takes no user ID here");
         const before = await artifact(c, name);
         refuseDeleted(before, EXIT.failed);
         const taken = (row: AdminArtifact, exit: number) => new CliError(t("The artifact already has an owner, and the server does not replace one: {artifact}", { artifact: artifactName(row) }), exit, { code: "already_owned" });
-        const accounts = await verified(c, email);
+        /** Everybody who is meant. An ID means one account, which needs a verified address too. */
+        async function candidates() {
+          if (!byId) return verified(c, named);
+          const found = await account(c, named);
+          if (!found.email || !found.emailVerified) throw new CliError(t("The account {id} has no verified address, and the server compares it with the ID. Nothing was changed.", { id: found.id }), EXIT.failed, { code: "address_not_verified" });
+          return [found];
+        }
+        const accounts = await candidates();
         if (before.ownerId !== null) {
           if (accounts.length === 1 && accounts[0].id === before.ownerId) return unchanged(before);
           throw taken(before, EXIT.failed);
         }
-        const { person, workspace } = recipient(accounts, email, before, EXIT.failed), newOwner = oneLine(`${person.email} (${person.id})`);
+        const { person, workspace } = recipient(accounts, named, before, EXIT.failed, exact), email = person.email!, newOwner = oneLine(`${person.email} (${person.id})`);
         const title = t("Owner set"), effects = (row: AdminArtifact) => owned(row, newOwner, `${workspace.name} (${workspace.id})`);
         /** Whether somebody else gave it to the same account. Another owner stays. */
         const settled = (row: AdminArtifact) => {
@@ -262,14 +272,15 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
         await confirm([t("Give {artifact} to {person}?", { artifact: artifactName(before), person: newOwner }), ...effects(before)]);
         if (!yes) {
           if (!await stillSo(c, before, now => { refuseDeleted(now, EXIT.changed); return settled(now); })) return;
-          const now = recipient(await verified(c, email), email, before, EXIT.changed);
+          const now = recipient(await candidates(), email, before, EXIT.changed, exact);
           if (now.person.id !== person.id) throw new CliError(t("{email} belongs to another account now: {id}. Nothing was changed.", { email, id: now.person.id }), EXIT.changed);
         }
         let ownerId: string;
-        try { ({ ownerId } = await save(() => c.setArtifactOwner(before.slug, email))); }
+        try { ({ ownerId } = await save(() => c.setArtifactOwner(before.slug, email, exact ? person.id : undefined))); }
         catch (error) {
           const now = answer(error)?.status === 409 ? await find(c, before.slug) : undefined;
           if (now?.id === before.id && settled(now)) return;
+          if (exact && answer(error)?.code === "user_not_found") throw new CliError(t("{person} does not have this verified address any more, or the account was disabled. Nothing was changed.", { person: newOwner }), EXIT.changed, { cause: error, code: "conflict", denied: false });
           throw error;
         }
         if (ownerId !== person.id) throw new CliError(t("The address moved to another account meanwhile, and the server gave the artifact to that one: {id}. This cannot be undone from here.", { id: ownerId }), EXIT.changed);

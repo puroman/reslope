@@ -3,7 +3,6 @@
 # When you add the command, write it in abilities.txt and delete the line here.
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
-See the server's name, version, sign-in options | server info
 Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
 List and edit what I published without an account | find --anonymous, edit (without an account)
 Get the agent skill, editor rule or project instructions as files | setup agent --write
@@ -24,9 +23,4 @@ See unread comments, mark them read | comments unread, comments mark-read
 Find people to mention | comments add --mention EMAIL
 Like or unlike, see likes | like SLUG, unlike SLUG
 See versions, likes and comments as one history | activity SLUG
-# The next three wait for issue 174: the server refuses the operator token there, and personal tokens as workspace administrators.
-See the workspace's sharing defaults | workspace defaults show ID
-Set the default audience and comments | workspace defaults set ID
-See and set whether viewers may edit | workspace defaults set ID --viewers
 Download any artifact with a recorded reason | export SLUG --reason
-Check that the server is up and ready | server info --check

@@ -6,7 +6,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 15 | 4 | 1 |
+| Signing in and accounts | 16 | 4 | 0 |
 | Publishing and editing | 28 | 0 | 4 |
 | Finding and reading | 26 | 2 | 2 |
 | Versions and status | 6 | 0 | 0 |
@@ -14,9 +14,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 12 | 0 | 13 |
 | Shared data and live connectors | 16 | 3 | 0 |
-| Workspaces | 10 | 0 | 3 |
-| Running the server | 25 | 0 | 2 |
-| **All** | 192 | 9 | 26 |
+| Workspaces | 13 | 0 | 0 |
+| Running the server | 26 | 0 | 1 |
+| **All** | 197 | 9 | 21 |
 
 ## Signing in and accounts
 
@@ -32,7 +32,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List connections on this machine | anyone | `reslope accounts list` |  |
 | Switch the current connection | anyone | `reslope accounts use` |  |
 | Remove a connection | anyone | `reslope accounts remove` |  |
-| See the server's name, version, sign-in options | anyone | Not yet |  |
+| See the server's name, version, sign-in options | anyone | `reslope server info` |  |
 | List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
 | Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
 | Create a named personal token for another program | signed-in person | `reslope tokens create --out` |  |
@@ -256,9 +256,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` |  |
 | Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` |  |
 | Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` |  |
-| See the workspace's sharing defaults | workspace admin | Not yet |  |
-| Set the default audience and comments | workspace admin | Not yet |  |
-| See and set whether viewers may edit | workspace admin | Not yet |  |
+| See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` |  |
+| Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` |  |
+| See and set whether viewers may edit | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
 | Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
 | Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` |  |
 | Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` |  |
@@ -293,7 +293,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Run maintenance: sweep uploads | server admin | `reslope admin maintenance run` |  |
 | Run maintenance: index text | server admin | `reslope admin maintenance run` |  |
 | Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` |  |
-| Check that the server is up and ready | server admin | Not yet |  |
+| Check that the server is up and ready | server admin | `reslope server info --check` |  |
 
 ## Only in a browser
 

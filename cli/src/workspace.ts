@@ -6,6 +6,7 @@ import type { Session } from "./cli.js";
 import type { AdminAccount, ReslopeClient, Workspace, WorkspaceDetails } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
+import { workspaceDefaults } from "./workspace-defaults.js";
 
 type Role = "admin" | "member";
 /** Artifacts without an owner live in the first, everybody starts in the second. The server lets nobody disable them. */
@@ -89,8 +90,8 @@ const checkName = (value: string) => {
 };
 const refuse = (message: string, code: string, exit: number = EXIT.failed): never => { throw new CliError(message, exit, { code }); };
 
-/** Somebody to add or change, and the role that is asked for. With an address the server adds, and takes whoever has it then. Everything else goes by user ID. */
-interface RoleChange { before: Member; role: Role | null; adding?: { email: string; known: Member[] } }
+/** Somebody to add or change, and the role that is asked for. With an address the server adds. If `exact`, it gets the user ID too and takes nobody else, otherwise it takes whoever has the address then. Everything else goes by user ID. */
+interface RoleChange { before: Member; role: Role | null; adding?: { email: string; known: Member[]; exact: boolean } }
 type Target = Pick<Workspace, "id" | "name">;
 /** Reads and changes of one workspace, without a report. `admin apply` uses them too. */
 export function workspaceSteps({ next, repair }: Session, save: Save, search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]>) {
@@ -110,22 +111,23 @@ export function workspaceSteps({ next, repair }: Session, save: Save, search: (c
   }
   const accountClosed = (member: Member) => t("The account {person} is disabled, so it cannot get a role. Enable it first: {command}", { person: memberName(member), command: repair("admin users enable", member.userId).line });
 
-  /** The server takes only an address, without the spaces around it, and of several accounts that have verified it the oldest. */
+  /** The server wants an address, without the spaces around it. If it takes no user ID with it, it adds the oldest of several accounts that have verified it. */
   const usable = ({ email, emailVerified }: AdminAccount) => emailVerified && email === email?.trim() ? email : null;
   const holders = (rows: AdminAccount[], email: string) => rows.filter(other => other.emailVerified && other.email?.toLowerCase() === email.toLowerCase()).map(({ id }) => id);
   /** Why the server could not add this account by its address, seen from all accounts that have it. */
-  function unaddable(found: AdminAccount, rows: AdminAccount[], workspaceId?: string) {
-    const email = usable(found), ids = email ? holders(rows, email) : [];
+  function unaddable(found: AdminAccount, rows: AdminAccount[], exact: boolean, workspaceId?: string) {
+    const email = usable(found), ids = email && !exact ? holders(rows, email) : [];
     if (email && ids.length < 2) return;
     const instead = workspaceId === undefined ? "" : " " + t("This adds them too, but also makes it their default workspace: {command}", { command: repair("admin users set-workspace", found.id, workspaceId).line });
     return { code: email ? "several_accounts" : "address_not_verified", text: (email ? t("{count} accounts have the verified address {email}: {ids}. The server adds by address, so nobody can say here which of them it takes.", { count: ids.length, email, ids: ids.join(", ") })
       : t("{person} has no verified address that the server can find, and it adds by address.", { person: memberName(outsider(found, "")) })) + instead };
   }
-  /** The address by which the server adds exactly this account, looked up just before. */
-  async function addressOf(c: ReslopeClient, found: AdminAccount, workspaceId: string) {
-    const email = usable(found), rows = email ? await search(c, searchText(email)) : [];
-    if (email && !holders(rows, email).includes(found.id)) throw new CliError(t("{person} was not added to this workspace: {email} is not their address any more.", { email, person: memberName(outsider(found, workspaceId)) }), EXIT.changed);
-    const problem = unaddable(found, rows, workspaceId);
+  const moved = (member: Member, email: string, cause?: unknown) => new CliError(t("{person} was not added to this workspace: {email} is not their address any more.", { email, person: memberName(member) }), EXIT.changed, { cause, code: "conflict", denied: false });
+  /** The address by which the server adds exactly this account. It is looked up just before, unless the server compares it with the user ID itself. */
+  async function addressOf(c: ReslopeClient, found: AdminAccount, workspaceId: string, exact: boolean) {
+    const email = usable(found), rows = email && !exact ? await search(c, searchText(email)) : [];
+    if (email && !exact && !holders(rows, email).includes(found.id)) throw moved(outsider(found, workspaceId), email);
+    const problem = unaddable(found, rows, exact, workspaceId);
     if (problem) refuse(problem.text, problem.code);
     return email!;
   }
@@ -135,18 +137,18 @@ export function workspaceSteps({ next, repair }: Session, save: Save, search: (c
     const read = () => membersOf(c, row).catch(() => undefined), after = (rows: Member[]) => rows.find(({ userId }) => userId === before.userId) ?? { ...before, role: null, artifactCount: null, removalBlockers: [] };
     const person = memberName(before), look = t("Look before you decide what to do: {command}", { command: next("workspace members list", row.id) });
     const doubt = () => t(role === null ? "{person} may have been removed from {workspace}." : "{person} may be {role} in {workspace} now.", { person, workspace: workspaceName(row), role: roleName(role) }) + " " + look;
-    try { await save(() => c.changeMember(row.id, adding ? { email: adding.email } : { userId: before.userId }, role), { need: ["ok"], doubt }); }
+    try { await save(() => c.changeMember(row.id, adding ? { email: adding.email, ...adding.exact && { userId: before.userId } } : { userId: before.userId }, role), { need: ["ok"], doubt }); }
     catch (error) {
       // The server also refuses what is already so, when somebody else was faster.
       const rows = [403, 404, 409].includes(answer(error)?.status ?? 0) ? await read() : undefined;
-      if (!rows || after(rows).role !== role) throw error;
+      if (!rows || after(rows).role !== role) throw adding?.exact && answer(error)?.code === "user_not_found" ? moved(before, adding.email, error) : error;
       return { now: after(rows), changed: false };
     }
-    const rows = await read();
-    if (!rows && adding) throw new CliError(t("The server accepted the change, but who was added could not be checked. It was meant for {person}.", { person }) + " " + look, EXIT.failed);
+    const rows = await read(), guessed = adding?.exact ? undefined : adding;
+    if (!rows && guessed) throw new CliError(t("The server accepted the change, but who was added could not be checked. It was meant for {person}.", { person }) + " " + look, EXIT.failed);
     if (!rows) return { changed: true };
-    const now = after(rows), other = adding && rows.find(({ userId, email }) => userId !== before.userId && email?.toLowerCase() === adding.email.toLowerCase() && !adding.known.some(old => old.userId === userId));
-    if (other) throw new CliError(t("The address {email} belongs to {other} now, who is new in the workspace: the server may have added them, and not {person}.", { email: adding.email, other: memberName(other), person }) + " " + look, EXIT.changed);
+    const now = after(rows), other = guessed && rows.find(({ userId, email }) => userId !== before.userId && email?.toLowerCase() === guessed.email.toLowerCase() && !guessed.known.some(old => old.userId === userId));
+    if (other) throw new CliError(t("The address {email} belongs to {other} now, who is new in the workspace: the server may have added them, and not {person}.", { email: guessed!.email, other: memberName(other), person }) + " " + look, EXIT.changed);
     if (now.role !== role) throw new CliError(t("The change was saved, but somebody else changed it again: {member}", { member: memberLine(now) }), EXIT.changed);
     return { now, changed: true };
   }
@@ -161,13 +163,13 @@ export function workspaceSteps({ next, repair }: Session, save: Save, search: (c
   return { membersOf, accountClosed, unaddable, addressOf, sendMember, sendEdit };
 }
 
-export function administerWorkspaces(session: Session, { say, asAdmin, save, reports }: AdminTools,
+export function administerWorkspaces(session: Session, shared: AdminTools,
   { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
-  const { program, io, client, emit, next, repair, confirmation } = session;
+  const { program, io, client, emit, next, repair, confirmation } = session, { say, asAdmin, save, reports } = shared;
   const spaces = reports("workspace", { view: workspaceView, line: workspaceLine, name: workspaceName });
   const people = reports("member", { view: memberView, line: memberLine, name: memberName });
   const workspace = program.command("workspace").description(t("List workspaces, create, rename, disable and enable them, and manage their members. All but the list needs extra powers (reslope login --allow) or the operator token of the server"))
-    .addHelpText("after", t("show, rename, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin."));
+    .addHelpText("after", t("show, rename, defaults, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin."));
 
   const { membersOf, accountClosed, addressOf, sendMember, sendEdit } = workspaceSteps(session, save, search);
   const platform = ({ role }: Workspace) => role === "platform-admin";
@@ -359,6 +361,8 @@ export function administerWorkspaces(session: Session, { say, asAdmin, save, rep
     throw new CliError(t("Nothing was changed. The workspace or the member is not as you saw it any more: {member}", { member: now ? memberLine(now) : t("the server does not list them") }), EXIT.changed);
   }
 
+  workspaceDefaults(session, workspace, shared, { manage, find, view: workspaceView, name: workspaceName });
+
   const members = workspace.command("members").description(t("List the members of a workspace, add and remove them, and change their role"));
   const person = t("email address or user ID"), roles = () => new Option("--role <role>", t("member or admin (administrator of the workspace)")).choices(["member", "admin"]);
 
@@ -377,7 +381,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, save, rep
 
   members.command("add").description(t("Add an account to a workspace, as a member or as an administrator"))
     .argument("<workspace>", id).argument("<person>", person).addOption(roles()).option("--dry-run", dry)
-    .addHelpText("after", t("Without --role they become a member. The person must have signed in once with a verified address that no other account has, because the server adds by address. Guests cannot be added. Their default workspace stays as it is."))
+    .addHelpText("after", t("Without --role they become a member. The person must have signed in once with a verified address. If several accounts have it, name one by its user ID; a server without the feature exact-account (reslope server info) then adds none of them. Guests cannot be added. Their default workspace stays as it is."))
     .action((word: string, name: string, { role, dryRun }: { role?: Role; dryRun?: true }) => manage(async (c, rows) => {
       const row = await find(c, rows, word), known = await membersOf(c, row), found = await account(c, name), wanted = role ?? "member";
       const already = known.find(({ userId }) => userId === found.id);
@@ -387,10 +391,10 @@ export function administerWorkspaces(session: Session, { say, asAdmin, save, rep
       }
       const before = outsider(found, row.id);
       refuseClosed(row, before);
-      const email = await addressOf(c, found, row.id);
+      const exact = await c.takesExactAccount(), email = await addressOf(c, found, row.id, exact);
       const title = t("Added as {role}", { role: roleName(wanted) }), effects = joins(wanted);
       if (dryRun) return people.changed({ title, before, after: { ...before, role: wanted }, effects, dryRun, unchecked: t("The server refuses this for a guest account.") });
-      await send(c, row, { title, before, role: wanted, adding: { email, known }, effects });
+      await send(c, row, { title, before, role: wanted, adding: { email, known, exact }, effects });
     }));
 
   members.command("set").description(t("Change the role of a member"))
