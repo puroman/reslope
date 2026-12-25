@@ -9,7 +9,7 @@ import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
-import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "@/settings";
+import { setAllowsHttp, setAppearance, setTwoColumns, useAllowsHttp, useAppearance, useTwoColumns } from "@/settings";
 import { useColors } from "@/theme";
 import "../global.css";
 
@@ -19,8 +19,8 @@ export const unstable_settings = { anchor: "index" };
 void loadAccounts();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
-const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, readArtifacts, readFolders, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance"> = {
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, readArtifacts, readFolders, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
@@ -31,7 +31,7 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns"> = {
 export default function Layout() {
   const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
   const colors = useColors();
-  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), accounts = useAccounts();
+  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), accounts = useAccounts();
   // The system shows its start screen until there is a page.
   if (!accounts) return null;
   return (
@@ -40,13 +40,14 @@ export default function Layout() {
       primary: colors["accent-text"], background: colors.background, card: colors.background, text: colors.foreground,
       border: colors.border, notification: colors.destructive,
     } }}>
-      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns }}>
+      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance }}>
         <Stack screenOptions={{
           headerShown: false,
           headerTintColor: colors.foreground,
           headerShadowVisible: false,
           ...Platform.select({
-            ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" } },
+            // StatusBar below asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
+            ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
             // Material's title for a small top bar. The navigator's own theme names the medium family.
             android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
           }),

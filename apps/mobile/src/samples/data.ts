@@ -78,6 +78,8 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
   twoColumns: false,
   setTwoColumns() {},
+  appearance: "system",
+  setAppearance() {},
   setPinned: async () => true,
   share() {},
   keptCover: () => undefined,

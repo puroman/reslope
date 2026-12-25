@@ -185,6 +185,29 @@ describe("a token that has ended", () => {
     }
   });
 
+  it("saves no folder and no pin when it ends during the request", async () => {
+    const ada = await member(), { slug } = await library(ada.headers), { slug: other } = await library(ada.headers);
+    const { folder } = await made("POST", "/api/v1/me/folders", ada.headers, { name: "Work" });
+    await made("PUT", `/api/v1/me/pins/${slug}`, ada.headers);
+    const saved = async () => [await made("GET", "/api/v1/me/folders", ada.headers), await made("GET", "/api/v1/me/pins", ada.headers)];
+    const before = await saved(), file = { slug, folderId: folder.id };
+    const changes = [
+      ["POST", "/api/v1/me/folders", { name: "Late" }], ["PATCH", `/api/v1/me/folders/${folder.id}`, { name: "Late" }],
+      ["DELETE", `/api/v1/me/folders/${folder.id}`], ["PUT", "/api/v1/me/folders/assignments", file],
+      ["POST", "/api/v1/me/folders/import", { folders: [{ id: "x", name: "Late", createdAt: 1 }], assign: { [slug]: "x" } }],
+      ["POST", "/api/v1/me/pins", { slugs: [other] }], ["PUT", `/api/v1/me/pins/${other}`], ["DELETE", `/api/v1/me/pins/${slug}`],
+    ] as const;
+    for (const [method, path, data] of changes) {
+      const { headers, end } = await token(ada);
+      hook.looked = () => end();
+      expect(brief(await send(method, path, headers, data)), `${method} ${path}`).toEqual([401, "token_expired"]);
+      expect(await saved(), `${method} ${path}`).toEqual(before);
+    }
+    const { headers } = await token(ada);
+    for (const [method, path, data] of changes.filter(([method]) => method !== "DELETE")) await made(method, path, headers, data);
+    expect(await saved()).not.toEqual(before);
+  });
+
   it("says revoked for one that was revoked first", async () => {
     const ada = await member(), { headers, end } = await token(ada, "sign-ins");
     await made("DELETE", "/api/v1/me/tokens/current", headers);

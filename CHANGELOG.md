@@ -1,17 +1,10 @@
 # Changelog
 
-This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first.
+This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
-## Unreleased
+## 0.3.7 (2026-12-25)
 
-### Added
-
-- **Download anybody's artifact from the command line, as an administrator.** `reslope admin artifacts export` needs a reason, which the server records and the artifact's owner sees. Approve `reslope login --allow admin` again to use it; the approval now includes it. `reslope export` stays as it was. ([details](cli/README.md#download-anybodys-artifact))
-- **See and change who can open anybody's artifact from the command line, as an administrator.** `reslope admin artifacts access` shows and changes the main link, the roles and the independent links. Each command needs a reason, which the server records and the artifact's owner sees, also for a preview. The everyday `reslope access` stays as it was. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
-- **A guide for administering a server without a browser.** It goes from an empty server to daily work, with what an agent checks after each command and the few things that still need a person. ([details](docs/CLI-ADMIN.md))
-- **Name a workspace by its slug wherever the command line took only its ID.** `--tenant`, `RESLOPE_TENANT`, `--workspace` of `reslope claim` and `reslope defaults`, and `reslope admin users set-workspace` take the slug or the ID. For a word that names none of your workspaces, no change is sent, and the answer names `reslope workspace list`. ([details](cli/README.md#name-the-workspace-of-a-call))
-- **Change who can open the artifacts in a workspace you administer, from the command line.** Approve `reslope login --allow artifacts`, and `reslope admin artifacts access` works for them, with a reason each time. `--allow workspaces` does not include it. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
-- **An administrator of a workspace can change who can open the artifacts in it with a token, as in the browser.** It takes the power `artifacts` and a reason, and each use is recorded. ([details](docs/API.md#administer-a-server))
+Visitors who open an artifact without signing in see the name the author signs in with, or no name.
 
 ### Changed
 

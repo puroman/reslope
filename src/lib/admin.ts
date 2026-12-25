@@ -33,7 +33,8 @@ export async function resolveAdmin(request: Request, session?: Session | null): 
   const login = session === undefined ? await resolveSession(request) : session;
   return login && !isTokenSession(login) ? administrator(login.userId) : null;
 }
-async function administrator(id: string): Promise<AdminActor | null> {
+/** The role alone, whatever the person signed in with. */
+export async function administrator(id: string): Promise<AdminActor | null> {
   const account = await getUser(id);
   if (!account?.email || account.disabledAt != null || !isAdminUser(account)) return null;
   return { userId: account.id, kind: "user" };

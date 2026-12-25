@@ -14,7 +14,7 @@ export default function SiteDeleteDialog({ slug, title, onDeleted, onClose }: {
     danger
     onConfirm={async () => {
       const res = await request(`/api/v1/artifacts/${encodeURIComponent(slug)}`, { method: "DELETE" });
-      if (!res.ok && res.status !== 404) throw new Error(t("Failed to delete"));
+      if (!res.ok && res.status !== 404) throw new Error(t("Could not delete the artifact."));
       void forgetRecent(slug);
       onDeleted();
     }}

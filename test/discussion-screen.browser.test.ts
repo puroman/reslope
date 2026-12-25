@@ -20,6 +20,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await page.$(".comment-updates")).toBeNull();
   });
 
+  it("asks for the list once per Try again", async () => {
+    api.refuse(503, isList);
+    await open();
+    await page.waitForSelector(".comment-panel .comment-error button");
+    const before = api.count(isList), held = api.hold(isList);
+    await press("Try again");
+    await held.arrived;
+    await page.waitForSelector(".comment-panel .comment-error button", { hidden: true });
+    expect(api.count(isList)).toBe(before + 1);
+    held.release();
+    await page.waitForSelector(".comment-panel .comment-error", { hidden: true });
+  });
+
   it("keeps the replies a reader asked for when a refresh overlaps them", async () => {
     const id = api.add("u-ben", "Long thread", { replies: Array.from({ length: 7 }, (_, n) => ["u-cleo", `Reply ${n + 1}`] as [string, string]) });
     await open();
@@ -187,18 +200,15 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await open();
     await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await page.locator(".comment-reaction-picker").click();
-    let load = () => {};
-    const waiting = new Promise<void>(resolve => { load = resolve; });
-    await page.setRequestInterception(true);
-    page.on("request", request => { void waiting.then(() => request.continue()); });
-    await page.locator('[aria-label="More emoji"]').click();
-    await page.waitForSelector('.comment-emoji-menu [role="status"]');
     const height = () => page.$eval(".comment-emoji-menu", node => Math.round(node.getBoundingClientRect().height));
-    const before = await height();
-    load();
+    // The set is part of this page's bundle and arrives at once, so the page itself notes the height of the wait.
+    await page.$eval(".comment-emoji-menu", menu => new MutationObserver(() => {
+      if (menu.querySelector('[role="status"]')) document.body.dataset.waiting ??= String(Math.round(menu.getBoundingClientRect().height));
+    }).observe(menu, { childList: true, subtree: true }));
+    await page.locator('[aria-label="More emoji"]').click();
     await page.waitForSelector(".epr-emoji-category .epr-emoji");
     expect(await page.$('.comment-emoji-menu [role="status"]')).toBeNull();
-    expect(await height()).toBe(before);
+    expect(String(await height())).toBe(await page.$eval("body", body => body.dataset.waiting));
     const { cut, ring, own } = await page.$eval(".epr-main", root => {
       const { right } = root.querySelector(".epr-body")!.getBoundingClientRect(), probe = document.createElement("i");
       const color = (value: string) => { probe.style.color = value; root.append(probe); return getComputedStyle(probe).color; };
