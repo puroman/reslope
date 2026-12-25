@@ -29,6 +29,24 @@ export const groupEffects = ({ name, label: old }: Group, label: string) => old 
   t("People see \"{label}\" as a filter for tags such as {name}:value. Tags like that which exist already belong to it.", { label, name }),
   t("Whoever can edit an artifact, and their agents, can add new tags to the group."),
 ] : [t("The group exists already. People see \"{label}\" instead of \"{old}\". Its name and all tags stay.", { label, old })];
+/** What it means to remove a group. */
+export const ungrouped = ({ name, label }: Group) => [
+  t("No artifact loses a tag: tags such as {name}:value stay as plain tags, and can still be searched for.", { name }),
+  t("The filter \"{label}\" disappears for everybody. If you add the group again, it comes back with the same tags, at the end of the list.", { label: label! }),
+];
+export const readGroup = async (c: ReslopeClient, name: string): Promise<Group> => (await c.tagGroups()).groups.find(row => row.name === name) ?? { name, label: null };
+/** False if somebody else was faster, which `gone` finds out. */
+export async function dropGroup(c: ReslopeClient, save: Save, name: string, gone: () => Promise<boolean>) {
+  let left: TagGroup[];
+  try { ({ groups: left } = await save(() => c.removeTagGroup(name), { need: ["groups"] })); }
+  catch (error) {
+    if (answer(error)?.status === 404 && await gone()) return false;
+    throw error;
+  }
+  const again = left.find(row => row.name === name);
+  if (again) throw new CliError(t("The group was removed, but somebody else added it again: {group}", { group: groupLine(again) }), EXIT.changed);
+  return true;
+}
 export async function sendGroup(c: ReslopeClient, save: Save, { name, label }: TagGroup) {
   const { group } = await save(() => c.addTagGroup(name, label), { need: ["group"] });
   if (group.label !== label) throw new CliError(t("The change was saved, but somebody else changed the group again: {group}", { group: groupLine(group) }), EXIT.changed);
@@ -39,7 +57,6 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
   const view = ({ name, label }: Group) => ({ name, label });
   const { changed: report, unchanged } = reports<Group>("tagGroup", { view, line: groupLine, name: ({ name, label }) => oneLine(label === null ? name : `${name} (${label})`) });
   const groups = admin.command("tag-groups").description(t("List, add, rename and remove the groups that tags such as project:cloud are sorted into"));
-  const find = async (c: ReslopeClient, name: string): Promise<Group> => (await c.tagGroups()).groups.find(row => row.name === name) ?? { name, label: null };
   const groupName = (input: string) => groupNormal(input) ?? usage("The name of a group has 1 to 24 letters, digits, - and _");
 
   groups.command("list").description(t("List the tag groups with their labels, in the order people see them"))
@@ -57,7 +74,7 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
       const name = groupName(input), label = given?.trim();
       if (label !== undefined && (!label || label.length > 40)) usage("The label of a group has 1 to 40 characters");
       return asAdmin(async c => {
-        const before = await find(c, name);
+        const before = await readGroup(c, name);
         // The server would overwrite the label, also with its default.
         if (before.label !== null && (label === undefined || label === before.label)) return unchanged(before);
         const after = { name, label: label ?? name[0].toUpperCase() + name.slice(1) }, title = before.label === null ? t("Tag group added") : t("Tag group renamed");
@@ -72,28 +89,17 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
     .action((input: string, { dryRun, yes }: Flags) => {
       const name = groupName(input), confirm = confirmation(yes ?? dryRun);
       return asAdmin(async c => {
-        const before = await find(c, name), after = { name, label: null }, title = t("Tag group removed");
+        const before = await readGroup(c, name), after = { name, label: null }, title = t("Tag group removed");
         if (before.label === null) return unchanged(before);
-        const effects = [
-          t("No artifact loses a tag: tags such as {name}:value stay as plain tags, and can still be searched for.", { name }),
-          t("The filter \"{label}\" disappears for everybody. If you add the group again, it comes back with the same tags, at the end of the list.", { label: before.label }),
-        ];
+        const effects = ungrouped(before);
         if (dryRun) return report({ title, before, after, effects, dryRun });
         await confirm([t("Remove the tag group {group}?", { group: `${name} (${before.label})` }), ...effects]);
         if (!yes) {
-          const now = await find(c, name);
+          const now = await readGroup(c, name);
           if (now.label === null) return unchanged(now);
           if (now.label !== before.label) throw new CliError(t("Nothing was changed. The group is not as you saw it any more: {group}", { group: groupLine(now) }), EXIT.changed);
         }
-        let left: TagGroup[];
-        try { ({ groups: left } = await save(() => c.removeTagGroup(name), { need: ["groups"] })); }
-        catch (error) {
-          // Somebody else was faster.
-          if (answer(error)?.status === 404 && (await find(c, name)).label === null) return unchanged(after);
-          throw error;
-        }
-        const again = left.find(row => row.name === name);
-        if (again) throw new CliError(t("The group was removed, but somebody else added it again: {group}", { group: groupLine(again) }), EXIT.changed);
+        if (!await dropGroup(c, save, name, async () => (await readGroup(c, name)).label === null)) return unchanged(after);
         report({ title, before, after, effects });
       });
     });

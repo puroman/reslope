@@ -27,7 +27,7 @@ export const roleName = (role: Role | null) => t(role === "admin" ? "administrat
 
 interface Blocker { code: "default_workspace" | "owns_artifacts" | "last_administrator"; text: string }
 /** Somebody in a workspace. Without a role they are not a member, and nobody has counted their artifacts. */
-interface Member {
+export interface Member {
   workspaceId: string; userId: string; email: string | null; displayName: string | null; role: Role | null; disabledAt: number | null;
   defaultWorkspace: boolean; artifactCount: number | null; removalBlockers: Blocker[];
 }
@@ -74,7 +74,8 @@ export const demoted = () => [
   loses(),
   t("They stay a member. Their own artifacts, and roles they have on single artifacts, stay as they are."),
 ];
-const removed = ({ role }: Member) => [
+/** What `role` loses with the membership. */
+export const removed = ({ role }: Pick<Member, "role">) => [
   t("They lose the access of a member: to open what is shared with the workspace, and to publish into it."),
   ...role === "admin" ? [loses()] : [],
   t("Roles given to this person on single artifacts of this workspace are removed for good. What comes with membership comes back when they are added again."),
