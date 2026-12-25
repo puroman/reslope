@@ -1,14 +1,17 @@
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits, Folder, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
+/** The server names a token by its hash. */
+export const tokenId = (key: string) => createHash("sha256").update(key).digest("hex");
 /** `ended` is why the server does not accept the token any more. */
-type Identity = { id: string; email: string | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" };
+type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" };
 type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
@@ -125,6 +128,9 @@ export class Library {
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
   features = ["upload-cancel", "token-scopes", "token-sign-out"];
+  apps: AppRow[] = [];
+  /** The connectors of each artifact. */
+  connectors = new Map<string, ConnectorKey[]>();
   /** The addresses that administer the server. A token needs the power too. */
   administrators = new Set<string>();
   /** What the server gives instead of the powers that were asked for. */
@@ -219,6 +225,7 @@ export class Library {
     const email = this.loginEmail;
     grant.token = this.token(email ?? "");
     if (email === null) this.tokens.set(grant.token, { id: this.loginId, email });
+    if (grant.name) this.tokens.get(grant.token)!.name = grant.name;
     const scopes = grant.scopes && (this.givenScopes ?? grant.scopes), expiresAt = scopes?.length ? Date.now() + 30 * DAY_MS : null;
     if (scopes?.length) Object.assign(this.tokens.get(grant.token)!, { scopes, expiresAt });
     return json({ user: { email }, status: "approved", token: grant.token, scopes: scopes ?? [], expiresAt });
@@ -391,6 +398,7 @@ export class Library {
       }
       return json({ mainPolicy: page.mainPolicy ?? "login", readerAccess: page.readerAccess ?? true });
     }
+    if (command === "GET connectors") return json({ declarationHash: "0".repeat(64), connectors: canEdit ? this.connectors.get(slug) ?? [] : fail(403, "Connectors are available to the owner and editors only") });
     if (!canEdit && !["GET description", "GET preview"].includes(command)) fail(403, "forbidden");
     switch (action) {
       case "tags":
@@ -864,6 +872,30 @@ export class Library {
     return json({ ...preview, applied: true });
   }
 
+  /** Only a token with the power sign-ins. */
+  private mine(identity?: Identity) {
+    if (!identity) fail(401, "Sign in with a browser to continue");
+    if (!identity.scopes?.includes("sign-ins")) fail(403, "This token was not given the power", { code: "insufficient_scope", scope: "sign-ins" });
+    return identity;
+  }
+  private signIns(request: Request, identity: Identity | undefined, kind: string, id?: string) {
+    const { id: person } = this.mine(identity), tokens = [...this.tokens].filter(([, row]) => row.id === person && !row.ended);
+    if (request.method === "GET") return json(kind === "connections" ? { connections: this.apps } : { tokens: tokens.map(([key, { name = "Device", createdAt = 1000, lastUsedAt = null, scopes = [], expiresAt = null }]) => ({ id: tokenId(key), name, createdAt, lastUsedAt, scopes, expiresAt })) });
+    if (kind === "connections") {
+      if (!this.apps.some(row => row.id === id)) fail(404, "No active connection with this ID");
+      this.apps = this.apps.filter(row => row.id !== id);
+      return json({ ok: true, revoked: 2 });
+    }
+    const found = tokens.find(([key]) => tokenId(key) === id) ?? fail(404, "No active token with this id");
+    found[1].ended = "token_revoked";
+    return json({ ok: true });
+  }
+  private connectorKey(request: Request, identity: Identity | undefined, slug: string, name: string) {
+    const { id } = this.mine(identity), row = this.connectors.get(slug)?.find(row => row.name === name) ?? fail(404, "connector not found");
+    if (this.sites.get(slug)?.owner !== id) fail(403, "This account does not have the role", { code: "role_required", scope: "sign-ins" });
+    Object.assign(row, { addedAt: null, state: "needs_key" });
+    return new Response(null, { status: 204 });
+  }
   private async route(request: Request, url: URL, identity?: Identity) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null;
@@ -875,7 +907,7 @@ export class Library {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
         return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email } : null,
-          token: identity && { scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
+          token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
       case "GET /api/v1/instance": return json({ name: "Shelf", features: this.features });
       case "DELETE /api/v1/me/tokens/current":
         if (!identity) fail(401, "Send the personal token that should end");
@@ -912,6 +944,8 @@ export class Library {
       if (!this.receipts.has(id)) fail(404, "Operation not found", { code: "operation_not_found" });
       return json({ status: "completed", result: this.receipts.get(id) });
     }
+    if (area === "me" && ["tokens", "connections"].includes(id)) return this.signIns(request, identity, id, action);
+    if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
     if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
