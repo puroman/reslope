@@ -27,15 +27,15 @@ export function question(ask: Ask, { panel, link }: { panel: Sharing["panel"]; l
     const to = accessAudience(policy);
     return [
       t("Now: {before}. After: {after}.", { before: audience.label(from), after: audience.label(to) }),
-      !open && audience.hint(to),
+      !open && !(to === "private" && losesAccess(from, to)) && audience.hint(to),
       losesAccess(from, to) && t(open ? "Anyone can still open it, because the list of people includes everyone."
         : to === "private" ? "Everyone who uses the link loses access, except people and groups on the list."
           : "Everyone else who uses the link loses access, except people and groups on the list."),
-      to !== from && gone,
       link.policy.audience === "public" && policy.audience !== "public" && t("It leaves the public list."),
       link.policy.audience !== "public" && policy.audience === "public" && t("It also appears in the public list."),
       editsByLink(from, link) && !editsByLink(to, link) && shut,
       losesAccess(from, to) && link.links > 0 && countText(t, link.links, "{n} separate link keeps working.", "{n} separate links keep working."),
+      to !== from && gone,
     ];
   };
   const asked = (heading: string, confirm: string, text: (string | false)[], danger = false) => ({ heading, confirm, danger, text: text.filter(Boolean).join(" ") });
