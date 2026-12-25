@@ -26,7 +26,8 @@ svg { flex: none; display: block; }
 .switch[aria-expanded="true"] { background: var(--row-press); }
 .switch > * { overflow: hidden; text-overflow: ellipsis; }
 /* A long account does not squeeze a short name. */
-.switch b { flex: none; max-width: 50%; font: var(--ui-strong); }
+.switch b { font: var(--ui-strong); }
+.switch b:has(+ span) { flex: none; max-width: 50%; }
 .switch span { color: var(--color-text-secondary); font: var(--small); }
 .back > span { overflow: hidden; text-overflow: ellipsis; }
 .back { gap: 6px; color: var(--color-text-secondary); font: var(--ui-strong); }
@@ -99,6 +100,12 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .msg.warn svg { color: var(--warning-foreground); }
 .check { display: flex; align-items: flex-start; gap: 9px; font: var(--ui); }
 .check input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--primary); }
+.steps { display: grid; gap: 10px; }
+/* Only for a screen reader. */
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.steps li { display: flex; align-items: center; gap: 10px; }
+.steps .todo { color: var(--muted-foreground); }
+.steps .ok svg { color: var(--success); }
 .wait { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); font: var(--ui); animation: appear 0s .3s backwards; }
 @keyframes appear { from { visibility: hidden; } }
 .spin { animation: spin 1s linear infinite; }

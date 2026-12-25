@@ -9,6 +9,7 @@ import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, scr
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
+shell.showItemInFolder = path => { process.send({ shown: path }); };
 // No test writes the clipboard of the person at this computer: not the app, and not a page, which reports through its console.
 clipboard.writeText = text => { process.send({ copied: text }); };
 const copies = "Copied in a test: ";
@@ -79,9 +80,12 @@ WebContentsView.prototype.setBackgroundColor = function (colour) {
 let held = null;
 /** How often the app has prepared an answer, and what runs after the next one that it gives. */
 let prepared = 0, afterAnswer = null, emptied = 0;
+/** How often the app itself has asked what is unread, also when its guard stops the request. */
+let unreadAsked = 0;
 app.on("session-created", ({ webRequest, protocol }) => {
   const set = webRequest.onBeforeRequest.bind(webRequest);
   webRequest.onBeforeRequest = listener => set((details, done) => {
+    if (!details.webContentsId && details.url.endsWith("/notifications?unread=1")) unreadAsked++;
     if (held && details.resourceType === "mainFrame") held.push(() => listener(details, done));
     else listener(details, done);
   });
@@ -182,6 +186,7 @@ const actions = {
   /** Chooses "Reload page" some time after the app has answered the next page load. */
   reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
   prepared: () => prepared,
+  unreadAsked: () => unreadAsked,
   /** Goes one page back and, some time later, forward again. By place, because Chromium passes over pages that no person has clicked in. */
   backAndForward: (view, ms) => {
     const history = views[view].navigationHistory, place = history.getActiveIndex();
@@ -258,8 +263,8 @@ const actions = {
   },
   /** Puts a cookie where the app sends its sign-in requests from. */
   plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
-  /** Asks the library on this computer with the browser session that belongs to it. */
-  askLibrary: async url => (await session.fromPartition("persist:this-computer").fetch(url, { credentials: "include" })).json(),
+  /** Asks the library on this computer with the browser session that belongs to it, as the app does, also while its page loads. */
+  askLibrary: async url => (await session.fromPartition("persist:this-computer").fetch(url, { credentials: "include", bypassCustomProtocolHandlers: true })).json(),
   windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
