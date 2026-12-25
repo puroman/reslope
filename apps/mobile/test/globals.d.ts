@@ -12,6 +12,8 @@ declare const phone: {
   locked?: boolean;
   /** What the system's browser does with an address. */
   browser: (address: string, returnAddress: string, options?: { createTask?: boolean }) => Promise<{ type: string; url?: string }>;
+  /** Where the app's own pages wanted to go, for example "navigate /settings". */
+  went: string[];
 };
 /** The web view of the library: what it was told last, and how many there were. */
 declare const webView: { told: import("react-native-webview").WebViewProps; made: number };

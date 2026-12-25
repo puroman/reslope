@@ -1,5 +1,5 @@
 import { Button, Host, HStack, Image, Menu as NativeMenu, Section, Text, Toggle } from "@expo/ui/swift-ui";
-import { accessibilityLabel, contentShape, font, foregroundStyle, frame, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
+import { accessibilityLabel, contentShape, font, foregroundStyle, frame, lineLimit, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { ComponentProps } from "react";
 import { useColors } from "@/theme";
 import { icons, type IconName } from "./icons";
@@ -10,6 +10,8 @@ export interface MenuItem {
   title: string;
   subtitle?: string;
   icon?: IconName;
+  /** A person: the first letter of the title in a circle, in place of an icon. */
+  avatar?: boolean;
   /** One choice of several: it has a tick while it is the current one. */
   on?: boolean;
   danger?: boolean;
@@ -26,6 +28,12 @@ export interface MenuProps {
   /** The text on the button, or what the icon says to a screen reader. */
   label: string;
   icon?: IconName;
+  /** Read aloud in place of the label, for example with what the menu holds. */
+  about?: string;
+  /** A sign beside the label: something here needs the person. Say what in `about`. */
+  warning?: boolean;
+  /** A longer label ends in "…". */
+  maxWidth?: number;
   /** A line or a gap separates the groups. */
   groups: MenuGroup[];
 }
@@ -33,17 +41,18 @@ export interface MenuProps {
 type SymbolName = ComponentProps<typeof Image>["systemName"];
 
 /** A button that opens the system's menu. */
-export function Menu({ label, icon, groups }: MenuProps) {
-  const ink = foregroundStyle(useColors().foreground);
+export function Menu({ label, icon, about = label, warning, maxWidth, groups }: MenuProps) {
+  const colors = useColors(), ink = foregroundStyle(colors.foreground);
   return (
     <Host matchContents>
       <NativeMenu
-        modifiers={[menuOrder("fixed"), accessibilityLabel(label)]}
+        modifiers={[menuOrder("fixed"), accessibilityLabel(about)]}
         label={(
-          <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44 }), contentShape(shapes.rectangle()), ink]}>
+          <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44, maxWidth }), contentShape(shapes.rectangle()), ink]}>
             {icon
               ? <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 17, weight: "medium" })]} />
-              : <Text modifiers={[font({ size: 17, weight: "semibold" })]}>{label}</Text>}
+              : <Text modifiers={[font({ size: 17, weight: "semibold" }), lineLimit(1)]}>{label}</Text>}
+            {warning && <Image systemName={icons.warning as SymbolName} modifiers={[font({ size: 15, weight: "medium" }), foregroundStyle(colors["warning-foreground"])]} />}
             {!icon && <Image systemName={icons.open as SymbolName} modifiers={[font({ size: 11, weight: "semibold" })]} />}
           </HStack>
         )}
@@ -58,11 +67,14 @@ export const MenuItems = ({ groups }: Pick<MenuProps, "groups">) => groups.map((
   <Section key={index} title={title}>{items.map(item => <Item key={item.id ?? item.title} {...item} />)}</Section>
 ));
 
-function Item({ title, subtitle, icon, on, danger, onPress }: MenuItem) {
+/** The system's menu takes only a symbol. There is one for each Latin letter. */
+const letter = (name: string) => /^[a-z]/i.test(name) ? `${name[0]!.toLowerCase()}.circle.fill` : "person.crop.circle.fill";
+
+function Item({ title, subtitle, icon, avatar, on, danger, onPress }: MenuItem) {
   // SwiftUI takes a second text in a menu for the subtitle.
   const texts = [<Text key="title">{title}</Text>, ...(subtitle ? [<Text key="subtitle">{subtitle}</Text>] : [])];
   if (on !== undefined) return <Toggle isOn={on} onIsOnChange={onPress}>{texts}</Toggle>;
-  const symbol = icon && icons[icon] as SymbolName;
+  const symbol = (avatar ? letter(title) : icon && icons[icon]) as SymbolName | undefined;
   if (!subtitle) return <Button label={title} systemImage={symbol} role={danger ? "destructive" : "default"} onPress={onPress} />;
   return <Button role={danger ? "destructive" : "default"} onPress={onPress}>{[...texts, ...(symbol ? [<Image key="icon" systemName={symbol} />] : [])]}</Button>;
 }

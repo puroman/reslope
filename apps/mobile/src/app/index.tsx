@@ -1,15 +1,14 @@
-import { useEffect, useState } from "react";
-import { currentLibrary } from "@/connections";
-import type { Library as Shown } from "@/data";
-import { FirstRun } from "@/screens/first-run";
+import { Redirect, router } from "expo-router";
+import { useData } from "@/data";
 import { Library } from "@/screens/library";
+import { Unreadable } from "@/screens/unreadable";
 
-/** The library of the person who is signed in, or the way to one. */
+/** The library that the person had open last, or the way to a first one. */
 export default function Start() {
-  const [shown, setShown] = useState<{ library: Shown | null; signedIn?: boolean }>();
-  useEffect(() => { void currentLibrary().then(library => setShown({ library })); }, []);
-  // For a moment, while the phone reads what it has kept.
-  if (!shown) return null;
-  if (!shown.library) return <FirstRun onSignedIn={library => setShown({ library, signedIn: true })} />;
-  return <Library library={shown.library} signedIn={shown.signedIn} />;
+  const { current, arrival, unreadable } = useData().accounts;
+  if (unreadable) return <Unreadable />;
+  if (!current) return <Redirect href="/welcome" />;
+  // With a key for each account, nothing of one can stay on the screen or arrive in another.
+  return <Library key={`${current.id} ${arrival ?? ""}`} library={current} signedIn={arrival !== undefined}
+    onAccount={() => router.navigate(`/account/${current.id}`)} onSettings={() => router.navigate("/settings")} />;
 }
