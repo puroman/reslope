@@ -32,7 +32,7 @@ for (const mount of ["", "/migration"]) {
       const notice = ".toast[data-notice=welcome][role=status]";
       await page.waitForSelector(notice, { visible: true, timeout: 6000 });
       assert.equal(await page.$eval(notice + " span", element => element.textContent), "Signed in");
-      assert.equal(page.url(), publicUrl + "/?scope=public&q=acknowledge#results");
+      assert.equal(page.url(), publicUrl + (mount ? "" : "/") + "?scope=public&q=acknowledge#results");
       await page.waitForSelector(notice, { hidden: true });
       await page.reload();
       assert.equal(await page.$(notice), null);
@@ -40,7 +40,7 @@ for (const mount of ["", "/migration"]) {
       const signedOut = await browser.newPage();
       await openPage(signedOut, publicUrl + "/?scope=public&welcome=8&test=keep#results");
       await signedOut.waitForFunction(() => !new URL(location.href).searchParams.has("welcome"));
-      assert.equal(signedOut.url(), publicUrl + "/?scope=public&test=keep#results");
+      assert.equal(signedOut.url(), publicUrl + (mount ? "" : "/") + "?scope=public&test=keep#results");
       assert.equal(await signedOut.$(notice), null, "A URL hint does not authorize an acknowledgement");
     } finally {
       await guest.close();

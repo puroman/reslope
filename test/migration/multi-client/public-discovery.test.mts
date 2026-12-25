@@ -8,6 +8,7 @@ for (const mount of ["", "/migration"]) {
     assert.ok(database, "Run this seeded test with RESLOPE_MULTI_CLIENT_URL unset");
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
+    await page.setViewport({ width: 1280, height: 900 });
     const home = publicUrl + "/?scope=owned";
     await openPage(page, home);
     const teamSignIn = 'main a[data-sign-in="team"]';
@@ -38,7 +39,8 @@ for (const mount of ["", "/migration"]) {
     assert.equal(new URL(page.url()).searchParams.get("q"), "missing title");
     assert.equal(await page.$eval("main h3", el => el.innerText), "No site matches “missing title”");
     await page.locator(clearSearch).click();
-    await page.click(".lib-display");
+    await page.waitForSelector(publicRelease, { visible: true });
+    await page.locator(".lib-display").click();
     await page.waitForSelector(sort, { visible: true });
     await page.select(sort, "title");
     await page.waitForFunction(() => new URLSearchParams(location.search).get("sort") === "title");
