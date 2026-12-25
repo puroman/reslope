@@ -51,8 +51,6 @@ Open to every signed-in person, not only the workspace | access set SLUG login
 Protect the main link with a passcode | access set SLUG passcode
 Read the main passcode again | access passcode SLUG --out FILE
 Replace the main passcode | access passcode SLUG --reset
-Turn comments on or off for one artifact | comments policy SLUG on or off
-Choose who may comment: signed-in readers or members | comments policy SLUG login or members
 See where the current access comes from | access show SLUG
 Follow the folder or default sharing again | access follow SLUG
 Stop all sharing at once | access stop SLUG
@@ -75,7 +73,6 @@ Change or remove the expiry of a link | access links update --expires
 Fix a link to one version, or let it follow the newest | access links update --version
 Change the passcode of a link | access links update --new-passcode
 Add or remove people on a link | access links update --add --remove
-See who opened an artifact, and how often | views SLUG
 See what administrators did to an artifact | audit SLUG
 Create a folder | folders create NAME
 Rename a folder | folders rename ID NAME

@@ -15,6 +15,7 @@ type Page = {
   owner: string | null; visibility: string; deleted?: boolean;
   description?: string | null; tags?: string[]; preview?: { source: string; revision: number };
   officialRevision: number; officialVersionId: string | null;
+  mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
 type Link = { policy: string; slug: string; token: string; passcode?: string };
 type Submission = { files: Tree; official?: boolean; title?: string };
@@ -224,6 +225,14 @@ export class Library {
         return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
       }
     }
+    if (action === "comment-settings") {
+      if (!canEdit) fail(404, "Settings not found");
+      if (method === "PATCH") {
+        page.mainPolicy = (await request.json()).mainPolicy;
+        page.followsSharing = false;
+      }
+      return json({ mainPolicy: page.mainPolicy ?? "login", readerAccess: page.readerAccess ?? true });
+    }
     if (!canEdit && !["GET description", "GET preview"].includes(command)) fail(403, "forbidden");
     switch (action) {
       case "tags":
@@ -258,6 +267,11 @@ export class Library {
       case "DELETE ":
         page.deleted = true;
         return json({ slug, deleted: true });
+      case "GET views": {
+        const opens = page.opens ?? [], limit = Number(query.get("limit") ?? 200);
+        return json({ views: opens.slice(0, limit), summary: { windowMs: 604_800_000, opens: opens.length, uniqueViewers: opens.length,
+          lastViewedAt: opens[0]?.viewedAt ?? null } });
+      }
       case "GET export": {
         const asked = query.get("version_id"), edition = asked ? page.versions.find(row => row.id === asked) : head;
         if (!edition) fail(404, "version not accessible");

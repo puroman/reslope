@@ -232,6 +232,25 @@ and `--status open|resolved` as needed. Managers can use `--aggregate` with `--s
 `continuation.messagesCursor` from context to `comments read --cursor`, then follow the top-level
 `nextCursor` until it runs out.
 
+### Choose who may comment
+
+```bash
+reslope comments policy SLUG                 # show it
+reslope comments policy SLUG off --dry-run   # what would change, without changing it
+reslope comments policy SLUG members
+```
+
+| Policy | Who may comment through the main link |
+| --- | --- |
+| `login` | Everyone who can open the artifact and is signed in, except guests |
+| `members` | Only people added by name. Nobody else who opens it sees the comments |
+| `off` | Nobody. Readers still see the existing comments, except on some older artifacts |
+
+Setting a policy separates the artifact from the sharing of its folder or your default. Who can open it
+stays as it is, but later changes there no longer reach it. Setting the present policy changes nothing.
+With `--json`, `changed` says whether it was, or with `--dry-run` would be, a change, and `before` is the
+earlier policy. Independent links keep their own mode. You need to manage the artifact.
+
 ## Choose the audience
 
 Creating or copying an artifact never gives permission to share it. `reslope access <slug>`
@@ -286,6 +305,13 @@ also lists files.
 
 If your installed CLI lacks these commands, build this checkout or use HTTP or MCP as described
 under Live in `/for-agents.md`.
+
+### See who opened it
+
+`reslope views <slug>` counts the opens and visitors of the last seven days, without the people who run
+the artifact. Below that it lists who opened it and when, newest first and with your own opens. It shows
+200, or as many as `--limit` says, up to 500. With `--json` you get the server's `views` and `summary`,
+including the network address and browser of each open. You need to manage the artifact.
 
 ## Check what will upload
 
@@ -487,3 +513,11 @@ The executable loads `dist/`. Keep `test/fake-server.ts` in sync with API respon
 `/for-agents.md` for unit and contract tests. At the repository root run
 `bun run generate:mcp-tools` to update `cli/src/mcp-tools.json` from server registrations. A test
 checks the bundled catalog.
+
+`test/cli-server.integration.test.ts` runs commands against a real server and a disposable database. It
+is skipped unless you ask for it. At the repository root, with Docker running:
+
+```bash
+bun run --cwd apps/api build
+RESLOPE_CLI_SERVER_TEST=1 bun --bun vitest run test/cli-server.integration.test.ts
+```
