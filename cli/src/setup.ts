@@ -29,7 +29,7 @@ const BEGIN = /^<!-- reslope skill_version:.*$/gm, END = /^<!-- \/reslope -->.*$
 /** Where the block of a server stands in a text: undefined without one, null if that is not clear. */
 function blockIn(text: string) {
   const begins = [...text.matchAll(BEGIN)], ends = [...text.matchAll(END)], [begin] = begins, [end] = ends;
-  if (!begin && !end) return text.includes("\0") ? null : undefined;
+  if (!begin && !end) return /^(?:\xff\xfe|\xfe\xff)|\0/.test(text) ? null : undefined;
   if (begins.length !== 1 || ends.length !== 1 || end.index < begin.index || !/^<!--(?:(?!-->).)*-->\s*$/.test(begin[0]) || !/^<!-- \/reslope -->\s*$/.test(end[0])) return null;
   return { from: begin.index, to: end.index + end[0].length };
 }
@@ -55,8 +55,9 @@ function filesIn(source: Source, bytes: Uint8Array): Map<string, Uint8Array> | u
   if (source === "AGENTS.md") return blockIn(latin)?.from === 0 && blockIn(latin)!.to === latin.trimEnd().length ? new Map([["AGENTS.md", bytes]]) : undefined;
   if (source === "cursor-rule.mdc") return /^---\n[^]*?\n---\n<!-- reslope skill_version: /.test(text) ? new Map([["reslope.mdc", bytes]]) : undefined;
   try {
-    const files = unzip(bytes), main = SKILL + "/SKILL.md", skill = files.get(main);
-    if (!skill || ![...files.keys()].every(name => name.startsWith(SKILL + "/") && safeRelativePath(name) === name) || !/^---\nname: reslope\n[^]*?\n---\n/.test(Buffer.from(skill).toString("utf8"))) return;
+    // A real one has a few short texts.
+    const files = unzip(bytes, 10_000_000), main = SKILL + "/SKILL.md", skill = files.get(main);
+    if (!skill || new Set([...files.keys()].map(name => name.toLowerCase())).size !== files.size || ![...files.keys()].every(name => name.startsWith(SKILL + "/") && safeRelativePath(name) === name) || !/^---\nname: reslope\n[^]*?\n---\n/.test(Buffer.from(skill).toString("utf8"))) return;
     // It names the version, so it goes last: then an interrupted update still looks like the old one.
     files.delete(main);
     return files.set(main, skill);

@@ -1874,7 +1874,7 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end.",
+In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here; it may save the file that you ask for. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end.",
   "reslope info": "Usage: reslope info [options] <slug>
 
 Inspect a remote artifact: kind, current version, files and history; optionally
