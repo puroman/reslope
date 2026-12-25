@@ -93,13 +93,13 @@ it("records signed-in and anonymous access for every main audience and share pol
     const open = visibility === "private" ? closed : [null, "none", "public", false, false];
     const signedIn = visibility === "private" ? closed : [null, "none", "public", true, false];
     for (const comments of [0, 1]) {
-      await setMainLink(query, site, { audience, comments: !!comments }, { source: "manual", sourceId: null }, creator.userId);
+      await setMainLink(query, site, { audience, comments: !!comments }, { source: "manual", sourceId: null }, { userId: creator.userId });
       const team = [comments ? "commenter" : "viewer", "main", "public", true, false];
       expect(await decision({ ...site, visibility }, member), audience).toEqual(["tenant", "login"].includes(audience) ? team : signedIn);
       expect(await decision({ ...site, visibility }, null), audience).toEqual(open);
     }
   }
-  await setMainLink(query, site, { audience: "private", comments: false }, { source: "manual", sourceId: null }, creator.userId);
+  await setMainLink(query, site, { audience: "private", comments: false }, { source: "manual", sourceId: null }, { userId: creator.userId });
   for (const policy of SHARE_POLICIES) for (const mode of ["view", "comment", "edit"] as const) {
     const token = createId("token"), id = createId("link");
     await createShare({ id, siteId: site.id, policy, mode, tokenHash: hashToken(token), versionId: null,

@@ -40,6 +40,9 @@ const background = (theme: Theme) => (theme === "system" ? nativeTheme.shouldUse
 // Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
 
+let quitting = false;
+app.on("before-quit", () => { quitting = true; });
+
 async function start() {
   // From the source, the second value is the app itself.
   const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" } }, strict: false });
@@ -81,7 +84,7 @@ async function start() {
   /** The accounts that a server did not sign in any more when the app last asked. */
   const expired = new Set<string>();
   /** On macOS the app goes on without its window, which is only hidden. Electron's isVisible() is also false for a window behind another one. */
-  let hidden = false, quitting = false;
+  let hidden = false;
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
   let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
@@ -733,7 +736,6 @@ async function start() {
   };
   window.on("move", changed);
   window.on("resize", changed);
-  app.on("before-quit", () => { quitting = true; });
   window.on("close", event => {
     takePlace();
     const last: Place = { bounds: place, maximized: maximize || window.isMaximized(), theme, ...onHere && { here: true } };
@@ -789,7 +791,8 @@ else {
   registerInterface();
   app.enableSandbox();
   app.on("window-all-closed", () => app.quit());
-  start().catch(failed);
+  // A quit ends what still loads, and that is no failure.
+  start().catch(error => { if (!quitting) failed(error); });
 }
 
 function failed(error: unknown) {
