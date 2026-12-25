@@ -11,13 +11,13 @@ import {
 import { dataRuntimeProtocol, type RuntimePermissionMap, type RuntimeRoles } from "@reslope/contracts/artifact-data-runtime";
 import { allowsArtifactPublish, declaresArtifact, declaresComments, declaresDownloads, type DataLevel } from "@reslope/contracts/capabilities";
 import { z } from "zod";
-import { privateJson, PayloadTooLargeError, readBodyWithinUploadLimit } from "@/lib/api-http";
+import { errorResponse, privateJson, PayloadTooLargeError, readBodyWithinUploadLimit } from "@/lib/api-http";
 import { checkConnectorRunLimit, runConnector } from "@/lib/application/connector-runner";
 import { connectorRunResponse } from "@/lib/application/site-connectors";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { connectorStatus, readSiteConnectors } from "@/lib/site-connectors";
 import { apiAuditContext } from "@/lib/audit";
-import { AuthError, EditForbiddenError, InsufficientScopeError } from "@/lib/auth";
+import { AuthError, EditForbiddenError, InsufficientScopeError, TokenRejectedError } from "@/lib/auth";
 import { describePermissions, requirePermission } from "@/lib/authz";
 import { resolveCommentAccess } from "@/lib/comments/access";
 import { describeCommentPermissions } from "@/lib/comments/permissions";
@@ -72,6 +72,7 @@ export function respondArtifactDataError(error: unknown, canRead?: (path: string
   if (error instanceof PayloadTooLargeError) {
     return privateJson({ error: "Data request exceeds 1 MiB.", code: "quota_exceeded" }, 413);
   }
+  if (error instanceof TokenRejectedError) return errorResponse(error);
   if (error instanceof RateLimitError) return privateJson({ error: error.message, code: "resource_exhausted" }, 429);
   console.error("[artifact data] request failed:", error);
   return privateJson({ error: "Artifact data is unavailable.", code: "unavailable" }, 503);
@@ -451,6 +452,7 @@ export const runtimePublish = dataHandler(async (request, siteId) => {
     if ("conflict" in result) throw new DataHttpError(409, "conflict", "The version or file changed. Reload before publishing.");
     return privateJson({ versionId: result.version.id });
   } catch (error) {
+    if (error instanceof TokenRejectedError) throw error;
     if (error instanceof AuthError || error instanceof EditForbiddenError || error instanceof InsufficientScopeError) notWriter();
     if (error instanceof BadRequestError) invalid(error.message);
     if (error instanceof PayloadTooLargeError || error instanceof QuotaExceededError) {
