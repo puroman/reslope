@@ -105,7 +105,7 @@ export function administration(session: Session) {
         if (!entries.length) say([t("No entries.")]);
         for (const row of entries) io.out(logLine(row));
       });
-      if (!entries.length && targetId && !/@|^(site|usr|tenant)_/.test(target!)) io.err(t("The log knows an artifact by its ID, not by its slug. To find the ID: {command}", { command: next("admin artifacts list --query=" + quote(targetId) + (json() ? " --json" : "")) }));
+      if (!entries.length && targetId && !/^(site|usr|tenant)_/.test(targetId)) io.err(t("If {target} is the slug of an artifact, name its ID instead. To find it: {command}", { target: oneLine(targetId), command: next("admin artifacts list --query=" + quote(targetId) + (json() ? " --json" : "")) }));
       if (full) io.err(limit < 500 ? t("There may be older entries: {command}", { command: next(["admin log --limit 500", ...targetId ? ["--target=" + quote(targetId)] : [], ...json() ? ["--json"] : []].join(" ")) })
         : t("There may be older entries. The server shows at most 500; --target narrows them down."));
     }));
