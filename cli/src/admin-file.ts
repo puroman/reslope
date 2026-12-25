@@ -13,7 +13,7 @@ export const wrong = (problems: string[]) => new CliError(problems.join("\n"), E
 export const unusable = (key: string) => oneLine(t("{key}: a value is saved that the server cannot use, so the environment decides. In a file this is null.", { key }));
 
 /** The whole text goes beside the target first, so that nobody ever finds half a file under the name. */
-async function store(file: string, text: string, force?: true) {
+export async function store(file: string, text: string, force?: true) {
   const options = { mode: 0o600, flag: "wx" }, temp = file + "." + randomUUID();
   try {
     await writeFile(temp, text, options);

@@ -261,35 +261,45 @@ it("set-workspace changes the default, and names the workspaces when the ID is w
   expect(writes(server)).toHaveLength(2);
 });
 
-it("says the same when a newer server names the power or the role that is missing", async ({ server }) => {
-  for (const code of ["insufficient_scope", "role_required"]) {
-    const refused = administrator(server, { intercept: () => Response.json({ error: "Not with this token", code, scope: "admin" }, { status: 403 }) });
-    const { error } = await refused("status", "--json");
-    expect(error).toEqual({ code: "administrator_required", message: expect.stringMatching(/^error 403: Not with this token\nFrom the command line, the operator token/) });
-  }
+it("tells a missing power, which a sign-in can add, from a missing role, which it cannot", async ({ server }) => {
+  const refused = (code: string, scope: string) => administrator(server, { intercept: () => Response.json({ error: "Not with this token", code, scope }, { status: 403 }) })("status", "--json");
+  const power = await refused("insufficient_scope", "admin");
+  // RESLOPE_TOKEN is set, so a new sign-in would not be used.
+  expect(power).toMatchObject({ code: 3, error: { message: expect.stringMatching(/^This token was not given the power admin\.\nAn administrator of the server can use reslope .*login --allow admin: a person approves[^]*operator token[^]*unset/) } });
+  expect(power.error).toEqual({ code: "insufficient_scope", message: expect.any(String) });
+  const role = await refused("role_required", "admin");
+  expect(role).toMatchObject({ code: 1, error: { message: expect.stringMatching(/^error 403: Not with this token\n.*RESLOPE_ADMIN_EMAILS/) } });
+  expect(role.error).toEqual({ code: "role_required", message: expect.not.stringContaining("login") });
+  expect((await refused("role_required", "workspaces")).error.message).toMatch(/administrator of the workspace or of the server can give/);
   const other = administrator(server, { intercept: () => Response.json({ error: "Not from here" }, { status: 403 }) });
   expect(await other("status", "--json")).toMatchObject({ code: 1, error: { code: "forbidden" } });
 });
 
-it("passes on the refusal and says who may, without advice to sign in", async ({ server }) => {
+it("passes on the refusal and says who may", async ({ server }) => {
   const ann = server.state.account("ann@example.com"), personal = server.token("ann@example.com");
   const commands = [["status"], ["log"], ["users", "list"], ["users", "disable", ann.id, "--reason", "Left", "--yes"], ["users", "enable", ann.id], ["users", "set-workspace", ann.id, "init"]];
   for (const command of commands) {
     const { error, ...rest } = await administrator(server, { token: personal })(...command, "--json");
-    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^error 401: Administrator access required\nFrom the command line, the operator token/) } });
+    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringMatching(/^This token was not given the power admin\.\nAn administrator of the server can use .* login --allow admin[^]*the operator token/) } });
     expect(error).not.toHaveProperty("next");
-    expect(rest.err).not.toMatch(/reslope login|--allow/);
     expect(rest.err).not.toContain(personal);
   }
   const unknown = await administrator(server, { token: "ahp_unknown" })("status", "--json");
   expect(unknown).toMatchObject({ code: 3, error: { code: "token_unknown", message: expect.stringContaining("does not accept this token") } });
-  expect(unknown.err).not.toMatch(/reslope login|ahp_unknown/);
-  // Also with a stored sign-in, and with none at all.
+  expect(unknown.err).not.toContain("ahp_unknown");
+  expect(unknown.error).not.toHaveProperty("next");
+  // A server from before the powers says only 401.
+  server.state.features = [];
+  const old = await administrator(server, { token: personal })("status", "--json");
+  expect(old).toMatchObject({ code: 1, error: { code: "administrator_required", message: expect.stringMatching(/^error 401: Administrator access required\n/) } });
+  expect(old.error).not.toHaveProperty("next");
+  // Without RESLOPE_TOKEN nothing is sent: neither with an everyday sign-in, nor with none at all.
+  server.state.requests = [];
   vi.stubEnv("RESLOPE_TOKEN", undefined);
   const signedOut = await administrator(server, { token: null })("status", "--json");
-  expect(signedOut).toMatchObject({ code: 3, error: { code: "sign_in_required", message: expect.stringContaining("operator token") } });
-  expect(signedOut.error).not.toHaveProperty("next");
+  expect(signedOut).toMatchObject({ code: 3, error: { code: "sign_in_required", message: expect.stringContaining("operator token"), next: "reslope login --base " + server.url } });
   await signedIn(server.url, personal, { email: "ann@example.com" });
-  expect(await administrator(server, { token: null })("status", "--json")).toMatchObject({ code: 1, error: { code: "administrator_required" } });
+  expect(await administrator(server, { token: null })("status", "--json")).toMatchObject({ code: 3, error: { code: "insufficient_scope", next: "reslope --account=ann@127.0.0.1 login --allow admin" } });
+  expect(server.state.requests).toEqual([]);
   expect(ann.disabledAt).toBeNull();
 });
