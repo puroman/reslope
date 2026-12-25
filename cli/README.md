@@ -329,8 +329,10 @@ reslope access set SLUG SLUG --audience unlisted --discover    # the same as pub
   (`stopFollowing`). One that is so already is left alone.
 - **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
 - **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
+- **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show` and `links` it stops with exit code 2.
+- **An artifact whose own identifier is `set`, `show` or `links`:** use `visibility` in place of `access`, for example `reslope visibility show private`.
 - **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
-  `default`. Exit code 5: some are not there or not yours; `notFound` names them.
+  `default` (from the sharing defaults when it was published or last went back to them). Exit code 5: some are not there or not yours; `notFound` names them.
 
 ### What new artifacts start with
 
@@ -342,7 +344,9 @@ reslope defaults clear                                   # back to the workspace
 
 - **Artifacts that exist already keep their access,** also those whose `source` is `default`. One gets the defaults of that moment
   only when it stops following a shared folder or library, or when you restore its default sharing on the website.
-- **New artifacts** start with the default, unless you choose their access when you publish or your whole library is shared.
+- **New artifacts that you publish** start with the default, unless you choose their access when you publish or your whole library is
+  shared. A copy never opens further than its original, and artifacts of guest accounts stay private.
+- **Exit code 4:** the defaults changed while you were answering, and nothing was saved.
 - **Each workspace has its own.** Without `--workspace ID` it is your default workspace. If you have none, or it is disabled, the
   command stops with exit code 2 and lists the possible ones.
 - **It asks only if the new default is open to more people.** Without a terminal and with `--json` that needs `--yes` (otherwise

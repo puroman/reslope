@@ -11,13 +11,13 @@ export const STATES = 100;
 export const samePolicy = (a: FollowedPolicy, b: FollowedPolicy) => a.audience === b.audience && a.comments === b.comments;
 export const policyText = ({ audience, comments }: FollowedPolicy, workspace?: string) =>
   audienceText(audience) + (audience === "tenant" && workspace ? ` "${workspace}"` : "") + ", " + t(comments ? "comments on" : "comments off");
-const origins: Record<string, string> = { manual: "set by hand", folder: "follows the folder {name}", all: "follows your whole library", default: "follows your sharing defaults" };
+const origins: Record<string, string> = { manual: "set by hand", folder: "follows the folder {name}", all: "follows your whole library", default: "from your sharing defaults" };
 export const originText = (source: string, name: string | null) => t(origins[source] ?? source, { name: `"${name}"` });
 
 type States = Record<string, Pick<Awaited<ReturnType<ReslopeClient["sharingSummary"]>>["states"][string], "source" | "sourceName">>;
 /** What a preview means for each artifact. It is the same for the question, for --dry-run and for the answer. `known` is what each follows now, when the preview says so. */
 export async function impact(c: ReslopeClient, preview: SharingPreview, known?: States) {
-  if (typeof preview.confirmation !== "string" || !Array.isArray(preview.items)) throw new CliError("Nothing was changed. The server did not say what this would change.");
+  if (!preview.confirmation || !Array.isArray(preview.items)) throw new CliError("Nothing was changed. The server did not say what this would change.");
   // The preview of a folder does not say what an artifact follows now. Should that change before the confirmation, the server refuses it.
   const { items } = preview, now: States = { ...known };
   if (!known) for (let at = 0; at < items.length; at += STATES) Object.assign(now, (await c.sharingSummary(items.slice(at, at + STATES).map(({ slug }) => slug))).states);
@@ -44,7 +44,7 @@ export async function impact(c: ReslopeClient, preview: SharingPreview, known?: 
   };
 }
 
-export interface Tools { say: (lines: string[]) => void; settle: <T extends object>(send: () => Promise<T>, need: keyof T, command: string) => Promise<T> }
+export interface Tools { say: (lines: string[]) => void; settle: <T extends object>(send: () => Promise<T>, need: keyof T | (keyof T)[], command: string) => Promise<T> }
 export const linkStops = () => t("Its link stops working for good. Sharing it again makes a new one.");
 export const linksStay = () => t("Independent links (access links) and people with access of their own stay as they are.");
 
