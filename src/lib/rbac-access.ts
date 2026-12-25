@@ -47,6 +47,11 @@ export async function peopleTenants(session: Pick<Session, "userId" | "guest"> |
   return new Set(rows.map(row => String(row.tenant_id)));
 }
 
+/** The column over `u` with the name of a person that this account may see beside the artifact. */
+export async function nameColumn(session: Pick<Session, "userId" | "guest"> | null, { tenantId }: Pick<Site, "tenantId">) {
+  return (await peopleTenants(session)).has(tenantId) ? "u.display_name" : "u.public_display_name";
+}
+
 export async function administersAnyTenant(user: string) {
   const rows = await rbacQuery(`SELECT 1 FROM authorization_tenant_members m JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
     WHERE m.user_id=$1 AND m.role='admin' AND t.id<>$2 LIMIT 1`, [user, ANONYMOUS_TENANT]);
