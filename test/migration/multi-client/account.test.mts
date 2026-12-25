@@ -127,11 +127,7 @@ for (const mount of ["", "/migration"]) {
     await page.locator(artifact).click();
     await page.waitForSelector("main [data-artifact-version]", { visible: true });
     assert.equal(new URL(page.url()).pathname, path + "/s/fixture-owned-00");
-    await openPage(page, publicUrl + "/notifications");
-    await page.waitForSelector(".notification-empty", { visible: true });
-    assert.equal(await page.$eval(".notification-empty h3", e => e.innerText), "You're all caught up");
-    await page.locator('[aria-label="Filter notifications"] [role="radio"][aria-label="Unread"]').click();
-    await page.waitForFunction(() => (document.querySelector(".notification-empty h3") as HTMLElement)?.innerText === "No unread notifications");
+    await openPage(page, publicUrl + "/");
     const other = await browser.newPage();
     other.setDefaultTimeout(12000);
     await openPage(other, publicUrl + "/account?tab=tokens");

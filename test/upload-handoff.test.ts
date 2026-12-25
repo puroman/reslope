@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { POST as mcp, GET as mcpGet } from "@/lib/mcp/transport";
@@ -151,4 +152,21 @@ it("quotes the archive name for POSIX shells", () => {
   const { command, pack } = handoffCommands("it's.zip", "https://a.example/api/v1/uploads/ver_1/handoff", "aup_t");
   expect(command).toBe(`curl --fail-with-body -sS -T 'it'\\''s.zip' -H 'X-Upload-Ticket: aup_t' 'https://a.example/api/v1/uploads/ver_1/handoff'`);
   expect(pack).toContain(`'../it'\\''s.zip'`);
+});
+
+it("packs a folder afresh each time, without files deleted since", () => {
+  const { pack } = handoffCommands("it's.zip", "https://a.example/handoff", "aup_t"), folder = join(dir, "report");
+  const packs = (from: string) => {
+    execFileSync("sh", ["-c", pack.replace("<folder>", from).split("   #")[0]], { cwd: dir, stdio: "pipe" });
+    return Object.keys(unzipSync(readFileSync(join(dir, "it's.zip")))).sort();
+  };
+  mkdirSync(folder);
+  writeFileSync(join(folder, "index.html"), "<h1>Report</h1>");
+  writeFileSync(join(folder, "customers.csv"), "name");
+  expect(packs("report")).toEqual(["customers.csv", "index.html"]);
+  rmSync(join(folder, "customers.csv"));
+  expect(packs("report")).toEqual(["index.html"]);
+  rmSync(join(dir, "it's.zip"));
+  expect(() => packs("missing")).toThrow();
+  expect(existsSync(join(dir, "it's.zip"))).toBe(false);
 });

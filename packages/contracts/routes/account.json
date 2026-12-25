@@ -34,7 +34,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "description": "`insufficient_scope` for a personal token without the scope `admin`, or an app's token without the scope for this method. `role_required` if the token has the scope and its person is not an administrator. An app's token never administers a server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -176,7 +176,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "description": "`insufficient_scope` for a personal token without the scope `admin`, or an app's token without the scope for this method. `role_required` if the token has the scope and its person is not an administrator. An app's token never administers a server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -397,7 +397,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "description": "`insufficient_scope` for a personal token without the scope `admin`, or an app's token without the scope for this method. `role_required` if the token has the scope and its person is not an administrator. An app's token never administers a server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -481,7 +481,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "description": "`insufficient_scope` for a personal token without the scope `admin`, or an app's token without the scope for this method. `role_required` if the token has the scope and its person is not an administrator. An app's token never administers a server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -707,7 +707,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "description": "`insufficient_scope` for a personal token without the scope `admin`, or an app's token without the scope for this method. `role_required` if the token has the scope and its person is not an administrator. An app's token never administers a server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -830,7 +830,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "description": "`insufficient_scope` for a personal token without the scope `admin`, or an app's token without the scope for this method. `role_required` if the token has the scope and its person is not an administrator. An app's token never administers a server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -916,7 +916,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the scope for this method. An app's token never administers a server.",
+            "description": "`insufficient_scope` for a personal token without the scope `admin`, or an app's token without the scope for this method. `role_required` if the token has the scope and its person is not an administrator. An app's token never administers a server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2275,6 +2275,7 @@
         "action",
         "actorKind",
         "actorUserId",
+        "token",
         "targetKind",
         "targetId",
         "reason",
@@ -2307,6 +2308,25 @@
             "null"
           ],
           "description": "The administrator's account. Null unless actorKind is user."
+        },
+        "token": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "id",
+            "name"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "description": "The personal token the administrator used. Null for a browser, for the operator token and in entries of older servers."
         },
         "targetKind": {
           "type": "string",
@@ -2743,7 +2763,11 @@
         },
         "code": {
           "type": "string",
-          "description": "insufficient_scope for an app's token without the scope."
+          "description": "`insufficient_scope` for a token without the scope, `role_required` for one whose person lacks the role."
+        },
+        "scope": {
+          "type": "string",
+          "description": "With these codes, the scope the address asks for."
         }
       }
     }

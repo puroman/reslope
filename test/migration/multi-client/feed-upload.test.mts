@@ -2,23 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { zipSync, strToU8 } from "fflate";
 import { assertPreviewFrame, mountPath, openPage, openReaderMore, readerMenu, settleWelcome, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
-import type { ElementHandle } from "puppeteer-core";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
 const confirmation = '::-p-aria([name="Confirm upload"][role="dialog"])';
 const uploadButton = (name: string) => confirmation + ` ::-p-aria([name="${name}"][role="button"])`;
-
-async function choose(page: Page, selector: string, label: string) {
-  const button = await page.waitForFunction((selector: any, label: any) => [...document.querySelectorAll(selector)]
-    .find(element => element.checkVisibility() && element.textContent.trim() === label), {}, selector, label);
-  await (button.asElement() as ElementHandle<Element>).click();
-  await button.dispose();
-}
 
 async function verifyPublishedPreview(page: Page, publicUrl: string, heading: string) {
   const reader = await page.waitForSelector("[data-artifact-version]");
@@ -29,14 +20,11 @@ async function verifyPublishedPreview(page: Page, publicUrl: string, heading: st
 }
 
 for (const mount of mounts) {
-  test("Feed upload, header and bookmarklet at " + (mount || "/"), { timeout: 120_000 }, async t => {
+  test("Feed upload and header at " + (mount || "/"), { timeout: 120_000 }, async t => {
     const { browser, publicUrl, directory } = await startClientHarness(t, mount);
     const page = await browser.newPage();
     page.setDefaultTimeout(10000);
     await page.setViewport({ width: 1440, height: 900 });
-    await openPage(page, publicUrl + "/publish-from-page");
-    assert.equal(await page.$eval(".pfp h1", node => node.textContent), "Waiting for page content…");
-    assert.equal(await page.$eval(".pfp a", a => a.href), publicUrl + "/for-agents");
     await openPage(page, publicUrl + "/api/auth/login?" + new URLSearchParams({ return_to: mount + "/" }));
     await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click('button[name=account][value=owner]')]);
     await settleWelcome(page);
@@ -50,10 +38,6 @@ for (const mount of mounts) {
     await page.waitForSelector(notifications, { visible: true });
     await page.keyboard.press("Escape");
     await page.waitForSelector(notifications, { hidden: true });
-    await openPage(page, publicUrl + "/for-agents");
-    await page.waitForSelector('.publish-bookmark a[draggable][href^="javascript:"]', { visible: true });
-    const bookmarklet = await page.$eval(".publish-bookmark a[draggable]", link => link.getAttribute("href"));
-    assert.ok(bookmarklet!.includes(publicUrl));
     await openPage(page, publicUrl + "/");
     const name = "Feed publication " + randomUUID().slice(0, 8);
     let writes = 0;
@@ -123,41 +107,6 @@ for (const mount of mounts) {
     await page.locator(viewPackage).click();
     await verifyPublishedPreview(page, publicUrl, "Local fixture");
 
-
-    const source = await browser.newPage();
-    await source.goto(pathToFileURL(file).href);
-    await source.evaluate(url => {
-      const anchor = document.createElement("a");
-      anchor.textContent = "Publish local test page";
-      anchor.href = url!;
-      document.body.append(anchor);
-    }, bookmarklet);
-    const alert = new Promise<never>((_, reject) => source.once("dialog", dialog => {
-      void dialog.dismiss();
-      reject(new Error(dialog.message()));
-    }));
-    const popup = browser.waitForTarget(target => target.opener() === source.target() &&
-      target.url() === publicUrl + "/publish-from-page", { timeout: 10000 });
-    const receiver = await Promise.race([alert, (async () => {
-      await source.click("a");
-      const candidate = await (await popup).page();
-      await candidate!.waitForSelector('::-p-aria([name="Confirm publishing"][role="heading"])', { timeout: 10000 });
-      return candidate!;
-    })()]);
-    assert.equal(new URL(receiver.url()).pathname, mount + "/publish-from-page");
-    assert.equal(await receiver.$eval(".pfp-field input", (input: any) => input.value), name);
-    assert.equal(await receiver.$eval(".pfp-source code", (code: any) => code.textContent), pathToFileURL(file).href);
-    const preview = await receiver.waitForSelector('iframe[title="Preview"]');
-    assert.equal(await preview!.evaluate((el: any) => el.contentDocument), null);
-    const previewFrame = await preview!.contentFrame();
-    await previewFrame!.waitForSelector("h1");
-    assert.equal(await previewFrame!.$eval("h1", (el: any) => el.textContent), "Local fixture");
-    await choose(receiver, ".pfp button", "Publish and get a link");
-    await receiver.waitForFunction(() => location.pathname.includes("/s/"), { timeout: 10000 });
-    t.diagnostic("Bookmarklet " + await verifyPublishedPreview(receiver, publicUrl, "Local fixture") + ".");
-    await receiver.close();
-    await source.close();
-    await page.bringToFront();
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await openPage(page, publicUrl + "/");
     const phoneFile = join(directory, "phone.html");

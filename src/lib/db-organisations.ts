@@ -1,15 +1,17 @@
 import { rbacQuery } from "./db";
 import { isGuestUser } from "./guest";
+import { toLogToken } from "./metadata-model";
 import type { Changes } from "./organisations";
 import { recordRbacAudit } from "./rbac-access";
 import type { RbacQuery } from "./rbac-store";
 import { putTenantAdmin } from "./role-bindings";
+import type { Auditor } from "./token-powers";
 
 export async function available(slug: string, query = rbacQuery) {
   return !(await query("SELECT 1 FROM tenants WHERE lower(coalesce(slug, id)) = $1", [slug])).length;
 }
 
-export function changes(query: RbacQuery, actor: string | null): Changes {
+export function changes(query: RbacQuery, by: Auditor): Changes {
   const found = async (sql: string, ...params: string[]) => (await query(sql, params)).length > 0;
   return {
     activeUser: user => found("SELECT 1 FROM users WHERE id=$1 AND disabled_at IS NULL", user),
@@ -17,7 +19,7 @@ export function changes(query: RbacQuery, actor: string | null): Changes {
     available: slug => available(slug, query),
     insert: (id, name, slug) => found("INSERT INTO tenants(slug, id, name) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id", slug, id, name),
     join: (id, user) => found("INSERT INTO tenant_members(user_id, tenant_id) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING user_id", user, id),
-    promote: (id, user) => putTenantAdmin(query, id, user, true, actor),
+    promote: (id, user) => putTenantAdmin(query, id, user, true, by.userId),
     async current(user) {
       const [account] = await query("SELECT tenant_id FROM users WHERE id=$1", [user]);
       return account?.tenant_id as string | null | undefined;
@@ -32,7 +34,7 @@ export function changes(query: RbacQuery, actor: string | null): Changes {
     },
     async rename(id, name) { await query("UPDATE tenants SET name=$2 WHERE id=$1", [id, name]); },
     async disable(id, at) { await query("UPDATE tenants SET disabled_at=$2 WHERE id=$1", [id, at]); },
-    audit: (id, action, target, reason) => recordRbacAudit(query, id, actor, action, target, reason),
+    audit: (id, action, target, reason) => recordRbacAudit(query, id, by, action, target, reason),
   };
 }
 
@@ -54,9 +56,9 @@ export async function directory(user: string | null) {
 export async function details(id: string) {
   const sites = await rbacQuery(`SELECT id, slug, title, owner_id, deleted_at, taken_down_at
     FROM sites WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT 200`, [id]);
-  const audit = await rbacQuery(`SELECT actor_id, action, target_id, reason, created_at
-    FROM rbac_audit WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200`, [id]);
-  return { sites, audit };
+  const audit = await rbacQuery(`SELECT l.actor_id, l.action, l.target_id, l.reason, l.created_at, l.token_id, t.name AS token_name
+    FROM rbac_audit l LEFT JOIN publish_tokens t ON t.id=l.token_id WHERE l.tenant_id=$1 ORDER BY l.created_at DESC LIMIT 200`, [id]);
+  return { sites, audit: audit.map(({ token_id, token_name, ...entry }) => ({ ...entry, token: toLogToken({ token_id, token_name }) })) };
 }
 
 export function members(id: string) {

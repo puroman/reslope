@@ -3,6 +3,7 @@ import { dataMcpTools, mcpTools } from "@reslope/contracts/mcp-tools";
 import { expect, it } from "vitest";
 import { definitions } from "@/lib/administration/policy";
 import { routes } from "../apps/api/src/http/listener";
+import { meanings, signIn } from "../cli/src/admin-config";
 import { buildProgram } from "../cli/src/cli";
 
 const TABLE = "cli/test/abilities.txt", GAPS = "cli/test/ability-gaps.txt", PAGE = "docs/CLI-COVERAGE.md";
@@ -137,6 +138,11 @@ ${abilities.filter(row => row.how.startsWith("exception ")).map(row => `| ${row.
 
 it("says for every route, live setting, agent tool and command how the command line covers it", () => {
   expect(problems(readTable(), readGaps(), registered())).toEqual([]);
+});
+
+it("explains what each live setting does before the command line changes it", () => {
+  const settings = Object.keys(definitions(() => undefined, () => {}, () => "token", () => "restricted"));
+  expect([...Object.keys(meanings), ...signIn].sort(), "Say what the setting does in cli/src/admin-config.ts.").toEqual(settings.sort());
 });
 
 it("keeps the readable page up to date", () => {

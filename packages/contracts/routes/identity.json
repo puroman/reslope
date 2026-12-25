@@ -286,11 +286,42 @@
               }
             }
           },
+          "400": {
+            "description": "`invalid_scope` or `invalid_name`."
+          },
           "429": {
             "description": "Too many requests."
           }
         },
-        "security": []
+        "security": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "description": "What the program calls itself. One line. It becomes the token's name."
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "sign-ins",
+                        "workspaces",
+                        "admin"
+                      ]
+                    },
+                    "description": "Powers beyond an ordinary token. A person sees and approves them, and the token ends after 30 days."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/device/poll": {
@@ -361,10 +392,13 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "`role_required`: the account does not have the role that `scope` needs. Nothing was approved."
           },
           "404": {
             "description": "The requested object was not found for this account."
+          },
+          "409": {
+            "description": "`confirm_scopes`: the request asks for powers. Nothing was approved. Show `name`, `scopes` and `expiresAt`, then send the scopes."
           }
         },
         "requestBody": {
@@ -379,6 +413,17 @@
                 "properties": {
                   "user_code": {
                     "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "sign-ins",
+                        "workspaces",
+                        "admin"
+                      ]
+                    },
+                    "description": "The powers that the person has seen. They must equal the ones asked for."
                   }
                 }
               }
@@ -830,13 +875,13 @@
         "operationId": "listPersonalTokens",
         "responses": {
           "200": {
-            "description": "Personal publishing tokens for the account."
+            "description": "Personal publishing tokens for the account that have not ended, with `scopes` and `expiresAt`."
           },
           "401": {
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           }
         },
         "security": [
@@ -898,7 +943,7 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           },
           "404": {
             "description": "The requested object was not found for this account."
@@ -932,7 +977,7 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           }
         },
         "security": [
@@ -953,7 +998,7 @@
             "description": "Session or required credential is missing or invalid."
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
           },
           "404": {
             "description": "The requested object was not found for this account."
@@ -1225,6 +1270,41 @@
               "minimum": 1
             }
           }
+        },
+        "token": {
+          "description": "The personal token that the request carries. Absent for any other credential.",
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "scopes",
+            "expiresAt"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "sign-ins",
+                  "workspaces",
+                  "admin"
+                ]
+              }
+            },
+            "expiresAt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "When the token ends, in milliseconds. Null for an ordinary token, which does not end."
+            }
+          }
         }
       }
     },
@@ -1277,7 +1357,8 @@
         "verification_url_manual",
         "interval",
         "expires_in",
-        "user_message"
+        "user_message",
+        "scopes"
       ],
       "properties": {
         "device_code": {
@@ -1300,6 +1381,16 @@
         },
         "user_message": {
           "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "sign-ins",
+              "workspaces",
+              "admin"
+            ]
+          }
         }
       }
     },
@@ -1324,7 +1415,9 @@
           "required": [
             "status",
             "token",
-            "user"
+            "user",
+            "scopes",
+            "expiresAt"
           ],
           "properties": {
             "status": {
@@ -1353,6 +1446,23 @@
                   ]
                 }
               }
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "sign-ins",
+                  "workspaces",
+                  "admin"
+                ]
+              }
+            },
+            "expiresAt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "When the token ends, in milliseconds. Null for an ordinary token, which does not end."
             }
           }
         }

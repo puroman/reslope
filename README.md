@@ -75,7 +75,7 @@ Reslope 0.2.0 runs on [Bun](https://bun.com) instead of Node.js. On the same mac
 | | Node.js 24 | Bun 1.5 |
 | --- | --- | --- |
 | Artifact details, requests per second | 1,553 | **2,930** |
-| Explore page, requests per second | 480 | **1,151** |
+| Public list page, requests per second | 480 | **1,151** |
 | API memory after load | 428 MB | **77 MB** |
 | Web memory after load | 249 MB | **75 MB** |
 

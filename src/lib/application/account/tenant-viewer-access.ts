@@ -4,6 +4,7 @@ import { errorResponse, privateJson } from "@/lib/api-http";
 import { commitSharing, sharingSession } from "@/lib/application/sharing-input";
 import { setTenantViewerAccess, tenantViewerAccess } from "@/lib/main-link";
 import { requireTenantManager } from "@/lib/rbac-access";
+import { auditor } from "@/lib/token-powers";
 
 type Context = { params: Promise<{ tenantId: string }> };
 const changeSchema = z.object({ viewerAccess: z.enum(viewerAccessChoices) }).strict();
@@ -25,7 +26,7 @@ export async function PUT(request: Request, context: Context): Promise<Response>
     const { viewerAccess } = changeSchema.parse(await request.json());
     return privateJson(await commitSharing(request, async (q, session) => {
       await requireTenantManager(request, tenantId, session);
-      return setTenantViewerAccess(q, tenantId, viewerAccess, session.userId);
+      return setTenantViewerAccess(q, tenantId, viewerAccess, auditor(session));
     }));
   } catch (error) {
     return errorResponse(error);

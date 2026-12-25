@@ -1,13 +1,17 @@
-/** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. */
-import { InvalidArgumentError, Option } from "commander";
+/** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. The other groups, and `reslope workspace`, have their own files. */
+import { Option } from "commander";
+import { administerApply } from "./admin-apply.js";
+import { administerArtifacts } from "./admin-artifacts.js";
+import { administerConfig } from "./admin-config.js";
+import { administerFile } from "./admin-file.js";
+import { administerServer } from "./admin-server.js";
+import { adminTools, checkCursor, checkReason, count, everyRow, flag, PAGE, searchText, size, when } from "./admin-shared.js";
 import { quote, range } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, AdminLogRow, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
-
-const who = "From the command line, only the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
-const PAGE = 200;
+import { answer, CliError, EXIT, usage } from "./outcome.js";
+import { administerWorkspaces } from "./workspace.js";
 
 /** What an administrator needs of an account. The server sends more. */
 function accountView({ id, email, emailVerified, displayName, isAdmin, tenantId, memberships, siteCount, byteTotal, lastLoginAt, disabledAt, disabledReason }: AdminAccount) {
@@ -18,15 +22,6 @@ function accountView({ id, email, emailVerified, displayName, isAdmin, tenantId,
 const artifactWord = (text: string) => text.replace(/^site(?=\.|$)/, "artifact");
 const logView = ({ id, createdAt, action, actorKind, actorUserId, targetKind, targetId, reason, ip }: AdminLogRow) =>
   ({ id, createdAt, action: artifactWord(action), actorKind, actorUserId, targetKind: artifactWord(targetKind), targetId, reason, ip });
-
-function size(bytes: number) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let unit = 0;
-  for (; bytes >= 1024 && unit < units.length - 1; unit++) bytes /= 1024;
-  return (unit && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)) + units[unit];
-}
-const when = (ms: number) => new Date(ms).toISOString();
-const count = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
 
 function logLine(row: AdminLogRow) {
   const { createdAt, action, actorKind, actorUserId, targetKind, targetId, reason } = logView(row);
@@ -41,23 +36,8 @@ function accountLine({ id, email, emailVerified, displayName, isAdmin, tenantId,
     ...isAdmin ? [t("administrator")] : [], ...disabledAt ? [t("disabled {date}: {reason}", { date: when(disabledAt), reason: disabledReason ?? t("(no reason)") })] : []].map(oneLine).join("\t");
 }
 
-/** Everybody the search finds. An account that signs in meanwhile moves between the pages, so the number has to fit. */
-async function search(c: ReslopeClient, q: string) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const found = new Map<string, AdminAccount>();
-    let read = 0, total: number;
-    do {
-      const page = await c.adminUsers({ q, limit: PAGE, offset: read });
-      total = page.total;
-      read += page.users.length;
-      for (const user of page.users) found.set(user.id, user);
-    } while (read < total);
-    if (found.size === total) return [...found.values()];
-  }
-  throw new CliError("The list of accounts kept changing while it was read. Try again.", EXIT.changed);
-}
-/** The search takes 200 characters and finds parts of names too, so the whole address is compared here. */
-const searchText = (email: string | null) => email?.slice(0, PAGE) ?? "";
+/** Everybody the search finds. It takes 200 characters and finds parts of names too, so whoever calls this compares the whole address. */
+const search = (c: ReslopeClient, q: string) => everyRow(page => c.adminUsers({ q, ...page }).then(({ users, total }) => ({ rows: users, total })));
 
 /**
  * What disableUser, enableUser and changeDefaultTenant do on the server, and the code that reads what they save:
@@ -74,22 +54,10 @@ const enabling = () => [
   t("Earlier sign-ins, personal tokens and connected apps stay ended: they sign in and connect again."),
 ];
 
-export function administration({ program, io, client, emit, json, next, confirmation }: Session) {
-  const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
-  const admin = program.command("admin").description(t("Administer the server: its state, the log of administrative actions, and accounts. Needs the operator token of the server"));
-
-  /** Only the server decides who may. Signing in does not help, so a refusal does not advise it. */
-  async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>) {
-    const c = client(false, false);
-    if (!c.authenticated) throw new CliError(who, EXIT.signIn, { next: null });
-    try { return await work(c); }
-    catch (error) {
-      if (answer(error)?.status !== 401) throw error;
-      const refused = answer(error)!.code ?? await c.refusal();
-      const lines = [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
-      throw new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
-    }
-  }
+export function administration(session: Session) {
+  const { program, io, emit, json, next, confirmation } = session, tools = adminTools(session), { say, asAdmin, save } = tools;
+  const { changed: report, unchanged, page } = tools.reports("account", { view: accountView, line: accountLine, name: accountName });
+  const admin = program.command("admin").description(t("Administer the server: its state, the log of administrative actions, accounts, artifacts, settings, tag groups, the preview key, maintenance and its configuration as a file. Needs the operator token of the server"));
 
   /** The one account that somebody means with an email address or a user ID. */
   async function account(c: ReslopeClient, person: string) {
@@ -102,32 +70,6 @@ export function administration({ program, io, client, emit, json, next, confirma
       EXIT.usage, { code: "several_accounts" });
     return found[0];
   }
-
-  /** Sends a change. Without a clear answer nobody knows whether it was saved. */
-  async function save<T extends object>(send: () => Promise<T>) {
-    try {
-      const saved = await send();
-      if (!Object.keys(saved).length) throw new Error(t("The server sent an empty answer."));
-      return saved;
-    }
-    catch (error) {
-      const status = answer(error)?.status;
-      if (status !== undefined && status < 500 && status !== 408) throw error;
-      throw new CliError(describe(error).message + "\n" + t("The server did not confirm the change, so it may have been saved. You can repeat the command: what is already so stays as it is."), undefined, { cause: error });
-    }
-  }
-
-  interface Report { title: string; before: AdminAccount; after: AdminAccount; effects: string[]; dryRun?: true; unchecked?: string }
-  function report({ title, before, after, effects, dryRun, unchecked }: Report) {
-    emit({ account: accountView(after), changed: true, before: accountView(before), effects, dryRun, ...dryRun && unchecked && { notChecked: unchecked } }, () => {
-      if (dryRun) say([t("Nothing was sent. This would happen:")]);
-      say([title + ": " + accountName(after), ...effects.map(line => "  " + line), ...dryRun && unchecked ? [t("Not checked: {line}", { line: unchecked })] : []]);
-    });
-  }
-  const unchanged = (row: AdminAccount, note?: string) => emit({ account: accountView(row), changed: false }, () => {
-    io.out(t("Nothing changed: {account}", { account: accountLine(row) }));
-    if (note) say([note]);
-  });
 
   admin.command("status").description(t("Show accounts, artifacts, storage, warnings and errors of the server's setup, and the last administrative actions"))
     .addHelpText("after", t("Warnings and errors of the setup do not change the exit code: it is 0 when the server answered. With --json, look at runtime.warnings and runtime.errors."))
@@ -154,7 +96,7 @@ export function administration({ program, io, client, emit, json, next, confirma
   admin.command("log").description(t("Show what administrators did on this server, newest first"))
     .option("--target <id>", t("only this account (user ID or email address), or this artifact or maintenance task (ID as the log shows it)"))
     .option("--limit <n>", t("how many entries (1-500, default 100)"), range(500, "limit must be an integer from 1 to 500"))
-    .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is recorded with that workspace, not here."))
+    .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here."))
     .action(({ target, limit = 100 }: { target?: string; limit?: number }) => asAdmin(async c => {
       if (target !== undefined && !target.trim()) usage("--target needs an ID or an email address");
       const targetId = target?.includes("@") ? (await account(c, target)).id : target?.trim();
@@ -174,20 +116,11 @@ export function administration({ program, io, client, emit, json, next, confirma
     .addOption(new Option("--sort <order>", t("last sign-in, storage or number of artifacts, highest first (default recent)")).choices(["recent", "storage", "artifacts"]))
     .option("--disabled", t("only disabled accounts"))
     .option("--limit <n>", t("accounts per page (1-200, default 50)"), range(PAGE, "limit must be an integer from 1 to 200"))
-    .option("--cursor <cursor>", t("nextCursor from the previous page; keep the other options"), value => {
-      if (/^\d{1,9}$/.test(value)) return Number(value);
-      throw new InvalidArgumentError(t("cursor must be the nextCursor of a page"));
-    })
+    .option("--cursor <cursor>", t("nextCursor from the previous page; keep the other options"), checkCursor)
     .action(({ query, sort, disabled, limit = 50, cursor = 0 }: { query?: string; sort?: "recent" | "storage" | "artifacts"; disabled?: true; limit?: number; cursor?: number }) => asAdmin(async c => {
       const { users, total } = await c.adminUsers({ q: query, sort: sort === "artifacts" ? "sites" : sort, disabled: disabled && 1, limit, offset: cursor });
-      const end = cursor + users.length, more = users.length > 0 && end < total;
-      // Behind the last page the server does not know the total.
-      emit({ accounts: users.map(accountView), total: users.length || !cursor ? total : null, nextCursor: more ? String(end) : null }, () => {
-        say([users.length ? t("Accounts {from} to {end} of {total}:", { from: cursor + 1, end, total }) : t("No accounts match.")]);
-        for (const user of users) io.out(accountLine(user));
-      });
-      const flags = [...query === undefined ? [] : ["--query=" + quote(query)], ...sort ? ["--sort " + sort] : [], ...disabled ? ["--disabled"] : [], "--limit " + limit, "--cursor " + end, ...json() ? ["--json"] : []];
-      if (more) io.err(t("Next page: {command}", { command: next(["admin users list", ...flags].join(" ")) }));
+      page({ rows: users, total, cursor, limit, command: "admin users list", flags: [...flag("query", query), ...sort ? ["--sort " + sort] : [], ...disabled ? ["--disabled"] : []],
+        found: "Accounts {from} to {end} of {total}:", none: "No accounts match." });
     }));
 
   /** Disables or enables. The server refuses what is already so, also when somebody else was faster. */
@@ -206,11 +139,6 @@ export function administration({ program, io, client, emit, json, next, confirma
       return { row, changed: false };
     }
   }
-  const checkReason = (value: string) => {
-    const reason = value.trim();
-    if (reason && reason.length <= 500) return reason;
-    throw new InvalidArgumentError(t("give a reason of 1 to 500 characters"));
-  };
 
   users.command("disable").description(t("Disable an account: end every sign-in, token and connected app of the person, and refuse new ones"))
     .argument("<person>", person).requiredOption("--reason <text>", t("why; the person sees it when they try to sign in, and the log keeps it"), checkReason)
@@ -277,4 +205,11 @@ export function administration({ program, io, client, emit, json, next, confirma
       const { membershipAdded } = await save(() => c.setDefaultWorkspace(before.id, id));
       report({ title, before, after, effects: joins(membershipAdded) });
     }));
+
+  administerArtifacts(admin, session, tools, { account, search });
+  administerConfig(admin, session, tools);
+  administerServer(admin, session, tools);
+  administerFile(admin, session, tools, c => search(c, ""));
+  administerApply(admin, session, tools, search);
+  administerWorkspaces(session, tools, { account, search });
 }

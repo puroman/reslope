@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { assignable } from "@/lib/access/membership";
-import { resolveAdmin } from "@/lib/admin";
+import { resolveAdmin, tokenAdmin } from "@/lib/admin";
 import { assertPresentedBearerAlive, AuthError, EditForbiddenError } from "@/lib/auth";
 import { assertSessionCurrent, currentSite } from "@/lib/authorized-commit";
 import { describePermissions, requirePermission } from "@/lib/authz";
@@ -15,6 +15,7 @@ import { activeAdmins, memberRole, recordRbacAudit, requireTenantManager, tenant
 import type { RbacQuery } from "@/lib/rbac-store";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { canReadSite } from "@/lib/share";
+import { auditor, personalTokenId, requirePower } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 const identifier = z.string().min(1).max(200);
@@ -137,6 +138,12 @@ async function insertGrant(q: RbacQuery, { resource, subject, roleId }: Grant, a
   return row;
 }
 
+/** A token learns nothing about the roles of a workspace that its person does not belong to. */
+async function hiddenFromToken(session: Session | null, { resource_tenant_id: tenant }: Row) {
+  return tenant != null && !!session && !!personalTokenId(session)
+    && !await memberRole(String(tenant), session.userId) && !await tokenAdmin(session);
+}
+
 type Change = Grant | z.infer<typeof edit> | z.infer<typeof revoke>;
 function parseChange(input: unknown, bindingId: string | undefined, remove: boolean): Change {
   if (!bindingId) return grant.parse(input);
@@ -153,7 +160,7 @@ export async function mutateBinding(request: Request, input: unknown, bindingId?
   return rbacTransaction(async q => {
     await assertSessionCurrent(q, session);
     const [old] = bindingId ? await q("SELECT * FROM role_bindings WHERE id=$1", [bindingId]) : [];
-    if (bindingId && !old) reject(404);
+    if (bindingId && (!old || await hiddenFromToken(session, old))) reject(404);
     const target = "resource" in change ? change.resource : targetOf(old);
     const who = "subject" in change ? change.subject : {
       type: old.subject_type, id: old.subject_user_id ?? old.subject_tenant_id,
@@ -189,7 +196,7 @@ export async function mutateBinding(request: Request, input: unknown, bindingId?
       }
     }
     const detail = { subject: who, roleId, bindingId: bindingId ?? saved?.id, managementReason: managementReason(request) };
-    await recordRbacAudit(q, tenantId, actor, remove ? "authorization.revoke" : "authorization.grant", target.id, JSON.stringify(detail));
+    await recordRbacAudit(q, tenantId, auditor(session), remove ? "authorization.revoke" : "authorization.grant", target.id, JSON.stringify(detail));
     return saved ? binding(saved) : { ok: true };
   });
 }
@@ -223,15 +230,19 @@ function manageable(tenant: boolean, platform: boolean, delegated: boolean) {
 
 export async function authorizationResources(request: Request) {
   const session = await resolveSession(request);
-  const platform = await resolveAdmin(request, session);
+  let platform = await resolveAdmin(request, session), delegated = !!session && isTokenSession(session);
   if (!session && !platform) throw new AuthError("Please sign in first");
   const tenant = new URL(request.url).searchParams.get("type") === "tenant";
+  if (tenant && session && personalTokenId(session)) {
+    platform = await tokenAdmin(session);
+    if (!platform) delegated = !await requirePower(session, "workspaces", async () => true);
+  }
   const { term, offset, next } = page(request);
   const select = tenant
     ? "SELECT r.id,r.name FROM tenants r WHERE r.disabled_at IS NULL AND r.id<>'anonymous' AND LOWER(r.name)"
     : `SELECT r.id,r.title AS name,r.slug,r.tenant_id FROM sites r WHERE r.deleted_at IS NULL
        AND EXISTS(SELECT 1 FROM tenants t WHERE t.id=r.tenant_id AND t.disabled_at IS NULL) AND LOWER(r.title)`;
-  const filter = manageable(tenant, !!platform, !!session && isTokenSession(session));
+  const filter = manageable(tenant, !!platform, delegated);
   const rows = await rbacQuery(`${select} LIKE LOWER($1) ESCAPE '!' AND CAST($2 AS TEXT) IS NOT NULL
     AND (${filter}) ORDER BY r.id LIMIT 51 OFFSET $3`, [term, session?.userId ?? "", offset]);
   return { resources: rows.slice(0, 50), nextCursor: next(rows) };
