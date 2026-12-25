@@ -46,7 +46,6 @@
     "./reader/package-navigation": "./reader/package-navigation.tsx",
     "./feed/use-pins": "./feed/use-pins.ts",
     "./reader/reader-people": "./reader/reader-people.tsx",
-    "./sharing/bulk-dialog": "./sharing/bulk-dialog.tsx",
     "./confirm-dialog": "./confirm-dialog.tsx",
     "./sharing/move-dialog": "./sharing/move-dialog.tsx",
     "./guide/classes": "./guide/classes.ts",
