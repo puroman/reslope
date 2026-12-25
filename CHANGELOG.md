@@ -4,6 +4,25 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **Back, Forward and "Open in browser" in the menu bar of the desktop app.** The menu bar can also close the window, opens the documentation and marks the server on the screen. F6 goes from the page to the strip at the top and back. ([details](apps/desktop/README.md))
+- **The desktop app opens where you left it.** The window comes back in its place and size, and the strip and the app's own screens follow the theme that you choose in the interface. ([#211](https://github.com/puroman/reslope/issues/211))
+
+### Changed
+
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
+
+### Fixed
+
+- **"Try again" in the desktop app keeps your page.** If the server was down or busy for a moment, an open dialog or a half-written form is still there afterwards. The app also says when the server still can't be reached. ([#301](https://github.com/puroman/reslope/issues/301), [#116](https://github.com/puroman/reslope/issues/116))
+- **The desktop app says what it waits for and what went wrong.** A new sign-in shows at once that an earlier one is still ending. There are messages for a server that answers with an error, a list of servers that cannot be saved, and one that was damaged. ([#124](https://github.com/puroman/reslope/issues/124))
+- **On Linux the strip of the desktop app moves the window.** The menu item "Zoom", which did nothing there, is gone, and zooming with Settings open no longer changes the page behind it. ([#117](https://github.com/puroman/reslope/issues/117), [#118](https://github.com/puroman/reslope/issues/118))
+
+## 0.3.6 (2026-12-25)
+
+The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.
+
 ### Breaking changes
 
 - **Changing several artifacts at once in the library is gone.** In a terminal, `reslope access set`, `reslope set --folder` and `reslope delete` take several artifacts.
@@ -21,11 +40,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **Use several accounts on one server in the desktop app.** Settings lists each server with its accounts. There you add an account, sign out of one, or remove one, and the others stay signed in. ([details](apps/desktop/README.md))
 - **The desktop app shows what is new in your other accounts.** A dot at the top says that something is unread there, and a triangle that an account needs you to sign in. The menu says how many mentions and replies wait for each account. ([details](apps/desktop/README.md))
-- **Back, Forward and "Open in browser" in the menu bar of the desktop app.** The menu bar can also close the window, opens the documentation and marks the server on the screen. F6 goes from the page to the strip at the top and back. ([details](apps/desktop/README.md))
-- **The desktop app opens where you left it.** The window comes back in its place and size, and the strip and the app's own screens follow the theme that you choose in the interface. ([#211](https://github.com/puroman/reslope/issues/211))
 - **Organize your library from the command line.** `reslope folders` creates, renames and deletes folders, and saves them to a file and brings them back. `reslope pins` lists, adds and removes pins. `reslope set` files several artifacts at once, and `reslope delete` deletes several after a question. ([details](cli/README.md#find-and-file-work))
 - **Share a folder or your whole library from the command line.** `reslope folders share` shows first which artifacts change and which open to more people, then gives you the link; `folders unshare` stops it. `reslope set --folder` can now also move artifacts into and out of a shared folder. ([details](cli/README.md#share-a-folder-or-the-whole-library))
 - **Administer from the command line under your own name.** After `reslope login --allow admin` and your approval in the browser, `reslope admin` and `reslope workspace` work for 30 days. `--allow workspaces` is for the workspaces you administer. The operator token still works too. `reslope logout` now also ends the sign-in on the server, and says so if it could not. ([details](cli/README.md#administer-under-your-own-name))
+- **The API lets a server administrator download any artifact and change who can open it, for a recorded reason.** A personal token can do it with the new scope `artifacts`, which a person approves in the browser for 30 days. Tokens you approved before do not have it. The artifact's owner sees what was done and the reason. ([details](docs/API.md#administer-a-server), [#353](https://github.com/puroman/reslope/issues/353))
 - **The unreleased phone app signs you in and lists your artifacts.** After you enter your server's address, you approve the app in the phone's browser. The library shows your artifacts with their pictures, the pinned ones on top and your folders beside them, and opens them in the browser. Search finds an artifact while you type and offers what you opened last. In an artifact's menu you pin it or share its link. Settings has a layout with two columns. You can add several servers and accounts, switch between them in the menu at the top, and sign out on the account's page. ([details](apps/mobile/README.md#the-library), [#35](https://github.com/puroman/reslope/issues/35))
 - **`reslope uploads list` also shows uploads that are still open.** You see what has arrived and until when the server keeps it. After you cancel a failed upload, the command no longer asks for a new key, because the same one works again. This needs a server from 0.3.5 on. ([details](cli/README.md#look-after-an-upload), [#264](https://github.com/puroman/reslope/issues/264))
 - **Change who can open several artifacts at once, and what new ones start with, from the command line.** `reslope access set` shows first how each artifact changes, then changes all of them or none; `access show` says where the access of each comes from. `reslope defaults` shows, sets and clears the access of your new artifacts; existing ones keep theirs. ([details](cli/README.md#change-several-artifacts-at-once))
@@ -66,15 +84,16 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **What you end in the desktop app stays ended.** After you sign out, remove a server or cancel a sign-in, the app finishes the job at its next start if it was closed or crashed before the end. ([#245](https://github.com/puroman/reslope/issues/245), [#246](https://github.com/puroman/reslope/issues/246))
 - **The desktop app keeps your work when a session ends.** It opens a new session without loading the page again, so an open dialog, a chosen file or an unfinished comment stays. ([#279](https://github.com/puroman/reslope/issues/279))
-- **"Try again" in the desktop app keeps your page.** If the server was down or busy for a moment, an open dialog or a half-written form is still there afterwards. The app also says when the server still can't be reached. ([#301](https://github.com/puroman/reslope/issues/301), [#116](https://github.com/puroman/reslope/issues/116))
-- **The desktop app says what it waits for and what went wrong.** A new sign-in shows at once that an earlier one is still ending. There are messages for a server that answers with an error, a list of servers that cannot be saved, and one that was damaged. ([#124](https://github.com/puroman/reslope/issues/124))
 - **"Remove" in the desktop app always removes the server on the screen.** If two signed-out servers had the same name and you used the same email on both, it could remove the other one.
-- **On Linux the strip of the desktop app moves the window.** The menu item "Zoom", which did nothing there, is gone, and zooming with Settings open no longer changes the page behind it. ([#117](https://github.com/puroman/reslope/issues/117), [#118](https://github.com/puroman/reslope/issues/118))
 - **The desktop app no longer gets stuck on "Loading…"** when it is started on a busy computer.
 - **A strange name of a person can no longer disturb the desktop app.** Line breaks, control characters and characters that turn the text around are taken out, and a very long name is cut. ([#313](https://github.com/puroman/reslope/issues/313))
 - **Choosing a server twice in quick succession in the desktop app no longer shows an error.** The app opened its page twice. ([#343](https://github.com/puroman/reslope/issues/343))
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
+- **Recent no longer offers "Pin" for an artifact that is pinned.** Where it does not know, the menu leaves the action out; Pinned and the reader have it. ([#268](https://github.com/puroman/reslope/issues/268))
+- **Versions keeps a running restore and its error when you turn the phone.** Before, the list started anew and a failure did not show. ([#205](https://github.com/puroman/reslope/issues/205))
+- **A very long server name no longer runs under the buttons of Administration.** It ends in "…". ([#212](https://github.com/puroman/reslope/issues/212))
+- **Share says when the link lets someone edit who is listed with less.** One sentence names them, and only in that case. ([#235](https://github.com/puroman/reslope/issues/235))
 - **A long folder name is no longer cut through an emoji.** The name then ended in a broken character. ([#340](https://github.com/puroman/reslope/issues/340))
 - **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 - **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
