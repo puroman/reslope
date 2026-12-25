@@ -223,7 +223,7 @@ export interface SharingDefaults { policy: FollowedPolicy; tenantPolicy: Followe
 /** What new artifacts of a workspace start with. If `inherited`, it is the default of the server. */
 export type WorkspacePolicy = Pick<SharingDefaults, "policy" | "inherited">;
 /** Whether viewers may edit the artifacts of a workspace that have no setting of their own. */
-export interface WorkspaceViewers { choice: ViewerAccess; effective: "edit" | "view" }
+export interface WorkspaceViewers { choice: ViewerAccess; effective: "edit" | "view"; /** What the server says for all workspaces. */ inherited: "edit" | "view" }
 /** What a server says about itself to everybody. Nothing here is checked yet. */
 export type ServerInstance = Partial<Record<"displayName" | "release" | "signInEnabled" | "signInProvider" | "signInDomains" | "guestSignInEnabled" | "features", unknown>>;
 /** `status` is null without an answer, `says` without one in the server's own words. */
@@ -1174,15 +1174,19 @@ export class ReslopeClient {
   editWorkspace(id: string, change: { name: string } | { disabled: boolean }) {
     return this.request<{ ok: boolean }>("PATCH", "/api/v1/tenants/" + enc(id), { body: change });
   }
+  /** 50 at once, the newest first, without the deleted ones. */
+  workspaceArtifacts(id: string, query: { q?: string; cursor?: number }) {
+    return this.get<{ artifacts: Omit<WorkspaceDetails["sites"][number], "deleted_at">[]; nextCursor: string | null }>("/api/v1/tenants/" + enc(id) + "/artifacts", query);
+  }
   members(id: string) { return this.get<{ members: WorkspaceMember[] }>("/api/v1/tenants/" + enc(id) + "/members"); }
   workspacePolicy(id: string) { return this.get<WorkspacePolicy>("/api/v1/tenants/" + enc(id) + "/sharing-defaults"); }
   /** Sent once, as is the next: a repeat could undo what somebody changed since. */
   setWorkspacePolicy(id: string, policy: FollowedPolicy) { return this.request<WorkspacePolicy>("PUT", "/api/v1/tenants/" + enc(id) + "/sharing-defaults", { body: policy, retry: false }); }
   workspaceViewers(id: string) { return this.get<WorkspaceViewers>("/api/v1/tenants/" + enc(id) + "/viewer-access"); }
-  setWorkspaceViewers(id: string, viewerAccess: "edit" | "view") { return this.request<WorkspaceViewers>("PUT", "/api/v1/tenants/" + enc(id) + "/viewer-access", { body: { viewerAccess }, retry: false }); }
-  /** An address adds, a user ID changes or removes (null). Both together add exactly this account, if the server `takesExactAccount`. Sent once: the server refuses to add or remove twice. */
+  setWorkspaceViewers(id: string, viewerAccess: ViewerAccess) { return this.request<WorkspaceViewers>("PUT", "/api/v1/tenants/" + enc(id) + "/viewer-access", { body: { viewerAccess }, retry: false }); }
+  /** An address adds, a user ID changes or removes (null). Both together add exactly this account, if the server `takesExactAccount`. A newer server says whom it took. Sent once: the server refuses to add or remove twice. */
   changeMember(id: string, person: { email: string; userId?: string } | { userId: string }, role: "admin" | "member" | null) {
-    return this.request<{ ok: boolean }>("PUT", "/api/v1/tenants/" + enc(id) + "/members", { body: { ...person, role }, retry: false });
+    return this.request<{ ok: boolean; userId?: string }>("PUT", "/api/v1/tenants/" + enc(id) + "/members", { body: { ...person, role }, retry: false });
   }
   adminArtifacts(query: { q?: string; owner?: string; anonymous?: 1; state?: "live" | "taken_down" | "deleted"; limit: number; offset: number }) {
     return this.get<{ sites: AdminArtifact[]; total: number }>("/api/v1/admin/artifacts", query);
@@ -1194,9 +1198,13 @@ export class ReslopeClient {
   deleteAsAdmin(slug: string, reason: string) {
     return this.request<{ site: AdminArtifactState }>("DELETE", "/api/v1/admin/artifacts/" + enc(slug), { body: { reason } });
   }
-  /** Anybody's artifact, and the only call that carries a reason in its headers. Sent once: the server records each. */
+  /** Anybody's artifact. Like the next one, it carries the reason in its headers and is sent once: the server records each. */
   downloadAsAdmin(slug: string, reason: string, version?: string) {
     return this.request("GET", "/api/v1/admin/artifacts/" + enc(slug) + "/download", { query: { version }, headers: managementReasonHeaders(reason), retry: false }, downloaded);
+  }
+  /** Its versions, the newest first. */
+  versionsAsAdmin(slug: string, reason: string) {
+    return this.request<{ versions: VersionRow[]; currentVersionId: string | null }>("GET", "/api/v1/admin/artifacts/" + enc(slug) + "/versions", { headers: managementReasonHeaders(reason), retry: false });
   }
   /**
    * This client for one artifact of somebody else. What it asks about who can open it goes to the addresses for administrators, once and

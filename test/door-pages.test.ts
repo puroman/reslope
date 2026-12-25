@@ -94,7 +94,7 @@ it("shows a shared folder with its name, who shared it once and the cards of the
 it.each([
   ["login", false, "Sign in to view", ["Sign in"]],
   ["empty", true, "Nothing here that you can open", ["Switch account", "Back to home"]],
-  ["unavailable", true, "This link is no longer valid", ["Back to home"]],
+  ["unavailable", true, "This link no longer works", ["Back to home"]],
 ] as const)("shows one card in place of a folder that is %s", async (state, signedIn, heading, buttons) => {
   await folder({ state, items: [] }, signedIn);
   expect(title()).toBe(heading);

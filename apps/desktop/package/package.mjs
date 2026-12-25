@@ -74,6 +74,10 @@ export async function pack({ test = false } = {}) {
     if (mac) faults.push(...checkSignature(join(folder, "Reslope.app"), unsigned));
     if (faults.length) throw Error("The app is not as expected (parts/files.mjs, package/sign.mjs):\n" + faults.join("\n"));
     return folder;
+  } catch (error) {
+    // Nobody should find an app that is not as expected.
+    await rm(out, { recursive: true, force: true });
+    throw error;
   } finally { await rm(work, { recursive: true, force: true }); }
 }
 

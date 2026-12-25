@@ -3,7 +3,7 @@ import { z } from "zod";
 import { errorResponse, privateJson } from "@/lib/api-http";
 import { commitSharing, sharingSession } from "@/lib/application/sharing-input";
 import { setTenantViewerAccess, tenantViewerAccess } from "@/lib/main-link";
-import { requireTenantManager } from "@/lib/rbac-access";
+import { requireTenantManager, serverManager } from "@/lib/rbac-access";
 import { auditor } from "@/lib/token-powers";
 
 type Context = { params: Promise<{ tenantId: string }> };
@@ -26,7 +26,9 @@ export async function PUT(request: Request, context: Context): Promise<Response>
     const { viewerAccess } = changeSchema.parse(await request.json());
     return privateJson(await commitSharing(request, async (q, session) => {
       await requireTenantManager(request, tenantId, session);
-      return setTenantViewerAccess(q, tenantId, viewerAccess, auditor(session));
+      const saved = await setTenantViewerAccess(q, tenantId, viewerAccess, auditor(session));
+      await (await serverManager(request, tenantId, session))("sharing.viewer-access", viewerAccess);
+      return saved;
     }));
   } catch (error) {
     return errorResponse(error);

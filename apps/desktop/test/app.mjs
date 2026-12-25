@@ -198,6 +198,8 @@ const actions = {
     login = "enabled";
     return views[0].mainFrame.executeJavaScript('dispatchEvent(new Event("focus"))');
   },
+  /** The person takes the app out of the login items there. */
+  removeLogin: () => { login = "not-registered"; },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },
