@@ -6,10 +6,13 @@ export const servers = {
   studio: { name: "Studio", host: "studio.example.test", person: "Alex Morgan", email: "alex@studio.test", version: "0.5.0" },
 };
 
+const names = Object.values(servers);
+
 /** Answers from memory. A state that needs another answer replaces that one method. */
-export const sampleData: Data = {
-  async addServer(address) {
-    return Object.values(servers).some(({ host }) => host === address) ? { address } : { problem: "invalid", address };
+export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp"> = {
+  async checkServer(address) {
+    const server = names.find(({ host }) => host === address);
+    return server ? { found: { baseUrl: `https://${address}`, allowInsecureHttp: false, name: server.name } } : { problem: "unreachable", address };
   },
 };
 

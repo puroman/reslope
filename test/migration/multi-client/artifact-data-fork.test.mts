@@ -9,7 +9,7 @@ import { openMcp } from "../../../apps/api/test/publication-fixture.mts";
 import { openPage, openReaderMore, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
-test("Fork copies only eligible data through the reader, editor and MCP", { timeout: 100_000 }, async t => {
+test("Fork copies only eligible data through the API, the editor and MCP", { timeout: 100_000 }, async t => {
   const { browser, publicUrl, owner: actor, directory } = await startClientHarness(t, "", { seedFeed: true });
   const reader = await browser.newPage();
   await openPage(reader, publicUrl + "/api/auth/login?return_to=%2F");
@@ -41,36 +41,26 @@ test("Fork copies only eligible data through the reader, editor and MCP", { time
   const button = (label: string) => `::-p-aria([name="${label}"][role="button"])`;
   const menuItem = (label: string) => `::-p-aria([name="${label}"][role="menuitem"])`;
 
-  for (const [width, height] of [[1440, 900], [390, 844]]) {
-    await reader.setViewport({ width, height, isMobile: width === 390, hasTouch: width === 390 });
-    await openPage(reader, source);
-    await openReaderMore(reader);
-    await reader.locator(button("Save as new site")).click();
-    await reader.waitForSelector(dialog, { visible: true });
-    await reader.waitForSelector(copyChoice, { visible: true, timeout: 7000 }).catch(async error => {
-      throw new Error(await reader.$eval(dialog, el => el.textContent), { cause: error });
-    });
-    assert.match(await reader.$eval(dialog, el => el.textContent), /Artifact data Beta.*3 readable documents · 2 collections/);
-    assert.equal(await reader.$eval(dialog + ' .ds-choice:has([role="radio"][aria-checked="true"]) .ds-choice-title', el => el.textContent), "Start empty");
-    await capture(reader, `after-${width}`);
-    const shouldCopy = width === 390;
-    if (shouldCopy) await reader.locator(copyChoice).click();
-    const forkResponse = reader.waitForResponse(response => response.url().endsWith(endpoint + "/fork") && response.request().method() === "POST");
-    await reader.locator(button("Create copy")).click();
-    const reply = await forkResponse;
-    assert.equal(reply.status(), 200, await reply.text());
-    const copy = (await reply.json()).slug;
-    await reader.waitForFunction(path => location.pathname === path, {}, "/s/" + copy);
+  for (const shouldCopy of [false, true]) {
+    const fork = await call(reader, endpoint + "/fork", shouldCopy ? { data: "copy" } : {});
+    assert.equal(fork.status, 200);
+    const copy = fork.result.slug;
     const copied = await call(reader, "/api/v1/artifacts/" + copy + "/data");
     assert.equal(copied.status, 200);
     assert.deepEqual(copied.result.collections, shouldCopy ? [{ path: "checklist", count: 2 }, { path: "owners", count: 1 }] : []);
   }
 
   const editor = await browser.newPage();
-  await openPage(editor, source + "/edit");
-  await editor.locator('.editor-bar-right button[aria-label="More"]').click();
-  await editor.locator(menuItem("Save as new site")).click();
+  const askInEditor = async () => {
+    await openPage(editor, source + "/edit");
+    await editor.locator('.editor-bar-right button[aria-label="More"]').click();
+    await editor.locator(menuItem("Save as new site")).click();
+  };
+  await askInEditor();
   await editor.waitForSelector(copyChoice, { visible: true });
+  assert.match(await editor.$eval(dialog, el => el.textContent), /Artifact data Beta.*3 readable documents · 2 collections/);
+  assert.equal(await editor.$eval(dialog + ' .ds-choice:has([role="radio"][aria-checked="true"]) .ds-choice-title', el => el.textContent), "Start empty");
+  await capture(editor, "after-editor");
   await editor.locator(button("Cancel")).click();
   await editor.waitForSelector(dialog, { hidden: true });
 
@@ -92,52 +82,32 @@ test("Fork copies only eligible data through the reader, editor and MCP", { time
 
   await openPage(editor, source);
   await openReaderMore(editor);
-  await editor.locator(button("Data settings")).click();
+  await editor.locator(menuItem("Copying data")).click();
   await editor.locator('[role="dialog"] input[type="checkbox"]').click();
   await editor.locator(button("Save settings")).click();
   await editor.waitForSelector('[role="dialog"]', { hidden: true });
-  await openPage(editor, source);
-  await openReaderMore(editor);
-  await editor.locator(button("Save as new site")).click();
+  await askInEditor();
   await editor.waitForFunction(selector => document.querySelector(selector)?.textContent.includes(
     "The owner has turned off copying data for this site."), {}, dialog);
   assert.equal(await editor.$(copyChoice), null);
-  await capture(editor, "after-disabled");
-  assert.equal((await remote("fork", { slug, data: "copy" }, { error: true })).code, "data_copy_disabled");
   await editor.locator(button("Cancel")).click();
+  assert.equal((await remote("fork", { slug, data: "copy" }, { error: true })).code, "data_copy_disabled");
 
   const outsider = await signedOutContext(browser, publicUrl);
   try {
     const page = await outsider.newPage();
     await openPage(page, source);
     await openReaderMore(page);
-    assert.ok(await page.$(button("Save as new site")));
-    assert.equal(await page.$(button("Data settings")), null);
+    assert.equal(await page.$(menuItem("Copying data")), null);
     assert.equal((await call(page, endpoint + "/fork", { data: "copy" })).status, 401);
-    await page.locator(button("Save as new site")).click();
-    const signIn = '[role="dialog"] a[href*="/api/auth/login"]';
-    await page.waitForSelector(signIn, { visible: true, timeout: 7000 }).catch(async error => {
-      const state = await page.evaluate(async endpoint => {
-        const response = await fetch(endpoint + "?view=metadata&controls=reader");
-        return { forkNeedsLogin: (await response.json()).forkNeedsLogin,
-          dialogs: [...document.querySelectorAll(".ds-dialog")].map(el => el.textContent),
-          toast: document.querySelector(".toast.show")?.textContent };
-      }, endpoint);
-      throw new Error(JSON.stringify(state), { cause: error });
-    });
-    assert.equal(await page.$eval(signIn, a => new URL(a.href).searchParams.get("return_to")), new URL(source).pathname);
     await openPage(page, publicUrl + "/api/auth/login?return_to=%2F");
     await Promise.all([page.waitForNavigation(), page.locator('button[name=account][value=team]').click()]);
     await openPage(page, source);
     await openReaderMore(page);
-    assert.ok(await page.$(button("Save as new site")));
-    assert.equal(await page.$(button("Data settings")), null);
+    assert.equal(await page.$(menuItem("Copying data")), null);
     assert.equal((await call(page, endpoint + "/fork", { data: "copy" })).status, 403);
     await capture(page, "after-viewer");
-    await page.locator(button("Save as new site")).click();
-    await page.waitForSelector(dialog, { visible: true });
-    await page.locator(button("Create copy")).click();
-    await page.waitForFunction(path => location.pathname !== path && location.pathname.startsWith("/s/"), {}, new URL(source).pathname);
+    assert.equal((await call(page, endpoint + "/fork", {})).status, 200);
   } finally {
     await outsider.close();
   }

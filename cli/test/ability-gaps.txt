@@ -127,12 +127,6 @@ See and set whether viewers may edit | workspace defaults set ID --viewers
 Check whether an identifier is free | workspace create --dry-run
 Create a workspace with its first administrator | workspace create SLUG NAME --admin EMAIL
 Disable or enable a workspace | workspace disable ID, workspace enable ID
-Overview: accounts, artifacts, storage, warnings, runtime | admin status
-Read the administrator log | admin log
-Find accounts, with storage and workspaces | admin users list
-Disable an account, with a reason | admin users disable EMAIL --reason
-Enable an account | admin users enable EMAIL
-Change an account's default workspace | admin users set-workspace EMAIL ID
 Find any artifact: live, taken down, deleted, anonymous | admin artifacts list
 Take an artifact down, with a reason | admin artifacts take-down SLUG --reason
 Bring a taken-down artifact back | admin artifacts restore SLUG

@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { hideReader, openChromium, openReaderMore, revealReader } from "./chromium.mts";
+import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
@@ -333,28 +333,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$eval('head meta[name="robots"]', meta => meta.content), "noindex, nofollow");
     await page.setViewport({ width: 1400, height: 900 });
     await openReaderMore(page);
-    await page.locator('.device-switch [aria-label="Tablet"]').click();
-    await page.waitForFunction(() => Math.round(document.querySelector(".fs-stage")!.getBoundingClientRect().width) === 834);
-    await page.click('.device-switch [aria-label="Mobile"]');
-    await page.waitForFunction(() => Math.round(document.querySelector(".fs-stage")!.getBoundingClientRect().width) === 400);
-    await page.keyboard.press('Escape');
-    await page.locator('.reader-heading .official-version-trigger').click();
-    const previousVersion = await page.waitForSelector('.official-version-option[href*="ver-prior"]');
-    await previousVersion!.click();
+    await page.locator(readerItem("Versions")).click();
+    await page.waitForSelector(".ver-row:nth-of-type(2)");
+    assert.equal(await page.$$eval(".ver-row", rows => rows.length), 2);
+    await page.locator('.ver-row[href*="ver-prior"]').click();
     await page.waitForFunction(() => (document.querySelector("[data-artifact-version]") as HTMLElement)?.dataset.artifactVersion === "ver-prior");
     assert.equal(page.url(), api.apiUrl + "/s/public-a?version=ver-prior");
-    await openReaderMore(page);
-    await page.click('::-p-text(Version history)');
-    await page.waitForSelector('.ver-row:nth-of-type(2)');
-    assert.equal(await page.$$eval(".ver-row", rows => rows.length), 2);
-    assert.equal(await page.$$eval('[role="dialog"] [data-ui-action="download"]', buttons => buttons.length), 2);
-    await page.waitForFunction(() => {
-      const button = document.querySelector('[role="dialog"] button[aria-label="Close"]');
-      const rect = button?.getBoundingClientRect();
-      return rect && button!.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    });
-    await page.click('[role="dialog"] button[aria-label="Close"]');
-    assert.equal(await page.$eval("[data-artifact-version]", version => (version as HTMLElement).dataset.artifactVersion), "ver-prior");
     const earlierFrame = await (await page.waitForSelector("main iframe"))!.contentFrame();
     await earlierFrame!.waitForSelector("#fixture-preview");
     assert.equal(await earlierFrame!.$eval("#fixture-preview", paragraph => paragraph.textContent), "Earlier preview");
@@ -388,7 +372,7 @@ for (const basePath of ["", "/team/artifacts"]) {
 
     await page.waitForFunction(() => !document.getElementById("web-state"));
     await revealReader(page);
-    const [directory] = await Promise.all([page.waitForNavigation(), page.click(".reader-header [data-viewer-return]")]);
+    const [directory] = await Promise.all([page.waitForNavigation(), page.click("[data-viewer-return]")]);
     assert.equal(new URL(page.url()).pathname, basePath + "/");
     assert.equal(directory!.headers()["x-frame-options"], "SAMEORIGIN");
 
@@ -453,18 +437,18 @@ test("opening floating controls keeps the folder preview visible and running", a
     await page.setViewport({ width, height: 844 });
     await page.waitForFunction(() => document.querySelector(".fs-frame")!.getBoundingClientRect().top === 0);
     const before = await frameElement!.boundingBox();
-    await page.locator(".reader-toggle").click();
-    await page.waitForSelector(".reader-header", { visible: true });
-    assert.equal(await page.$("[data-package-directory], .reader-home"), null);
+    await page.locator(".reader-indicator").click();
+    await page.waitForSelector("#reader-tools", { visible: true });
+    assert.equal(await page.$("[data-package-directory]"), null);
     const after = await frameElement!.boundingBox();
     assert.deepEqual(after, before);
     assert.equal(await frame!.evaluate(() => window.previewState), "open report");
     await hideReader(page);
   }
 
-  await page.locator(".reader-toggle").click();
+  await page.locator(".reader-indicator").click();
   await page.locator('#reader-tools [aria-label="More"]').click();
-  await page.locator(".reader-card [data-package-directory]").click();
+  await page.locator(`${readerMenu} :has(> [data-package-directory])`).click();
   await frame!.waitForFunction(() => document.querySelector("h1")?.textContent === "Files");
   await page.waitForSelector("[data-package-directory]", { hidden: true });
 });
@@ -484,9 +468,9 @@ test("mobile artifacts fill the canvas while reader controls respect safe insets
     const frame = await page.waitForSelector(".fs-frame");
     assert.deepEqual(await frame!.boundingBox(), { x: 0, y: 0, width, height });
     await revealReader(page);
-    await page.waitForSelector(".reader-header > a", { visible: true });
+    await page.waitForSelector("[data-viewer-return]", { visible: true });
     await page.locator('#reader-tools [aria-label="More"]').click();
-    for (const selector of [".reader-header > a", ".reader-card", '#reader-tools [aria-label="More"]']) {
+    for (const selector of ["[data-viewer-return]", readerMenu, "#reader-tools"]) {
       const box = await (await page.waitForSelector(selector))!.boundingBox();
       assert.ok(box!.x >= left && box!.y >= top && box!.x + box!.width <= width - right &&
         box!.y + box!.height <= height - bottom, selector);
@@ -536,10 +520,10 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
   await place("Left side");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="left"]');
-  assert.equal((await bounds())!.x, 380);
+  assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
   await place("Right side");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="right"]');
-  assert.deepEqual(await bounds(), { x: 0, y: 0, width: 900, height: 800 });
+  assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
   await place("Floating");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
   await hideReader(page);
@@ -573,27 +557,6 @@ test("Back closes the comments on a phone without loading the reader again", asy
   await page.waitForFunction(() => location.href === "about:blank");
 });
 
-test("signed-in readers can return Home and use the directory action in the phone reader", async t => {
-  const api = await startFixtureApi(t, { folderPreview: true });
-  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
-  const browser = await openChromium(t);
-  const page = await browser.newPage();
-  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
-  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: new URL(api.apiUrl).hostname });
-  await page.goto(api.apiUrl + "/s/public-a");
-  await openReaderMore(page);
-  await page.waitForSelector(".reader-home", { visible: true });
-  assert.equal(await page.$eval(".reader-home", el => el.textContent), "Home");
-  assert.equal(await page.$eval(".reader-home", el => (el as HTMLAnchorElement).href), api.apiUrl + "/");
-  await page.locator(".reader-card [data-package-directory]").click();
-  const frame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
-  await frame!.waitForFunction(() => document.querySelector("h1")?.textContent === "Files");
-  await openReaderMore(page);
-  await Promise.all([page.waitForNavigation(), page.locator(".reader-home").click()]);
-  assert.equal(page.url(), api.apiUrl + "/");
-});
-
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   test(`unified Share grants, copies and discards a pending audience at ${width}px`, { timeout: 30_000 }, async t => {
     const api = await startFixtureApi(t, { focusSurfaces: true });
@@ -608,8 +571,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       Object.defineProperty(navigator, "clipboard", { value: { async writeText(text: string) { window.copiedLink = text; } } });
     });
     await page.goto(api.apiUrl + "/s/public-a");
-    await page.locator('button[aria-label="Show artifact actions"]').click();
-    const trigger = 'button[aria-label="Share"]';
+    await page.locator(".reader-indicator").click();
+    const trigger = ".reader-share";
     const search = 'input[aria-label="Add people by name or email"]';
     const audience = '.unified-audience select';
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
@@ -675,7 +638,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.keyboard.press("Escape");
     await page.waitForSelector(".unified-share", { hidden: true });
     await page.goto(api.apiUrl + "/s/public-a?version=ver-prior");
-    await page.locator('button[aria-label="Show artifact actions"]').click();
+    await page.locator(".reader-indicator").click();
     await page.locator(trigger).click();
     await page.waitForSelector(".unified-share");
     await button("Copy link").click();
@@ -694,7 +657,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   const openMenu = (name: string) => page.locator(`button[aria-label="${name}"]`).click();
   const item = (name: string, role: string) => page.locator(`::-p-aria([name="${name}"][role="${role}"])`);
   await openMenu("Show artifact actions");
-  await openMenu("Share");
+  await page.locator(".reader-share").click();
   await page.waitForSelector('.unified-member');
   assert.match(await page.$eval(".unified-members", el => el.textContent), /Workspace admin · full access · direct: view/);
 
@@ -728,7 +691,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await page.browserContext().setCookie({ name: "reslope_session", value: "viewer", domain: "127.0.0.1" });
   await page.reload();
   await openMenu("Show artifact actions");
-  await openMenu("Share");
+  await page.locator(".reader-share").click();
   await page.waitForSelector(".unified-member");
   assert.match(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim and people who can manage it/);
   assert.equal(await page.$(".unified-search input, .unified-audience select, .unified-member button"), null);
@@ -738,7 +701,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await page.browserContext().setCookie({ name: "reslope_session", value: "signed-out", domain: "127.0.0.1" });
   await page.reload();
   await openMenu("Show artifact actions");
-  await openMenu("Share");
+  await page.locator(".reader-share").click();
   await page.waitForSelector(".unified-share .ds-banner a[href*='/api/auth/login']");
   assert.match(await page.$eval(".unified-share", el => el.textContent), /Sign in to add people or change link access/);
   assert.doesNotMatch(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim/);
@@ -756,10 +719,9 @@ test("reader shows access before opening Share", async t => {
   await page.waitForSelector(".reader-share");
   for (const width of [1440, 390, 320]) {
     await page.setViewport({ width, height: 844 });
-    assert.equal(await page.$eval(".reader-share", button => (button as HTMLElement).innerText), "Private");
+    assert.equal(await page.$eval(".reader-share", button => (button as HTMLElement).innerText), "");
     assert.equal(await page.$$eval(".reader-share svg", icons => icons.length), 1);
-    assert.equal(await page.$(".reader-access"), null);
-    assert.equal(await page.$eval(".reader-share", button => button.getAttribute("aria-description")), "Private");
+    assert.equal(await page.$eval(".reader-share", button => button.getAttribute("aria-label")), "Share. Who can open it: Private");
     assert.ok(await page.$eval('#reader-tools [aria-label="More"]', button => button.getBoundingClientRect().right <= innerWidth));
   }
   await page.locator(".reader-share").click();

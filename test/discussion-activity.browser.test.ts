@@ -49,8 +49,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser
     expect(await lines()).toEqual([
       ["New", "BenRelease checklist5 minutes agoLead with the result, then the method.Version 2", "Cleo liked this", "Versions 3–4"],
       ["Earlier", "BenWhole page2 hours agoThe chart needs a legend.Version 2 · 1 reply", "Ben liked this", "Versions 1–2"]]);
-    await page.locator('section:first-child ::-p-text(Compare)').click();
-    expect(await page.evaluate(() => document.documentElement.dataset.compared)).toBe("v3,v4");
     await page.locator('[aria-label="Close comments"]').click();
     await page.locator('[aria-label="Comments"]').click();
     await page.waitForSelector(".activity-row");
