@@ -9,6 +9,7 @@ import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, scr
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
+shell.showItemInFolder = path => { process.send({ shown: path }); };
 // No test writes the clipboard of the person at this computer: not the app, and not a page, which reports through its console.
 clipboard.writeText = text => { process.send({ copied: text }); };
 const copies = "Copied in a test: ";
