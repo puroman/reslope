@@ -6,6 +6,10 @@ export type Client = Omit<OauthClientRecord, "createdAt" | "lastUsedAt"> & { kin
 // the device can use this id: PKCE and a consent page on every request carry the protection.
 const app: Client = { kind: "app", id: "reslope-app", name: "Reslope app", secretHash: null, tokenEndpointAuthMethod: "none",
   redirectUris: ["http://127.0.0.1/signed-in", "http://[::1]/signed-in", "dev.reslope.app:/signed-in"] };
+/** The name in the list of connected apps. All devices share one client, and only a phone returns to the app's own scheme. */
+export const listedName = ({ kind, name }: Client, redirectUri: string) =>
+  kind !== "app" ? name : redirectUri.startsWith("http:") ? name + " (computer)" : name + " (phone)";
+
 export interface Secrets {
   random(bytes: number): string;
   hash(value: string): string;

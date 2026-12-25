@@ -6,17 +6,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 15 | 4 | 1 |
-| Publishing and editing | 21 | 0 | 11 |
-| Finding and reading | 17 | 2 | 11 |
-| Versions and status | 4 | 0 | 2 |
-| Access to one artifact | 18 | 0 | 16 |
+| Signing in and accounts | 16 | 4 | 0 |
+| Publishing and editing | 28 | 0 | 4 |
+| Finding and reading | 26 | 2 | 2 |
+| Versions and status | 6 | 0 | 0 |
+| Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
-| Comments, likes, notifications | 5 | 0 | 20 |
-| Shared data and live connectors | 9 | 3 | 7 |
-| Workspaces | 10 | 0 | 3 |
-| Running the server | 25 | 0 | 2 |
-| **All** | 145 | 9 | 73 |
+| Comments, likes, notifications | 20 | 0 | 5 |
+| Shared data and live connectors | 16 | 3 | 0 |
+| Workspaces | 13 | 0 | 0 |
+| Running the server | 26 | 0 | 1 |
+| **All** | 205 | 9 | 13 |
 
 ## Signing in and accounts
 
@@ -32,7 +32,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List connections on this machine | anyone | `reslope accounts list` |  |
 | Switch the current connection | anyone | `reslope accounts use` |  |
 | Remove a connection | anyone | `reslope accounts remove` |  |
-| See the server's name, version, sign-in options | anyone | Not yet |  |
+| See the server's name, version, sign-in options | anyone | `reslope server info` |  |
 | List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
 | Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
 | Create a named personal token for another program | signed-in person | `reslope tokens create --out` |  |
@@ -48,13 +48,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
 | Publish a file, folder, ZIP or HTML from stdin | author | `reslope publish` | `reslope_publish`, `reslope_upload_start`, `reslope_upload_write` |
-| Publish with tags and a card in the same call | author | Not yet | `reslope_publish` |
-| Publish straight into a folder | author | Not yet |  |
+| Publish with tags and a card in the same call | author | `reslope publish --tag --card --card-png --card-html` | `reslope_publish` |
+| Publish straight into a folder | author | `reslope publish --folder` |  |
 | Publish without an account, keep the proof, claim it after signing in | anyone | Not yet |  |
 | List and edit what I published without an account | anyone | Not yet |  |
 | Replace the content as a new version | author | `reslope update` | `reslope_update` |
 | Edit one file (replacement or patch) | author | `reslope edit` | `reslope_edit` |
-| Edit on top of an earlier version | author | Not yet |  |
+| Edit on top of an earlier version | author | `reslope edit --from-version` |  |
 | Change declared capabilities | author | `reslope update --capabilities` | `reslope_update`, `reslope_edit` |
 | Publish into a chosen workspace | author | `reslope --tenant` | `reslope_publish` |
 | Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
@@ -71,10 +71,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Show, set and clear the feed card | author | `reslope preview` | `reslope_set_preview` |
 | Delete an artifact | owner | `reslope delete` | `reslope_delete` |
 | Save a copy as my own artifact | reader | `reslope fork` | `reslope_fork` |
-| Copy a chosen version, or copy including its shared data | reader | Not yet | `reslope_fork` |
-| See whether data can be copied, and how much | reader | Not yet |  |
-| Allow or forbid copying the data | owner | Not yet |  |
-| Transfer an artifact to another member | owner | Not yet |  |
+| Copy a chosen version, or copy including its shared data | reader | `reslope fork --version-id --with-data` | `reslope_fork` |
+| See whether data can be copied, and how much | reader | `reslope fork --check` |  |
+| Allow or forbid copying the data | owner | `reslope set --data-copy` |  |
+| Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` |  |
 | Read the publishing guide | author | `reslope skill` | `reslope_guide` |
 | Get the agent skill, editor rule or project instructions as files | author | Not yet |  |
 | Get the set-up for connecting an agent, or the bookmark that publishes a page | anyone | Not yet |  |
@@ -95,23 +95,23 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Find work marked as a template | reader | `reslope find --tag` | `reslope_templates` |
 | List tags in use | reader | `reslope tags` | `reslope_tags` |
 | Inspect one artifact: kind, version, files, status | reader | `reslope info` | `reslope_get_artifact` |
-| Inspect an earlier version: its files and details | reader | Not yet | `reslope_get_artifact` |
+| Inspect an earlier version: its files and details | reader | `reslope info --version-id` | `reslope_get_artifact` |
 | Read the text or one file | reader | `reslope read` | `reslope_read` |
 | Show the outline | reader | `reslope outline` |  |
 | Search inside one artifact | reader | `reslope grep` | `reslope_grep` |
 | Download a version as ZIP, or its manifest | reader | `reslope export` | `reslope_export` |
-| Download a public artifact without signing in | reader | Not yet |  |
-| Download the original file byte for byte | reader | Not yet |  |
-| Download a version together with its data | editor | Not yet |  |
-| Save the picture of an artifact, to look at it without a browser | reader | Not yet |  |
-| Save the picture that chats show for a link | reader | Not yet |  |
-| Open an artifact or version in the browser, or print its address | reader | Not yet |  |
+| Download a public artifact without signing in | reader | `reslope export` |  |
+| Download the original file byte for byte | reader | `reslope export --original` |  |
+| Download a version together with its data | editor | `reslope export --with-data` |  |
+| Save the picture of an artifact, to look at it without a browser | reader | `reslope preview --save` |  |
+| Save the picture that chats show for a link | reader | `reslope preview --save --for` |  |
+| Open an artifact or version in the browser, or print its address | reader | `reslope open --version-id --print` |  |
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
 | Open a share link from its address alone: what it is, what it allows | reader | Not yet |  |
 | Read through a passcode (main link or share link) | reader | Not yet |  |
 | List a shared folder or library by its link | reader | `reslope find --collection` |  |
-| Wait for a new version, or for a change of the data | reader | Not yet |  |
-| What may I do with this artifact, and why | reader | Not yet |  |
+| Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
+| What may I do with this artifact, and why | reader | `reslope access explain` |  |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
 
@@ -120,10 +120,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
 | List versions with the current and official one | reader | `reslope versions list` | `reslope_get_artifact` |
-| See who made each version | reader | Not yet |  |
+| See who made each version | reader | `reslope versions list` |  |
 | Restore an earlier version | editor | `reslope versions restore` | `reslope_restore_version` |
 | Set or clear the official version | editor | `reslope versions official` | `reslope_set_official`, `reslope_clear_official` |
-| Compare two versions | reader | Not yet |  |
+| Compare two versions | reader | `reslope versions diff --stat` |  |
 | Draft, retired, superseded, active again | editor | `reslope lifecycle set` | `reslope_set_lifecycle` |
 
 ## Access to one artifact
@@ -133,24 +133,24 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
 | Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
 | Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` |  |
-| Protect the main link with a passcode | editor | Not yet |  |
-| Read the main passcode again | editor | Not yet |  |
-| Replace the main passcode | editor | Not yet |  |
+| Protect the main link with a passcode | editor | `reslope access set --audience --out --show-passcode` |  |
+| Read the main passcode again | editor | `reslope access passcode --out --show-passcode` |  |
+| Replace the main passcode | editor | `reslope access passcode --reset --yes --dry-run` |  |
 | Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
 | Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
 | See where the current access comes from | editor | `reslope access show` |  |
-| Follow the folder or default sharing again | editor | Not yet |  |
-| Stop all sharing at once | owner | Not yet |  |
-| See who has access | editor | Not yet |  |
-| Give a person a role | editor | Not yet |  |
-| Give the workspace or everyone a role | editor | Not yet |  |
-| Appoint an artifact administrator | owner | Not yet |  |
-| Change a role | editor | Not yet |  |
-| Remove a role | editor | Not yet |  |
-| List the roles I can give | editor | Not yet |  |
-| List what I can manage | editor | Not yet |  |
+| Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` |  |
+| Stop all sharing at once | owner | `reslope access stop --yes --dry-run` |  |
+| See who has access | editor | `reslope access people` |  |
+| Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` |  |
+| Give the workspace or everyone a role | editor | `reslope access grant --to --role` |  |
+| Appoint an artifact administrator | owner | `reslope access grant --role` |  |
+| Change a role | editor | `reslope access grant --role` |  |
+| Remove a role | editor | `reslope access revoke --from --yes --dry-run` |  |
+| List the roles I can give | editor | `reslope access roles` |  |
+| List what I can manage | editor | `reslope access managed` |  |
 | Manage someone else's artifact with a reason | workspace admin | Not yet |  |
-| Look up a person by name or address | signed-in person | Not yet |  |
+| Look up a person by name or address | signed-in person | `reslope people search` |  |
 | List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
 | Invite people when creating a link | editor | `reslope access links create --to` |  |
@@ -163,7 +163,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Add or remove people on a link | editor | `reslope access links update --add --remove` |  |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
 | See who opened an artifact, and how often | editor | `reslope views` |  |
-| See what administrators did to an artifact | editor | Not yet |  |
+| See what administrators did to an artifact | editor | `reslope audit` |  |
 
 ## Folders, pins, sharing defaults
 
@@ -196,28 +196,28 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
 | List comments | reader | `reslope comments list` | `reslope_comments_list`, `reslope_feedback` |
-| Search comments, or only those I took part in | reader | Not yet | `reslope_comments_list` |
-| Filter comments: unread, mentions me, answered, by author, over all links | reader | Not yet |  |
-| Count comments, by place, author and version | reader | Not yet |  |
-| What may I do in this discussion | reader | Not yet |  |
-| Collect open comments as one request for an agent | author | Not yet | `reslope_feedback` |
+| Search comments, or only those I took part in | reader | `reslope comments list --query --participated` | `reslope_comments_list` |
+| Filter comments: unread, mentions me, answered, by author, over all links | reader | `reslope comments list --unread --mentioned --answered --author` |  |
+| Count comments, by place, author and version | reader | `reslope comments summary` |  |
+| What may I do in this discussion | reader | `reslope access explain` |  |
+| Collect open comments as one request for an agent | author | `reslope comments handoff --limit` | `reslope_feedback` |
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
 | Download an image from a comment | reader | Not yet | `reslope_comment_image` |
-| Start a thread | reader | Not yet |  |
+| Start a thread | reader | `reslope comments add --file --request-id` |  |
 | Comment on an exact place: a quote, a point in a picture, a page of a PDF | reader | Not yet |  |
-| Reply | reader | Not yet | `reslope_comment_result` |
-| Edit my message | reader | Not yet |  |
-| Delete a message | reader | Not yet |  |
-| Resolve or reopen a thread | reader | Not yet | `reslope_comment_status` |
+| Reply | reader | `reslope comments reply --request-id` | `reslope_comment_result` |
+| Edit my message | reader | `reslope comments edit` |  |
+| Delete a message | reader | `reslope comments delete --yes --dry-run` |  |
+| Resolve or reopen a thread | reader | `reslope comments resolve`, `reslope comments reopen` | `reslope_comment_status` |
 | Link the version that answers a comment | editor | Not yet | `reslope_comment_result` |
 | Attach or discard an image | reader | Not yet |  |
-| React to a message | reader | Not yet |  |
-| Follow or unfollow a thread | reader | Not yet |  |
-| See unread comments, mark them read | reader | Not yet |  |
+| React to a message | reader | `reslope comments react --remove` |  |
+| Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` |  |
+| See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` |  |
 | Find people to mention | reader | Not yet |  |
-| Like or unlike, see likes | reader | Not yet |  |
-| See versions, likes and comments as one history | reader | Not yet |  |
+| Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` |  |
+| See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
 | Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
 | Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |
 
@@ -227,18 +227,18 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List collections, limits and rules | reader | `reslope data ls` | `reslope_data_read` |
 | Get, list and query documents | reader | `reslope data get`, `reslope data query` | `reslope_data_read` |
-| Look up the people behind the data | reader | Not yet | `reslope_data_read` |
+| Look up the people behind the data | reader | `reslope data profiles` | `reslope_data_read` |
 | Create or replace a document | writer | `reslope data set` | `reslope_data_write` |
-| Update some fields, or replace text in a field | writer | Not yet | `reslope_data_write` |
-| Delete a document | writer | Not yet | `reslope_data_write` |
-| Write several changes as one | writer | Not yet | `reslope_data_write` |
-| Reserve a document for a time | writer | Not yet |  |
+| Update some fields, or replace text in a field | writer | `reslope data update --field --old --new` | `reslope_data_write` |
+| Delete a document | writer | `reslope data delete --yes --dry-run` | `reslope_data_write` |
+| Write several changes as one | writer | `reslope data batch --yes --dry-run` | `reslope_data_write` |
+| Reserve a document for a time | writer | `reslope data acquire --for` |  |
 | Import JSON or JSONL | writer | `reslope data import` |  |
 | Export as SQLite or JSON | editor | `reslope data export` |  |
 | List and restore earlier states | editor | `reslope data snapshots`, `reslope data restore` |  |
-| See when the data last changed | reader | Not yet |  |
+| See when the data last changed | reader | `reslope data ls` |  |
 | See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
-| See the full connector declaration before approval | editor | Not yet |  |
+| See the full connector declaration before approval | editor | `reslope connectors show` |  |
 | Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |
 | Remove a connector's key or connection | owner | `reslope connectors disconnect --yes --dry-run` |  |
 | Store or replace a connector's key (this also approves it) | owner | Only in a browser |  |
@@ -256,9 +256,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` |  |
 | Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` |  |
 | Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` |  |
-| See the workspace's sharing defaults | workspace admin | Not yet |  |
-| Set the default audience and comments | workspace admin | Not yet |  |
-| See and set whether viewers may edit | workspace admin | Not yet |  |
+| See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` |  |
+| Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` |  |
+| See and set whether viewers may edit | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
 | Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
 | Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` |  |
 | Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` |  |
@@ -293,7 +293,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Run maintenance: sweep uploads | server admin | `reslope admin maintenance run` |  |
 | Run maintenance: index text | server admin | `reslope admin maintenance run` |  |
 | Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` |  |
-| Check that the server is up and ready | server admin | Not yet |  |
+| Check that the server is up and ready | server admin | `reslope server info --check` |  |
 
 ## Only in a browser
 

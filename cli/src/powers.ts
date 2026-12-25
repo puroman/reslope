@@ -13,7 +13,7 @@ import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
   "admin": "the server, if you administer it: every command of reslope admin and reslope workspace",
-  "workspaces": "the workspaces you administer: reslope workspace show, rename, and members list, set and remove",
+  "workspaces": "the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove",
   "sign-ins": "your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect",
 };
 export type Power = keyof typeof POWERS;

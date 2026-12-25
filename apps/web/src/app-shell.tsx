@@ -1,16 +1,15 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { Link, useLocation } from "react-router";
-import { PanelLeft, Settings } from "lucide-react";
+import { useLocation } from "react-router";
+import { Settings } from "lucide-react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { cn } from "@reslope/ui/cn";
-import { Button, Count, NavItem, Tile, Tooltip } from "@reslope/ui/design";
+import { Count, NavItem } from "@reslope/ui/design";
 import { ConnectAgent } from "@reslope/ui/guide/connect-agent";
 import { useUi } from "@reslope/ui/runtime";
 import NotificationBell from "@reslope/ui/notifications";
-import { useShortcut, type useFeedRail } from "@reslope/ui/feed/rail-header";
+import { SidebarBrand, SidebarToggle, type Rail } from "./sidebar-controls";
 import { bellSize, WorkspaceAccountButton } from "./workspace-layout";
 
-type Rail = ReturnType<typeof useFeedRail>;
 type Shell = {
   rail: Rail;
   account: BrowserAccount & { loading?: boolean; error?: boolean };
@@ -49,7 +48,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
   side: ReactNode;
   children: ReactNode;
 }) {
-  const { t, siteName } = useUi();
+  const { t } = useUi();
   const { pathname } = useLocation();
   useEffect(() => { for (const mark of ["data-rail-pref", "data-view-pref"]) document.documentElement.removeAttribute(mark); }, []);
   return <ShellContext.Provider value={{ rail, account, hasSessionHint, refreshAuth }}>
@@ -58,12 +57,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
     <div className={shellClass} data-rail={rail.railCollapsed ? "closed" : "open"} data-drawer={rail.mobileRailOpen || undefined} suppressHydrationWarning>
       {rail.narrow && rail.mobileRailOpen && <div className="fixed inset-0 z-[calc(var(--layer-overlay)-1)] bg-(--color-scrim)" onClick={() => rail.setMobileRailOpen(false)} aria-hidden="true" />}
       <aside className={sideClass} id="feed-filters" aria-label={t("Filters")} inert={!rail.expanded}>
-        <div className="mb-2 flex items-center gap-1">
-          <Link className="app-brand flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-base font-medium text-foreground no-underline hover:bg-accent sm:h-8 sm:text-sm"
-            to="/" aria-label={t("{siteName} home", { siteName })} onClick={() => rail.setMobileRailOpen(false)}>
-            <Tile /><bdi className="truncate">{siteName}</bdi>
-          </Link>
-        </div>
+        <SidebarBrand rail={rail} />
         {side}
         <nav className="app-side-foot mt-auto grid gap-0.5 pt-4" aria-label={t("Navigation")}>
           {/* Everyone else finds it in the menu under their picture. */}
@@ -90,15 +84,9 @@ export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Sh
 }
 
 export function AppHead({ title, count, menu, actions }: { title: ReactNode; count?: ReactNode; menu?: ReactNode; actions?: ReactNode }) {
-  const { t } = useUi();
   const { rail, ...account } = useShell();
-  const label = t("Toggle sidebar");
   return <header className="app-head relative z-(--layer-header) flex min-h-13 flex-none items-center gap-1 px-3 max-sm:min-h-14 max-sm:px-2">
-    <Tooltip label={label} shortcut={useShortcut("\\")}>
-      <Button variant="ghost" size="sm" iconOnly aria-label={label} aria-expanded={rail.expanded} aria-controls="feed-filters" onClick={rail.toggleRail}>
-        <PanelLeft aria-hidden="true" />
-      </Button>
-    </Tooltip>
+    <SidebarToggle rail={rail} />
     <h1 className="app-heading m-0 ms-1.5 truncate text-[17px]/6 font-semibold focus-visible:outline-none sm:text-base" tabIndex={-1}>{title}</h1>
     {count}
     {menu}

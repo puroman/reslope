@@ -3,77 +3,16 @@
 # When you add the command, write it in abilities.txt and delete the line here.
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
-See the server's name, version, sign-in options | server info
-Publish with tags and a card in the same call | publish --tags --card
-Publish straight into a folder | publish --folder
 Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
 List and edit what I published without an account | find --anonymous, edit (without an account)
-Edit on top of an earlier version | edit --from-version
-Copy a chosen version, or copy including its shared data | fork --version-id --with-data
-See whether data can be copied, and how much | fork --check
-Allow or forbid copying the data | set --data-copy on or off
-Transfer an artifact to another member | transfer SLUG --to EMAIL
 Get the agent skill, editor rule or project instructions as files | setup agent --write
 Get the set-up for connecting an agent, or the bookmark that publishes a page | setup mcp CLIENT, setup bookmark
-Inspect an earlier version: its files and details | info --version-id
-Download a public artifact without signing in | export (without a token)
-Download the original file byte for byte | export --original
-Download a version together with its data | export --with-data
-Save the picture of an artifact, to look at it without a browser | preview --save FILE
-Save the picture that chats show for a link | preview --save FILE --for link
-Open an artifact or version in the browser, or print its address | open SLUG --version-id --print
 Open a share link from its address alone: what it is, what it allows | info LINK (an address instead of a slug)
 Read through a passcode (main link or share link) | --passcode-file
-Wait for a new version, or for a change of the data | versions wait SLUG
-What may I do with this artifact, and why | access explain SLUG
-See who made each version | versions list (author column)
-Compare two versions | versions diff SLUG A B
-Protect the main link with a passcode | access set SLUG --passcode
-Read the main passcode again | access passcode SLUG --out FILE
-Replace the main passcode | access passcode SLUG --reset
-Follow the folder or default sharing again | access follow SLUG
-Stop all sharing at once | access stop SLUG
-See who has access | access people SLUG
-Give a person a role | access grant SLUG --to EMAIL --role ROLE
-Give the workspace or everyone a role | access grant SLUG --to workspace or everyone --role ROLE
-Appoint an artifact administrator | access grant SLUG --to EMAIL --role admin
-Change a role | access grant (same command replaces)
-Remove a role | access revoke SLUG --from EMAIL
-List the roles I can give | access roles SLUG
-List what I can manage | access managed
 Manage someone else's artifact with a reason | --reason TEXT
-Look up a person by name or address | people search TEXT
-See what administrators did to an artifact | audit SLUG
-Search comments, or only those I took part in | comments list --query --participated
-Filter comments: unread, mentions me, answered, by author, over all links | comments list --unread --mentioned --answered --author
-Count comments, by place, author and version | comments summary SLUG
-What may I do in this discussion | access explain SLUG
-Collect open comments as one request for an agent | comments handoff SLUG
 Download an image from a comment | comments image
-Start a thread | comments add SLUG TEXT
 Comment on an exact place: a quote, a point in a picture, a page of a PDF | comments add --quote --at --page
-Reply | comments reply
-Edit my message | comments edit
-Delete a message | comments delete
-Resolve or reopen a thread | comments resolve, comments reopen
 Link the version that answers a comment | comments result
 Attach or discard an image | comments add --image FILE
-React to a message | comments react
-Follow or unfollow a thread | comments follow, comments unfollow
-See unread comments, mark them read | comments unread, comments mark-read
 Find people to mention | comments add --mention EMAIL
-Like or unlike, see likes | like SLUG, unlike SLUG
-See versions, likes and comments as one history | activity SLUG
-Look up the people behind the data | data profiles
-Update some fields, or replace text in a field | data update
-Delete a document | data delete
-Write several changes as one | data batch FILE
-Reserve a document for a time | data acquire
-See when the data last changed | data ls (updated line)
-See the full connector declaration before approval | connectors show
-# The next three wait for issue 174: the server refuses the operator token there, and personal tokens as workspace administrators.
-See the workspace's sharing defaults | workspace defaults show ID
-Set the default audience and comments | workspace defaults set ID
-See and set whether viewers may edit | workspace defaults set ID --viewers
 Download any artifact with a recorded reason | export SLUG --reason
-Check that the server is up and ready | server info --check

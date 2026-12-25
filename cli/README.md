@@ -52,7 +52,7 @@ Use `reslope whoami --json` to diagnose access. It also shows the server's limit
 leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
 and with 0 when you have none.
 
-Keyword `find`, `find --public`, `read`, `info` and `skill` work without a token where permitted.
+Keyword `find`, `find --public`, `read`, `info`, `export`, `open`, `versions diff`, `versions wait` and `skill` work without a token where permitted.
 CLI publication, updates, sharing and deletion require one. An open local install issues none. Use
 browser uploads or the publishing guide at `/for-agents.md`, or configure OIDC or
 `RESLOPE_PUBLISH_API_TOKEN`.
@@ -235,14 +235,17 @@ the folder. A linked folder only works with the server it was linked on.
 ## Read and revise
 
 - `info <slug>` shows kind, files, version history and official status. `--shares` requests
-  owner-level sharing summaries.
+  owner-level sharing summaries. `--version-id <id>` shows the files and details of an earlier version.
+- `open <slug> [--version-id <id>]` opens the artifact in the browser and prints its address; `--print` only prints it. The address never has a token.
 - `read <slug>` returns extracted text from pages and documents, including PDF, DOCX and PPTX. Use
   `--max-chars` to trim it. `--file <relpath>` reads an original text file verbatim. Reading a
   report does not grant source access.
 - `export <slug> [--version-id <id>] [-o file]` saves a source ZIP and prints the version ID. It
-  defaults to the latest version. Source reads, exports and `fork <slug>` require editor-level
-  rights. Forking makes a separate copy at a new address.
-- `versions <slug>` lists the version history. `versions restore <slug> <versionId>` restores an
+  defaults to the latest version. Whoever can read an artifact can export it, a public one also without signing in.
+  `--original` [saves the uploaded file itself](#compare-versions-and-save-files). Source reads require editor-level rights.
+  Whoever can open an artifact can [copy it](#copy-an-artifact-with-its-data) with `fork <slug>`.
+- `versions <slug>` lists the version history, newest first, and who made each version (`author` with `--json`). The name is unknown
+  to visitors, through a share link and for accounts without one. `versions restore <slug> <versionId>` restores an
   earlier version as a new current version.
 - `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
   only shows them. If one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the
@@ -261,16 +264,62 @@ or DOC. For `update <slug> <path>` match the existing kind. Send one HTML page, 
 document or a rebuilt tree. A one-file HTML folder can also take the original filename if no other
 entries would be lost. Replace an archive as a whole.
 
+#### Publish and file in one command
+
+```bash
+reslope publish report.html --title "Q3 churn" --tag project:cloud --tag type:report \
+  --card '{"headline":"Q3 churn","facts":["Cloud","Q3"]}' --folder fld_EXAMPLE
+```
+
+- **`--tag <tag>`** gives one tag; repeat it for more, up to 20.
+- **`--card <json>`, `--card-png <file>` or `--card-html <file>`** sets the feed card, as `reslope preview` does. A PNG has up to
+  2 MiB, HTML up to 256 KiB. A PDF or Office document keeps its cover and takes no card.
+- **`--folder <id>`** files it in one of your folders. A shared folder is refused with exit code 2 and `sharing_would_change`, because
+  filing there changes who can open the artifact. Publish without `--folder`, then run `reslope set SLUG --folder ID`, which shows the change and asks.
+
+All of it is checked first: with a mistake (exit code 2) or an unknown folder (exit code 1), nothing is published. The server
+checks the fields inside the JSON of a card only when it saves them. With `--json` the answer adds `tags`, `newTags`, `preview`,
+`folderId` and `notSaved`, the list of what was not saved or not confirmed.
+
+If something was not saved, the exit code is 5, the others are saved all the same, and the message has one command for each that finishes it.
+
+**A repeated publication does not replace tags, card or folder,** because somebody may have changed them. It compares them with your
+options (of a card only its kind) and exits with 5 if they differ, with the commands that would set yours. It makes only a card that nobody has ever set.
+This is so with the same `--operation-key`, also on another machine, and without a key when an earlier attempt with the same files was interrupted.
+
 On editable pages or trees, `edit <slug> <path> --file <relpath> --expected-version <id>` replaces
 just that remote file with local UTF-8 text (`-` reads stdin). Content changes require
 `--expected-version`. On 409 (exit 4), inspect the winning version and reconcile changes on the same
-slug. Never overwrite blindly.
+slug. Never overwrite blindly. With `--from-version <id>` the edit builds on an earlier version, and what came after that is not in
+the new one. `--expected-version` still names the current version. It needs `--file`: `--old`, `--new` and `--edits` always work on the current version.
 
 `set <slug>` changes metadata without a new version: `--title <title>`, `--description <text>` (one
 line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, `""` removes all) and
 `--folder <id|none>`. Combine them in one call. If one change fails, the others are still saved and
 the command exits with code 5. If none was saved, it exits with the code of the cause. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
+
+### Compare versions and save files
+
+```bash
+reslope versions diff SLUG                       # the last two versions; exit 0: the same, 6: differences
+reslope versions diff SLUG VERSION_ID --stat     # that version with the current one, only the list of files
+reslope versions wait SLUG --after VERSION_ID    # prints the ID of the next version
+reslope export SLUG --original -o report.pdf
+reslope preview SLUG --save card.png             # the picture in the library; --for link: the one in chats
+```
+
+- **`versions diff SLUG [FROM] [TO]`** lists the files that were added, removed or changed, and the changed lines of text files. Of
+  binary files and those over 1 MB you see only the sizes. After 500 lines the rest is counted (`linesLeftOut`), and a line is cut
+  after 500 characters. Versions over the upload limits of the server are not compared. Nothing is written to disk.
+- **`versions wait`** ends with 0 and the new version ID. With `--data` it also ends when the shared data that you can read changes;
+  `changed` with `--json` says which it was. After `--timeout` seconds (600 without it) it exits with 1 and the code `timeout`, and
+  `next` is the command that goes on. If there is something newer than `--after` already, it ends at once.
+- **`export --original`** gives back the page, document or archive byte for byte. A version that was uploaded as a folder, or an
+  archive that was edited since, has no original (code `no_original`). Without `--out` the file is named after the slug. It replaces an
+  existing file, as `export` does, but only once everything has arrived.
+- **`preview --save`** ends with the code `no_picture` as long as the server has made none. Chats show a picture only for a link that anybody can open.
+- For an artifact that is itself named `diff` or `wait`, write `reslope versions list diff`.
 
 ### Status, tags and copies
 
@@ -291,6 +340,48 @@ artifact with an official version cannot become a draft: run `versions official 
 somebody changed the status meanwhile, the command exits with 4. You need to manage the artifact.
 
 A tag is one word (`email`) or `group:value`. Only administrators of the server add groups.
+
+### Copy an artifact with its data
+
+```bash
+reslope fork SLUG --check                    # can the shared data be copied, and how much?
+reslope fork SLUG --with-data                # a copy with the shared data, or no copy
+reslope fork SLUG --version-id ver_…         # a copy of an earlier version
+reslope set SLUG --data-copy off             # nobody can copy the data any more; "on" allows it again
+reslope export SLUG --with-data -o all.zip   # the files, with the data in .artifact-data/snapshot.sqlite
+```
+
+- Without `--with-data` a copy starts with empty data. With it, the copy gets the shared data that you can read. Values that
+  belong to one person are never copied. The numbers in the result were counted just before the copy.
+- If the data cannot be copied, nothing is copied and the command says why, for example `data_copy_disabled`. It never makes a
+  copy without the data instead.
+- `set --data-copy` is for the owner. It takes one artifact and no other option. While it is `on`, which is the default, whoever can open the artifact can copy the data they can read
+  there. `off` counts for the owner too. `fork --check` shows the owner which it is (`othersMayCopy`).
+- `export --with-data` needs the right to manage the data. It writes only to a new file that only you can read, because the file holds what
+  people entered. The default name is `<slug>-with-data.zip`. It cannot be combined with `--manifest`.
+- If the answer to `fork` is lost, there may be a copy. Look with `reslope find` first: a repeat makes another one.
+
+### Hand over an artifact
+
+```bash
+reslope transfer SLUG --to bo@example.com --dry-run   # what would happen
+reslope transfer SLUG --to bo@example.com             # asks first; scripts and --json need --yes
+```
+
+Only the owner can do this, signed in as a person, for one artifact at a time. The operator token cannot: it can only give an artifact
+without an owner to an account, with `reslope admin artifacts set-owner`. The new owner must be a member of the artifact's workspace who has signed in with this
+verified address, and no guest. **You cannot take it back:** only the new owner can return it, or an administrator who gives a reason.
+
+| What | Afterwards |
+| --- | --- |
+| Your access | Only what the main link, a separate link or a role gives you |
+| Main link | Stays as it is. If it follows a shared folder or library of yours, it closes: the artifact becomes private |
+| Address, versions, comments, data, separate links, roles of others | Stay |
+| Folder and pins | Belong to each person, so the new owner does not get yours |
+| Connectors | Google Docs and Linear stop until the new owner connects their own account. Others go on with their keys |
+
+If you name the present owner, nothing is sent (`changed: false`). If the answer is lost, `reslope access show SLUG` shows the artifact only
+while it is yours.
 
 ### Work from comments
 
@@ -315,6 +406,73 @@ and `--status open|resolved` as needed. Managers can use `--aggregate` with `--s
 `--all-versions`. Omit `--version-id` for all versions. Pass `messages.nextCursor` from a thread or
 `continuation.messagesCursor` from context to `comments read --cursor`, then follow the top-level
 `nextCursor` until it runs out.
+
+### Find, count and hand over comments
+
+```bash
+reslope comments list SLUG --query "contrast" --status open   # also --participated, --mentioned, --answered, --unread
+reslope comments list SLUG --author "Anna"                    # who started the thread: a name, a user ID or me
+reslope comments summary SLUG                                 # open, resolved and unread, by page, person and version
+reslope comments handoff SLUG                                 # the open comments as one request for an agent
+reslope comments handoff SLUG THREAD THREAD                   # only these
+reslope comments unread SLUG
+reslope comments mark-read SLUG                               # or only some: SLUG THREAD THREAD
+reslope comments follow SLUG THREAD                           # or unfollow
+reslope like SLUG                                             # or unlike; reslope likes SLUG shows who
+reslope activity SLUG --limit 50                              # versions, likes and comments, newest first
+```
+
+- **Filters** must all fit, and the answer has the same fields as `list` without them. `--author` is only for people who edit or run
+  the artifact. What the server cannot combine exits with 2 and names the options, for example `--author` with a share token. If there
+  are more, the command for the next page is on standard error.
+- **Unread.** Only `mark-read` marks comments as read; no other command does. It marks what is there when it looks, so
+  what somebody writes later stays unread. It is the same mark as on the website, kept for all versions together, and for those who edit
+  or run the artifact for all links too. That is why `--unread` also finds threads of earlier versions. Before the first mark nothing
+  counts as unread: `unread` then says `"initialized": false`, and `summary` says `null`.
+- **`summary` and `handoff`** look at the same threads as `unread`: all versions, and all links if you edit or run the artifact. With
+  `--share-token` it is the discussion of that link.
+- **`handoff`** prints a request with page, version, author and thread ID of each comment. What people wrote is marked as a quote and as
+  untrusted. It ends with the commands to answer and to resolve. It sends nothing and changes nothing. Threads that a new version answers already, threads above
+  `--limit` (default 50) and texts over 2,000 characters are counted, with the command that shows them.
+- **Who hears of it.** Followers of a thread get a notification for each answer of somebody else; nobody is told who follows. Nobody
+  gets a notification about a like. Everybody who can open the artifact sees the number of likes; signed-in people who open it without a separate link also see who.
+- **`activity`** shows a thread at the time of its last change. If comments or the names behind likes are hidden from you, it shows the rest, and `missing` says which part.
+- `unread`, `mark-read`, `follow`, `unfollow`, `like` and `unlike` need a personal sign-in. The operator token cannot do them.
+
+### Write, answer and close comments
+
+```bash
+reslope comments add SLUG "The second chart has no unit"
+reslope comments add SLUG "Wrong date" --file pages/june.html   # a page of a folder; otherwise the first page
+reslope comments reply SLUG THREAD "Done in version 5"
+git log -1 --format=%B | reslope comments reply SLUG THREAD -   # the text from standard input
+reslope comments edit SLUG THREAD MESSAGE "Done in version 6"
+reslope comments resolve SLUG THREAD THREAD                     # or reopen
+reslope comments react SLUG THREAD MESSAGE 👍                   # --remove takes it back
+reslope comments delete SLUG THREAD MESSAGE --dry-run           # what would go, and what stays
+```
+
+`comments list --json` has the thread IDs and `comments read` the message IDs. What you write appears under your name, so the
+operator token cannot do it. The text is plain, has at most 10,000 characters, and an @name in it mentions nobody.
+
+- **No comment twice.** If the answer of the server is lost, `add` and `reply` exit with 1, say that the comment may have been
+  written, and name the command that shows it, on the version it was written to. If you passed a share token, that command needs it
+  too. To repeat safely, give your own `--request-id UUID`: the same command with the same ID never writes a second comment. If the
+  ID was used for another text, file, version or thread, they exit with 4 and write nothing.
+- **Who hears of it.** Reslope tells nobody about a new thread. An answer gives a notification in Reslope to everybody who follows the
+  thread, except you. Whoever writes in a thread follows it, unless they chose not to.
+- **Changed meanwhile.** `edit`, `delete`, `resolve` and `reopen` read first. If somebody changed or deleted the message, or changed the
+  thread, before the change arrives, they exit with 4 and change nothing. What is already so stays, with `"changed": false`.
+- **`edit`** is for your own messages. Images stay, and so do the mentions in the unchanged beginning and end of the
+  text. `mentionsRemoved` names the others.
+- **`delete`** shows author, date and first line, and asks. Elsewhere than in a terminal, and with `--json`, it needs `--yes`. You can delete your own
+  messages, and any message if you edit or run the artifact. Text, images and mentions go for good. People still see
+  that a comment was deleted, by whom it was written and when. If it was the first message, the thread and its answers stay, but the
+  passage and the place it was about go too.
+- **`resolve` and `reopen`** take several threads, for whoever started them or edits or runs the artifact. Each is changed on its own.
+  Exit code 5: some failed, and each is named with the reason.
+- **Discussion of a separate link.** Pass the token of the link with `--share-token` or `RESLOPE_SHARE_TOKEN`. `add` then
+  writes there, on the version the link shows.
 
 ### Choose who may comment
 
@@ -368,10 +526,68 @@ reslope access set SLUG SLUG --audience unlisted --discover    # the same as pub
   (`stopFollowing`). One that is so already is left alone.
 - **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
 - **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
-- **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show` and `links` it stops with exit code 2.
-- **An artifact whose own identifier is `set`, `show` or `links`:** use `visibility` in place of `access`, for example `reslope visibility show private`.
+- **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show`, `links` and the commands below it stops with exit code 2.
+- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`, `people`, `grant`, `revoke`, `roles`, `managed`): use `visibility` in place of `access`, for example `reslope visibility show private`.
 - **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
   `default` (from the sharing defaults when it was published or last went back to them). Exit code 5: some are not there or not yours; `notFound` names them.
+
+### The main link of one artifact
+
+```bash
+reslope access explain SLUG                                        # what I may do with it, and why
+reslope access set SLUG --audience passcode --out passcode.txt     # anyone with the link and the passcode
+reslope access passcode SLUG --out passcode.txt                    # read the passcode again
+reslope access passcode SLUG --reset --out new-passcode.txt
+reslope access follow SLUG                                         # follow its folder, the library or the defaults again
+reslope access stop SLUG                                           # close the link, end every independent link and role
+```
+
+- **Each change shows what it does first.** In a terminal it asks; elsewhere and with `--json` it needs `--yes` (otherwise exit
+  code 2). `--dry-run` only shows. Exit code 4: something changed meanwhile, and nothing was saved.
+- **A passcode** needs a place: `--out FILE` writes it to a new file with mode 0600, `--show-passcode` prints it. A file that
+  exists is refused before anything is sent. The server makes the passcode. If it cannot be written after the change, the exit
+  code is 5, and `access passcode` reads it again. A passcode is for one artifact, and it lets nobody edit.
+- **`--reset`** ends the old passcode at once, also for people who have entered it already. Without a reset, whoever enters a
+  passcode can open the artifact in that browser for 12 hours.
+- **`follow`** takes the shared folder first, then the shared library, then the sharing defaults of the owner. It gets the
+  defaults of this moment. A server that is too old to compare is never asked to open the artifact to more people this way.
+- **`stop`** names how many independent links and roles end. They do not come back: `follow` or `set` later opens only the main
+  link. Only the owner and the operator token can do it here; administrators of the workspace or of the server can on the
+  website, and they can still open the artifact afterwards. Comments are turned off, and none are deleted.
+- **`explain`** changes nothing. With `--json`, `may` has each answer, `why` the reasons, `roles` your roles and through whom you
+  have them, and `comments` what you may do in the discussion: with `--share-token` the one of that independent link, otherwise the
+  one of the main link. `comments` and `may.comment` are `null` if the server hides the discussion, as it does from the operator token.
+
+### People and their roles
+
+```bash
+reslope access people SLUG                                     # the owner, people, the workspace and everyone
+reslope access roles SLUG                                      # the roles I can give, and what each allows
+reslope access grant SLUG --to anna@example.com --role editor  # give a role, or change the one they have
+reslope access grant SLUG --to workspace --role viewer
+reslope access revoke SLUG --from anna@example.com
+reslope access managed quarterly                               # artifacts I own or have the role admin on
+reslope people search anna                                     # members of my workspaces
+reslope audit SLUG                                             # what administrators of the server did to it
+```
+
+- **Roles:** `viewer`, `commenter`, `editor` and `admin`. An editor can also give and remove roles, except `admin`. Only the owner can
+  give, change or remove `admin` here, or the operator token; administrators of the workspace or of the server can on the website.
+  An `admin` also reads, closes and deletes the comments on every independent link, also on ended ones, without having the link.
+- **Only members of the artifact's workspace** can get a role, and no guests. For anybody else, use
+  [`access links create --to EMAIL`](#independent-links). The owner has no role: see [Hand over an artifact](#hand-over-an-artifact).
+- **An address must be the whole address of one member.** If two have it, the exit code is 2 and the command lists their IDs, which
+  `--to` and `--from` take too. An address that its account has not confirmed can belong to somebody else, so it is refused, and only the ID works.
+- **`everyone`** means everybody with an account on the server, except guests. Guests and people without an account can then read the artifact.
+- **Each change shows first** the role before and after and what that newly allows or ends. In a terminal it asks; elsewhere and with
+  `--json` it needs `--yes` (otherwise exit code 2). `--dry-run` only shows. What is already so is not sent: `"changed": false`.
+- **Exit code 4:** somebody changed the role meanwhile, and nothing was saved. If the answer of the server is lost, the exit code is 1:
+  look at `access people` before you repeat the command.
+- **`revoke` ends one role.** It names what can still let the person in: another role, the main link, independent links.
+- **`people`** shows addresses only if you may change roles, and only confirmed ones. `since` and `changedAt` are `null` for whoever
+  may only see the roles.
+- **`managed`** gives 50 at once and names the command for the next page. Artifacts where you are an editor are not in it.
+- **`people search`** compares the beginning of names and confirmed addresses, and gives at most 10 people. It needs a personal sign-in.
 
 ### What new artifacts start with
 
@@ -382,7 +598,7 @@ reslope defaults clear                                   # back to the workspace
 ```
 
 - **Artifacts that exist already keep their access,** also those whose `source` is `default`. One gets the defaults of that moment
-  only when it stops following a shared folder or library, or when you restore its default sharing on the website.
+  only when it stops following a shared folder or library, or with `access follow`.
 - **New artifacts that you publish** start with the default, unless you choose their access when you publish or your whole library is
   shared. A copy never opens further than its original, and artifacts of guest accounts stay private.
 - **Exit code 4:** the defaults changed while you were answering, and nothing was saved.
@@ -490,6 +706,9 @@ also lists files.
 
 - `reslope update <slug> --capabilities <file> --expected-version <id>` reuses server files.
 - `reslope connectors status <slug>` shows results and schedules.
+- `reslope connectors show <slug> [name]` shows all that a connector declares, for the owner and editors: where it sends requests, the
+  header for the key, how often it runs, who can start it and what it writes. It never shows the stored key. A value in the
+  declaration whose name looks like a secret is replaced by `(not shown)`; a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser, at the address in `approval`.
 - `reslope connectors run <slug> <name>` refreshes an approved connector.
 - `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-apps-and-notifications).
 
@@ -516,8 +735,8 @@ skips known OS metadata, symlinks and special entries.
 
 ZIP, RAR, 7z, TAR, TAR.GZ and TGZ stream unchanged. The default archive limit is 100 MiB, separate
 from expanded limits. Authorized web downloads return the original archive or a source ZIP for a
-directory. CLI `export` always gives a source ZIP excluding generated system files and retained
-originals. Both require source-export rights. Update packages in full.
+directory. CLI `export` gives a source ZIP without generated system files, and `export --original` the archive as it was uploaded.
+Both need only the right to read the version. Update packages in full.
 
 **Older servers.** Use directories or ZIP. The CLI unpacks ZIPs in private temporary storage,
 refusing unsafe paths, duplicates and oversized expansions. It filters `node_modules`, dot paths
@@ -544,6 +763,8 @@ the app only. An ambiguous gateway error gives no such assurance.
    seven days sends the files again only if the server says that the upload is gone and that it has
    no result for the key. If the outcome is unknown, the command publishes nothing and `next` shows
    where to look. While a publication still runs, or the server answers 5xx, repeat it later.
+   `idempotency_conflict` (exit 4) means that the key stands for other files or options, or for an upload that was cancelled:
+   that attempt published nothing. `reslope uploads operation KEY` shows what the key published.
 4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
    repeat the same inputs and key. If `next` is `reslope access SLUG`, look first instead: the access is
    not the one you asked for, or could not be read, and somebody may have changed it. If it is
@@ -649,6 +870,42 @@ reslope data export SLUG -o reviews.sqlite
   overwrite later changes.
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
+- `data ls` also says when the data last changed, as far as you can read it. With `--as`, or if the server does not say, the line
+  is missing. In `--json` it is `updated_at`.
+
+### Change shared data
+
+```bash
+reslope data update SLUG reviews/one '{"rating":4}'                          # the other fields stay
+reslope data update SLUG reviews/one --field text --old "teh" --new "the"    # the old text is there exactly once
+reslope data delete SLUG reviews/one reviews/two --dry-run                   # what would go
+reslope data batch SLUG changes.json                                         # all of it, or nothing
+reslope data acquire SLUG jobs/nightly --for 5m                              # reserve it, so that others who ask are refused
+reslope data profiles SLUG                                                   # who last changed the documents
+```
+
+- **Nothing is overwritten unseen.** The server needs the version of a document that exists. `update` and `acquire` take it with
+  `--if-version`, or read it just before and say so: `if_version_read` in `--json`. `delete` sends the version it showed. If somebody
+  changed the document meanwhile, the exit code is 4 and nothing is saved or sent again.
+- **`update`** merges objects inside too, replaces a list as a whole, and removes a field with `{"field":{"__delete__":true}}`.
+- **`delete`** takes up to 50 documents and deletes all of them or none. It shows path, version and the beginning of each, and asks.
+  Elsewhere than in a terminal, and with `--json`, it needs `--yes`. The way back is `data restore`, for whoever may
+  manage the data and write every document that this changes, such as the owner and editors. It brings back an earlier state of all data, so later
+  changes by anybody go too, and the server keeps only some states.
+- **`batch`** takes a JSON array of 1 to 50 writes, at most 1 MiB, such as
+  `[{"action":"update","path":"reviews/one","data":{"rating":4},"if_version":3},{"action":"delete","path":"reviews/two"}]`. The action is
+  `set`, `update`, `str_replace` or `delete`. Every document that exists needs `if_version`; without it, `set` only creates. A mistake in
+  the file exits with 2 and names the entry. A `delete` may leave the version out; the batch then shows those documents and asks, as `delete` does.
+- **`acquire`** lasts from 1 second to 10 minutes, 30 seconds by default. While it lasts, nobody else can reserve the document, but anybody
+  who may write can still change or delete it, so everybody who works on it has to reserve it first. It is for your account, so your other programs are
+  not refused. It saves the document as a new version, and creates it if it is not there. If somebody else has it, the exit code is 4
+  and the error `reserved`; the server does not say who or until when. Reserving your own again with `--for 1s` lets it end after a second.
+- **A lost answer** exits with 1 and says that the change may have been saved. `next` shows what is there. For `update` and a `batch`
+  without deletions, the message names the flags with which the same command never saves twice. They work for 24 hours. Give your own `--operation-key` to have them from the start.
+  After an `acquire`, look first, then reserve again without `--if-version` and without the JSON, which may be saved already. Your own account is not refused.
+- **A refused write** exits with 1 and `forbidden`. The server checks your rights once more after saving, so if they changed just then, look with `next`.
+- **`profiles`** without IDs reads every document that you can read. The server gives names only to members of the workspace, only of people
+  who can open the artifact, and only if the artifact declares the profile of its users. Otherwise `profiles` is `null`. A person without a name is unknown, or cannot open the artifact.
 
 ## Administer under your own name
 
@@ -663,7 +920,7 @@ reslope logout --powers                    # ends them; you stay signed in
 | `--allow` | What works with it | Who can approve it |
 | --- | --- | --- |
 | `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
-| `workspaces` | `workspace show`, `rename`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
+| `workspaces` | `workspace show`, `rename`, `defaults`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
 | `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
@@ -717,6 +974,7 @@ reslope notifications mark-read --all
 
 These commands need the power `admin` ([see above](#administer-under-your-own-name)), or the operator token of the server, its
 `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. The server decides; the commands pass on its refusal.
+[`server info`](#is-the-server-up) needs neither.
 
 ```bash
 reslope admin status                       # accounts, artifacts, storage, setup, last actions
@@ -770,6 +1028,18 @@ reslope admin apply server.yaml --prune --dry-run  # also removes members and ta
   when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
   first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
 
+### Is the server up?
+
+```bash
+reslope server info                        # name, version, ways to sign in, features
+reslope server info --check                # also: is it up (/healthz) and ready (/readyz)?
+```
+
+Both work without signing in, change nothing and never send a token. `--check` exits with 0 only if both answer well.
+Otherwise it exits with 1 and names the one that failed: `not_ready` means that the server or its gateway answered with an error.
+`not_reachable` means that the address is closed from where you are, as `/readyz` is behind the gateway of this repository. That does not
+mean that the server is down. Both addresses are at the root of the host, also if the server has a path, as in `https://your-host.example/reslope`.
+
 ### Any artifact on the server
 
 - **`artifacts list`** shows artifacts of everybody, also the titles of private ones. Without `--state` it lists all that are not
@@ -792,9 +1062,11 @@ reslope admin apply server.yaml --prune --dry-run  # also removes members and ta
   its main link can then also edit it, unless the artifact, its workspace or the server limits
   viewers to reading. While it is taken down, the new owner can open it, but nobody with an account can edit, share or delete
   it until it is restored.
-- **`set-owner` takes only an address,** because the server does. So if several accounts have verified it, the command exits with
-  1, not with 2 as `admin users` does: it lists their IDs, but naming one of them would not help. After a change it reads the
-  artifact again; if that fails, the owner is set all the same and `updatedAt` is `null`.
+- **`set-owner` takes an address or a user ID.** If several accounts have verified the address, the command exits with 1 and lists
+  their IDs; name one. The server then gives the artifact to exactly this account, or refuses if the address is not theirs any more
+  (exit code 4). A server without the feature `exact-account` (see `server info`) takes only an address, and nobody can choose
+  between several accounts there. After a change the artifact is read again; if that fails, the owner is set all the same and
+  `updatedAt` is `null`.
 - **Changed meanwhile:** after your `yes` the artifact is looked up again. If it is another one, or its owner, state, visibility
   or workspace changed, nothing is sent and the exit code is 4. It is also 4 if somebody reversed your change before the server
   answered. If somebody else did the same first, that is a success with `"changed": false`; only two deletions at the same
@@ -900,7 +1172,7 @@ workspaces:
   `invalidSettings`.
 - The settings and the list of workspaces are read again at the end. If they moved, everything is read once more; if they move
   again, the exit code is 4. A change of members or tag groups during the reading is not noticed.
-- The workspace `anonymous` is left out because it cannot be changed. The sharing defaults of workspaces are not in the file:
+- The workspace `anonymous` is left out because it cannot be changed. The [defaults of workspaces](#defaults-of-a-workspace) are not in the file:
   the server does not accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
 
 #### Apply the file
@@ -911,8 +1183,8 @@ workspaces:
 - **Without `--prune` it removes nobody and deletes nothing.** What the file does not mention stays as it is, and is listed under
   `onlyOnServer`.
 - **The whole file is checked first,** and all problems are named with their place (exit 2). A new workspace needs a slug, a name and
-  a member with the role `admin`; leave its `id` out. A person is added by their verified address, as in `workspace members add`.
-  If several people administer a new workspace, one of them can be without such an address: the workspace is created with that person.
+  a member with the role `admin`; leave its `id` out. A person needs a verified address, as in `workspace members add`.
+  If several people administer a new workspace, one of them can be without one: the workspace is created with that person.
   Nobody can take the role from the last active administrator of a workspace. The limits of numbers and the entries of lists are
   checked by the server, for all settings together, before it saves one. `--dry-run` cannot check them, nor whether an
   account is a guest: see `notChecked`.
@@ -964,8 +1236,8 @@ reslope admin apply server.yaml --prune --yes
 ## Manage workspaces and their members
 
 `workspace list` shows everybody their own workspaces and roles, and an administrator of the server all of them. The rest
-needs [extra powers](#administer-under-your-own-name) or the operator token. With `--allow workspaces`, `show`, `rename`, and
-`members list`, `set` and `remove` work in the workspaces you administer. There, `set` and `remove` find a person only among the
+needs [extra powers](#administer-under-your-own-name) or the operator token. With `--allow workspaces`, `show`, `rename`,
+[`defaults`](#defaults-of-a-workspace), and `members list`, `set` and `remove` work in the workspaces you administer. There, `set` and `remove` find a person only among the
 members. `create`, `disable`, `enable` and `members add` need `--allow admin`.
 
 ```bash
@@ -990,10 +1262,11 @@ reslope workspace members remove design ben@example.com --yes
 - **`disable`** closes the workspace for everybody, also for owners and administrators: nobody can open its artifacts, their
   links stop, and nobody can publish into it. People who have it as default workspace can publish only when they name
   another one. Nothing is deleted, and `enable` ends it. The built-in workspaces `init` and `anonymous` cannot be disabled.
-- **`members add`** takes an address or a user ID, but the server adds by address. So the account needs a verified address
-  that no other account has verified; otherwise the command exits with 1 and changes nothing. It reads the members
-  afterwards. If the address moved meanwhile and somebody else was added, it exits with 4 and names both; if the members
-  cannot be read, it exits with 1. Guests cannot be added.
+- **`members add`** takes an address or a user ID. The account needs a verified address. The server adds exactly this account, or
+  nobody if the address is not theirs any more (exit code 4). Guests cannot be added.
+- **A server without the feature `exact-account`** (see `server info`) adds by address alone. There the command also exits with 1
+  if several accounts have verified the address. It reads the members afterwards: if somebody else was added, it exits with 4 and
+  names both; if they cannot be read, it exits with 1.
 - **A person** is an address or a user ID, as in `admin users`. If several accounts have the address, in the workspace or not,
   the command exits with 2 and lists their IDs.
 - **A lost answer:** if it is not known whether a change of a member was saved, look at `members list` before you decide.
@@ -1007,8 +1280,31 @@ reslope workspace members remove design ben@example.com --yes
   they need `--yes`. After your `yes` the workspace and the member are read again. If they are not as you saw them, nothing is
   sent and the exit code is 4.
 - `reason` in the records of `show --json` is the server's own text, which can be JSON.
-- The default audience and comments of a workspace, and whether viewers may edit, are not here yet: the server does not
-  accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
+
+### Defaults of a workspace
+
+```bash
+reslope workspace defaults show design
+reslope workspace defaults set design --audience team --comments on --dry-run
+reslope workspace defaults set design --viewers view
+```
+
+- **`--audience` and `--comments` are for new artifacts:** of everybody in the workspace who has no
+  [defaults of their own](#what-new-artifacts-start-with), unless they choose the access when they publish. Existing artifacts keep theirs.
+- **`--viewers` changes existing artifacts too, at once,** whoever owns them. With `edit`, viewers may change the content and read its
+  source; `view` ends that, unless a role allows it. This counts for accounts that the main link lets in by itself
+  (`team`, `login`, `unlisted`, `public`), not for guests, people who came in with a passcode, or artifacts without an owner.
+  Whoever can open an artifact can download it, with either setting.
+  An artifact with a setting of its own (`reslope access SLUG --viewers`) keeps it.
+- **What you do not name stays.** `inherited` and `viewersInherited` say whether the value still comes from the server. Once a workspace
+  has its own audience and comments, the server offers no way back to that; for `viewers`, the settings in the browser do.
+- **It asks** if new artifacts would be open to more people, if the workspace followed the server until now, and always for `--viewers edit`. Without a terminal and with `--json`
+  that needs `--yes` (otherwise exit code 2).
+- **Exit code 4:** the defaults changed before yours were sent, and nothing was saved. **Exit code 5:** `--viewers` is a request of
+  its own. The first of the two was saved, and the second was not, or its answer was lost (`failed.maybeSaved`). What closes goes first: `--viewers view` before the audience and comments, `edit` after them.
+  **A lost answer** to the first is exit code 1, and the second is not sent: look with `defaults show` before you repeat the command.
+- **It needs a person,** an administrator of the workspace or of the server after `login --allow workspaces`. The operator token alone is
+  refused (`personal_sign_in_required`). In a disabled workspace, only an administrator of the server can see or change them.
 
 ## Connect an MCP client
 
@@ -1078,7 +1374,7 @@ Every command follows this table.
 | 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN` |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
-| 6 | Differences found, only from `admin diff`. A result, so no error is printed | Read the differences |
+| 6 | Differences found, only from `admin diff` and `versions diff`. A result, so no error is printed | Read the differences |
 
 - **An option that needs a value never takes the next option as its value.** `--reason --dry-run` exits with 2. If a value
   really looks like an option, join the two: `--reason=--dry-run`.
@@ -1110,7 +1406,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

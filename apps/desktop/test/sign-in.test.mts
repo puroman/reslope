@@ -1324,6 +1324,138 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
   await eventually(() => shows("h1"), "Sign in to Reslope again");
 });
 
+/** Uses the menu under the person's picture in the interface. */
+async function switchInPage(view: number) {
+  await ask("run", view, `void document.querySelector(".account-trigger > button").click()`);
+  const find = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Switch account")`;
+  await eventually(() => ask("run", view, `!!(${find})`), true);
+  await ask("run", view, `void ${find}.click()`);
+}
+
+it("switches to another account without signing anybody out, and keeps the page as it was", async () => {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator");
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await owner.signIn();
+  await other.signIn();
+  const mine = await owner.connections(), theirs = await other.connections(), before = server.calls.length;
+  await ask("run", 1, `{
+    window.doing = true;
+    document.body.insertAdjacentHTML("beforeend", "<dialog id=open><textarea></textarea></dialog>");
+    document.querySelector("#open").show();
+    document.querySelector("#open textarea").value = "half a comment";
+  }`);
+  const page = () => ask("run", 1, `[window.doing, document.querySelector("#open")?.open, document.querySelector("#open textarea")?.value, location.pathname, !!document.querySelector(".auth-menu")]`);
+  const asItWas = [true, true, "half a comment", "/", false];
+  async function unchanged() {
+    await eventually(() => shows("h1"), null);
+    assert.deepEqual([await page(), await personIn(1), listed().length], [asItWas, emails[0], 1]);
+    await eventually(other.connections, theirs);
+    assert.deepEqual(await owner.connections(), mine);
+  }
+  // The only account: the browser asks which other one.
+  const adding = "Add another account on Reslope";
+  let count = opened.length;
+  await switchInPage(1);
+  assert.equal(new URL(await browserOpens(count, adding)).searchParams.get("switch_account"), "1");
+  await press("Cancel");
+  await unchanged();
+  count = opened.length;
+  await switchInPage(1);
+  await fetch(await other.approve(await browserOpens(count, adding), "deny"));
+  await eventually(() => shows("h1"), "Sign-in wasn’t approved");
+  await press("Cancel");
+  await unchanged();
+  count = opened.length;
+  await switchInPage(1);
+  await fetch(await other.approve(await browserOpens(count, adding)));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await press("Open Reslope");
+  await eventually(() => shows(".switch"), "Reslope " + emails[1]);
+
+  // With two accounts the person picks one in the app's own menu.
+  await eventually(() => personIn(2).catch(() => null), emails[1]);
+  await eventually(() => ask("run", 2, `!!document.querySelector(".account-trigger > button")`), true);
+  count = opened.length;
+  await switchInPage(2);
+  await eventually(() => ask("run", 0, `[...document.querySelectorAll(".menu .conn .what")].map(({ innerText }) => innerText)`), emails);
+  await press("Reslope · " + emails[0]);
+  await eventually(() => shows(".switch"), "Reslope " + emails[0]);
+  assert.equal(await shows(".menu"), null);
+  assert.deepEqual([await page(), await personIn(1), await personIn(2), opened.length], [asItWas, emails[0], emails[1], count]);
+  assert.ok(!server.calls.slice(before).some(({ path }) => path === "/api/v1/auth/logout"), "Somebody was signed out");
+
+  // A person who has signed out in the page gets the screen that says so.
+  await pressSignOut();
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  await ask("run", 1, `void location.assign("/api/auth/login?switch_account=1")`);
+  await pause(500);
+  assert.deepEqual([await shows("h1"), await shows(".menu"), opened.length], ["Signed out of Reslope", null, count]);
+});
+
+it("opens and closes the sidebar from the strip on every screen that has one, and keeps what the person is doing", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  const button = () => ask("run", 0, `(button => button && (button.disabled ? "off" : button.ariaPressed))(document.querySelector("#sidebar"))`);
+  const inPage = () => ask("run", 1, `[document.querySelector("#feed-filters")?.inert, document.querySelectorAll(".app-brand, [aria-controls=feed-filters]").length]`);
+  async function is(open: boolean) {
+    await eventually(inPage, [!open, 0]);
+    await eventually(button, String(open));
+  }
+  const toggle = () => press("Show or hide the sidebar");
+  await is(true);
+  // A dialog of the interface with a draft in it, over cards that show their artifacts.
+  await ask("run", 1, `{
+    document.querySelectorAll("iframe").forEach(frame => { frame.kept = true; frame.addEventListener("load", () => { window.loadedAgain = true; }); });
+    document.querySelector("button[aria-label='New folder']").click();
+  }`);
+  await eventually(() => ask("run", 1, `!!document.querySelector("[role=dialog] input, [role=alertdialog] input")`), true);
+  await ask("run", 1, `{
+    window.field = document.querySelector("[role=dialog] input, [role=alertdialog] input");
+    window.field.focus();
+    document.execCommand("insertText", false, "Half a name");
+  }`);
+  const doing = () => ask("run", 1, `[window.field.isConnected, window.field.value, document.activeElement === window.field, !!window.loadedAgain]`);
+  for (const open of [false, true, false]) {
+    await toggle();
+    await is(open);
+    assert.deepEqual(await doing(), [true, "Half a name", true, false]);
+  }
+  // Settings remembers it, and has no name and no button of its own either.
+  await ask("run", 1, `void location.assign("/account")`);
+  await eventually(() => ask("run", 1, `document.querySelector("h1")?.innerText ?? null`).catch(() => null), "Settings");
+  await is(false);
+  await toggle();
+  await is(true);
+  await pressSignOut();
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  await eventually(button, "off");
+});
+
+it("does not let a page in a frame switch the account, even one that may leave its frame", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  const count = opened.length, tried: string[] = [];
+  server.answerInstead((path, response) => {
+    if (path === "/api/preview/tried/") return !!tried.push(path) && !!response.writeHead(204).end();
+    return path === "/api/preview/hostile/" && !!response.writeHead(200, { "content-type": "text/html" }).end(`<script>
+      try { top.location.href = "/api/auth/login?switch_account=1"; } catch {}
+      open("/api/auth/login?switch_account=1", "_top"); open("/api/auth/login?switch_account=1");
+      fetch("/api/preview/tried/", { mode: "no-cors" });</script>`);
+  });
+  try {
+    await ask("run", 1, `void document.body.append(Object.assign(document.createElement("iframe"), { sandbox: "allow-scripts allow-popups allow-top-navigation", src: "/api/preview/hostile/" }))`);
+    await eventually(() => tried.length, 1);
+    await pause(500);
+  } finally { server.answerInstead(null); }
+  assert.deepEqual([await shows("h1"), await shows(".menu"), opened.length, await personIn(1)], [null, null, count, emails[0]]);
+});
+
 it("keeps a new account when an earlier attempt to sign in again gives up while its session opens", async () => {
   await startFresh();
   const owner = await signIn(), other = server.browser("collaborator"), session = "/api/v1/auth/app-session";

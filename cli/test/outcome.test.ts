@@ -55,10 +55,21 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "accounts list": { refused: local, missing: none },
   "accounts use": { args: ["name"], refused: local, missing: none },
   "accounts remove": { args: ["name"], refused: local, missing: none },
-  "publish": { args: ["FILE"], refused: 3, missing: none },
+  "publish": { args: ["FILE", "--tag", "type:report", "--folder", "fld_1"], refused: 3, missing: none },
   "access": { args: ["SLUG"], refused: 3, missing: 1 },
   "access set": { args: ["SLUG", "--audience", "login", "--yes"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
   "access show": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
+  "access passcode": { args: ["SLUG", "--show-passcode"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access follow": { args: ["SLUG", "--yes"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access stop": { args: ["SLUG", "--yes"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access explain": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access people": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access grant": { args: ["SLUG", "--to", "bo@example.com", "--role", "viewer", "--yes"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access revoke": { args: ["SLUG", "--from", "bo@example.com", "--yes"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access roles": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access managed": { refused: 3, missing: none },
+  "people search": { args: ["Ann"], refused: 3, missing: none },
+  "audit": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links create": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links list": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links update": { args: ["SLUG", "share_1", "--label", "Board"], refused: 3, missing: 1 },
@@ -68,11 +79,15 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "pull": { args: ["SLUG", "NEW"], refused: 3, missing: 1 },
   "status": { args: ["FOLDER"], refused: 3, missing: 1 },
   "versions list": { args: ["SLUG"], refused: 3, missing: 1 },
+  "versions diff": { args: ["SLUG"], refused: 3, missing: 1 },
+  "versions wait": { args: ["SLUG", "--timeout", "1"], refused: 3, missing: 1 },
+  "open": { args: ["SLUG", "--print"], refused: 3, missing: 1 },
   "versions restore": { args: ["SLUG", "ver_1"], refused: 3, missing: 1 },
   "versions official": { args: ["SLUG", "ver_1"], refused: 3, missing: 1 },
   "lifecycle set": { args: ["SLUG", "retired"], refused: 3, missing: 1 },
   "edit": { args: ["SLUG", "index.html", "--old", "Tide", "--new", "Wind", "--expected-version", "ver_1"], refused: 3, missing: 1 },
   "fork": { args: ["SLUG"], refused: 3, missing: 1 },
+  "transfer": { args: ["SLUG", "--to", "bo@example.com", "--yes"], refused: 3, missing: 1 },
   "info": { args: ["SLUG"], refused: 3, missing: 1 },
   "find": { refused: 3, missing: none },
   "tags": { args: ["SLUG", "type:report"], refused: 3, missing: 1 },
@@ -104,12 +119,30 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "uploads handoff": { args: ["report.zip"], refused: 3, missing: none },
   "uploads publish": { args: ["ver_1"], refused: 3, missing: none },
   "comments list": { args: ["SLUG"], refused: 3, missing: 1 },
+  "comments summary": { args: ["SLUG"], refused: 3, missing: 1 },
+  "comments unread": { args: ["SLUG"], refused: 3, missing: 1 },
+  "comments mark-read": { args: ["SLUG"], refused: 3, missing: 1 },
+  "comments follow": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments unfollow": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments handoff": { args: ["SLUG"], refused: 3, missing: 1 },
+  "like": { args: ["SLUG"], refused: 3, missing: 1 },
+  "unlike": { args: ["SLUG"], refused: 3, missing: 1 },
+  "likes": { args: ["SLUG"], refused: 3, missing: 1 },
+  "activity": { args: ["SLUG"], refused: 3, missing: 1 },
   "comments read": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments context": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments add": { args: ["SLUG", "Blue"], refused: 3, missing: 1 },
+  "comments reply": { args: ["SLUG", "thread", "Blue"], refused: 3, missing: 1 },
+  "comments edit": { args: ["SLUG", "thread", "message", "Blue"], refused: 3, missing: 1 },
+  "comments delete": { args: ["SLUG", "thread", "message", "--yes"], refused: 3, missing: 1 },
+  "comments resolve": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments reopen": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments react": { args: ["SLUG", "thread", "message", "👍"], refused: 3, missing: 1 },
   "comments policy": { args: ["SLUG", "off"], refused: 3, missing: 1 },
   "views": { args: ["SLUG"], refused: 3, missing: 1 },
   "export": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors status": { args: ["SLUG"], refused: 3, missing: 1 },
+  "connectors show": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
   "connectors disconnect": { args: ["SLUG", "metrics", "--yes"], refused: 3, missing: "needs extra powers, see sign-ins.test.ts" },
   "tokens list": { refused: 3, missing: none },
@@ -123,6 +156,11 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "data get": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
   "data query": { args: ["SLUG", "docs"], refused: 3, missing: 1 },
   "data set": { args: ["SLUG", "docs/one", "{}"], refused: 3, missing: 1 },
+  "data update": { args: ["SLUG", "docs/one", "{}"], refused: 3, missing: 1 },
+  "data delete": { args: ["SLUG", "docs/one", "--yes"], refused: 3, missing: 1 },
+  "data batch": { args: ["SLUG", "BATCH", "--yes"], refused: 3, missing: 1 },
+  "data acquire": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
+  "data profiles": { args: ["SLUG"], refused: 3, missing: 1 },
   "data import": { args: ["SLUG", "docs", "ROWS", "--id-field", "id"], refused: 3, missing: 1 },
   "data export": { args: ["SLUG"], refused: 3, missing: 1 },
   "data snapshots": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -162,6 +200,9 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "workspace members add": { args: ["init", "ann@example.com"], refused: 3, missing: none },
   "workspace members set": { args: ["init", "ann@example.com", "--role", "admin"], refused: 3, missing: none },
   "workspace members remove": { args: ["init", "ann@example.com", "--yes"], refused: 3, missing: none },
+  "workspace defaults show": { args: ["init"], refused: 3, missing: none },
+  "workspace defaults set": { args: ["init", "--comments", "off"], refused: 3, missing: none },
+  "server info": { refused: local, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
 };
@@ -184,7 +225,7 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   const folder = join(dir, "linked");
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
-  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
+  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), BATCH: put(dir, "batch.json", '[{"action":"delete","path":"docs/one"}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
     FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }
@@ -206,7 +247,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     const { code, value, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, "nowhere", args));
     expect(code, err.join("\n")).toBe(missing);
     expect(value).toBeUndefined();
-    expect(error).toMatchObject({ code: "not_found", message: expect.stringContaining("site not found") });
+    expect(error).toMatchObject({ code: "not_found", message: expect.stringMatching(/(site|artifact) not found/) });
   });
   it(`${name}: an unknown option exits 2`, async ({ dir, server }) => {
     signIn(server);
@@ -519,4 +560,13 @@ it("tells apart a shared folder that is gone, needs a sign-in, or has nothing fo
     expect(error.message).not.toContain("tok_secret");
   }
   expect(server.state.requests).toEqual([]);
+});
+
+it("says how to go on when the server knows the publication key with other files", async ({ dir, server }) => {
+  signIn(server);
+  const cli = terminal({ fetch: async (input, init) => (init?.method ?? "GET") === "GET" ? fetch(input, init)
+    : Response.json({ error: "The operation key was reused with different publication arguments", code: "idempotency_conflict" }, { status: 409 }) });
+  const { code, error } = await strict(cli, "publish", put(dir, "page.html", html), "--operation-key", "coast");
+  expect(code).toBe(4);
+  expect(error).toMatchObject({ code: "idempotency_conflict", message: expect.stringMatching(/an upload that was cancelled\. This attempt published nothing\..*reslope uploads operation KEY.*new --operation-key/) });
 });

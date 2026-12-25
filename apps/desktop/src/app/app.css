@@ -19,9 +19,12 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; list-style: none; }
 svg { flex: none; display: block; }
 
 /* The strip has the height of `strip` in main.ts. */
-.strip { flex: none; display: flex; align-items: center; height: 36px; padding: 0 12px 0 6px; border-bottom: 1px solid var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
-[data-mac] .strip { padding-left: 80px; }
-.strip button { -webkit-app-region: no-drag; }
+.strip { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
+[data-mac] .strip { padding-left: 76px; }
+/* A button that is off belongs to the strip, so that a click on it does not take the keyboard from the page. */
+.strip button:enabled { -webkit-app-region: no-drag; }
+.strip .btn { flex: none; }
+.strip .btn:disabled { opacity: .35; }
 .switch, .back { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; white-space: nowrap; }
 :is(.switch, .back):hover { background: var(--row-hover); }
 .switch[aria-expanded="true"] { background: var(--row-press); }

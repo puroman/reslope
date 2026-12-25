@@ -41,7 +41,7 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], trouble: null, signingIn: null, mac: true };
+let state: State = { servers: [], trouble: null, sidebar: null, signingIn: null, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 let form: { address: string; problem?: Problem; shown?: string; release?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
@@ -84,6 +84,13 @@ async function signIn(start: () => Promise<void>) {
 function openServer(id: string) {
   go(null);
   void app.open(id);
+}
+
+/** The person picks one of the accounts on this server. If there is no other one, they add one. */
+function switchAccount() {
+  const server = current();
+  if (server?.shared) toggleMenu(true);
+  else if (server) void signIn(() => app.addAccount(server.id));
 }
 
 function toggleMenu(on: boolean) {
@@ -329,7 +336,9 @@ function strip() {
   // Two servers can have the same name, and then only the address tells them apart.
   const namesake = server && state.servers.some(({ name, address }) => name === server.name && address !== server.address);
   const about = !server ? [] : server.account ? [namesake && server.address, server.account] : [server.address];
-  return h("header", { class: "strip" }, h("button", { type: "button", class: "switch", title: server && inFull(server), "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
+  return h("header", { class: "strip" },
+    button(icon("panel-left"), "btn ghost icon", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
+    h("button", { type: "button", class: "switch", title: server && inFull(server), "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
     h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), icon("chevrons-up-down", 14)));
 }
 
@@ -396,6 +405,13 @@ function dialog() {
 }
 
 const focusFirst = () => document.querySelector<HTMLElement>("[data-first]")?.focus();
+/** The state of the sidebar button, set in place like the countdown. */
+function markSidebar(within: ParentNode) {
+  const button = within.querySelector<HTMLButtonElement>("#sidebar");
+  if (!button) return;
+  button.disabled = !state.sidebar;
+  button.ariaPressed = String(state.sidebar === "open");
+}
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: Step | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
@@ -408,6 +424,8 @@ function draw() {
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : [])];
   countDown();
+  // Also in the strip on the screen, which then stays, with a click that has just begun.
+  for (const strip of [document, under[0]]) markSidebar(strip);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
   const top = document.querySelector(".scroll")?.scrollTop ?? 0, at = rows().findIndex(row => row.contains(focused)), id = rows()[at]?.dataset.id;
   const old = [...document.body.children];
@@ -437,7 +455,7 @@ document.addEventListener("keydown", event => {
   else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
   else if (screen) go(null);
 });
-app.onShow(next => go(next));
+app.onShow(next => next === "switch-account" ? switchAccount() : go(next));
 app.onState(next => {
   told++;
   state = next;
