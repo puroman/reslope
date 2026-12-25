@@ -178,6 +178,8 @@ async function start() {
       if (turn !== signIns) return;
       if (!session || session === "signed-out" || session === "expired") continue;
       if (troubles.has(account.id)) views.get(account.id)?.reload();
+      // An earlier sign-in that did not work out would stay on the screen.
+      flow.stop();
       return settled(await servers.settle(account));
     }
     if (turn !== signIns) return;

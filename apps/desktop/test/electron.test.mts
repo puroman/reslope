@@ -969,7 +969,7 @@ it("removes a server and what the app stored for it", async () => {
   // Each time after the page's process has ended, and again for the cookie that came late.
   await eventually(() => ask("cleared"), [true, true]);
   await eventually(() => ask("cookies", 1), 0);
-  await eventually(() => ask("run", 0, "document.activeElement.innerText.trim()"), "Add server");
+  await eventually(() => ask("run", 0, "document.activeElement.ariaLabel"), "Open Studio");
   await click(".back");
 
   // This one has closed itself, so there is no view left to clear.
@@ -1098,6 +1098,16 @@ it("tells several accounts on one server apart, also with long names in the smal
     await click(".dialog .btn", "Cancel");
     assert.equal(await ask("run", 0, `document.activeElement.closest(".row").dataset.id`), id);
   }
+  // After a removal the page stays where it is, and the focus goes to the next row.
+  const place = () => ask("run", 0, `[document.querySelector(".scroll").scrollTop, document.activeElement.closest(".row")?.dataset.id]`);
+  await ask("run", 0, `document.querySelector('[data-id="3"]').scrollIntoView({ block: "center" })`);
+  const [top] = await place();
+  assert.ok(top > 100, String(top));
+  await ask("run", 0, `document.querySelector('[data-id="3"] .icon').click()`);
+  assert.equal(await ask("run", 0, `document.querySelector(".scroll").scrollTop`), top);
+  await click(".btn.danger", "Remove");
+  await eventually(() => text("[data-id='3']"), []);
+  assert.deepEqual(await place(), [top, "4"]);
 });
 
 it("removes the server on the screen when another one looks the same", async () => {
@@ -1119,6 +1129,7 @@ it("removes the server on the screen when another one looks the same", async () 
     await eventually(() => shows(".dialog .lead + .lead"), `${host}/${servers[place - 1]}`);
     await click(".dialog .btn", "Cancel");
     await eventually(() => shows(".dialog"), null);
+    assert.equal(await focus(), "Remove");
   }
   assert.equal(texts.size, 1);
   await click(".btn", "Remove");

@@ -370,7 +370,8 @@ function dialog() {
   const close = () => {
     asking = null;
     draw();
-    document.querySelector<HTMLElement>(`[data-id="${id}"] ${out ? ".btn.ghost" : ".icon"}`)?.focus();
+    // Asked in Settings, or on the screen of a signed-out account.
+    document.querySelector<HTMLElement>(screen ? `[data-id="${id}"] ${out ? ".btn.ghost" : ".icon"}` : "main .btn.ghost")?.focus();
   };
   const point = (drawing: string, text: string) => h("li", {}, icon(drawing), text);
   return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "asks" },
@@ -400,12 +401,20 @@ function draw() {
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : [])];
   countDown();
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
+  const top = document.querySelector(".scroll")?.scrollTop ?? 0, at = rows().findIndex(row => row.contains(focused)), id = rows()[at]?.dataset.id;
   const old = [...document.body.children];
   for (const [index, part] of parts.entries()) {
     if (!old[index]) document.body.append(part);
     else if (!old[index].isEqualNode(part)) old[index].replaceWith(part);
   }
   for (const left of old.slice(parts.length)) left.remove();
+  // Settings stays where it was, also when a row changes or goes.
+  if (name === "servers" && name === drawn) {
+    document.querySelector(".scroll")!.scrollTop = top;
+    const buttons = (rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1)))?.querySelectorAll("button") ?? [];
+    if (at >= 0 && document.activeElement === document.body) ([...buttons].find(({ ariaLabel }) => ariaLabel === focused?.ariaLabel) ?? buttons[0])?.focus();
+  }
   const cover = menu || !!screen;
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.

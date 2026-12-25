@@ -1179,7 +1179,7 @@ it("gives an uploaded page no cookie, storage, person or message, whichever acco
 it("shows every account in Settings, and adds one that is there already only once", async () => {
   const [owner] = await startWithTwo(), rows = [emails[0] + signedInRow, emails[1] + signedInRow], there = "You’re already signed in as " + emails[0];
   await openSettings();
-  assert.deepEqual(await accounts(), rows);
+  await eventually(accounts, rows);
   assert.equal(await shows("section .sec"), `Reslope ${host()} Add account`);
   await owner.signIn();
   const mine = await owner.connections(), ids = listed().map(({ id }) => id);
@@ -1209,7 +1209,28 @@ it("shows every account in Settings, and adds one that is there already only onc
   await fetch(await owner.approve(address));
   await eventually(() => shows("h1"), "Signed in to Reslope");
   await openSettings();
-  assert.deepEqual([await accounts(), listed().map(({ id }) => id)], [rows, ids]);
+  await eventually(accounts, rows);
+  assert.deepEqual(listed().map(({ id }) => id), ids);
+});
+
+it("says what is wrong when the server cannot be asked to sign the person in again", async () => {
+  const [owner] = await startWithTwo(), session = "/api/v1/auth/app-session";
+  await owner.signIn();
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  for (const [status, title] of [[500, "This server can’t be reached."], [429, "Reslope is busy"]] as const) {
+    await fetch(await owner.approve(await addAccount()));
+    await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
+    const count = opened.length;
+    server.answerInstead((path, response) => path === session && !!response.writeHead(status, { "retry-after": "2" }).end("{}"));
+    try {
+      await press("Sign in again");
+      await eventually(() => shows("h1"), title);
+      assert.deepEqual([await shows(".switch"), opened.length], ["Reslope " + emails[0], count]);
+    } finally { server.answerInstead(null); }
+    await pause(2000);
+  }
+  await press("Try again");
+  await eventually(() => shows("h1"), "Sign in to Reslope again");
 });
 
 it("leaves the first account as it is when adding another one does not work out", async () => {
@@ -1268,10 +1289,12 @@ it("signs one account out in Settings, and signs in to it again after a restart"
   await press("Sign out of " + named);
   await eventually(() => shows(".dialog .body"), `Sign out of Reslope? ${emails[0]} ${host()} The artifacts stay on the server. The account stays in the menu.`);
   await press("Cancel");
-  assert.deepEqual([await shows(".dialog"), await accounts()], [null, [emails[0] + signedInRow, rows[1]]]);
+  await eventually(accounts, [emails[0] + signedInRow, rows[1]]);
+  assert.equal(await shows(".dialog"), null);
   await press("Sign out of " + named);
   await press("Sign out");
   await eventually(accounts, rows);
+  assert.equal(await ask("run", 0, "document.activeElement.ariaLabel"), "Sign in to " + named);
   await eventually(kept, 1);
   await eventually(async () => (await owner.connections()).length, mine.length - 1);
   assert.deepEqual([await other.connections(), await personIn(2), listed().length], [theirs, emails[1], 2]);
@@ -1281,7 +1304,7 @@ it("signs one account out in Settings, and signs in to it again after a restart"
   await start();
   await showsPage(1, "Collaborator handoff");
   await openSettings();
-  assert.deepEqual(await accounts(), rows);
+  await eventually(accounts, rows);
   const count = opened.length;
   await press("Sign in to " + named);
   const address = await browserOpens(count);
@@ -1289,7 +1312,7 @@ it("signs one account out in Settings, and signs in to it again after a restart"
   await fetch(await owner.approve(address));
   await eventually(() => shows("h1"), "Signed in to Reslope");
   await openSettings();
-  assert.deepEqual(await accounts(), [emails[0] + signedInRow, rows[1]]);
+  await eventually(accounts, [emails[0] + signedInRow, rows[1]]);
 });
 
 it("removes one account and then the last one, and the server with it", async () => {
@@ -1303,6 +1326,7 @@ it("removes one account and then the last one, and the server with it", async ()
   assert.match(await shows(".dialog"), /Your other accounts stay\./);
   await press("Remove");
   await eventually(accounts, [emails[1] + signedInRow]);
+  assert.equal(await ask("run", 0, "document.activeElement.ariaLabel"), "Open Reslope");
   await eventually(() => listed().map(({ account }) => account.email), [emails[1]]);
   assert.deepEqual([(await owner.connections()).length, await other.connections(), await personIn(2)], [mine.length - 1, theirs, emails[1]]);
   await press("Remove Reslope");
