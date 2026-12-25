@@ -258,6 +258,8 @@ const actions = {
   },
   /** Puts a cookie where the app sends its sign-in requests from. */
   plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
+  /** Asks the library on this computer with the browser session that belongs to it. */
+  askLibrary: async url => (await session.fromPartition("persist:this-computer").fetch(url, { credentials: "include" })).json(),
   windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
