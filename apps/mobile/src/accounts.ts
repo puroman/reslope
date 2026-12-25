@@ -5,7 +5,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { openAuthSessionAsync } from "expo-web-browser";
 import { useSyncExternalStore } from "react";
 import { connections, listIsNewer, requests, signIn } from "@/connections";
-import type { Accounts, Library, SigningIn } from "@/data";
+import { tellApart, type Accounts, type Library, type SigningIn } from "@/data";
 
 const day = 86_400_000;
 
@@ -108,14 +108,17 @@ async function forget(id: string) {
 }
 
 async function leave(id: string) {
-  const { name, baseUrl } = find(id)!;
+  const library = find(id)!, { baseUrl } = library;
   let confirmed;
   try { confirmed = await forget(id); } catch {
     // Some of it can be gone already.
     await loadAccounts();
     return false;
   }
-  const libraries = accounts!.libraries.filter(each => each.id !== id), left = { name, baseUrl, confirmed };
+  const libraries = accounts!.libraries.filter(each => each.id !== id);
+  // Over another "Team", "Signed out of Team" would look as if nothing had happened.
+  const name = libraries.some(each => each.name === library.name) ? `${library.name}, ${tellApart(library, libraries)}` : library.name;
+  const left = { name, baseUrl, confirmed };
   if (accounts!.current?.id !== id) show({ ...accounts, libraries, left });
   else {
     // `connections` has chosen the same one.

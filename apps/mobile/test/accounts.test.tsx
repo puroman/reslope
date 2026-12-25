@@ -227,7 +227,7 @@ describe("signing out", () => {
       assert.equal(await signOut(sam), true);
       await refused;
       assert.deepEqual([listed(), current(), expired()], [["Team alex@example.test"], "Team alex@example.test", [false]]);
-      assert.deepEqual(accountsNow()!.left, { name: second.name, baseUrl: second.baseUrl, confirmed: true });
+      assert.deepEqual(accountsNow()!.left, { name: second === team ? "Team, sam@example.test" : "Studio", baseUrl: second.baseUrl, confirmed: true });
       assert.deepEqual([secretsOf(sam), revoked()], [[], [`${second.baseUrl} sam`]]);
       assert.deepEqual((await connections.list()).map(({ id }) => id), [alex]);
       assert.doesNotMatch([...phone.files.values()].join(), /sam/);
@@ -565,6 +565,28 @@ describe("the pages", () => {
     await press("Open in browser");
     assert.deepEqual(phone.went, ["browser https://team.example.test/account?tab=connections"]);
     assert.doesNotMatch(text(), /Signed out/);
+  });
+
+  it("says whose library it was if another one has the same name", async () => {
+    const alex = await add(team, "alex"), sam = await add(team, "sam");
+    await add({ ...studio, name: "Team" }, "sam");
+    await signOut(alex);
+    await draw("/");
+    assert.match(text(), /Signed out of Team, alex@example\.test/);
+    // The same person is still in the other Team, and the server does not answer.
+    away.add(team.baseUrl);
+    await act(async () => { await signOut(sam); });
+    assert.match(text(), /Signed out of Team, team\.example\.testThis phone is signed out/);
+  });
+
+  it("says only the library's name if no other one has it", async () => {
+    const alex = await add(team, "alex");
+    await add(studio, "alex");
+    await signOut(alex);
+    assert.equal(accountsNow()!.left!.name, "Team");
+    away.add(studio.baseUrl);
+    await signOut(accountsNow()!.current!.id);
+    assert.equal(accountsNow()!.left!.name, "Studio");
   });
 
   it("stays on the account's page if the phone could not delete it", async () => {
