@@ -80,7 +80,9 @@ function bundled(output, system) {
 
 /** Notices in the code itself that name somebody whom the texts of the package do not name. */
 export function noticesIn(code, texts) {
-  const comments = code.flatMap(text => text.match(/\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/.*\n?)+/gm) ?? []).map(comment => comment.replace(/^[ \t]*(\/\*+|\*+\/|\*|\/\/) ?|\*\/$/gm, "").trim());
+  const comments = code.flatMap(text => text.match(/\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/.*\n?)+/gm) ?? []).map(comment => comment.replace(/^[ \t]*(\/\*+|\*+\/|\*|\/\/) ?|\*\/$/gm, "")
+    // A line only for a tool, such as "@flow strict", is no part of the notice.
+    .replace(/^@((no)?flow\b.*|format|generated|license|preserve)[ \t]*$/gm, "").trim());
   const found = [];
   // The longest first, as it may have the whole license.
   for (const comment of [...new Set(comments)].sort((a, b) => b.length - a.length || (a < b ? -1 : 1))) {

@@ -50,6 +50,8 @@ it("finds a notice in the code whose holder the package does not name", () => {
   const known = "/**\n * Copyright (c) Meta Platforms, Inc. and affiliates.\n */", short = "// Copyright 2018 the Deno authors. MIT license.", full = "/*\n * Copyright (c) 2017 Toru Nagashima\n *\n * Permission is hereby granted\n */";
   assert.deepEqual(noticesIn([`${known}\nconst a = 1;\n${short}\n`, `/* by Toru Nagashima, Copyright 2017 */\n${full}`, "// says nothing of rights"], ["Copyright (c) Meta Platforms, Inc."]),
     ["Copyright (c) 2017 Toru Nagashima\n\nPermission is hereby granted", "Copyright 2018 the Deno authors. MIT license."]);
+  assert.deepEqual(noticesIn(["/**\n * @license\n * Copyright (c) Nicolas Gallagher.\n *\n * @flow strict\n * @format\n */", "/** @copyright 2014 Gaëtan Renaudeau. MIT License. */"], []),
+    ["@copyright 2014 Gaëtan Renaudeau. MIT License.", "Copyright (c) Nicolas Gallagher."]);
 });
 
 it("joins only the lines that were broken to fit, and changes no word", () => {
