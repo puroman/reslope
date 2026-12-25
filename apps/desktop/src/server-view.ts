@@ -14,6 +14,8 @@ interface Host {
   onAddress(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
+  /** The page starts a download, and the system asks in front of the window where to save it. */
+  onDownload(): void;
   /** Whether the server has its address now. Only one on this computer can lose it to another program. */
   there(): boolean;
   /** Whether the server answers, and is neither too old nor too new. */
@@ -46,7 +48,7 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -59,6 +61,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   guardContents(contents, server, () => void signInAgain(), switchAccount);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
+    else onDownload();
   };
   own.on("will-download", download);
   contents.once("destroyed", () => own.off("will-download", download));
