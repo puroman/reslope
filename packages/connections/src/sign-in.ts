@@ -1,4 +1,5 @@
 import type { createConnections } from "./index";
+import { cleanName } from "./names";
 import { matches, server } from "./server";
 import { ConnectionError, type Account, type Connection, type Tokens } from "./storage";
 
@@ -123,6 +124,10 @@ function personIn(answer: Answer | null): Account & { subject: string } | null |
   const text = (value: unknown) => typeof value === "string" ? value : undefined;
   return { subject: user.id, email: text(user.email), displayName: text(user.displayName) };
 }
+
+/** What the app stores and shows. Compare people by what the server sent. 254 is the longest address there is. */
+const readable = ({ subject, email = "", displayName = "" }: Account): Account =>
+  ({ subject, email: cleanName(email, 254) || undefined, displayName: cleanName(displayName) || undefined });
 
 /** Turns failures of the two stores into outcomes. Any other error is a mistake in a program. */
 async function outcome<T>(work: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
@@ -249,11 +254,11 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       const wanted = rows.find(row => row.id === connectionId);
       if (connectionId !== undefined && !wanted) return failed("signed-out");
       const { subject, email } = wanted?.account ?? {};
-      if (subject ? subject !== account.subject : email && email !== account.email) return { ok: false, reason: "wrong-account", account };
+      if (subject ? subject !== account.subject : email && email !== account.email) return { ok: false, reason: "wrong-account", account: readable(account) };
       // A connection without a person takes the first one who signs in, unless that person has one already.
       const known = subject ? wanted : rows.find(row => row.account.subject === account.subject) ?? wanted;
       if (!known) {
-        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account }, tokens, unlessCancelled), added: true });
+        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account: readable(account) }, tokens, unlessCancelled), added: true });
       }
       return inTurn(known.id, async () => {
         const previous = await connections.readTokens(known.id);
@@ -265,7 +270,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
           if (answer?.status !== 200) return refusal(baseUrl, answer);
         }
         // Once the earlier approval has ended, it is too late to cancel.
-        const connection = await connections.replaceTokens(known.id, tokens, account, previous ? undefined : unlessCancelled);
+        const connection = await connections.replaceTokens(known.id, tokens, readable(account), previous ? undefined : unlessCancelled);
         return done({ connection, added: false });
       });
     });
