@@ -162,8 +162,8 @@ await requests.signOut(id); // instead of signIn.signOut
 - **Older servers**, up to 0.3.3, ignore the name. Their answers do not repeat it, so each
   request first asks who is signed in. One gap stays: if the session ends between
   that question and the request, the server treats the request as one from a visitor.
-  The same holds for the first request after a server went back to such a release, if no
-  request failed in between.
+  The same can happen around the moment when a server goes back to such a release while
+  the app is running.
 - **Failures** throw a `RequestError`. Its `failure` has the reasons above, or `cancelled`
   (your signal ended a write that was already sent), `session-ended` (a stream cannot be
   sent again: make the request again) or `no-cookie` (`send` shows no cookie that the
