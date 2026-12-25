@@ -464,7 +464,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-conflict");
     expect(await text(".comment-conflict blockquote")).toBe("Wording from another tab");
     expect(await value(edit)).toBe("First wording of mine");
-    await press("Keep my draft and use this revision");
+    await press("Go on with my text");
     await send();
     await closed();
     await page.waitForFunction(() => document.querySelector(".comment-conversation")!.textContent!.includes("First wording of mine"));
@@ -482,7 +482,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await attached(1);
     await attach("two.png", "three.png", "four.png", "five.png");
     await attached(4);
-    expect(await text(".comment-field > .comment-error")).toBe("Attach up to 4 images.");
+    expect(await text(".comment-field > .comment-error")).toBe("A comment can have 4 images.");
     await page.locator('.comment-upload-item [aria-label="Remove image"]').click();
     await attached(3);
     await page.reload();
@@ -582,7 +582,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await open();
     await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("Full", "QuotaExceededError"); }; });
     await write("Do not lose this");
-    await page.waitForFunction(() => document.body.textContent!.includes("Draft could not be saved on this device. Keep this page open."));
+    await page.waitForFunction(() => document.body.textContent!.includes("Your draft is not saved on this device. Leave this page open."));
     await comeBack();
     expect(await value()).toBe("Do not lose this");
     await page.keyboard.press("Escape");
@@ -610,7 +610,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       const phone = width === 390, all = () => page.locator('[aria-label="All comments"]').click();
       const enter = async (query: string) => {
         await open(query);
-        if (phone) await page.locator('[aria-label="Expand comments"]').click();
+        if (phone) await page.locator('.activity-grabber').click();
       };
       await page.goto("about:blank");
       const mine = api.add("u-ada", "The summary should lead with the result.", { minutesAgo: 4 });

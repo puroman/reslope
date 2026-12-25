@@ -50,7 +50,7 @@ export function FeedFilters({ listing, close, change, recent, createLocalFolder,
         : (await json<{ folder: { id: string } }>("/api/v1/me/folders", { method: "POST", body: { name } })).folder.id;
       if (id) go({ folder: id });
     } catch (failure) {
-      setError(t("The change was not saved to your account: {error}", { error: failure instanceof Error ? failure.message : t("Failed to load") }));
+      setError(t("Not saved to your account: {error}", { error: failure instanceof Error ? failure.message : t("Failed to load") }));
     }
   }
   const entry = (current: boolean) => ({ current, trailing: current && total > 0 && <Count>{total}</Count> });

@@ -9,7 +9,8 @@ import * as access from "@/lib/rbac-access";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
 import { createSite } from "@/lib/sites";
-import { operator, origin, personalToken, request, route, signIn, workspace, type Credentials } from "./fixtures/administration";
+import { routes } from "../apps/api/src/http/listener";
+import { operator, origin, personalToken, publication, request, route, signIn, workspace, type Credentials } from "./fixtures/administration";
 
 workspace("console");
 
@@ -319,3 +320,100 @@ for (const caller of ["browser", "operator"]) {
     expect((await teams.edit(patch, route({ tenantId }))).status).toBe(400);
   });
 }
+
+const app = routes("", new AbortController().signal);
+const send = (who: Credentials, method: string, path: string, data?: unknown) => app.request(request("/api/v1/" + path, who, method, data));
+async function done(who: Credentials, method: string, path: string, data?: unknown) {
+  const response = await send(who, method, path, data);
+  expect(response.status, method + " " + path).toBeLessThan(300);
+  return response.json();
+}
+
+/** Every change of a workspace that its administrator and one of the server can both make. */
+async function changeEverything(who: Credentials, team: string) {
+  const path = "tenants/" + team, { id, email } = await signIn();
+  await done(who, "PATCH", path, { name: "Studio" });
+  await done(who, "PUT", path + "/members", { email, role: "member" });
+  await done(who, "PUT", path + "/members", { userId: id, role: "admin" });
+  await done(who, "PUT", path + "/members", { userId: id, role: null });
+  await done(who, "PUT", path + "/sharing-defaults", { audience: "tenant", comments: true });
+  await done(who, "PUT", path + "/viewer-access", { viewerAccess: "view" });
+  const grantee = await signIn(), grant = { resource: { type: "tenant", id: team }, subject: { type: "user", id: grantee.id }, roleId: "tenant-admin" };
+  await done(who, "PUT", path + "/members", { email: grantee.email, role: "member" });
+  const given = await done(who, "POST", "authorization/bindings", grant);
+  await done(who, "DELETE", "authorization/bindings/" + given.id, { expectedRevision: given.revision });
+  return { id, granted: grantee.id };
+}
+const entries = async (targetId: string) => (await logs.listAdminLog({ targetId })).map(({ action, targetKind, reason, actorUserId }) => ({ action, targetKind, reason, actorUserId }));
+
+it("the server's log has what its administrator changed in a workspace", async () => {
+  const desk = await signIn(), manager = await signIn(), team = await openOffice(manager.id);
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", desk.email);
+  const { id, granted } = await changeEverything(desk.headers, team);
+  await done(desk.headers, "PATCH", "tenants/" + team, { name: "Studio" });
+  await done(desk.headers, "PATCH", "tenants/" + team, { name: "Atelier", disabled: true });
+  await done(operator, "PATCH", "tenants/" + team, { disabled: false });
+  await done(await personalToken(desk.id, "admin"), "PATCH", "tenants/" + team, { name: "Loft" });
+  const entry = (action: string, reason: string, actorUserId: string | null = desk.id) => ({ action, targetKind: "tenant", reason, actorUserId });
+  const workspaceLog = await entries(team);
+  expect(workspaceLog).toHaveLength(9);
+  expect(workspaceLog).toEqual(expect.arrayContaining([
+    entry("tenant.create", expect.stringMatching(new RegExp(`^Field office \\(office-[^)]+\\), administered by ${manager.id}$`)), null),
+    entry("tenant.update", "renamed from Field office to Studio"),
+    entry("sharing.defaults", "tenant, comments on"),
+    entry("sharing.viewer-access", "view"),
+    entry("authorization.grant", "tenant-admin for " + granted),
+    entry("authorization.revoke", "tenant-admin for " + granted),
+    entry("tenant.update", "renamed from Studio to Atelier, disabled"),
+    entry("tenant.update", "enabled", null),
+    entry("tenant.update", "renamed from Atelier to Loft"),
+  ]));
+  expect((await logs.listAdminLog({ targetId: team })).filter(({ token }) => token)).toMatchObject([{ reason: "renamed from Atelier to Loft", token: { name: "Publisher" } }]);
+  const member = (reason: string) => ({ ...entry("tenant.member.change", reason), targetKind: "user" });
+  expect(await entries(id)).toHaveLength(3);
+  expect(await entries(id)).toEqual(expect.arrayContaining(["member", "admin", "removed"].map(role => member(`${role} in ${team}`))));
+});
+
+it("the server's log leaves an administrator's own workspace to its record", async () => {
+  const manager = await signIn(), team = await openOffice(manager.id), both = await signIn(), other = await openOffice(both.id);
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", both.email);
+  for (const [who, workspaceId] of [[manager, team], [both, other]] as const) {
+    const { id } = await changeEverything(who.headers, workspaceId);
+    expect(await entries(workspaceId)).toMatchObject([{ action: "tenant.create" }]);
+    expect(await entries(id)).toEqual([]);
+  }
+  await done(await personalToken(both.id, "workspaces"), "PATCH", "tenants/" + other, { name: "Loft" });
+  expect(await entries(other)).toHaveLength(1);
+  // These use the power over the server, whoever holds them.
+  await done(await personalToken(both.id, "admin"), "PATCH", "tenants/" + other, { name: "Barn" });
+  await done({ ...both.headers, ...operator }, "PATCH", "tenants/" + other, { name: "Shed" });
+  expect(await entries(other)).toEqual(expect.arrayContaining([
+    { action: "tenant.update", targetKind: "tenant", reason: "renamed from Loft to Barn", actorUserId: both.id },
+    { action: "tenant.update", targetKind: "tenant", reason: "renamed from Barn to Shed", actorUserId: null },
+  ]));
+  // Only an administrator of the server may do this.
+  await done(both.headers, "PATCH", "tenants/" + other, { disabled: true });
+  expect(await entries(other)).toContainEqual({ action: "tenant.update", targetKind: "tenant", reason: "disabled", actorUserId: both.id });
+});
+
+it("nothing changes when the server's log cannot be written", async () => {
+  const team = await openOffice((await signIn()).id), { id, email } = await signIn(), { slug } = await publication();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const state = () => Promise.all([
+    rbacQuery("SELECT name, disabled_at FROM tenants WHERE id=$1 OR name='Never'", [team]), rbacQuery("SELECT user_id FROM tenant_members WHERE tenant_id=$1", [team]),
+    rbacQuery("SELECT disabled_at FROM users WHERE id=$1", [id]), rbacQuery("SELECT deleted_at, taken_down_at FROM sites WHERE slug=$1", [slug]),
+    rbacQuery("SELECT id FROM rbac_audit WHERE tenant_id=$1 ORDER BY id", [team]),
+  ]);
+  const before = await state();
+  for (const [method, path, data] of [
+    ["POST", "tenants", { slug: "never", name: "Never", adminUserId: id }],
+    ["PATCH", "tenants/" + team, { name: "Never" }], ["PATCH", "tenants/" + team, { disabled: true }],
+    ["PUT", `tenants/${team}/members`, { email, role: "member" }],
+    ["PATCH", "admin/users/" + id, { disabled: true, reason: "Left" }],
+    ["PATCH", "admin/artifacts/" + slug, { takenDown: true, reason: "Private" }], ["DELETE", "admin/artifacts/" + slug, { reason: "Private" }],
+  ] as const) {
+    vi.spyOn(logs, "insertAdminLog").mockRejectedValueOnce(new Error("Log offline"));
+    expect((await send({ ...operator, origin }, method, path, data)).status, method + " " + path).toBe(500);
+    expect(await state(), method + " " + path).toEqual(before);
+  }
+});

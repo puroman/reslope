@@ -143,6 +143,65 @@ it("hands out a passcode only when asked, into a private file or to the output",
   expect(asked(server, slug)).toEqual(["GET main-sharing"]);
 });
 
+it("replaces the passcode of somebody else's artifact, and reads it without a change", async ({ dir, server }) => {
+  const { slug } = await bobs(server), access = operator(server), { state } = server, code = () => state.mainLinks.get(slug)!.passcode!;
+  expect(await access("passcode", slug, "--show-passcode", "--json")).toMatchObject({ code: 1, error: { code: "no_passcode", message: expect.stringContaining("admin artifacts access set --audience passcode gives it one") } });
+  await access("set", slug, "--audience", "passcode", "--show-passcode", "--yes");
+  const old = code(), file = join(dir, "new.txt");
+  asked(server, slug);
+  expect(await access("passcode", slug, "--reset", "--yes")).toMatchObject({ code: 2 });
+  expect(await access("passcode", slug, "--reset", "--show-passcode")).toMatchObject({ code: 2 });
+  state.reasons = [];
+  expect((await access("passcode", slug, "--show-passcode", "--json")).value).toEqual({ slug, passcode: old });
+  expect(asked(server, slug)).toEqual(["GET main-sharing"]);
+  const preview = await access("passcode", slug, "--reset", "--dry-run", "--show-passcode", "--json");
+  expect(preview.value).toMatchObject({ changed: true, dryRun: true });
+  expect(preview.out).not.toContain(old);
+  expect(preview.err).toContain("has recorded this look");
+  expect(code()).toBe(old);
+  asked(server, slug);
+  const made = await access("passcode", slug, "--reset", "--yes", "--out", file, "--json");
+  expect(made).toMatchObject({ code: 0, value: { changed: true, passcodeFile: file } });
+  expect(asked(server, slug)).toEqual(["GET main-sharing", "PUT main-sharing"]);
+  expect(code()).not.toBe(old);
+  expect(readFileSync(file, "utf8")).toBe(code() + "\n");
+  expect(made.out).not.toContain(code());
+});
+
+it("lets somebody else's artifact follow its folder again, and shows what that means first", async ({ server }) => {
+  const { slug } = await bobs(server), access = operator(server), { state } = server;
+  state.followable.set(slug, { audience: "login", comments: true, source: "Atlases" } as never);
+  const preview = await access("follow", slug, "--dry-run");
+  expect(preview.out).toMatch(/private.* -> .*follows the folder "Atlases".*open to more people/);
+  expect(asked(server, slug)).toEqual(["GET main-sharing"]);
+  expect(state.followed.get(slug)).toMatchObject({ audience: "private" });
+  expect(await access("follow", slug)).toMatchObject({ code: 2 });
+  state.reasons = [];
+  expect((await access("follow", slug, "--yes", "--json")).value).toMatchObject({ changed: true, openToMore: true, after: { audience: "login", source: "folder" } });
+  expect(asked(server, slug)).toEqual(["GET main-sharing", "PUT main-sharing"]);
+  expect((await access("follow", slug, "--yes", "--json")).value).toMatchObject({ changed: false });
+  expect(asked(server, slug)).toEqual(["GET main-sharing"]);
+});
+
+it("stops all sharing of somebody else's artifact with one change", async ({ server }) => {
+  const { slug } = await bobs(server), access = operator(server), { state } = server;
+  await access("set", slug, "--audience", "login", "--yes");
+  await access("grant", slug, "--to", CARA, "--role", "viewer", "--yes");
+  await access("links create", slug, "--policy", "public");
+  asked(server, slug);
+  const preview = await access("stop", slug, "--dry-run", "--json");
+  expect(preview.value).toMatchObject({ dryRun: true, linksEnded: 1, rolesRemoved: 1, after: { audience: "private", comments: false } });
+  expect(preview.out).toContain("admin artifacts access follow or admin artifacts access set later");
+  expect(state.followed.get(slug)).toMatchObject({ audience: "login" });
+  asked(server, slug);
+  expect((await access("stop", slug, "--yes", "--json")).value).toMatchObject({ changed: true, linksEnded: 1, rolesRemoved: 1 });
+  expect(asked(server, slug)).toEqual(["GET main-sharing", "PUT main-sharing"]);
+  expect(state.followed.get(slug)).toMatchObject({ audience: "private", comments: false });
+  expect(state.shares.every(({ revoked }) => revoked)).toBe(true);
+  expect(state.mainLinks.get(slug)!.roles).toEqual([]);
+  expect((await access("stop", slug, "--yes", "--json")).value).toMatchObject({ changed: false });
+});
+
 it("changes whether viewers may edit, on its own", async ({ server }) => {
   const { slug } = await bobs(server), access = operator(server);
   const preview = await access("set", slug, "--viewers", "view", "--dry-run");
@@ -222,6 +281,8 @@ it("ends with 4 when something changed meanwhile, and shows where to look", asyn
   const moved = operator(server, { intercept: method => { if (method === "GET") return; state.mainLinks.get(slug)!.revision++; state.shares[0].revision!++; state.mainLinks.get(slug)!.roles![0].revision = state.shares[0].revision! + 5; } });
   expect(await moved("set", slug, "--audience", "login", "--yes", "--json")).toMatchObject(look);
   expect(await moved("set", slug, "--viewers", "view", "--yes", "--json")).toMatchObject(look);
+  expect(await moved("stop", slug, "--yes", "--json")).toMatchObject(look);
+  expect(await moved("follow", slug, "--yes", "--json")).toMatchObject(look);
   expect(await moved("grant", slug, "--to", CARA, "--role", "editor", "--yes", "--json")).toMatchObject(look);
   expect(await moved("links update", slug, state.shares[0].id, "--label", "x", "--json")).toMatchObject(look);
   expect(state.followed.get(slug)).toMatchObject({ audience: "private" });
@@ -364,7 +425,7 @@ it("says that a personal sign-in cannot act while it is taken down, and what is 
   expect((await access("show", slug)).value).toMatchObject({ takenDown: true, owner: { id: "account_" + BOB }, roles: null, roleCount: null, mainLink: { audience: "private" } });
   expect((await access("links list", slug)).code).toBe(0);
   expect(await access("show", slug, "--cursor", "2")).toMatchObject(restore);
-  for (const args of [["set", "--audience", "public"], ["set", "--viewers", "view"], ["grant", "--to", CARA, "--role", "viewer"], ["revoke", "--from", CARA], ["links update", "share_1", "--label", "x"]])
+  for (const args of [["set", "--audience", "public"], ["set", "--viewers", "view"], ["grant", "--to", CARA, "--role", "viewer"], ["revoke", "--from", CARA], ["follow"], ["stop"], ["links update", "share_1", "--label", "x"]])
     for (const how of ["--dry-run", ...args[0].startsWith("links") ? [] : ["--yes"]]) expect(await access(args[0], slug, ...args.slice(1), how), args.join(" ") + how).toMatchObject(restore);
   expect(await access("links update", slug, "share_1", "--label", "x")).toMatchObject(restore);
   server.state.reasons = [];
@@ -449,6 +510,12 @@ it("lets an administrator of a workspace see and change who can open an artifact
   expect(await access("set", slug, "--audience", "login", "--yes")).toMatchObject({ code: 0, value: { changed: true, after: { audience: "login" } } });
   expect(await access("set", slug, "--viewers", "view", "--yes")).toMatchObject({ code: 0, value: { changed: true } });
   expect(state.followed.get(slug)).toMatchObject({ audience: "login" });
+  expect(await access("set", slug, "--audience", "passcode", "--show-passcode", "--yes")).toMatchObject({ code: 0 });
+  const old = state.mainLinks.get(slug)!.passcode;
+  expect((await access("passcode", slug, "--reset", "--show-passcode", "--yes")).value.passcode).not.toBe(old);
+  state.followable.set(slug, { audience: "login", comments: true, source: "Atlases" } as never);
+  expect(await access("follow", slug, "--yes")).toMatchObject({ code: 0, value: { changed: true, after: { source: "folder" } } });
+  expect(await access("stop", slug, "--yes")).toMatchObject({ code: 0, value: { changed: true, after: { audience: "private" } } });
   asked(server, slug);
 
   // The address becomes an account as in the share panel.

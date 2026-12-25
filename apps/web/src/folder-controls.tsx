@@ -40,7 +40,7 @@ export function FolderControls({ folder, local, onSaved, onDeleted }: {
   }
   async function remove() {
     if (!local) { setDialog("delete"); return; }
-    if (!await confirm({ title: t("Delete the folder \"{name}\"? {detail}", { name: folder.name, detail: t("Sites are not affected.") }), danger: true, confirmLabel: t("Delete folder") })) return;
+    if (!await confirm({ title: t("Delete the folder \"{name}\"? {detail}", { name: folder.name, detail: t("The artifacts in it stay.") }), danger: true, confirmLabel: t("Delete folder") })) return;
     const next = deleteFolder(parseFolders(readLocal(FOLDERS_KEY)), folder.id);
     if (writeLocal(FOLDERS_KEY, serializeFolders(next))) onDeleted();
   }

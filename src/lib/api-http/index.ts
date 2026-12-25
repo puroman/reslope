@@ -26,7 +26,7 @@ function details(cause: object) {
   if (cause instanceof InsufficientScopeError || cause instanceof RoleRequiredError) return { code: cause.code, scope: cause.scope };
   if (cause instanceof SharingRuleError) return { code: cause.code, revision: cause.revision };
   if (cause instanceof PayloadTooLargeError)
-    return { code: "inline_upload_too_large", limitBytes: limits.inlineUploadMaxBytes, effect: "none", recovery: "upload_files" };
+    return cause.limit !== undefined ? { limitBytes: cause.limit } : { code: "inline_upload_too_large", limitBytes: limits.inlineUploadMaxBytes, effect: "none", recovery: "upload_files" };
   return {};
 }
 

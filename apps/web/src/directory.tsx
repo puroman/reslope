@@ -49,7 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     setParams(next);
   }
   async function clearHistory() {
-    if (recent && await confirm({ title: t("Clear your view history? The sites themselves are not affected."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
+    if (recent && await confirm({ title: t("Clear your view history? The artifacts themselves stay."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
   }
 
   const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
