@@ -14,7 +14,7 @@ export async function PUT(request: Request, context: { params: Promise<{ slug: s
     const { slug } = await context.params;
     const site = await getSiteBySlug(slug);
     if (!site?.currentVersionId || site.deletedAt) return privateJson({ error: "Site not found" }, 404);
-    const { actor, viewer: { session } } = await requireVisiblePermission(request, site, "site.lifecycle.manage");
+    const { actor, viewer: { session } } = await requireVisiblePermission(request, site, "site.lifecycle.manage", "Site not found");
     await assertMutationOrigin(request, site);
     const change = lifecycleChangeSchema.parse(await request.json());
     const saved = await setArtifactLifecycle(site.id, change, apiAuditContext(request, actor)).catch(error => {

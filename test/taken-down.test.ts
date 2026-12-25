@@ -54,6 +54,16 @@ for (const [name, path] of Object.entries(reads)) {
   });
 }
 
+it.each(Object.entries(reads))("%s says it also to those who could open it because everyone may", async (_, path) => {
+  const [owner, reader] = [await member(), await member()], slug = await publish(owner);
+  const [{ id }] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]);
+  await call(owner, "POST", "/api/v1/authorization/bindings", { resource: { type: "site", id }, subject: { type: "everyone" }, roleId: "viewer" });
+  const answers = async () => [(await send("GET", path(slug), reader.headers)).status, (await send("GET", path(slug))).status];
+  expect(await answers()).toEqual([200, 200]);
+  await takeDown(slug);
+  expect(await answers()).toEqual([410, 410]);
+});
+
 const address = (slug: string) => `/api/v1/artifacts/${slug}/preview-address`;
 it.each([reads["the preview page"], address])("a disabled account gets the same answer for a private and an unknown artifact: %s", async path => {
   const [owner, reader] = [await member(), await member()], slug = await publish(owner);
@@ -74,9 +84,14 @@ it("a refused change does not tell a stranger that an artifact was taken down", 
   const [owner, reader] = [await member(), await member()];
   const [secret, open] = [await publish(owner), await publish(owner, "public")];
   const rename = (slug: string, headers: Headers) => send("PATCH", "/api/v1/artifacts/" + slug, headers, { title: "Mine" });
+  const others = [["DELETE", ""], ["PUT", "/lifecycle"], ["PUT", "/description"], ["PUT", "/sharing"], ["GET", "/shares"], ["GET", "/main-sharing"], ["GET", "/views"], ["GET", "/admin-activity"], ["PUT", "/official"]] as const;
   for (const slug of [secret, open]) await takeDown(slug);
   for (const headers of [reader.headers, {}] as Headers[]) {
     expect(await rename(secret, headers)).toEqual(await rename("missing", headers));
+    for (const [method, path] of others) {
+      const ask = (slug: string) => send(method, `/api/v1/artifacts/${slug}${path}`, headers, method === "GET" ? undefined : {});
+      expect(await ask(secret), method + path).toEqual(await ask("missing"));
+    }
     expect((await rename(open, headers)).status).toBe(403);
   }
   expect((await rename(secret, owner.headers)).status).toBe(403);
