@@ -229,6 +229,149 @@ describe("Giving up an upload", () => {
   const pack = { package: { source: "folder" } };
   const submit = (id: string, headers: Headers) => send("POST", `uploads/${id}/commit?async=1`, headers, {});
   const fail = (id: string) => rbacQuery("UPDATE package_jobs SET state='failed',retryable=1 WHERE version_id=$1", [id]);
+  it("lists only open uploads and gives the same details by ID, including unfinished archive bytes", async () => {
+    const { headers } = await member(), { slug } = await made("POST", "artifacts", headers, draft);
+    const single = await upload(headers, { slug }), folder = await upload(headers, pack);
+    const archive = async () => (await made("POST", "uploads", headers, { package: { source: "archive", name: "survey.zip" } })).versionId;
+    const whole = await archive(), partial = await archive();
+    await made("PUT", "uploads/" + whole + "/files/original", headers, "archive");
+    const chunk = (query: string, bytes: string) => made("PUT", "uploads/" + partial + "/chunks?" + query, headers, bytes);
+    await chunk("index=0&final=0", "first");
+    const submitted = await upload(headers, pack), expired = await upload(headers);
+    expect((await submit(submitted.id, headers)).status).toBe(202);
+    await rbacQuery("UPDATE upload_sessions SET created_at=1 WHERE version_id=$1", [expired.id]);
+    const now = Date.now();
+    const rows = [
+      { versionId: partial, source: "archive", name: "survey.zip", title: null, targetSlug: null, receivedFiles: 0, receivedBytes: 5 },
+      { versionId: whole, source: "archive", name: "survey.zip", title: null, targetSlug: null, receivedFiles: 1, receivedBytes: 7 },
+      { versionId: folder.id, source: "folder", name: null, title: "Transect", targetSlug: null, receivedFiles: 1, receivedBytes: 17 },
+      { versionId: single.id, source: null, name: null, title: "Transect", targetSlug: slug, receivedFiles: 1, receivedBytes: 17 },
+    ].map((row, i) => ({ ...row, createdAt: now - i, expiresAt: now - i + 6 * 3600_000 }));
+    for (const row of rows) await rbacQuery("UPDATE upload_sessions SET created_at=$1 WHERE version_id=$2", [row.createdAt, row.versionId]);
+    expect(await made("GET", "uploads", headers)).toEqual({ uploads: rows });
+    for (const row of rows) expect(await made("GET", "uploads/" + row.versionId, headers)).toMatchObject({ ...row, status: "uploading" });
+    await chunk("index=1&final=1", "end");
+    expect((await made("GET", "uploads", headers)).uploads[0]).toEqual({ ...rows[0], receivedFiles: 1, receivedBytes: 8 });
+    await fail(submitted.id);
+    expect((await made("GET", "uploads", headers)).uploads).toHaveLength(4);
+  });
+
+  it("lists at most the newest 50 open uploads", async () => {
+    const { headers } = await member(), now = Date.now(), ids = [];
+    for (let i = 0; i < 51; i++) {
+      const { versionId } = await made("POST", "uploads", headers, {});
+      await rbacQuery("UPDATE upload_sessions SET created_at=$1 WHERE version_id=$2", [now - i, versionId]);
+      ids.push(versionId);
+    }
+    expect((await made("GET", "uploads", headers)).uploads.map((row: { versionId: string }) => row.versionId)).toEqual(ids.slice(0, 50));
+  });
+
+  it("keeps open uploads, jobs and their operation keys private to the caller", async () => {
+    const ada = await member(), ben = await member(), own = await appToken(ada);
+    const open = await upload(ada.headers), job = await upload(ada.headers, pack), key = randomUUID();
+    const visitor = await upload({ origin: home });
+    const guest = { cookie: visitor.cookie };
+    expect((await submit(job.id, { ...ada.headers, "idempotency-key": key })).status).toBe(202);
+    expect((await made("GET", "uploads", own)).uploads).toMatchObject([{ versionId: open.id }]);
+    expect((await made("GET", "uploads", guest)).uploads).toMatchObject([{ versionId: visitor.id }]);
+    expect((await made("GET", "operations/" + key, own)).upload).toMatchObject({ versionId: job.id, status: "queued" });
+    for (const other of [ben.headers, guest, await appToken(ben)]) {
+      expect((await made("GET", "uploads", other)).uploads).toHaveLength(other === guest ? 1 : 0);
+      for (const path of ["uploads/" + open.id, "uploads/" + job.id, "operations/" + key]) {
+        expect((await send("GET", path, other)).status).toBe(404);
+      }
+    }
+    expect(await made("GET", "uploads")).toEqual({ uploads: [] });
+    const identity = await appToken(ada, "openid");
+    for (const path of ["uploads", "uploads/jobs", "uploads/" + open.id, "operations/" + key])
+      expect(brief(await send("GET", path, identity))).toEqual([403, "insufficient_scope"]);
+    expect((await send("GET", "uploads", { ...ada.headers, "x-reslope-account": ben.id })).status).toBe(409);
+    await fail(job.id);
+  });
+
+  it("reopens the same start key and binds the publication key to just one replacement", async () => {
+    const { headers } = await member(), start = { ...headers, "idempotency-key": randomUUID() };
+    const publication = { ...headers, "idempotency-key": randomUUID() };
+    const open = () => made("POST", "uploads", start, pack);
+    const { versionId: old } = await open();
+    const write = (id: string) => made("PUT", `uploads/${id}/files/index.html`, headers, "<p>Survey</p>");
+    await write(old);
+    expect((await submit(old, publication)).status).toBe(202);
+    await fail(old);
+    expect(await open()).toEqual({ versionId: old });
+    expect(await cancel(old, headers)).toEqual([200, true]);
+    expect((await submit(old, publication)).status).toBe(404);
+    const { versionId: next } = await open();
+    expect(next).not.toBe(old);
+    expect(await open()).toEqual({ versionId: next });
+    await write(next);
+    const answers = await Promise.all([submit(next, publication), submit(next, publication)]);
+    expect(answers.map(reply => reply.status).sort()).toEqual([202, 409]);
+    expect(await runNextPackageJob()).toBe(true);
+    expect((await submit(next, publication)).json.versionId).toBe(next);
+    expect((await submit(old, publication)).status).toBe(409);
+    expect(await rbacQuery("SELECT id FROM versions WHERE id IN ($1,$2)", [old, next])).toEqual([{ id: next }]);
+  });
+
+  it("accepts a new upload ID for a keyed publication only after cancellation", async () => {
+    const { headers } = await member(), first = await upload(headers, pack), second = await upload(headers, pack);
+    const keyed = { ...headers, "idempotency-key": randomUUID() };
+    const publish = (upload_id: string) => send("POST", "publications", keyed, { upload_id, visibility: "private" });
+    expect((await publish(first.id)).status).toBe(202);
+    await fail(first.id);
+    expect(brief(await publish(second.id))).toEqual([409, "idempotency_conflict"]);
+    expect(await cancel(first.id, headers)).toEqual([200, true]);
+    expect((await publish(second.id)).status).toBe(202);
+    expect(await runNextPackageJob()).toBe(true);
+    expect((await publish(second.id)).json.versionId).toBe(second.id);
+    expect(brief(await publish(first.id))).toEqual([409, "idempotency_conflict"]);
+  });
+
+  it("never reports or releases a subsequent lease for the same key", async () => {
+    const { headers } = await member(), { id } = await upload(headers, pack), key = randomUUID();
+    expect((await submit(id, { ...headers, "idempotency-key": key })).status).toBe(202);
+    await fail(id);
+    const [{ payload }] = await rbacQuery("SELECT payload FROM package_jobs WHERE version_id=$1", [id]);
+    await rbacQuery("UPDATE publish_operations SET lease=$1 WHERE id=$2", [randomUUID(), JSON.parse(String(payload)).operation.id]);
+    const lookup = () => made("GET", "operations/" + key, headers);
+    expect(await lookup()).toEqual({ status: "running", expiresAt: expect.any(Number) });
+    expect(await cancel(id, headers)).toEqual([200, true]);
+    expect(await lookup()).toEqual({ status: "running", expiresAt: expect.any(Number) });
+  });
+
+  it.each(["cancel", "retry"])("keeps the key with the winner when %s wins the race", async winner => {
+    const { headers } = await member(), { id } = await upload(headers, pack), key = randomUUID();
+    const commit = () => submit(id, { ...headers, "idempotency-key": key });
+    const lookup = () => made("GET", "operations/" + key, headers);
+    expect((await commit()).status).toBe(202);
+    expect((await send("DELETE", "uploads/" + id, headers)).status).toBe(409);
+    expect(await takeJob(rbacQuery, id, randomUUID(), Date.now())).not.toBeNull();
+    expect(await lookup()).toMatchObject({ status: "running", upload: { versionId: id, status: "processing" } });
+    await fail(id);
+    expect(await lookup()).toMatchObject({ status: "running", upload: { versionId: id, status: "failed", retryable: true } });
+    expect((await commit()).status).toBe(409);
+    let retried = 0;
+    moments[winner === "retry" ? "opened" : "discarding"] = async () => {
+      retried = (await send("POST", "uploads/" + id + "/retry", headers, {})).status;
+    };
+    const cancelled = await send("DELETE", "uploads/" + id, headers);
+    if (winner === "cancel") {
+      expect(cancelled.json).toEqual({ cancelled: true });
+      expect(retried).toBeGreaterThanOrEqual(400);
+      expect(await lookup()).toEqual({ status: "retryable", expiresAt: expect.any(Number) });
+      expect(await runNextPackageJob()).toBe(false);
+    } else {
+      expect([retried, cancelled.status]).toEqual([202, 409]);
+      expect((await commit()).status).toBe(409);
+      expect(await runNextPackageJob()).toBe(true);
+      expect(await lookup()).toMatchObject({ status: "completed", result: { versionId: id } });
+      expect(await lookup()).not.toHaveProperty("upload");
+      expect((await commit()).json.versionId).toBe(id);
+      expect(await cancel(id, headers)).toEqual([200, false]);
+    }
+    expect(await rbacQuery("SELECT id FROM versions WHERE id=$1", [id])).toHaveLength(winner === "retry" ? 1 : 0);
+  });
+
   it.each(["submitted", "retried"])("leaves a package that is %s and taken by a worker on the way", async how => {
     const { headers } = await token(await member()), draft = await upload(headers, pack);
     if (how === "retried") { await submit(draft.id, headers); await fail(draft.id); }

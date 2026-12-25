@@ -39,6 +39,21 @@ export async function listUploadSessionsForTarget(ownerKey: string, targetSlug: 
   return (await rbacQuery("SELECT * FROM upload_sessions WHERE owner_key=$1 AND target_slug=$2", [ownerKey, targetSlug])).map(toUploadSession);
 }
 
+export async function listOpenUploads(owner: string, since: number) {
+  const rows = await rbacQuery(`WITH open_uploads AS (
+    SELECT * FROM upload_sessions u WHERE owner_key=$1 AND created_at>$2
+      AND NOT EXISTS (SELECT 1 FROM package_jobs j WHERE j.version_id=u.version_id)
+      AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.id=u.version_id)
+    ORDER BY created_at DESC, version_id LIMIT 50)
+    SELECT * FROM open_uploads UNION ALL
+    SELECT * FROM upload_sessions WHERE owner_key=$3 AND target_slug IN (SELECT version_id FROM open_uploads)
+    ORDER BY created_at DESC, version_id`, [owner, since, "mcp-parts:" + owner]);
+  const sessions = rows.map(toUploadSession), parts = sessions.filter(row => row.ownerKey !== owner);
+  return sessions.filter(row => row.ownerKey === owner).map(upload => ({
+    upload, parts: parts.filter(row => row.targetSlug === upload.versionId),
+  }));
+}
+
 export async function listUploadSessionsBefore(createdBefore: number): Promise<UploadSessionRow[]> {
   return (await rbacQuery("SELECT * FROM upload_sessions WHERE created_at<$1", [createdBefore])).map(toUploadSession);
 }

@@ -2,6 +2,8 @@
 type Query = (sql: string, params?: (string | number | null)[]) => Promise<Record<string, unknown>[]>;
 
 export const OPERATION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+// A cancelled upload has no digest until its replacement is accepted. Keep the prefix across CLI generations.
+export const REOPENED = "reopened:";
 const LEASE_MS = 5 * 60 * 1000;
 const KEY = /^[A-Za-z0-9._:-]{8,128}$/;
 
@@ -20,10 +22,11 @@ export interface SavedAnswer {
   result: unknown;
   status: number;
 }
-export type Operation = SavedAnswer & {
+export type Operation = SavedAnswer & Attempt & {
   state: "completed" | "running" | "retryable" | "expired";
   expiresAt: number;
   clientFingerprint: unknown;
+  cancelled: boolean;
 };
 
 export function assertOperationKey(key: string): void {
@@ -35,6 +38,7 @@ function describe(row: Record<string, unknown>, now: number): Operation {
   const expiresAt = Number(row.expires_at);
   return {
     state: expiresAt < now ? "expired" : row.state === "completed" ? "completed" : Number(row.lease_until) > now ? "running" : "retryable",
+    id: String(row.id), lease: String(row.lease), cancelled: row.fingerprint === REOPENED,
     expiresAt, result: row.result, status: Number(row.http_status), clientFingerprint: row.client_fingerprint,
   };
 }
@@ -66,13 +70,15 @@ export async function claimOperation(
     throw new OperationError("Publication is still in progress; retry the same key", "operation_in_progress");
   }
   if (row.state === "expired") throw new OperationError("The seven-day recovery window has expired; inspect the artifact before starting a new operation", "operation_expired", 410);
-  if (row.fingerprint !== attempt.fingerprint) throw new OperationError("This Idempotency-Key was already used with different content or parameters", "idempotency_conflict");
+  // The address in the digest changes when a cancelled upload is replaced. Bind it again on the first claim.
+  const fingerprint = String(row.fingerprint).startsWith(REOPENED) ? REOPENED + attempt.fingerprint : attempt.fingerprint;
+  if (row.fingerprint !== REOPENED && row.fingerprint !== fingerprint) throw new OperationError("This Idempotency-Key was already used with different content or parameters", "idempotency_conflict");
   const operation = describe(row, now);
   if (operation.state === "completed") return operation;
   if (operation.state === "running") throw new OperationError("Publication is still in progress; query operation status or retry the same key later", "operation_in_progress");
   const taken = await q(
-    "UPDATE publish_operations SET lease=$1,lease_until=$2 WHERE id=$3 AND lease=$4 AND state='running' AND lease_until<=$5 RETURNING id",
-    [attempt.lease, leaseUntil, attempt.id, String(row.lease), now],
+    "UPDATE publish_operations SET lease=$1,lease_until=$2,fingerprint=$6,client_fingerprint=$7 WHERE id=$3 AND lease=$4 AND state='running' AND lease_until<=$5 RETURNING id",
+    [attempt.lease, leaseUntil, attempt.id, String(row.lease), now, fingerprint, attempt.clientFingerprint],
   );
   if (taken.length) return null;
   throw new OperationError("Publication state changed; query operation status or retry the same key", "operation_in_progress");
@@ -88,6 +94,9 @@ export async function completeOperation(q: Query, { id, lease }: Attempt, status
 }
 
 /** Lets the next retry start at once. */
-export async function releaseOperation(q: Query, { id, lease }: Attempt): Promise<void> {
-  await q("UPDATE publish_operations SET lease_until=0 WHERE id=$1 AND lease=$2 AND state='running'", [id, lease]);
+export async function releaseOperation(q: Query, { id, lease }: Attempt, cancelled = false): Promise<void> {
+  // A late commit to the discarded ID can still arrive. Its 404 must leave the key free.
+  await q(`UPDATE publish_operations SET lease_until=0,
+    fingerprint=CASE WHEN $3=1 OR fingerprint LIKE $4 THEN $5 ELSE fingerprint END
+    WHERE id=$1 AND lease=$2 AND state='running'`, [id, lease, cancelled ? 1 : 0, REOPENED + "%", REOPENED]);
 }

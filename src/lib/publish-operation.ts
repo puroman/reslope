@@ -12,7 +12,7 @@ import { getSiteBySlug } from "@/lib/db-sites";
 import { toSite, toVersion } from "@/lib/metadata-model";
 import { packageJobContext, recordPackageJobResult } from "@/lib/package-job-context";
 import {
-  assertOperationKey, claimOperation, completeOperation, findOperation, OperationError, releaseOperation, type Attempt,
+  assertOperationKey, claimOperation, completeOperation, findOperation, OperationError, releaseOperation, REOPENED, type Attempt,
 } from "@/lib/publishing/operations";
 import { anonymousExpiresAt } from "@/lib/quota";
 import { checkRateLimit, withRateLimitChecked } from "@/lib/ratelimit";
@@ -42,6 +42,17 @@ export function withPatchLocations<T>(patchLocations: PatchAnswer["edits"] | und
 const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 
 export const operationId = (owner: string, key: string) => sha256(`${owner}\n${key}`);
+
+/** The CLI advances its generation after a 404, but starts at zero again if it loses its journal.
+ * After cancellation both must claim the same operation. Never redirect an existing receipt. */
+export async function publicationId(owner: string, key: string) {
+  const id = operationId(owner, key), cli = /^([a-f0-9]{64}:commit:)[1-9]\d*$/.exec(key);
+  if (!cli) return id;
+  const first = operationId(owner, cli[1] + "0");
+  const [row] = await rbacQuery(`SELECT id FROM publish_operations WHERE owner_key=$1 AND id=$2 AND fingerprint LIKE $4
+    AND NOT EXISTS (SELECT 1 FROM publish_operations WHERE id=$3)`, [owner, first, id, REOPENED + "%"]);
+  return row ? first : id;
+}
 
 export async function operationOwner(request: Request): Promise<string> {
   await assertPresentedBearerAlive(request, await resolveSession(request));
@@ -105,15 +116,19 @@ async function assertMayPublish(request: Request, path: string): Promise<void> {
 }
 
 /** A queued package job finishes the attempt itself, so its lease has to stay. */
-async function releaseUnlessQueued(owner: string, { id, lease }: Attempt): Promise<void> {
+async function releaseUnlessQueued(owner: string, attempt: Attempt): Promise<void> {
   await rbacTransaction(async q => {
-    const jobs = await q("SELECT payload FROM package_jobs WHERE owner_key=$1 AND expires_at>$2", [owner, Date.now()]);
-    const queued = jobs.some(job => {
-      const { operation } = JSON.parse(String(job.payload)) as { operation?: Attempt };
-      return operation?.id === id && operation.lease === lease;
-    });
-    if (!queued) await releaseOperation(q, { id, lease });
+    if (!await operationUpload(q, owner, attempt)) await releaseOperation(q, attempt);
   });
+}
+
+export async function operationUpload(q: RbacQuery, owner: string, { id, lease }: Attempt) {
+  const jobs = await q("SELECT version_id,state,retryable,payload FROM package_jobs WHERE owner_key=$1 AND expires_at>$2", [owner, Date.now()]);
+  for (const job of jobs) {
+    const { operation } = JSON.parse(String(job.payload)) as { operation?: Attempt };
+    if (operation?.id === id && operation.lease === lease)
+      return { versionId: job.version_id, status: job.state, retryable: Boolean(job.retryable) };
+  }
 }
 
 async function publishOnce(request: Request, key: string, run: (request: Request) => Promise<Response>): Promise<Response> {
@@ -123,7 +138,7 @@ async function publishOnce(request: Request, key: string, run: (request: Request
   const url = new URL(request.url), path = requestPath(request);
   await assertMayPublish(request, path);
   const bytes = new Uint8Array(await (await readBodyWithinUploadLimit(request)).arrayBuffer());
-  const attempt = { id: operationId(owner, key), lease: randomUUID() };
+  const attempt = { id: await publicationId(owner, key), lease: randomUUID() };
   const fingerprint = await requestDigest(request, url, bytes);
   const clientFingerprint = request.headers.get("x-artifact-operation-input");
   const saved = await rbacTransaction(q => claimOperation(q, { ...attempt, owner, fingerprint, clientFingerprint }, Date.now()));
@@ -164,9 +179,10 @@ export async function recoverPublicationOperation(request: Request, legacyFinger
   const key = request.headers.get("idempotency-key");
   if (!key) return;
   const owner = await operationOwner(request);
-  const operation = await findOperation(rbacQuery, { id: operationId(owner, key), owner }, Date.now);
+  const operation = await findOperation(rbacQuery, { id: await publicationId(owner, key), owner }, Date.now);
   if (!operation) return;
   if (operation.state === "expired") throw new OperationError("Operation recovery expired; inspect the artifact before publishing again", "operation_expired", 410);
+  if (operation.cancelled) return;
   const legacy = operation.clientFingerprint !== request.headers.get("x-artifact-operation-input");
   if (legacy && (!legacyFingerprint || operation.clientFingerprint !== legacyFingerprint)) {
     throw new OperationError("The operation key was reused with different publication arguments", "idempotency_conflict");
