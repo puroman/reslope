@@ -27,6 +27,7 @@ import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { signIns } from "./sign-ins.js";
 import { uploading } from "./uploads.js";
+import { cardOf, filingOptions, prepareFiling, readFiling, type FilingFlags } from "./publish-filing.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
@@ -142,6 +143,7 @@ Common tasks:
   reslope pins add YOUR_SLUG                 # keep it at the top of my library
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
+  reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -520,7 +522,7 @@ function publishing(s: Session) {
   const options = async (flags: PublicationFlags) => ({
     ...flags, capabilities: await capabilities(flags.capabilities), onProgress: json() ? undefined : err,
   });
-  program.command("publish")
+  filingOptions(program.command("publish")
     .option("--operation-key <key>", t("publication identity; reuse to recover, change to publish another copy"))
     .option("--official", t("designate the uploaded version as the only official version"))
     .option("--draft", t("Mark as Draft"))
@@ -530,16 +532,17 @@ function publishing(s: Session) {
     .option("-t, --title <title>", t("site title"))
     .option("--description <text>", t("one-line description, up to 200 characters"))
     .option("--visibility <state>", t("request main-link access with publication (private, team, unlisted or public)"), parseVisibility)
-    .option("-s, --share <policy>", t("deprecated advanced share: public, login, email, passcode, or none (default); creates an independent discussion"), parsePolicy, false)
-    .action(async (target: string, flags: PublicationFlags) => {
+    .option("-s, --share <policy>", t("deprecated advanced share: public, login, email, passcode, or none (default); creates an independent discussion"), parsePolicy, false))
+    .addHelpText("after", t("Tags, card and folder are checked first, and saved right after the content. If one of them is not saved, the exit code is 5 and the message has a command for each that finishes it. A repeated publication does not replace them: it says what is not as you asked."))
+    .action(async (target: string, flags: PublicationFlags & FilingFlags) => {
       if (flags.official && flags.draft) usage("Draft and Official cannot be set together");
       if (flags.visibility && flags.share) usage("--visibility changes main-link access. Create an independent link with reslope share after publishing.");
-      const c = client(), opts = await options(flags);
+      const asked = await readFiling(target, flags), c = client(), opts = await options(flags), file = asked && await prepareFiling(s, c, asked, flags.operationKey);
       const result = target === "-" ? await publishHtml(c, await io.stdin(), { ...opts, onProgress: undefined }) : await publishPath(c, target, opts);
       const { site, siteUrl, readerUrl, route, share, shareError } = result;
       const { slug, kind, title, versionId, access, visibilityError, visibility, officialVersionId, officialRevision } = site;
-      const description = await details(c, site, flags);
-      const preview = !result.replayed && kind !== "document" && versionId
+      const description = await details(c, site, flags), filed = await file?.(site, result.replayed);
+      const preview = !asked?.card && !result.replayed && kind !== "document" && versionId
         ? await c.sitePreview(slug, versionId).catch(() => undefined) : undefined;
       const args = preview?.previewNextStep?.arguments;
       const previewNextStep = args && {
@@ -549,17 +552,19 @@ function publishing(s: Session) {
       const steps = guidance(c, site);
       const requested = flags.visibility ? { versionId, access, visibilityError } : {};
       emit({ ...description, ...requested, ...steps, officialVersionId, officialRevision, visibility, slug, kind, title,
-        siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep }, () => {
+        siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep, ...filed?.fields }, () => {
         out(`Published ${title} (${kind}, slug ${slug})`);
         out("  site:  " + siteUrl);
         out(`  access: ${requested.access ?? visibility ?? "unknown"} (copying does not change access)`);
         if (share) out(`  share: ${link(share)}  ← give this one to readers`);
+        filed?.lines.forEach(line => io.out(line));
         if (previewNextStep) out("  " + previewNextStep.message + "\n  " + previewNextStep.command);
         if ("notice" in site && site.notice) err("note: " + site.notice);
       });
       report(s, steps);
       const missing = partial(s, site, flags, { description: description.descriptionError, share: shareError });
-      if (missing) throw missing;
+      if (missing && filed?.error) throw new CliError(missing.message + "\n" + filed.error.message, EXIT.partly);
+      if (missing ?? filed?.error) throw missing ?? filed?.error;
     });
   const states = t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)");
   program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
@@ -1084,14 +1089,7 @@ function library(s: Session) {
           case "clear": return c.clearSitePreview(slug, guard);
           case "auto": return c.setSitePreview(slug, { auto: true }, guard);
           case "page": return c.setSitePreview(slug, { page: true }, guard);
-          case "png": return c.setSitePreview(slug, { png: await readFile(flags.png!, "base64") }, guard);
-          case "html": return c.setSitePreview(slug, { html: await readFile(flags.html!, "utf8") }, guard);
-          case "card": {
-            let card;
-            try { card = JSON.parse(flags.card!); } catch { return usage("--card must be JSON"); }
-            if (!card || typeof card !== "object" || Array.isArray(card)) usage("--card must be a JSON object");
-            return c.setSitePreview(slug, { card }, guard);
-          }
+          case "png": case "html": case "card": return c.setSitePreview(slug, await cardOf(flags), guard);
           default: return c.sitePreview(slug);
         }
       }
