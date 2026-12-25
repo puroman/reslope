@@ -14,6 +14,7 @@ import type { PackageProgress } from "@/lib/package-processing";
 import * as jobs from "@/lib/packages/jobs";
 import { requestBase } from "@/lib/public-base";
 import { currentPublishOperation, withBackgroundOperation, type ActiveOperation } from "@/lib/publish-operation";
+import { forgetOperation } from "@/lib/publishing/operations";
 import { resolveSession } from "@/lib/session";
 import { capturePasscodeAdmission, hashToken, shareTokenFromRequest } from "@/lib/share";
 import type { Session } from "@/lib/types";
@@ -156,6 +157,15 @@ export async function runNextPackageJob(): Promise<boolean> {
   return true;
 }
 
+export async function dropExpiredPackageJobs(): Promise<void> {
+  const now = Date.now();
+  // Most turns find none, and a transaction would hold up all other changes.
+  if (!await jobs.hasExpiredJobs(rbacQuery, now)) return;
+  await rbacTransaction(async q => {
+    for (const operation of await jobs.dropExpiredJobs(q, now)) await forgetOperation(q, operation);
+  });
+}
+
 let worker: { stop(): Promise<void> } | undefined;
 
 export function startPackageWorker() {
@@ -163,7 +173,7 @@ export function startPackageWorker() {
   let stopping = false, timer: NodeJS.Timeout | undefined, running: Promise<void>;
   async function turn() {
     try {
-      await jobs.dropExpiredJobs(rbacQuery, Date.now());
+      await dropExpiredPackageJobs();
       await sweepExpiredSessions();
       await runNextPackageJob();
     } catch (error) { console.error("[package-worker]", error); }
