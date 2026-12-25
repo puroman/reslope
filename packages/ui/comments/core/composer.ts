@@ -3,7 +3,7 @@ import type { CommentAnchor, CommentAttachment, CommentMessage, CommentScope, Co
 import { normalizedMentions, rebaseMentions, type CommentMention } from "@reslope/contracts/discussions/mention-types";
 import { createDraftShelf, draftKey, hasContent, type Draft, type DraftStore } from "./drafts";
 import { pickImages, type Upload } from "./images";
-import { statusOf, threadWith, type DiscussionSource, type FeedClock } from "./feed";
+import { statusOf, type DiscussionSource, type FeedClock } from "./feed";
 
 /** What the reader is writing. */
 export type Target =
@@ -97,12 +97,12 @@ function nothingSaved(cause: unknown, repeated: boolean) {
 }
 
 /** Finds the target of a stored draft again, or null when this reader may no longer write there. */
-async function revive(draft: Draft, source: Pick<DiscussionSource, "access" | "thread" | "replies">, viewerId: string | null): Promise<Target | null> {
+async function revive(draft: Draft, source: Pick<DiscussionSource, "access" | "thread">, viewerId: string | null): Promise<Target | null> {
   if (draft.kind === "create") {
     const access = await source.access(draft.scope);
     return draft.anchor && access.canCreate && access.userId === viewerId ? { kind: "create", scope: draft.scope, anchor: draft.anchor } : null;
   }
-  const thread = await (draft.messageId ? threadWith(source, draft.threadId!, draft.messageId) : source.thread(draft.threadId!));
+  const thread = await source.thread(draft.threadId!);
   if (draft.kind === "reply") return thread.permissions.canReply ? { kind: "reply", thread } : null;
   const message = thread.messages.items.find(item => item.id === draft.messageId);
   return message && thread.permissions.messages[message.id]?.canEdit ? { kind: "edit", thread, message } : null;
@@ -387,7 +387,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     },
 
     /** Brings back the newest draft that fits this page, once. A draft that cannot be opened stays in the list. */
-    async restore(fits: (draft: Draft) => boolean, source: Pick<DiscussionSource, "access" | "thread" | "replies">, viewerId: string | null): Promise<Target | null> {
+    async restore(fits: (draft: Draft) => boolean, source: Pick<DiscussionSource, "access" | "thread">, viewerId: string | null): Promise<Target | null> {
       update({ drafts: shelf.list() });
       if (restored) return null;
       const turn = ++restoreTurn;
