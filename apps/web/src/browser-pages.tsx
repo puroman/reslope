@@ -3,47 +3,20 @@ import MainPasscodeForm from "@reslope/ui/reader/main-passcode-entry";
 import { ForgetUnavailableVisit } from "./recent-directory";
 import { ArtifactPage } from "./reader";
 import type { BrowserIdentity } from "@reslope/contracts/browser";
-import { switchAccount } from "@reslope/ui/account/switch-account";
-import { useUi } from "@reslope/ui/runtime";
-import { useState } from "react";
 import { SignInLinks } from "./approval";
 import { FileX, History, LockKeyhole, UserX } from "lucide-react";
 import { focusFeedback, focusStack } from "./focus-classes";
 import { HomeLink } from "./home-link";
 import type { translator } from "./i18n";
 import { usePasscodeSubmit } from "./passcode-submit";
-import { loginPath, mountedPath } from "./paths";
+import { mountedPath } from "./paths";
 import type { ShellPage } from "./presentation";
+import { SignInButton } from "./sign-in-button";
 
 type Translator = ReturnType<typeof translator>;
 
 export { AuthorizationPage, SignInLinks } from "./approval";
 export { DeviceActivationPage } from "./device-approval";
-
-/** One button: another account, or the first one. */
-function ReaderRecoveryActions({ identity, basename, t, primary = true }: { identity: BrowserIdentity; basename: string; t: Translator; primary?: boolean }) {
-  const { path } = useUi();
-  const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
-  async function signIn(another: boolean) {
-    setStatus("busy");
-    try {
-      const target = location.pathname + location.search + location.hash;
-      const href = loginPath(target) + (another ? "&switch_account=1" : "");
-      if (another) {
-        const logout = await fetch(mountedPath(basename, "/api/v1/auth/logout"), { method: "POST", credentials: "same-origin", cache: "no-store" });
-        if (!logout.ok || (await logout.json()).ok !== true) throw new Error("Sign-out failed");
-      }
-      location.assign(mountedPath(basename, href));
-    } catch {
-      setStatus("failed");
-    }
-  }
-  return <>
-    {identity.oidcEnabled && <Button {...primary && { variant: "primary", size: "lg", className: "w-full" }} disabled={status === "busy"}
-      onClick={() => identity.user ? switchAccount({ leave: another => void signIn(another), close() {}, path }) : void signIn(false)}>{identity.user ? t("Switch account") : t("Sign in")}</Button>}
-    {status === "failed" && <p role="alert">{t("Could not sign out. Please try again.")}</p>}
-  </>;
-}
 
 export function MainPasscodePage({ page, basename, t }: { page: Extract<ShellPage, { page: "main-passcode" }>; basename: string; t: Translator }) {
   const { slug, version, error, identity } = page;
@@ -51,7 +24,7 @@ export function MainPasscodePage({ page, basename, t }: { page: Extract<ShellPag
   const action = mountedPath(basename, `/api/v1/artifacts/${encodeURIComponent(slug)}/main-sharing/unlock`);
   return <MainPasscodeForm action={action} onSubmit={onSubmit} homeHref={mountedPath(basename, "/")} version={version} error={unavailable ? "unavailable" : error}
     label={identity.user?.email || identity.user?.displayName} signInEnabled={identity.oidcEnabled} t={t}>
-    <ReaderRecoveryActions identity={identity} basename={basename} t={t} primary={false} />
+    {identity.oidcEnabled && <SignInButton another={!!identity.user} basename={basename} t={t} />}
   </MainPasscodeForm>;
 }
 
@@ -83,7 +56,7 @@ export function NoAccess({ title, opens, identity, basename, t }: { title: strin
     {t("Ask the person who sent you this link for access.")}
   </>}>
     <div className={focusStack}>
-      <ReaderRecoveryActions identity={identity} basename={basename} t={t} />
+      {oidcEnabled && <SignInButton another={!!user} basename={basename} t={t} variant="primary" size="lg" className="w-full" />}
       {!signIn && <HomeLink quiet={oidcEnabled} t={t} />}
     </div>
   </FocusCard>;

@@ -7,6 +7,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Changed
 
 - **The pages before an artifact are much plainer.** Approving a program, "Access denied", "Page not found" and a link that no longer works each show a title, one or two sentences and one main button. The approval still says who the program acts as, what it may do and how to stop it.
+- **Signing in from the Reslope app takes one short page.** It names the account, says that the app gets full access and warns you to allow only a sign-in you started yourself. "Switch account" is there too, and on a phone every button is on the first screen.
 - **Without signing in, a private artifact asks you to sign in.** With an account that has no access, the page names it and offers "Switch account".
 - **A shared folder looks like the library.** Its cards have pictures, and the name of the person who shared it stands once at the top. "Can comment" and the workspace on each card are gone.
 

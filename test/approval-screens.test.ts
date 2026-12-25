@@ -89,6 +89,49 @@ it.each([
   }
 });
 
+const own: Extract<BrowserAuthorization, { kind: "consent" }> = {
+  kind: "consent", clientName: "Reslope app", clientHost: null, accountLabel: "Hana", requestId: "pending-request",
+  scopes: ["openid", "email", "artifacts:read", "artifacts:write", "session"], returnKind: "native", returnHost: "dev.reslope.app",
+};
+
+it.each([
+  ["native", "phone", "another app could take over the sign-in."],
+  ["loopback", "computer", "another program may be asking."],
+] as const)("asks for full access on one short page (%s)", async (returnKind, device, other) => {
+  await show(h(AuthorizationPage, { basename, t, result: { ...own, returnKind } }));
+  expect(host.querySelector("header")!.textContent).toBe(`Approve Reslope on this ${device}?` +
+    "The app gets full access to your account: it can read, publish and comment as you. You are signed in as Hana. You can revoke this in Settings.");
+  expect(host.querySelector(".ds-banner[data-tone=warning]")!.textContent)
+    .toBe(`Allow only if you pressed "Sign in" in the Reslope app yourself just now. Otherwise deny: ${other}`);
+  const buttons = [...host.querySelectorAll("button")];
+  expect(buttons.map(button => [button.textContent, button.type, button.dataset.variant])).toEqual([
+    ["Allow", "submit", "primary"], ["Deny", "submit", "secondary"], ["Switch account", "button", "ghost"],
+  ]);
+  expect(host.querySelector(".ds-banner")!.compareDocumentPosition(buttons[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(host.contains(document.activeElement)).toBe(false);
+  const form = host.querySelector("form")!;
+  expect([form.method, new URL(form.action).pathname]).toEqual(["post", "/team/oauth/decision"]);
+  for (const [i, decision] of ["allow", "deny"].entries()) {
+    expect([...new FormData(form, buttons[i])]).toEqual([["request", own.requestId], ["decision", decision]]);
+  }
+});
+
+it("keeps the list of permissions for another app that uses the same name", async () => {
+  await show(h(AuthorizationPage, { basename, t, result: { ...own, scopes: ["artifacts:read"] } }));
+  expect(host.querySelector("h1")!.textContent).toBe("Allow Reslope app to use your artifacts?");
+  expect(host.querySelector("[aria-label='Requested permissions']")).not.toBeNull();
+  expect(host.textContent).not.toMatch(/Approve Reslope|Switch account/);
+});
+
+it("signs out before another account signs in, and says when that failed", async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", fetch);
+  await show(h(AuthorizationPage, { basename, t, result: own }));
+  await act(async () => host.querySelector<HTMLButtonElement>("button[type=button]")!.click());
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/team/api/v1/auth/logout", expect.objectContaining({ method: "POST" }));
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not sign out. Please try again.");
+});
+
 it("keeps the encoded device code across login without offering approval before sign-in", async () => {
   await show(h(DeviceActivationPage, { basename, t, initialCode: "A+B &", identity: { oidcEnabled: true, user: null } }));
   expect(login("a").searchParams.get("return_to")).toBe("/team/activate?code=A%2BB+%26");
