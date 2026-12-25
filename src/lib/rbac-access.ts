@@ -1,5 +1,6 @@
 import { membershipRefusal, strongestGrant } from "@/lib/access/membership";
 import { resolveAdmin, tokenAdmin } from "@/lib/admin";
+import { administers } from "@/lib/administered-site";
 import { EditForbiddenError } from "@/lib/auth";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getUser } from "@/lib/db-accounts";
@@ -61,7 +62,9 @@ async function administrator(request: Request, tenant: string, session: Session 
 }
 
 export async function managementRole(request: Request, site: Site, session: Session | null): Promise<ResourceRole | null> {
-  return managementReason(request) ? administrator(request, site.tenantId, session) : null;
+  if (!managementReason(request)) return null;
+  if (administers(request, site.id) && await tokenAdmin(session, "artifacts")) return "platform-admin";
+  return administrator(request, site.tenantId, session);
 }
 
 /** What `administrator` is for a browser, for a personal token. Only the management of a workspace asks here, never access to an artifact. */

@@ -7,7 +7,12 @@ import type { Sidebar } from "./app/calls";
 export const scripts = {
   read: `document.documentElement.dataset.sidebar`,
   change: `new Promise(done => new MutationObserver((_changes, observer) => { observer.disconnect(); done(); }).observe(document.documentElement, { attributeFilter: ["data-sidebar"] }))`,
-  toggle: `void dispatchEvent(new Event("reslope:toggle-sidebar"))`,
+  // A field that has the focus loses it, as with a button in the page. Else Escape and the next keys would still be for the field.
+  toggle: `{
+    const field = document.activeElement;
+    if (field?.matches("input, textarea, select, [contenteditable]") && !field.closest("dialog, [role=dialog]")) field.blur();
+    void dispatchEvent(new Event("reslope:toggle-sidebar"));
+  }`,
 };
 
 export interface PageSidebar {

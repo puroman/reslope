@@ -15,6 +15,11 @@ export function withParam<K extends string>(
   return c => handler(c.req.raw, { params: Promise.resolve({ [name]: c.req.param()[name] } as Record<K, string>) });
 }
 
+/** For an address with several parts to fill in. */
+export function withParams<Names extends string>(handler: (request: Request, context: { params: Promise<Record<Names, string>> }) => Promise<Response>): Adapter {
+  return c => handler(c.req.raw, { params: Promise.resolve(c.req.param() as Record<Names, string>) });
+}
+
 export function identityRouter(routes: Record<string, Route>) {
   const app = new Hono();
   for (const [path, methods] of Object.entries(routes)) {
