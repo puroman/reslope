@@ -325,13 +325,14 @@ const pick = (drawing: string, label: string, about: string, click: () => void, 
 
 /** What the main process has last said about the library's folder and the login. */
 let facts: LibraryFacts | null = null;
-async function learn() {
+/** The person has turned on the opening at login, and it was still off after that. */
+let refused = false;
+async function learn(turnedOn = false) {
   facts = await app.library();
+  refused = facts?.login === "off" && (refused || turnedOn);
   // A form keeps what was typed in it.
   if (screen !== "add") draw();
 }
-/** The person has turned on the opening at login. If it is still off then, macOS has not allowed it. */
-let wanted = false;
 const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1e9).toFixed(1).replace(".0", "") }) : t("{size} MB", { size: Math.round(bytes / 1e6) });
 
 /** The library on this computer in Settings. */
@@ -351,11 +352,11 @@ function librarySection({ id, name }: Account) {
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
           : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" })),
       folder && row("folder", folder, space.filter(Boolean).join(", "), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
-      state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : login === "off" && wanted ? t("macOS has not allowed this. Look under Login Items in System Settings.")
+      state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : refused ? t("macOS has not allowed this. Look under Login Items in System Settings.")
         : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
       login === "approval" && button(t("Open System Settings"), "btn sm", () => void app.approveLogin()),
       h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(!!login && login !== "off"), "aria-label": t("Open Reslope when you log in"), disabled: !login || login === "off" && !folder,
-        click: () => void app.openAtLogin(wanted = login === "off").then(learn) }))),
+        click: () => void app.openAtLogin(login === "off").then(() => learn(login === "off")) }))),
     folder && h("p", { class: "note" }, t("Include the data folder in your backups. Quit Reslope before you copy it by hand.")));
 }
 
@@ -586,7 +587,7 @@ function draw() {
   // And the keyboard goes on at the same button, or in the same row, or in the next one.
   if (name === drawn && focused instanceof HTMLButtonElement && document.activeElement === document.body) {
     const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
-    ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus();
+    ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
   const cover = menu || !!screen;
   if (cover !== covered) void app.cover(covered = cover);
