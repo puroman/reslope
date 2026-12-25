@@ -24,6 +24,24 @@ function workspaceLine({ id, slug, name, role, disabledAt, defaultUserCount, sit
     ...defaultUserCount === undefined ? [] : [count(defaultUserCount, "default of {n} account", "default of {n} accounts")],
     ...disabledAt === null ? [] : [t("disabled {date}", { date: when(disabledAt) })]].map(oneLine).join("\t");
 }
+/** The one workspace with this ID or slug. `list` is the command that shows them. */
+function pick(rows: Workspace[], text: string, list: string) {
+  const name = text.trim();
+  if (!name) usage("Name the workspace by its ID or slug");
+  const found = rows.filter(row => row.id === name || row.slug === name);
+  if (!found.length) throw new CliError(t("You see no workspace with the ID or slug {name}. The ones you see: {list}", { name, list }), EXIT.failed, { code: "not_found", next: list });
+  if (found.length > 1) throw new CliError([t("{name} is the ID of one workspace and the slug of another. Name the one you mean by the word that only it has:", { name }), ...found.map(workspaceLine)].join("\n"), EXIT.usage, { code: "several_workspaces" });
+  return found[0];
+}
+/** The same where only the ID was possible before. So an ID stays valid when it is also the slug of another workspace. */
+export const pickById = (rows: Workspace[], text: string, list: string) => rows.find(row => row.id === text.trim()) ?? pick(rows, text, list);
+/** The server gives each new workspace such an ID, and nobody can choose one as a slug. An older ID can look like a slug. */
+export const isWorkspaceId = (word: string) => word === SHARED || word === ANONYMOUS || word.startsWith("tenant_");
+/** The one of `rows` that a word names, for lists that have IDs and no slugs. Only a word that is no ID there costs a request. */
+export async function among<T extends { id: string }>(c: ReslopeClient, rows: T[], text: string, list: string) {
+  const word = text.trim(), id = isWorkspaceId(word) || rows.some(row => row.id === word) ? word : pickById((await c.workspaces()).tenants, word, list).id;
+  return rows.find(row => row.id === id);
+}
 export const roleName = (role: Role | null) => t(role === "admin" ? "administrator" : role === "member" ? "member" : "not a member");
 
 interface Blocker { code: "default_workspace" | "owns_artifacts" | "last_administrator"; text: string }
@@ -187,17 +205,14 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
   /** The one workspace with this ID or slug. */
   async function find(c: ReslopeClient, rows: Workspace[], text: string) {
     const name = text.trim();
-    if (!name) usage("Name the workspace by its ID or slug");
-    const found = rows.filter(row => row.id === name || row.slug === name);
     // The address says whether the token lacks the power. That comes first, because the list cannot tell.
-    if (!found.length && !rows.some(platform)) await c.workspace(name).catch(error => {
+    if (name && !rows.some(row => platform(row) || row.id === name || row.slug === name)) await c.workspace(name).catch(error => {
       const { status, code } = answer(error) ?? {};
       if (status !== 404 && code !== "role_required") throw error;
     });
-    if (!found.length) throw new CliError(t("You see no workspace with the ID or slug {name}", { name }), EXIT.failed, { code: "not_found", next: next("workspace list") });
-    if (found.length > 1) throw new CliError([t("{name} is the ID of one workspace and the slug of another. Name the one you mean by the word that only it has:", { name }), ...found.map(workspaceLine)].join("\n"), EXIT.usage, { code: "several_workspaces" });
-    if (found[0].id === ANONYMOUS) refuse(t("The workspace {id} holds the artifacts without an owner. It has no members and cannot be changed. See its artifacts: {command}", { id: ANONYMOUS, command: next("admin artifacts list --without-owner") }), "builtin_workspace");
-    return found[0];
+    const found = pick(rows, text, next("workspace list"));
+    if (found.id === ANONYMOUS) refuse(t("The workspace {id} holds the artifacts without an owner. It has no members and cannot be changed. See its artifacts: {command}", { id: ANONYMOUS, command: next("admin artifacts list --without-owner") }), "builtin_workspace");
+    return found;
   }
 
   reads(workspace.command("list")).description(t("List your workspaces with your role. An administrator of the server (login --allow admin) and the operator token see all of them, with their numbers of artifacts and accounts"))

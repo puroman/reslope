@@ -130,7 +130,7 @@ it("defaults show gives my own choice or the workspace's, in my default workspac
 
 it("defaults name the possible workspaces when there is none to use", async ({ server }) => {
   const possible = { value: undefined, error: { message: expect.stringMatching(/ws_design {2}Design\n {2}ws_sales {2}Sales$/) } };
-  expect(await defaults(server)("show", "--workspace", "ws_x", "--json")).toMatchObject({ code: 1, ...possible });
+  expect(await defaults(server)("show", "--workspace", "tenant_x", "--json")).toMatchObject({ code: 1, ...possible });
   server.state.home = null;
   expect(await defaults(server)("show", "--json")).toMatchObject({ code: 2, ...possible });
   server.state.home = { id: "ws_old", name: "Old", disabledAt: 1 };
@@ -139,6 +139,33 @@ it("defaults name the possible workspaces when there is none to use", async ({ s
   for (const args of [["show"], ["set", "--audience", "private"], ["clear"]]) expect(await defaults(server)(...args, "--workspace", " ", "--json")).toMatchObject({ code: 2, value: undefined });
   expect(await defaults(server)("set", "--json")).toMatchObject({ code: 2, value: undefined });
   expect(server.state.requests).toEqual([]);
+});
+
+/** Ann is in Sales, whose slug is not its ID, and in Old, which is disabled. The list of the defaults has no slugs. */
+function slugs({ state }: FakeServer) {
+  const ann = state.account(email);
+  state.workspaces.push({ id: "ws_sales", slug: "sales", name: "Sales", disabledAt: null }, { id: "tenant_old", slug: "old", name: "Old", disabledAt: 5 }, { id: "tenant_2", slug: "foreign", name: "Foreign", disabledAt: null });
+  for (const id of ["ws_sales", "tenant_old"]) state.join(ann, id);
+}
+const lookups = (server: FakeServer) => server.state.requests.filter(({ path }) => path === "/api/v1/tenants").length;
+
+it("defaults take the slug or the ID of a workspace, and change nothing for an unknown word", async ({ server }) => {
+  slugs(server);
+  const cli = defaults(server), list = `reslope --base=${server.url} workspace list`;
+  expect((await cli("show", "--workspace", "ws_sales", "--json")).value.workspace.id).toBe("ws_sales");
+  expect(await cli("show", "--workspace", "tenant_x")).toMatchObject({ code: 1 });
+  expect(lookups(server)).toBe(0);
+  expect((await cli("show", "--workspace", "sales", "--json")).value.workspace).toEqual({ id: "ws_sales", name: "Sales" });
+  expect(lookups(server)).toBe(1);
+  expect((await cli("set", "--comments", "off", "--workspace", "sales", "--json")).value).toMatchObject({ changed: true, workspace: { id: "ws_sales" } });
+  expect([...server.state.ownDefaults.keys()]).toEqual(["ws_sales"]);
+  // What it suggests has the ID.
+  expect((await from(defaults, server, "PUT", 1, () => Response.json({}))("clear", "--workspace", "sales", "--json")).error.next).toBe(`reslope --base=${server.url} defaults show --workspace=ws_sales`);
+  const puts = sent(server, "PUT");
+  for (const word of ["nowhere", "foreign"]) for (const args of [["show"], ["clear", "--yes"], ["set", "--audience", "private"], ["set", "--audience", "private", "--dry-run"]])
+    expect(await cli(...args, "--workspace", word, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "not_found", next: list, message: `You see no workspace with the ID or slug ${word}. The ones you see: ${list}` } });
+  expect(await cli("clear", "--workspace", "old")).toMatchObject({ code: 1, err: expect.stringMatching(/^You are in no active workspace with the ID or slug old\./) });
+  expect(sent(server, "PUT")).toBe(puts);
 });
 
 it("defaults set keeps what is not named, and asks only when the default opens further", async ({ server }) => {

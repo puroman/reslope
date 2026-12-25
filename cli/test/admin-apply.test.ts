@@ -143,7 +143,7 @@ it("a change during the question is exit 4, and nothing is sent", async ({ dir, 
 it("a file of an older state is exit 4 and says what helps, also with --dry-run", async ({ dir, server }) => {
   const { design } = fill(server), exported = (await administrator(server)("export")).out, text = exported.replace("name: Sales", "name: Sale").replace("version: 1\n", "");
   design.name = "Other";
-  for (const flag of ["--yes", "--dry-run"]) expect(await apply(server, dir, text, undefined, flag)).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(/admin diff[^]*export again[^]*"revision"/) } });
+  for (const flag of ["--yes", "--dry-run"]) expect(await apply(server, dir, text, undefined, flag)).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(/admin diff[^]*export again[^]*"revision"/), next: expect.stringMatching(/^reslope --base=\S+ admin diff \S+$/) } });
   expect(sent(server)).toEqual([]);
   expect(await apply(server, dir, text.replace(/revision: .*\n/, ""))).toMatchObject({ code: 0, value: { done: [{ step: "workspace.rename" }, { step: "workspace.rename" }] } });
   // With the revision of the answer, the file fits again.
