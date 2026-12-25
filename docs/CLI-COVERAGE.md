@@ -249,17 +249,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List my workspaces | member | `reslope workspace list` |  |
 | See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` |  |
-| Rename a workspace | workspace admin | `reslope workspace rename` |  |
+| Rename a workspace | workspace admin | `reslope workspace rename`, `reslope admin apply` |  |
 | List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` |  |
-| Add a member | workspace admin | `reslope workspace members add` |  |
-| Change a member's role | workspace admin | `reslope workspace members set --role` |  |
+| Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` |  |
+| Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` |  |
 | Remove a member | workspace admin | `reslope workspace members remove` |  |
 | See the workspace's sharing defaults | workspace admin | Not yet |  |
 | Set the default audience and comments | workspace admin | Not yet |  |
 | See and set whether viewers may edit | workspace admin | Not yet |  |
 | Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
-| Create a workspace with its first administrator | server admin | `reslope workspace create --admin` |  |
-| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable` |  |
+| Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` |  |
+| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` |  |
 
 ## Running the server
 
@@ -279,11 +279,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
 | Download any artifact with a recorded reason | server admin | Not yet |  |
 | Read the live settings and where each value comes from | server admin | `reslope admin config get`, `reslope admin export`, `reslope admin diff` |  |
-| Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset` |  |
+| Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset`, `reslope admin apply` |  |
 | See the age of the preview key | server admin | `reslope admin preview-key status` |  |
 | Replace the preview key | server admin | `reslope admin preview-key rotate` |  |
 | List tag groups with their labels | server admin | `reslope admin tag-groups list`, `reslope admin export`, `reslope admin diff` |  |
-| Add a tag group | server admin | `reslope admin tag-groups add` |  |
+| Add a tag group | server admin | `reslope admin tag-groups add`, `reslope admin apply` |  |
 | Remove a tag group | server admin | `reslope admin tag-groups remove` |  |
 | Run maintenance: purge deleted | server admin | `reslope admin maintenance run` |  |
 | Run maintenance: expire unclaimed | server admin | `reslope admin maintenance run` |  |

@@ -702,4 +702,42 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await admin("diff", file)).toMatchObject({ same: true, serverChanged: false });
     await admin("config", "unset", "auditRetentionDays", "signInDomains", "--yes");
   });
+
+  it("admin apply brings the server to a file that was changed in every section, and then has nothing to do", async () => {
+    const { collaborator, team, owner } = actors, file = join(dir, "apply.yaml"), write = (content: unknown) => writeFileSync(file, JSON.stringify(content));
+    const { workspace: { id } } = await workspace("create", "foundry", "Foundry", "--admin", collaborator.id);
+    await workspace("members", "add", id, team.id);
+    const content = await admin("export"), foundry = content.workspaces.find((row: { id: string }) => row.id === id);
+    Object.assign(content.settings, { createPolicy: "login", auditRetentionDays: 400, signInDomains: ["b.example.test", "a.example.test"], oauthClientHosts: [] });
+    content.tagGroups.push({ name: "foundry", label: "Foundry" });
+    // One administrator takes over from the other, a person joins, and the workspace gets another name.
+    foundry.name = "Foundry two";
+    foundry.members = [{ id: collaborator.id, role: "member" }, { id: team.id, role: "admin" }, { id: owner.id, role: "member" }];
+    content.workspaces.push({ slug: "smithy", name: "Smithy", disabled: true, members: [{ id: owner.id, role: "admin" }, { id: team.id, role: "member" }] });
+    write(content);
+
+    const preview = await admin("apply", file, "--dry-run");
+    expect(preview).toMatchObject({ changed: true, dryRun: true, done: [], failed: null, revision: content.revision });
+    expect((await admin("export")).revision).toBe(content.revision);
+    expect(await reslope(operator, "admin", "apply", file)).toMatchObject({ code: 2, value: undefined });
+    expect(await reslope("owner", "admin", "apply", file, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    const applied = await admin("apply", file, "--yes"), steps = (rows: { step: string }[]) => rows.map(({ step }) => step);
+    expect(applied).toMatchObject({ changed: true, failed: null, notDone: [], differences: [] });
+    expect(steps(applied.done)).toEqual(["settings", "tagGroup", "workspace.rename", "member.role", "member.add", "member.role", "workspace.create", "member.add", "workspace.disable"]);
+    const roles = async (word: string) => Object.fromEntries((await workspace("members", "list", word)).members.map((row: { userId: string; role: string }) => [row.userId, row.role]));
+    expect(await roles(id)).toEqual({ [collaborator.id]: "member", [team.id]: "admin", [owner.id]: "member" });
+    expect(await roles("smithy")).toEqual({ [owner.id]: "admin", [team.id]: "member" });
+    expect(await admin("diff", file)).toMatchObject({ same: true, serverChanged: true, revision: applied.revision });
+    expect(await admin("apply", file, "--yes")).toMatchObject({ changed: false, done: [], notDone: [], revision: applied.revision });
+
+    // The server checks all settings before it saves one, so nothing after them is sent either.
+    const next = { ...content, revision: applied.revision, settings: { createPolicy: "open", auditRetentionDays: 4000 }, tagGroups: [{ name: "foundry", label: "Later" }], workspaces: [] };
+    write(next);
+    expect(await reslope(operator, "admin", "apply", file, "--yes")).toMatchObject({ code: 1, value: { changed: false, done: [], failed: { step: "settings", maybeSaved: false }, notDone: [{ step: "tagGroup" }], revision: applied.revision } });
+    write({ ...next, revision: content.revision });
+    expect(await reslope(operator, "admin", "apply", file, "--yes")).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("conflict") });
+    write({ version: 1, settings: { createPolicy: null, auditRetentionDays: null, signInDomains: null, oauthClientHosts: null } });
+    expect(await admin("apply", file, "--yes")).toMatchObject({ changed: true, done: [{ step: "settings" }], differences: [] });
+    await admin("tag-groups", "remove", "foundry", "--yes");
+  });
 });

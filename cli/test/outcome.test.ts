@@ -118,6 +118,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin preview-key rotate": { args: ["--yes"], refused: 3, missing: none },
   "admin export": { refused: 3, missing: none },
   "admin diff": { args: ["CONFIG"], refused: 3, missing: none },
+  "admin apply": { args: ["CONFIG", "--yes"], refused: 3, missing: none },
   "admin maintenance run": { args: ["backfill-text"], refused: 3, missing: none },
   "workspace list": { refused: 3, missing: none },
   "workspace show": { args: ["init"], refused: 3, missing: none },
