@@ -543,6 +543,37 @@ it("renews weekly to keep a connection alive, and not before", async () => {
   expect(await app.keepAlive(connection.id)).toEqual(signedOut);
 });
 
+it.each([0, 10 * minute, 2 * 60 * minute, 3 * day])("stays signed in when the answer to a renewal gets lost and the app tries again after %i ms", async wait => {
+  const { server, app, ada, connection } = await one();
+  later(8 * day);
+  server.fault = on("/oauth/token", "lost");
+  expect(await app.keepAlive(connection.id)).toEqual({ ok: false, reason: "offline" });
+  server.fault = undefined;
+  later(wait);
+  expect(await app.open(connection.id)).toMatchObject({ ok: true });
+  expect(await approvals(ada)).toHaveLength(1);
+});
+
+it("signs out on the server too after the answer to a renewal got lost", async () => {
+  const { server, app, ada, connection } = await one();
+  later(8 * day);
+  server.fault = on("/oauth/token", "lost");
+  await app.keepAlive(connection.id);
+  server.fault = undefined;
+  expect(await app.signOut(connection.id)).toEqual({ ok: true, value: { endedOnServer: true } });
+  expect(await approvals(ada)).toEqual([]);
+});
+
+it("uses the new tokens once after a weekly renewal, so that the old one stops working", async () => {
+  const { server, app, connection } = await one();
+  later(8 * day);
+  const { refreshToken } = (await app.connections.readTokens(connection.id))!;
+  expect(await app.keepAlive(connection.id)).toMatchObject({ ok: true });
+  const replay = await server.handle(new Request(server.baseUrl + "/oauth/token", { method: "POST",
+    body: new URLSearchParams({ grant_type: "refresh_token", client_id: "reslope-app", refresh_token: refreshToken! }) }));
+  expect(replay.status).toBe(400);
+});
+
 it("renews once when a session and the weekly renewal are due together", async () => {
   const { app, connection } = await one();
   later(8 * day);
