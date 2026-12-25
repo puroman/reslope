@@ -321,10 +321,12 @@ These operations use addresses under `/api/v1/admin/`. Reads return the current 
 - `id`, `createdAt` and `action`, for example `user.disable`. New actions can appear.
 - `actorKind`: `user`, `token` (the operator token) or `system` (the server itself), and `actorUserId`, which is `null` unless it is a `user`.
 - `token`: `id` and `name` of the personal token the person used, or `null`.
-- `targetKind`: `user`, `site` or `system`, and `targetId`. New kinds can appear.
+- `targetKind`: `user`, `site`, `tenant` (a workspace) or `system`, and `targetId`. New kinds can appear.
 - `reason` and `ip`, or `null`. The reason is text for people, so don't take it apart.
 
 A changed default workspace is the action `user.default_tenant.change`, and its reason names the old and the new workspace. Servers up to 0.3.3 record it only with the workspace.
+
+Other changes of a workspace are here if the person could make them only because they administer the server, or if the operator token was used: `tenant.create`, `tenant.update` (name, disabled), `authorization.grant` and `authorization.revoke` (roles on the workspace), `sharing.defaults` and `sharing.viewer-access`. For `tenant.member.change` the target is the person. What an administrator of the workspace changes stays in its own record, at `GET /api/v1/tenants/<id>`. Servers up to 0.3.8 record all of these only there.
 
 **Accounts.** `GET /api/v1/admin/users` answers with `users` and `total`, the number of all that match. Behind the last page `total` is 0. Its parameters:
 
