@@ -13,6 +13,8 @@ export interface Inbox {
   retentionDays: number;
   /** The discussion's own access check: its site, or null when this person cannot read it now. */
   openSpace(scope: CommentScope): Promise<Site | null>;
+  /** The workspaces whose people this person may see. */
+  peopleTenants(): Promise<Set<string>>;
 }
 export type NotificationCursor = NonNullable<NotificationPage["nextCursor"]>;
 
@@ -46,7 +48,7 @@ async function messageContent(q: RbacQuery, messageIds: string[]): Promise<Map<s
   if (!messageIds.length) return new Map();
   const rows = await q(
     `WITH page AS (
-      SELECT m.id,COALESCE(m.rich_content ->> 'body',m.body) AS body,u.display_name AS author,sh.label AS share_label,sp.version_id
+      SELECT m.id,COALESCE(m.rich_content ->> 'body',m.body) AS body,u.display_name,u.public_display_name,sh.label AS share_label,sp.version_id
       FROM comment_messages m JOIN comment_threads th ON th.id=m.thread_id JOIN comment_spaces sp ON sp.id=th.space_id
       LEFT JOIN users u ON u.id=m.author_user_id LEFT JOIN site_shares sh ON sh.id=sp.share_id
       WHERE m.id IN (${messageIds.map((_, index) => `$${index + 1}`).join(",")}) AND m.deleted_at IS NULL
@@ -60,15 +62,16 @@ async function messageContent(q: RbacQuery, messageIds: string[]): Promise<Map<s
   return new Map(rows.map(row => [String(row.id), row]));
 }
 
-function present(row: Row, site: Site | null, content: Row | undefined): NotificationItem {
+function present(row: Row, site: Site | null, content: Row | undefined, tenants: Set<string>): NotificationItem {
   const base = {
     id: String(row.id), createdAt: Number(row.created_at), readAt: row.read_at == null ? null : Number(row.read_at),
   };
   if (!site || !content) return { ...base, available: false };
+  const author = tenants.has(site.tenantId) ? content.display_name : content.public_display_name;
   return {
     ...base, available: true,
     mentioned: row.reason === "mention",
-    author: content.author == null ? null : String(content.author),
+    author: author == null ? null : String(author),
     agent: row.actor_kind === "agent",
     excerpt: String(content.body).slice(0, 240),
     siteTitle: site.title,
@@ -83,7 +86,7 @@ function present(row: Row, site: Site | null, content: Row | undefined): Notific
 export async function listNotifications(
   inbox: Inbox, { unread = false, before }: { unread?: boolean; before?: NotificationCursor } = {},
 ): Promise<NotificationPage> {
-  const open = spaceAccess(inbox);
+  const open = spaceAccess(inbox), tenants = await inbox.peopleTenants();
   for (let cursor = before; ;) {
     const rows = await inbox.q(
       `SELECT ${ENTRY} ${INBOX} ${unread ? UNREAD : ""} ${cursor ? "AND (n.created_at<$3 OR (n.created_at=$3 AND n.id<$4))" : ""}
@@ -93,7 +96,7 @@ export async function listNotifications(
     const page: { row: Row; site: Site | null }[] = [];
     for (const row of rows.slice(0, PAGE)) page.push({ row, site: row.deleted_at == null ? await open(row) : null });
     const content = await messageContent(inbox.q, page.filter(entry => entry.site).map(({ row }) => String(row.message_id)));
-    const items = page.map(({ row, site }) => present(row, site, content.get(String(row.message_id))))
+    const items = page.map(({ row, site }) => present(row, site, content.get(String(row.message_id)), tenants))
       .filter(item => !unread || item.available);
     const last = page.at(-1)?.row;
     const nextCursor = last && rows.length > PAGE ? { time: Number(last.created_at), id: String(last.id) } : null;
