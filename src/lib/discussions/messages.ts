@@ -1,9 +1,9 @@
 import type { CommentMessage, CommentPage, CommentReaction } from "@reslope/contracts/discussions/contracts";
-import { attachmentDTO, cursorDecode, cursorEncode, messageDTO, parameters, type Query, type Row } from "./model";
+import { attachmentDTO, cursorDecode, cursorEncode, messageDTO, parameters, type DiscussionViewer, type Query, type Row } from "./model";
 
 /** The next page of every requested thread, in one query however many threads there are. */
 export async function messagePages(
-  q: Query, threadIds: string[], userId: string | null, limit = 30, cursor?: string,
+  q: Query, threadIds: string[], viewer: DiscussionViewer, limit = 30, cursor?: string,
 ): Promise<Map<string, CommentPage<CommentMessage>>> {
   if (!threadIds.length) return new Map();
   const after = cursorDecode(cursor, { threadId: threadIds[0] });
@@ -13,7 +13,7 @@ export async function messagePages(
     const time = bind(after.time);
     where += ` AND (m.created_at>${time} OR (m.created_at=${time} AND m.id>${bind(after.id)}))`;
   }
-  const rows = await q(`SELECT * FROM (SELECT m.*,u.display_name AS author_display_name,u.avatar_url AS author_avatar_url,ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY m.created_at,m.id) AS place
+  const rows = await q(`SELECT * FROM (SELECT m.*,${await viewer.nameColumn()} AS author_display_name,u.avatar_url AS author_avatar_url,ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY m.created_at,m.id) AS place
     FROM comment_messages m LEFT JOIN users u ON u.id=m.author_user_id WHERE ${where}) page WHERE place<=${bind(limit + 1)} ORDER BY thread_id,place`, params);
   const byThread = groupBy(rows, "thread_id");
   const pages = new Map(threadIds.map(threadId => {
@@ -24,7 +24,7 @@ export async function messagePages(
   }));
   const messages = [...pages.values()].flatMap(page => page.items);
   await attachCommentImages(messages, q);
-  await attachReactions(messages, q, userId);
+  await attachReactions(messages, q, viewer.userId);
   return pages;
 }
 
