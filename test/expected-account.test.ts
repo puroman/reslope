@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { disableUser } from "@/lib/admin";
 import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
@@ -274,6 +274,9 @@ const fill = (path: string, { slug, token, collection, upload }: Library) => pat
   .replace("artifacts/:slug", "artifacts/" + slug).replace("collections/:token", "collections/" + collection).replace(":token", token).replace(/:\w+(?:\{[^}]*\})?/g, "x1");
 
 it("never answers a read with less when the session ends on the way", async () => {
+  // A ZIP holds the time it was made, so the clock stands still.
+  vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
   const ada = await person(), items = await library(ada.headers), { versionId, slug } = items;
   await rbacQuery(`INSERT INTO package_jobs(version_id,owner_key,payload,state,stage,result,available_at,created_at,expires_at)
     VALUES('ver_done',$1,'{}','completed','done',$2,0,0,$3)`, ["u:" + ada.id, JSON.stringify({ slug, versionId }), Date.now() + 60_000]);
