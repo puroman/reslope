@@ -664,4 +664,43 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const builtin of ["init", "anonymous"]) expect(await reslope(operator, "workspace", "disable", builtin, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("builtin_workspace") });
     await done(operator, "admin", "users", "set-workspace", team.id, home);
   });
+
+  it("admin export writes a file that fits the server, and diff finds each change made on it", async () => {
+    const { collaborator, team } = actors, file = join(dir, "server.yaml"), again = join(dir, "again.yaml");
+    const { workspace: { id } } = await workspace("create", "ledger", "Ledger", "--admin", collaborator.id);
+    await workspace("members", "add", id, team.id);
+    await admin("config", "set", "auditRetentionDays=400", "signInDomains=b.example.test,a.example.test", "--yes");
+    for (const args of [["export"], ["diff", page]]) expect((await reslope("owner", "admin", ...args)).value).toBeUndefined();
+    expect(await reslope("owner", "admin", "export")).toMatchObject({ code: 1, err: expect.stringContaining("administrator_required") });
+
+    const { revision } = await admin("export", "--out", file), content = await admin("export");
+    expect(content).toMatchObject({ version: 1, server: server!.base, revision, settings: { createPolicy: null, auditRetentionDays: 400, signInDomains: ["a.example.test", "b.example.test"] } });
+    expect(content.workspaces.map((row: { id: string }) => row.id)).toEqual(expect.arrayContaining(["init", id]));
+    const text = readFileSync(file, "utf8"), index = content.workspaces.findIndex((row: { id: string }) => row.id === id), members = content.workspaces[index].members;
+    for (const secret of [operator.token, ...Object.values(actors).map(({ token }) => token)]) expect(text).not.toContain(secret);
+    writeFileSync(again, JSON.stringify(content));
+    for (const name of [file, again]) expect(await admin("diff", name)).toMatchObject({ same: true, serverChanged: false, differences: [], onlyOnServer: [] });
+
+    await admin("config", "set", "createPolicy=login", "auditRetentionDays=30", "--yes");
+    await admin("tag-groups", "add", "ledger", "--label", "Ledger");
+    await workspace("rename", id, "Ledger two");
+    await workspace("members", "set", id, team.id, "--role", "admin");
+    await workspace("disable", id, "--yes");
+    const place = `workspaces[${index}]`, { code, value, err } = await reslope(operator, "admin", "diff", file);
+    expect({ code, err }).toEqual({ code: 6, err: "" });
+    expect(value).toMatchObject({ same: false, serverChanged: true, onlyOnServer: [{ kind: "tagGroup", tagGroup: "ledger", server: "Ledger" }] });
+    expect(value.differences.map(({ place, file, server }: Record<string, unknown>) => [place, file, server])).toEqual([
+      ["settings.createPolicy", null, "login"], ["settings.auditRetentionDays", 400, 30], [place + ".name", "Ledger", "Ledger two"], [place + ".disabled", false, true],
+      [`${place}.members[${members.findIndex((row: { id: string }) => row.id === team.id)}].role`, "member", "admin"]]);
+
+    // Undone, the server is as it was: only the content counts, not when it was saved.
+    await workspace("enable", id);
+    await workspace("members", "set", id, team.id, "--role", "member", "--yes");
+    await workspace("rename", id, "Ledger");
+    await admin("tag-groups", "remove", "ledger", "--yes");
+    await admin("config", "set", "auditRetentionDays=400", "--yes");
+    await admin("config", "unset", "createPolicy", "--yes");
+    expect(await admin("diff", file)).toMatchObject({ same: true, serverChanged: false });
+    await admin("config", "unset", "auditRetentionDays", "signInDomains", "--yes");
+  });
 });
