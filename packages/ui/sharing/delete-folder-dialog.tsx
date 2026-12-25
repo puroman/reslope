@@ -6,7 +6,7 @@ import { useUi } from "../runtime";
 import { hint } from "./classes";
 import ImpactPreview from "./impact-preview";
 import SharingDialog from "./sharing-dialog";
-import { refusedWith } from "./sharing-request";
+import { failureText, refusedWith } from "./sharing-request";
 
 const endpoint = "/api/v1/me/sharing/scopes";
 
@@ -37,7 +37,7 @@ export default function DeleteFolderDialog({ folderId, onClose, onDeleted }: { f
     onClose();
   }
   return <SharingDialog danger title={t("Delete folder?")} confirmLabel={t("Delete folder")} disabled={!shown} onClose={onClose} onSubmit={remove}>
-    {failure ? refusedWith(failure, 404) ? <Banner tone="danger" announce="assertive">{t("This folder no longer exists.")}</Banner>
+    {failure ? refusedWith(failure, 401, 403, 404) ? <Banner tone="danger" announce="assertive">{t(failureText(failure))}</Banner>
       : <Banner again={() => { fail(undefined); retry(attempt + 1); }}>{t("Could not load the folder.")}</Banner> : !shown && <Waiting rows={1} />}
     {shown && <>
       <p className="scope-object m-0 flex items-center gap-2 font-medium"><Folder aria-hidden="true" size={16} className="flex-none" /><span className="min-w-0 wrap-anywhere">{shown.name}</span></p>

@@ -146,6 +146,6 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
         {panel.bindings.map(binding => <li key={binding.id} className={row}>{withRole(binding)}</li>)}
       </>}
     </ul>
-    {!finding && panel.nextCursor && <Button size="sm" className="justify-self-start" disabled={saving} onClick={() => void controller.load(1)}>{t("Load more")}</Button>}
+    {!finding && panel.nextCursor && <Button size="sm" className="justify-self-start" disabled={controller.status !== "ready"} onClick={() => void controller.load(1)}>{t("Load more")}</Button>}
   </div>;
 }

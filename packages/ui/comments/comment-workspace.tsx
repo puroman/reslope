@@ -5,7 +5,7 @@ import type { ReaderVersion } from "@reslope/contracts/browser";
 import type { CommentAnchor, CommentComposerTarget, CommentMessage, CommentScope, CommentThreadDetail, PreviewKey } from "@reslope/contracts/discussions/contracts";
 import { sameCommentScope } from "@reslope/contracts/discussions/permissions";
 import { cn } from "../cn";
-import { Button, Dot, Waiting } from "../design";
+import { Banner, Button, Dot, Waiting } from "../design";
 import { overlaySurface } from "../design/overlay";
 import { useUi } from "../runtime";
 import { useLow, useSheet } from "../use-phone";
@@ -340,6 +340,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (!selected || changing()) return;
     const { id } = selected.thread;
     if (composer.getState().target?.kind !== "create") composer.leave();
+    feed.clearProblem();
     feed.select(null);
     setDeleting(null);
     dismissInitial();
@@ -765,9 +766,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       onScroll={event => { listTop.current = event.currentTarget.scrollTop; }}>
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
-      {error && !target && !selected && <p className={cn("comment-error my-3", errorText)} role="alert">
-        {error}{state.problem?.from === "read" && mayPass(state.problem.cause) && <> <Button variant="secondary" size="xs" className="ms-1" disabled={loading} busy={loading} onClick={() => void feed.refresh()}>{t("Try again")}</Button></>}
-      </p>}
+      {error && !target && !selected && <div className="comment-error my-3">
+        <Banner tone="danger" announce="assertive" again={state.problem?.from === "read" && mayPass(state.problem.cause) && !loading ? () => void feed.refresh() : undefined}>{error}</Banner>
+      </div>}
       {state.arrived > 0 && <Button variant="ghost" size="sm" className="comment-updates mt-2 w-full bg-(--color-accent-subtle)" onClick={() => void feed.refresh()}>
         {t(state.arrived === 1 ? "1 new comment" : "{count} new comments", { count: state.arrived })}
       </Button>}
