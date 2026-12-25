@@ -5,7 +5,7 @@ import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@res
 export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string }
 
 /** Where a sign-in is, or how it ended. `off` is a server without any sign-in. */
-export type Step = "starting" | "waiting" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out">;
+export type Step = "starting" | "waiting" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out" | "already-signed-in">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
 export interface SigningIn {
@@ -43,7 +43,8 @@ export const nameOf = ({ email, displayName }: Account = {}) => email ?? display
 function ended(failure: Failure): Partial<SigningIn> {
   const { reason } = failure;
   // The connection was removed while the browser was open, or the server took the sign-in back.
-  const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason;
+  // `already-signed-in` needs `onlyNew`, which this app does not ask for yet.
+  const step = reason === "signed-out" || reason === "invalid-return" || reason === "already-signed-in" ? "expired" : reason;
   return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
 }
 

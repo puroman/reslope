@@ -63,6 +63,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - No request with the header is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
 - When a write fails in any other way, its outcome is unknown, like after a lost answer. Look at what is there before you repeat it.
 - Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session. `POST /api/v1/device/start`, `POST /api/v1/device/poll` and `PUT /api/v1/uploads/<id>/handoff` refuse it with `account_not_used`.
+- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With the header, such a request gets `401`.
 - The header gives no access. It can only make the server refuse.
 - Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
 - Without the header nothing changes.
