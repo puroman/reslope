@@ -19,6 +19,7 @@
     "generate:upload-contract": "bun scripts/sync-upload-contract.mjs",
     "generate:api-paths": "bun scripts/sync-api-paths.mjs",
     "generate:tag-format": "bun scripts/sync-tag-format.mjs",
+    "generate:agent-prompt": "bun scripts/sync-agent-prompt.mjs",
     "generate:mention-types": "bun scripts/sync-mention-types.mjs",
     "generate:connections": "bun scripts/sync-connections.mjs",
     "generate:retrieval-contract": "bun scripts/sync-retrieval-contract.mjs",

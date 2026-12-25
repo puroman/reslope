@@ -10,7 +10,7 @@ export interface CoverProps {
   queue: CoverQueue;
   /** Each card asks at most once for each of these. */
   round: number;
-  small?: boolean;
+  small?: "shelf" | "row";
 }
 
 const icons = { single: "browser", folder: "folder", document: "document" } as const;
@@ -37,8 +37,10 @@ export function Cover({ library, artifact, queue, round, small }: CoverProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, cover, due, round, queue]);
   const corners = small ? "rounded-lg android:rounded-[14px]" : "rounded-xl android:rounded-[20px]";
+  // Android's rows have the color that a cover has elsewhere.
+  const ground = small === "row" ? "ios:bg-muted ios:dark:bg-tone android:bg-bg-active" : "bg-muted dark:bg-tone";
   return (
-    <View className={`overflow-hidden bg-muted dark:bg-tone ${corners}`} style={{ aspectRatio: small ? 1.6 : 16 / 9.4 }}>
+    <View className={`overflow-hidden ${ground} ${corners}`} style={{ aspectRatio: small ? 1.6 : 16 / 9.4 }}>
       {/* The server makes them 16 to 10. The top of a page says most. */}
       {/* One that the system cannot draw is as good as none. A file can also be gone by now, and then the card asks. */}
       {address && <Image source={{ uri: address }} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={{ width: "100%", aspectRatio: 1.6, backgroundColor: "#ffffff" }} onError={() => setFound({ cover, round: asked ? found.round : undefined })} />}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { act } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AccessibilityInfo, Platform } from "react-native";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
@@ -14,6 +14,7 @@ import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { DataProvider } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
+import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
 
@@ -36,13 +37,14 @@ beforeEach(() => {
     const person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
     asked.push({ path, method: init.method, person, url, headers });
     await held[`${person} ${path}`];
+    await held[url.searchParams.get("q")!];
     if (away) throw new Error("No route");
     const json = (value: object, more = {}) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
     if (path === "/api/v1/auth/app-session") return json({ account: { id: person }, expiresAt: Date.now() + 1e6 }, { "set-cookie": `${url.protocol === "https:" ? "__Host-" : ""}reslope_session=${person}; Path=/` });
     if (path === "/api/v1/auth/me") return json({ user: person ? { id: person } : null });
     if (path === "/api/v1/feed") {
       const mine = folders[person!], folder = mine?.folders.some(each => "id" in each && each.id === url.searchParams.get("folder")) ? url.searchParams.get("folder")! : "all";
-      const all = (sites[person!] ?? []).filter(({ slug }) => folder === "all" || mine?.assign[slug] === folder), page = Number(url.searchParams.get("page"));
+      const all = (sites[person!] ?? []).filter(({ slug }) => folder === "all" || mine?.assign[slug] === folder).filter(each => (each as { title?: string }).title!.includes(url.searchParams.get("q") ?? "")), page = Number(url.searchParams.get("page"));
       return json({ viewer: { userId: person, guest: false, displayName: null }, total: all.length, query: { page, folder }, sites: all.slice(page * 24, page * 24 + 24), pinnedSites: pins[person!] });
     }
     if (path.startsWith("/api/v1/me/pins/")) {
@@ -140,7 +142,7 @@ describe("folders", () => {
     folders.alex = mine;
     sites.alex = [site("a"), site("b"), site("c")];
     pins.alex = [site("a"), site("c")];
-    const alex = await add("alex"), [there, gone] = [await readArtifacts(alex, 0, never, "f/1"), await readArtifacts(alex, 0, never, "f3")];
+    const alex = await add("alex"), [there, gone] = [await readArtifacts(alex, 0, never, { folder: "f/1" }), await readArtifacts(alex, 0, never, { folder: "f3" })];
     assert.deepEqual(feeds().map(({ url }) => url.search), ["?page=0&pageSize=24&scope=feed&folder=f%2F1&controls=cards", "?page=0&pageSize=24&scope=feed&folder=f3&controls=cards"]);
     assert.ok(there.ok && gone.ok);
     assert.deepEqual([there.pinned.length, there.items.map(({ slug }) => slug), gone.items, gone.more], [0, ["a", "b"], [], false]);
@@ -277,7 +279,7 @@ describe("the page of a library", () => {
   let page = <Start />;
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); } }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); } }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -555,6 +557,43 @@ describe("the page of a library", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("rounds the first row and the last one, and has no last one as long as more can come", async () => {
+    const many = Array.from({ length: 25 }, (_, index) => site(`s${index}`));
+    sites.alex = many;
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: Object.fromEntries(many.map(({ slug }) => [slug, "f1"])) };
+    await add("alex");
+    window.history.replaceState(null, "", "/?id=f1&name=Harbour");
+    page = <FolderScreen />;
+    await draw();
+    /** The number of rows, and which of them have a round top and a round bottom. */
+    const ends = () => {
+      const rows = [...document.querySelectorAll<HTMLElement>("article [role=button]")], round = (side: string) => rows.flatMap(({ dataset }, index) => dataset.class!.includes(`android:rounded-${side}-`) ? [index] : []);
+      return [rows.length, round("t"), round("b")];
+    };
+    assert.deepEqual(ends(), [24, [0], []]);
+    await act(async () => { lists.list.onEndReached!(null as never); await settled(); });
+    assert.deepEqual(ends(), [25, [0], [24]]);
+    for (const left of [2, 1]) {
+      folders.alex.assign = Object.fromEntries(many.slice(0, left).map(({ slug }) => [slug, "f1"]));
+      await pull();
+      assert.deepEqual(ends(), [left, [0], [left - 1]]);
+    }
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps the room below the rows when the last page has come, and has none there with a single page", async () => {
+    sites.alex = Array.from({ length: 25 }, (_, n) => site(`s${n}`));
+    await add("alex");
+    await draw();
+    const room = () => (lists.list.ListFooterComponent as ReactElement<{ className: string }> | undefined)?.props.className, waiting = room();
+    assert.match(waiting!, /min-h-18/);
+    await act(async () => { lists.list.onEndReached!(null as never); await settled(); });
+    assert.deepEqual([document.querySelectorAll("article").length, document.querySelector("[role=progressbar]"), room()], [25, null, waiting]);
+    sites.alex.length = 24;
+    await pull();
+    assert.equal(room(), undefined);
+  });
+
   /** Chooses in the menu of a card, which is found by the start of what a screen reader says. */
   const choose = (card: string, item: string) => act(async () => { Object.entries(cardMenus).findLast(([name]) => name.startsWith(card))![1][item](); await settled(); });
   const labels = () => [...document.querySelectorAll("article [role=button]")].map(each => each.getAttribute("aria-label")!.split(",")[0]);
@@ -703,5 +742,260 @@ describe("the page of a library", () => {
     assert.deepEqual(lists.list.maintainVisibleContentPosition, { minIndexForVisible: 0 });
     await scroll(0);
     assert.equal(lists.list.maintainVisibleContentPosition, undefined);
+  });
+
+  const search = {
+    open: () => act(async () => { searchBar.onFocus!(null as never); await settled(); }),
+    type: (text: string) => act(async () => { searchBar.onChangeText!({ nativeEvent: { text } } as never); }),
+    send: () => act(async () => { searchBar.onSearchButtonPress!(null as never); await settled(); }),
+    close: () => act(async () => { searchBar.onCancelButtonPress!(null as never); await settled(); }),
+    pause: () => act(() => new Promise(done => setTimeout(done, 290))),
+  };
+  const words = () => feeds().map(({ url }) => url.searchParams.get("q")).filter(q => q !== null);
+  /** The names on the buttons that a person can reach. */
+  const shown = () => [...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => (each.getAttribute("aria-label") ?? each.textContent!).split(",")[0]);
+
+  it("searches for what the person has typed after a short pause, with one request", async () => {
+    sites.alex = [site("one"), site("two", { pinned: true })];
+    // The server names the pinned ones with every answer, and a found one has to stay in the list.
+    pins.alex = [site("two", { pinned: true })];
+    await add("alex");
+    await draw();
+    assert.equal(searchBar.placeholder, "Search Team");
+    await search.open();
+    for (const text of ["t", "tw", " two "]) await search.type(text);
+    assert.deepEqual(words(), []);
+    await search.pause();
+    assert.deepEqual([words(), feeds().at(-1)!.url.search, shown()], [["two"], "?page=0&pageSize=24&q=two&scope=feed&controls=cards", ["Title of two"]]);
+    await search.type("nothing <b>");
+    await search.pause();
+    assert.deepEqual([shown(), text().endsWith("No results for “nothing <b>”")], [[], true]);
+  });
+
+  it("ends the request for an older word, and keeps the last results until there are new ones", async () => {
+    sites.alex = [site("one"), site("two"), site("three")];
+    const ended: string[] = [], { fetch } = phone;
+    await add("alex");
+    await draw();
+    phone.fetch = (address, init) => { init.signal?.addEventListener("abort", () => { ended.push(new URL(address).searchParams.get("q")!); }); return fetch(address, init); };
+    const [late, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    held = { two: late.promise, three: slow.promise };
+    await search.open();
+    await search.type("one");
+    await search.pause();
+    ended.length = 0;
+    await search.type("two");
+    await search.pause();
+    assert.deepEqual([shown(), ended], [["Title of one"], []]);
+    await search.type("three");
+    await search.pause();
+    assert.deepEqual([shown(), ended], [["Title of one"], ["two"]]);
+    late.resolve();
+    await wait();
+    assert.deepEqual(shown(), ["Title of one"]);
+    slow.resolve();
+    await wait();
+    assert.deepEqual(shown(), ["Title of three"]);
+  });
+
+  it("ends the first request too if the person goes on typing, and shows nothing of it", async () => {
+    sites.alex = [site("one"), site("two")];
+    const ended: string[] = [], { fetch } = phone;
+    await add("alex");
+    await draw();
+    phone.fetch = (address, init) => { init.signal?.addEventListener("abort", () => { ended.push(new URL(address).searchParams.get("q")!); }); return fetch(address, init); };
+    const [late, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    held = { one: late.promise, two: slow.promise };
+    await search.open();
+    await search.type("one");
+    await search.pause();
+    await search.type("two");
+    await search.pause();
+    assert.deepEqual([shown(), ended], [[], ["one"]]);
+    late.resolve();
+    await wait();
+    assert.deepEqual(shown(), []);
+    slow.resolve();
+    await wait();
+    assert.deepEqual(shown(), ["Title of two"]);
+  });
+
+  it("shows no results for a word that the person has deleted, not even late ones", async () => {
+    sites.alex = [site("one")];
+    await add("alex");
+    await draw();
+    const late = Promise.withResolvers<void>();
+    held = { one: late.promise };
+    await search.open();
+    await search.type("one");
+    await search.pause();
+    await search.type("");
+    late.resolve();
+    await wait();
+    assert.deepEqual([shown(), document.querySelectorAll("article").length], [[], 1]);
+    await search.type("one");
+    await search.type(" ");
+    await search.pause();
+    assert.deepEqual([shown(), words()], [[], ["one"]]);
+  });
+
+  it("says that the server cannot be reached in place of older results, and tries again", async () => {
+    sites.alex = [site("one"), site("two")];
+    await add("alex");
+    await draw();
+    await search.open();
+    await search.type("one");
+    await search.pause();
+    away = true;
+    await search.type("two");
+    await search.pause();
+    assert.deepEqual([shown(), text().includes("Team can’t be reached")], [["Try again"], true]);
+    away = false;
+    await press("Try again");
+    assert.deepEqual(shown(), ["Title of two"]);
+  });
+
+  it("sends as much of a long word as the server takes, and never half an emoji", async () => {
+    await add("alex");
+    await draw();
+    await search.open();
+    for (const letters of [199, 198]) {
+      await search.type("x".repeat(letters) + "🙂🙂");
+      await search.send();
+    }
+    assert.deepEqual(words(), ["x".repeat(199), `${"x".repeat(198)}🙂`]);
+  });
+
+  it("goes back to the list as it was, and starts with an empty field the next time", async () => {
+    sites.alex = [site("one"), site("two")];
+    await add("alex");
+    await draw();
+    const list = document.querySelector("article"), before = shown();
+    await search.open();
+    await search.type("one");
+    await search.pause();
+    await search.close();
+    assert.deepEqual([shown(), document.querySelector("article") === list, feeds().length], [before, true, 2]);
+    await search.open();
+    assert.deepEqual(shown(), []);
+  });
+
+  it("offers what the person opened last and the words that led to something, and searches for one at a tap", async () => {
+    sites.alex = ["one", "two", "three", "four"].map(slug => site(slug));
+    await add("alex");
+    await draw();
+    await search.open();
+    assert.doesNotMatch(text(), /Recent/);
+    await search.close();
+    for (const slug of ["one", "two", "three", "two", "four"]) await press(`Title of ${slug}`);
+    await search.open();
+    // Typed only, sent, and led to an opened result.
+    for (const word of ["Title", "zero", "one", "ONE"]) {
+      await search.type(word);
+      if (word === "Title") await search.pause();
+      else await search.send();
+    }
+    await search.type("thr");
+    await search.pause();
+    await act(async () => { [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => !each.closest("[aria-hidden=true]"))!.click(); await settled(); });
+    await search.type("");
+    assert.deepEqual(shown(), ["Title of three", "Title of four", "Title of two", "thr", "ONE", "zero"]);
+    assert.match(text(), /Recently opened.*Recent searches/);
+    searchBar.told.length = 0;
+    await act(async () => { [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => each.textContent === "thr")!.click(); await settled(); });
+    assert.deepEqual([shown(), searchBar.told], [["Title of three"], ["thr", "blur"]]);
+  });
+
+  it("keeps the recent ones on the phone for each account apart, without an address or a token, and until it signs out", async () => {
+    sites = { alex: [site("a"), site("b")], sam: [site("s")] };
+    const alex = await add("alex"), sam = await add("sam");
+    openLibrary(alex.id);
+    await draw();
+    await press("Title of a");
+    await search.open();
+    await search.type("Only Alex");
+    await search.send();
+    const files = () => [...phone.files].filter(([name]) => name.includes("recent-"));
+    assert.deepEqual(files().map(([name]) => name), [`documents/recent-${alex.id}.json`]);
+    assert.doesNotMatch(files()[0]![1], /example\.test|https?:|token|"alex"/);
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    await search.open();
+    assert.deepEqual(shown(), []);
+    await act(async () => { await signOut(alex.id); await settled(); });
+    assert.deepEqual([files(), recentsOf(alex)], [[], { opened: [], words: [] }]);
+  });
+
+  it("leaves nothing behind if the person opens something while the account goes", async t => {
+    const alex = await add("alex"), remove = connections.remove.bind(connections);
+    t.mock.method(connections, "remove", async (id: string) => { rememberOpened(alex, { ...art("a"), page: "/s/a" }); return remove(id); });
+    await signOut(alex.id);
+    assert.deepEqual([[...phone.files.keys()].filter(name => name.includes("recent-")), recentsOf(alex).opened], [[], []]);
+  });
+
+  it("offers the right change of a recent artifact's pin, also after a change in the browser", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    await press("Title of a");
+    const offered = async () => {
+      await search.open();
+      const [item] = Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]);
+      await search.close();
+      return item;
+    };
+    await choose("Title of a", "Pin");
+    assert.equal(await offered(), "Unpin");
+    pins.alex = [];
+    await pull();
+    assert.equal(await offered(), "Pin");
+  });
+
+  it("changes only the pin of a recent artifact that is newer than the card", async () => {
+    sites.alex = [site("a")];
+    const alex = await add("alex");
+    await draw();
+    rememberOpened(alex, { ...art("a"), title: "Second version", page: "/s/a?version=2" });
+    await choose("Title of a", "Pin");
+    assert.deepEqual(recentsOf(alex).opened.map(({ title, page, pinned }) => [title, page, pinned]), [["Second version", "/s/a?version=2", true]]);
+  });
+
+  it("knows that a recent artifact is still pinned if the server did not unpin it", async () => {
+    sites.alex = [site("a")];
+    const alex = await add("alex"), slow = Promise.withResolvers<void>();
+    await draw();
+    await choose("Title of a", "Pin");
+    held["alex /api/v1/me/pins/a"] = slow.promise;
+    await choose("Title of a", "Unpin");
+    await press("Title of a");
+    away = true;
+    slow.resolve();
+    await wait();
+    assert.equal(recentsOf(alex).opened[0]!.pinned, true);
+    await search.open();
+    assert.deepEqual(Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]), ["Unpin", "Share"]);
+  });
+
+  it("knows the newest title of a recent artifact, and the last one if it is gone", async () => {
+    sites.alex = [site("a"), site("b")];
+    const alex = await add("alex");
+    await draw();
+    await press("Title of a");
+    await press("Title of b");
+    sites.alex = [site("a", { title: "Renamed" })];
+    await pull();
+    assert.deepEqual(recentsOf(alex).opened.map(({ title }) => title), ["Title of b", "Renamed"]);
+  });
+
+  it("starts again if the file of the recent ones is damaged, and works on a phone without space", async () => {
+    const files = { none: "{", list: "[]", other: JSON.stringify({ opened: [null, {}, { ...art("a"), page: "//evil.example" }, { ...art("../x"), page: "/s/x" }], words: [1, "word", {}] }) };
+    for (const [id, json] of Object.entries(files)) {
+      phone.files.set(`documents/recent-${id}.json`, json);
+      assert.deepEqual(recentsOf({ id }), { opened: [], words: id === "other" ? ["word"] : [] });
+    }
+    const alex = await add("alex");
+    phone.full = true;
+    rememberOpened(alex, { ...art("a"), page: "/s/a" });
+    rememberWord(alex, "word");
+    assert.deepEqual([recentsOf(alex).opened.length, recentsOf(alex).words], [1, ["word"]]);
   });
 });

@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { type Command, InvalidArgumentError } from "commander";
 import { store } from "./admin-file.js";
 import { when } from "./admin-shared.js";
-import { range } from "./arguments.js";
+import { range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { CommentScope, CommentThread, Picture, ReslopeClient, SiteText } from "./client.js";
 import { commentTools, refuse } from "./comments-write.js";
@@ -182,7 +182,7 @@ export function commentPlaces(session: Session, group: Command) {
   const { client, emit, next } = session, { say, settle } = tools(session), { person, linked } = commentTools(session);
   const inThread = (name: string, description: string) => group.command(name).description(t(description)).argument("<slug>").argument("<thread-id>", t("thread ID from comments list"));
 
-  inThread("image", "Save a picture from a comment to a file").argument("[image-id]", t("which one, if the thread has several"))
+  reads(inThread("image", "Save a picture from a comment to a file")).argument("[image-id]", t("which one, if the thread has several"))
     .requiredOption("--out <file>", t("write to this new file, which only you can read")).option("--force", t("replace the file if it exists"))
     .addHelpText("after", t("The picture is what somebody else sent, so treat it as untrusted. Its own name is only shown; the file gets the name you give."))
     .action(async (slug: string, thread: string, wanted: string | undefined, { out, force }: { out: string; force?: true }) => {

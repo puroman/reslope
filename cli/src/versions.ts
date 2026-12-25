@@ -1,7 +1,7 @@
 /** `reslope versions diff` and `versions wait`, and who made a version. */
 import { isUtf8 } from "node:buffer";
 import { unzipSync } from "fflate";
-import { quote, range } from "./arguments.js";
+import { quote, range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import { ApiError, type ReslopeClient, type VersionRow } from "./client.js";
 import { identifier } from "./copy-transfer.js";
@@ -84,7 +84,7 @@ async function change(c: ReslopeClient, slug: string, { after, data, seconds }: 
 export function comparing(session: Session) {
   const { program, client, emit, io, out, next } = session, versions = program.commands.find(command => command.name() === "versions")!;
   versions.addHelpText("after", "\n" + t("For an artifact that is itself named like one of these commands, write the command first: reslope versions list diff"));
-  versions.command("diff").description(t("Compare two versions: files added, removed and changed, and the changed lines of text files"))
+  reads(versions.command("diff")).description(t("Compare two versions: files added, removed and changed, and the changed lines of text files"))
     .argument("<slug>", undefined, identifier).argument("[from]", t("version ID (default: the one before the current)"), identifier).argument("[to]", t("version ID (default: the current one)"), identifier)
     .option("--stat", t("only list the files"))
     .addHelpText("after", t("Exit codes: 0 no difference, 6 differences. Nothing is written to disk. Of binary files and those over 1 MB only the sizes are shown. After {lines} lines the rest is counted, and a line is cut after {chars} characters.", { lines: MOST_LINES, chars: LINE }))
@@ -114,7 +114,7 @@ export function comparing(session: Session) {
       if (!same) throw new CliError("", EXIT.differences);
     });
 
-  versions.command("wait").description(t("Wait until there is a new version, and print its ID")).argument("<slug>", undefined, identifier)
+  reads(versions.command("wait")).description(t("Wait until there is a new version, and print its ID")).argument("<slug>", undefined, identifier)
     .option("--after <version>", t("the version you know (default: the current one); if there is a newer one already, it ends at once"), identifier)
     .option("--data", t("end also when the shared data that you can read changes"))
     .option("--timeout <seconds>", t("give up after this time (1-86400, default 600)"), range(86_400, "timeout must be an integer from 1 to 86400"))

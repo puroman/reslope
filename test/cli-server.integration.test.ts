@@ -5,9 +5,9 @@
  */
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { zipSync } from "fflate";
 // @ts-expect-error jsdom ships no types
@@ -18,6 +18,7 @@ import { seedFeedFixture, type FeedAccount } from "../apps/api/test/feed-fixture
 import { disposableDatabase, startApi } from "../apps/api/test/fixture.mjs";
 import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
+import { installCommands } from "../packages/contracts/src/install-commands";
 import { bridgeText } from "../src/lib/comment-bridge/text";
 import { buildCommentPdf } from "./fixtures/comment-pdf";
 
@@ -1994,4 +1995,80 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await change).toMatchObject({ changed: "data", after: (await done("owner", "info", live)).currentVersionId });
     expect(versionId ?? "ver_").toMatch(/^ver_/);
   }, 120_000);
+
+  it("publishes without an account, finds and edits it, and puts it into a workspace", async () => {
+    const { pool } = database!, { owner } = actors, profile = process.env.RESLOPE_CONFIG_DIR!, address = "http://cli.example.test";
+    // The server takes changes with a cookie only at its public address, so these go there.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", ((input, init) => real(typeof input === "string" && input.startsWith(address + "/") ? server!.base + input.slice(address.length) : input, init)) as typeof fetch);
+    vi.stubEnv("RESLOPE_URL", address);
+    try {
+      const { rows: [{ tenant_id: workspace }] } = await pool.query("SELECT tenant_id FROM users WHERE id=$1", [owner.id]);
+      const row = async (slug: string) => (await pool.query("SELECT owner_id, anon_owner_id, tenant_id, visibility, edit_token FROM sites WHERE slug=$1", [slug])).rows[0];
+      // The token of the owner is set the whole time, and is not used.
+      const made = await done("owner", "publish", page, "--title", "Without an account", "--anonymous"), { slug } = made, { currentVersionId: versionId } = await done("owner", "info", slug, "--anonymous");
+      const before = await row(slug);
+      expect(before).toMatchObject({ owner_id: null, tenant_id: "anonymous" });
+      expect(made.anonymous).toMatchObject({ mayChange: true, claim: `reslope --base=${address} claim ${slug}` });
+      for (const secret of [before.anon_owner_id, before.edit_token]) expect(JSON.stringify(made)).not.toContain(secret);
+      const second = (await done("owner", "publish", page, "--title", "Second without an account", "--anonymous")).slug;
+      expect((await row(second)).anon_owner_id).toBe(before.anon_owner_id);
+      expect((await done("owner", "find", "--anonymous")).owned.map((site: { slug: string }) => site.slug).sort()).toEqual([slug, second].sort());
+      await done("owner", "edit", slug, "index.html", "--old", "Tide table", "--new", "Moon table", "--expected-version", versionId, "--anonymous");
+      expect((await done("owner", "read", slug, "--anonymous")).text).toContain("Moon table");
+      await done("owner", "update", slug, page, "--anonymous", "--expected-version", (await done("owner", "info", slug, "--anonymous")).currentVersionId);
+      await done("owner", "access", slug, "unlisted", "--anonymous");
+      // The upload that brought the proof was given up again.
+      expect((await done("owner", "uploads", "list", "--anonymous")).uploads).toEqual([]);
+
+      vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "another-computer"));
+      try {
+        expect(await done("owner", "find", "--anonymous")).toMatchObject({ owned: [] });
+        expect(await reslope("owner", "edit", slug, page, "--file", "index.html", "--expected-version", versionId, "--anonymous")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Nothing was published without an account from this computer") });
+        expect(await reslope("owner", "claim", slug, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Nothing was sent") });
+      } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", profile); }
+      expect(await row(slug)).toMatchObject({ owner_id: null, tenant_id: "anonymous" });
+
+      expect((await done("owner", "claim")).artifacts.map((site: { slug: string }) => site.slug).sort()).toEqual([slug, second].sort());
+      expect(await reslope("guest", "claim", slug, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("guest") });
+      expect(await reslope(operator, "claim", slug, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("set-owner") });
+      expect(await done("owner", "claim", slug, "--workspace", workspace, "--yes")).toMatchObject({ changed: true, workspace: { id: workspace }, artifacts: [{ slug }], notAdded: [] });
+      expect(await row(slug)).toMatchObject({ owner_id: owner.id, anon_owner_id: null, tenant_id: workspace, visibility: "unlisted" });
+      expect((await row(second)).owner_id).toBeNull();
+      expect(await done("owner", "claim", slug, "--yes")).toMatchObject({ changed: false, alreadyMine: [slug] });
+      expect((await done("owner", "info", slug)).slug).toBe(slug);
+      expect((await done("owner", "find", "--anonymous")).owned.map((site: { slug: string }) => site.slug)).toEqual([second]);
+      await done("owner", "delete", second, "--yes", "--anonymous");
+      expect((await done("owner", "claim")).artifacts).toEqual([]);
+
+      await done(operator, "admin", "config", "set", "createPolicy=login", "--yes");
+      try { expect(await reslope("owner", "publish", page, "--title", "Refused", "--anonymous")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("account_required") }); }
+      finally { await done(operator, "admin", "config", "set", "createPolicy=open", "--yes"); }
+    } finally {
+      vi.stubGlobal("fetch", real);
+      vi.stubEnv("RESLOPE_URL", server!.base);
+    }
+  }, 120_000);
+
+  it("setup agent writes what the commands of the website write", async () => {
+    const website = installCommands(server!.base), [theirs, ours] = ["website", "ours"].map(name => { mkdirSync(join(dir, name, "home"), { recursive: true }); return realpathSync(join(dir, name)); });
+    const files = (folder: string) => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+      .map(entry => join(entry.parentPath, entry.name)).sort().map(file => [relative(folder, file), readFileSync(file, "utf8")]));
+    const { HOME } = process.env, older = "# Rules\n\nKeep this.\n<!-- reslope skill_version: old · source: http://old.example/for-agents/AGENTS.md -->\nstale\n<!-- /reslope -->\n";
+    for (const folder of [theirs, ours]) writeFileSync(join(folder, "AGENTS.md"), older);
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(ours);
+    vi.stubEnv("HOME", join(ours, "home"));
+    try {
+      for (const changed of [true, false]) for (const agent of ["claude", "codex", "agents", "cursor"] as const) {
+        await promisify(execFile)("/bin/sh", ["-c", website[agent]], { cwd: theirs, env: { PATH: process.env.PATH, HOME: join(theirs, "home") } });
+        expect(await done({ token: "" }, "setup", "agent", agent, "--write")).toMatchObject({ changed, targets: [{ agent, offered: { server: "http://cli.example.test", version: expect.stringMatching(/./) } }] });
+      }
+    } finally { cwd.mockRestore(); vi.stubEnv("HOME", HOME); }
+    const written = files(ours);
+    expect(written).toEqual(files(theirs));
+    expect(Object.keys(written)).toEqual([".cursor/rules/reslope.mdc", "AGENTS.md", ...[".agents", ".claude"].flatMap(folder => ["SKILL.md", "references/guide.md", "references/import.md"].map(name => `home/${folder}/skills/reslope/${name}`))]);
+    expect(written["AGENTS.md"]).toMatch(/^# Rules\n\nKeep this\.\n<!-- reslope/);
+    expect(written["AGENTS.md"]).not.toContain("stale");
+    expect(await done({ token: "" }, "setup", "mcp", "claude")).toMatchObject({ url: server!.base + "/mcp" });
+  }, 60_000);
 });

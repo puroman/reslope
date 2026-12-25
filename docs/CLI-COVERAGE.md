@@ -7,7 +7,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 16 | 4 | 0 |
-| Publishing and editing | 28 | 0 | 4 |
+| Publishing and editing | 33 | 0 | 0 |
 | Finding and reading | 28 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 33 | 0 | 1 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 13 | 0 | 0 |
 | Running the server | 26 | 0 | 2 |
-| **All** | 212 | 9 | 7 |
+| **All** | 217 | 9 | 3 |
 
 ## Signing in and accounts
 
@@ -50,8 +50,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publish a file, folder, ZIP or HTML from stdin | author | `reslope publish` | `reslope_publish`, `reslope_upload_start`, `reslope_upload_write` |
 | Publish with tags and a card in the same call | author | `reslope publish --tag --card --card-png --card-html` | `reslope_publish` |
 | Publish straight into a folder | author | `reslope publish --folder` |  |
-| Publish without an account, keep the proof, claim it after signing in | anyone | Not yet |  |
-| List and edit what I published without an account | anyone | Not yet |  |
+| Publish without an account, keep the proof, claim it after signing in | anyone | `reslope publish --anonymous`, `reslope claim` |  |
+| List and edit what I published without an account | anyone | `reslope find --anonymous`, `reslope edit --anonymous` |  |
 | Replace the content as a new version | author | `reslope update` | `reslope_update` |
 | Edit one file (replacement or patch) | author | `reslope edit` | `reslope_edit` |
 | Edit on top of an earlier version | author | `reslope edit --from-version` |  |
@@ -76,8 +76,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Allow or forbid copying the data | owner | `reslope set --data-copy` |  |
 | Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` |  |
 | Read the publishing guide | author | `reslope skill` | `reslope_guide` |
-| Get the agent skill, editor rule or project instructions as files | author | Not yet |  |
-| Get the set-up for connecting an agent, or the bookmark that publishes a page | anyone | Not yet |  |
+| Get the agent skill, editor rule or project instructions as files | author | `reslope setup agent --write --out --user --project --dry-run --force` |  |
+| Get the set-up for connecting an agent | anyone | `reslope setup mcp` |  |
+| See every command with its arguments and options, also as data | anyone | `reslope help` |  |
 | Give an agent on this machine the agent tools | author | `reslope mcp` |  |
 
 ## Finding and reading
