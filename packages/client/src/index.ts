@@ -329,7 +329,8 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       if (!opens || opens.origin !== base.origin || opens.username || opens.password || !opens.pathname.startsWith(base.pathname + "api/preview/") ||
           typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
           (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
-      return { url: opens.href, versionId, binding: data.binding, expiresAt };
+      return { url: opens.href, versionId, binding: data.binding, expiresAt,
+        ...(typeof data.sharedData === "boolean" ? { sharedData: data.sharedData } : {}) };
     },
 
     async artifact(slug: string, { version, readerHeaders, controls, ...options }: BrowserRequestOptions & {

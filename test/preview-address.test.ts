@@ -107,6 +107,13 @@ describe("who gets an address", () => {
     expect((await ask(slug, reader.headers, "?v=" + first)).status).toBe(404);
   });
 
+  it("says for each version whether it uses shared data", async () => {
+    const owner = await member(), { slug, versionId: plain } = await publish(owner, "public");
+    const { versionId: shared } = await (await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, { ...pages("Second"), capabilities: { db: {} } })).json();
+    expect(await address(slug)).toMatchObject({ versionId: shared, sharedData: true });
+    expect(await address(slug, owner.headers, "?v=" + plain)).toMatchObject({ versionId: plain, sharedData: false });
+  });
+
   it.each(["private", "team", "public"] as const)("after a takedown of a %s artifact answers the owner and tells nobody else that it exists", async visibility => {
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
     const [owner, reader] = [await member(), await member()], { slug } = await publish(owner, visibility);
@@ -297,6 +304,8 @@ describe("the client", () => {
     const binding = randomUUID(), answer = { url: "http://studio.example.org/api/preview/a~k/", versionId: "v", binding, expiresAt: 1 };
     const app = client(async () => Response.json(answer));
     expect(await app.previewAddress("a", { binding })).toEqual(answer);
+    for (const sharedData of [true, false]) expect(await client(async () => Response.json({ ...answer, sharedData })).previewAddress("a")).toEqual({ ...answer, sharedData });
+    expect(await client(async () => Response.json({ ...answer, sharedData: "yes" })).previewAddress("a")).toEqual(answer);
     answer.url = " http://@studio.example.org/api/preview/a~k/";
     expect((await app.previewAddress("a", { binding })).url, "as it was checked").toBe("http://studio.example.org/api/preview/a~k/");
     await expect(app.previewAddress("a", { binding: randomUUID() })).rejects.toThrow("Invalid preview address");
