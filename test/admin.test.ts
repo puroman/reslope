@@ -14,7 +14,7 @@ import { GET as versions } from "@/lib/application/versions";
 import { auditRow } from "@/lib/audit";
 import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
-import { getUser } from "@/lib/db-accounts";
+import { getUser, upsertUser } from "@/lib/db-accounts";
 import { insertAdminLog, listAdminLog } from "@/lib/db-admin";
 import { claimSiteAudited, getSiteBySlug, listSitesByOwner } from "@/lib/db-sites";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
@@ -171,7 +171,7 @@ function endpoints(slug: string) {
     rename: (who: Credentials) => item.PATCH(request(site, who, "PATCH", { title: "Revision" }), ctx),
     update: (data: object, who: Credentials = operator) => moderation.PATCH(request(admin, who, "PATCH", data), ctx),
     remove: (data: object, who: Credentials = operator) => moderation.DELETE(request(admin, who, "DELETE", data), ctx),
-    assign: (email: string, who: Credentials) => assign(request(admin + "/owner", who, "POST", { email }), ctx),
+    assign: (email: string, who: Credentials, userId?: unknown) => assign(request(admin + "/owner", who, "POST", { email, userId }), ctx),
   };
 }
 
@@ -501,6 +501,18 @@ it("two simultaneous recovery requests without an operator credential make one a
   expect(await owner()).toBe(recipient.id);
   const entries = await listAdminLog({ targetId: site.id, limit: 10 });
   expect(entries).toMatchObject([{ action: "site.assign_owner", actorUserId: admin.id }]);
+});
+
+it("gives an artifact only to the named account when several have verified the address", async () => {
+  const { admin, recipient, site, owner } = await recovery();
+  const twin = await upsertUser({ authProvider: "test", providerSubject: createId("sub"), email: recipient.email, emailVerified: true });
+  const give = (userId: unknown) => endpoints(site.slug).assign(recipient.email, admin.headers, userId);
+  for (const [id, status] of [[admin.id, 404], ["usr_unknown", 404], [7, 400], [null, 400]] as const) expect((await give(id)).status).toBe(status);
+  expect(await owner()).toBeNull();
+  const given = await give(twin.id);
+  expect(given.status).toBe(200);
+  expect(await given.json()).toEqual({ ok: true, ownerId: twin.id });
+  expect(await owner()).toBe(twin.id);
 });
 
 it("a listed administrator cannot assign a site through an ordinary personal token", async () => {

@@ -54,8 +54,10 @@ export function getUser(id: string): Promise<User | null> {
   return first(toUser, "SELECT * FROM users WHERE id=$1", id);
 }
 
-export function getUserByVerifiedEmail(email: string): Promise<User | null> {
-  return first(toUser, "SELECT * FROM users WHERE email_verified AND lower(email)=lower($1) ORDER BY created_at, id LIMIT 1", email);
+/** Several accounts can have verified one address. Without `id` the oldest counts, with it only that account. */
+export function getUserByVerifiedEmail(email: string, id: string | null = null): Promise<User | null> {
+  return first(toUser, `SELECT * FROM users WHERE email_verified AND lower(email)=lower($1) AND id=COALESCE(CAST($2 AS TEXT),id)
+    ORDER BY created_at, id LIMIT 1`, email, id);
 }
 
 export async function searchUsers(q: string, viewerId: string, limit = 10): Promise<User[]> {
