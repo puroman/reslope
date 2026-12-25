@@ -534,7 +534,7 @@ export class Library {
       return json({ ok: true });
     }
     const { email, role } = input, add = email !== undefined;
-    const account = this.accounts.find(row => add ? row.emailVerified && row.email?.toLowerCase() === email.toLowerCase() : row.id === input.userId);
+    const account = this.accounts.find(row => add ? row.emailVerified && row.email?.toLowerCase() === email.trim().toLowerCase() : row.id === input.userId);
     if (add && !account) fail(404, "No verified account matches that address", { code: "user_not_found" });
     if (tenant.disabledAt !== null) fail(403, "Active tenant and account required");
     const members = this.membersOf(id), member = members.find(row => row.user_id === account?.id);

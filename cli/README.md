@@ -588,8 +588,14 @@ reslope workspace members remove design ben@example.com --yes
   another one. Nothing is deleted, and `enable` ends it. The built-in workspaces `init` and `anonymous` cannot be disabled.
 - **`members add`** takes an address or a user ID, but the server adds by address. So the account needs a verified address
   that no other account has verified; otherwise the command exits with 1 and changes nothing. It reads the members
-  afterwards, and exits with 4 if the server added somebody else. Guests cannot be added.
-- **`members remove`** also removes every role the person has on artifacts of the workspace, for good. The server keeps a
+  afterwards. If the address moved meanwhile and somebody else was added, it exits with 4 and names both; if the members
+  cannot be read, it exits with 1. Guests cannot be added.
+- **A person** is an address or a user ID, as in `admin users`. If several accounts have the address, in the workspace or not,
+  the command exits with 2 and lists their IDs.
+- **A lost answer:** if it is not known whether a change of a member was saved, look at `members list` before you decide.
+  Do not just repeat the command: the address can belong to somebody else by then.
+- **`members remove`** also removes the roles given to this person on single artifacts of the workspace, for good. What comes with
+  membership comes back when they are added again. The server keeps a
   member whose default workspace this is, who owns artifacts in it, or who is its only active administrator.
   `members list` shows these reasons (`removalBlockers`), and `remove` names them before anything is sent. No command
   transfers an artifact to another member yet.
