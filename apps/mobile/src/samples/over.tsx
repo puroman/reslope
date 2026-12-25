@@ -1,42 +1,24 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Floating } from "@/parts/floating";
 import { Icon } from "@/parts/icon";
 import { Sheet } from "@/parts/sheet";
 import { comments, versions } from "./data";
 import { useMarker } from "./marker";
 
-// The parts that lie over a page, as the prototype uses them, over plain content. The real screens replace them.
+// The sheets that lie over a page, as the prototype uses them, over plain content. The real screens replace them.
 const nothing = () => {};
 
 const avatars = ["bg-avatar-4", "bg-avatar-5", "bg-avatar-6", "bg-avatar-3"];
 
-export function Reader({ sheet, dark }: { sheet?: "versions" | "half" | "full"; dark?: boolean }) {
+export function Reader({ sheet }: { sheet: "versions" | "half" | "full" }) {
   const [versionsOpen, setVersionsOpen] = useState(sheet === "versions");
   const [commentsOpen, setCommentsOpen] = useState(sheet === "half" || sheet === "full");
   const [version, setVersion] = useState("Version 4");
-  const [controls, setControls] = useState(true);
-  const page = dark === undefined ? undefined : dark ? "dark" : "light";
   const inSheet = useMarker(sheet === "versions" ? "reader-versions" : sheet === "full" ? "comments-full" : "comments-list");
   return (
     <>
-      <Report dark={dark} />
-      {controls ? (
-        <>
-          <Floating at="top" page={page} actions={[{ icon: "back", label: "Back", onPress: () => setControls(false) }]} />
-          <Floating at="bottom" page={page} actions={[
-            { icon: "comments", label: "Comments, 4 unread", badge: 4, onPress: () => setCommentsOpen(true) },
-            { icon: "share", label: "Share", onPress: nothing },
-            { icon: "more", label: "More", menu: [{ title: "Your organization can open this", items: [
-              { title: "Unpin", icon: "pin-off", onPress: nothing },
-              { title: "Remove offline copy", icon: "offline-off", onPress: nothing },
-              { title: "Versions", icon: "history", onPress: () => setVersionsOpen(true) },
-              { title: "Open in browser", icon: "external", onPress: nothing },
-            ] }] },
-          ]} />
-        </>
-      ) : <Floating at="bottom" page={page} actions={[{ icon: "more", label: "Show controls", onPress: () => setControls(true) }]} />}
+      <Report />
       <Sheet open={versionsOpen} onClose={() => setVersionsOpen(false)} title="Versions" testID={inSheet}>
         {versions.map(({ name, about, official }) => (
           <Pressable
@@ -112,15 +94,12 @@ function CommentField() {
 }
 
 /** A plain page with a line of text at every height, so that something lies behind each part. */
-function Report({ dark }: { dark?: boolean }) {
+function Report() {
   const { top } = useSafeAreaInsets();
-  const ink = dark === undefined ? "text-foreground" : dark ? "text-white" : "text-black";
   return (
-    <ScrollView className={dark === undefined ? "flex-1" : dark ? "flex-1 bg-black" : "flex-1 bg-white"} contentContainerStyle={{ paddingTop: top + 56, paddingBottom: 160 }} contentContainerClassName="gap-4 px-5">
-      <Text accessibilityRole="header" className={`text-2xl font-semibold ${ink}`}>Q3 revenue review</Text>
-      {Array.from({ length: 12 }, (_, index) => <Line key={index} ink={ink}>Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter, while new business slipped two weeks on average.</Line>)}
+    <ScrollView className="flex-1" contentContainerStyle={{ paddingTop: top + 56, paddingBottom: 160 }} contentContainerClassName="gap-4 px-5">
+      <Text accessibilityRole="header" className="text-2xl font-semibold text-foreground">Q3 revenue review</Text>
+      {Array.from({ length: 12 }, (_, index) => <Text key={index} className="text-base text-foreground">Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter, while new business slipped two weeks on average.</Text>)}
     </ScrollView>
   );
 }
-
-const Line = ({ ink, children }: { ink: string; children: ReactNode }) => <Text className={`text-base ${ink}`}>{children}</Text>;
