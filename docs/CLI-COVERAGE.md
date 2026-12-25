@@ -6,17 +6,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 10 | 4 | 6 |
+| Signing in and accounts | 15 | 4 | 1 |
 | Publishing and editing | 20 | 0 | 12 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 18 | 0 | 16 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 3 | 0 | 22 |
-| Shared data and live connectors | 8 | 3 | 8 |
+| Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 130 | 10 | 88 |
+| **All** | 136 | 10 | 82 |
 
 ## Signing in and accounts
 
@@ -33,11 +33,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Switch the current connection | anyone | `reslope accounts use` |  |
 | Remove a connection | anyone | `reslope accounts remove` |  |
 | See the server's name, version, sign-in options | anyone | Not yet |  |
-| List my personal tokens, with last use | signed-in person | Not yet |  |
-| Revoke a personal token | signed-in person | Not yet |  |
-| Create a named personal token for another program | signed-in person | Not yet |  |
-| List connected apps and what they may do | signed-in person | Not yet |  |
-| Disconnect an app | signed-in person | Not yet |  |
+| List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
+| Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
+| Create a named personal token for another program | signed-in person | `reslope tokens create --out` |  |
+| List connected apps and what they may do | signed-in person | `reslope apps list` |  |
+| Disconnect an app | signed-in person | `reslope apps disconnect --yes --dry-run` |  |
 | Approve a new device or command line | signed-in person | Only in a browser |  |
 | Sign in at the identity provider | signed-in person | Only in a browser |  |
 | Allow or refuse an app that asks for access | signed-in person | Only in a browser |  |
@@ -241,7 +241,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
 | See the full connector declaration before approval | editor | Not yet |  |
 | Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |
-| Remove a connector's key or connection | owner | Not yet |  |
+| Remove a connector's key or connection | owner | `reslope connectors disconnect --yes --dry-run` |  |
 | Store or replace a connector's key (this also approves it) | owner | Only in a browser |  |
 | Approve a new or changed connector | owner | Only in a browser |  |
 | Connect Google Docs or Linear (consent at the provider) | owner | Only in a browser |  |

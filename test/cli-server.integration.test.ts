@@ -1098,4 +1098,53 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
     } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
   }, 60_000);
+
+  it("tokens, apps and a connector key, with the power sign-ins", async () => {
+    const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");
+    /** With the token of the file, as another program. */
+    const program = async (...args: string[]) => {
+      vi.stubEnv("RESLOPE_TOKEN", readFileSync(file, "utf8").trim());
+      try { return await cli(...args); } finally { vi.stubEnv("RESLOPE_TOKEN", undefined); }
+    };
+    try {
+      await ok("login");
+      expect(await cli("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow sign-ins") });
+      const created = await ok("tokens", "create", "Nightly backup", "--out", file);
+      expect(created).toMatchObject({ name: "Nightly backup", file, email: ann.email });
+      expect(await program("whoami")).toMatchObject({ code: 0, value: { email: ann.email, powers: null } });
+      expect((await program("publish", page, "--title", "Tide of the backup")).code).toBe(0);
+
+      await ok("login", "--allow", "sign-ins");
+      const { tokens } = await ok("tokens", "list"), used = (where: string) => tokens.find((row: { usedHere: string | null }) => row.usedHere === where);
+      expect(tokens).toHaveLength(3);
+      expect(tokens).toContainEqual(expect.objectContaining({ id: created.id, name: "Nightly backup", powers: [], expiresAt: null, lastUsedAt: expect.any(Number), usedHere: null }));
+      expect(used("extra-powers")).toMatchObject({ powers: ["sign-ins"], expiresAt: expect.any(Number) });
+      expect(await cli("tokens", "revoke", used("sign-in").id, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("logout") });
+      expect(await program("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
+
+      const now = Date.now();
+      await pool.query(`INSERT INTO oauth_tokens (id, kind, grant_id, user_id, client_id, client_name, scope, resource, grant_created_at, created_at, expires_at, absolute_expires_at)
+        VALUES ('cli-refresh', 'refresh', 'cli-grant', $1, 'https://app.example.test/client.json', 'Reader', 'artifacts:read', 'http://cli.example.test/mcp', $2, $2, $3, $3)`, [ann.id, now, now + 3_600_000]);
+      expect((await ok("apps", "list")).apps).toEqual([{ id: "cli-grant", name: "Reader", host: "app.example.test", access: "read", connectedAt: now, lastUsedAt: null }]);
+      expect(await ok("apps", "disconnect", "cli-grant", "--yes")).toMatchObject({ ended: ["cli-grant"] });
+      expect((await ok("apps", "list")).apps).toEqual([]);
+
+      const declared = join(dir, "connectors.json");
+      writeFileSync(declared, JSON.stringify({ connectors: { events: { type: "posthog", host: "us.posthog.com", project: "123", every: "1h", requests: { summary: { endpoint: "summary", into: "live/summary" } } } } }));
+      const live = await ok("publish", page, "--title", "Tide with a connector", "--capabilities", declared);
+      expect(await ok("connectors", "disconnect", live.slug, "events", "--yes")).toMatchObject({ changed: false });
+      await pool.query(`INSERT INTO site_connectors (site_id, name, host, sealed, wrapped_key, key_version, hint, added_by, added_at, state)
+        SELECT id, 'events', 'us.posthog.com', 'x', 'x', 'x', 'wxyz', $2, '2026-01-01T00:00:00.000Z', 'live' FROM sites WHERE slug=$1
+        ON CONFLICT (site_id, name) DO UPDATE SET sealed=excluded.sealed, wrapped_key=excluded.wrapped_key, key_version=excluded.key_version, hint=excluded.hint, added_by=excluded.added_by, added_at=excluded.added_at`, [live.slug, ann.id]);
+      expect(await ok("connectors", "disconnect", live.slug, "events", "--yes")).toMatchObject({ changed: true, connector: { name: "events", host: "us.posthog.com" } });
+      expect((await pool.query("SELECT sealed, hint FROM site_connectors WHERE site_id=(SELECT id FROM sites WHERE slug=$1)", [live.slug])).rows).toEqual([{ sealed: null, hint: null }]);
+
+      // The program is refused from then on. The powers that did it go last.
+      expect(await ok("tokens", "revoke", used("extra-powers").id, created.id, "--yes")).toMatchObject({ ended: [created.id, used("extra-powers").id], notEnded: [] });
+      expect(await program("publish", page)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("token_revoked") });
+      expect(await cli("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
+      expect(await ok("whoami")).toMatchObject({ email: ann.email, tokenStatus: "ok", powers: null });
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
 });

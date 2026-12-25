@@ -158,7 +158,8 @@ export interface DeviceStart {
 export type DevicePoll =
   | { status: "pending" }
   | { status: "expired" }
-  | { status: "approved"; token: string; user: { email?: string; id?: string }; scopes?: string[]; expiresAt?: number | null };
+  | DeviceApproval;
+export interface DeviceApproval { status: "approved"; token: string; user: { email?: string; id?: string }; scopes?: string[]; expiresAt?: number | null }
 
 export interface Folder { id: string; name: string; createdAt: number }
 /** My folders, and the folder of each artifact that is in one. */
@@ -186,7 +187,13 @@ export interface ScopeSettings {
 }
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
-export interface Me { token?: { scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+/** A personal token as its owner sees it: never the secret. */
+export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; scopes: string[]; expiresAt: number | null }
+/** An app that works for me. `clientHost` is where its description comes from; without one it chose its own name. */
+export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
+/** `addedAt` is null when no key or connection is stored. The rest of the answer has the whole declaration. */
+export interface ConnectorKey { name: string; host: string; state: string; addedAt: number | null }
+export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -439,8 +446,8 @@ export class ReslopeClient {
       return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length };
     } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
-  /** Extra powers need the feature `token-scopes`. */
-  deviceStart(ask?: { name: string; scopes: string[] }) { return this.post<DeviceStart>("/api/v1/device/start", ask); }
+  /** A name and extra powers need the feature `token-scopes`. */
+  deviceStart(ask?: { name: string; scopes?: string[] }) { return this.post<DeviceStart>("/api/v1/device/start", ask); }
   /** Ends the token of this client on the server. False if it may still work there. */
   async endToken() {
     const signal = AbortSignal.timeout(15_000);
@@ -453,6 +460,15 @@ export class ReslopeClient {
     } catch (error) { return error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_"); }
   }
   devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
+  tokens() { return this.get<{ tokens: TokenRow[] }>("/api/v1/me/tokens"); }
+  /** `ok` only when the server says so. */
+  private async confirmed(method: string, path: string, body?: object): Promise<{ ok?: true }> {
+    const { ok } = await this.request<{ ok?: unknown }>(method, path, { body });
+    return ok === true ? { ok } : {};
+  }
+  revokeToken(id: string) { return this.confirmed("DELETE", "/api/v1/me/tokens/" + enc(id)); }
+  apps() { return this.get<{ connections: AppRow[] }>("/api/v1/me/connections"); }
+  disconnectApp(id: string) { return this.confirmed("DELETE", "/api/v1/me/connections/" + enc(id)); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
   private preflight() {
     if (this.identity) return this.identity;
@@ -659,6 +675,11 @@ export class ReslopeClient {
     return this.get<VersionCapabilities & { slug: string; versionId: string; files: string[] }>(site(slug) + "/export", { version_id, manifest: 1 });
   }
   connectorStatus(slug: string) { return this.get<{ connectors: ConnectorStatus[] }>(site(slug) + "/connectors", { view: "status" }); }
+  connectors(slug: string) { return this.get<{ connectors: ConnectorKey[] }>(site(slug) + "/connectors"); }
+  /** Only the answer 204 confirms it. */
+  removeConnectorKey(slug: string, name: string) {
+    return this.request<{ ok?: true }>("DELETE", site(slug) + "/connectors/" + enc(name) + "/secret", {}, async res => res.status === 204 ? { ok: true } : {});
+  }
   runConnector(slug: string, name: string) {
     return this.request<{ code: "ok"; fetchedAt: string }>("POST", site(slug) + "/connectors/" + enc(name) + "/run", { retry: false });
   }

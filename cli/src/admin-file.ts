@@ -12,14 +12,15 @@ import { address, compare, fileOf, matchFile, parseFile, readServer, repeatedKey
 export const wrong = (problems: string[]) => new CliError(problems.join("\n"), EXIT.usage, { code: "invalid_file" });
 export const unusable = (key: string) => oneLine(t("{key}: a value is saved that the server cannot use, so the environment decides. In a file this is null.", { key }));
 
-/** The whole text goes beside the target first, so that nobody ever finds half a file under the name. */
-export async function store(file: string, text: string, force?: true) {
+export const taken = (file: string) => new CliError(t("{file} exists already. Name a new file.", { file }), EXIT.usage);
+/** The whole text goes beside the target first, so that nobody ever finds half a file under the name. `force` is false where no option replaces a file. */
+export async function store(file: string, text: string, force?: boolean) {
   const options = { mode: 0o600, flag: "wx" }, temp = file + "." + randomUUID();
   try {
     await writeFile(temp, text, options);
     // An empty file holds a new name. Unlike a link, this works on every file system.
     if (!force) await writeFile(file, "", options).catch((error: NodeJS.ErrnoException) => {
-      throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file, or replace it with --force.", { file }), EXIT.usage) : error;
+      throw error.code === "EEXIST" ? force === false ? taken(file) : new CliError(t("{file} exists already. Name a new file, or replace it with --force.", { file }), EXIT.usage) : error;
     });
     await rename(temp, file);
   } finally { await rm(temp, { force: true }); }

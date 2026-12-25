@@ -19,11 +19,11 @@ anyone | List connections on this machine | - | accounts list | -
 anyone | Switch the current connection | - | accounts use | -
 anyone | Remove a connection | - | accounts remove | -
 anyone | See the server's name, version, sign-in options | GET /api/v1/instance | gap | -
-signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | gap | -
-signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | gap | -
-signed-in person | Create a named personal token for another program | POST /api/v1/me/tokens | gap | -
-signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | gap | -
-signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | gap | -
+signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | -
+signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | -
+signed-in person | Create a named personal token for another program | POST /api/v1/me/tokens, POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
+signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | apps list | -
+signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | apps disconnect --yes --dry-run | -
 signed-in person | Approve a new device or command line | POST /api/v1/device/approve | exception E1 | -
 signed-in person | Sign in at the identity provider | GET /api/auth/login, GET /api/auth/callback, GET /v1/access/auth/oauth/callback | exception E3 | -
 signed-in person | Allow or refuse an app that asks for access | GET /api/v1/oauth/authorize, POST /oauth/decision | exception E2 | -
@@ -206,7 +206,7 @@ reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/fres
 editor | See connector state | GET /api/v1/artifacts/{slug}/connectors | connectors status | reslope_connector_status
 editor | See the full connector declaration before approval | GET /api/v1/artifacts/{slug}/connectors | gap | -
 editor | Run an approved connector | POST /api/v1/artifacts/{slug}/connectors/{name}/run | connectors run | reslope_connector_run
-owner | Remove a connector's key or connection | DELETE /api/v1/artifacts/{slug}/connectors/{name}/secret | gap | -
+owner | Remove a connector's key or connection | DELETE /api/v1/artifacts/{slug}/connectors/{name}/secret | connectors disconnect --yes --dry-run | -
 owner | Store or replace a connector's key (this also approves it) | PUT /api/v1/artifacts/{slug}/connectors/{name}/secret | exception E5 | -
 owner | Approve a new or changed connector | POST /api/v1/artifacts/{slug}/connectors/{name}/approve | exception E6 | -
 owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/artifacts/{slug}/connectors/{name}/google, POST /api/v1/artifacts/{slug}/connectors/{name}/linear, GET /api/connectors/google-docs/callback, GET /api/connectors/linear/callback | exception E7 | -
