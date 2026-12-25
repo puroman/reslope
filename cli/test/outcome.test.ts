@@ -177,6 +177,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin users enable": { args: ["ann@example.com"], refused: 3, missing: none },
   "admin users set-workspace": { args: ["ann@example.com", "init"], refused: 3, missing: none },
   "admin artifacts list": { refused: 3, missing: none },
+  "admin artifacts export": { args: ["SLUG", "--reason", "Client data", "--out", "NEW"], refused: 3, missing: "needs the power artifacts, see admin-export.test.ts" },
   "admin artifacts take-down": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: operator },
   "admin artifacts restore": { args: ["SLUG"], refused: 3, missing: operator },
   "admin artifacts delete": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: operator },
@@ -247,6 +248,7 @@ for (const [name, { args }] of Object.entries(commands)) if (marked(name)) it(`$
   process.chdir(dir);
   try { await strict(terminal(), ...name.split(" "), ...words); } finally { process.chdir(start); }
   expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !path.endsWith("/data/read"))).toEqual([]);
+  expect(server.state.reasons).toEqual([]);
 });
 
 for (const [name, { args, refused, missing }] of Object.entries(commands)) {
@@ -260,6 +262,8 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     expect(code, err.join("\n")).toBe(refused);
     if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!administers && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
+    // Only this command may send the reason of an administrator.
+    expect(server.state.reasons).toHaveLength(name === "admin artifacts export" ? 1 : 0);
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {
     signIn(server);
@@ -267,6 +271,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     expect(code, err.join("\n")).toBe(missing);
     expect(value).toBeUndefined();
     expect(error).toMatchObject({ code: "not_found", message: expect.stringMatching(/(site|artifact) not found/) });
+    expect(server.state.reasons).toEqual([]);
   });
   it(`${name}: an unknown option exits 2`, async ({ dir, server }) => {
     signIn(server);

@@ -1009,13 +1009,15 @@ reslope logout --powers                    # ends them; you stay signed in
 
 | `--allow` | What works with it | Who can approve it |
 | --- | --- | --- |
-| `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
+| `admin` | Every command of `admin` and `workspace`. That includes [downloading anybody's artifact](#download-anybodys-artifact), for a reason that is recorded | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `rename`, `defaults`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
 | `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
   browser opens. The new token then replaces the old one. To leave a power out, run `logout --powers` first.
+- **Downloads came later.** A sign-in with `admin` that was approved before, or while the server was too old, does everything else.
+  `admin artifacts export` then exits with 3, and `login --allow admin` adds the download: `whoami` shows it as `artifacts`.
 - **A person has to approve,** with the account that is signed in here. An agent can run the command and pass on the link.
   If another account approves, the new token is ended and nothing is stored.
 - **Everyday commands never use it.** The token is stored beside the everyday one, and only the commands in the table send it.
@@ -1075,6 +1077,7 @@ reslope admin users disable anna@example.com --reason "Left the company" --yes
 reslope admin users enable anna@example.com
 reslope admin users set-workspace anna@example.com WORKSPACE_ID
 reslope admin artifacts list --query report --state taken-down
+reslope admin artifacts export SLUG --reason "Asked for by its owner" --out found.zip
 reslope admin artifacts take-down SLUG --reason "Contains client data" --yes
 reslope admin artifacts restore SLUG
 reslope admin artifacts delete SLUG --reason "Contains client data" --yes
@@ -1117,6 +1120,26 @@ reslope admin apply server.yaml --prune --dry-run  # also removes members and ta
 - **Repeating is safe,** except for `preview-key rotate`. What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
   when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
   first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
+
+### Download anybody's artifact
+
+```bash
+reslope admin artifacts export SLUG --reason "Asked for by its owner"
+reslope admin artifacts export SLUG --reason "Asked for by its owner" --version-id VERSION_ID --out found.zip
+```
+
+Only an administrator of the server can do this, also for a private artifact or one that is taken down. It has nothing to do with
+`reslope export`, which gives you only what you may open yourself.
+
+- **The reason is required** (1 to 500 characters). The server records it with the download before it sends anything. The artifact's
+  owner sees both, but not who it was. Administrators see that too, in `reslope admin log`.
+- **You get** the archive as it was uploaded, or else a ZIP of the files. Comments and shared data are not in it.
+- **The file** is new and only you can read it. An existing one is never replaced. Without `--out` it is named after the slug, with
+  the ending of the archive or `.zip`. The command checks the place before it asks the server.
+- **One command makes one record.** It never repeats the request by itself. After a lost connection it saves no file and says that
+  the download may be recorded already.
+- **Exit code 1** with `not_found` if the artifact or version does not exist, the artifact is deleted or its workspace is disabled, and
+  with `not_supported` if the server lacks the feature `admin-download`. Then the reason was not sent.
 
 ### Is the server up?
 

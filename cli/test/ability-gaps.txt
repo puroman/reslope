@@ -4,4 +4,3 @@
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
 Manage someone else's artifact with a reason | --reason TEXT
-Download any artifact with a recorded reason | admin artifacts export SLUG --reason

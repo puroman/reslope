@@ -108,6 +108,10 @@ function select(page: Page, id: string | null) {
 }
 
 const zipped = (files: Tree, id: string, headers = {}) => new Response(new Uint8Array(zipSync(files)), { headers: { "content-type": "application/zip", "x-artifact-version": id, ...headers } });
+const sentVersion = (page: Page, { archive, id, files }: Page["versions"][number]) => {
+  const name = (value: string) => ({ "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(value) });
+  return archive ? new Response(new Uint8Array(archive.bytes), { headers: { ...name(archive.name), "x-artifact-version": id } }) : zipped(stored(page, files), id, name(`${page.slug}-${id}.zip`));
+};
 /** A document has the server's viewer page beside it. */
 const stored = (page: Page, files: Tree): Tree => page.kind === "document" ? { "index.html": utf8("viewer"), ...Object.fromEntries(Object.entries(files).map(([path, bytes]) => ["original/" + path, bytes])) } : files;
 
@@ -154,7 +158,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["admin-download", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -208,6 +212,8 @@ export class Library {
   workspaceViewers = new Map<string, "edit" | "view">();
   viewersDefault: "edit" | "view" = "edit";
   requests: { method: string; path: string; auth: string | null }[] = [];
+  /** "METHOD path" and the reason of an administrator, for each request that had one. */
+  reasons: [call: string, reason: string][] = [];
   /** "METHOD path" and the cookie that came with it, for each request that had one. */
   cookies: [call: string, cookie: string][] = [];
   /** With sign-in the server lists nothing by a cookie. */
@@ -276,11 +282,11 @@ export class Library {
     return key;
   }
   /** Refuses whoever may not administer the server, or this workspace. */
-  private admit(request: Request, identity?: Identity, workspace?: string) {
+  private admit(request: Request, identity?: Identity, workspace?: string, power?: string) {
     if (request.headers.get("authorization") === "Bearer " + this.operatorToken) return;
-    const scope = workspace === undefined ? "admin" : "workspaces", { scopes = [], email = null } = identity ?? {};
+    const scope = power ?? (workspace === undefined ? "admin" : "workspaces"), { scopes = [], email = null } = identity ?? {};
     if (!identity || !this.features.includes("token-scopes")) workspace === undefined ? fail(401, "Administrator access required") : fail(403, "Tenant administrator access required");
-    if (this.administers(identity)) return;
+    if (power ? scopes.includes(power) && this.administrators.has(email ?? "") : this.administers(identity)) return;
     if (!scopes.includes(scope)) fail(403, "This token was not given the power", { code: "insufficient_scope", scope });
     if (workspace === undefined || !this.membersOf(workspace).some(row => row.email === email && row.role === "admin")) fail(403, "This account does not have the role", { code: "role_required", scope });
   }
@@ -549,8 +555,7 @@ export class Library {
       }
       case "GET download": {
         if (!edition) fail(404, "site not found");
-        const { archive, id, files } = edition, name = (value: string) => ({ "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(value) });
-        return archive ? new Response(new Uint8Array(archive.bytes), { headers: { ...name(archive.name), "x-artifact-version": id } }) : zipped(stored(page, files), id, name(`${slug}-${id}.zip`));
+        return sentVersion(page, edition);
       }
       case "GET data": if (item === "freshness") return json({ updatedAt: this.dataTimes.get(slug) ?? fail(404, "site not found", { code: "capability_disabled" }) });
       case "GET official": return json(pointer(page));
@@ -897,7 +902,19 @@ export class Library {
     this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
   }
 
+  /** As in src/lib/application/account/admin-download.ts: the record comes before the files. */
+  private downloadForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string) {
+    this.admit(request, identity, undefined, "artifacts");
+    if (!this.reasons.at(-1)?.[1].trim() || !request.headers.has("x-management-reason")) fail(400, "Give a reason of at most 500 characters in X-Management-Reason", { code: "reason_required" });
+    const page = this.sites.get(slug), asked = url.searchParams.get("version");
+    if (!page || page.deleted) return fail(404, "site not found");
+    const edition = asked ? page.versions.find(row => row.id === asked) : page.versions.at(-1);
+    if (!edition) return fail(404, "version not accessible");
+    this.record("site.download", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
+    return sentVersion(page, edition);
+  }
   private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string) {
+    if (item === "download") return this.downloadForAdmin(request, url, identity, id!);
     this.admit(request, identity);
     const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
     const live = [...this.sites.values()].filter(page => !page.deleted);
@@ -1481,6 +1498,8 @@ export class Library {
     const auth = request.headers.get("authorization");
     const url = new URL(request.url);
     this.requests.push({ auth, path: url.pathname, method: request.method });
+    const reason = request.headers.get("x-management-reason");
+    if (reason !== null) this.reasons.push([request.method + " " + url.pathname, decodeURIComponent(reason)]);
     const cookie = request.headers.get("cookie"), sent = /(?:^|; )reslope_anon=([^;]+)/.exec(cookie ?? "")?.[1];
     if (cookie) this.cookies.push([request.method + " " + url.pathname, cookie]);
     if (this.rateLimitNext > 0) {

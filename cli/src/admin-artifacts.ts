@@ -1,5 +1,6 @@
-/** `reslope admin artifacts`: find any artifact, take it down, delete it, bring it back, and give one without an owner an owner. */
+/** `reslope admin artifacts`: find any artifact, download it (admin-export.ts), take it down, delete it, bring it back, and give one without an owner an owner. */
 import { Option, type Command } from "commander";
+import { downloading } from "./admin-export.js";
 import { checkCursor, checkReason, count, everyRow, flag, PAGE, searchText, size, when, type AdminTools } from "./admin-shared.js";
 import { range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
@@ -83,11 +84,11 @@ interface Change {
   unchecked?: string;
 }
 
-export function administerArtifacts(admin: Command, session: Session, { asAdmin, save, reports }: AdminTools,
+export function administerArtifacts(admin: Command, session: Session, tools: AdminTools,
   { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
-  const { next, repair, confirmation } = session;
+  const { next, repair, confirmation } = session, { asAdmin, save, reports } = tools;
   const { changed: report, unchanged, page } = reports("artifact", { view: artifactView, line: artifactLine, name: artifactName });
-  const artifacts = admin.command("artifacts").description(t("Find any artifact on the server, take it down, delete it, bring it back, and give one without an owner an owner"));
+  const artifacts = admin.command("artifacts").description(t("Find any artifact on the server, download it for a recorded reason, take it down, delete it, bring it back, and give one without an owner an owner"));
 
   reads(artifacts.command("list")).description(t("List artifacts of the whole server with their owner, size and state, the last changed first"))
     .option("--query <text>", t("only artifacts with this text in their title, slug or owner's address"))
@@ -104,6 +105,7 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
       page({ rows, total, cursor, limit, command: "admin artifacts list", flags: [...flag("query", query), ...flag("owner", ownerId), ...withoutOwner ? ["--without-owner"] : [], ...state ? ["--state " + state] : []],
         found: "Artifacts {from} to {end} of {total}:", none: "No artifacts match." });
     }));
+  downloading(artifacts, session, tools);
 
   /**
    * The search also finds parts of titles, slugs and addresses, so the whole slug is compared here.

@@ -3,6 +3,7 @@ import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
 import { matches } from "./connections/server.js";
 import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
 import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
+import { managementReasonHeaders } from "./management-reason.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
@@ -359,6 +360,7 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  headers?: Record<string, string>;
   /** Asks for the first proof or has it, so it does not wait for one. */
   first?: true;
   /** The body holds a passcode: it leaves once, for one address, whatever the answer is. Without Origin, which a server behind another address would refuse. */
@@ -394,6 +396,11 @@ function retryAfter({ headers }: Response) {
 }
 const bytesOf = (res: Response) => res.bytes();
 function decoded(value?: string) { try { return value && decodeURIComponent(value); } catch { return undefined; } }
+
+const downloaded = async (res: Response) => {
+  const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
+  return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name) };
+};
 
 function form(mode: "file" | "zip", name: string, bytes: Uint8Array, official?: boolean, capabilities?: CapabilityDeclaration, title?: string, draft?: boolean) {
   const data = new FormData();
@@ -509,7 +516,7 @@ export class ReslopeClient {
     const { token, fetch: send = fetch, sleep = delay, retries = 3 } = this.options;
     const { tenantId, shareToken } = this.context;
     const { mcp, receipt, body } = opts;
-    const headers = new Headers(mcp?.headers);
+    const headers = new Headers(opts.headers ?? mcp?.headers);
     if (!opts.secret) headers.set("origin", url.origin);
     if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
     if (token) headers.set("authorization", "Bearer " + token);
@@ -908,12 +915,7 @@ export class ReslopeClient {
       ({ zip: await bytesOf(res), versionId: res.headers.get("x-artifact-version") }));
   }
   /** A version as it was uploaded, or a ZIP of its files. `name` is the server's suggestion. */
-  download(slug: string, version?: string) {
-    return this.request("GET", site(slug) + "/download", { query: { version } }, async res => {
-      const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
-      return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name) };
-    });
-  }
+  download(slug: string, version?: string) { return this.request("GET", site(slug) + "/download", { query: { version } }, downloaded); }
   /** The picture in the library. With `share`, the one that chats show for that share link, or with null for the main link. */
   picture(slug: string, share?: string | null) {
     const path = share === undefined ? "/api/thumbnails/" + enc(slug) : (share === null ? "/s/" + enc(slug) : "/v/" + enc(share)) + "/og-image.png";
@@ -1161,6 +1163,10 @@ export class ReslopeClient {
   }
   deleteAsAdmin(slug: string, reason: string) {
     return this.request<{ site: AdminArtifactState }>("DELETE", "/api/v1/admin/artifacts/" + enc(slug), { body: { reason } });
+  }
+  /** Anybody's artifact, and the only call that carries a reason in its headers. Sent once: the server records each. */
+  downloadAsAdmin(slug: string, reason: string, version?: string) {
+    return this.request("GET", "/api/v1/admin/artifacts/" + enc(slug) + "/download", { query: { version }, headers: managementReasonHeaders(reason), retry: false }, downloaded);
   }
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
   /** `userId` only if the server `takesExactAccount`. */
