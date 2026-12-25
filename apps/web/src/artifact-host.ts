@@ -13,7 +13,7 @@ const { maxSubscriptions, timeoutMs, pollMs, readerReady, dbDisabledHeader } = d
 const refreshWindowMs = 250;
 
 type Scope = { binding: string; slug: string; versionId: string; shareToken?: string } &
-  Pick<Parameters<typeof pageCalls>[0], "readOnly" | "commentComposer" | "confirmDownload">;
+  Pick<Parameters<typeof pageCalls>[0], "commentComposer" | "confirmDownload">;
 type Channel = { id: string; port: MessagePort; granted: boolean; writeBinding?: string; lastUse: number };
 
 /** Sends requests to one site's data routes, always with the version and link this reader was opened with. */
@@ -178,7 +178,7 @@ export function bindArtifactHost(frame: HTMLIFrameElement, scope: Scope, request
     task.finish();
     if (reply?.status === 200) {
       bound.granted = true;
-      bound.writeBinding = scope.readOnly ? undefined : reply.writeBinding ?? undefined;
+      bound.writeBinding = reply.writeBinding ?? undefined;
       send({ id, result: bound.writeBinding ? { write: true } : true });
     } else if (reply && accessLost(reply)) {
       withdrawGrant();

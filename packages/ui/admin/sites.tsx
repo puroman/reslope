@@ -107,7 +107,7 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
                       {/* Take down / delete are not icons in the row: they sit behind "···", named in words, as the design draws it. */}
                       {!(s.deletedAt && s.purgedAt) && (
                         <span className={rowActions}>
-                          {!s.deletedAt && <SiteDownload request={request} slug={s.slug} management menuItem={false} />}
+                          {!s.deletedAt && <SiteDownload request={request} slug={s.slug} management />}
                           <Menu align="end" trigger={<Button size="sm" variant="ghost" iconOnly aria-label={t("Actions for {name}", { name: s.title })}><MoreHorizontal aria-hidden="true" /></Button>}>
                             {s.deletedAt
                               ? <MenuItem label={t("Restore")} onClick={() => setAct({ kind: "undelete", site: s })} />

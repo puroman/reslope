@@ -70,8 +70,6 @@ for (const mount of ["", "/migration"]) {
 
     const historical = await render(owner, route + "?version=" + encodeURIComponent(initial.versionId));
     assert.deepEqual(await granted(historical!), [false, "unavailable"]);
-    const editor = await render(owner, route + "/edit?version=" + encodeURIComponent(site.versionId), "iframe.visual-editor-frame");
-    assert.deepEqual(await granted(editor!), [false, "unavailable"]);
     const raw = await browser.newPage();
     await openPage(raw, publicUrl + "/api/preview/" + site.slug + "/");
     assert.equal(await raw.evaluate(() => window.downloads), null);

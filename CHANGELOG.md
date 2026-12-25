@@ -16,6 +16,13 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
 
+### Removed
+
+- **The browser editor is gone.** Change one file with `reslope edit`, or a whole artifact with `reslope pull` and `reslope push`. An old `/edit` address opens the artifact.
+- **The "Publish this page" bookmark is gone.** Use `reslope publish`, or Upload in the library. A bookmark you still have opens the library and publishes nothing.
+- **Explore is now the library's Public view.** It needs no account, and `/explore` leads there. In a terminal, use `reslope find --public`.
+- **The notification center page is gone.** The bell keeps the same list and now also shows on a phone. In a terminal, `reslope comments list <slug>` shows the comments of an artifact. `/notifications` opens the library.
+
 ## 0.3.4 (2026-12-25)
 
 The artifact fills the window, with one small row of controls and a short menu. The command line now handles more of the work, with consistent output, errors and exit codes for scripts and agents.

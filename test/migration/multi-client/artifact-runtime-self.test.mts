@@ -40,9 +40,9 @@ for (const mount of ["", "/migration"]) {
       assert.ok(status >= 200 && status < 300, JSON.stringify({ path, status, result }));
       return result;
     }
-    async function render(page: Page, path: string, selector = "iframe.fs-frame") {
+    async function render(page: Page, path: string) {
       await openPage(page, publicUrl + path);
-      const iframe = await page.waitForSelector(selector);
+      const iframe = await page.waitForSelector("iframe.fs-frame");
       assert.deepEqual(await iframe!.evaluate((el: any) => [el.contentDocument, el.sandbox.contains("allow-same-origin")]), [null, false]);
       const frame = await iframe!.contentFrame();
       await frame!.waitForFunction(() => Boolean(window.capabilities));
@@ -85,9 +85,6 @@ for (const mount of ["", "/migration"]) {
     await ok(api + "/shares/" + revoked.share.id, "DELETE");
     assert.equal(await publish(revokedFrame!, html), "not_writer");
     assert.equal(await revokedFrame!.evaluate(async () => (await window.capabilities)[0].metadata().catch((error: any) => error.code)), "unavailable");
-
-    const editor = await render(owner, route + "/edit?version=" + site.versionId, "iframe.visual-editor-frame");
-    assert.deepEqual(await editor!.evaluate(async () => (await window.capabilities).slice(0, 2)), [null, null]);
 
     const frame = await render(owner, route);
     assert.deepEqual(await frame!.evaluate(async () => {

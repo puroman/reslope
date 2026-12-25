@@ -9,13 +9,12 @@ import { EMPTY_FOLDERS, FOLDERS_KEY, parseFolders, createFolder, newFolderId, se
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { useUi } from "@reslope/ui/runtime";
 import { FeedUpload } from "@reslope/ui/upload/feed-upload";
-import PublishFromPage from "@reslope/ui/upload/publish-from-page";
 import type { PublishActions } from "@reslope/ui/upload/publish-actions";
 import { RailSearch, useFeedRail } from "@reslope/ui/feed/rail-header";
 import { useRecentShelf } from "@reslope/ui/feed/use-recent-shelf";
 import { recentListing } from "./recent-directory";
 import { Directory } from "./directory";
-import type { Presentation } from "./presentation";
+import { isVisitor, type Presentation } from "./presentation";
 import { FeedFilters, type FilterChange } from "./feed-filters";
 import { AppShell } from "./app-shell";
 import { SessionGuard } from "./account-page";
@@ -29,10 +28,6 @@ function usePublishActions(): PublishActions {
       void navigate("/s/" + encodeURIComponent(slug) + "?published=1");
     },
   };
-}
-
-export function PageReceiver() {
-  return <div className="pfp [--focus-height:calc(100dvh-var(--workspace-header-height)-4rem)]"><PublishFromPage {...usePublishActions()} /></div>;
 }
 
 function JobHint({ versionId, userId }: { versionId: string; userId: string | null | undefined }) {
@@ -108,9 +103,9 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   useEffect(() => () => clearTimeout(timer.current), []);
   const closeRail = () => rail.setMobileRailOpen(false);
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
-  const searchable = hasViewer || Boolean(anonymous) || recent;
+  const searchable = Boolean(listing) || recent;
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
-  const workspace = <FeedUpload {...actions} renderJob={versionId =>
+  const workspace = <FeedUpload {...actions} closed={!recent && isVisitor(listing)} renderJob={versionId =>
     <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}
     searchable={searchable}
     side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} recentCount={shelf.items.length} close={closeRail}

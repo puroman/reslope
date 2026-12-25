@@ -8,6 +8,7 @@ for (const mount of ["", "/migration"]) {
     assert.ok(database, "Run this seeded test with RESLOPE_MULTI_CLIENT_URL unset");
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
+    await page.setViewport({ width: 1280, height: 900 });
     const home = publicUrl + "/?scope=owned";
     await openPage(page, home);
     const teamSignIn = 'main a[data-sign-in="team"]';
@@ -23,23 +24,28 @@ for (const mount of ["", "/migration"]) {
     await openPage(page, publicUrl + "/?scope=recent");
     await page.waitForSelector('[data-feed-scope="recent"]');
 
-    const explore = publicUrl + "/explore";
+    const listing = publicUrl + "/?scope=public";
     const search = 'input[aria-label="Search site titles"]';
-    const sort = 'select[aria-label="Sort"]';
+    const sort = 'select[name="sort"]';
     const results = 'main [data-result-count]';
-    const clearSearch = 'main ::-p-aria([name="Clear the search"][role="button"])';
+    const clearSearch = 'main ::-p-aria([name="Clear filters"][role="button"])';
     const publicRelease = 'main a[aria-label="Open Public release"]';
-    await openPage(page, explore);
+    await openPage(page, listing);
     await page.waitForSelector(publicRelease, { visible: true });
     assert.deepEqual(await page.$$eval(".lib-card .ds-card-title", els => els.map(el => el.textContent)), ["Public release"]);
     assert.equal(await page.$('main ::-p-aria([name="Upload"][role="button"])'), null);
     await page.type(search, "missing title");
-    await page.select(sort, "title");
     await page.waitForSelector(clearSearch, { visible: true });
     assert.equal(new URL(page.url()).searchParams.get("q"), "missing title");
-    assert.equal(new URL(page.url()).searchParams.get("sort"), "title");
     assert.equal(await page.$eval("main h3", el => el.innerText), "No site matches “missing title”");
     await page.locator(clearSearch).click();
+    await page.waitForSelector(publicRelease, { visible: true });
+    await page.locator(".lib-display").click();
+    await page.waitForSelector(sort, { visible: true });
+    await page.select(sort, "title");
+    await page.waitForFunction(() => new URLSearchParams(location.search).get("sort") === "title");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(sort, { hidden: true });
     await page.locator(publicRelease).click();
     await page.waitForSelector("[data-artifact-version]");
     await page.goBack();
@@ -52,7 +58,7 @@ for (const mount of ["", "/migration"]) {
       [Array.from({ length: 12 }, (_, i) => "fixture-owned-" + String(i).padStart(2, "0"))],
     );
     assert.equal(promoted.rowCount, 12);
-    await openPage(page, explore + "?sort=title");
+    await openPage(page, listing + "&sort=title");
     const currentPage = 'nav[aria-label="Pagination"] [aria-current="page"]';
     const next = 'nav[aria-label="Pagination"] ::-p-aria([name="Next"][role="button"])';
     await page.waitForSelector(currentPage, { visible: true });
@@ -62,7 +68,7 @@ for (const mount of ["", "/migration"]) {
     assert.equal(new URL(page.url()).searchParams.get("page"), "1");
     assert.equal(await page.$eval(next, el => (el as HTMLButtonElement).disabled), true);
     await page.type(search, "Owned 01");
-    await page.waitForFunction(selector => (document.querySelector(selector) as HTMLElement)?.innerText === "1 site", {}, results);
+    await page.waitForFunction(selector => (document.querySelector(selector) as HTMLElement)?.dataset.resultCount === "1", {}, results);
     assert.equal(new URL(page.url()).searchParams.has("page"), false);
 
     await openPage(page, home);
@@ -70,12 +76,12 @@ for (const mount of ["", "/migration"]) {
     await Promise.all([page.waitForNavigation(), page.click("button[name=account][value=owner]")]);
     await settleWelcome(page);
     await page.waitForSelector('[data-feed-scope="owned"]', { visible: true });
-    await openPage(page, explore + "?sort=title");
+    await openPage(page, listing + "&sort=title");
     await page.locator('::-p-aria([name="Fixture Owner"][role="button"])').click();
     await page.waitForSelector('[role="menu"] a[href$="/admin"]', { visible: true });
     await page.keyboard.press("Escape");
     assert.equal(await page.$(teamSignIn), null);
-    assert.equal(await page.$eval(results, el => (el as HTMLElement).innerText), "13 sites");
+    assert.equal(await page.$eval(results, el => (el as HTMLElement).dataset.resultCount), "13");
     await page.type(search, "Owned 13");
     await page.waitForSelector(clearSearch, { visible: true });
     assert.equal(await page.$(".lib-card"), null);

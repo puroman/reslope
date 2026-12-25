@@ -84,7 +84,7 @@ describe("Tailwind class fixtures", () => {
   });
 
   it("allows hook classes but not a typo that looks like one", () => {
-    expect(lintClasses('<div className="ds-row lib-grid ver-num more-button home-upload-trigger spin" />')).toEqual([]);
+    expect(lintClasses('<div className="ds-row lib-grid ver-num reader-button home-upload-trigger spin" />')).toEqual([]);
     expect(lintClasses('<div className="place-itms-center overflow-hiden btn" />')).toEqual(
       ["place-itms-center", "overflow-hiden", "btn"].map(name => `no-unknown-classes: ${name}`));
   });
