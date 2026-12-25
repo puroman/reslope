@@ -13,25 +13,26 @@ for (const mount of ["", "/migration"]) {
       assert.equal(response.status(), 200, "Open " + route + " anonymously");
       assert.match(response.headers()["cache-control"], /no-store/);
       const signIn = await page.$eval(teamSignIn, a => a.href);
-      assert.equal(new URL(signIn).searchParams.get("return_to"), mount + route);
+      assert.equal(new URL(signIn).searchParams.get("return_to"), mount + (route === "/me/sharing" ? "/account?tab=sharing" : route));
     }
     await Promise.all([page.waitForNavigation(), page.locator(teamSignIn).click()]);
     await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click("button[name=account][value=owner]")]);
     await settleWelcome(page);
-    await page.waitForSelector(".sharing-defaults-form");
+    const audience = "#new-artifacts select:not(:disabled)";
+    await page.waitForSelector(audience);
     const endpoint = publicUrl + "/api/v1/me/sharing/preferences?tenantId=transport-feed-team";
     const read = () => page.evaluate(async url => (await fetch(url)).json(), endpoint);
+    const shows = (value: string) => page.waitForFunction((selector, value) => (document.querySelector(selector) as HTMLSelectElement)?.value === value, {}, audience, value);
     assert.equal((await read()).inherited, true);
-    await page.click(".ds-choice:nth-of-type(2) [role=radio]");
-    await page.click(".sharing-defaults-actions button[type=submit]");
-    await page.waitForSelector(".sharing-defaults-form [role=status]");
-    assert.equal((await read()).inherited, false);
-    await page.reload();
-    await page.waitForSelector(".ds-choice:nth-of-type(2) [role=radio][aria-checked=true]");
-    await page.click(".sharing-defaults-actions button[type=button]");
-    await page.click(".sharing-defaults-actions button[type=submit]");
-    await page.waitForSelector(".sharing-defaults-form [role=status]");
-    assert.equal((await read()).inherited, true);
+    for (const value of ["private", "inherit"]) {
+      const saved = page.waitForResponse(r => r.request().method() === "PUT");
+      await page.select(audience, value);
+      assert.equal((await saved).status(), 200);
+      await shows(value);
+      assert.equal((await read()).inherited, value === "inherit");
+      await page.reload();
+      await shows(value);
+    }
 
     const response = await openPage(page, publicUrl + "/authorization");
     assert.equal(response.status(), 200);

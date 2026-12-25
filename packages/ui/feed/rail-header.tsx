@@ -68,12 +68,18 @@ export function useFeedRail() {
     return () => window.removeEventListener("keydown", shortcuts);
   }, [mobileRailOpen, toggleRail, openSearch]);
 
-  return { railCollapsed, mobileRailOpen, setMobileRailOpen, searchInputRef, toggleRail, narrow, expanded,
-    openSearch: useCallback(() => openSearch(false), [openSearch]) };
+  return { railCollapsed, mobileRailOpen, setMobileRailOpen, searchInputRef, toggleRail, narrow, expanded };
+}
+
+const never = () => () => {};
+const onMac = () => /Mac|iP(?:hone|ad|od)/.test(navigator.platform);
+/** Names a shortcut with the key that this computer has for it. */
+export function useShortcut(key: string) {
+  return useSyncExternalStore(never, onMac, () => true) ? `⌘${key}` : `Ctrl ${key}`;
 }
 
 export function RailSearch({ inputRef, value, change }: { inputRef: RefObject<HTMLInputElement | null>; value: string; change: (query: string) => void }) {
   const { t } = useUi();
   return <SearchField ref={inputRef} value={value} onChange={event => change(event.target.value)}
-    placeholder={t("Search site titles")} aria-label={t("Search site titles")} shortcut="⌘K" />;
+    placeholder={t("Search")} aria-label={t("Search artifacts")} shortcut={useShortcut("K")} />;
 }

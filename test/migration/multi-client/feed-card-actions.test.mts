@@ -26,9 +26,7 @@ for (const mount of mounts) {
     const actions = card + " .ds-card-actions";
     const more = actions + ` button[aria-label="Actions for ${title}"]`;
     const moreOpen = more + '[aria-expanded="true"]';
-    const share = actions + ' button[aria-label="Share"]';
-    const pin = actions + ' button[aria-label="Pin artifact"]';
-    const unpin = actions + ' button[aria-label="Unpin artifact"]';
+    const choose = (name: string) => page.locator(`[role=menu][data-open] ::-p-aria([name="${name}"][role="menuitem"])`).click();
 
     await openPage(page, feed);
     await page.waitForSelector(card + ' [data-preview-state="ready"]');
@@ -39,16 +37,20 @@ for (const mount of mounts) {
     await page.keyboard.press("Escape");
     await page.waitForSelector(moreOpen, { hidden: true });
 
-    await page.click(share);
+    await page.click(more);
+    await choose("Share");
     const dialog = '[role="dialog"] h2';
     await page.waitForSelector(dialog, { visible: true });
     assert.equal(await page.$eval(dialog, heading => heading.textContent), `Share “${title}”`);
     await page.keyboard.press("Escape");
     await page.waitForSelector(dialog, { hidden: true });
 
-    await page.click(pin);
-    await page.waitForSelector(unpin + '[aria-pressed="true"]');
-    assert.equal(page.url(), feed);
+    await page.waitForSelector(".ds-scrim", { hidden: true });
+    await page.click(card + " .ds-card-meta");
+    await page.waitForSelector(`[data-artifact-version="${versionId}"]`);
+    await page.goBack();
+    await page.waitForSelector(card);
+    assert.equal(page.url(), feed, "the whole card opens the artifact, not only its picture");
 
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await openPage(page, feed);
@@ -56,10 +58,6 @@ for (const mount of mounts) {
     await page.waitForSelector(moreOpen);
     await page.keyboard.press("Escape");
     await page.waitForSelector(moreOpen, { hidden: true });
-
-    await page.tap(unpin);
-    await page.waitForSelector(pin + '[aria-pressed="false"]');
-    assert.equal(page.url(), feed);
 
     await page.tap(card + " .ds-card-cover");
     await page.waitForSelector(`[data-artifact-version="${versionId}"]`);

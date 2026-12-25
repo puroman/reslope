@@ -4,9 +4,45 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
-### Removed
+### Breaking changes
 
+- **Changing several artifacts at once in the library is gone.** In a terminal, `reslope access set`, `reslope set --folder` and `reslope delete` take several artifacts.
+- **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads, and "Copy link" is in Share. Without an account the menu keeps "Copy link" and "Download", and an installation without accounts also keeps "Save a copy".
+- **Choosing the official version and marking a draft are gone from the library and from new uploads.** Use `--official` or `--draft` when you publish, and `reslope versions official` or `reslope lifecycle set` later. "Upload new version" in the reader still offers the official version.
+- **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours. In a terminal, `reslope find` has all these filters.
+- **The theme button beside the title is gone.** The theme is in Settings. Without signing in, you see the theme of your system, or the one you chose before.
+- **The list of running and finished uploads is gone.** The progress shows where you upload, and a finished upload is in your library. Settings lists only those that failed. In a terminal, use `reslope uploads list`.
+- **The agent guide no longer has tabs for each client and a form for tokens.** Create a token in Settings. The configuration for each client is in the [MCP guide](docs/MCP.md) and the [command line guide](cli/README.md).
 - **Two addresses that served only the removed browser editor are gone.** `GET /api/v1/artifacts/<slug>/editor` and `GET /api/v1/artifacts/<slug>/edit-frame` answer 404. `POST /api/v1/artifacts/<slug>/edit` stays. ([#203](https://github.com/puroman/reslope/issues/203))
+
+### Added
+
+- **Organize your library from the command line.** `reslope folders` creates, renames and deletes folders, and saves them to a file and brings them back. `reslope pins` lists, adds and removes pins. `reslope set` files several artifacts at once, and `reslope delete` deletes several after a question. ([details](cli/README.md#find-and-file-work))
+- **Share a folder or your whole library from the command line.** `reslope folders share` shows first which artifacts change and which open to more people, then gives you the link; `folders unshare` stops it. `reslope set --folder` can now also move artifacts into and out of a shared folder. ([details](cli/README.md#share-a-folder-or-the-whole-library))
+- **Administer from the command line under your own name.** After `reslope login --allow admin` and your approval in the browser, `reslope admin` and `reslope workspace` work for 30 days. `--allow workspaces` is for the workspaces you administer. The operator token still works too. `reslope logout` now also ends the sign-in on the server, and says so if it could not. ([details](cli/README.md#administer-under-your-own-name))
+- **`reslope uploads list` also shows uploads that are still open.** You see what has arrived and until when the server keeps it. After you cancel a failed upload, the command no longer asks for a new key, because the same one works again. This needs a server from 0.3.5 on. ([details](cli/README.md#look-after-an-upload), [#264](https://github.com/puroman/reslope/issues/264))
+- **Change who can open several artifacts at once, and what new ones start with, from the command line.** `reslope access set` shows first how each artifact changes, then changes all of them or none; `access show` says where the access of each comes from. `reslope defaults` shows, sets and clears the access of your new artifacts; existing ones keep theirs. ([details](cli/README.md#change-several-artifacts-at-once))
+- **Find what the website's library finds from the command line.** `reslope find` filters by folder, kind, pins, access and what others share with you, and sorts by title. In a search, `--current` leaves out retired and replaced work and drafts of other people; your own drafts stay, marked as such. `find --collection` opens a shared folder or library by its link, also without signing in. ([details](cli/README.md#filter-your-library))
+- **See and end what can act for you, from the command line.** `reslope tokens` lists your personal tokens, ends them, and makes one for another program after you approve it in the browser. `reslope apps` lists and disconnects connected apps, `reslope connectors disconnect` removes the key of a Live connector, and `reslope notifications` shows your notifications and marks them as read. ([details](cli/README.md#your-tokens-apps-and-notifications))
+
+### Changed
+
+- **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
+- **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
+- **With an account, you see who will be able to open an upload before you send it.** One sentence follows your own sharing default, or that of your shared library.
+- **On a server with accounts, the sidebar shows only Public until you sign in.** It no longer leads to a sign-in page.
+- **Settings is one page.** It has the theme, who can open what you publish, and the apps and tokens that act as you. Uploads that failed and artifacts made in this browser show there only when there are some. A change to who can open new artifacts is saved at once. While you share your whole library, that decides, and Settings says so. For a token with extra powers it shows what the token may do and when it ends. Old addresses open the right part of the page.
+- **The menu under your picture is short.** It has Settings, Switch account and Sign out, and Administration for administrators. On a server without accounts, Settings is in the sidebar.
+- **Connecting an agent takes one page.** Copy the prompt or the server address. The full guide has the rest, with the commands that install the skill at its end.
+- **Signing in is one button.** The page before it has only that, the guest sign-in if your server allows it, and the way to connect an agent.
+
+### Fixed
+
+- **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
+- **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
+- **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
+- **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
+- **Settings shows no value that it could not load.** It says so and offers to try again. Before, it could show the text of the server's error.
 
 ## 0.3.5 (2026-12-25)
 

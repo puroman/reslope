@@ -74,8 +74,8 @@ export function question(ask: Ask, { panel, link }: { panel: Sharing["panel"]; l
     ...more > 0 ? [countText(t, more, "{n} more person or group", "{n} more people or groups")] : [],
   ];
   return asked(t("Stop all sharing?"), t("Stop all sharing"), [
-    t(panel.owner && panel.owner.id === panel.viewerId ? "Only you and workspace administrators will be able to open “{title}”."
-      : "Only the owner and workspace administrators will be able to open “{title}”.", { title }),
+    t(panel.owner && panel.owner.id === panel.viewerId ? "Only you and administrators will be able to open “{title}”."
+      : "Only the owner and administrators will be able to open “{title}”.", { title }),
     losing.length > 0 && t("They lose access: {names}.", { names: new Intl.ListFormat(locale).format(losing) }),
     link.links > 0 && countText(t, link.links, "{n} separate link stops working for good.", "{n} separate links stop working for good."),
     link.policy.audience === "public" && t("It leaves the public list."),

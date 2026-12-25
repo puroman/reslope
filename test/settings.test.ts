@@ -167,7 +167,7 @@ async function checkReadOnlyAccess({ path, slug, browser, ctx }: Awaited<ReturnT
   const row = (await getSiteBySlug(slug))!;
   expect(await describePermissions(request("/s/" + slug, browser), (await getSite(row.id))!)).toMatchObject({
     needsLogin: true, canManageSharing: false, canEditContent: false, canDelete: false,
-    reason: "Sign in and add this site to your account from your Account page",
+    reason: "Sign in and add this site to your account in Settings",
   });
 }
 
