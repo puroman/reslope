@@ -241,7 +241,10 @@ for (const [name, { args }] of Object.entries(commands)) if (marked(name)) it(`$
   vi.stubEnv("RESLOPE_URL", server.url);
   vi.stubEnv("RESLOPE_TOKEN", /^(admin|workspace) /.test(name) ? server.state.operatorToken : server.state.empowered(["sign-ins"]));
   server.state.requests = [];
-  await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
+  const words = fill(dir, server, slug, args), start = process.cwd();
+  // Some save a file where they run.
+  process.chdir(dir);
+  try { await strict(terminal(), ...name.split(" "), ...words); } finally { process.chdir(start); }
   expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !path.endsWith("/data/read"))).toEqual([]);
 });
 
