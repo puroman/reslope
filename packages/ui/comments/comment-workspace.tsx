@@ -569,6 +569,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       catch (cause) {
         if (cause instanceof CommentRequestError && cause.status === 401) setSignedOut({ access: feed.getState().access });
         setUnsentCause(cause);
+        // The comment is there after all, and the text has become an edit of it.
+        const { target: now } = composer.getState();
+        if (now?.kind === "edit" && target?.kind !== "edit") { props.onCancelSelection?.(); feed.select(now.thread); }
         throw cause;
       }
       // Nothing was sent, or the reader has left the page meanwhile.

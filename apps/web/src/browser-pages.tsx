@@ -5,6 +5,8 @@ import { ArtifactPage } from "./reader";
 import type { BrowserIdentity } from "@reslope/contracts/browser";
 import { SignInLinks } from "./approval";
 import { FileX, History, LockKeyhole, UserX } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { useLocation } from "react-router";
 import { focusFeedback, focusStack } from "./focus-classes";
 import { HomeLink } from "./home-link";
 import type { translator } from "./i18n";
@@ -62,6 +64,14 @@ export function NoAccess({ title, opens, identity, basename, t }: { title: strin
   </FocusCard>;
 }
 
+const still = () => () => {};
+/** Signs in and comes back to this whole address. The server never gets the part after "#", so the browser adds it. */
+function SignInBack({ t }: { t: Translator }) {
+  const { pathname, search } = useLocation();
+  const hash = useSyncExternalStore(still, () => window.location.hash, () => "");
+  return <SignInLinks returnTo={pathname + search + hash} t={t} />;
+}
+
 export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { page: "share" }>; basename: string; t: Translator }) {
   const { share, token, version, instance } = page;
   const { onSubmit, unavailable } = usePasscodeSubmit();
@@ -92,10 +102,9 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
     </FocusCard>;
   }
   if (share.kind === "login") {
-    const returnTo = `/v/${encodeURIComponent(token)}${versionQuery}`;
     return <FocusCard title={t("Sign in to view")} glyph={<LockKeyhole size={20} />}
       description={t("Sign in with your account to open this artifact.")}>
-      {instance?.signInEnabled ? <div className={focusStack}><SignInLinks returnTo={returnTo} t={t} /></div>
+      {instance?.signInEnabled ? <div className={focusStack}><SignInBack t={t} /></div>
         : <p className="m-0">{t("This deployment has no sign-in configured yet. Ask the person who shared it for a different link.")}</p>}
     </FocusCard>;
   }
