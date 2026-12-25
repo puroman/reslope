@@ -53,6 +53,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Settings shows no value that it could not load.** It says so and offers to try again. Before, it could show the text of the server's error.
 - **Publishing several files again with the same key works after the first try stopped and its upload expired.** Before, the server kept answering 404 for up to seven days. ([#273](https://github.com/puroman/reslope/issues/273))
 - **A key is free again once a failed folder or archive has expired.** Before, publishing the same files with the same key was refused for up to seven days. ([#294](https://github.com/puroman/reslope/issues/294))
+- **Apps can rely on the library's addresses.** `GET /api/v1/feed` and the addresses for pins are public now, so an app on a phone keeps working with older and newer servers. The docs name the fields an app may read, and a test holds them. ([#309](https://github.com/puroman/reslope/issues/309), [details](docs/API.md#show-a-persons-library))
 
 ## 0.3.5 (2026-12-25)
 
