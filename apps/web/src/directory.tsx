@@ -49,6 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const [message, setMessage] = useState("");
   useEffect(() => { if (message) showToast({ title: message, type: "success" }); }, [message, showToast]);
   const folderId = "folder" in query && folders?.some(folder => folder.id === query.folder) ? query.folder : null;
+  const visitor = !recent && query.scope === "public" && !listing.viewer && !listing.anonymous;
   const canSelect = Boolean(listing.viewer) && "folder" in query && query.scope !== "public" &&
     (query.scope === "owned" || query.scope === "collab" || query.folder !== "all");
   const selected = items.filter(item => selecting && checked.includes(item.id));
@@ -157,13 +158,13 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
               onRenamed={afterChange} onDeleted={() => change("folder", "")} />}
           {canSelect && <SelectionToggle active={selecting} onClick={toggleSelection} />}
           {recent && recent.items.length > 0 && <Button variant="ghost" size="sm" onClick={() => void clearHistory()}>{t("Clear history")}</Button>}
-          <UploadButton bar />
+          {!visitor && <UploadButton bar />}
           <DisplayMenu selection={canSelect ? { active: selecting, toggle: toggleSelection } : undefined} view={view} setView={setView} sort={query.sort} setSort={sort => change("sort", sort)}
             pageSize={pageSize} setPageSize={size => change("pageSize", size)} />
         </>} />
       {"sharing" in query && query.scope === "owned" && listing.sharingCounts && <div className={toolbarClass}><SharingFilters counts={listing.sharingCounts}
         value={query.sharing} select={value => change("sharing", value === "all" ? "" : value)} /></div>}
-      {!recent && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className={toolbarClass}>
+      {!recent && !visitor && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className={toolbarClass}>
         <label className={optionClass}><Checkbox checked={Boolean(query.includeDrafts)} onChange={event => change("include_drafts", event.target.checked ? "1" : "")} />{t("Include drafts")}</label>
         {!query.q && !query.tags.length && <label className={optionClass}><Checkbox checked={Boolean(query.includeRetired)} onChange={event => change("include_retired", event.target.checked ? "1" : "")} />{t("Include retired")}</label>}
       </div>}
