@@ -1014,9 +1014,9 @@ it("fits long names on every screen of a sign-in", async () => {
   const state = await ask("run", 0, "reslope.state()");
   assert.equal(state.signingIn.name, name);
   const titles = new Set<string>();
-  for (const step of ["waiting", "done", "declined", "expired", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
+  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
     for (const expected of [undefined, account]) {
-      await ask("sendState", { ...state, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
+      await ask("sendState", { ...state, busyUntil: Date.now() + 600_000, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
       await pause(50);
       titles.add(await shows("h1"));
       await ask("run", 0, "document.querySelector('.acts').scrollIntoView({ block: 'end' })");
@@ -1026,8 +1026,8 @@ it("fits long names on every screen of a sign-in", async () => {
         .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), [], step);
     }
   }
-  // Declined and expired share one screen.
-  assert.equal(titles.size, 9);
+  // Declined, expired and timed out share one title.
+  assert.equal(titles.size, 10);
   await click(".btn", "Back");
   await eventually(() => ask("order"), [0, 2]);
   assert.deepEqual(readList(), ["Team", "Studio"]);
