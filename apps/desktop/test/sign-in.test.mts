@@ -1394,6 +1394,47 @@ it("switches to another account without signing anybody out, and keeps the page 
   assert.deepEqual([await shows("h1"), await shows(".menu"), opened.length], ["Signed out of Reslope", null, count]);
 });
 
+it("opens and closes the sidebar from the strip on every screen that has one, and keeps what the person is doing", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  const button = () => ask("run", 0, `(button => button && (button.disabled ? "off" : button.ariaPressed))(document.querySelector("#sidebar"))`);
+  const inPage = () => ask("run", 1, `[document.querySelector("#feed-filters")?.inert, document.querySelectorAll(".app-brand, [aria-controls=feed-filters]").length]`);
+  async function is(open: boolean) {
+    await eventually(inPage, [!open, 0]);
+    await eventually(button, String(open));
+  }
+  const toggle = () => press("Show or hide the sidebar");
+  await is(true);
+  // A dialog of the interface with a draft in it, over cards that show their artifacts.
+  await ask("run", 1, `{
+    document.querySelectorAll("iframe").forEach(frame => { frame.kept = true; frame.addEventListener("load", () => { window.loadedAgain = true; }); });
+    document.querySelector("button[aria-label='New folder']").click();
+  }`);
+  await eventually(() => ask("run", 1, `!!document.querySelector("[role=dialog] input, [role=alertdialog] input")`), true);
+  await ask("run", 1, `{
+    window.field = document.querySelector("[role=dialog] input, [role=alertdialog] input");
+    window.field.focus();
+    document.execCommand("insertText", false, "Half a name");
+  }`);
+  const doing = () => ask("run", 1, `[window.field.isConnected, window.field.value, document.activeElement === window.field, !!window.loadedAgain]`);
+  for (const open of [false, true, false]) {
+    await toggle();
+    await is(open);
+    assert.deepEqual(await doing(), [true, "Half a name", true, false]);
+  }
+  // Settings remembers it, and has no name and no button of its own either.
+  await ask("run", 1, `void location.assign("/account")`);
+  await eventually(() => ask("run", 1, `document.querySelector("h1")?.innerText ?? null`).catch(() => null), "Settings");
+  await is(false);
+  await toggle();
+  await is(true);
+  await pressSignOut();
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  await eventually(button, "off");
+});
+
 it("does not let a page in a frame switch the account, even one that may leave its frame", async () => {
   await startFresh();
   await signIn();

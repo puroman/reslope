@@ -94,6 +94,12 @@ test("keeps the file chosen for upload when the bar becomes narrow", { timeout: 
 
   await page.click('button[aria-controls="feed-filters"]');
   await page.waitForSelector('.app-shell[data-rail="closed"]');
+  // Only the desktop app has these two in its own strip, and a mark that it reads.
+  assert.deepEqual(await page.evaluate(() => {
+    window.dispatchEvent(new Event("reslope:toggle-sidebar"));
+    return [document.querySelectorAll("aside .app-brand, .app-head button[aria-controls=feed-filters]").length, document.documentElement.dataset.sidebar ?? null];
+  }), [2, null]);
+  await page.waitForSelector('.app-shell[data-rail="closed"]');
   const upload = '.app-head ::-p-aria([name="Upload"][role="button"])';
   const barButtons = () => page.$$eval(".app-head button", buttons => buttons.filter(button => button.checkVisibility()).map(button => button.textContent || button.getAttribute("aria-label")));
   const labels = await barButtons();
