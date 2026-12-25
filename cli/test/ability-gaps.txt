@@ -114,18 +114,9 @@ Reserve a document for a time | data acquire
 See when the data last changed | data ls (updated line)
 See the full connector declaration before approval | connectors show
 Remove a connector's key or connection | connectors disconnect
-List my workspaces | workspace list
-See a workspace: artifacts, latest records | workspace show ID
-Rename a workspace | workspace rename ID NAME
-List members and what blocks their removal | workspace members list ID
-Add a member | workspace members add ID EMAIL
-Change a member's role | workspace members set ID EMAIL --role
-Remove a member | workspace members remove ID EMAIL
+# The next three wait for issue 174: the server refuses the operator token there, and personal tokens as workspace administrators.
 See the workspace's sharing defaults | workspace defaults show ID
 Set the default audience and comments | workspace defaults set ID
 See and set whether viewers may edit | workspace defaults set ID --viewers
-Check whether an identifier is free | workspace create --dry-run
-Create a workspace with its first administrator | workspace create SLUG NAME --admin EMAIL
-Disable or enable a workspace | workspace disable ID, workspace enable ID
 Download any artifact with a recorded reason | export SLUG --reason
 Check that the server is up and ready | server info --check
