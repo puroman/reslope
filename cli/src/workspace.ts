@@ -1,0 +1,387 @@
+/** `reslope workspace`: the workspaces of a server, and who belongs to them. */
+import { InvalidArgumentError, Option } from "commander";
+import { count, searchText, when, type AdminTools } from "./admin-shared.js";
+import { quote } from "./arguments.js";
+import type { Session } from "./cli.js";
+import type { AdminAccount, ReslopeClient, Workspace, WorkspaceDetails } from "./client.js";
+import { oneLine, t } from "./i18n.js";
+import { answer, CliError, EXIT, usage } from "./outcome.js";
+
+type Role = "admin" | "member";
+/** Artifacts without an owner live in the first, everybody starts in the second. The server lets nobody disable them. */
+export const ANONYMOUS = "anonymous";
+const SHARED = "init";
+/** The server sends at most so many artifacts and records of a workspace. A terminal shows the first few. */
+const SENT = 200, SHOWN = 10;
+
+function workspaceView({ id, slug, name, role, disabledAt, defaultUserCount, siteCount }: Workspace) {
+  return { id, slug, name, role: role === "platform-admin" ? null : role, disabledAt, defaultAccountCount: defaultUserCount ?? null, artifactCount: siteCount ?? null };
+}
+const workspaceName = ({ id, name }: Workspace) => oneLine(`${name} (${id})`);
+function workspaceLine({ id, slug, name, role, disabledAt, defaultUserCount, siteCount }: Workspace) {
+  return [id, slug, name, ...role === "platform-admin" ? [] : [roleName(role)], ...siteCount === undefined ? [] : [count(siteCount, "{n} artifact", "{n} artifacts")],
+    ...defaultUserCount === undefined ? [] : [count(defaultUserCount, "default of {n} account", "default of {n} accounts")],
+    ...disabledAt === null ? [] : [t("disabled {date}", { date: when(disabledAt) })]].map(oneLine).join("\t");
+}
+const roleName = (role: Role | null) => t(role === "admin" ? "administrator" : role === "member" ? "member" : "not a member");
+
+interface Blocker { code: "default_workspace" | "owns_artifacts" | "last_administrator"; text: string }
+/** Somebody in a workspace. Without a role they are not a member, and nobody has counted their artifacts. */
+interface Member {
+  workspaceId: string; userId: string; email: string | null; displayName: string | null; role: Role | null; disabledAt: number | null;
+  defaultWorkspace: boolean; artifactCount: number | null; removalBlockers: Blocker[];
+}
+const memberView = ({ workspaceId, userId, email, displayName, role, disabledAt, defaultWorkspace, artifactCount, removalBlockers }: Member) =>
+  ({ workspaceId, userId, email, displayName, role, disabledAt, defaultWorkspace, artifactCount, removalBlockers });
+const memberName = ({ userId, email, displayName }: Member) => oneLine(`${email || displayName || "?"} (${userId})`);
+const memberLine = ({ userId, email, displayName, role, disabledAt, defaultWorkspace, artifactCount }: Member) =>
+  [userId, email || t("(no address)"), displayName || t("(no name)"), roleName(role), ...artifactCount === null ? [] : [count(artifactCount, "{n} artifact", "{n} artifacts")],
+    ...defaultWorkspace ? [t("default workspace")] : [], ...disabledAt === null ? [] : [t("account disabled")]].map(oneLine).join("\t");
+/** The account as somebody who is not in the workspace. */
+const outsider = ({ id, email, displayName, disabledAt, tenantId }: AdminAccount, workspaceId: string): Member =>
+  ({ workspaceId, userId: id, email, displayName, role: null, disabledAt, defaultWorkspace: tenantId === workspaceId, artifactCount: null, removalBlockers: [] });
+
+/** The server still says tenant and site in the records. A reason stays as it is. */
+const word = (action: string) => action.replace(/(?<![a-z])tenant(?![a-z])/g, "workspace").replace(/(?<![a-z])site(?![a-z])/g, "artifact");
+const recordView = ({ created_at, action, actor_id, target_id, reason }: WorkspaceDetails["audit"][number]) =>
+  ({ createdAt: Number(created_at), action: word(action), actorUserId: actor_id, targetId: target_id, reason });
+const artifactView = ({ id, slug, title, owner_id, deleted_at, taken_down_at }: WorkspaceDetails["sites"][number]) =>
+  ({ id, slug, title, state: deleted_at !== null ? "deleted" : taken_down_at !== null ? "taken-down" : "live", ownerId: owner_id });
+
+/** What the server does: `decideRead` in src/lib/access, `creationTenant` and `changeTenantMember` in src/lib/rbac-access.ts. */
+const disabled = ({ defaultUserCount }: Workspace) => [
+  t("Nobody can open its artifacts any more, not even their owners and administrators. Their links stop working too."),
+  t("Nobody can publish into it."),
+  ...defaultUserCount ? [count(defaultUserCount, "It is the default workspace of {n} account: this person can publish only when they name another workspace they are in, or get another default.",
+    "It is the default workspace of {n} accounts: these people can publish only when they name another workspace they are in, or get another default.")] : [],
+  t("Its members and their roles cannot be changed while it is disabled."),
+  t("This deletes nothing, and enabling the workspace ends it."),
+];
+const enabled = () => [
+  t("Its artifacts and links open again for everybody whom their access allows."),
+  t("Its members have the roles they had, and can publish into it again."),
+];
+const permanent = () => t("The slug and the ID of a workspace can never be changed, only its name.");
+const administers = () => t("As an administrator they can, in the browser, rename the workspace, manage its members and settings, and with a reason open and edit artifacts of others in it, also private ones, and change who can open them. They cannot open deleted ones, and only look at those that are taken down.");
+const joins = (role: Role) => [
+  t("They get the access of a member: what is shared with the workspace opens for them, and they can choose it when they publish."),
+  ...role === "admin" ? [administers()] : [],
+];
+const loses = () => t("They lose the rights of an administrator: to manage the workspace, its members and the artifacts of others in it.");
+const demoted = () => [
+  loses(),
+  t("They stay a member. Their own artifacts, and roles they have on single artifacts, stay as they are."),
+];
+const removed = ({ role }: Member) => [
+  t("They lose the access of a member: to open what is shared with the workspace, and to publish into it."),
+  ...role === "admin" ? [loses()] : [],
+  t("Roles given to this person on single artifacts of this workspace are removed for good. What comes with membership comes back when they are added again."),
+  t("What is open to people outside the workspace, for example by a link, stays open to them."),
+];
+
+const checkName = (value: string) => {
+  const name = value.trim();
+  if (name && name.length <= 100) return name;
+  throw new InvalidArgumentError(t("give a name of 1 to 100 characters"));
+};
+const refuse = (message: string, code: string, exit: number = EXIT.failed): never => { throw new CliError(message, exit, { code }); };
+
+export function administerWorkspaces(session: Session, { say, asAdmin, refusal, save, reports }: AdminTools,
+  { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
+  const { program, io, client, emit, next, repair, confirmation } = session;
+  const spaces = reports("workspace", { view: workspaceView, line: workspaceLine, name: workspaceName });
+  const people = reports("member", { view: memberView, line: memberLine, name: memberName });
+  const workspace = program.command("workspace").description(t("List workspaces, create, rename, disable and enable them, and manage their members. All but the list needs the operator token of the server"));
+
+  const all = async (c: ReslopeClient) => (await c.workspaces()).tenants;
+  /** Runs a command with all workspaces, or refuses. Only the operator token gets this role in the list; to any other, the server says itself whether it administers. */
+  const manage = (work: (c: ReslopeClient, rows: Workspace[]) => Promise<void>) => asAdmin(async c => {
+    const rows = await all(c);
+    if (!rows.some(row => row.role === "platform-admin")) try { await c.adminLog(undefined, 1); }
+    catch (error) {
+      if (![401, 403].includes(answer(error)?.status ?? 0)) throw error;
+      throw await refusal(c, error, "From the command line, only the operator token manages workspaces: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Administrators of a workspace manage it in the browser.");
+    }
+    await work(c, rows);
+  });
+
+  /** The one workspace with this ID or slug. */
+  function find(rows: Workspace[], text: string) {
+    const name = text.trim();
+    if (!name) usage("Name the workspace by its ID or slug");
+    const found = rows.filter(row => row.id === name || row.slug === name);
+    if (!found.length) throw new CliError(t("You see no workspace with the ID or slug {name}", { name }), EXIT.failed, { code: "not_found", next: next("workspace list") });
+    if (found.length > 1) throw new CliError([t("{name} is the ID of one workspace and the slug of another. Name the one you mean by the word that only it has:", { name }), ...found.map(workspaceLine)].join("\n"), EXIT.usage, { code: "several_workspaces" });
+    if (found[0].id === ANONYMOUS) refuse(t("The workspace {id} holds the artifacts without an owner. It has no members and cannot be changed. See its artifacts: {command}", { id: ANONYMOUS, command: next("admin artifacts list --without-owner") }), "builtin_workspace");
+    return found[0];
+  }
+
+  workspace.command("list").description(t("List your workspaces with your role. The operator token sees all of them, with their numbers of artifacts and accounts"))
+    .action(async () => {
+      const rows = await all(client());
+      emit({ workspaces: rows.map(workspaceView) }, () => {
+        if (!rows.length) say([t("You are in no workspace.")]);
+        for (const row of rows) io.out(workspaceLine(row));
+      });
+    });
+
+  const id = t("ID or slug of the workspace, in full"), dry = t("show what would happen, and send no change"), sure = t("do it without asking");
+  const asks = t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.");
+  interface Flags { dryRun?: true; yes?: true }
+
+  workspace.command("show").description(t("Show a workspace: its numbers, the artifacts changed last, and the latest records of who changed its members, roles and settings"))
+    .argument("<workspace>", id)
+    .addHelpText("after", t("The titles of private and deleted artifacts appear here too. A terminal shows the first {shown} artifacts and records, --json up to {sent} of each. A reason can be JSON of the server; it is passed on as text.", { shown: SHOWN, sent: SENT }))
+    .action((name: string) => manage(async (c, rows) => {
+      const row = find(rows, name), { sites, audit } = await c.workspace(row.id);
+      const artifacts = sites.map(artifactView), records = audit.map(recordView);
+      emit({ workspace: workspaceView(row), artifacts, moreArtifactsMayExist: sites.length >= SENT, records, olderRecordsMayExist: audit.length >= SENT }, () => {
+        io.out(workspaceLine(row));
+        say([artifacts.length ? t("Artifacts, the last changed first:") : t("No artifacts.")]);
+        for (const { slug, title, state, ownerId } of artifacts.slice(0, SHOWN)) io.out("  " + [slug, title, state, ownerId ?? t("without an owner")].map(oneLine).join("\t"));
+        say([records.length ? t("Latest records:") : t("No records.")]);
+        for (const { createdAt, action, actorUserId, targetId, reason } of records.slice(0, SHOWN))
+          io.out("  " + [when(createdAt), action, targetId, t("by {actor}", { actor: actorUserId ?? t("the operator token or the server") }), reason ?? ""].map(oneLine).join("\t").trimEnd());
+        if (Math.max(artifacts.length, records.length) > SHOWN) say([t("There is more: add --json.")]);
+      });
+    }));
+
+  workspace.command("create").description(t("Create a workspace with its first administrator. Its slug and ID can never be changed"))
+    .argument("<slug>", t("2 to 63 lower-case letters, digits or hyphens, beginning with a letter; permanent")).argument("<name>", t("name that people see; can be changed"), checkName)
+    .requiredOption("--admin <person>", t("the first administrator: email address or user ID of an account"))
+    .option("--dry-run", t("say whether the slug is free and what would happen, and send no change"))
+    .addHelpText("after", t("The administrator must have signed in once, and cannot be a guest. If the answer of the server is lost, look at \"reslope workspace list\" before you repeat the command."))
+    .action((text: string, name: string, { admin, dryRun }: { admin: string; dryRun?: true }) => manage(async (c, rows) => {
+      let free: { slug: string; available: boolean };
+      try { free = await c.workspaceSlug(text); }
+      catch (error) { throw answer(error)?.status === 400 ? new CliError("", EXIT.usage, { cause: error }) : error; }
+      const { slug, available } = free, taken = (rows: Workspace[]) => rows.find(row => row.slug.toLowerCase() === slug);
+      if (!available) {
+        const row = taken(rows);
+        refuse(t("The slug {slug} is taken: {workspace}.", { slug, workspace: row ? workspaceName(row) : t("the server does not say by which workspace") }), "slug_taken");
+      }
+      const person = await account(c, admin), manager = oneLine(`${person.email || person.displayName || "?"} (${person.id})`);
+      if (person.disabledAt !== null) refuse(t("The account {person} is disabled.", { person: manager }), "account_disabled");
+      const effects = [permanent(), t("{person} is its first administrator and member.", { person: manager }), administers(), t("Nobody's default workspace changes.")];
+      const show = (id: string | null) => {
+        const row = { id, slug, name, disabledAt: null, role: "platform-admin" as const, defaultUserCount: 0, siteCount: 0 };
+        const unchecked = dryRun && t("The server refuses this if the administrator is a guest account.");
+        emit({ workspace: workspaceView(row as Workspace), changed: true, administrator: { userId: person.id, email: person.email }, effects, dryRun, ...unchecked && { slugAvailable: true, notChecked: unchecked } }, () => say([
+          ...dryRun ? [t("Nothing was sent. The slug {slug} is free. This would happen:", { slug })] : [],
+          t("Created: {name}, slug {slug}", { name: id === null ? name : `${name} (${id})`, slug }), ...effects.map(line => "  " + line),
+          ...unchecked ? [t("Not checked: {line}", { line: unchecked })] : [],
+        ]));
+      };
+      if (dryRun) return show(null);
+      io.err(permanent());
+      const { id } = await save(() => c.createWorkspace(slug, name, person.id), { need: ["id"], async doubt() {
+        const look = next("workspace list");
+        try {
+          const row = taken(await all(c));
+          return row ? t("A workspace with the slug {slug} exists now: {workspace}. If that is the one you wanted, it was created: do not repeat the command.", { slug, workspace: workspaceName(row) })
+            : t("No workspace has the slug {slug} so far, but the server may still finish the request. Look again before you repeat the command: {look}", { slug, look });
+        } catch { return t("The workspace may have been created. Look before you repeat the command: {look}", { look }); }
+      } });
+      show(id);
+    }));
+
+  interface Edit {
+    title: string;
+    /** Asked before the change. */
+    question?: string;
+    change: { name: string } | { disabled: boolean };
+    after(row: Workspace): Workspace;
+    done(row: Workspace): boolean;
+    effects(row: Workspace): string[];
+  }
+  const unread = () => io.err(t("The change was saved, but reading it again failed. What follows is what was asked for, not what the server has now."));
+  /** Changes a workspace that is not as asked. The server would record the change also when nothing changes. */
+  function edit(word: string, { title, question, change, after, done, effects }: Edit, { dryRun, yes }: Flags) {
+    const confirm = question ? confirmation(yes ?? dryRun) : undefined;
+    return manage(async (c, rows) => {
+      const before = find(rows, word);
+      // The list is for every member. This asks the server whether the token may manage the workspace.
+      await c.workspace(before.id);
+      if (done(before)) return spaces.unchanged(before);
+      if (dryRun) return spaces.changed({ title, before, after: after(before), effects: effects(before), dryRun });
+      if (confirm) {
+        await confirm([t(question!, { workspace: workspaceName(before) }), ...effects(before)]);
+        if (!yes) {
+          const now = (await all(c)).find(row => row.id === before.id);
+          if (now && now.name === before.name && done(now)) return spaces.unchanged(now);
+          if (!now || (["name", "disabledAt", "defaultUserCount"] as const).some(key => now[key] !== before[key]))
+            throw new CliError(t("Nothing was changed. The workspace is not as you saw it any more: {workspace}", { workspace: now ? workspaceLine(now) : t("the server does not list it") }), EXIT.changed);
+        }
+      }
+      await save(() => c.editWorkspace(before.id, change), { need: ["ok"] });
+      const now = (await all(c).catch(() => undefined))?.find(row => row.id === before.id);
+      if (!now) unread();
+      else if (!done(now)) throw new CliError(t("The change was saved, but somebody else changed the workspace again: {workspace}", { workspace: workspaceLine(now) }), EXIT.changed);
+      spaces.changed({ title, before, after: now ?? after(before), effects: effects(before) });
+    });
+  }
+
+  workspace.command("rename").description(t("Change the name of a workspace. Its slug and ID stay"))
+    .argument("<workspace>", id).argument("<name>", t("new name"), checkName).option("--dry-run", dry)
+    .action((word: string, name: string, flags: Flags) => edit(word, {
+      title: t("Renamed"), change: { name }, after: row => ({ ...row, name }), done: row => row.name === name, effects: () => [permanent()],
+    }, flags));
+
+  workspace.command("disable").description(t("Close a workspace: nobody can open its artifacts or publish into it. Nothing is deleted"))
+    .argument("<workspace>", id).option("--dry-run", dry).option("--yes", sure)
+    .addHelpText("after", asks + " " + t("The built-in workspaces, {shared} and {anonymous}, cannot be disabled. \"reslope workspace enable\" ends it.", { shared: SHARED, anonymous: ANONYMOUS }))
+    .action((word: string, flags: Flags) => edit(word, {
+      title: t("Disabled"), question: "Disable the workspace {workspace}?", change: { disabled: true }, after: row => ({ ...row, disabledAt: Date.now() }),
+      done(row) {
+        if (row.id === SHARED) refuse(t("The workspace {id} is built in and cannot be disabled.", { id: SHARED }), "builtin_workspace");
+        return row.disabledAt !== null;
+      }, effects: disabled,
+    }, flags));
+
+  workspace.command("enable").description(t("Open a disabled workspace again"))
+    .argument("<workspace>", id).option("--dry-run", dry)
+    .action((word: string, flags: Flags) => edit(word, {
+      title: t("Enabled"), change: { disabled: false }, after: row => ({ ...row, disabledAt: null }), done: row => row.disabledAt === null, effects: enabled,
+    }, flags));
+
+  /** Everybody in the workspace, with what the server would say to their removal. */
+  async function membersOf(c: ReslopeClient, { id }: Workspace): Promise<Member[]> {
+    const { members } = await c.members(id), active = members.filter(row => row.role === "admin" && row.disabled_at === null);
+    return members.map(row => {
+      const { user_id: userId, role, email, display_name: displayName, disabled_at: disabledAt } = row, artifactCount = Number(row.site_count), defaultWorkspace = !!row.is_default;
+      const removalBlockers: Blocker[] = [
+        ...defaultWorkspace ? [{ code: "default_workspace" as const, text: t("It is their default workspace. Give them another one first: {command}", { command: repair("admin users set-workspace", userId, "WORKSPACE_ID").line }) }] : [],
+        ...artifactCount ? [{ code: "owns_artifacts" as const, text: count(artifactCount, "They own {n} artifact in it. Another member has to own it first, or it has to be deleted.", "They own {n} artifacts in it. Another member has to own them first, or they have to be deleted.")
+          + " " + t("No command transfers an artifact yet. This lists all they own; those with workspaceId {id} are in this workspace: {command}", { id, command: next(`admin artifacts list --owner ${quote(userId)} --json`) }) }] : [],
+        ...active.length === 1 && active[0] === row ? [{ code: "last_administrator" as const, text: t("They are its only active administrator. Make another member one first: {command}", { command: repair("workspace members set --role admin", id, "PERSON").line }) }] : [],
+      ];
+      return { workspaceId: id, userId, email, displayName, role, disabledAt, defaultWorkspace, artifactCount, removalBlockers };
+    });
+  }
+  /** The person, looked up among all accounts. From here on only the user ID counts: an address can move, and several accounts can have it. */
+  async function member(c: ReslopeClient, row: Workspace, name: string) {
+    const found = await account(c, name);
+    return (await membersOf(c, row)).find(({ userId }) => userId === found.id) ?? outsider(found, row.id);
+  }
+  function refuseClosed(row: Workspace, member: Member, changesRole = true) {
+    if (row.disabledAt !== null) refuse(t("The workspace {workspace} is disabled, so its members cannot be changed. Enable it first: {command}", { workspace: workspaceName(row), command: repair("workspace enable", row.id).line }), "workspace_disabled");
+    if (changesRole && member.disabledAt !== null) refuse(t("The account {person} is disabled, so it cannot get a role. Enable it first: {command}", { person: memberName(member), command: repair("admin users enable", member.userId).line }), "account_disabled");
+  }
+
+  /** With an address the server adds, and takes whoever has it then. Everything else goes by user ID. */
+  interface Change { title: string; before: Member; role: Role | null; adding?: { email: string; known: Member[] }; effects: string[] }
+  /** Sends the change and reads the members afterwards: the server answers only "ok". */
+  async function send(c: ReslopeClient, row: Workspace, { title, before, role, adding, effects }: Change) {
+    const read = () => membersOf(c, row).catch(() => undefined), after = (rows: Member[]) => rows.find(({ userId }) => userId === before.userId) ?? { ...before, role: null, artifactCount: null, removalBlockers: [] };
+    const person = memberName(before), look = t("Look before you decide what to do: {command}", { command: next("workspace members list", row.id) });
+    const doubt = () => t(role === null ? "{person} may have been removed from {workspace}." : "{person} may be {role} in {workspace} now.", { person, workspace: workspaceName(row), role: roleName(role) }) + " " + look;
+    try { await save(() => c.changeMember(row.id, adding ? { email: adding.email } : { userId: before.userId }, role), { need: ["ok"], doubt }); }
+    catch (error) {
+      // The server also refuses what is already so, when somebody else was faster.
+      const rows = [403, 404, 409].includes(answer(error)?.status ?? 0) ? await read() : undefined;
+      if (!rows || after(rows).role !== role) throw error;
+      return people.unchanged(after(rows));
+    }
+    const rows = await read();
+    if (!rows && adding) throw new CliError(t("The server accepted the change, but who was added could not be checked. It was meant for {person}.", { person }) + " " + look, EXIT.failed);
+    if (!rows) unread();
+    const now = rows ? after(rows) : { ...before, role };
+    const other = adding && rows!.find(({ userId, email }) => userId !== before.userId && email?.toLowerCase() === adding.email.toLowerCase() && !adding.known.some(old => old.userId === userId));
+    if (other) throw new CliError(t("The address {email} belongs to {other} now, who is new in the workspace: the server may have added them, and not {person}.", { email: adding.email, other: memberName(other), person }) + " " + look, EXIT.changed);
+    if (now.role !== role) throw new CliError(t("The change was saved, but somebody else changed it again: {member}", { member: memberLine(now) }), EXIT.changed);
+    people.changed({ title, before, after: now, effects });
+  }
+  /** After a question: whether the change is still needed. What somebody said yes to must still be so. */
+  async function stillSo(c: ReslopeClient, row: Workspace, before: Member, role: Role | null) {
+    const space = (await all(c)).find(({ id }) => id === row.id), now = space && (await membersOf(c, space)).find(({ userId }) => userId === before.userId);
+    const terms = ({ email, role, disabledAt, removalBlockers }: Member) => JSON.stringify([email, role, disabledAt, removalBlockers.map(({ code }) => code)]);
+    if (space && (now?.role ?? null) === role) {
+      people.unchanged(now ?? { ...before, role: null, artifactCount: null, removalBlockers: [] });
+      return false;
+    }
+    if (space && now && space.name === row.name && space.disabledAt === row.disabledAt && terms(now) === terms(before)) return true;
+    throw new CliError(t("Nothing was changed. The workspace or the member is not as you saw it any more: {member}", { member: now ? memberLine(now) : t("the server does not list them") }), EXIT.changed);
+  }
+
+  const members = workspace.command("members").description(t("List the members of a workspace, add and remove them, and change their role"));
+  const person = t("email address or user ID"), roles = () => new Option("--role <role>", t("member or admin (administrator of the workspace)")).choices(["member", "admin"]);
+
+  members.command("list").description(t("List members with their role, number of artifacts, default workspace, and what blocks their removal"))
+    .argument("<workspace>", id)
+    .action((word: string) => manage(async (c, rows) => {
+      const row = find(rows, word), list = await membersOf(c, row);
+      emit({ workspace: workspaceView(row), members: list.map(memberView) }, () => {
+        say([list.length ? t("Members of {workspace}:", { workspace: workspaceName(row) }) : t("{workspace} has no members.", { workspace: workspaceName(row) })]);
+        for (const member of list) {
+          io.out(memberLine(member));
+          say(member.removalBlockers.map(({ text }) => "  " + t("Cannot be removed: {text}", { text })));
+        }
+      });
+    }));
+
+  members.command("add").description(t("Add an account to a workspace, as a member or as an administrator"))
+    .argument("<workspace>", id).argument("<person>", person).addOption(roles()).option("--dry-run", dry)
+    .addHelpText("after", t("Without --role they become a member. The person must have signed in once with a verified address that no other account has, because the server adds by address. Guests cannot be added. Their default workspace stays as it is."))
+    .action((word: string, name: string, { role, dryRun }: { role?: Role; dryRun?: true }) => manage(async (c, rows) => {
+      const row = find(rows, word), known = await membersOf(c, row), found = await account(c, name), wanted = role ?? "member";
+      const already = known.find(({ userId }) => userId === found.id);
+      if (already) {
+        if (role === undefined || already.role === role) return people.unchanged(already);
+        refuse(t("{person} is in the workspace already, as {role}. Change the role: {command}", { person: memberName(already), role: roleName(already.role), command: repair("workspace members set --role " + role, row.id, found.id).line }), "already_member");
+      }
+      const before = outsider(found, row.id);
+      refuseClosed(row, before);
+      // The server takes only an address, without the spaces around it, and of several accounts that have verified it the oldest.
+      const email = found.emailVerified && found.email === found.email?.trim() ? found.email : null;
+      const holders = email ? (await search(c, searchText(email))).filter(other => other.emailVerified && other.email?.toLowerCase() === email.toLowerCase()).map(({ id }) => id) : [];
+      if (email && !holders.includes(found.id)) throw new CliError(t("Nothing was changed. {email} is not the address of {person} any more.", { email, person: memberName(before) }), EXIT.changed);
+      if (!email || holders.length > 1) {
+        const instead = t("This adds them too, but also makes it their default workspace: {command}", { command: repair("admin users set-workspace", found.id, row.id).line });
+        return refuse((email ? t("{count} accounts have the verified address {email}: {ids}. The server adds by address, so nobody can say here which of them it takes.", { count: holders.length, email, ids: holders.join(", ") })
+          : t("{person} has no verified address that the server can find, and it adds by address.", { person: memberName(before) })) + " " + instead, email ? "several_accounts" : "address_not_verified");
+      }
+      const title = t("Added as {role}", { role: roleName(wanted) }), effects = joins(wanted);
+      if (dryRun) return people.changed({ title, before, after: { ...before, role: wanted }, effects, dryRun, unchecked: t("The server refuses this for a guest account.") });
+      await send(c, row, { title, before, role: wanted, adding: { email, known }, effects });
+    }));
+
+  members.command("set").description(t("Change the role of a member"))
+    .argument("<workspace>", id).argument("<person>", person).addOption(roles().makeOptionMandatory()).option("--dry-run", dry).option("--yes", t("take the administrator role away without asking"))
+    .addHelpText("after", t("With --role member it asks in a terminal, and stops with exit code 2 elsewhere and with --json, unless you add --yes. The only active administrator of a workspace keeps the role."))
+    .action((word: string, name: string, { role, dryRun, yes }: Flags & { role: Role }) => {
+      const confirm = role === "member" ? confirmation(yes ?? dryRun) : undefined;
+      return manage(async (c, rows) => {
+        const row = find(rows, word), before = await member(c, row, name);
+        if (before.role === null) return refuse(t("{person} is not a member of {workspace}. Add them: {command}", { person: memberName(before), workspace: workspaceName(row), command: repair("workspace members add --role " + role, row.id, before.userId).line }), "not_a_member");
+        if (before.role === role) return people.unchanged(before);
+        refuseClosed(row, before);
+        const last = role === "member" && before.removalBlockers.find(({ code }) => code === "last_administrator");
+        if (last) refuse(last.text, last.code);
+        const title = t("Role is now {role}", { role: roleName(role) }), effects = role === "admin" ? [administers()] : demoted();
+        if (dryRun) return people.changed({ title, before, after: { ...before, role }, effects, dryRun, unchecked: role === "admin" ? t("The server refuses this for a guest account.") : undefined });
+        if (confirm) {
+          await confirm([t("Take the administrator role in {workspace} from {person}?", { workspace: workspaceName(row), person: memberName(before) }), ...effects]);
+          if (!yes && !await stillSo(c, row, before, role)) return;
+        }
+        await send(c, row, { title, before, role, effects });
+      });
+    });
+
+  members.command("remove").description(t("Remove somebody from a workspace, with the roles given to them on single artifacts of it"))
+    .argument("<workspace>", id).argument("<person>", person).option("--dry-run", dry).option("--yes", sure)
+    .addHelpText("after", asks + " " + t("The server keeps a member whose default workspace this is, who owns artifacts in it, or who is its only active administrator. The command says so first, with what helps."))
+    .action((word: string, name: string, { dryRun, yes }: Flags) => {
+      const confirm = confirmation(yes ?? dryRun);
+      return manage(async (c, rows) => {
+        const row = find(rows, word), before = await member(c, row, name);
+        if (before.role === null) return people.unchanged(before);
+        refuseClosed(row, before, false);
+        if (before.removalBlockers.length) refuse([t("{person} cannot be removed from {workspace}:", { person: memberName(before), workspace: workspaceName(row) }), ...before.removalBlockers.map(({ text }) => text)].join("\n"), "removal_blocked");
+        const title = t("Removed from {workspace}", { workspace: workspaceName(row) }), effects = removed(before);
+        if (dryRun) return people.changed({ title, before, after: { ...before, role: null, artifactCount: null }, effects, dryRun });
+        await confirm([t("Remove {person} from the workspace {workspace}?", { person: memberName(before), workspace: workspaceName(row) }), ...effects]);
+        if (!yes && !await stillSo(c, row, before, null)) return;
+        await send(c, row, { title, before, role: null, effects });
+      });
+    });
+}
