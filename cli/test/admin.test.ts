@@ -265,7 +265,7 @@ it("says the same when a newer server names the power or the role that is missin
   for (const code of ["insufficient_scope", "role_required"]) {
     const refused = administrator(server, { intercept: () => Response.json({ error: "Not with this token", code, scope: "admin" }, { status: 403 }) });
     const { error } = await refused("status", "--json");
-    expect(error).toEqual({ code: "administrator_required", message: expect.stringMatching(/^error 403: Not with this token\nFrom the command line, only the operator token/) });
+    expect(error).toEqual({ code: "administrator_required", message: expect.stringMatching(/^error 403: Not with this token\nFrom the command line, the operator token/) });
   }
   const other = administrator(server, { intercept: () => Response.json({ error: "Not from here" }, { status: 403 }) });
   expect(await other("status", "--json")).toMatchObject({ code: 1, error: { code: "forbidden" } });
@@ -276,7 +276,7 @@ it("passes on the refusal and says who may, without advice to sign in", async ({
   const commands = [["status"], ["log"], ["users", "list"], ["users", "disable", ann.id, "--reason", "Left", "--yes"], ["users", "enable", ann.id], ["users", "set-workspace", ann.id, "init"]];
   for (const command of commands) {
     const { error, ...rest } = await administrator(server, { token: personal })(...command, "--json");
-    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^error 401: Administrator access required\nFrom the command line, only the operator token/) } });
+    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^error 401: Administrator access required\nFrom the command line, the operator token/) } });
     expect(error).not.toHaveProperty("next");
     expect(rest.err).not.toMatch(/reslope login|--allow/);
     expect(rest.err).not.toContain(personal);
