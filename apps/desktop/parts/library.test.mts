@@ -1,17 +1,17 @@
 /** Runs a library with the real parts from pack.mjs, and ends the app and each program in every way. app.mts takes the place of the app, under Electron's Node.js. */
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, afterEach, before, it } from "node:test";
 import electron from "electron";
 import type { LocalState } from "../src/local/watch";
 
-const parts = join(import.meta.dirname, "dist/local"), temporary = realpathSync(mkdtempSync(join(tmpdir(), "reslope-library-")));
+/** A short path, so that the sockets are in it too, and go with it. */
+const temporary = realpathSync(mkdtempSync("/tmp/reslope-")), parts = join(import.meta.dirname, "dist/local");
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 async function until<T>(ready: () => T, what: () => string, ms = 20_000) {
   for (const end = Date.now() + ms; ; await pause(10)) {
@@ -43,7 +43,7 @@ function programs(app: number) {
 /** Starts the app on a folder. */
 function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_000 }: { from?: string; pauses?: string; rival?: number } = {}) {
   mkdirSync(data, { recursive: true });
-  const child = spawn(String(electron), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: tmpdir(), ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(String(electron), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: temporary, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
   const states: LocalState[] = [], proofs: string[] = [], pid = child.pid!;
   let cookie = "", errors = "", at = 0;
   seen.add(pid);
@@ -160,6 +160,17 @@ for (const name of ["server", "database", "keeper"] as const) it(`starts again w
   assert.match(app.log(), /Restart 1 of 3/);
 });
 
+it("kills a server that hangs, and starts again", async () => {
+  const app = await start(), { server } = app.programs();
+  kill("SIGSTOP", server);
+  app.say("start");
+  await app.next("running");
+  assert.ok(!alive(server));
+  assert.match(app.log(), /The server hangs and is killed/);
+  await intact(app);
+  await app.quit();
+});
+
 it("goes on when one connection of the database is killed", async () => {
   const app = await start(), before = app.programs();
   kill("SIGKILL", before.connection);
@@ -254,6 +265,19 @@ it("clears a first start that was cut off by the end of the app", async () => {
   await next.quit();
 });
 
+it("does not keep a database that is not whole, whatever its maker says", async () => {
+  const folder = join(temporary, "Half"), liar = join(temporary, "liar"), postgres = join(liar, "postgres/bin/postgres");
+  execFileSync("cp", [process.platform === "darwin" ? "-cR" : "-R", parts, liar]);
+  renameSync(postgres, postgres + ".real");
+  // Makes neither the role nor the database, and ends with 0.
+  writeFileSync(postgres, '#!/bin/sh\nfor last; do :; done\n[ "$1 $last" = "--single postgres" ] && exec cat >/dev/null\nexec "$0.real" "$@"\n', { mode: 0o755 });
+  const app = open(folder, { from: liar, pauses: "1" });
+  assert.equal((await app.next("stopped")).reason, "failed", app.log());
+  assert.deepEqual(readdirSync(join(folder, "My Library")), []);
+  await app.quit();
+  await (await start(folder)).quit();
+});
+
 it("says so when a quit did not wait for a database that an earlier start has left", async () => {
   const app = await start(), { keeper, server, database } = app.programs();
   kill("SIGKILL", app.pid, keeper, server);
@@ -313,22 +337,42 @@ it("does not open what it cannot open, and changes nothing in it", async () => {
   await app.quit();
 });
 
-it("stops after three restarts when the disk is full, and starts again when there is space", { skip: process.platform !== "darwin" }, async () => {
-  const image = join(temporary, "disk.dmg"), disk = join(temporary, "disk");
+/** A small disk of its own. Only a Mac lets everybody make one. */
+async function onDisk(name: string, work: (disk: string) => Promise<void>) {
+  const image = join(temporary, name + ".dmg"), disk = join(temporary, name);
   mkdirSync(disk);
   execFileSync("hdiutil", ["create", "-quiet", "-size", "200m", "-fs", "APFS", "-volname", "reslope-test", image]);
   execFileSync("hdiutil", ["attach", "-quiet", "-nobrowse", "-mountpoint", disk, image]);
-  try {
-    const first = await start(disk);
-    await first.quit();
-    const fill = join(disk, "fill");
-    spawnSync("dd", ["if=/dev/zero", "of=" + fill, "bs=64k"], { stdio: "ignore" });
-    spawnSync("dd", ["if=/dev/zero", "of=" + fill + "2", "bs=512"], { stdio: "ignore" });
-    const app = open(disk), stopped = await app.next("stopped");
-    assert.deepEqual([stopped.reason, stopped.restarts], ["disk-full", 3], JSON.stringify(app.states));
+  try { await work(disk); } finally { execFileSync("hdiutil", ["detach", "-quiet", "-force", disk]); }
+}
+const onMac = { skip: process.platform !== "darwin" };
+
+it("opens a library after a first start that had too little space, however little", { ...onMac, timeout: 120_000 }, () => onDisk("small", async disk => {
+  // Too little for the database, for the app's part of it, and then for its tables. The sizes in the middle are close together, because the disk itself takes some too.
+  for (const free of [40, 63, 66, 69]) {
+    const fill = join(disk, "fill"), folder = join(disk, "Data"), { bavail, bsize } = statfsSync(disk);
+    execFileSync("mkfile", [`${Math.floor(bavail * bsize / 1e6) - free}m`, fill]);
+    const app = open(folder, { pauses: "1" }), first = await until(() => app.states.find(({ is }) => is === "running" || is === "stopped"), app.log, 40_000);
+    if (first.is === "stopped") assert.equal(first.reason, "disk-full", `${free} MB. ${app.log()}`);
     rmSync(fill);
-    app.say("start");
-    assert.equal((await app.next("running")).address, first.address);
+    if (first.is === "stopped") app.say("start");
+    await app.next("running");
+    assert.equal((await app.ask("/feed")).status, 200);
     await app.quit();
-  } finally { execFileSync("hdiutil", ["detach", "-quiet", "-force", disk]); }
-});
+    rmSync(folder, { recursive: true });
+  }
+}));
+
+it("stops after three restarts when the disk is full, and starts again when there is space", onMac, () => onDisk("disk", async disk => {
+  const first = await start(disk);
+  await first.quit();
+  const fill = join(disk, "fill");
+  spawnSync("dd", ["if=/dev/zero", "of=" + fill, "bs=64k"], { stdio: "ignore" });
+  spawnSync("dd", ["if=/dev/zero", "of=" + fill + "2", "bs=512"], { stdio: "ignore" });
+  const app = open(disk), stopped = await app.next("stopped");
+  assert.deepEqual([stopped.reason, stopped.restarts], ["disk-full", 3], JSON.stringify(app.states));
+  rmSync(fill);
+  app.say("start");
+  assert.equal((await app.next("running")).address, first.address);
+  await app.quit();
+}));

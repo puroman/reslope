@@ -2,21 +2,21 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import electron from "electron";
 import { build } from "../build.mjs";
 
-const profile = mkdtempSync(join(tmpdir(), "reslope-local-")), path = join(profile, "this-computer.log");
+/** A short path, so that the sockets are in it too, and go with it. */
+const profile = realpathSync(mkdtempSync("/tmp/reslope-")), path = join(profile, "this-computer.log");
 const log = () => existsSync(path) ? readFileSync(path, "utf8") : "";
 before(build);
 after(() => rmSync(profile, { recursive: true, force: true }));
 
 function open() {
-  const app = spawn(String(electron), [join(import.meta.dirname, "../test/app.mjs"), "--user-data-dir=" + profile, "--local-parts=" + join(import.meta.dirname, "dist/local")], { stdio: ["inherit", "inherit", "inherit", "ipc"] });
+  const app = spawn(String(electron), [join(import.meta.dirname, "../test/app.mjs"), "--user-data-dir=" + profile, "--local-parts=" + join(import.meta.dirname, "dist/local")], { stdio: ["inherit", "inherit", "inherit", "ipc"], env: { ...process.env, TMPDIR: profile, XDG_RUNTIME_DIR: profile } });
   return Object.assign(app, { gone: once(app, "exit") });
 }
 type App = ReturnType<typeof open>;
@@ -59,20 +59,18 @@ it("opens the library in a browser session of its own, and quits only when it ha
 it("closes the window at once when the library takes long to stop, and starts again after it when it is opened meanwhile", async () => {
   const { app, said } = await start();
   try {
-    // The server stands still, so the library cannot stop.
+    // The server stands still, so the library cannot stop until the app kills it.
     const server = Number(execFileSync("ps", ["-axww", "-o", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").find(line => line.trim().split(/\s+/)[1] === String(app.pid) && line.includes("local-server.mjs"))!.trim().split(/\s+/)[0]);
     process.kill(server, "SIGSTOP");
-    try {
-      const quit = Date.now();
-      app.kill();
-      while (await ask(app, "windows") !== 0) assert.ok(Date.now() - quit < 1000, "The window is still there");
-      const second = open();
-      try { assert.deepEqual(await second.gone, [0, null]); } finally { second.kill("SIGKILL"); }
-      // Electron starts the app again when this one has ended.
-      assert.deepEqual((await ask(app, "steps") as { step: string }[]).filter(({ step }) => step === "starts again").length, 1);
-      assert.equal(app.exitCode, null);
-    } finally { process.kill(server, "SIGCONT"); }
+    const quit = Date.now();
+    app.kill();
+    while (await ask(app, "windows") !== 0) assert.ok(Date.now() - quit < 1000, "The window is still there");
+    const second = open();
+    try { assert.deepEqual(await second.gone, [0, null]); } finally { second.kill("SIGKILL"); }
+    // Electron starts the app again when this one has ended.
+    assert.deepEqual((await ask(app, "steps") as { step: string }[]).filter(({ step }) => step === "starts again").length, 1);
+    assert.equal(app.exitCode, null);
     assert.deepEqual(await app.gone, [0, null]);
-    assert.match(said(), /Stopped after \d+ ms\n$/);
+    assert.match(said(), /not a clean stop: the server ended with SIGKILL\n$/);
   } finally { app.kill("SIGKILL"); }
 });
