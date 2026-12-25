@@ -152,9 +152,10 @@ mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { th
 mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; } }, useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
 
 /** What the web view was told last. */
-globalThis.webView = {};
+globalThis.webView = { scripts: [] };
 mock.module("react-native-webview", () => ({ WebView: props => {
   webView.told = props;
+  useImperativeHandle(props.ref, () => ({ injectJavaScript: script => { webView.scripts.push(script); } }), []);
   useEffect(() => { webView.made = (webView.made ?? 0) + 1; }, []);
   return createElement("iframe");
 } }));
