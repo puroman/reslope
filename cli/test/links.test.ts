@@ -143,34 +143,43 @@ it("exits 4 when somebody else changed the link meanwhile, and saves nothing", a
   expect(existsSync(file)).toBe(false);
 });
 
-it("adds and removes people one by one, and a person without an account is pending", async ({ server }) => {
+it("saves people together with the other changes, and a person without an account is pending", async ({ server }) => {
   const { link, json, update } = await linked(server, { policy: "people" });
   server.token("bo@example.com");
   link.grants = [invited("di@example.com")];
-  const { code, value } = await json(["--add", "bo@example.com", "cy@example.com", "--add", "cy@example.com", "--remove", "di@example.com"]);
+  const sent: unknown[] = [], see: Intercept = (method, _, body) => { if (method === "PATCH") sent.push(JSON.parse(body)); };
+  const { code, value } = await json(["--mode", "comment", "--add", "bo@example.com", "cy@example.com", "--add", "cy@example.com", "--remove", "di@example.com"], see);
   expect(code).toBe(0);
-  expect(value).toMatchObject({ changed: true, before: { people: [{ email: "di@example.com" }] }, link: { people: [invited("bo@example.com", false), invited("cy@example.com")] } });
-  const path = `shares/${link.id}/grants`;
-  expect(writes(server)).toEqual([`DELETE ${path}`, `POST ${path}`, `POST ${path}`]);
+  expect(value).toMatchObject({ changed: true, before: { people: [{ email: "di@example.com" }] }, link: { mode: "comment", people: [invited("bo@example.com", false), invited("cy@example.com")] } });
+  expect(sent).toEqual([{ mode: "comment", grants: [{ email: "bo@example.com" }, { email: "cy@example.com" }], expectedRevision: 0 }]);
+  expect(writes(server)).toEqual(["PATCH shares/" + link.id]);
   expect((await update(["--remove", "bo@example.com"])).out).toMatch(/\nNow: .*\tcy@example\.com \(pending\)$/);
   expect((await json(["--remove", "bo@example.com"])).value.changed).toBe(false);
 });
 
-it("exits 5 when only a part was saved, and names the rest", async ({ server }) => {
-  const { slug, name, link, json } = await linked(server);
-  const broken: Intercept = (method, path, body) => method === "POST" && body.includes("cy@") ? Response.json({ error: "internal error" }, { status: 500 }) : undefined;
-  const { code, value, error } = await json(["--policy", "people", "--label", "Two", "--add", "cy@example.com", "bo@example.com"], broken);
-  expect(code).toBe(5);
-  expect(value).toMatchObject({ changed: true, link: { label: "Two", policy: "people", people: [invited("bo@example.com")] }, failures: ["--add cy@example.com: internal error"] });
-  const next = `reslope --account=${name} access links update --add=cy@example.com ${slug} ${link.id}`;
-  expect(error).toMatchObject({ code: "partly_done", next });
-  expect(error.message).toMatch(/Saved: label, policy, added bo@example\.com\./);
-  // The command it names does the rest.
-  expect((await cli([...next.split(" ").slice(1), "--json"])).value).toMatchObject({ changed: true, link: { people: [{ email: "bo@example.com" }, { email: "cy@example.com" }] } });
+it("keeps everybody who is not named, and removes people without a verified address by user ID", async ({ server }) => {
+  const { slug, link, json } = await linked(server, { policy: "people" });
+  const unverified = { userId: "usr_1", email: null, displayName: "Di", pending: false }, pending = invited("cy@example.com");
+  link.grants = [unverified, pending];
+  const sent: any[] = [], see: Intercept = (method, _, body) => { if (method === "PATCH") sent.push(JSON.parse(body).grants); };
+  expect((await json(["--add", "bo@example.com"], see)).value.link.people).toEqual([unverified, pending, invited("bo@example.com")]);
+  expect((await cli(["access", "links", "list", slug])).out).toContain("Di (usr_1), cy@example.com (pending)");
+  expect((await json(["--remove", "usr_1"], see)).value.link.people).toEqual([pending, invited("bo@example.com")]);
+  expect(sent).toEqual([[{ userId: "usr_1" }, { email: "cy@example.com" }, { email: "bo@example.com" }], [{ email: "cy@example.com" }, { email: "bo@example.com" }]]);
 
-  expect(await json(["--add", "cy2@example.com"], () => undefined)).toMatchObject({ code: 0 });
-  const nothing = await json(["--add", "cy@other.example"], broken);
-  expect(nothing).toMatchObject({ code: 1, value: undefined, error: { code: "failed", message: expect.stringMatching(/^Nothing was saved/) } });
+  // Invited by address first and by account later: the address alone would still open the link.
+  link.grants = [{ ...invited("ed@example.com", false), userId: "usr_2" }, invited("ed@example.com"), pending];
+  expect((await json(["--remove", "usr_2", "--add", "ed@example.com"]))).toMatchObject({ code: 2, value: undefined });
+  expect((await json(["--remove", "usr_2"])).value.link.people).toEqual([pending]);
+});
+
+it("saves nothing when the server refuses, also when only people change", async ({ server }) => {
+  const { slug, name, link, json } = await linked(server, { policy: "people" });
+  link.grants = [invited("bo@example.com")];
+  for (const args of [["--add", "cy@example.com"], ["--remove", "bo@example.com"]])
+    expect(await json(args, method => { if (method === "PATCH") link.revision++; })).toMatchObject({ code: 4, value: undefined, error: { code: "share_revision_conflict", next: `reslope --account=${name} access links list ${slug}` } });
+  expect(await json(["--label", "Two", "--add", "cy@example.com"], method => method === "PATCH" ? Response.json({ error: "internal error" }, { status: 500 }) : undefined)).toMatchObject({ code: 1, value: undefined });
+  expect(link).toMatchObject({ label: "Board", grants: [invited("bo@example.com")] });
 });
 
 it("writes a new passcode to a private file and never shows it unasked", async ({ server, dir }) => {
@@ -225,7 +234,7 @@ it("keeps a passcode out of errors, and says when it may already be valid", asyn
 it("refuses what cannot work before it sends anything", async ({ server }) => {
   const { link, slug, name, versionId, json } = await linked(server);
   for (const args of [[], ["--dry-run"], ["--show-passcode"], ["--out", "code.txt", "--label", "Two"], ["--expires", "14"], ["--mode", "own"], ["--policy", "none"],
-    ["--add", "bo"], ["--policy", "people", "--add", "bo@example.com", "--remove", "BO@example.com"], ["--add", "bo@example.com"], ["--new-passcode", "--show-passcode"],
+    ["--add", "bo"], ["--policy", "people", "--add", "bo@example.com", "--remove", "BO@example.com"], ["--add", "bo@example.com"], ["--remove", "bo@example.com"], ["--remove", "bo@"], ["--new-passcode", "--show-passcode"],
     ["--mode", "edit", "--version-id", versionId]]) expect(await json(args), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
   expect(await cli(["access", "links", "update", slug, "share_other", "--label", "Two", "--json"]))
     .toMatchObject({ code: 1, error: { code: "not_found", next: `reslope --account=${name} access links list ${slug}` } });
@@ -250,13 +259,14 @@ it("creates a link for named people, and warns when nobody is named", async ({ s
   expect(server.state.shares).toHaveLength(5);
 });
 
-it("create exits 5 when somebody could not be invited, without the secret address in the error", async ({ server }) => {
+it("create exits 5 when inviting fails, and names the command that invites everybody, without the secret address in the error", async ({ server }) => {
   const { slug, name } = await linked(server);
   const { code, value, error, err } = await cli(["access", "links", "create", slug, "--to", "bo@example.com", "cy@example.com", "--json"],
-    (method, _, body) => method === "POST" && body.includes("cy@") ? Response.json({ error: "internal error" }, { status: 500 }) : undefined);
+    method => method === "PATCH" ? Response.json({ error: "internal error" }, { status: 500 }) : undefined);
   const { id, token } = server.state.shares[1];
-  expect({ code, value }).toMatchObject({ code: 5, value: { people: [invited("bo@example.com", false)].map(() => ({ email: "bo@example.com" })), failures: ["--add cy@example.com: internal error"] } });
-  expect(error).toMatchObject({ code: "partly_done", next: `reslope --account=${name} access links update --add=cy@example.com ${slug} ${id}` });
+  expect({ code, value }).toMatchObject({ code: 5, value: { share: { id }, people: [] } });
+  expect(error).toMatchObject({ code: "partly_done", next: `reslope --account=${name} access links update --add=bo@example.com --add=cy@example.com ${slug} ${id}` });
+  expect((await cli([...error.next.split(" ").slice(1), "--json"])).value.link.people).toMatchObject([{ email: "bo@example.com" }, { email: "cy@example.com" }]);
   expect(err).not.toContain(token);
 });
 

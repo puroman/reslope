@@ -10,8 +10,8 @@ const DAY_MS = 86_400_000;
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const newPasscode = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 
-const sameEmail = (person: LinkPerson, email: string) => person.email?.toLowerCase() === email;
-export const samePerson = (a: LinkPerson, b: LinkPerson) => !!a.userId && a.userId === b.userId || !!b.email && sameEmail(a, b.email.toLowerCase());
+const emailOf = (person: LinkPerson) => person.email?.toLowerCase();
+const samePerson = (a: LinkPerson, b: LinkPerson) => !!a.userId && a.userId === b.userId || !!a.email && emailOf(a) === emailOf(b);
 
 /** The fields to show. The address of a link is its secret, so it is not one of them. */
 export function linkView({ id, label, policy, mode, versionId, expiresAt, status, hasPasscode, createdAt, grants }: ShareLink) {
@@ -19,8 +19,9 @@ export function linkView({ id, label, policy, mode, versionId, expiresAt, status
     people: grants.map(({ userId, email, displayName, pending }) => ({ userId, email, displayName, pending })) };
 }
 
+/** Somebody without a verified address is only known by their ID, which --remove takes too. */
 export const personName = ({ email, displayName, userId, pending }: LinkPerson) =>
-  oneLine(email || displayName || userId || "?") + (pending ? " " + t("(pending)") : "");
+  oneLine(email || (displayName ? `${displayName} (${userId})` : userId) || "?") + (pending ? " " + t("(pending)") : "");
 const names = (people: LinkPerson[]) => people.map(personName).join(", ");
 
 export function linkLine({ id, label, policy, mode, versionId, expiresAt, status, grants }: ShareLink) {
@@ -40,7 +41,7 @@ export function planLink(present: ShareLink, request: LinkRequest, now = Date.no
   const label = request.label === undefined ? present.label : request.label.trim() || null;
   const versionId = request.versionId === undefined ? present.versionId : request.versionId === "latest" ? null : request.versionId;
   if (replace && policy !== "passcode") usage(t("This link has policy {policy}. Only a link with policy passcode has a passcode.", { policy }));
-  if (request.add?.length && policy !== "people") usage(t("This link has policy {policy}, so naming people on it changes nothing. Add --policy people.", { policy }));
+  if ((request.add || request.remove) && policy !== "people") usage(t("This link has policy {policy}. Only a link with policy people has a list of people.", { policy }));
   if (mode === "edit" && versionId) usage("A link that is fixed to one version cannot allow editing. Add --version-id latest, or choose another --mode.");
 
   const terms: LinkChange = {};
@@ -53,13 +54,19 @@ export function planLink(present: ShareLink, request: LinkRequest, now = Date.no
   // The server also makes a passcode up when a link lacks one, but then nobody has a place ready for it.
   const needsPasscode = policy === "passcode" && (!!replace || !present.hasPasscode);
 
-  const listed = (email: string) => present.grants.some(person => sameEmail(person, email));
-  const add = [...new Set(request.add)].filter(email => !listed(email)), remove = [...new Set(request.remove)].filter(listed);
+  const { add = [], remove = [] } = request;
+  // Somebody can be listed twice, by account and by the address they were invited with.
+  const named = present.grants.filter(person => remove.some(who => who === person.userId || who === emailOf(person)));
+  const removed = present.grants.filter(person => named.some(other => samePerson(person, other))), kept = present.grants.filter(person => !removed.includes(person));
+  const both = add.find(email => remove.includes(email) || removed.some(person => emailOf(person) === email));
+  if (both) usage(t("{email} is in both --add and --remove", { email: both }));
+  const added = [...new Set(add)].filter(email => !kept.some(person => emailOf(person) === email));
+  const grants = [...kept, ...added.map(email => ({ userId: null, email, displayName: null }))];
+  if (removed.length || added.length) terms.grants = grants.map(({ userId, email }) => userId ? { userId } : { email: email! });
   const expiresAt = terms.expiresInDays === undefined ? present.expiresAt : terms.expiresInDays === null ? null : now + terms.expiresInDays * DAY_MS;
   const after: ShareLink = { ...present, label, policy, mode, versionId, expiresAt, hasPasscode: policy === "passcode",
-    status: expiresAt === null || expiresAt > now ? "live" : "expired",
-    grants: [...present.grants.filter(person => !remove.some(email => sameEmail(person, email))), ...add.map(email => ({ userId: null, email, displayName: null }))] };
-  return { terms, needsPasscode, add, remove, after, changed: needsPasscode || !!(Object.keys(terms).length || add.length || remove.length) };
+    status: expiresAt === null || expiresAt > now ? "live" : "expired", grants };
+  return { terms, needsPasscode, after, changed: needsPasscode || Object.keys(terms).length > 0 };
 }
 
 const opens = {
