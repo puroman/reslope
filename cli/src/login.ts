@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiError, type DevicePoll, type DeviceStart, type ReslopeClient } from "./client.js";
 import { signedIn, type Forgotten } from "./accounts.js";
+import type { Session } from "./cli.js";
 import { t } from "./i18n.js";
 
 /** Where a person ends tokens in the browser. */
@@ -17,6 +18,16 @@ export interface LoginWaitOptions {
   gone?: Forgotten[];
 }
 
+/** Starts a sign-in, shows its link and opens the browser. */
+export type Ask = (c: ReslopeClient, request?: { name: string; scopes?: string[] }) => Promise<DeviceStart>;
+export const asking = ({ io, json, out, err }: Session, open: boolean): Ask => async (c, request) => {
+  const start = await c.deviceStart(request);
+  (json() ? err : out)(start.user_message);
+  if (open) await io.openUrl?.(start.verification_url).catch(() => {});
+  err("Waiting for you to click Allow…");
+  return start;
+};
+
 export const loginStart = (client: ReslopeClient) => client.deviceStart();
 /** How many answers in a row may get lost. */
 const LOSSES = 5;
@@ -26,7 +37,7 @@ export async function approval(client: ReslopeClient, start: DeviceStart, option
   const expires = Date.now() + 1000 * (options.timeoutSeconds ?? start.expires_in ?? 600);
   const pause = options.sleep ?? delay;
   let lost = 0;
-  const gotLost = () => new Error(t("The answers of the server got lost while waiting, so nothing is stored here. If you have approved, a token may exist that nobody has. End it in the browser and run login again: {page}", { page: tokensPage(client.baseUrl) }));
+  const gotLost = () => new Error(t("The answers of the server got lost while waiting, so nothing is stored here. If you have approved, a token may exist that nobody has. End it in the browser and run the command again: {page}", { page: tokensPage(client.baseUrl) }));
   const poll = async (): Promise<DevicePoll> => {
     try {
       const reply = await client.devicePoll(start.device_code);
@@ -46,7 +57,7 @@ export async function approval(client: ReslopeClient, start: DeviceStart, option
     await pause(1000 * Math.max(1, options.intervalSeconds ?? start.interval ?? 5));
     reply = await poll();
   }
-  if (reply.status === "expired") throw new Error(t("The authorisation expired before it was approved; run login again"));
+  if (reply.status === "expired") throw new Error(t("The authorisation expired before it was approved; run the command again"));
   return reply;
 }
 
