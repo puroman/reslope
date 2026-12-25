@@ -4,7 +4,7 @@ import { decideVersions, isLive, linkDenial, type AccessFacts } from "@/lib/acce
 import { isAdminUser, resolveAdmin } from "@/lib/admin";
 import { anonIdFromRequest } from "@/lib/anon";
 import { isAdmin } from "@/lib/auth";
-import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { sessionIsCurrent } from "@/lib/authorized-commit";
 import { resolveAuthority, resolveViewer } from "@/lib/authz";
 import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
@@ -86,7 +86,6 @@ async function currentFacts(site: Site, grant: PreviewGrant): Promise<AccessFact
   };
 }
 
-const signedInStill = (id: string, userId: string) => assertSessionCurrent(rbacQuery, { id, userId }).then(() => true, () => false);
 const openToAll = async (site: Site) => !site.takenDownAt && site.visibility !== "private" && await mainSharingActive(site);
 
 async function stillOpens(request: Request, site: Site, grant: PreviewGrant): Promise<boolean> {
@@ -96,7 +95,7 @@ async function stillOpens(request: Request, site: Site, grant: PreviewGrant): Pr
     return await openToAll(site) && await openToAll(projected) && readerVersionAllowed(projected, versionId) &&
       await publicationPolicy.allowsVersion(projected, versionId) && await canReadVersion(request, projected, versionId);
   }
-  if (userId && !(grant.sessionId && await signedInStill(grant.sessionId, userId))) return false;
+  if (userId && !(grant.sessionId && await sessionIsCurrent(rbacQuery, { id: grant.sessionId, userId }))) return false;
   if (grant.receiptShareId && !(userId && await receiptShare(site, versionId, userId, grant.receiptShareId))) return false;
   const facts = await currentFacts(site, grant);
   return facts !== null && (await decideVersions(site, facts))(versionId);

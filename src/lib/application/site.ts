@@ -18,7 +18,7 @@ import { requestBase } from "@/lib/public-base";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { isTokenSession } from "@/lib/publish-token";
 import { accountSiteRole, peopleTenants } from "@/lib/rbac-access";
-import { getReadableView } from "@/lib/read-view";
+import { getReadableView, refuseView } from "@/lib/read-view";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
@@ -160,10 +160,9 @@ export async function GET(request: Request, context: Context): Promise<Response>
     const query = new URL(request.url).searchParams, kind = query.get("view"), controls = query.get("controls");
     const projected = kind === "reader" || kind === "metadata", browserReader = projected && controls === "reader";
     const view = await getReadableView(request, slug, { versionAlias: true, browserReader });
-    if (!view) return notFound();
-    if (!view.readable) {
-      if (view.site.takenDownAt) return json({ error: "This site has been taken down by an administrator", code: "taken_down" }, 410);
-      return browserReader ? await refuseReader(request, view.site, "versionMissing" in view ? view.versionMissing : undefined) : notFound();
+    if (!view?.readable) {
+      if (!view || view.site.takenDownAt || !browserReader) return refuseView(view);
+      return await refuseReader(request, view.site, "versionMissing" in view ? view.versionMissing : undefined);
     }
     if (!projected) return await fullView(request, view);
     const response = privateJson(await projection(request, view, controls));

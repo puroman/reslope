@@ -20,12 +20,12 @@ export async function databaseRoleAllows(role: ResourceRole | null, action: Perm
   return grants.includes(action);
 }
 
-export async function everyoneRole(siteId: string) {
+export async function everyoneRole(siteId: string, beforeTakedown = false) {
   const [grant] = await rbacQuery(
     `SELECT b.role_id FROM sites s
      JOIN tenants t ON t.id=s.tenant_id AND t.disabled_at IS NULL
      JOIN role_bindings b ON b.resource_site_id=s.id AND b.subject_type='everyone'
-     WHERE s.id=$1 AND s.deleted_at IS NULL AND s.taken_down_at IS NULL`, [siteId]);
+     WHERE s.id=$1 AND s.deleted_at IS NULL${beforeTakedown ? "" : " AND s.taken_down_at IS NULL"}`, [siteId]);
   return (grant?.role_id ?? null) as ResourceRole | null;
 }
 

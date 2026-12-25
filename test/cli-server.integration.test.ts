@@ -753,7 +753,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await mayEdit()).toBe(false);
     // The author keeps the token while it is taken down, but can only look.
     await artifacts("take-down", slug, "--reason", "Whose is it?", "--yes");
-    expect([await visitor(slug), await visitor(slug, author), await rename(author)]).toEqual([410, 200, 403]);
+    expect([await visitor(slug), await visitor(slug, author), await rename(author)]).toEqual([404, 200, 403]);
     await artifacts("restore", slug);
 
     expect(await refused("nobody@team.example.test")).toMatchObject({ code: 1, err: expect.stringContaining("user_not_found") });
