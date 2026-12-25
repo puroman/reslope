@@ -47,13 +47,13 @@ export function createReading(ask: Ask) {
     clearTimeout(timer);
   }
 
-  /** Undefined if another question has taken its place. */
+  /** Undefined if another question has taken its place. An answer that the phone slept through counts as none. */
   async function question(known?: PreviewAddress) {
     halt();
-    const mine = running = new AbortController(), answer = await ask(mine.signal, known);
+    const asked = Date.now(), mine = running = new AbortController(), answer = await ask(mine.signal, known);
     if (mine !== running) return;
     running = undefined;
-    return answer;
+    return Date.now() - asked > minute ? { ok: false as const, reason: "unreachable" as const } : answer;
   }
 
   function wait(time: number) {

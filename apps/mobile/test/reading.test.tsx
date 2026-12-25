@@ -62,6 +62,31 @@ describe("the address of an open artifact", () => {
     assert.equal(what(), "deadlink");
   });
 
+  it("is not taken from an answer that was on its way while the phone slept", async () => {
+    await answer("first");
+    reading.shown();
+    await pass(28 * minute);
+    const ends = Date.now() + 30 * minute;
+    reading.leave();
+    mock.timers.setTime(start + 240 * minute);
+    reading.comeBack();
+    await answer("old", "v1", ends - Date.now());
+    void reading.failed("missing");
+    await answer("fresh");
+    assert.equal(what(), "fresh");
+  });
+
+  it("is asked for again soon after an answer that came too late", async () => {
+    await answer("first");
+    reading.shown();
+    await pass(28 * minute);
+    mock.timers.setTime(start + 240 * minute);
+    await answer("old");
+    assert.equal(what(), "first");
+    await pass(minute / 2);
+    assert.deepEqual([asked.length, asked.at(-1)!.known?.url], [3, "first"]);
+  });
+
   it("is not asked for without a pause if it ends soon", async () => {
     await answer("first", "v1", 1);
     await pass(minute - 1);
