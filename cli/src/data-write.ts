@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { type Command, InvalidArgumentError, Option } from "commander";
 import { adminTools, count, when } from "./admin-shared.js";
-import { quote, range } from "./arguments.js";
+import { quote, range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { ConnectorKey, ReslopeClient } from "./client.js";
 import { DATA_BATCH_MAX_BYTES, DATA_BATCH_MAX_WRITES, dataBatchWrites, type DataDocument, type DataMutation, type DataWriteRequest, MAX_DOCUMENT_BYTES, RESERVATION } from "./data-contract.js";
@@ -206,7 +206,7 @@ export function dataWriting(session: Session) {
       emit({ ...result, ttl_ms, if_version: base.version, if_version_read: base.read }, () => say([t("Reserved {path} for {seconds} seconds{version}, generation {generation}.", { path, seconds: ttl_ms / 1000, version: now(result.writes[0].version), generation: result.generation }) + told(base), meaning]));
     });
 
-  writing("profiles", "Show the people behind the data").argument("[id...]", t("IDs from the data, such as updated_by (default: everybody who last changed a document you can read)"))
+  reads(writing("profiles", "Show the people behind the data")).argument("[id...]", t("IDs from the data, such as updated_by (default: everybody who last changed a document you can read)"))
     .option("--version-id <id>", t("use this served content version; current rules still apply"))
     .addHelpText("after", t("The server gives names only to signed-in members of the workspace, only of people who can open the artifact, and only if the artifact declares the profile of its users."))
     .action(async (slug: string, given: string[], { versionId }: Flags) => {
@@ -231,7 +231,7 @@ export function dataWriting(session: Session) {
         : profiles.length ? profiles.map(({ id, name, email }) => `${id}  ${name ?? t("(no name: unknown, or cannot open the artifact)")}${email ? ` (${email})` : ""}`) : [t("Nobody: no document that you can read says who changed it.")]));
     });
 
-  group("connectors").command("show").description(t("Show everything a Live connector declares, before its owner approves it")).argument("<slug>").argument("[name]", t("connector name from connectors status (default: all)"))
+  reads(group("connectors").command("show")).description(t("Show everything a Live connector declares, before its owner approves it")).argument("<slug>").argument("[name]", t("connector name from connectors status (default: all)"))
     .addHelpText("after", t("Only the owner and editors can read it. It never shows the stored key. A value in the declaration whose name looks like a secret is hidden too, but a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser."))
     .action(async (slug: string, name?: string) => {
       const c = client(), { connectors } = await c.connectors(slug), rows = connectors.filter(row => name === undefined || row.name === name).map(connectorView);

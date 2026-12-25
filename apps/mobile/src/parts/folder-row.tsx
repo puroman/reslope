@@ -4,16 +4,16 @@ import { Platform, Pressable, Text, View } from "react-native";
 import type { Folder } from "@/data";
 import { t } from "@/i18n";
 import { Icon } from "./icon";
+import { rowClass, type Ends } from "./rows";
 
-interface Props { folder: Folder; first: boolean; last: boolean; onPress: (folder: Folder) => void }
+interface Props extends Ends { folder: Folder; onPress: (folder: Folder) => void }
 
-/** A folder in a list of them: from side to side on an iPhone, and one block with round ends on Android. */
+/** A folder in a list of them. */
 export const FolderRow = memo(function FolderRow({ folder, first, last, onPress }: Props) {
   const { name, count } = folder, many = countText(t, count, "{n} artifact", "{n} artifacts");
-  const ends = `${first ? "android:rounded-t-[20px]" : ""} ${last ? "android:rounded-b-[20px]" : ""}`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${many}`} onPress={() => onPress(folder)}
-      className={`flex-row items-center gap-3 px-4 py-2 active:bg-bg-active android:mx-4 android:rounded-[4px] android:bg-tone android:py-2.5 ${ends}`}>
+      className={`${rowClass({ first, last })} py-2 android:py-2.5`}>
       <View className="size-10 items-center justify-center rounded-lg bg-bg-active android:rounded-xl"><Icon name="folder" size={22} color="text-secondary" /></View>
       <View className="flex-1">
         <Text numberOfLines={2} className="text-base/[21px] font-medium text-foreground">{name}</Text>
@@ -23,5 +23,3 @@ export const FolderRow = memo(function FolderRow({ folder, first, last, onPress 
     </Pressable>
   );
 });
-
-export const FolderGap = () => <View className="h-px bg-border android:h-0.5 android:bg-transparent" />;

@@ -238,7 +238,7 @@ it("a linked folder never moves a share token or a passcode to another server", 
 
 it("an address in the place of a folder or in an option is refused and not repeated", async ({ server }) => {
   const { url, link } = await shared(server);
-  for (const args of [["status", url], ["push", url], ["uploads", "handoff", "a.zip", "--update", url], ["lifecycle", "set", "one", "deprecated", "--replacement", url]]) for (const json of [[], ["--json"]]) {
+  for (const args of [["status", url], ["push", url], ["uploads", "handoff", "a.zip", "--update", url], ["lifecycle", "set", "one", "superseded", "--replacement", url]]) for (const json of [[], ["--json"]]) {
     const { code, out, err, calls } = await cli(server, [...args, ...json]);
     expect({ code, calls }, args.join(" ") + err).toEqual({ code: 2, calls: [] });
     expect(err).toContain("no address");

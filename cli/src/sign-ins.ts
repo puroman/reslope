@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { access, lstat, open as openFile, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { InvalidArgumentError } from "commander";
+import { reads } from "./arguments.js";
 import { dropPowers } from "./accounts.js";
 import { adminTools, count, when } from "./admin-shared.js";
 import type { Session } from "./cli.js";
@@ -102,7 +103,7 @@ export function signIns(session: Session) {
   const ending = (command: ReturnType<typeof program.command>) => command.option("--dry-run", t("show what would end, and change nothing")).option("--yes", t("do it without asking"));
 
   const tokens = program.command("tokens").description(t("My personal tokens: list them, end them, and make one for another program"));
-  tokens.command("list").description(t("Show my tokens with their last use, extra powers and end, and which of them this connection uses")).addHelpText("after", allow)
+  reads(tokens.command("list")).description(t("Show my tokens with their last use, extra powers and end, and which of them this connection uses")).addHelpText("after", allow)
     .action(() => asAdmin(async c => {
       const { tokens: rows } = await c.tokens(), uses = await own(c).catch((): Own => ({}));
       emit({ tokens: rows.map(row => tokenView(row, uses)) }, () => {
@@ -148,7 +149,7 @@ export function signIns(session: Session) {
     });
 
   const apps = program.command("apps").description(t("The apps that are connected to my account: list and disconnect them"));
-  apps.command("list").description(t("Show connected apps, what each may do, since when, and its last use")).addHelpText("after", allow)
+  reads(apps.command("list")).description(t("Show connected apps, what each may do, since when, and its last use")).addHelpText("after", allow)
     .action(() => asAdmin(async c => {
       const { connections: rows } = await c.apps();
       emit({ apps: rows.map(appView) }, () => {

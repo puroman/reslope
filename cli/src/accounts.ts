@@ -9,7 +9,11 @@
  *
  * `credentials/<id>.powers` holds a second token of the same person, with extra powers (`login --allow`). No ID has
  * a dot, and earlier versions do not look for the file.
+ *
+ * `anonymous/<hash of the server>` holds the proof of what was published there without an account (`--anonymous`). It
+ * belongs to no connection, so signing out leaves it.
  */
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -141,10 +145,16 @@ export interface Request {
   folder?: string;
   /** Ignore RESLOPE_TOKEN, to act on what is stored. */
   stored?: boolean;
+  /** Use no account at all, whoever is signed in. */
+  anonymous?: boolean;
 }
 
 /** Which server and token one call uses. Nothing is returned when no server is configured. */
-export async function select({ account, base, folder, stored }: Request): Promise<Selection | undefined> {
+export async function select({ account, base, folder, stored, anonymous }: Request): Promise<Selection | undefined> {
+  if (anonymous) {
+    const baseUrl = folder && !base && !process.env.RESLOPE_URL && storedProof(folder) ? folder : await serverFor(base);
+    return baseUrl ? { baseUrl, token: null } : undefined;
+  }
   const override = stored ? undefined : process.env.RESLOPE_TOKEN;
   if (account !== undefined) {
     const row = await byName(account, base);
@@ -315,4 +325,30 @@ export async function signOut(gone: Forgotten[], baseUrl: string, id?: string, o
     finally { if (token && !existsSync(file)) gone.push({ baseUrl, token }); }
   }
   return true;
+}
+
+const proofFile = (address: string) => join(configDir(), "anonymous", createHash("sha256").update(address).digest("hex").slice(0, 32));
+/** The name is the server's, and depends on the scheme. */
+const isProof = (address: string, cookie: unknown): cookie is string => typeof cookie === "string"
+  && (address.startsWith("https:") ? /^__Host-reslope_anon=[\w.~%-]{8,200}$/ : /^reslope_anon=[\w.~%-]{8,200}$/).test(cookie);
+
+/** The proof for exactly this server: the cookie as it is sent. A file that cannot be read is an error, so that nothing takes its place. */
+export function storedProof(baseUrl: string): string | null {
+  const address = normalize(baseUrl), raw = address === undefined ? null : read(proofFile(address));
+  if (address === undefined || raw === null) return null;
+  let stored: { baseUrl?: unknown; cookie?: unknown } | null = null;
+  try { stored = JSON.parse(raw); } catch { /* Reported below. */ }
+  if (stored?.baseUrl === address && isProof(address, stored.cookie)) return stored.cookie;
+  throw new Error(t("The file with the proof of what you published without an account cannot be read, so nothing was sent: {file}", { file: proofFile(address) }));
+}
+
+/** Stores the first proof for a server and never replaces one. Returns the one that counts: another call may have been first. */
+export function keepProof(baseUrl: string, cookie: string) {
+  return locked(async () => {
+    const { baseUrl: address } = server(baseUrl, true), before = storedProof(address);
+    if (before) return before;
+    if (!isProof(address, cookie)) throw new Error(t("The server sent a proof that this version does not know"));
+    save(proofFile(address), JSON.stringify({ baseUrl: address, cookie }));
+    return cookie;
+  });
 }
