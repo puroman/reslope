@@ -13,7 +13,7 @@ let stops: number;
 const draw = (to = address) => act(async () => root.render(<ArtifactView address={to} onLink={link => links.push(link)} onStop={() => { stops++; }} />));
 const page = () => document.querySelector("iframe");
 const finger = (type: string, pageX = 100, pageY = 100) => act(async () => { page()!.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pageX, pageY })); });
-const touch = () => finger("touchstart");
+const tap = async () => { await finger("touchstart"); await finger("touchend"); };
 /** The patched library reports a link that it refused to load. */
 const report = (targetUrl: string) => act(async () => webView.told.onOpenWindow!({ nativeEvent: { targetUrl } } as Parameters<NonNullable<WebViewProps["onOpenWindow"]>>[0]));
 
@@ -97,22 +97,33 @@ it("passes on a web link that a person tapped, and no other", async () => {
   await draw();
   await report("https://example.test/script");
   assert.deepEqual(links, []);
-  await touch();
+  await tap();
   for (const other of ["tel:123", "javascript:alert(1)", "dev.reslope.app:/signed-in", "intent://x", "about:blank", "", "https://reslope.app@evil.test/", "https://:reslope.app@evil.test/"]) await report(other);
   assert.deepEqual(links, []);
   await report("https://example.test/tapped");
   assert.deepEqual(links, ["https://example.test/tapped"]);
 });
 
+it("takes a link for a script's until the touch has ended", async () => {
+  await draw();
+  await tap();
+  await finger("touchstart");
+  await report("https://example.test/script");
+  assert.deepEqual(links, []);
+  await finger("touchend");
+  await report("https://example.test/tapped");
+  assert.deepEqual(links, ["https://example.test/tapped"]);
+});
+
 it("takes a link during scrolling for a script's", async () => {
   await draw();
-  await touch();
+  await finger("touchstart");
   await finger("touchmove", 104, 104);
   await finger("touchend", 104, 104);
   await report("https://example.test/tapped");
   assert.equal(links.length, 1);
   for (const how of ["touchmove", "touchcancel"]) {
-    await touch();
+    await finger("touchstart");
     await finger(how, 100, 130);
     await report("https://example.test/script");
     await finger("touchend", 100, 130);
