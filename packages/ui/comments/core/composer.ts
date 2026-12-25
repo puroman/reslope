@@ -21,7 +21,6 @@ export interface ComposerState {
   target: Target | null;
   text: Text;
   /** Shows the text the way it will look instead of the field. */
-  preview: boolean;
   /** Images on their way or refused. The text goes without the refused ones. */
   uploads: Upload[];
   /** An image is on its way, so the text cannot be sent yet. */
@@ -62,7 +61,7 @@ export interface ComposerTools {
 
 const SAVE_AFTER = 250;
 const blank: Text = { body: "", format: "lightweight", mentions: [], images: [] };
-const closed = { target: null, text: blank, preview: false, conflict: null, saved: false, uploads: [], uploading: false, imageRefusal: null, resized: [] };
+const closed = { target: null, text: blank, conflict: null, saved: false, uploads: [], uploading: false, imageRefusal: null, resized: [] };
 
 export const scopeOf = (target: Target): CommentScope => target.kind === "create" ? target.scope : target.thread.space;
 const describe = (target: Target) => ({ kind: target.kind, scope: scopeOf(target),
@@ -159,7 +158,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     carried = null;
     request = draft?.requestId ? { id: draft.requestId, text: fromDraft(draft.sent ?? draft) } : null;
     const revision = draft?.revision;
-    update({ ...listed(), preview: false, conflict: null, imageRefusal: null, resized: [], saved: draft !== undefined, restoring: false,
+    update({ ...listed(), conflict: null, imageRefusal: null, resized: [], saved: draft !== undefined, restoring: false,
       // An edit continues from the revision it began with, so a change made meanwhile is noticed.
       target: target.kind === "edit" && revision ? { ...target, message: { ...target.message, revision } } : target,
       text: draft ? fromDraft(draft) : posted(target) });
@@ -305,13 +304,6 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       write({ ...next, mentions: [...next.mentions, { userId, label, start: from, end }] });
       return end + 1;
     },
-    /** Marks a part of the text as code. */
-    code(from: number, to: number): boolean {
-      const { body } = state.text;
-      if (body.length + 2 > COMMENT_LIMITS.body) return false;
-      write({ ...retype(`${body.slice(0, from)}\`${body.slice(from, to)}\`${body.slice(to)}`), format: "lightweight" });
-      return true;
-    },
     addImages(files: File[]) {
       if (!state.target || state.sending) return;
       const { accepted, refusal } = pickImages(files, state.text.images.length + state.uploads.length);
@@ -333,7 +325,6 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       save();
       if (state.target && !posted(state.target).images.some(({ id }) => id === image.id)) outbox.forget(image);
     },
-    togglePreview() { update({ preview: !state.preview }); },
     /** Keeps the reader's text and lets it replace the newer revision. */
     acceptConflict() {
       const { target, conflict } = state;

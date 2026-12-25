@@ -39,10 +39,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
   }
   const header = ".comment-panel-header", free = { at: { x: 200, y: 16 } };
   const mode = () => page.$eval(panel, node => { const { mode, side, detent } = (node as HTMLElement).dataset; return mode === "sheet" ? detent : side ?? mode; });
-  const place = async (label: string) => {
-    await page.locator('[aria-label="Panel position"]').click();
-    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
-    await page.waitForSelector('[role="menu"]', { hidden: true });
+  const place = async (side: "left" | "right" | "float") => {
+    await page.locator('[aria-label="List options"]').click();
+    await page.waitForSelector(".comment-list-menu");
+    await page.select('.comment-list-menu select:has(option[value="float"])', side);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".comment-list-menu", { hidden: true });
     await still();
   };
   const press = (label: string) => page.locator(`[aria-label="${label}"]`).click().then(still);
@@ -144,7 +146,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await open();
       expect(await mode()).toBe("right");
       expect(await reserved()).toEqual(["right", "380px"]);
-      await place("Left side");
+      await place("left");
       await open();
       expect(await mode()).toBe("left");
     });
@@ -169,22 +171,22 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
 
     it("changes sides, floats again and frees the space", async () => {
       await open();
-      await place("Left side");
+      await place("left");
       expect(await box()).toMatchObject({ x: 0, width: 380 });
-      await place("Right side");
+      await place("right");
       expect(await box()).toMatchObject({ x: 900, width: 380 });
       expect(await reserved()).toEqual(["right", "380px"]);
-      await place("Floating");
+      await place("float");
       expect(await mode()).toBe("float");
       expect(await reserved()).toEqual([null, ""]);
-      await place("Left side");
+      await place("left");
       await press("Close comments");
       expect(await reserved()).toEqual([null, ""]);
     });
 
     it("is resized with the pointer, the arrow keys and a double click", async () => {
       await open();
-      await place("Left side");
+      await place("left");
       await pull(separator, 100, 0);
       const wide = (await box()).width;
       expect(Math.abs(wide - 480)).toBeLessThanOrEqual(8);
@@ -192,7 +194,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await page.focus(separator);
       await page.keyboard.press("ArrowRight");
       expect(await width()).toBe(wide + 16);
-      await place("Right side");
+      await place("right");
       await page.focus(separator);
       await page.keyboard.press("ArrowRight");
       expect(await width()).toBe(wide);
@@ -331,7 +333,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
   it("lets go of the panel when the window crosses the width of a phone", async () => {
     const phone = { width: 390, height: 844 }, desk = { width: 1280, height: 800 };
     await open();
-    await place("Left side");
+    await place("left");
     await pull(separator, 40, 0, { release: false });
     await page.setViewport(phone);
     await still();
@@ -350,8 +352,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
 
   it("measures from the edge of the window as it is, also when that moves during a resize", async () => {
     await open();
-    await place("Left side");
-    await place("Right side");
+    await place("left");
+    await place("right");
     await pull(separator, -20, 0, { release: false });
     await page.setViewport({ width: 1000, height: 800 });
     await still();
@@ -384,11 +386,11 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
         return;
       }
       await shot("first");
-      await place("Floating");
+      await place("float");
       await pull(header, -400, -250, free);
       await pull('[data-handle="se"]', 60, 120);
       await shot("second");
-      await place("Right side");
+      await place("right");
       await shot("third");
     });
   }, 120_000);

@@ -35,7 +35,7 @@ one share link. Two share links never show each other's threads, even for the sa
 | Delete a message | Its author, or someone who can moderate |
 | Resolve or reopen a thread | The person who started it, or a permanent editor or administrator |
 | Moderate, pause comments, list all discussions | Owner, administrators and permanent editors |
-| Link a version as the result | Someone who can edit the artifact |
+| Link a version as the result, with `reslope comments result` or an agent | Someone who can edit the artifact |
 
 An edit link gives none of the rights of a permanent editor. A deleted message leaves a marker, so the
 replies keep their place. Deleting the first message also removes what the thread quoted from the
@@ -67,7 +67,10 @@ comment but never resolve one.
 ## The panel and the card
 
 - The artifact always fills the window. The controls, the panel, the cards and the sheet on a phone lie over it and
-  never move it or change its size. To see what a docked panel covers, close it, move it to the other side or let it float.
+  never move it or change its size. To see what a docked panel covers, close it, or choose another “Panel position” in the
+  list options: the other side or floating.
+- The list can be searched, and it can show only what is unread or what a newer version answers. Lists by version, share,
+  author or mention come from the command line, agents and the HTTP API.
 - On a phone the page scrolls so that you see the commented place above the sheet. At the very end of a page nothing is
   left to scroll, so the sheet can cover the place. The quote above the message shows what the comment is about.
 - Pins that a docked panel would cover stand at its edge. In an area of the page that scrolls, a pin stays with its area.
