@@ -6,7 +6,7 @@ import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
-  DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataReadOptions, DataReadRequest,
+  DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataProfiles, DataReadOptions, DataReadRequest,
   DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
 } from "./data-contract.js";
 import { t } from "./i18n.js";
@@ -239,8 +239,8 @@ export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations
 export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; scopes: string[]; expiresAt: number | null }
 /** An app that works for me. `clientHost` is where its description comes from; without one it chose its own name. */
 export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
-/** `addedAt` is null when no key or connection is stored. The rest of the answer has the whole declaration. */
-export interface ConnectorKey { name: string; host: string; state: string; addedAt: number | null }
+/** `addedAt` is null when no key or connection is stored. The answer also has `hint`, the last characters of the key, and `addedBy`: never show them. */
+export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; host: string; state: string; addedAt: number | null; declaration?: Record<string, unknown>; stoppedReason?: string | null }
 /** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
@@ -402,6 +402,8 @@ export class ReslopeClient {
     let message = "HTTP " + status;
     if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
     if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
+    // The server says "not found" here too, and only this header tells the two apart.
+    if (res.headers.get("x-artifact-runtime-db-disabled") === "1") body = { ...body, error: t("This artifact has no shared data. Both the version you asked for and the current one have to declare it") };
     const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
     return new ApiError(status, explained ? own : message, body, explained && own !== "");
   }
@@ -692,7 +694,7 @@ export class ReslopeClient {
     return this.look<{ versions: VersionRow[]; currentVersionId: string }>(site(slug) + "/versions", signal, { activity: authors ? 1 : undefined });
   }
   /** When the shared data that this caller may read last changed. */
-  dataFreshness(slug: string, signal?: AbortSignal) { return this.look<{ updatedAt: number | null }>(site(slug) + "/data/freshness", signal); }
+  dataFreshness(slug: string, { versionId: version_id, signal }: { versionId?: string; signal?: AbortSignal } = {}) { return this.look<{ updatedAt: number | null }>(site(slug) + "/data/freshness", signal, { version_id }); }
   pause(ms: number) { return (this.options.sleep ?? delay)(ms); }
   /** Ends when the server announces one of these events, and also when it closes the connection or refuses it. */
   announced(slug: string, shown: string, events: string[], signal: AbortSignal): Promise<void> {
@@ -803,15 +805,15 @@ export class ReslopeClient {
     return this.post<DataRestore>(site(slug) + "/data/restore", { generation, if_generation }, { version_id, as_level });
   }
   dataRead<T extends DataReadRequest>(slug: string, body: T, version_id?: string) {
-    return this.post<T extends { action: "get" } ? DataGet : DataPage>(site(slug) + "/data/read", body, { version_id });
+    return this.post<T extends { action: "get" } ? DataGet : T extends { action: "profiles" } ? DataProfiles : DataPage>(site(slug) + "/data/read", body, { version_id });
   }
   dataWrite(slug: string, body: DataWriteRequest, options: { versionId?: string; operationKey?: string } = {}) {
     const receipt = options.operationKey ?? randomUUID();
     if (!/^[!-~]{1,256}$/.test(receipt)) throw new Error(t("The data operation key must contain 1–256 printable ASCII characters without spaces."));
-    const writes = body.action === "batch" ? body.writes : [body];
     return this.request("POST", site(slug) + "/data/write", { body, receipt, query: { version_id: options.versionId } }, async res => {
-      const data = await res.json() as DataWriteResult;
-      if (!(Number.isSafeInteger(data?.generation) && data.generation > 0 && Array.isArray(data.writes) &&
+      const data = await res.json() as DataWriteResult, reserving = body.action === "acquire";
+      const writes = body.action === "batch" ? body.writes : reserving && data?.acquired === false ? [] : [body];
+      if (reserving === (typeof data?.acquired !== "boolean") || !(Number.isSafeInteger(data?.generation) && data.generation > 0 && Array.isArray(data.writes) &&
         data.writes.length === writes.length && writes.every((w, i) => w.path === data.writes[i]?.path)))
         throw new Error(t("The server did not return a valid artifact data write result."));
       return data;
