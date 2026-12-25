@@ -11,12 +11,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 16 | 0 | 18 |
-| Folders, pins, sharing defaults | 10 | 0 | 11 |
+| Folders, pins, sharing defaults | 16 | 0 | 5 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 114 | 10 | 101 |
+| **All** | 120 | 10 | 95 |
 
 ## Signing in and accounts
 
@@ -178,12 +178,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` |  |
 | See my sharing defaults and where they come from | signed-in person | Not yet |  |
 | Set or clear my default audience and comments | signed-in person | Not yet |  |
-| See which folders are shared | signed-in person | Not yet |  |
-| See how a folder or the library is shared, and its link | signed-in person | Not yet |  |
-| Share a folder or the library, with a preview first | signed-in person | Not yet |  |
-| Stop sharing a folder or the library | signed-in person | Not yet |  |
-| Delete a shared folder | signed-in person | Not yet |  |
-| Move artifacts when sharing changes with the move | signed-in person | Not yet |  |
+| See which folders are shared | signed-in person | `reslope folders list` |  |
+| See how a folder or the library is shared, and its link | signed-in person | `reslope folders sharing` |  |
+| Share a folder or the library, with a preview first | signed-in person | `reslope folders share --audience --comments --yes --dry-run` |  |
+| Stop sharing a folder or the library | signed-in person | `reslope folders unshare --yes --dry-run` |  |
+| Delete a shared folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
+| Move artifacts when sharing changes with the move | signed-in person | `reslope set --folder --confirm --dry-run` |  |
 | Change access or comments of several artifacts at once | signed-in person | Not yet |  |
 | See how several artifacts are shared, in one call | signed-in person | Not yet |  |
 | Show or hide several artifacts in Discover | signed-in person | Not yet |  |
