@@ -80,8 +80,8 @@ async function people() {
   const publish = async (ownerId = desk.id) => (await createSite({ mode: "paste", html: "<h1>Notes</h1>" }, { ownerId })).site.slug;
   await publish(author.id);
   await rbacQuery("UPDATE users SET email=NULL, display_name=NULL, last_login_at=NULL, tenant_id=NULL WHERE id=$1", [other.id]);
-  const browser = { ...desk.headers, "x-real-ip": "192.0.2.7" };
-  const disabled = await call("account", { id: author.id, who: browser, data: { disabled: true, reason: "Left" } });
+  const token = { ...await personalToken(desk.id, "admin"), "x-real-ip": "192.0.2.7" };
+  const disabled = await call("account", { id: author.id, who: token, data: { disabled: true, reason: "Left" } });
   /** One accepted change for each address that makes one. */
   const changes = async () => {
     const id = await publish();
@@ -90,7 +90,7 @@ async function people() {
       artifact: { id, data: { takenDown: true, reason: "Spam" } }, deletion: { id, data: { reason: "Spam" } },
     } as Partial<Record<Name, Call>>;
   };
-  return { desk, author, other, browser, disabled, publish, changes };
+  return { desk, author, other, disabled, publish, changes };
 }
 
 it("answers with every documented field", async () => {
@@ -231,8 +231,11 @@ it("serves the operator token and administrators in the browser, and nobody else
   const asked = (name: Name, who: Credentials) => status(name, { ...changes[name], who });
   const { cookie } = desk.headers;
   for (const name of names) {
-    for (const who of [{}, member.headers, await personalToken(member.id), await personalToken(desk.id)]) {
-      expect(await asked(name, who), name + " " + Object.keys(who)).toBe(401);
+    for (const who of [{}, member.headers]) expect(await asked(name, who), name + " " + Object.keys(who)).toBe(401);
+    for (const [id, scopes, code] of [[member.id, null, "insufficient_scope"], [desk.id, null, "insufficient_scope"],
+      [desk.id, "sign-ins workspaces", "insufficient_scope"], [member.id, "admin", "role_required"]] as const) {
+      const refused = await call(name, { ...changes[name], who: await personalToken(id, scopes) });
+      expect([refused.status, refused.answer.code, refused.answer.scope], name).toEqual([403, code, "admin"]);
     }
     const write = name in changes;
     expect(await asked(name, { cookie }), name + " without Origin").toBe(write ? 401 : 200);
@@ -253,6 +256,10 @@ it("serves the operator token and administrators in the browser, and nobody else
   await call("account", { id: author.id, data: { disabled: true, reason: "Left" } });
   changes = await prepare();
   for (const name of names) expect(await asked(name, operator), name).toBe(200);
+  await call("account", { id: author.id, data: { disabled: true, reason: "Left" } });
+  changes = await prepare();
+  const token = await personalToken(desk.id, "admin");
+  for (const name of names) expect(await asked(name, token), name).toBe(200);
 });
 
 it("names every documented field and parameter in docs/API.md", async () => {

@@ -7,6 +7,7 @@ import { effectiveSharingDefault } from "@/lib/main-link";
 import { memberRole, recordRbacAudit, requireTenantManager } from "@/lib/rbac-access";
 import { SharingRuleError } from "@/lib/sharing/links";
 import { saveDefaultPolicy } from "@/lib/sharing/main";
+import { auditor } from "@/lib/token-powers";
 import type { Session } from "@/lib/types";
 
 /** Whose default a request is about: the person's own, or the organization's, stored under an empty id. */
@@ -25,7 +26,7 @@ export async function setSharingPreference(request: Request, tenantId: string, i
   return commitSharing(request, async (q, session) => {
     const owner = await defaultOwner(request, session, tenantId, organization);
     await saveDefaultPolicy(q, owner, tenantId, policy, Date.now());
-    await recordRbacAudit(q, tenantId, session.userId, "sharing.defaults", owner || tenantId, JSON.stringify(policy));
+    await recordRbacAudit(q, tenantId, auditor(session), "sharing.defaults", owner || tenantId, JSON.stringify(policy));
     return effectiveSharingDefault(q, owner, tenantId);
   });
 }

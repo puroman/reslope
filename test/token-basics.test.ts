@@ -144,7 +144,7 @@ describe("Ending the token that a request carries", () => {
     await insertPublishToken({ id: "current", userId: ada.id, name: "Named like the address", createdAt: Date.now() });
     expect((await end(ada.headers)).status).toBe(403);
     expect((await getPublishToken("current"))!.revokedAt).toBeNull();
-    for (const from of [{}, { origin: home }] as Headers[]) expect((await send("DELETE", "me/tokens/" + server.id, { ...from, ...laptop.headers })).status).toBe(401);
+    for (const from of [{}, { origin: home }] as Headers[]) expect((await send("DELETE", "me/tokens/" + server.id, { ...from, ...laptop.headers })).status).toBe(403);
     expect(await server.alive()).toBe(true);
     for (const method of ["GET", "POST", "PUT"]) expect((await app.request(home + "/api/v1/me/tokens/current", { method, headers: ada.headers })).status).toBe(405);
     expect((await send("DELETE", "me/tokens/" + server.id, ada.headers)).status).toBe(200);

@@ -138,7 +138,9 @@ export interface InsertAuditInput extends Omit<AuditEntry, "createdAt"> {
 }
 export const toAudit = columns<AuditEntry>("id", "siteId", "versionId", "action", "editorKind", "actorUserId", "actorAnonId",
   "method", "ip", "userAgent", "createdAt");
-export const toAdminLog = columns<AdminLogEntry>("id", "actorKind", "actorUserId", "action", "targetKind", "targetId", "reason", "ip", "createdAt");
+export const toAdminLog = columns<Omit<AdminLogEntry, "token">>("id", "actorKind", "actorUserId", "action", "targetKind", "targetId", "reason", "ip", "createdAt");
+/** From a log row joined with the token that made the change. */
+export const toLogToken = (row: Row) => row.token_id == null ? null : { id: String(row.token_id), name: String(row.token_name ?? "") };
 export const toSettingRow = columns<SettingRow>("scope", "key", "value", "updatedAt", "updatedBy");
 
 interface AdminPage { q: string; limit: number; offset: number }

@@ -14,9 +14,16 @@ export class InsufficientScopeError extends Error {
   name = "InsufficientScopeError";
   readonly code = "insufficient_scope";
   readonly statusCode = 403;
-  constructor(readonly scope: string, readonly grantedScopes: readonly string[] = []) {
-    super(`To continue, grant this connection the ${scope} scope`);
+  constructor(readonly scope: string, readonly grantedScopes: readonly string[] = [], message = `To continue, grant this connection the ${scope} scope`) {
+    super(message);
   }
+}
+
+/** The token was given the power, but its person lacks the role behind it. A new token does not help. */
+export class RoleRequiredError extends EditForbiddenError {
+  name = "RoleRequiredError";
+  readonly code = "role_required";
+  constructor(readonly scope: string) { super("This account does not have the role that this power needs"); }
 }
 
 export class TokenRejectedError extends AuthError {

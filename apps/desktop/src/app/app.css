@@ -40,6 +40,8 @@ svg { flex: none; display: block; }
 .card > p, .lead { color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .glyph { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-xs); }
 .glyph[data-tone="warn"] { color: var(--warning-foreground); }
+.glyph[data-tone="danger"] { color: var(--destructive); }
+.glyph[data-tone="good"] { color: var(--success); }
 
 .page { display: flex; flex-direction: column; }
 .head { flex: none; padding: 0 32px; border-bottom: 1px solid var(--border); background: var(--card); }
@@ -57,6 +59,7 @@ svg { flex: none; display: block; }
 .row .main { flex: 1; min-width: 0; }
 .row .main > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row b { font: var(--ui-strong); }
+.who { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font: 600 11px/1 var(--font-ui); }
 .row small { color: var(--muted-foreground); font: var(--small); }
 .pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; }
 .pick:hover { background: var(--row-hover); }

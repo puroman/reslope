@@ -19,6 +19,7 @@ import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
 import { readableForkVersion } from "@/lib/share";
 import { forkSite, siteUrl } from "@/lib/sites";
+import { auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -89,7 +90,7 @@ export const PATCH = answer(async (request, slug) => {
       [Number(allowCopy), site.id],
     );
     if (!changed) return;
-    await recordRbacAudit(q, String(changed.tenant_id), session?.userId ?? null, "site.data.copy_policy.change", site.id, JSON.stringify({ allowCopy }));
+    await recordRbacAudit(q, String(changed.tenant_id), auditor(session), "site.data.copy_policy.change", site.id, JSON.stringify({ allowCopy }));
   });
   return privateJson({ allowCopy });
 });

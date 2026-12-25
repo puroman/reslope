@@ -1,6 +1,6 @@
 # Reslope desktop app
 
-One window for your Reslope servers, built on Electron. The interface ships with the app and shows the data of the server you choose. A small menu at the top switches between servers. You start the app from the source for now, and it cannot sign in yet.
+One window for your Reslope servers, built on Electron. The interface ships with the app and shows the data of the server you choose. A small menu at the top switches between servers. You sign in to each server in your usual browser. You start the app from the source for now.
 
 From the repository root, with Bun 1.5:
 
@@ -11,13 +11,32 @@ bun run --cwd apps/desktop dev
 
 The first start downloads Electron. Then choose **Add a server** and enter the address that you use in the browser. A server on this computer works too, for example `127.0.0.1:4310`.
 
-- **Adding.** The app reads `/api/v1/instance` before it adds anything. It waits 10 seconds at most, reads 64 KB at most, sends no cookies and follows no redirects. The server must run Reslope 0.3.0 or newer. For plain `http:` to another computer the app asks you first, and until you agree it sends nothing.
+- **Adding.** The app reads `/api/v1/instance` before it adds anything. It waits 10 seconds at most, reads 64 KB at most, sends no cookies and follows no redirects. The server must run Reslope 0.3.1 or newer, because older ones cannot sign in an app. For plain `http:` to another computer the app asks you first, and until you agree it sends nothing.
+- **Signing in.** The app opens your browser. Sign in there and approve the app, and it shows the server as you. You stay signed in between starts. If the server ends your sign-in, the app asks you to sign in again. A server without any sign-in opens at once.
 - **Switching.** Use the menu at the top, or Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). The page you leave stays open and is not loaded again.
 - **When there is no page.** The app says that the page is loading, that the server can't be reached, or that the page stopped working, and offers to load it again. A server can't be reached when it gives no good answer at `/api/v1/instance`, which the app asks each time it opens a page.
-- **Removing.** Open **Settings** in the same menu. This also deletes what the app stored for that server on this computer.
-- **For one run.** `dev -- --server https://artifacts.example.com` opens a server without keeping it in the list.
+- **Removing.** Open **Settings** in the same menu. This also ends your sign-in on the server and deletes what the app stored for it on this computer. If the server can't be reached, the app forgets its tokens, and the server's own list of connected applications keeps the entry until it runs out.
+- **For one run.** `dev -- --server https://artifacts.example.com` opens a server without keeping it in the list. Signing in to it keeps it.
 
-The list is in `servers.json` in the app's data folder. It holds addresses and names, and no secrets. If the file is damaged, the app renames it and starts with an empty list. If a newer version of the app wrote it, the app says so and stops.
+The list is in `servers.json` in the app's data folder. It holds addresses, names and whose account it is, and no secrets. If the file is damaged, the app renames it and starts with an empty list. If a newer version of the app wrote it, the app says so and stops.
+
+The app runs once. A second start shows the window of the first.
+
+## How signing in works
+
+[Sign in to an app through the browser](../../docs/APP-SIGN-IN.md) describes the steps between an app and a server. `@reslope/connections/sign-in` follows them, and the app adds what belongs to this computer:
+
+- **Who starts it.** Only a button in the app's own view opens the browser. When the interface asks for a sign-in, the app opens a new session by itself if your sign-in still holds. Otherwise it shows a screen with the button. Neither a server's view nor an uploaded page can open the browser for a sign-in.
+- **The way back.** The app listens on a free port of `127.0.0.1` for `GET /signed-in`, and answers with a small page of its own. Any program on this computer can find the port, so the app ignores every return without the secret `state` of this attempt. It stops listening when the attempt succeeds, fails or is cancelled, and after ten minutes.
+- **The tokens** stay in the main process. No page, address or log gets them. They are in one file for each connection in `sign-ins` in the app's data folder, encrypted with a key from the system's keychain. On Linux that is GNOME Keyring or KWallet. If the system has none, the app says so and does not sign in, because it never stores them as plain text.
+- **The session.** The server gives the interface a session cookie. It lies in the connection's own browser session on disk and is not encrypted, as in Electron by default. Page scripts cannot read it. The app checks the session on every page load and when the interface is told that nobody is signed in. It renews the tokens about once a week.
+- **Whose request it is.** The main process adds [`Reslope-Account`](../../docs/API.md#say-which-account-a-request-is-for) to what the interface itself asks from `/api/v1`, never to requests of an uploaded page. If the session has ended, the server refuses the request, so nothing is published for nobody, and the app opens a new session or asks you to sign in. Servers up to 0.3.3 ignore the header and treat such a request like a visitor's. Left out are the addresses that the API names, and `/instance` and `/explore`, which the interface asks without its cookie.
+- **All or nothing.** After the approval the app stores the tokens, opens the session and only then says that you are signed in. The browser opens only for a server without a sign-in that still works, so a cancel never ends one. If a step fails or you cancel, the app ends the sign-in on the server and deletes the tokens, and a server that was new leaves the list. If the server is busy, the app asks again only after the time that the server named.
+- **Signing out** in the interface also ends the sign-in on the server, and deletes the tokens and the cookies. The server stays in the list.
+- **Removing a server** stops its requests and its page, ends the sign-in on the server, deletes the tokens, clears cookies and storage, and then deletes the entry in the list, in this order. If the app crashes in the middle, the server is still in the list at the next start.
+- **Quitting** closes the window at once. The app itself ends when the removals, sign-outs and cancelled sign-ins in progress are done, after 15 seconds at most.
+
+`src/sign-in/flow.ts` holds the steps, `src/listener.ts` the way back, `src/secrets.ts` the encrypted files and `src/network.ts` the requests.
 
 ## How the app and the servers are kept apart
 
@@ -41,6 +60,8 @@ The app never shows a web page of a server. `build.mjs` builds the [desktop vers
 | **The page** | The app. It answers the page load itself, at the server's address, with its own `index.html`. The page then has the server's origin, so cookies and live updates work as in a browser |
 | **Scripts, styles, fonts and the icon** | The app, at `reslope-ui:` addresses. Only the files in a fixed list exist there, and only the interface can load them |
 | **Data and previews** | The server, at addresses under its `/api/`. The interface can ask it for nothing else, not even an icon |
+
+One thing from the server is not under `/api/`: the document viewer in a preview, for example for a PDF, loads its scripts from the server's `/vendor/`. It runs inside the sandboxed preview, not in the interface, and sends no cookie.
 
 The app takes the place of the server for one page load at a time. Two locks keep it that way:
 
@@ -66,14 +87,15 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
-Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. The sessions live in memory for now and end with the app.
+The app contacts only your servers. Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
+
+Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
 
 The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.ts) applies them to a view.
 
 ## What is not there yet
 
-- **Signing in.** After you add a server and when you choose to sign in, the app says so. What a server shows without an account works.
-- **Several accounts on one server.** An address is in the list once.
+- **Several accounts on one server,** a list of your accounts, and signing out without removing the server. An address is in the list once, and “Switch account” in the interface does nothing.
 - **A button for the server's sidebar in the strip.** Use the one in the web interface.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
@@ -96,4 +118,6 @@ bun run --cwd apps/desktop test
 bun run --cwd apps/desktop test:electron
 ```
 
-`test:electron` starts the app several times and opens a real window each time. It takes up to a minute. Its servers have only an API, and it fails when the app asks one for anything else. A hostile page tries to get out, as an upload in the reader and as if it were the interface itself. Then the test adds servers, switches between them, removes one, ends the processes of pages and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. One test there needs Openbox, a window manager.
+`test:electron` starts the app several times and opens a real window each time. It takes a few minutes. In `electron.test.mts` the servers have only an API, and it fails when the app asks one for anything else. A hostile page tries to get out, as an upload in the reader and as if it were the interface itself. Then the test adds servers, switches between them, removes one, ends the processes of pages and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. One test there needs Openbox, a window manager.
+
+`sign-in.test.mts` signs in to a real server from this checkout, with the API's test identity provider. It needs Docker for PostgreSQL 18, or the address of one in `RESLOPE_TRANSPORT_TEST_DATABASE_URL`. The tests never use your keychain: on Linux they use Chromium's password store for tests, and elsewhere a key of their own takes its place.
