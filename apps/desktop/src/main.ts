@@ -111,7 +111,11 @@ async function start() {
       if (await endNow(id, "sign-out").noted) views.get(id)?.signedOut();
       ownView.sendState(await state());
     },
-    signInAgain: () => flow.retry(),
+    signInAgain: () => {
+      // One that still waits for the server must not end the new one.
+      signIns++;
+      return flow.retry();
+    },
     openBrowser: async () => {
       const address = flow.browser();
       if (address) await shell.openExternal(address);

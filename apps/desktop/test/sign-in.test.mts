@@ -1296,6 +1296,39 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
   await eventually(() => shows("h1"), "Sign in to Reslope again");
 });
 
+it("keeps a new account when an earlier attempt to sign in again gives up while its session opens", async () => {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator"), session = "/api/v1/auth/app-session";
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await owner.signIn();
+  await other.signIn();
+  const theirs = (await other.connections()).length;
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  await fetch(await owner.approve(await addAccount()));
+  await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
+  const count = opened.length, before = ofApp(session).length, held: ServerResponse[] = [];
+  // The first request waits until the test ends it, and the next one gets its answer late.
+  server.answerInstead((path, response) => path === session && !held.length && !!held.push(response));
+  server.delay(session, 3000);
+  try {
+    await press("Sign in again");
+    await eventually(() => held.length, 1);
+    await press("Try another account");
+    await fetch(await other.approve(await browserOpens(count, "Add another account on Reslope")));
+    await eventually(() => ofApp(session).length, before + 2);
+    held[0].writeHead(500).end();
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+    assert.match(await shows(), new RegExp(emails[1]));
+  } finally {
+    server.answerInstead(null);
+    server.delay(null);
+  }
+  await eventually(kept, 2);
+  assert.deepEqual(listed().map(({ account }) => account.email), emails);
+  assert.equal((await other.connections()).length, theirs + 1);
+});
+
 it("leaves the first account as it is when adding another one does not work out", async () => {
   await startFresh();
   const owner = await signIn(), other = server.browser("collaborator"), session = "/api/v1/auth/app-session";
