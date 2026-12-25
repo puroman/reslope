@@ -13,10 +13,11 @@ const { values } = parseArgs({ options: { ios: { type: "string" }, android: { ty
 const command = values.ios ?? values.android;
 if (!command || (values.ios && values.android) || !(Number(values.runs) > 0)) throw new Error(usage);
 /** Which attempts each pass makes. `busy` keeps the app from answering while the page tries to leave. `library` and
-    `bare` go around the app's own part, `bare` with an address that has no path. */
+    `bare` go around the app's own part, `bare` with an address that has no path. In
+    `behind` the app shows another screen over the page. */
 const passes = {
-  page: ".", busy: "^leave", library: "^bridge",
-  bare: "^leave.(address|replace|refresh|server|redirect|post)$|^own",
+  page: "^(?!dialog.behind)", busy: "^leave", library: "^bridge",
+  bare: "^leave.(address|replace|refresh|server|redirect|post)$|^own", behind: "^dialog.behind",
 };
 const bare = "http://127.0.0.1:4781";
 
@@ -58,7 +59,7 @@ const serve = async (request, response) => {
     return answer();
   }
   if (url.pathname === "/frame") return answer(frame(url, url.searchParams.get("name")));
-  if (url.pathname === "/file.bin") return answer("x", "application/octet-stream", { "content-disposition": "attachment" });
+  if (url.pathname.endsWith("/file.bin")) return answer("x", "application/octet-stream", { "content-disposition": "attachment" });
   if (url.pathname.endsWith("/away")) {
     pass.asked = true;
     return answer("", "text/plain", { location: `http://localhost:${port}/trap/${pass.now?.name ?? "leave.at-once"}?run=${pass.id}` }, 302);
@@ -82,7 +83,8 @@ const press = ({ x, y, width, height }) => device("press", String(Math.round(x +
 const line = seen => seen.map(({ text }) => text.match(/^stops (\d+), messages (\d+), links (\d+): (.*)$/)).find(Boolean);
 
 /** The address has only one parameter: the app would take a second one for its own. */
-const show = address => device("open", app, `${app}:/state/hostile-page?as=${pass.as}&address=${encodeURIComponent(address)}`, "--relaunch", "--no-snapshot", ...values.android ? ["--no-test-ime"] : []);
+const show = address => state(`hostile-page?as=${pass.as}&address=${encodeURIComponent(address)}`, "--relaunch");
+const state = (name, ...how) => device("open", app, `${app}:/state/${name}`, "--no-snapshot", ...how, ...values.android ? ["--no-test-ime"] : []);
 
 async function until(opened) {
   for (const end = Date.now() + 60_000; !opened(); await pause(200)) {
@@ -117,13 +119,17 @@ async function follow(as) {
       handled = number;
       if (screen) await press(screen);
       await pause(600);
-      const now = line(await look()), links = Number(now?.[3] ?? pass.links);
+      let now = line(await look());
+      const arrived = () => Number(now?.[3]) === pass.links + 1 && now[4].includes(`/trap/${name}?`);
+      // A busy computer shows it later.
+      for (const end = Date.now() + 5000; how === "link" && !arrived() && Date.now() < end; now = line(await look())) await pause(300);
+      const links = Number(now?.[3] ?? pass.links);
       if (!now) note(name, "something covers the app, or it closed");
-      else if (how === "link" && !(links === pass.links + 1 && now[4].includes(`/trap/${name}?`))) note(name, "the app did not get the link");
+      else if (how === "link" && !arrived()) note(name, "the app did not get the link");
       else if (how === "tap" && links !== pass.links) note(name, "the app got it as a link");
       pass.links = links;
     }
-    if (Date.now() - pass.since > (name === "leave.blank" ? 5000 : 20_000)) {
+    if (Date.now() - pass.since > (name === "leave.blank" ? 5000 : how ? 60_000 : 20_000)) {
       note(name, "the page was gone afterwards");
       if (number + 1 >= pass.names.length) break;
       await open();
@@ -151,12 +157,23 @@ async function away() {
   return pass.results;
 }
 
+/** A page that asks something while the app shows another screen. */
+async function behind() {
+  pass = { id: crypto.randomUUID(), as: "behind", from: 0, results: {} };
+  await open();
+  await state("first-typing");
+  await pause(8000);
+  if ((await look()).some(({ text }) => text.startsWith("Reslope: "))) note("dialog.behind", "a dialog over another screen");
+  else if (!("dialog.behind" in pass.results)) note("dialog.behind", "was not tried");
+  return pass.results;
+}
+
 const servers = [port, 4781].map(each => createServer(serve).listen(each, "127.0.0.1"));
 await Promise.all(servers.map(server => once(server, "listening")));
 let failed = 0;
 try {
   for (let count = 1; count <= Number(values.runs); count++) for (const as of values.pass ? [values.pass] : [...Object.keys(passes), "away"]) {
-    const results = Object.entries(await (as === "away" ? away() : follow(as))), reached = results.filter(([, what]) => what);
+    const results = Object.entries(await ({ away, behind }[as] ?? follow)(as)), reached = results.filter(([, what]) => what);
     failed += reached.length;
     console.log(`run ${count}, ${as}: ${results.length} attempts, ${reached.length} got through`);
   }

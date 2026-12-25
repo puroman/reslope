@@ -206,34 +206,37 @@ index 38904266dc37b006274104f4680778ffbfece369..1a1dfdf2351c7ee2f0b9f0916c1f6224
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -1216,7 +1219,7 @@ RCTAutoInsetsProtocol>
+@@ -1216,7 +1219,8 @@ RCTAutoInsetsProtocol>
  - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))completionHandler
  {
  #if !TARGET_OS_OSX
++  if (!self.window) return completionHandler(); // Another screen is in front of the page.
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:message preferredStyle:UIAlertControllerStyleAlert];
    [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
      completionHandler();
    }]];
-@@ -1235,7 +1238,7 @@ RCTAutoInsetsProtocol>
+@@ -1235,7 +1239,8 @@ RCTAutoInsetsProtocol>
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
++  if (!self.window) return completionHandler(NO); // Another screen is in front of the page.
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:message preferredStyle:UIAlertControllerStyleAlert];
    [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
      completionHandler(YES);
    }]];
-@@ -1260,7 +1263,7 @@ RCTAutoInsetsProtocol>
+@@ -1260,7 +1265,8 @@ RCTAutoInsetsProtocol>
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
++  if (!self.window) return completionHandler(nil); // Another screen is in front of the page.
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:prompt preferredStyle:UIAlertControllerStyleAlert];
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:prompt preferredStyle:UIAlertControllerStyleAlert];
    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
      textField.text = defaultText;
    }];
-@@ -1335,6 +1338,16 @@ RCTAutoInsetsProtocol>
+@@ -1335,6 +1341,16 @@ RCTAutoInsetsProtocol>
  
  #endif // !TARGET_OS_OSX
  
@@ -250,7 +253,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1a1dfdf2351c7ee2f0b9f0916c1f6224
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1375,12 @@ RCTAutoInsetsProtocol>
+@@ -1362,6 +1378,12 @@ RCTAutoInsetsProtocol>
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -263,7 +266,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1a1dfdf2351c7ee2f0b9f0916c1f6224
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1844,6 +1863,7 @@ didFinishNavigation:(WKNavigation *)navigation
+@@ -1844,6 +1866,7 @@ didFinishNavigation:(WKNavigation *)navigation
  
  - (void)resetupScripts:(WKWebViewConfiguration *)wkWebViewConfig {
    [wkWebViewConfig.userContentController removeAllUserScripts];
