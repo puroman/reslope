@@ -10,7 +10,7 @@
 ## Signing in and accounts
 anyone | Sign in on this machine (a person approves in the browser) | POST /api/v1/device/start, POST /api/v1/device/poll | login | -
 anyone | Sign out, forget the stored token | - | logout | -
-signed-in person | End this sign-in on the server too | - | gap | -
+signed-in person | End this sign-in on the server too | DELETE /api/v1/me/tokens/current | gap | -
 anyone | See who is signed in | GET /api/v1/auth/me | whoami | reslope_connection
 signed-in person | See my upload and data limits | GET /api/v1/auth/me | gap | reslope_connection
 anyone | List connections on this machine | - | accounts list | -
@@ -44,7 +44,7 @@ author | Look up the result of an operation key | GET /api/v1/operations/{key} |
 author | List my uploads and their failures | GET /api/v1/uploads/jobs | gap | -
 author | See one upload | GET /api/v1/uploads/{versionId} | gap | reslope_upload_status
 author | Retry a failed upload without sending it again | POST /api/v1/uploads/{versionId}/retry | gap | reslope_upload_retry
-author | Cancel an unfinished upload | POST /mcp | gap | reslope_upload_cancel
+author | Cancel an unfinished upload | DELETE /api/v1/uploads/{versionId} | gap | reslope_upload_cancel
 author | Hand an upload to another machine (one-time ticket) | POST /api/v1/uploads/{versionId}/handoff, PUT /api/v1/uploads/{versionId}/handoff | gap | reslope_upload_link, reslope_upload_start
 author | Rename, set the description | PATCH /api/v1/artifacts/{slug}, PUT /api/v1/artifacts/{slug}/description, GET /api/v1/artifacts/{slug}/description | set | reslope_update
 author | Show and replace tags | GET /api/v1/artifacts/{slug}/tags, PUT /api/v1/artifacts/{slug}/tags | tags | reslope_tags
