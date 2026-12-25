@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { app } from "electron";
 import { fetchIn } from "../network";
@@ -23,13 +24,16 @@ async function open(address: string, proof: string) {
 /** The library on this computer, with the programs in `parts`. Nothing runs before `start`. `opening` hears the address before the app's session is opened there. */
 export function createLocal(parts: string, data: string, changed: () => void, opening: (address: string) => void) {
   const log = createLog(join(data, "this-computer.log")), say = (text: string) => log.write("app", text);
-  const local = watch(createLibrary({ parts: resolve(parts), folder: join(data, "library"), log, open: (address, proof) => {
+  const folder = join(data, "library"), local = watch(createLibrary({ parts: resolve(parts), folder, log, open: (address, proof) => {
     opening(address);
     return open(address, proof);
   } }), { say, changed });
   return {
     ...local,
     log: log.path,
+    folder,
+    /** Whether a first start has made one. */
+    exists: () => readdir(folder).then(names => names.some(name => /^database-\d+$/.test(name)), () => false),
     async stop() {
       await local.stop();
       await log.written();
