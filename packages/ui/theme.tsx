@@ -105,30 +105,3 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 export function useTheme() {
   return useContext(ThemeContext);
 }
-
-export function ThemeToggle() {
-  const { t } = useUi();
-  const { mode, resolved, cycle } = useTheme();
-  const label = resolved === "dark" ? t("Switch to light theme") : t("Switch to dark theme");
-  return (
-    <Tooltip label={label}>
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly
-        // On a phone, Settings has the theme.
-        className="theme-toggle max-sm:[.site-header:has(.avatar)_&]:hidden"
-        aria-label={label}
-        onClick={cycle}
-      >
-        {mode === "system" ? (
-          resolved === "dark" ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />
-        ) : resolved === "dark" ? (
-          <Moon size={16} aria-hidden="true" />
-        ) : (
-          <Sun size={16} aria-hidden="true" />
-        )}
-      </Button>
-    </Tooltip>
-  );
-}

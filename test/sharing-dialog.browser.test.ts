@@ -476,18 +476,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.calls.filter(readsLink)).toEqual([]);
   });
 
-  it("asks a workspace administrator for a reason first and sends it with each change", async () => {
+  it("shows a workspace administrator without a role what anybody else sees", async () => {
+    // The server says this about somebody who could change it with a reason, and none was sent.
     api.setup({ panel: { viewerId: "cleo", requiresManagementReason: true } });
     await start();
-    await page.locator('input[aria-label="Reason for this change"]').fill("Access review");
-    expect(await page.$$(`${SEARCH}, ${LEVEL}`)).toEqual([]);
-    await button("Use reason").click();
-    await page.waitForSelector(LEVEL);
-    await shows("Recorded with each change: Access review");
-    await choose("Private");
-    await button("Change access").click();
-    await levelIs("Private");
-    expect(api.writes().map(call => call.reason)).toEqual(["Access review"]);
+    await shows("Only Ada Berg and people who can edit or manage it");
+    expect(await page.$$(`${SEARCH}, ${LEVEL}, [role="radio"], summary, input[aria-label*="eason"]`)).toEqual([]);
+    expect(api.calls.filter(readsLink)).toEqual([]);
   });
 
   it.each([["", "Share"], ["/?filtered", "Yours"]])("returns the keyboard to the button, or to the heading once the button is gone (%s)", async (search, name) => {

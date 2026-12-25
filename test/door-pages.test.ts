@@ -8,6 +8,7 @@ import type { CollectionReader } from "@reslope/contracts/browser";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { switchAccount } from "@reslope/ui/account/switch-account";
 import { UiProvider } from "@reslope/ui/runtime";
+import { AdministrationPage } from "../apps/web/src/administration-page";
 import { ReaderRecoveryPage, SharePage } from "../apps/web/src/browser-pages";
 import { Collection } from "../apps/web/src/collection";
 
@@ -99,4 +100,12 @@ it("does not ask somebody who is signed in to sign in when their account cannot 
   await folder({ state: "empty", items: [] }, true, true);
   expect(title()).toBe("Nothing here that you can open");
   expect(ways()).toEqual(["Back to home"]);
+});
+
+it("sends everybody from the old administration pages to the command line", async () => {
+  await show(h(AdministrationPage));
+  expect(title()).toBe("Administration is in the command line");
+  expect(host.querySelector("code")!.textContent).toBe("reslope login --allow admin");
+  expect(ways()).toEqual(["Copy", "Back to the library", "Read the guide"]);
+  expect(host.querySelector<HTMLAnchorElement>("a[target=_blank]")!.getAttribute("href")).toMatch(/\/docs\/CLI-ADMIN\.md$/);
 });

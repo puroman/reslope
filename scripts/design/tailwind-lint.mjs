@@ -4,12 +4,11 @@ import tailwind from "eslint-plugin-better-tailwindcss";
    selects them. Add an area here for a new kind of hook. Never add a word that starts a Tailwind class, such as
    `place` or `overflow`: its typos would pass. Name those hooks in full in the second list. */
 const hookAreas = [
-  "account", "activity", "admin", "agent", "app", "artifact", "as", "authorization", "avatar", "brand",
-  "claim", "command", "comment", "comparison", "connection", "copy", "device", "discussion", "ds", "fork",
-  "fs", "guide", "header", "home", "indicator", "is", "job", "lib", "love", "notifications?", "official",
-  "package", "page", "peek", "presentation", "progressive", "quick", "reader", "scope", "session",
-  "share", "sharing", "shell", "site", "skip", "tenant", "theme", "thread", "token", "unified", "upload", "ver",
-  "version", "viewer",
+  "account", "activity", "agent", "app", "artifact", "as", "avatar", "brand", "claim", "command", "comment",
+  "comparison", "connection", "copy", "device", "discussion", "ds", "fork", "fs", "guide", "home", "indicator",
+  "is", "job", "lib", "love", "notifications?", "official", "package", "page", "peek", "presentation",
+  "progressive", "quick", "reader", "scope", "share", "sharing", "skip", "thread", "token", "unified", "upload",
+  "ver", "version", "viewer",
 ];
 const hookNames = [
   "auth-(?:menu|slot)", "container", "data-freshness-label", "inline-upload-feedback", "overflow-menu(?:-scrim)?",

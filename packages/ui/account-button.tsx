@@ -1,5 +1,5 @@
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { ChevronDown, LogIn, LogOut, Repeat, Settings, ShieldCheck, User2 } from "lucide-react";
+import { ChevronDown, LogIn, LogOut, Repeat, Settings, User2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "./account/classes";
 import { switchAccount } from "./account/switch-account";
@@ -72,7 +72,7 @@ function useAccountMenu() {
 
 export default function AccountButton({ account, variant, configured, path, hasSessionHint, loginHref, logoutAuth, refreshAuth, Link }: Props) {
   const { t, path: mounted } = useUi();
-  const { user, loading, error, oidcEnabled, localOwner, isAdmin } = account;
+  const { user, loading, error, oidcEnabled, localOwner } = account;
   const avatar = variant === "avatar";
   const { trigger, container, open, toggle, close } = useAccountMenu();
   const [exit, setExit] = useState<"idle" | "pending" | "failed">("idle");
@@ -81,7 +81,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
     const label = t("Sign in / Sign up");
     const link = <span className="account-trigger inline-flex items-center">
       <ButtonLink href={loginHref()} variant={avatar ? "primary" : "secondary"} size={avatar ? "sm" : "md"} aria-label={label}>
-        <LogIn aria-hidden="true" size={16} /> <span className={cn(avatar && "max-sm:in-[.site-header]:hidden")}>{label}</span>
+        <LogIn aria-hidden="true" size={16} /> {label}
       </ButtonLink>
     </span>;
     return avatar ? <span className={slot}>{link}</span> : link;
@@ -128,7 +128,6 @@ export default function AccountButton({ account, variant, configured, path, hasS
         {user.email && user.email !== name && <p title={user.email} className={cn(smallText, "m-0 truncate text-(--color-text-secondary)")}>{user.email}</p>}
       </div>
       {item("/account", Settings, t("Settings"))}
-      {isAdmin && item("/admin", ShieldCheck, t("Administration"))}
       {!localOwner && <>
         <SwitchAccount {...exits} />
         {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Try again.")}</p>}
