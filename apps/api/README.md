@@ -46,7 +46,7 @@ bun run --cwd apps/api start
 | GET | `/api/v1/oauth/authorize` | Prepare and validate the browser consent presentation |
 | POST | `/oauth/decision`, `/oauth/register`, `/oauth/token`, `/oauth/revoke` | Record consent and manage OAuth clients and credentials |
 | GET, POST | `/oauth/userinfo` | Read the granted identity claims |
-| POST | `/api/v1/uploads` | Open an upload |
+| GET, POST | `/api/v1/uploads` | List your open uploads or open one |
 | GET | `/api/v1/uploads/:versionId` | Read file receipts, archive progress, or publication status |
 | PUT | `/api/v1/uploads/:versionId/files/*` | Stream a whole file |
 | PUT | `/api/v1/uploads/:versionId/chunks?index=N&final=0` | Send an archive part of at most 4 MiB. Use `final=1` for the last part. |
