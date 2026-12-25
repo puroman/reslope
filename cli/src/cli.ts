@@ -1161,15 +1161,15 @@ function sharing({ program, emit, out, client }: Session) {
 function managing({ io, program, emit, out, err, client, json, next }: Session) {
   function rule({ mainPolicy, readerAccess }: CommentSettings) {
     if (mainPolicy === "login") return "Everyone who can open it and is signed in may comment, except guests.";
-    if (mainPolicy === "members") return "Only people added by name may comment, and nobody else who opens it sees the comments.";
-    return readerAccess ? "Comments are off. Existing comments stay readable." : "Comments are off. Only the people who run it see existing comments.";
+    if (mainPolicy === "members") return "Only people whose access includes commenting may comment. Others who open it do not see the comments.";
+    return readerAccess ? "Comments are off. Existing comments stay readable." : "Comments are off for readers, and they do not see existing ones. On this older artifact, editors and the people who run it still read and write comments.";
   }
   program.commands.find(command => command.name() === "comments")!
     .command("policy").description(t("Show or set who may comment on an artifact through its main link"))
     .argument("<slug>")
-    .addArgument(new Argument("[policy]", t("off, login (signed-in people who can open it) or members (people added by name)")).choices(["off", "login", "members"]))
+    .addArgument(new Argument("[policy]", t("off, login (signed-in people who can open it) or members (people whose access includes commenting)")).choices(["off", "login", "members"]))
     .option("--dry-run", t("show what would change and send nothing"))
-    .addHelpText("after", t("Setting a policy separates the artifact from the sharing of its folder or your default: who can open it stays as it is, and later changes there no longer reach it. Setting the present policy changes nothing. Independent links keep their own mode."))
+    .addHelpText("after", t("Setting a policy separates the artifact from the sharing of its folder or your default, so later changes there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a guest account, its main link closes. Setting the present policy changes nothing. Independent links keep their own mode."))
     .action(async (slug: string, policy: CommentPolicy | undefined, { dryRun }: { dryRun?: true }) => {
       if (dryRun && !policy) usage("--dry-run needs a policy: off, login or members");
       const c = client(), present = await c.commentSettings(slug);
@@ -1182,8 +1182,8 @@ function managing({ io, program, emit, out, err, client, json, next }: Session) 
           out("Nothing was sent. Now: " + rule(present));
           out("It would be: " + rule(settings));
         } else out(rule(settings));
-        out(dryRun ? "It would no longer follow the sharing of its folder or your default. Who can open it would stay as it is."
-          : "It no longer follows the sharing of its folder or your default. Who can open it stays as it is.");
+        out(dryRun ? "It would no longer follow the sharing of its folder or your default. Who can open it would stay as it is, unless its owner has become a guest account: then its main link would close."
+          : "It no longer follows the sharing of its folder or your default. Who can open it stays as it is, unless its owner has become a guest account: then its main link is closed now.");
       });
     });
   program.command("views").description(t("Show how often an artifact was opened in the last seven days, then who opened it and when"))
@@ -1194,7 +1194,7 @@ function managing({ io, program, emit, out, err, client, json, next }: Session) 
       emit({ slug, ...result }, ({ views, summary }) => {
         const { opens, uniqueViewers, windowMs } = summary;
         out(`Last ${Math.round(windowMs / 86_400_000)} days: ${opens} ${opens === 1 ? "open" : "opens"}, ${uniqueViewers} ${uniqueViewers === 1 ? "visitor" : "visitors"}. The people who run it do not count.`);
-        out(views.length ? "Latest opens, your own included:" : "Nobody has opened it yet.");
+        out(views.length ? "Latest opens, your own included:" : "No opens on record.");
         for (const { viewedAt, shareId, userId, displayName, email } of views) {
           const name = displayName?.trim(), who = name && email ? `${name} (${email})` : name || email || userId || t("not signed in");
           io.out([new Date(viewedAt).toISOString(), oneLine(who), ...shareId ? [t("via link {id}", { id: shareId })] : []].join("  "));

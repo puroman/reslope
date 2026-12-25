@@ -62,7 +62,13 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       SELECT tenant_id, id, 'tenant', 1, 1 FROM users WHERE id=$1`, [actors.owner.id]);
     const slug = await publish();
     const sharing = async () => (await get("owner", `/api/v1/artifacts/${slug}/main-sharing`)).json();
-    const mayComment = async () => (await (await get("team", `/api/v1/artifacts/${slug}/comments/permissions`)).json()).permissions?.canCreate;
+    const { version } = await (await get("owner", `/api/v1/artifacts/${slug}`)).json();
+    const mayComment = async () => {
+      const response = await get("team", `/api/v1/artifacts/${slug}/comments/permissions?versionId=${version.id}`);
+      expect(response.status).toBe(200);
+      return (await response.json()).canCreate;
+    };
+    expect(await mayComment()).toBe(true);
     const before = await sharing();
     expect(before).toMatchObject({ source: "default", policy: { audience: "tenant", comments: true } });
     expect(await done("owner", "comments", "policy", slug)).toEqual({ slug, mainPolicy: "login", readerAccess: true });
@@ -75,7 +81,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await sharing()).toMatchObject({ source: "manual", policy: { audience: "tenant", comments: false } });
     expect(await done("owner", "comments", "policy", slug, "members")).toMatchObject({ mainPolicy: "members", before: "off" });
     expect(await done("owner", "comments", "policy", slug)).toMatchObject({ mainPolicy: "members" });
-    expect(await mayComment()).not.toBe(true);
+    expect(await mayComment()).toBe(false);
 
     for (const args of [[], ["off"]]) expect(await reslope("team", "comments", "policy", slug, ...args)).toMatchObject({ code: 1, value: undefined });
     expect(await done("owner", "comments", "policy", slug)).toMatchObject({ mainPolicy: "members" });

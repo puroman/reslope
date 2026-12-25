@@ -246,12 +246,13 @@ Show or set who may comment on an artifact through its main link
 Arguments:
   slug
   policy      off, login (signed-in people who can open it) or members (people
-              added by name) (choices: "off", "login", "members")
+              whose access includes commenting) (choices: "off", "login",
+              "members")
 
 Options:
   --dry-run   show what would change and send nothing
   -h, --help  display help for command
-Setting a policy separates the artifact from the sharing of its folder or your default: who can open it stays as it is, and later changes there no longer reach it. Setting the present policy changes nothing. Independent links keep their own mode.",
+Setting a policy separates the artifact from the sharing of its folder or your default, so later changes there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a guest account, its main link closes. Setting the present policy changes nothing. Independent links keep their own mode.",
   "reslope comments read": "Usage: reslope comments read [options] <slug> <thread-id>
 
 Read discussion; follow messages.nextCursor using --cursor until null
