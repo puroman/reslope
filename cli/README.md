@@ -389,8 +389,10 @@ the app only. An ambiguous gateway error gives no such assurance.
    where to look. While a publication still runs, or the server answers 5xx, repeat it later.
 4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
    repeat the same inputs and key. If `next` is `reslope access SLUG`, look first instead: the access is
-   not the one you asked for, or could not be read, and somebody may have changed it. Retry a failed independent link separately. On older servers
-   without operation status, verify uncertain writes manually. Server errors never justify automatic
+   not the one you asked for, or could not be read, and somebody may have changed it. If it is
+   `reslope info SLUG`, look whether the description was saved. Retry a failed independent link
+   separately. On older servers without operation status, a repeat with your own key can stop although
+   nothing was published: verify uncertain writes manually. Server errors never justify automatic
    replay of a non-idempotent POST.
 
 The CLI writes journals atomically under `<config-dir>/uploads/` with mode 0600. Fixed ZIP
