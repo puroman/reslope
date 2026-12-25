@@ -19,7 +19,9 @@
         "responses": {
           "200": { "description": "Up to ten matching accounts." },
           "400": { "description": "A search term of at least two characters is required." },
-          "401": { "description": "Sign in first." }
+          "401": { "description": "Sign in first." },
+          "403": { "description": "An app needs the permission artifacts:write." },
+          "429": { "description": "Too many searches from this account." }
         }
       }
     },
