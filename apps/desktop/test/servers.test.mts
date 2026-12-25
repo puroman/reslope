@@ -106,6 +106,16 @@ it("opens the first server left after the current one is removed", async () => {
   assert.equal(await servers.current(), null);
 });
 
+it("stays where it is when a server is removed while it opens", async () => {
+  const servers = await createServers(nameOf, memoryStores().store);
+  await servers.add(found("Team"));
+  await servers.add(found("Studio"));
+  const team = (await servers.connections())[0].id;
+  const [opened] = await Promise.all([servers.open(team), servers.remove(team)]);
+  assert.equal(opened, null);
+  assert.deepEqual(await names(servers), ["Studio*"]);
+});
+
 it("does not list a server whose removal the last start did not finish", async () => {
   const { store } = memoryStores(), before = await createServers(nameOf, store);
   await before.add(found("Team"));
