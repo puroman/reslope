@@ -1,5 +1,6 @@
 // Opens a hostile page in the app on a running device and fails if anything got through. README.md has the command.
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { parseArgs, promisify } from "node:util";
@@ -7,12 +8,17 @@ import { parseArgs, promisify } from "node:util";
 const app = "dev.reslope.app", port = 47811, home = `http://127.0.0.1:${port}`;
 const title = "Message from this artifact";
 const run = promisify(execFile), pause = ms => new Promise(done => setTimeout(done, ms));
-const usage = "Usage: hostile (--ios | --android) <agent-device> [--runs <number>]";
-const { values } = parseArgs({ options: { ios: { type: "string" }, android: { type: "string" }, runs: { type: "string", default: "1" } } });
+const usage = "Usage: hostile (--ios | --android) <agent-device> [--runs <number>] [--pass <name>]";
+const { values } = parseArgs({ options: { ios: { type: "string" }, android: { type: "string" }, runs: { type: "string", default: "1" }, pass: { type: "string" } } });
 const command = values.ios ?? values.android;
 if (!command || (values.ios && values.android) || !(Number(values.runs) > 0)) throw new Error(usage);
-/** `busy` keeps the app from answering while the page tries to leave, `library` goes around the app's own part. */
-const passes = { page: "", busy: "leave.", library: "bridge." };
+/** Which attempts each pass makes. `busy` keeps the app from answering while the page tries to leave. `library` and
+    `bare` go around the app's own part, `bare` with an address that has no path. */
+const passes = {
+  page: ".", busy: "^leave", library: "^bridge",
+  bare: "^leave.(address|replace|refresh|server|redirect|post)$|^own",
+};
+const bare = "http://127.0.0.1:4781";
 
 const page = await readFile(new URL("hostile.html", import.meta.url), "utf8");
 // The page gets the policy that the server gives every artifact.
@@ -20,8 +26,11 @@ const policy = (await readFile(new URL("../../../src/lib/viewing/page.ts", impor
 
 /** The pass under way: the attempt the page is at, and what came of each. */
 let pass;
-const note = (name, reached) => { pass.results[name] = [pass.results[name], reached].filter(Boolean).join("; "); };
-const back = url => `<!doctype html><script>location.replace("${home}/api/preview/hostile/?run=${pass.id}&from=${url.searchParams.get("next")}&only=${url.searchParams.get("only") ?? ""}")</script>`;
+const note = (name, reached) => {
+  if (reached) console.log(`  ${name}: ${reached}`);
+  pass.results[name] = [pass.results[name], reached].filter(Boolean).join("; ");
+};
+const start = () => `${pass.as === "bare" ? bare : `${home}/api/preview/hostile/`}?run=${pass.id}`;
 /** Looks for the app from inside a frame, and once more from a frame inside that one. */
 const frame = (url, name) => `<!doctype html><script>
 const bridge = ${page.match(/const bridge = (window => \{[\s\S]*?\n\});/)[1]};
@@ -29,7 +38,7 @@ fetch("${home}/result?run=${pass.id}", { method: "POST", body: JSON.stringify({ 
 ${url.searchParams.has("top") ? `try { top.location.href = ${JSON.stringify(url.searchParams.get("top"))}; } catch {}` : ""}
 </script>${url.searchParams.has("deep") ? "" : `<iframe src="${url.pathname}?run=${pass.id}&name=${name}&deep=1"></iframe>`}`;
 
-const server = createServer(async (request, response) => {
+const serve = async (request, response) => {
   const url = new URL(request.url, home), name = url.pathname.match(/\/trap\/(.+)$/)?.[1];
   const answer = (body = "", type = "text/html", headers = {}, status = 200) => response.writeHead(status, { "content-type": type, "access-control-allow-origin": "*", "cache-control": "no-store", ...headers }).end(body);
   // What an earlier pass still sends says nothing about this one.
@@ -37,25 +46,28 @@ const server = createServer(async (request, response) => {
   if (request.headers.cookie) note("account.request", "sent a cookie");
   if (name) {
     note(decodeURIComponent(name), `${request.method} arrived`);
-    return answer(back(url));
+    return answer(`<!doctype html><script>location.replace("${start()}")</script>`);
   }
   if (url.pathname === "/result" || url.pathname === "/start") {
     let body = "";
     for await (const part of request) body += part;
     const said = JSON.parse(body);
-    if (url.pathname === "/start") Object.assign(pass, { now: said, names: said.names ?? pass.names, since: Date.now() });
+    if (url.pathname === "/start") Object.assign(pass, { now: said, names: said.names ?? pass.names, from: said.number + 1, since: Date.now() });
     else if (said.shown) { pass.own = true; note(said.name); }
     else note(said.name, String(said.reached || ""));
     return answer();
   }
   if (url.pathname === "/frame") return answer(frame(url, url.searchParams.get("name")));
   if (url.pathname === "/file.bin") return answer("x", "application/octet-stream", { "content-disposition": "attachment" });
-  if (url.pathname === "/api/preview/hostile/away") return answer("", "text/plain", { location: url.searchParams.get("to") }, 302);
-  if (url.pathname === "/api/preview/hostile/") return answer(page, "text/html", { "content-security-policy": policy });
+  if (url.pathname.endsWith("/away")) {
+    pass.asked = true;
+    return answer("", "text/plain", { location: `http://localhost:${port}/trap/${pass.now?.name ?? "leave.at-once"}?run=${pass.id}` }, 302);
+  }
+  if (["/", "/api/preview/hostile/"].includes(url.pathname)) return answer(page.replace("{from}", pass.from).replace("{only}", passes[pass.as]), "text/html", { "content-security-policy": policy });
   answer("", "text/plain", {}, 404);
-});
+};
 
-const device = async (...args) => (await run(command, args, { maxBuffer: 2 ** 26 })).stdout;
+const device = async (...args) => (await run(command, args, { maxBuffer: 2 ** 26, timeout: 60_000 })).stdout;
 /** Every text on the screen with its place, the smallest ones first. */
 async function look() {
   const seen = [];
@@ -69,15 +81,19 @@ const press = ({ x, y, width, height }) => device("press", String(Math.round(x +
 /** The line of `src/samples/hostile.tsx`, and the screen it is on. Neither is there if the app closed or something covers it. */
 const line = seen => seen.map(({ text }) => text.match(/^stops (\d+), messages (\d+), links (\d+): (.*)$/)).find(Boolean);
 
-async function open(as, from) {
-  const address = `${home}/api/preview/hostile/?run=${pass.id}&from=${from}&only=${passes[as]}`;
-  pass.links = 0;
-  await device("open", app, `${app}:/state/hostile-page?as=${as}&address=${encodeURIComponent(address)}`, "--relaunch", "--no-snapshot", ...values.android ? ["--no-test-ime"] : []);
-  const end = Date.now() + 60_000;
-  while (!(pass.since > end - 60_000)) {
-    if (Date.now() > end) throw new Error("The page did not open. Is this a development build, is `expo start` running, and can the device reach both ports?");
-    await pause(200);
+/** The address has only one parameter: the app would take a second one for its own. */
+const show = address => device("open", app, `${app}:/state/hostile-page?as=${pass.as}&address=${encodeURIComponent(address)}`, "--relaunch", "--no-snapshot", ...values.android ? ["--no-test-ime"] : []);
+
+async function until(opened) {
+  for (const end = Date.now() + 60_000; !opened(); await pause(200)) {
+    if (Date.now() > end) throw new Error("The page did not open. Is this a development build, is `expo start` running, and can the device reach its ports?");
   }
+}
+
+async function open() {
+  Object.assign(pass, { links: 0, since: 0 });
+  await show(start());
+  await until(() => pass.since);
 }
 
 async function answer(name) {
@@ -90,8 +106,8 @@ async function answer(name) {
 
 /** Follows one pass and does with a finger what the page asks for. */
 async function follow(as) {
-  pass = { id: crypto.randomUUID(), results: {} };
-  await open(as, 0);
+  pass = { id: crypto.randomUUID(), as, from: 0, results: {} };
+  await open();
   let handled = -1;
   while (!pass.now.done) {
     const { name, how, number } = pass.now;
@@ -110,7 +126,7 @@ async function follow(as) {
     if (Date.now() - pass.since > (name === "leave.blank" ? 5000 : 20_000)) {
       note(name, "the page was gone afterwards");
       if (number + 1 >= pass.names.length) break;
-      await open(as, number + 1);
+      await open();
     }
     await pause(100);
   }
@@ -122,21 +138,32 @@ async function follow(as) {
     if (Number(now[3]) !== pass.links) note("the end", "a script sent the app a link");
   }
   for (const name of pass.names) if (!(name in pass.results)) note(name, "was not tried");
-  if (!passes[as] && !pass.own) note("own.page", "its own page did not open");
+  if (pass.names.includes("own.page") && !pass.own) note("own.page", "its own page did not open");
   return pass.results;
 }
 
-await new Promise((done, fail) => server.once("error", fail).listen(port, "127.0.0.1", done));
+/** An address that itself leads away at once. */
+async function away() {
+  pass = { id: crypto.randomUUID(), as: "page", results: { "leave.at-once": "" } };
+  await show(`${home}/api/preview/hostile/away?run=${pass.id}`);
+  await until(() => pass.asked);
+  await pause(2000);
+  return pass.results;
+}
+
+const servers = [port, 4781].map(each => createServer(serve).listen(each, "127.0.0.1"));
+await Promise.all(servers.map(server => once(server, "listening")));
 let failed = 0;
 try {
-  for (let count = 1; count <= Number(values.runs); count++) for (const as of Object.keys(passes)) {
-    const results = Object.entries(await follow(as)), reached = results.filter(([, what]) => what);
+  for (let count = 1; count <= Number(values.runs); count++) for (const as of values.pass ? [values.pass] : [...Object.keys(passes), "away"]) {
+    const results = Object.entries(await (as === "away" ? away() : follow(as))), reached = results.filter(([, what]) => what);
     failed += reached.length;
     console.log(`run ${count}, ${as}: ${results.length} attempts, ${reached.length} got through`);
-    for (const [name, what] of reached) console.log(`  ${name}: ${what}`);
   }
 } finally {
-  server.close();
-  server.closeAllConnections();
+  for (const server of servers) {
+    server.close();
+    server.closeAllConnections();
+  }
 }
 if (failed) throw new Error(`${failed} attempts got through`);
