@@ -315,7 +315,8 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       [exit, code] = token.code ? [EXIT.signIn, token.code] : [EXIT.failed, "personal_sign_in_required"];
       message += "\n" + token.notice;
     }
-    if (exit === EXIT.signIn && next === undefined) next = signIn();
+    // With a token that has ended, no other command would help first.
+    if (exit === EXIT.signIn && (next === undefined || token?.code)) next = signIn();
     if (code === "usage") next ??= named().help;
     const look = next === undefined ? lookAfter(error) : undefined;
     if (look) {

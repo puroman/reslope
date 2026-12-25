@@ -591,8 +591,8 @@ also lists files.
 - `reslope update <slug> --capabilities <file> --expected-version <id>` reuses server files.
 - `reslope connectors status <slug>` shows results and schedules.
 - `reslope connectors show <slug> [name]` shows all that a connector declares, for the owner and editors: where it sends requests, the
-  header for the key, how often it runs, who can start it and what it writes. It never shows a key. What looks like a secret in the
-  declaration itself is replaced by `(not shown)`. Only the owner can approve it, in the browser, at the address in `approval`.
+  header for the key, how often it runs, who can start it and what it writes. It never shows the stored key. A value in the
+  declaration whose name looks like a secret is replaced by `(not shown)`; a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser, at the address in `approval`.
 - `reslope connectors run <slug> <name>` refreshes an approved connector.
 - `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-apps-and-notifications).
 
@@ -773,8 +773,9 @@ reslope data profiles SLUG                                                   # w
   changed the document meanwhile, the exit code is 4 and nothing is saved or sent again.
 - **`update`** merges objects inside too, replaces a list as a whole, and removes a field with `{"field":{"__delete__":true}}`.
 - **`delete`** takes up to 50 documents and deletes all of them or none. It shows path, version and the beginning of each, and asks.
-  Elsewhere than in a terminal, and with `--json`, it needs `--yes`. The way back is `data restore`, which only the owner and editors
-  can use: it brings back an earlier state of all data, so later changes by anybody go too, and the server keeps only some states.
+  Elsewhere than in a terminal, and with `--json`, it needs `--yes`. The way back is `data restore`, for whoever may
+  manage the data and write every document that this changes, such as the owner and editors. It brings back an earlier state of all data, so later
+  changes by anybody go too, and the server keeps only some states.
 - **`batch`** takes a JSON array of 1 to 50 writes, at most 1 MiB, such as
   `[{"action":"update","path":"reviews/one","data":{"rating":4},"if_version":3},{"action":"delete","path":"reviews/two"}]`. The action is
   `set`, `update`, `str_replace` or `delete`. Every document that exists needs `if_version`; without it, `set` only creates. A mistake in
@@ -782,9 +783,11 @@ reslope data profiles SLUG                                                   # w
 - **`acquire`** lasts from 1 second to 10 minutes, 30 seconds by default. While it lasts, nobody else can reserve the document, but anybody
   who may write can still change or delete it, so everybody who works on it has to reserve it first. It is for your account, so your other programs are
   not refused. It saves the document as a new version, and creates it if it is not there. If somebody else has it, the exit code is 4
-  and the error `reserved`; the server does not say who or until when. `--for 1s` gives your own back.
-- **A lost answer** exits with 1 and says that the change may have been saved. `next` shows what is there. For `update`, `acquire` and a `batch`
+  and the error `reserved`; the server does not say who or until when. Reserving your own again with `--for 1s` lets it end after a second.
+- **A lost answer** exits with 1 and says that the change may have been saved. `next` shows what is there. For `update` and a `batch`
   without deletions, the message names the flags with which the same command never saves twice. They work for 24 hours. Give your own `--operation-key` to have them from the start.
+  `acquire` can simply be repeated without `--if-version`, because your own account is not refused.
+- **A refused write** exits with 1 and `forbidden`. The server checks your rights once more after saving, so if they changed just then, look with `next`.
 - **`profiles`** without IDs reads every document that you can read. The server gives names only to members of the workspace, only of people
   who can open the artifact, and only if the artifact declares the profile of its users. Otherwise `profiles` is `null`. A person without a name is unknown, or cannot open the artifact.
 
