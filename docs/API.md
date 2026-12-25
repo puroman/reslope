@@ -119,10 +119,13 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | --- | --- |
 | `GET /api/v1/search` | Search titles, text and tags |
 | `GET /api/v1/tags` | Tags in use |
+| `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
 | `GET /api/v1/me/artifacts` | Your artifacts |
 | `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
 | `GET, POST /api/v1/me/folders` | Your folders |
 | `PUT /api/v1/me/folders/assignments` | Move an artifact to a folder |
+| `GET, POST /api/v1/me/pins` | The names of what you pinned, as `slugs`; pin several, sent as `slugs` |
+| `PUT, DELETE /api/v1/me/pins/<slug>` | Pin or unpin one |
 
 ### Uploads
 
@@ -337,6 +340,54 @@ A version that is public and current opens for everyone, so its address does not
 | `403` `session_required` | The request has an `Authorization: Bearer` header. A token is refused, because the address would end when the token is renewed |
 | `404` | No such artifact or version, no access, or nobody is signed in. The answer does not say which. A taken-down artifact answers this too, except to its owner and moderators |
 
+## Show a person's library
+
+`GET /api/v1/feed` gives one page of the person's own artifacts and those shared with them, the most recently changed first. Servers from 0.3.0 on answer as described here.
+
+- **Pages:** `page` starts at 0, and `pageSize` is 12, 24 or 48. There is a next page if `(page + 1) * pageSize < total`. After the last page you get the last one again, and `query.page` says which one it is.
+- **Folders:** `folder` is an id from `GET /api/v1/me/folders`, or `unfiled`. If the folder is gone, you get the whole library and `query.folder` is `all`.
+- **What to include:** `scope` is `feed` (both), `owned`, `collab` (shared with the person) or `pinned`. `kind` takes one kind, and `sort=title` sorts by title.
+- **Search:** `q` searches titles. Artifacts with an official version come first then, and retired and superseded ones last.
+- **Left out of `feed`:** drafts of other people, and their retired and superseded artifacts unless you search. `include_drafts=1` and `include_retired=1` bring them in.
+- **Cards:** only `controls=cards` adds `cards`, with one entry for each slug in `sites`. An artifact that is only in `pinnedSites` has none.
+
+You can rely on the fields in this table. The answer has more of them for the web app, and those can change in any release. All times are in milliseconds.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `total` | integer | How many artifacts there are on all pages |
+| `query.page` | integer | The page you got |
+| `query.folder` | string | The folder you got |
+| `viewer.userId` | string | Whose library this is |
+| `viewer.displayName` | string or null | Their name |
+| `viewer.guest` | boolean | Whether they are a guest here |
+| `sites[]` | object | The artifacts of this page |
+| `pinnedSites[]` | object | What the person pinned last, at most 12. It has the same fields and comes with every page of these scopes |
+| `sites[].slug` | string | The artifact's name in addresses |
+| `sites[].title` | string | Its title |
+| `sites[].kind` | "single" or "folder" or "document" | A page, several files, or a document such as a PDF |
+| `sites[].relationship` | "owned" or "shared" or "public" | Whether it is the person's own, shared with them, or only open to everybody, which happens among pins |
+| `sites[].authorName` | string or null | Whose it is |
+| `sites[].updatedAt` | integer | When it changed |
+| `sites[].pinned` | boolean | Whether the person pinned it |
+| `sites[].thumbnailVersion` | string or missing | Which picture it has. Missing: no picture |
+| `sites[].status` | object | Which version to open |
+| `sites[].status.draft` | boolean | Whether the owner calls it a draft |
+| `sites[].status.lifecycle.state` | "active" or "retired" or "superseded" | Whether it is still in use |
+| `sites[].status.official` | object or null | The [official version](OFFICIAL-VERSIONS.md), if there is one |
+| `sites[].status.recommended` | object or null | What to open. Null if there is nothing to recommend, as for most drafts and retired artifacts: then open the artifact without naming a version |
+| `sites[].status.recommended.basis` | "official" or "latest" or "replacement" | Why this one |
+| `sites[].status.recommended.slug` | string | The artifact to open. With `replacement` it is another one |
+| `sites[].status.recommended.versionId` | string | The version to open |
+| `cards.<slug>.takenDownAt` | integer or null | When a moderator took it down. Don't show its picture then |
+| `cards.<slug>.officialVersionId` | string or null | The version the owner made official. Go by `status.official`, which is null if the person cannot open it |
+
+Treat a value you don't know like a missing one: a later release can add another `kind`, for example.
+
+- **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
+- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder.
+- **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
+
 ## Addresses that never move
 
 Other services, stored pages or browsers hold these, so they stay outside the version.
@@ -381,13 +432,10 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `GET /api/v1/collections/<token>`
 - `POST /api/v1/device/approve`
 - `GET /api/v1/explore`
-- `GET /api/v1/feed`
 - `GET /api/v1/me/connections`
 - `DELETE /api/v1/me/connections/<id>`
 - `PATCH, DELETE /api/v1/me/folders/<id>`
 - `POST /api/v1/me/folders/import`
-- `GET, POST /api/v1/me/pins`
-- `PUT, DELETE /api/v1/me/pins/<slug>`
 - `POST /api/v1/me/sharing/batch`
 - `POST /api/v1/me/sharing/move`
 - `GET, PUT /api/v1/me/sharing/preferences`

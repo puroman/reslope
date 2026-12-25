@@ -59,14 +59,14 @@ async function leavers(c: ReslopeClient, found: Compared, { membersOf }: Steps) 
 const removals = (steps: Pick<Step, "step" | "member">[]) => new Set(steps.filter(({ step }) => step === "member.remove").map(({ member }) => member!.id)).size;
 
 /** Who creates a new workspace: by ID, so it is the one administrator whom the server cannot add by address, if there is just one. */
-function founderOf({ found, members = [] }: MatchedWorkspace, accounts: AdminAccount[], { unaddable }: Steps) {
+function founderOf({ found, members = [] }: MatchedWorkspace, accounts: AdminAccount[], { unaddable }: Steps, exact: boolean) {
   if (found) return;
-  const admins = members.filter(({ role }) => role === "admin"), byId = admins.filter(({ id }) => unaddable(accounts.find(row => row.id === id)!, accounts));
+  const admins = members.filter(({ role }) => role === "admin"), byId = admins.filter(({ id }) => unaddable(accounts.find(row => row.id === id)!, accounts, exact));
   return byId.length === 1 ? byId[0] : admins[0];
 }
 
 /** What the server would refuse or store in another way, as far as it can be seen before. Together with the problems found so far. */
-async function check(c: ReslopeClient, { matched, accounts, differences, problems: before, serverChanged }: Compared, spaces: Steps, leaving?: Member[]) {
+async function check(c: ReslopeClient, { matched, accounts, differences, problems: before, serverChanged }: Compared, spaces: Steps, exact: boolean, leaving?: Member[]) {
   const { accountClosed, unaddable } = spaces, problems = [...before], people = new Map(accounts.map(row => [row.id, row]));
   const note = (place: string, message: string) => { problems.push(oneLine(place + ": " + message)); };
   /** What follows from something that is wrong already is not said again. */
@@ -80,7 +80,7 @@ async function check(c: ReslopeClient, { matched, accounts, differences, problem
     if (kind === "workspace.name") length(place, file, 100);
   }
   for (const space of matched.workspaces ?? []) {
-    const { place, id, slug, name, found, members = [] } = space, changes = roleChanges(space), founder = founderOf(space, accounts, spaces);
+    const { place, id, slug, name, found, members = [] } = space, changes = roleChanges(space), founder = founderOf(space, accounts, spaces, exact);
     if (noted(place + ": ")) continue;
     if (!found) {
       if (id !== undefined) note(place + ".id", t("this server has no workspace with the ID {id}, and nobody can choose an ID. To create a workspace, leave the id out", { id }));
@@ -99,7 +99,7 @@ async function check(c: ReslopeClient, { matched, accounts, differences, problem
       const account = people.get(row.id)!;
       if (account.disabledAt !== null) note(row.place, accountClosed(outsider(account, "")));
       if (found?.disabled && space.disabled !== false) note(row.place, t("the workspace is disabled, so its members cannot be changed. To enable it, write disabled: false"));
-      const problem = row.was === null && row.id !== founder?.id && unaddable(account, accounts, found?.id);
+      const problem = row.was === null && row.id !== founder?.id && unaddable(account, accounts, exact, found?.id);
       if (problem) note(row.place, problem.text);
     }
     // In an old file, somebody who was added later is missing too. It is refused as a whole.
@@ -115,7 +115,7 @@ async function check(c: ReslopeClient, { matched, accounts, differences, problem
 }
 
 /** Everything that differs, as steps in the order in which they are possible: whoever gets a role gets it before another one loses it. */
-function stepsOf(c: ReslopeClient, compared: Compared, tenants: Workspace[], save: Save, reading: Reading, spaces: Steps, leaving?: Member[]) {
+function stepsOf(c: ReslopeClient, compared: Compared, tenants: Workspace[], save: Save, reading: Reading, spaces: Steps, exact: boolean, leaving?: Member[]) {
   const { matched, state, accounts, differences } = compared;
   const { membersOf, addressOf, sendMember, sendEdit } = spaces;
   const steps: Step[] = [], guests = t("The server refuses a role for a guest account."), people = new Map(accounts.map(row => [row.id, row])), changed = differences.filter(({ kind }) => kind === "setting");
@@ -143,7 +143,7 @@ function stepsOf(c: ReslopeClient, compared: Compared, tenants: Workspace[], sav
     const shownName = () => `${workspace.name} (${workspace.id ?? workspace.slug})`;
     const edit = (step: Step["step"], key: string, title: () => string, effects: string[], change: { name: string } | { disabled: boolean }, done: (row: Workspace) => boolean) =>
       steps.push({ step, places: [place + key], workspace, title, effects, async run() { await sendEdit(c, workspace.id!, change, done); if ("name" in change) workspace.name = change.name; return true; } });
-    const founder = people.get(founderOf(space, accounts, spaces)?.id ?? "");
+    const founder = people.get(founderOf(space, accounts, spaces, exact)?.id ?? "");
     if (founder) steps.push({ step: "workspace.create", places: [place], workspace, member: { id: founder.id, email: founder.email }, title: () => t("Create the workspace {workspace}", { workspace: shownName() }), effects: founded(person(founder)), unchecked: guests,
       async run() { ({ id: workspace.id } = await save(() => c.createWorkspace(workspace.slug, workspace.name, founder.id), { need: ["id"] })); return true; } });
     if (found?.disabled && space.disabled === false) edit("workspace.enable", ".disabled", () => t("Enable the workspace {workspace}", { workspace: shownName() }), enabled(), { disabled: false }, row => row.disabledAt === null);
@@ -164,7 +164,7 @@ function stepsOf(c: ReslopeClient, compared: Compared, tenants: Workspace[], sav
           const target = { id: workspace.id!, name: workspace.name }, known = await reading(() => membersOf(c, target)), before = known.find(({ userId }) => userId === id) ?? outsider(account, target.id);
           if (before.role === role) return false;
           if (before.role !== was) throw halted(t("Nothing was sent for this step: in {workspace}, {person} is {role} now.", { ...words(), role: roleName(before.role) }));
-          const adding = was === null ? { email: await addressOf(c, account, target.id), known } : undefined;
+          const adding = was === null ? { email: await addressOf(c, account, target.id, exact), known, exact } : undefined;
           try { return (await sendMember(c, target, { before, role, adding })).changed; }
           catch (error) {
             // From membershipRefusal in src/lib/access/membership.ts, which says tenant.
@@ -228,8 +228,8 @@ export function administerApply(admin: Command, session: Session, { say, asAdmin
       const spaces = workspaceSteps(session, careful, (c, q) => reading(() => search(c, q)));
       await asAdmin(async c => {
         async function plan() {
-          const found = await read(c), { tenants } = await c.workspaces(), leaving = prune && await leavers(c, found, spaces), problems = await check(c, found, spaces, leaving);
-          const steps = problems.length ? [] : stepsOf(c, found, tenants, careful, reading, spaces, leaving);
+          const found = await read(c), { tenants } = await c.workspaces(), exact = await c.takesExactAccount(), leaving = prune && await leavers(c, found, spaces), problems = await check(c, found, spaces, exact, leaving);
+          const steps = problems.length ? [] : stepsOf(c, found, tenants, careful, reading, spaces, exact, leaving);
           return { found, problems, steps, facts: JSON.stringify([found.state, steps.map(view)]) };
         }
         const { found, problems, steps, facts } = await plan(), { server, revision, serverChanged } = found;

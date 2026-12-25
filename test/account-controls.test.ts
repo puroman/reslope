@@ -109,6 +109,19 @@ it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes a
   expect(button("Sign out").disabled || button("Switch account").disabled).toBe(false);
 });
 
+it("signs out before it goes to the login for another account", async () => {
+  let done!: () => void;
+  const logoutAuth = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
+  await menu({ loginHref: (_returnTo, switching) => switching ? "#login-as-another" : "#login", logoutAuth });
+  await click("Sam");
+  await click("Switch account");
+  expect(logoutAuth).toHaveBeenCalledOnce();
+  expect(window.location.hash).toBe("");
+  await act(async () => done());
+  expect(window.location.hash).toBe("#login-as-another");
+  window.location.hash = "";
+});
+
 type Answer = { status?: number; body: unknown } | "none";
 const workspace = { id: "studio", name: "Studio", disabledAt: null };
 const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };

@@ -6,14 +6,16 @@ import type { Session } from "./cli.js";
 import type { FollowedPolicy, ReslopeClient, SharingDefaults, SharingPreview } from "./client.js";
 import { impact, linksStay, originText, policyText, samePolicy, STATES, type Tools } from "./folder-sharing.js";
 import { oneLine, t } from "./i18n.js";
+import { mainLinkCommands, type MainLinkFlags } from "./main-link.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
+import { passcodeOptions } from "./share-links.js";
 
 /** From src/lib/application/account/sharing-batch.ts. */
 const TOGETHER = 12;
-interface Flags { audience?: Audience; comments?: "on" | "off"; dryRun?: true; yes?: true }
+export interface Flags { audience?: Audience; comments?: "on" | "off"; dryRun?: true; yes?: true }
 type Workspace = { id: string; name: string };
 
-const policyView = ({ audience, comments }: FollowedPolicy) => ({ audience: ourWord(audience), comments });
+export const policyView = ({ audience, comments }: FollowedPolicy) => ({ audience: ourWord(audience), comments });
 const list = (slugs: string[]) => slugs.map(oneLine).join(", ");
 /** Each artifact once, checked before anything is sent. */
 function distinct(names: string[], max: number) {
@@ -22,14 +24,16 @@ function distinct(names: string[], max: number) {
   if (slugs.length > max) usage(t("At most {max} artifacts at once; these are {n}", { max, n: slugs.length }));
   return slugs;
 }
-const policyOptions = (command: Command) => command
-  .addOption(new Option("--audience <who>", t("who can open it; left out, it stays as it is")).choices(audiences))
+export const policyOptions = (command: Command, choices: string[] = audiences) => command
+  .addOption(new Option("--audience <who>", t("who can open it; left out, it stays as it is")).choices(choices))
   .addOption(new Option("--comments <state>", t("whether readers may comment; left out, it stays as it is")).choices(["on", "off"]));
-const changeOptions = (command: Command) => command
+export const changeOptions = (command: Command) => command
   .option("--dry-run", t("show what would change, and change nothing")).option("--yes", t("do it without asking"));
 
-export function severalCommands(session: Session, { say, settle }: Tools) {
-  const { program, client, emit, next, confirmation } = session, access = program.commands.find(command => command.name() === "access")!;
+export const existingStay = () => t("Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when its default sharing is restored.");
+
+export function severalCommands(session: Session, tools: Tools) {
+  const { say, settle } = tools, { program, client, emit, next, confirmation } = session, access = program.commands.find(command => command.name() === "access")!;
 
   /** The server refuses all of them and does not say which one it means, so each is looked at alone. */
   async function explain(c: ReslopeClient, slugs: string[], error: unknown): Promise<never> {
@@ -45,13 +49,18 @@ export function severalCommands(session: Session, { say, settle }: Tools) {
     throw new CliError([t("Nothing was changed."), ...problems].join("\n"), EXIT.failed, { cause: error });
   }
 
-  changeOptions(policyOptions(access.command("set").description(t("Change who can open several artifacts, or their comments, together or not at all"))
-    .argument("<slug...>", t("artifact identifiers, up to 12"))))
+  passcodeOptions(changeOptions(policyOptions(access.command("set").description(t("Change who can open several artifacts, or their comments, together or not at all"))
+    .argument("<slug...>", t("artifact identifiers, up to 12; with --audience passcode only one")), [...audiences, "passcode"])))
     .option("--discover", t("with --audience unlisted: list them in Discover too, which is the same as public")).option("--no-discover", t("with --audience unlisted: not in Discover, as without this option"))
-    .addHelpText("after", "\n" + t("Audiences:") + "\n" + audienceHelp() + "\n\n" + t("It always shows first how each artifact changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An artifact that changes counts as set by hand from then on, so it no longer follows its folder, your library or your defaults. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are."))
-    .action(async (names: string[], { audience, comments, discover, dryRun, yes }: Flags & { discover?: boolean }) => {
+    .addHelpText("after", "\n" + t("Audiences:") + "\n" + audienceHelp() + "\n  passcode  " + t("anyone who has the link and the passcode; for one artifact, with --out or --show-passcode") + "\n\n" + t("It always shows first how each artifact changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An artifact that changes counts as set by hand from then on, so it no longer follows its folder, your library or your defaults. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are."))
+    .action(async (names: string[], { audience, comments, discover, dryRun, yes, ...place }: Omit<Flags, "audience"> & MainLinkFlags & { audience?: Audience | "passcode"; discover?: boolean }) => {
       const slugs = distinct(names, TOGETHER), open = audience === "unlisted" || audience === "public";
       if (discover !== undefined && (!open || audience === "public" && !discover)) usage("--discover and --no-discover are for --audience unlisted; public always means listed in Discover");
+      if (audience === "passcode") {
+        if (slugs.length > 1) usage("--audience passcode is for one artifact at a time, because each has a passcode of its own");
+        return setPasscode(slugs[0], comments, { ...place, dryRun, yes });
+      }
+      if (place.out !== undefined || place.showPasscode) usage("--out and --show-passcode are for --audience passcode");
       if (!audience && !comments) usage("Give at least one of --audience and --comments");
       const confirm = confirmation(yes ?? dryRun), c = client(), listInDiscover = open ? audience === "public" || !!discover : undefined;
       const changes = { audience: open ? "anyone" : audience && serverWord(audience), comments: comments && comments === "on", listInDiscover };
@@ -87,11 +96,12 @@ export function severalCommands(session: Session, { say, settle }: Tools) {
         say(rows.map(({ slug, policy, source, sourceName }) => `${slug}  ${policyText(policy)} (${originText(source, sourceName)})`)));
       if (notFound.length) throw new CliError(missing, EXIT.partly);
     });
+  const setPasscode = mainLinkCommands(session, access, tools);
 
   const defaults = program.command("defaults").description(t("The access that my new artifacts start with, in each workspace"));
   const facts = () => [
     t("New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private."),
-    t("Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing."),
+    existingStay(),
   ];
   const inWorkspace = (command: Command) => command.option("--workspace <id>", t("workspace ID (default: your default workspace)"), (id: string) => {
     if (id.trim()) return id;

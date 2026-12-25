@@ -19,7 +19,7 @@ function accountView({ id, email, emailVerified, displayName, isAdmin, tenantId,
     artifactCount: siteCount, storageBytes: byteTotal, lastLoginAt, disabledAt, disabledReason };
 }
 /** The server still says site in the log. */
-const artifactWord = (text: string) => text.replace(/^site(?=\.|$)/, "artifact");
+export const artifactWord = (text: string) => text.replace(/^site(?=\.|$)/, "artifact");
 const logView = ({ id, createdAt, action, actorKind, actorUserId, targetKind, targetId, reason, ip }: AdminLogRow) =>
   ({ id, createdAt, action: artifactWord(action), actorKind, actorUserId, targetKind: artifactWord(targetKind), targetId, reason, ip });
 

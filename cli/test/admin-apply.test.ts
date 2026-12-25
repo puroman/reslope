@@ -632,3 +632,12 @@ it("--prune: somebody who was removed and added back is not said to have changed
   expect(error.message).not.toMatch(/changes the revision/);
   expect(error.message).toMatch(/export again/);
 });
+
+it("adds exactly the account with this ID where the server takes it, also if several have the address", async ({ dir, server }) => {
+  fill(server);
+  const { state } = server, one = state.account("twin@example.com"), two = state.account("TWIN@example.com"), text = `workspaces: [{slug: design, members: [{id: ${two.id}, role: member}]}]`;
+  expect(await apply(server, dir, text)).toMatchObject({ code: 2, error: { message: expect.stringContaining("2 accounts have the verified address") } });
+  state.features.push("exact-account");
+  expect(await apply(server, dir, text)).toMatchObject({ code: 0, value: { changed: true, done: [{ step: "member.add", member: { id: two.id } }], differences: [] } });
+  expect([one, two].map(row => role(server, row.id))).toEqual([null, "member"]);
+});

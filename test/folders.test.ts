@@ -17,7 +17,10 @@ it.each([
 ] as const)("stores the normalized label %s with its creation time", (text, createdAt, name) => {
   expect(createFolder(empty(), text, "f_1", createdAt).folders).toEqual([{ id: "f_1", createdAt, name }]);
 });
-it.each([["  a   b  ", "a b"], ["\t\n ", ""], ["x".repeat(200), "x".repeat(MAX_FOLDER_NAME)]])(
+it.each([["  a   b  ", "a b"], ["\t\n ", ""], ["x".repeat(200), "x".repeat(MAX_FOLDER_NAME)],
+  ["x".repeat(MAX_FOLDER_NAME - 1) + "🙂", "x".repeat(MAX_FOLDER_NAME - 1)], ["x".repeat(MAX_FOLDER_NAME - 2) + "🙂🙂", "x".repeat(MAX_FOLDER_NAME - 2) + "🙂"],
+  ["x".repeat(MAX_FOLDER_NAME - 2) + " 🙂", "x".repeat(MAX_FOLDER_NAME - 2)], ["x".repeat(MAX_FOLDER_NAME - 1) + " y", "x".repeat(MAX_FOLDER_NAME - 1)],
+  ["a \ud800 b", "a b"]])(
   "normalizes the standalone name %j", (input, output) => expect(normalizeFolderName(input)).toBe(output),
 );
 it("uses distinct folder IDs even when the names match", () => {
