@@ -7,6 +7,7 @@ import { config } from "@/lib/config";
 import { toSite } from "@/lib/metadata-model";
 import { BadRequestError } from "@/lib/errors";
 import { recordRbacAudit } from "@/lib/rbac-access";
+import { auditor } from "@/lib/token-powers";
 import type { AuditAction, Site } from "@/lib/types";
 
 export class LifecycleConflict extends Error {
@@ -46,7 +47,7 @@ export async function setArtifactLifecycle(siteId: string, change: LifecycleChan
     if (draft && current.officialVersionId) throw new BadRequestError("Clear the official designation before marking the artifact as a draft");
     const [updated] = await q("UPDATE sites SET lifecycle_state=$1,lifecycle_reason=$2,lifecycle_replacement_id=$3,draft=($4=1),lifecycle_revision=lifecycle_revision+1 WHERE id=$5 RETURNING *", [change.state, reason, replacementId, Number(draft), siteId]);
     await writeCommitAudit(q, auditRow(context, siteId, null, actions[change.state]));
-    await recordRbacAudit(q, current.tenantId, context.actor.userId, "site.lifecycle.change", siteId, JSON.stringify({
+    await recordRbacAudit(q, current.tenantId, auditor(session), "site.lifecycle.change", siteId, JSON.stringify({
       previousState: current.lifecycleState, state: change.state, reason, replacementId, draft,
     }));
     return toSite(updated);

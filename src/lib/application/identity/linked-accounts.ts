@@ -9,7 +9,7 @@ import { requestBase } from "@/lib/public-base";
 import * as codes from "@/lib/publish-token";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { administersAnyTenant } from "@/lib/rbac-access";
-import { browserAccount } from "./boundary";
+import { browserAccount, endSignIn, signInsSession } from "./boundary";
 
 const device = devices({
   ...accounts, now: () => Date.now(), collision: error => error instanceof UserCodeConflictError,
@@ -76,7 +76,7 @@ export async function devicePoll(request: Request) {
 
 export async function listConnections(request: Request) {
   try {
-    const grants = await accounts.listOauthConnections(await browserAccount(request));
+    const grants = await accounts.listOauthConnections((await signInsSession(request)).userId);
     return json({ connections: grants.map(row => {
       const url = URL.parse(row.clientId);
       return { ...row, clientHost: url?.protocol === "https:" ? url.hostname : null };
@@ -86,9 +86,8 @@ export async function listConnections(request: Request) {
 
 export async function disconnect(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const owner = await browserAccount(request);
     const { id } = await context.params;
-    const revoked = await accounts.revokeOauthGrant(id, Date.now(), owner);
+    const revoked = await endSignIn(request, owner => accounts.revokeOauthGrant(id, Date.now(), owner));
     return revoked ? json({ ok: true, revoked }) : json({ error: "No active connection with this ID" }, 404);
   } catch (error) { return errorResponse(error); }
 }

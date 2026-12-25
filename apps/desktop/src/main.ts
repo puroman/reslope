@@ -1,16 +1,23 @@
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import type { Connection } from "@reslope/connections";
+import { createSignIn } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, BaseWindow, dialog, Menu, nativeTheme, session, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { registerInterface } from "./interface";
+import { listen } from "./listener";
+import { askSignIn, fetchIn, platform } from "./network";
 import { read } from "./read";
 import { partition } from "./rules";
-import { createServerView, type ServerView } from "./server-view";
-import { checkServer, type Found } from "./servers/check";
+import { secretFiles } from "./secrets";
+import { createServerView, type ServerView, type SessionState } from "./server-view";
+import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers } from "./servers/list";
+import { createSignInFlow, nameOf, type Target } from "./sign-in/flow";
 import { fileStore } from "./store";
 
 const t = translatorFor("en");
@@ -18,21 +25,33 @@ const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIn
 const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
 const strip = 36;
+const day = 86_400_000;
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
 const background = () => nativeTheme.shouldUseDarkColors ? "#000000" : "#fcfcfc";
+
+// Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
+if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
 
 async function start() {
   const { values } = parseArgs({ options: { server: { type: "string" } }, strict: false });
   await app.whenReady();
-  const servers = await createServers(fileStore(join(app.getPath("userData"), "servers.json")));
+  const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
+  const servers = await createServers(fileStore(join(data, "servers.json")), secrets);
+  const signIn = createSignIn({ connections: servers.kept, platform });
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
   const views = new Map<string, ServerView>();
   const troubles = new Map<string, Trouble>();
-  /** The ids that were in the list at the last update. */
-  let listed: string[] = [];
+  /** Until when a server wants no more requests for a session, by its address. */
+  const waits = new Map<string, number>();
   let shown: WebContentsView | undefined, covered = false;
-  let found: Found | null = null, checks = 0;
+  let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
+  /** Removals and sign-outs that still go on. */
+  let leaving: Promise<unknown> = Promise.resolve();
+  function leave<T>(work: Promise<T>) {
+    leaving = Promise.allSettled([leaving, work]);
+    return work;
+  }
 
   const window = new BaseWindow({
     width: 1280, height: 860, minWidth: 480, minHeight: 360, title: "Reslope", backgroundColor: background(),
@@ -52,30 +71,126 @@ async function start() {
       found = null;
       const result = await checkServer(address, allowInsecureHttp, read);
       if (!("found" in result)) return result;
-      if (turn === checks) found = result.found;
-      return { name: result.found.name };
+      const { baseUrl, name } = result.found;
+      const answer = await askSignIn(baseUrl).catch(() => null);
+      if (answer?.can !== "ready" && answer?.can !== "off") {
+        return { problem: answer ? "old" : "unreachable", address: shortAddress(result.found), release: answer?.release };
+      }
+      const canSignIn = answer.can === "ready";
+      if (turn === checks) found = { ...result.found, signIn: canSignIn };
+      return { name, signIn: canSignIn };
     },
     add: async () => {
       if (!found) throw new Error("No server was found");
-      await servers.add(found);
+      const server = found;
       found = null;
-      await update();
+      if (server.signIn) return beginSignIn(server);
+      await settled(await servers.add(server));
     },
-    remove: async id => {
-      await servers.remove(id);
-      await update();
-    },
+    remove,
     retry: async () => {
       const id = (await servers.current())?.id;
       if (!id) return;
       views.get(id)?.reload();
       await update();
     },
+    signIn: async () => {
+      // Counted first, so that a cancel stops it from the first moment.
+      const turn = ++signIns, current = await servers.current();
+      if (current) await beginSignIn({ ...current, name: current.label }, turn);
+    },
+    signInAgain: () => flow.retry(),
+    openBrowser: async () => {
+      const address = flow.browser();
+      if (address) await shell.openExternal(address);
+    },
+    copyAddress: async () => {
+      const address = flow.browser();
+      if (address) clipboard.writeText(address);
+    },
+    stopSignIn: async () => {
+      signIns++;
+      flow.stop();
+    },
   });
+
+  const returned = readFileSync(join(import.meta.dirname, "app/returned.html"), "utf8");
+  // Only the calls of the app's own view start it. A server's view can do no more than ask for the screen with the button.
+  const flow = createSignInFlow({
+    signIn,
+    canKeep: secrets.available,
+    ask: async ({ baseUrl }) => secondsToWait(baseUrl) ? { can: "busy" } : askSignIn(baseUrl),
+    listen: arrive => listen(returned, async address => {
+      const right = await arrive(address);
+      if (right) toFront();
+      return right;
+    }),
+    openBrowser: address => void shell.openExternal(address),
+    changed: () => void state().then(ownView.sendState),
+    open: async (connection, { name }, added) => {
+      if (added) await servers.kept.rename(connection.id, name);
+      return openSession(connection);
+    },
+    show: async connection => {
+      views.get(connection.id)?.reload();
+      await settled(await servers.settle(connection));
+    },
+    undo: (id, added) => added ? remove(id) : signOut(id),
+  });
+
+  /**
+   * One account on each server for now, so a server that is in the list keeps its person. The browser opens only for a server without a sign-in that works,
+   * so that a cancel can never end one.
+   */
+  async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found, turn = ++signIns) {
+    await leaving;
+    const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
+    if (turn !== signIns) return;
+    if (known && session && session !== "signed-out") {
+      if (session !== "ready" || troubles.has(known.id)) views.get(known.id)?.reload();
+      return settled(await servers.settle(known));
+    }
+    const target: Target = { baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), connectionId: known?.id, expected: nameOf(known?.account) };
+    void flow.begin(target);
+  }
+
+  const secondsToWait = (baseUrl: string) => Math.max(0, Math.ceil(((waits.get(baseUrl) ?? 0) - Date.now()) / 1000));
+
+  async function openSession({ id, baseUrl }: Connection) {
+    const retryAfter = secondsToWait(baseUrl);
+    if (retryAfter) return { ok: false, reason: "busy", retryAfter } as const;
+    const result = await signIn.openSession(id, fetchIn(partition({ id }, true)));
+    if (!result.ok && result.reason === "busy") waits.set(baseUrl, Date.now() + result.retryAfter * 1000);
+    return result;
+  }
+
+  /** What a page of this server can count on. Null without a person. */
+  async function sessionOf(id: string): Promise<SessionState | null> {
+    const connection = await servers.kept.get(id);
+    if (!connection?.account.subject) return null;
+    const result = await openSession(connection);
+    if (result.ok) return result.value.expiresAt ? "renewed" : "ready";
+    switch (result.reason) {
+      case "busy": case "too-old": case "storage": return result.reason;
+      case "signed-out": case "wrong-account": return "signed-out";
+      default: return "down";
+    }
+  }
+
+  async function keepSignedIn() {
+    for (const { id, account } of await servers.kept.list()) if (account.subject) void signIn.keepAlive(id);
+  }
+
+  function toFront() {
+    if (window.isMinimized()) window.restore();
+    window.show();
+    app.focus({ steal: true });
+  }
 
   async function state() {
     const entries = await servers.entries();
-    return { servers: entries, trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, mac };
+    return { servers: entries, trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, signingIn: flow.state(), mac,
+      ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
   /** The app's own view says why there is no page to show. */
@@ -86,6 +201,7 @@ async function start() {
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
   function arrange() {
+    if (window.isDestroyed()) return;
     const { width, height } = window.getContentBounds();
     ownView.view.setBounds({ x: 0, y: 0, width, height });
     for (const { view } of views.values()) {
@@ -100,14 +216,15 @@ async function start() {
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
     const connections = await servers.connections(), current = await servers.current();
-    const gone = listed.filter(id => !connections.some(connection => connection.id === id));
-    listed = connections.map(connection => connection.id);
-    const forgotten = gone.map(forget);
+    if (window.isDestroyed()) return;
     if (current && !views.has(current.id)) {
-      const { id } = current;
-      const server: ServerView = createServerView(isolated, current, {
+      const { id } = current, kept = !!await servers.kept.get(id);
+      const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
         reached: async () => "found" in await checkServer(current.baseUrl, true, read),
+        session: () => sessionOf(id),
+        account: async () => (await servers.kept.get(id))?.account.subject,
+        signOut: () => signOut(id),
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
@@ -145,16 +262,50 @@ async function start() {
     setMenu(connections.map(connection => connection.label));
     arrange();
     ownView.sendState(await state());
-    await Promise.all(forgotten);
   }
 
-  /** Ends the page of a removed server and its process first, because they can go on writing after the view is closed. Then clears what they stored. */
+  /** Shows a server that was just added or signed in to. */
+  async function settled({ replaced }: Awaited<ReturnType<typeof servers.settle>>) {
+    if (replaced) void leave(forget(replaced));
+    await update();
+  }
+
+  /** Takes a server out of the list at once, then clears all that the app stored for it. */
+  function remove(id: string) {
+    return leave((async () => {
+      if (!await servers.remove(id)) return;
+      const forgotten = leave(forget(id));
+      try { await update(); } finally { await forgotten; }
+    })());
+  }
+
+  /** Ends a person's sign-in on the server and here, also if the keychain does not open. The server stays in the list. False without a person. */
+  function signOut(id: string) {
+    return leave((async () => {
+      if (!(await servers.kept.get(id))?.account.subject) return false;
+      await signIn.signOut(id);
+      await secrets.remove(id);
+      const stored = session.fromPartition(partition({ id }, true));
+      await stored.clearStorageData({ storages: ["cookies"] });
+      await stored.cookies.flushStore();
+      return true;
+    })());
+  }
+
+  /**
+   * Stops the requests of a removed server, ends the sign-in on the server and deletes the tokens, closes the page, clears what it stored and takes the server off the list, in this order.
+   * The page's process ends first, because it can go on writing after the view is closed.
+   */
   async function forget(id: string) {
+    const stored = session.fromPartition(partition({ id }, !!await servers.kept.get(id)));
+    stored.webRequest.onBeforeRequest((_details, done) => done({ cancel: true }));
+    // A page's last request can outlive the page and its connections, and its answer could set a cookie after the clearing.
+    stored.webRequest.onHeadersReceived((_details, done) => done({ cancel: true }));
     const view = views.get(id)?.view;
     views.delete(id);
     troubles.delete(id);
     if (view) {
-      window.contentView.removeChildView(view);
+      if (!window.isDestroyed()) window.contentView.removeChildView(view);
       const { webContents } = view;
       const pid = webContents.getOSProcessId();
       if (pid) {
@@ -163,11 +314,16 @@ async function start() {
         try { process.kill(pid, "SIGKILL"); } catch { /* It has just ended by itself. */ }
         await ended;
       }
-      webContents.close();
     }
+    await stored.closeAllConnections();
+    if (await servers.kept.get(id)) await signIn.signOut(id);
+    view?.webContents.close();
     // What the page wrote just before its end can arrive after the first clearing.
-    const stored = session.fromPartition(partition({ id }));
     do await stored.clearData(); while ((await stored.cookies.get({})).length);
+    await stored.cookies.flushStore();
+    // Also if the keychain does not open and nobody could sign out.
+    await secrets.remove(id);
+    await servers.forget(id);
   }
 
   function go(place: number) {
@@ -225,6 +381,7 @@ async function start() {
   ownView.view.webContents.on("render-process-gone", () => setTimeout(async () => {
     if (window.isDestroyed()) return;
     covered = false;
+    flow.stop();
     await ownView.load();
     arrange();
   }, 200));
@@ -237,17 +394,37 @@ async function start() {
   window.on("resize", arrange);
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
-  await Promise.all([ownView.load(), update()]);
+  // Without a window this app is about to end, and a new one starts then.
+  app.on("second-instance", () => window.isDestroyed() ? app.relaunch() : toFront());
+  // The window is closed by now. A sign-out that did not end would leave the person signed in at the next start.
+  let finished = false;
+  app.on("will-quit", event => {
+    if (finished) return;
+    event.preventDefault();
+    void Promise.race([leaving, new Promise(done => setTimeout(done, 15_000))]).then(() => setImmediate(() => {
+      // One step later, because Electron ignores this while it still handles a quit that a signal of the system started.
+      finished = true;
+      app.quit();
+    }));
+  });
+  setInterval(() => void keepSignedIn(), day);
+  await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
 
-registerInterface();
-app.enableSandbox();
-app.on("window-all-closed", () => app.quit());
-start().catch(error => {
+// Two running apps would renew the same tokens, and the server ends a sign-in when it sees that.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  registerInterface();
+  app.enableSandbox();
+  app.on("window-all-closed", () => app.quit());
+  start().catch(failed);
+}
+
+function failed(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   console.error(message);
   if (message === "Unsupported connection list version") {
     dialog.showErrorBox(t("Reslope can’t open your list of servers"), t("A newer version of the app wrote it. Update the app, then start it again."));
   }
   app.exit(1);
-});
+}

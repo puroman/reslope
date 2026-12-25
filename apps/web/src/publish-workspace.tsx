@@ -75,6 +75,8 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const change = (patch: Parameters<FilterChange>[0], replace = false) => {
     setParams(current => {
       const next = new URLSearchParams(current);
+      // Old addresses name the place in "tab".
+      if (next.has("tab") && !next.has("scope")) next.set("scope", next.get("tab")!);
       next.delete("page"); next.delete("tab");
       for (const [key, value] of Object.entries(patch)) {
         next.delete(key);
@@ -95,7 +97,12 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
     if (lastSubmission.current !== search) setDraft(search);
     lastSubmission.current = null;
   }, [search]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    // Back and forward also drop what was typed but not searched yet.
+    const moved = () => { clearTimeout(timer.current); setDraft(new URLSearchParams(window.location.search).get("q") ?? ""); };
+    window.addEventListener("popstate", moved);
+    return () => { clearTimeout(timer.current); window.removeEventListener("popstate", moved); };
+  }, []);
   const closeRail = () => rail.setMobileRailOpen(false);
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;

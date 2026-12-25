@@ -4,13 +4,14 @@ import "@reslope/ui/design/tokens.css";
 import { createArtifactClient } from "@reslope/client";
 import { listenForBackSteps } from "@reslope/ui/comments/use-back-step";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, redirectDocument } from "react-router";
+import { createBrowserRouter, redirectDocument, type RouteObject } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { localeFor } from "../i18n";
 import { createPageLoader } from "../page-loader";
 import { READER_NAVIGATION_HEADER, type PageName } from "../presentation";
 import { routes } from "../routes";
 import { DocumentContext } from "./document";
+import { Loading } from "./loading";
 import "../base.css";
 import "../fonts.css";
 
@@ -42,7 +43,7 @@ const router = createBrowserRouter(routes(async (request, page, ...route) => {
   }
   if (!request.signal.aborted) opened ??= page;
   return data;
-}), { basename: basePath || "/" });
+}).map(route => ({ ...route, HydrateFallback: Loading } as RouteObject)), { basename: basePath || "/" });
 
 listenForBackSteps();
 createRoot(document.getElementById("app")!).render(

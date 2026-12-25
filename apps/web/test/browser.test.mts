@@ -893,4 +893,19 @@ test("Back returns to the place before, not to each typed letter", { timeout: 30
   await page.waitForFunction(() => location.search === "?scope=owned&q=team");
   await page.goBack();
   await at("All", "");
+  // Going back at once also drops what was typed but not searched yet.
+  await page.click("#feed-scope-owned");
+  await at("Yours", "?scope=owned");
+  await page.type("input[type=search]", "x");
+  await page.goBack();
+  await at("All", "");
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await at("All", "");
+  assert.equal(await page.$eval("input[type=search]", input => (input as HTMLInputElement).value), "");
+});
+
+test("Searching keeps the place of an old address", { timeout: 30_000 }, async t => {
+  const { page } = await openLibrary(t, "?tab=public");
+  await page.type("input[type=search]", "team");
+  await page.waitForFunction(() => location.search === "?scope=public&q=team");
 });
