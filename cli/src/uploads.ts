@@ -293,9 +293,9 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       if (typeof ticket !== "string" || !/^[\w-]{20,128}$/.test(ticket) || typeof archive !== "string" || !isArchiveName(archive) || Number.isNaN(expiresAt)) throw unusable(t("the answer is not valid"));
       // Built here, so that nothing the server wrote is run by a shell without quotes, or goes to another server.
       const file = word(archive), address = c.ticketAddress(id);
-      // Through a pipe, zip cannot keep what an archive of that name had. Opened after cd, so that a wrong folder leaves that archive alone.
+      // Through a pipe, zip cannot keep what an archive of that name had. That archive is replaced only once packing is done.
       const packer = /\.zip$/i.test(archive) ? "zip -qr -" : /\.(tar\.gz|tgz)$/i.test(archive) ? "tar -czf -" : /\.tar$/i.test(archive) ? "tar -cf -" : null;
-      const pack = packer && `(cd FOLDER && ${packer} . > "$OLDPWD"/${file})`;
+      const pack = packer && `(cd FOLDER && ${packer} . > "$OLDPWD"/${file}.part && mv -f "$OLDPWD"/${file}.part "$OLDPWD"/${file})`;
       const send = `curl --fail-with-body -sS -g -T ${file} -H ${word("X-Upload-Ticket: " + ticket)} ${word(address)}`;
       const publish = next("uploads publish" + (version === undefined ? "" : ` --update=${quote(update!)} --expected-version=${quote(version)}`), id);
       const publishNote = [...existing === undefined ? [] : [t("If the upload was opened for an artifact that exists, add --update SLUG --expected-version ID.")],
