@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
-import type { LiveNextSteps, SiteKind } from "../src/client.js";
+import type { AdminAccount, AdminLogRow, LinkPerson, LiveNextSteps, ShareLink, SiteKind, Workspace } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
@@ -15,8 +15,10 @@ type Page = {
   owner: string | null; visibility: string; deleted?: boolean;
   description?: string | null; tags?: string[]; preview?: { source: string; revision: number };
   officialRevision: number; officialVersionId: string | null;
+  mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
-type Link = { policy: string; slug: string; token: string; passcode?: string };
+type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
+type Account = Omit<AdminAccount, "isAdmin" | "siteCount" | "byteTotal"> & Partial<AdminAccount> & Record<string, unknown>;
 type Submission = { files: Tree; official?: boolean; title?: string };
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function fail(status: number, error: string, fields = {}): never {
@@ -71,6 +73,12 @@ function classify(files: Tree): SiteKind {
   return "folder";
 }
 
+const DAY_MS = 86_400_000;
+function present({ slug, token, passcode, revoked, ...link }: Link): ShareLink {
+  const live = link.expiresAt === null || link.expiresAt > Date.now();
+  return { ...link, hasPasscode: passcode !== undefined, status: revoked ? "revoked" : live ? "live" : "expired" };
+}
+
 const current = (page: Page) => page.versions.at(-1)!;
 const version = ({ source, id, createdAt, files }: Edition) => ({ source, id, createdAt, fileCount: Object.keys(files).length });
 const pointer = ({ officialRevision, officialVersionId }: Page) => ({ officialRevision, officialVersionId });
@@ -111,6 +119,12 @@ export class Library {
   loginEmail: string | null = "dev@example.com";
   loginId = "account_without_email";
   rateLimitNext = 0;
+  /** What an administrator works with. Only the operator token may. */
+  operatorToken = "operator-of-this-server";
+  accounts: Account[] = [];
+  workspaces: Workspace[] = [{ id: "anonymous", name: "Anonymous", disabledAt: null }, { id: "init", name: "Shared", disabledAt: null }];
+  adminLog: AdminLogRow[] = [];
+  runtime = { lines: ["files: local disk"], warnings: [] as string[], errors: [] as string[] };
   liveNextSteps?: (slug: string) => LiveNextSteps;
   private receipts = new Map<string, unknown>();
   private serial = 0;
@@ -164,10 +178,9 @@ export class Library {
     return { ...metadata(page), versionId: id };
   }
 
-  private match(page: Page, query: URLSearchParams) {
-    const expected = query.get("expected_version");
+  private match(page: Page, expected?: string | null) {
     const currentVersionId = current(page).id;
-    if (expected && currentVersionId !== expected) fail(409, "version_conflict", { currentVersionId });
+    if (expected && currentVersionId !== expected) fail(409, "version_conflict", { code: "version_conflict", currentVersionId });
   }
 
   private async transfer(request: Request, url: URL, owner: string | null, id: string, action: string, path: string[]) {
@@ -185,27 +198,51 @@ export class Library {
     const options = await request.json().catch(() => ({}));
     const input = { files: ticket.files, title: options.title ?? ticket.title ?? "Untitled site", official: options.official };
     const existing = ticket.slug && this.sites.get(ticket.slug);
-    if (existing) this.match(existing, url.searchParams);
+    if (existing) this.match(existing, url.searchParams.get("expected_version"));
     const page = existing || this.create(input, owner);
     this.uploads.delete(id);
     return json({ ...this.save(page, input, "upload", id), editToken: "edit-" + page.slug }, 201);
   }
 
-  private link(page: Page, origin: string, fields: { policy?: string; passcode?: string; expiresInDays?: number; label?: string }) {
-    const { policy = "login", expiresInDays, label = null } = fields;
-    if (!["email", "passcode", "login", "public"].includes(policy)) fail(400, "policy must be one of public / login / email / passcode");
+  private link(page: Page, origin: string, fields: { policy?: ShareLink["policy"]; mode?: ShareLink["mode"]; versionId?: string; passcode?: string; expiresInDays?: number; label?: string }) {
+    const { policy = "login", mode = "view", versionId = null, expiresInDays, label = null } = fields;
+    if (!["people", "passcode", "login", "public"].includes(policy)) fail(400, "policy must be one of public / login / people / passcode");
     if (fields.passcode && policy !== "passcode") fail(400, "A passcode only applies to links with policy=passcode");
-    const token = this.key("shr_");
     const passcode = policy === "passcode" ? fields.passcode ?? "123456" : undefined;
-    const expiresAt = expiresInDays ? Date.now() + expiresInDays * 86_400_000 : null;
-    this.shares.push({ token, policy, passcode, slug: page.slug });
-    return json({ share: { id: this.key("share_"), label, policy, expiresAt }, token,
-      url: origin + "/v/" + token, passcode: fields.passcode ? undefined : passcode }, 201);
+    const link: Link = { id: this.key("share_"), token: this.key("shr_"), slug: page.slug, label, policy, mode, versionId, passcode, createdAt: Date.now(),
+      expiresAt: expiresInDays ? Date.now() + expiresInDays * DAY_MS : null, revision: 0, grants: [] };
+    this.shares.push(link);
+    return json({ share: present(link), token: link.token, url: origin + "/v/" + link.token, passcode: fields.passcode ? undefined : passcode }, 201);
+  }
+
+  private async changeLink(page: Page, link: Link, input: Record<string, any>) {
+    const conflict = (error: string, code: string) => fail(409, error, { code, revision: link.revision });
+    if (link.revoked) conflict("This share has been revoked; create a new link", "share_revoked");
+    if (input.expectedRevision !== undefined && input.expectedRevision !== link.revision) conflict("Share changed; reload it before saving", "share_revision_conflict");
+    const { label = link.label, policy = link.policy, mode = link.mode, versionId = link.versionId, expiresInDays, passcode, grants } = input;
+    if (label?.length > 80) fail(400, "The label is too long (at most 80 characters)");
+    if (versionId !== null && !page.versions.some(row => row.id === versionId)) fail(400, "Version does not belong to this site");
+    if (versionId !== null && mode === "edit") fail(400, "Fixed-version links cannot grant editing");
+    if (passcode && policy !== "passcode") fail(400, "A passcode only applies to links with policy=passcode");
+    if (grants && policy !== "people") fail(400, "A guest list only applies to policy=people");
+    // Before anything is saved: an unknown account refuses the whole change.
+    const people: LinkPerson[] = grants?.map((target: { userId?: string; email?: string }) =>
+      link.grants.find(old => target.userId ? old.userId === target.userId : !old.userId && old.email === target.email) ?? (target.userId ? fail(400, "User not found") : this.person(target.email!))) ?? link.grants;
+    const generated = policy === "passcode" && !passcode && !link.passcode ? "654321" : undefined;
+    if (expiresInDays !== undefined) link.expiresAt = expiresInDays === null ? null : Date.now() + expiresInDays * DAY_MS;
+    Object.assign(link, { label, policy, mode, versionId, grants: people, passcode: policy === "passcode" ? passcode ?? link.passcode ?? generated : undefined, revision: link.revision + 1 });
+    return json({ share: present(link), passcode: generated });
+  }
+
+  private person(email: string): LinkPerson {
+    const account = [...this.tokens.values()].find(row => row.email === email);
+    return { userId: account?.id ?? null, email, displayName: null, pending: !account };
   }
 
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
-    if (!page || page.deleted) fail(404, "site not found");
+    const visitor = owner === null && request.headers.has("authorization");
+    if (!page || page.deleted || (visitor && page.visibility === "private")) fail(404, "site not found");
     const head = current(page);
     const canEdit = owner !== null && (page.owner === owner || page.owner === null);
     const method = request.method;
@@ -216,13 +253,20 @@ export class Library {
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
-      case "GET shares": return json({ shares: this.shares.filter(link => link.slug === slug).map(link => ({ id: link.token, policy: link.policy })) });
       case "GET official": return json(pointer(page));
       case "POST fork": {
         const copy = { ...page, owner, slug: this.key("copy"), versions: [{ ...head, id: this.key("ver_") }], title: page.title + " (copy)" };
         this.sites.set(copy.slug, copy);
         return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
       }
+    }
+    if (action === "comment-settings") {
+      if (!canEdit) fail(404, "Settings not found");
+      if (method === "PATCH") {
+        page.mainPolicy = (await request.json()).mainPolicy;
+        page.followsSharing = false;
+      }
+      return json({ mainPolicy: page.mainPolicy ?? "login", readerAccess: page.readerAccess ?? true });
     }
     if (!canEdit && !["GET description", "GET preview"].includes(command)) fail(403, "forbidden");
     switch (action) {
@@ -251,13 +295,26 @@ export class Library {
         return json(select(page, method === "DELETE" ? null : versionId));
       }
     }
+    if (action === "shares" && item) {
+      const link = this.shares.find(row => row.id === item && row.slug === slug);
+      if (!link) fail(404, "share not found");
+      if (method === "PATCH") return this.changeLink(page, link, await request.json());
+      this.shares.splice(this.shares.indexOf(link), 1);
+      return json({ ok: true });
+    }
     switch (command) {
+      case "GET shares": return json({ shares: this.shares.filter(link => link.slug === slug).map(link => ({ ...present(link), url: url.origin + "/v/" + link.token })) });
       case "PATCH ":
         page.title = (await request.json()).title;
         return json({ slug, title: page.title });
       case "DELETE ":
         page.deleted = true;
         return json({ slug, deleted: true });
+      case "GET views": {
+        const opens = page.opens ?? [], limit = Number(query.get("limit") ?? 200);
+        return json({ views: opens.slice(0, limit), summary: { windowMs: 604_800_000, opens: opens.length, uniqueViewers: opens.length,
+          lastViewedAt: opens[0]?.viewedAt ?? null } });
+      }
       case "GET export": {
         const asked = query.get("version_id"), edition = asked ? page.versions.find(row => row.id === asked) : head;
         if (!edition) fail(404, "version not accessible");
@@ -266,12 +323,6 @@ export class Library {
         });
       }
       case "POST shares": return this.link(page, url.origin, await request.json());
-      case "DELETE shares": {
-        const index = this.shares.findIndex(link => link.token === item && link.slug === slug);
-        if (index < 0) fail(404, "share not found");
-        this.shares.splice(index, 1);
-        return json({ ok: true });
-      }
       case "POST rollback": {
         const { versionId } = await request.json();
         const old = page.versions.find(row => row.id === versionId);
@@ -280,7 +331,7 @@ export class Library {
       }
       case "POST edit": {
         if (page.kind === "document") fail(400, "document sites are updated by re-uploading the file");
-        this.match(page, query);
+        this.match(page, query.get("expected_version"));
         const { path, content } = await request.json();
         if (path && page.kind === "single") fail(400, "single-page sites take content only");
         if (!path && page.kind === "folder") fail(400, "folder sites need a path");
@@ -288,7 +339,7 @@ export class Library {
         return json({ ...this.save(page, { files }, "edit"), liveNextSteps: this.liveNextSteps?.(slug) });
       }
       case "POST versions": {
-        this.match(page, query);
+        this.match(page, query.get("expected_version"));
         const input = await submission(request);
         if ((classify(input.files) === "document") !== (page.kind === "document")) fail(400, "the shape does not match the site's kind");
         return json({ ...this.save(page, input), liveNextSteps: this.liveNextSteps?.(slug) });
@@ -297,14 +348,80 @@ export class Library {
     }
   }
 
+  /** Content together with access and a description, as `--visibility` sends it. */
+  private publication(input: { upload_id?: string; html?: string; files?: { path: string; content: string; encoding: BufferEncoding }[];
+    slug?: string; expected_version?: string; title?: string; official?: boolean; description?: string; visibility: string }, owner: string | null) {
+    const { slug, upload_id, html, title, official, description, visibility } = input;
+    const files = upload_id ? this.uploads.get(upload_id)?.files : html !== undefined ? { "index.html": utf8(html) }
+      : Object.fromEntries((input.files ?? []).map(file => [file.path, new Uint8Array(Buffer.from(file.content, file.encoding))]));
+    if (!files) fail(404, "The upload session does not exist or has expired; please start again");
+    const existing = slug === undefined ? undefined : this.sites.get(slug);
+    if (existing) this.match(existing, input.expected_version);
+    const page = existing ?? this.create({ files, title }, owner);
+    if (upload_id) this.uploads.delete(upload_id);
+    page.visibility = visibility;
+    if (description !== undefined) page.description = description || null;
+    return json({ ...this.save(page, { files, official }), visibility, access: visibility, ...(description !== undefined && { description: page.description }) });
+  }
+
+  account(email: string | null, fields: Partial<Account> = {}) {
+    const account: Account = { id: this.key("usr_"), email, emailVerified: true, displayName: null, tenantId: "init", memberships: [{ id: "init", name: "Shared" }],
+      lastLoginAt: null, disabledAt: null, disabledReason: null, avatarUrl: "https://faces.example.test/1.png", authProvider: "oidc", ...fields };
+    this.accounts.push(account);
+    return account;
+  }
+  record(action: string, targetId: string, reason: string | null = null, fields: Partial<AdminLogRow> = {}) {
+    this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
+  }
+
+  private async administer(request: Request, url: URL, area: string, id?: string, item?: string) {
+    if (request.headers.get("authorization") !== "Bearer " + this.operatorToken) fail(401, "Administrator access required");
+    const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
+    const live = [...this.sites.values()].filter(page => !page.deleted);
+    const row = (account: Account) => ({ isAdmin: false, siteCount: 0, byteTotal: 0, ...account });
+    if (request.method === "GET") switch (area) {
+      case "overview": return json({ runtime: this.runtime, recent: this.adminLog.slice(0, 20), overview: { users: this.accounts.length, disabledUsers: this.accounts.filter(row => row.disabledAt).length,
+        sites: live.length, anonymousSites: live.filter(page => !page.owner).length, takenDownSites: 0, deletedSites: this.sites.size - live.length, byteTotal: 2048 } });
+      case "log": return json({ entries: this.adminLog.filter(row => !query.get("target") || row.targetId === query.get("target")).slice(0, limit) });
+      case "users": {
+        const q = query.get("q")?.toLowerCase() ?? "", key = ({ storage: "byteTotal", sites: "siteCount" } as const)[query.get("sort") ?? ""] ?? "lastLoginAt";
+        const found = this.accounts.map(row).filter(row => [row.email, row.displayName].some(text => (text ?? "").toLowerCase().includes(q)) && (!query.has("disabled") || row.disabledAt))
+          .sort((a, b) => (b[key] ?? 0) - (a[key] ?? 0) || a.id.localeCompare(b.id));
+        const users = found.slice(offset, offset + limit);
+        return json({ users, total: users.length ? found.length : 0, limit, offset, quota: { sites: 0, bytes: 0 } });
+      }
+    }
+    if (area !== "users" || request.method !== "PATCH") fail(404, "not found");
+    const account = this.accounts.find(row => row.id === id), input = await request.json();
+    if (item === "tenant") {
+      const workspace = this.workspaces.find(row => row.id === input.tenantId && !row.disabledAt && row.id !== "anonymous");
+      if (!account) fail(400, "Unknown account");
+      if (!workspace) fail(400, "Select an enabled workspace for this account");
+      const membershipAdded = !account.memberships.some(row => row.id === workspace.id);
+      if (membershipAdded) account.memberships = [...account.memberships, { id: workspace.id, name: workspace.name }];
+      account.tenantId = workspace.id;
+      return json({ tenantId: workspace.id, membershipAdded });
+    }
+    if (!account) fail(400, "No such user");
+    if (input.disabled && account.isAdmin) fail(400, "Remove the address from RESLOPE_ADMIN_EMAILS before disabling an administrator");
+    if (input.disabled && !input.reason?.trim()) fail(400, "A reason is required");
+    if (input.disabled === (account.disabledAt !== null)) fail(400, input.disabled ? "The account is already disabled" : "The account is not disabled");
+    Object.assign(account, input.disabled ? { disabledAt: Date.now(), disabledReason: input.reason } : { disabledAt: null, disabledReason: null });
+    this.record(input.disabled ? "user.disable" : "user.enable", account.id, input.reason ?? null);
+    return json({ user: account });
+  }
+
   private async route(request: Request, url: URL, identity?: Identity) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null;
+    // Most reads answer an unknown token as if none had been sent. These say so.
+    const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
+    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications)$/.test(pathname))
+      fail(401, "This server does not know this publish token", { code: "token_unknown" });
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        if (!identity && request.headers.has("authorization")) fail(401, "This server does not know this publish token", { code: "token_unknown" });
-        return json({ oidcEnabled: true, user: identity ?? null });
+        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ?? null });
       case "POST /api/v1/device/start": {
         const device_code = this.key("dev_");
         this.grants.set(device_code, { status: "pending", attempts: 0 });
@@ -315,6 +432,7 @@ export class Library {
       case "GET /api/v1/me/artifacts":
         if (!identity) fail(401, "Please sign in first");
         return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
+      case "POST /api/v1/publications": return this.publication(await request.json(), owner);
       case "GET /api/v1/search": return this.search(url.searchParams, owner);
       case "POST /api/v1/artifacts": {
         const input = await submission(request);
@@ -336,6 +454,8 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
+    if (area === "admin") return this.administer(request, url, id, action, tail[0]);
+    if (area === "tenants" && request.method === "GET") return json({ tenants: this.workspaces });
     if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
     return fail(404, "not found");
   }

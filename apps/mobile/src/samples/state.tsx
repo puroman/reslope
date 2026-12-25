@@ -1,0 +1,77 @@
+import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useState, type ReactElement, type ReactNode } from "react";
+import { LogBox, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DataProvider, type Data, type Problem } from "@/data";
+import { sampleData, servers } from "@/samples/data";
+import { useMarker } from "@/samples/marker";
+import { Library, Reader } from "@/samples/over";
+import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
+import { OpenLibrary } from "@/screens/open-library";
+
+/** The first screen after an answer that the app cannot use the server. */
+const refused = (problem: Problem["problem"], address: string) => <OpenLibrary initialAddress={address} initialProblem={{ problem, address }} />;
+
+/** The states of the approved prototype that the app can show, by the prototype's names. */
+export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
+  "first-address": { screen: <OpenLibrary /> },
+  "first-typing": { screen: <OpenLibrary initialAddress={servers.team.host} /> },
+  "first-unreachable": { screen: refused("unreachable", "down.example.test") },
+  "first-insecure": { screen: refused("insecure", "http://team.example.test") },
+  "first-allowed": { screen: refused("insecure", "http://team.example.test"), data: { allowsHttp: true } },
+  "first-other": { screen: refused("other", "www.example.test") },
+  "first-old": { screen: refused("old", "old.example.test") },
+  "first-new": { screen: refused("new", "new.example.test") },
+  "first-off": { screen: refused("off", "nologin.example.test") },
+  "first-moved": { screen: refused("moved", "moved.example.test") },
+  "first-invalid": { screen: refused("invalid", "team example") },
+  "settings-main": { screen: <Settings /> },
+  "accounts-signout": { screen: <Account server={servers.team} signingOut /> },
+  "accounts-two": { screen: <Library />, tap: ["Team", "Settings"] },
+  "first-done": { screen: <Library signedIn /> },
+  "reader-controls": { screen: <Reader dark={false} /> },
+  "reader-controls-over-dark": { screen: <Reader dark /> },
+  "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
+  "reader-versions": { screen: <Reader sheet="versions" /> },
+  "comments-list": { screen: <Reader sheet="half" /> },
+  "comments-full": { screen: <Reader sheet="full" /> },
+  "header-and-icons": { screen: <HeaderAndIcons /> },
+};
+
+/** Shows the state in the link, for example `dev.reslope.app:/state/first-typing`. */
+export function State() {
+  const { name } = useLocalSearchParams<{ name: string }>();
+  const state = Object.hasOwn(states, name) ? states[name] : undefined;
+  const marker = useMarker(state ? name : "", state?.tap);
+  // A development warning would lie over the picture. The router loads this file at every start, so hide them only here.
+  useFocusEffect(useCallback(() => {
+    LogBox.ignoreAllLogs(true);
+    return () => LogBox.ignoreAllLogs(false);
+  }, []));
+  return (
+    // A new key starts the next state from scratch.
+    <View key={name} testID={marker} collapsable={false} className="flex-1 bg-background">
+      <Stack.Screen options={{ animation: "none" }} />
+      {state ? <Sample data={state.data}>{state.screen}</Sample> : <StateList unknown={name} />}
+    </View>
+  );
+}
+
+/** The setting lasts as long as the state is open. */
+function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
+  const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
+  return <DataProvider value={{ ...sampleData, ...data, allowsHttp, setAllowsHttp }}>{children}</DataProvider>;
+}
+
+function StateList({ unknown }: { unknown: string }) {
+  const { top, bottom } = useSafeAreaInsets();
+  return (
+    <ScrollView contentContainerClassName="px-5" contentContainerStyle={{ paddingTop: top + 24, paddingBottom: bottom + 24 }}>
+      <Text accessibilityRole="header" className="text-2xl font-semibold text-foreground">Sample states</Text>
+      <Text className="mt-1 mb-3 text-base text-text-secondary">{`There is no state "${unknown}". These exist:`}</Text>
+      {Object.keys(states).map(name => (
+        <Link key={name} replace href={`/state/${name}`} className="min-h-12 py-3 text-base text-foreground">{name}</Link>
+      ))}
+    </ScrollView>
+  );
+}

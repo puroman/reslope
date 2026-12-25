@@ -1,13 +1,15 @@
-import { Stack } from "expo-router";
-import { addServer } from "@/connections";
+import { useState } from "react";
+import { t } from "@/i18n";
+import { Message } from "@/parts/message";
 import { OpenLibrary } from "@/screens/open-library";
 
-export default function Index() {
+/** Until the app can sign in, it only says that it could use the server. */
+export default function FirstRun() {
+  const [usable, setUsable] = useState<{ name: string }>();
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-      {/* Checking the server, its messages and the sign-in come with the next piece. */}
-      <OpenLibrary onContinue={address => void addServer(address)} />
+      <OpenLibrary onFound={({ name }) => setUsable({ name })} />
+      {usable && <Message text={t("The app can use {name}. It can’t sign in yet.", usable)} onDone={() => setUsable(undefined)} />}
     </>
   );
 }

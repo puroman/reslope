@@ -34,7 +34,7 @@ import { Exit } from "./exit";
 import FollowDiscussion from "./follow-discussion";
 import { useT } from "./locale";
 import { LoveButton } from "./love-button";
-import { barRest, PlaceCard } from "./place-card";
+import { PlaceCard } from "./place-card";
 import { SavedDrafts } from "./saved-drafts";
 import { useCommentSession } from "./session";
 import { DeleteConfirm, ThreadHeader, ThreadView } from "./thread-view";
@@ -56,9 +56,7 @@ export type ShortcutsRef = RefObject<((key: PreviewKey) => void) | null>;
 
 export interface CommentWorkspaceProps {
   visible?: boolean;
-  floating: { reveal: () => void; actionSlot?: HTMLElement | null; indicatorSlot?: HTMLElement | null; compare?: (versions: ReaderVersion[]) => void;
-    /** Learns whether the bar hides the place of the open comment. */
-    onCover?: (covered: boolean) => void };
+  floating: { reveal: () => void; actionSlot?: HTMLElement | null; indicatorSlot?: HTMLElement | null; compare?: (versions: ReaderVersion[]) => void };
   slug: string;
   scope: CommentScope;
   filePath: string;
@@ -148,16 +146,6 @@ function usePageOrder(places: CommentPlaces | undefined) {
   const order = () => JSON.stringify([...getState()].sort((a, b) => a.y - b.y || a.x - b.x).map(({ threadId }) => threadId));
   const placed = useSyncExternalStore(subscribe, order, order);
   return useMemo(() => JSON.parse(placed) as string[], [placed]);
-}
-
-/** Whether the bar over the page hides the middle of this place, as it does with a page's own fixed bar. */
-function useCovered(places: CommentPlaces | undefined, id: string | undefined) {
-  const { subscribe, getState } = places ?? nowhere;
-  const covered = () => {
-    const place = id && getState().find(({ threadId }) => threadId === id), frame = places?.frame();
-    return Boolean(place && place.seen && frame && place.y + place.height / 2 < barRest(frame));
-  };
-  return useSyncExternalStore(subscribe, covered, () => false);
 }
 
 function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | null; onIdentityChange: (userId: string | null) => void }) {
@@ -310,7 +298,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     handledInitial.current = initialThreadId || null;
     props.onDismissInitialThread?.();
   }
-  const focusTrigger = () => (trigger.current?.offsetParent ? trigger.current : workspaceRef.current)?.focus();
+  // The controls are hidden while the panel is open, and only the next frame shows them again.
+  const focusTrigger = () => requestAnimationFrame(() => (trigger.current?.offsetParent ? trigger.current : workspaceRef.current)?.focus({ preventScroll: true }));
   function focusThread() {
     requestAnimationFrame(() => {
       const box = threadRef.current;
@@ -476,13 +465,6 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const waiting = `[${(offered || []).filter(draft => draft.kind === "create" && draft.anchor && draft.anchor.kind !== "document"
     && draft.scope.versionId === scope.versionId && mayContinue(draft) && draftKey(draft) !== writingKey).map(draft => JSON.stringify(draft)).join()}]`;
   const allShown = useMemo(() => drawnPins(everyPin, selected, JSON.parse(waiting) as PlacedDraft[]), [selected, everyPin, waiting]);
-  const covered = useCovered(places, pinned ? DRAFT_PLACE : selected?.thread.id), { onCover } = floating;
-  useEffect(() => {
-    if (!covered || !visible) return;
-    // A place may only pass by while the page scrolls to it.
-    const timer = setTimeout(() => onCover?.(true), 150);
-    return () => { clearTimeout(timer); onCover?.(false); };
-  }, [covered, visible, onCover]);
   useEffect(() => {
     // The first ones matter most, because the page only takes so many.
     onMarkersChange?.([...pinned ? [{ threadId: DRAFT_PLACE, anchor: pinned }] : [],
@@ -611,11 +593,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
 
   function closePanel() {
     if (changing()) return;
-    if (inside) closeThread();
+    // An open thread gives the keyboard back to its pin.
+    if (inside) closeThread(); else focusTrigger();
     if (target?.kind === "create" && !pinned) composer.leave();
     dismissInitial();
     setOpen(false);
-    focusTrigger();
   }
   function openPanel() {
     if ((pinned || selecting) && crowded()) cancel();
@@ -790,7 +772,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       {loading && !state.drawn && rows.length === 0 && <div role="status" className={cn("py-8 text-center text-muted-foreground", bodyText)}>{t("Loading comments…")}</div>}
       {view === "activity" ? <>
         <ActivityFeed items={happened.map(item => openedNew.has(item.id) ? { ...item, fresh: true } : item)} slug={slug}
-          onChoose={chooseRow} onCompare={floating.compare} />
+          onChoose={chooseRow} />
         <LoadMore feed={feed} state={state} />
       </> : <DiscussionList feed={feed} state={state} counts={counts} rows={listed} filters={filters} options={options} filePath={filePath} shownVersion={previewVersion}
         unread={unread.threads} selectedId={selected?.thread.id} onChoose={chooseRow} onResolve={resolveRow}
@@ -807,7 +789,6 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (target || begin(selected ? { kind: "reply", thread: selected } : { kind: "create", anchor: wholePage, scope: filteredScope })) composer.addImages(files);
   }
   const newComment = <ComposerForm {...box} kind="create" target={target} placeholder={t("Add a comment…")} />;
-  const nothingYet = counts !== null && counts.open + counts.resolved === 0;
   return (
     <div ref={workspaceRef} tabIndex={-1} className="comment-workspace"
       data-thread={visible && Boolean(selected || pinned) || undefined} data-panel={visible && panel ? "open" : "closed"}
@@ -826,12 +807,12 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         event.preventDefault();
         attach(files);
       }}>
-      {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} quiet={showing} />, floating.indicatorSlot)}
+      {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} open={counts?.open ?? 0} quiet={showing} />, floating.indicatorSlot)}
       {floating.actionSlot && createPortal(<>
         {engaged && <LoveButton {...liking} onPress={like} />}
         {mayComment && <Button variant="ghost" size="sm" className={barButton} ref={trigger} aria-label={t("Comments")} aria-expanded={visible && panel} title={t("Comments")}
           onClick={() => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); }}>
-          <MessageCircle size={16} /><span className="max-sm:truncate">{nothingYet && canCreate ? t("Comment") : counts?.open ?? total}</span>{unread.threads.size > 0 && <Dot label={t("Unread")} />}</Button>}
+          <MessageCircle size={16} /><span className="max-sm:truncate">{counts?.open ?? total}</span>{unread.threads.size > 0 && <Dot label={t("Unread")} />}</Button>}
       </>, floating.actionSlot)}
       {places && visible && <CommentPins places={places} pins={allShown} faint={faint} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={pressPin} />}

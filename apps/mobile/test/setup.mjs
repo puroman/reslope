@@ -2,6 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
+import { createElement, useEffect, useImperativeHandle, useRef } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -9,5 +10,121 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
   if (window[name]) globalThis[name] ??= window[name];
 }
 const web = await import("react-native-web");
-mock.module("react-native", () => web);
+/** What was read aloud. */
+globalThis.announced = [];
+Object.assign(web.AccessibilityInfo, { announceForAccessibilityWithOptions: text => { announced.push(text); } });
+// The web version drops the hint and the classes.
+const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
+mock.module("react-native", () => ({ ...web, TextInput, PlatformColor: name => name }));
+
+/** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
+globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
+mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() } }));
+mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
+mock.module("expo-file-system", () => ({
+  Paths: { document: "documents" },
+  File: class {
+    constructor(folder, name) { this.name = `${folder}/${name}`; }
+    get exists() { return phone.files.has(this.name); }
+    textSync() { return phone.files.get(this.name); }
+    writeSync(text) {
+      if (phone.full) {
+        phone.files.set(this.name, text.slice(0, 1));
+        throw new Error("No space left");
+      }
+      phone.files.set(this.name, text);
+    }
+    delete() { phone.files.delete(this.name); }
+    // As on both systems, what is in the way goes first and the move comes second.
+    moveSync(to, { overwrite } = {}) {
+      if (to.exists && !overwrite) throw new Error("Already there");
+      phone.files.delete(to.name);
+      if (phone.ends) throw new Error("The app was ended");
+      phone.files.set(to.name, phone.files.get(this.name));
+      phone.files.delete(this.name);
+    }
+  },
+}));
 mock.module("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>
+  createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel, ...Object.assign({}, ...modifiers) }, children ?? label);
+const box = ({ children }) => createElement("div", null, children);
+const Toolbar = Object.assign(box, { Button: button });
+// The parts of the router that a screen under test uses. A test puts the route's parameters into the page's address.
+mock.module("expo-router", () => ({
+  Link: web.Text,
+  Stack: { Screen: ({ options: { title } }) => title && createElement(web.Text, { role: "heading" }, title), Toolbar },
+  // A "leave" event stands for another screen that opens over this one.
+  useFocusEffect: effect => useEffect(() => {
+    let end = effect();
+    const leave = () => { end?.(); end = undefined; };
+    window.addEventListener("leave", leave);
+    return () => { window.removeEventListener("leave", leave); leave(); };
+  }, [effect]),
+  useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
+}));
+mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
+mock.module("uniwind", () => ({ useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
+
+// The systems' own parts, as plain elements. A modifier that handles a tap or a switch becomes its attribute, the others do nothing.
+const toggle = ({ label, isOn, onIsOnChange, children }) => createElement("button", { role: "switch", "aria-checked": isOn, onClick: () => onIsOnChange(!isOn) }, label ?? children);
+const symbol = ({ name, systemName, accessibilityLabel }) => createElement("i", { "data-icon": name ?? systemName, "aria-label": accessibilityLabel });
+const section = ({ title, header, footer, children }) => createElement("section", null, title && createElement("h3", null, title), header, children, footer);
+const listItem = ({ modifiers = [], leading, supportingText, trailing, children }) =>
+  createElement(modifiers.length ? "button" : "div", Object.assign({}, ...modifiers), leading, children, supportingText, trailing);
+const heading = ({ children }) => createElement("h2", null, children);
+const text = ({ children }) => createElement("span", null, children);
+const nothing = () => ({});
+mock.module("@expo/ui", () => ({
+  Host: box, RNHostView: box, Text: text, ListItem: listItem, FieldGroup: { Section: section, SectionHeader: heading, SectionFooter: box },
+  Icon: Object.assign(symbol, { select: ({ ios }) => ios }),
+}));
+mock.module("@expo/ui/swift-ui", () => ({
+  Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
+  Button: button, Form: box, Host: box, HStack: box, VStack: ({ modifiers = [], children }) => createElement("div", Object.assign({}, ...modifiers), children), RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
+  Menu: ({ label, children }) => createElement("nav", null, label, children),
+  Overlay: Object.assign(box, { Content: box }),
+  BottomSheet: ({ isPresented, children }) => isPresented && createElement("div", { role: "dialog" }, children),
+  LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
+}));
+mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
+  ["accessibilityAddTraits", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
+    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
+    .concat([["accessibilityLabel", label => ({ "aria-label": label })],
+      // A double click stands for dragging the sheet to its full height.
+      ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
+       ["shapes", { rectangle: nothing, capsule: nothing }]])));
+// As on an iPhone, a tap on a button also closes the alert and says so.
+const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
+  isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
+const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
+const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, SelectedLeadingIcon: () => null });
+/** What Android was asked for last: a snackbar, which `end` finishes, and a sheet that slid away, which takes until `sliding` is done.
+    Until Compose has drawn it, a snackbar's host refuses: once for `undrawn`. */
+globalThis.androidAsked = {};
+mock.module("@expo/ui/jetpack-compose", () => ({
+  Badge: box, BadgedBox: Object.assign(box, { Badge: box }), IconButton: button, FilledIconButton: button, HorizontalFloatingToolbar: box, Spacer: () => null, RNHostView: box, Snackbar: () => null,
+  DropdownMenuPopup: ({ expanded, children }) => expanded && createElement("nav", null, children), DropdownMenuGroup: box, DropdownMenuItem: menuItem,
+  SelectableDropdownMenuItem: Object.assign(({ selected, onClick, children }) => createElement("button", { role: "switch", "aria-checked": selected, onClick }, children), menuItem),
+  ModalBottomSheet: ({ ref, children }) => {
+    useImperativeHandle(ref, () => ({ hide: async () => { androidAsked.hidden = true; await androidAsked.sliding; } }));
+    return createElement("div", { role: "dialog" }, children);
+  },
+  SnackbarHost: ({ ref }) => {
+    // As in Compose, a message waits until the one before it is over.
+    const last = useRef();
+    useImperativeHandle(ref, () => ({ showSnackbar: async options => {
+      if (androidAsked.undrawn) { androidAsked.undrawn = false; throw new Error("No handler registered"); }
+      await last.current;
+      return last.current = new Promise(end => Object.assign(androidAsked, options, { end }));
+    } }));
+    return null;
+  },
+  Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Text: text, TextButton: button,
+  AlertDialog: Object.assign(dialog, { Title: heading, Text: box, DismissButton: box, ConfirmButton: box }),
+}));
+mock.module("@expo/ui/jetpack-compose/modifiers", () => ({
+  animateContentSize: nothing, fillMaxHeight: nothing, height: nothing, padding: nothing, size: nothing,
+  clickable: onClick => ({ onClick }), fillMaxSize: nothing, fillMaxWidth: nothing, testID: id => ({ "data-testid": id }), verticalScroll: nothing,
+  toggleable: (on, onClick, { role }) => ({ "aria-checked": on, onClick, role }),
+}));

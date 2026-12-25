@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It has one screen, which asks for the address of your server, and does not connect to it yet. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
+The start of an app for iPhone and Android, built on Expo and React Native. It has one screen, which asks for the address of your server and says whether the app can use it. It cannot sign in yet. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
 
 From the repository root, with Bun 1.5:
 
@@ -36,9 +36,59 @@ These are debug builds, which read their JavaScript from Expo's server. Start it
 bun run --cwd apps/mobile start
 ```
 
+If a new Tailwind class has no effect, stop the server and start it with `--clear`. It can keep an old stylesheet.
+
+## Open a screen in a sample state
+
+In a development build a link opens a screen in one state of the approved prototype, with sample data and no server:
+
+```text
+dev.reslope.app:/state/first-typing
+```
+
+The names are the prototype's. An unknown name shows the list. The states are in [`src/samples/state.tsx`](src/samples/state.tsx), and a new screen adds its own there. Release builds contain none of this.
+
+`shots` opens states on running devices, takes a light and a dark picture and writes one page per state, with the app beside the prototype at the same scale:
+
+```sh
+bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <command> --android <command> first-address first-typing
+```
+
+- `--out` is a folder outside the repository. `--prototype` holds the prototype's pictures, named like `first-typing-dark-ios.png`.
+- `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
+- The build has to be installed and Expo's server running. The devices are left in light mode.
+- A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
+- An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
+
+## What the app asks of the phone
+
+| System | Setting | Why |
+| --- | --- | --- |
+| Android | `INTERNET` | Requests to your server |
+| Android | `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, from AndroidX | Private to the app: other apps cannot send it messages |
+| Android | No backup | The app's data stays out of the owner's Google account. Moving to a new phone by cable may still copy it |
+| Android | Cleartext allowed | See below |
+| iPhone | Local network | The system asks the person when the app first opens a server on their own network |
+| iPhone | App Transport Security open | See below |
+
+This is what a release build has. A debug build also has `SYSTEM_ALERT_WINDOW` and `ACCESS_LOCAL_NETWORK`, both from React Native. A release build needs the second one too once it targets Android 17 ([#201](https://github.com/puroman/reslope/issues/201)).
+
+`app.json` blocks what templates and libraries add beyond this. A test reads the result from Expo's configuration. A library can still add a permission in the build itself, so look at a finished one after adding a native package:
+
+```sh
+$ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <file>.apk
+```
+
+**Servers without encryption.** Both systems let the app use `http` everywhere, because nobody knows the address of your server beforehand. So the app decides: it refuses `http` until the person turns on "Allow unencrypted servers", and again when they turn it off. Only `http` to the phone itself, such as `localhost`, needs no yes, because it never leaves the phone. That is one check in [`src/request.ts`](src/request.ts), which every request goes through. Never send one from another file. A test looks for that.
+
 ## How it fits the repository
 
+- **Data** reaches a screen only through [`useData()`](src/data.ts). The app fills it from the person's servers, a sample state from memory.
+
+- **Requests** go through [`sender()`](src/request.ts): no cookies, no redirects, nothing outside the one server.
+- **What the app keeps** is one JSON file each for the servers and the settings, through [`src/files.ts`](src/files.ts). A secret never goes there.
 - **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone.
+- **System parts** of a page, such as the header, groups of rows, icons, alerts, menus, sheets, short messages and floating buttons, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
 - **Shared code** such as [`packages/connections`](../../packages/connections) is read from its TypeScript source, without a build step.
 - **Text** goes through `t("English")` from [`src/i18n.ts`](src/i18n.ts), the same translator as on the web.
 - **Versions** of React Native and its libraries are the ones Expo names for its SDK, not the newest on npm. `bun run --cwd apps/mobile expo install --check` compares them.
@@ -51,4 +101,4 @@ bun run --cwd apps/mobile test
 bun run lint
 ```
 
-The tests draw a screen with React Native's web version, so they check what it says and does, not how it looks on a phone. The theme test compiles the real stylesheet for both systems.
+The tests draw a screen with React Native's web version, so they check what it says and does, not how it looks on a phone. The theme test compiles the real stylesheet for both systems. The release test bundles the app for both and fails if it finds sample data, which takes about 20 seconds.

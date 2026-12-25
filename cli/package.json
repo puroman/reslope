@@ -1,6 +1,6 @@
 {
   "name": "reslope",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Command-line client for Reslope",
   "license": "MIT",
   "repository": {
@@ -22,7 +22,8 @@
   ],
   "type": "module",
   "bin": {
-    "reslope": "./bin/reslope.js"
+    "reslope": "./bin/reslope.js",
+    "rslp": "./bin/reslope.js"
   },
   "files": [
     "bin",

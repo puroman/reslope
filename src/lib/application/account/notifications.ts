@@ -3,6 +3,7 @@ import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { resolveCommentAccess } from "@/lib/comments/access";
 import { commentResponse, commentBody } from "@/lib/comments/http";
 import { describeCommentPermissions } from "@/lib/comments/permissions";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { BrowserNotificationTarget } from "@reslope/contracts/browser";
 import { fail } from "@/lib/comments/store";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
@@ -81,7 +82,9 @@ export function readTarget(request: Request, { params }: { params: Promise<{ id:
     if (!/^[A-Za-z0-9_-]{1,200}$/.test(id)) return fail(404, "Notification not available");
     const url = new URL(request.url);
     url.search = "";
-    const browser = new Request(url, { headers: { cookie: request.headers.get("cookie") ?? "" }, signal: request.signal });
+    const account = request.headers.get(ACCOUNT_HEADER);
+    const headers = { cookie: request.headers.get("cookie") ?? "", ...(account !== null && { [ACCOUNT_HEADER]: account }) };
+    const browser = new Request(url, { headers, signal: request.signal });
     const target = await notificationTarget(await openInbox(browser), id);
     if (!target) return fail(404, "Notification not available");
     const { site, scope, threadId, messageId } = target;
