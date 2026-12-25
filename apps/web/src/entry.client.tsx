@@ -34,15 +34,20 @@ const standaloneDocument = Object.hasOwn(state.hydration.loaderData ?? {}, "shar
 listenForBackSteps();
 const router = createBrowserRouter(routes(keepLibrary(async (request, page) => {
   if (standaloneDocument || page === "share" || page === "authorize" || page === "activate") return redirectDocument(request.url);
+  let errorStatus: number | undefined;
   try {
     const headers = new Headers({ accept: SHELL_MEDIA_TYPE });
     if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
     const response = await fetch(request.url, { headers, signal: request.signal });
-    if (response.headers.get("content-type") !== SHELL_MEDIA_TYPE) throw new Error("Missing web route data");
+    if (response.headers.get("content-type") !== SHELL_MEDIA_TYPE) {
+      // Something in front of the app asks for another sign-in or refuses.
+      if (response.status < 500) errorStatus = response.ok ? 401 : response.status;
+      throw new Error("Missing web route data");
+    }
     return await response.json() as ShellPage;
   } catch (error) {
     if (request.signal.aborted) throw error;
-    return { page: "unavailable", locale: localeFor(document.documentElement.lang) ?? "en" } satisfies ShellPage;
+    return { page: "unavailable", locale: localeFor(document.documentElement.lang) ?? "en", errorStatus } satisfies ShellPage;
   }
 }, () => router)), { basename: state.basename, hydrationData: state.hydration });
 

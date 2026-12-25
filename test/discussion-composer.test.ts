@@ -447,7 +447,9 @@ describe("after a lost answer", () => {
     expect(composer.getState().text.body).toBe("Saved!");
     await composer.send();
     expect(visible()).toEqual(["Saved!"]);
-    expect(new Set(sentIds())).toEqual(new Set(["request-1", "request-2"]));
+    expect(new Set(sentIds())).toEqual(new Set(["request-1", "request-2", "request-3"]));
+    // The last one changed the comment that was there.
+    expect(outbox.send.mock.lastCall![0]).toMatchObject({ kind: "edit" });
   });
 
   it("keeps the new text when only the change fails", async () => {
@@ -459,9 +461,62 @@ describe("after a lost answer", () => {
     composer.type("New");
     outbox.send.mockImplementationOnce(outbox.send.getMockImplementation()!).mockRejectedValueOnce(refusal(409));
     await failing(composer);
-    expect(stored).toMatchObject([{ body: "New", requestId: "request-1", sent: { body: "Old" } }]);
+    expect(stored).toMatchObject([{ kind: "edit", messageId: "m-1", revision: 1, body: "New" }]);
+    expect(composer.getState().target).toMatchObject({ kind: "edit", message: { id: "m-1" } });
     await composer.send();
     expect(visible()).toEqual(["New"]);
+    expect(stored).toEqual([]);
+  });
+
+  it("asks before it replaces what another tab made of the comment", async () => {
+    const composer = start();
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Old");
+    await failing(composer);
+    const [[id, first]] = posts, newer = { ...first, ...message("From another tab"), id: first.id, revision: 2 };
+    posts.set(id, newer);
+    outbox.latest.mockResolvedValue(newer);
+    composer.type("New");
+    await failing(composer);
+    expect(visible()).toEqual(["From another tab"]);
+    expect(composer.getState()).toMatchObject({ conflict: { revision: 2 }, text: { body: "New" } });
+    composer.acceptConflict();
+    await composer.send();
+    expect(visible()).toEqual(["New"]);
+  });
+
+  it("does not bring back a comment that was deleted meanwhile, but sends new words", async () => {
+    const composer = start(), remove = () => { for (const [id, old] of posts) posts.set(id, { ...old, content: { state: "deleted" } } as CommentMessage); };
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Gone");
+    await failing(composer);
+    remove();
+    await composer.send();
+    expect(visible()).toEqual([null]);
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Gone too");
+    await failing(composer);
+    remove();
+    composer.type("Something else");
+    await composer.send();
+    expect(visible()).toEqual([null, null, "Something else"]);
+  });
+
+  it("takes an edit whose answer got lost as done", async () => {
+    const composer = start();
+    fate = ["after", undefined as never, "after"];
+    composer.open(comment());
+    composer.type("Old");
+    await failing(composer);
+    composer.type("New");
+    await failing(composer);
+    outbox.latest.mockResolvedValue([...posts.values()][0]);
+    await composer.send();
+    expect(visible()).toEqual(["New"]);
+    expect(composer.getState()).toMatchObject({ target: null, conflict: null });
   });
 });
 
