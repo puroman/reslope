@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { ensureAnonId } from "@/lib/anon";
 import { GET as tasks } from "@/lib/application/upload-jobs";
 import { GET as available, POST as claim } from "@/lib/application/identity/adopt";
@@ -9,7 +9,10 @@ import { getSite } from "@/lib/db-sites";
 import { mintSession } from "@/lib/session";
 import { createSite } from "@/lib/sites";
 
-afterEach(closeDbForTests);
+afterEach(async () => {
+  await closeDbForTests();
+  vi.unstubAllEnvs();
+});
 const origin = "https://account.example.org";
 async function member(subject: string) {
   const { id } = await upsertUser({ authProvider: "test", providerSubject: subject });
@@ -99,4 +102,19 @@ it("claims only the displayed IDs that still belong to this browser", async () =
   for (const ids of [undefined, null, [1], "all"]) expect((await submit(ids)).status).toBe(400);
   for (const ids of [[], [shown.id]]) expect(await (await submit(ids)).json()).toEqual({ adopted: 0, slugs: [] });
   for (const site of [late, foreign]) expect((await getSite(site.id))?.ownerId).toBeNull();
+});
+
+it("refuses a claim by somebody who became a guest during the request", async () => {
+  vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "work.example");
+  const { id } = await upsertUser({ authProvider: "test", providerSubject: "leaver", email: "leaver@work.example", emailVerified: true });
+  const { cookie } = await mintSession(new Request(origin), id), browser = ensureAnonId(new Request(origin));
+  const { site } = await createSite({ mode: "paste", html: "<p>Mine</p>" }, { anonOwnerId: browser.anonId! });
+  const submit = (late = async () => {}) => {
+    const request = new Request(origin + "/api/v1/me/adopt", { method: "POST", headers: { origin, cookie: cookie.split(";")[0] + "; " + browser.cookie!.split(";")[0] } });
+    return claim(Object.assign(request, { json: async () => { await late(); return { accountId: id, tenantId: "init", siteIds: [site.id] }; } }));
+  };
+  expect((await submit(async () => { await rbacQuery("UPDATE users SET guest_since=1 WHERE id=$1", [id]); })).status).toBe(403);
+  expect((await getSite(site.id))?.ownerId).toBeNull();
+  await rbacQuery("UPDATE users SET guest_since=NULL WHERE id=$1", [id]);
+  expect((await submit()).status).toBe(200);
 });

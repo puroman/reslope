@@ -110,13 +110,16 @@ it.each<[string, Roles]>([
   expect(list.length).toBeGreaterThan(160);
   for (const call of list) {
     const scope = Object.entries(opened).find(([, names]) => names.includes(call.name))?.[0], answers = [];
+    // Who does not administer the workspace hears that there is no such role.
+    const hidden = call.name.endsWith("bindings/:id?") && !workspace && !server;
     seen.add(call.name);
     for (const { headers, items } of personal) answers.push({ answer: await run(call, headers, items), items: call.method === "GET" ? shared : items });
     for (const [n, { answer, items }] of answers.entries()) {
       const { scopes } = personal[n], where = [call.name, scopes.join()];
       if (scope) {
         // Finding workspaces answers with those the person administers, so there is no role to lack.
-        const wanted = expected(scope, scopes, call.name), found = call.name.endsWith("resources?") && wanted?.startsWith("role") ? undefined : wanted;
+        const wanted = expected(scope, scopes, call.name), found = hidden || call.name.endsWith("resources?") && wanted?.startsWith("role") ? undefined : wanted;
+        if (hidden) expect([...where, answer.status]).toEqual([...where, 404]);
         expect([...where, refusal(answer)]).toEqual([...where, found]);
         expect([...where, answer.status === 401 || (answer.status === 403) !== !!found]).toEqual([...where, false]);
       } else if (fuller.includes(call.name) && server && scopes.includes("admin")) {
@@ -129,7 +132,7 @@ it.each<[string, Roles]>([
     for (const [n, { headers, items }] of oauth.entries()) {
       const answer = await run(call, headers, items), where = [call.name, n ? "read" : "full"];
       expect([...where, refusal(answer)]).toEqual([...where, undefined]);
-      if (scope && !call.name.endsWith("resources?")) expect([...where, [401, 403].includes(answer.status)]).toEqual([...where, true]);
+      if (scope && !call.name.endsWith("resources?")) expect([...where, (hidden && !n ? [404] : [401, 403]).includes(answer.status)]).toEqual([...where, true]);
       if (fuller.includes(call.name)) expect(answer.text).not.toMatch(/"isAdmin":true|platform-admin/);
     }
   }

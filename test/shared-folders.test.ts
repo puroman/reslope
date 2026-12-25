@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { PUT as file } from "@/lib/application/account/filing";
+import { POST as importFolders } from "@/lib/application/account/folder-import";
 import { POST as move } from "@/lib/application/account/sharing-move";
 import { POST as changeFolder } from "@/lib/application/account/sharing-scopes";
 import { GET as readMain } from "@/lib/application/main-sharing";
@@ -10,7 +12,7 @@ import { mainAccessBySlug } from "@/lib/listing-access";
 import { mintSession } from "@/lib/session";
 import { canReadSite } from "@/lib/share";
 import { createSite } from "@/lib/sites";
-import { assignUserSite, createUserFolder } from "@/lib/filing-service";
+import { assignUserSite, createUserFolder, getFolderState } from "@/lib/filing-service";
 
 const origin = "https://hub.example";
 beforeEach(() => vi.stubEnv("RESLOPE_PUBLIC_URL", origin));
@@ -31,7 +33,7 @@ async function fixture(domain = "work.example") {
     return handler(send({ ...body, confirmation: preview.confirmation }));
   };
   return {
-    user, site,
+    user, site, send, folderId: folder.id,
     folder: (change: object) => confirmed(changeFolder, { folderId: folder.id, ...change }),
     moveOut: () => confirmed(move, { slugs: [site.slug], folderId: null }),
     state: async () => (await readMain(new Request(origin, { headers: { cookie } }), { params: Promise.resolve({ slug: site.slug }) })).json(),
@@ -101,4 +103,44 @@ it.each(["stop", "move"])("lets a guest end folder sharing (%s) and keeps the ar
   expect((await (way === "stop" ? f.folder({ enabled: false }) : f.moveOut())).status).toBe(200);
   expect(await f.open()).toBe(false);
   expect(await f.state()).toMatchObject({ policy: { audience: "private" }, source: "manual" });
+});
+
+it("lets people file what they can open without a role, and nothing else", async () => {
+  const author = await fixture(), reader = await fixture(), { slug } = author.site, { folderId, send, user } = reader;
+  const state = async () => (await getFolderState(user.id)).assign[slug];
+  const local = { v: 1, folders: [{ id: "x", name: "Launch", createdAt: 1 }], assign: { [slug]: "x" } };
+  const ways = {
+    menu: async (to: string | null) => (await move(send({ slugs: [slug], folderId: to }))).status,
+    api: async (to: string | null) => (await file(send({ slug, folderId: to }))).status,
+    import: async () => (await (await importFolders(send(local))).json()).report.sitesFiled,
+  };
+  await author.folder({ enabled: true, policy: { audience: "private", comments: true } });
+  expect([await ways.menu(folderId), await ways.api(folderId), await ways.import(), await state()]).toEqual([404, 404, 0, undefined]);
+  await author.folder({ enabled: true, policy: { audience: "login", comments: true } });
+  expect([await ways.import(), await state()]).toEqual([1, folderId]);
+  expect([await ways.api(null), await state()]).toEqual([200, undefined]);
+  expect([await ways.api(folderId), await state()]).toEqual([200, folderId]);
+  const body = { slugs: [slug], folderId: null }, preview = await (await move(send(body))).json();
+  expect(preview).toMatchObject({ items: [], excluded: 1 });
+  expect([(await move(send({ ...body, confirmation: preview.confirmation }))).status, await state()]).toEqual([200, undefined]);
+  // An administrator who files what only that role opens leaves no trace of a visit.
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", user.email!);
+  await author.folder({ enabled: true, policy: { audience: "private", comments: true } });
+  const visits = async () => (await rbacQuery("SELECT 1 FROM admin_log WHERE action='site.view'")).length;
+  expect([(await move(send(body))).status, await ways.api(folderId), await visits()]).toEqual([200, 200, 0]);
+  await ways.api(null);
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", "");
+  await author.folder({ enabled: true, policy: { audience: "login", comments: true } });
+  // Sharing the reader's folder leaves the author's artifact as it is.
+  await ways.api(folderId);
+  await reader.folder(anyone);
+  expect(await author.open()).toBe(false);
+  // Nobody files in a workspace that is closed, not even the owner.
+  const closed = (at: number | null) => rbacQuery("UPDATE tenants SET disabled_at=$1 WHERE id=$2", [at, author.site.tenantId]);
+  onTestFinished(async () => { await closed(null); }); // Tests share it on PostgreSQL.
+  await closed(1);
+  const own = { v: 1, folders: local.folders, assign: { [author.site.slug]: "x" } };
+  expect((await file(author.send({ slug, folderId: null }))).status).toBe(404);
+  await rbacQuery("DELETE FROM folder_assignments WHERE user_id=$1", [author.user.id]);
+  expect((await (await importFolders(author.send(own))).json()).report.sitesFiled).toBe(0);
 });
