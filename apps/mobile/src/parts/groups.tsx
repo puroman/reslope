@@ -1,5 +1,5 @@
-import { Button, Form, HStack, Image, LabeledContent, Picker, RNHostView, Section, Spacer, Text, VStack } from "@expo/ui/swift-ui";
-import { accessibilityElement, accessibilityHidden, background, font, foregroundStyle, listRowBackground, listRowInsets, pickerStyle, scrollContentBackground, scrollEdgeEffectStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
+import { Button, Form, HStack, Image, LabeledContent, Menu, Picker, RNHostView, Section, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { accessibilityElement, accessibilityHidden, accessibilityHint, background, font, foregroundStyle, listRowBackground, listRowInsets, multilineTextAlignment, pickerStyle, scrollContentBackground, scrollEdgeEffectStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
 import { useWindowDimensions } from "react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useColors } from "@/theme";
@@ -18,6 +18,7 @@ type PlainRow = BaseRow & {
   icon?: never;
   kind?: never;
   opens?: never;
+  hint?: never;
   onPress?: never;
 } & ({ value: string; subtitle?: never } | { subtitle: string; value?: never });
 
@@ -28,6 +29,8 @@ type ActionRow = BaseRow & {
   kind?: "action" | "danger";
   /** What a tap leads to: another screen, a choice in a menu, or the browser. */
   opens?: "screen" | "choice" | "browser";
+  /** What a screen reader says after the title, where the eye sees nothing of it. */
+  hint?: string;
   onPress: () => void;
 } & ({ subtitle?: string; value?: never } | { subtitle?: never; value?: string });
 
@@ -96,40 +99,41 @@ function GroupRow(row: Row) {
     return <SwitchRow title={row.title} on={row.on} onChange={row.onChange} modifiers={[card]} />;
   }
 
-  if ("options" in row) {
-    const { title, options, chosen, onChoose } = row;
+  const choices = "options" in row && row.options.map((option, index) => <Text key={option} modifiers={[tag(index)]}>{option}</Text>);
+  if (choices && !stacked) {
     return (
-      <Picker selection={chosen} onSelectionChange={onChoose} modifiers={[card, pickerStyle("menu"), tint(colors["muted-foreground"])]}
-        label={<Text modifiers={[font({ textStyle: "body", weight: "medium" }), foregroundStyle(colors.foreground)]}>{title}</Text>}>
-        {options.map((option, index) => <Text key={option} modifiers={[tag(index)]}>{option}</Text>)}
+      <Picker selection={row.chosen} onSelectionChange={row.onChoose} modifiers={[card, pickerStyle("menu"), tint(colors["muted-foreground"])]}
+        label={<Text modifiers={[font({ textStyle: "body", weight: "medium" }), foregroundStyle(colors.foreground)]}>{row.title}</Text>}>
+        {choices}
       </Picker>
     );
   }
 
-  const { title, value, icon, kind, opens, onPress } = row;
+  const { title, value, icon, kind, opens, hint, onPress }: PlainRow | ActionRow = "options" in row ? { title: row.title, value: row.options[row.chosen]!, opens: "choice", onPress() {} } : row;
   const quiet = foregroundStyle(colors["muted-foreground"]);
   const strong = [
     font({ textStyle: "body", weight: kind === "danger" ? "regular" : "medium" }),
     foregroundStyle(kind === "action" ? colors["accent-text"] : kind === "danger" ? colors.destructive : colors.foreground),
   ];
   if (value && !onPress) return <LabeledContent label={<Text modifiers={strong}>{title}</Text>} modifiers={[card]}><Text modifiers={[font({ textStyle: "body" }), quiet]}>{value}</Text></LabeledContent>;
-  const below = row.subtitle ?? (stacked ? value : undefined);
+  const below = ("subtitle" in row ? row.subtitle : undefined) ?? (stacked ? value : undefined);
   const texts = (
-    <VStack alignment="leading" spacing={2}>
+    <VStack alignment="leading" spacing={2} modifiers={[multilineTextAlignment("leading")]}>
       <Text modifiers={strong}>{title}</Text>
       {below && <Text modifiers={[font({ textStyle: "footnote" }), quiet]}>{below}</Text>}
     </VStack>
   );
   if (!onPress) return <HStack modifiers={[card, accessibilityElement("combine")]}>{texts}</HStack>;
-  return (
-    <Button onPress={onPress} modifiers={[card]}>
-      <HStack spacing={12}>
-        {icon && <Image systemName={icons[icon] as SymbolName} modifiers={[...strong, accessibilityHidden(true)]} />}
-        {texts}
-        <Spacer />
-        {!stacked && value && <Text modifiers={[font({ textStyle: "body" }), quiet]}>{value}</Text>}
-        {opens && <Image systemName={ends[opens] as SymbolName} modifiers={[font({ textStyle: "footnote", weight: "semibold" }), quiet, accessibilityHidden(true)]} />}
-      </HStack>
-    </Button>
+  const label = (
+    <HStack spacing={12}>
+      {icon && <Image systemName={icons[icon] as SymbolName} modifiers={[...strong, accessibilityHidden(true)]} />}
+      {texts}
+      <Spacer />
+      {!stacked && value && <Text modifiers={[font({ textStyle: "body" }), quiet]}>{value}</Text>}
+      {opens && <Image systemName={ends[opens] as SymbolName} modifiers={[font({ textStyle: "footnote", weight: "semibold" }), quiet, accessibilityHidden(true)]} />}
+    </HStack>
   );
+  // The system's own row for a choice cuts the title off when large text needs a second line for the value.
+  if ("options" in row) return <Menu label={label} modifiers={[card]}><Picker selection={row.chosen} onSelectionChange={row.onChoose} modifiers={[pickerStyle("inline")]}>{choices}</Picker></Menu>;
+  return <Button onPress={onPress} modifiers={hint ? [card, accessibilityHint(hint)] : [card]}>{label}</Button>;
 }
