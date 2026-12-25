@@ -232,9 +232,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     else human(result);
   }
   /** For a change that cannot be taken back. Stops before anything is read when nobody can answer; then asks, with what was found. */
-  function confirmation(yes?: boolean) {
+  function confirmation(yes?: boolean, preview = true) {
     const ask = json() ? undefined : io.ask;
-    if (!yes && !ask) usage("This needs a confirmation: add --yes, or look first with --dry-run");
+    if (!yes && !ask) usage(preview ? "This needs a confirmation: add --yes, or look first with --dry-run" : "This needs a confirmation: add --yes");
     return async (question: string[]) => {
       if (yes || /^y(es)?$/i.test((await ask!([...question.map(line => oneLine(line)), t("Type yes to go on: ")].join("\n"))).trim())) return;
       throw new CliError("Nothing was changed.", EXIT.failed, { code: "cancelled" });
