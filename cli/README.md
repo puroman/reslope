@@ -240,8 +240,8 @@ the folder. A linked folder only works with the server it was linked on.
   `--max-chars` to trim it. `--file <relpath>` reads an original text file verbatim. Reading a
   report does not grant source access.
 - `export <slug> [--version-id <id>] [-o file]` saves a source ZIP and prints the version ID. It
-  defaults to the latest version. Source reads, exports and `fork <slug>` require editor-level
-  rights. Forking makes a separate copy at a new address.
+  defaults to the latest version. Source reads and exports require editor-level
+  rights. Whoever can open an artifact can [copy it](#copy-an-artifact-with-its-data) with `fork <slug>`.
 - `versions <slug>` lists the version history. `versions restore <slug> <versionId>` restores an
   earlier version as a new current version.
 - `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
@@ -291,6 +291,47 @@ artifact with an official version cannot become a draft: run `versions official 
 somebody changed the status meanwhile, the command exits with 4. You need to manage the artifact.
 
 A tag is one word (`email`) or `group:value`. Only administrators of the server add groups.
+
+### Copy an artifact with its data
+
+```bash
+reslope fork SLUG --check                    # can the shared data be copied, and how much?
+reslope fork SLUG --with-data                # a copy with the shared data, or no copy
+reslope fork SLUG --version-id ver_…         # a copy of an earlier version
+reslope set SLUG --data-copy off             # nobody can copy the data any more; "on" allows it again
+reslope export SLUG --with-data -o all.zip   # the files, with the data in .artifact-data/snapshot.sqlite
+```
+
+- Without `--with-data` a copy starts with empty data. With it, the copy gets the shared data that you can read. Values that
+  belong to one person are never copied.
+- If the data cannot be copied, nothing is copied and the command says why, for example `data_copy_disabled`. It never makes a
+  copy without the data instead.
+- `--data-copy` is for the owner. While it is `on`, which is the default, whoever can open the artifact can copy the data they can read
+  there. `off` counts for the owner too. `fork --check` shows the owner which it is (`othersMayCopy`).
+- `export --with-data` needs the right to manage the data. It writes only to a new file that only you can read, because the file holds what
+  people entered. The default name is `<slug>-with-data.zip`. It cannot be combined with `--manifest`.
+- If the answer to `fork` is lost, there may be a copy. Look with `reslope find` first: a repeat makes another one.
+
+### Hand over an artifact
+
+```bash
+reslope transfer SLUG --to bo@example.com --dry-run   # what would happen
+reslope transfer SLUG --to bo@example.com             # asks first; scripts and --json need --yes
+```
+
+Only the owner can do this, for one artifact at a time. The new owner must be a member of the artifact's workspace who has signed in with this
+verified address, and no guest. **You cannot take it back:** only the new owner can return it, or an administrator who gives a reason.
+
+| What | Afterwards |
+| --- | --- |
+| Your access | Only what the main link, a separate link or a role gives you |
+| Main link | Stays as it is. If it follows a shared folder or library of yours, it closes: the artifact becomes private |
+| Address, versions, comments, data, separate links, roles of others | Stay |
+| Folder and pins | Belong to each person, so the new owner does not get yours |
+| Connectors | Google Docs and Linear stop until the new owner connects their own account. Others go on with their keys |
+
+If you name the present owner, nothing is sent (`changed: false`). If the answer is lost, `reslope access show SLUG` shows the artifact only
+while it is yours.
 
 ### Work from comments
 

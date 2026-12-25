@@ -7,8 +7,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 10 | 4 | 6 |
-| Publishing and editing | 21 | 0 | 11 |
-| Finding and reading | 17 | 3 | 11 |
+| Publishing and editing | 25 | 0 | 7 |
+| Finding and reading | 18 | 3 | 10 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 18 | 0 | 16 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 137 | 10 | 81 |
+| **All** | 142 | 10 | 76 |
 
 ## Signing in and accounts
 
@@ -71,10 +71,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Show, set and clear the feed card | author | `reslope preview` | `reslope_set_preview` |
 | Delete an artifact | owner | `reslope delete` | `reslope_delete` |
 | Save a copy as my own artifact | reader | `reslope fork` | `reslope_fork` |
-| Copy a chosen version, or copy including its shared data | reader | Not yet | `reslope_fork` |
-| See whether data can be copied, and how much | reader | Not yet |  |
-| Allow or forbid copying the data | owner | Not yet |  |
-| Transfer an artifact to another member | owner | Not yet |  |
+| Copy a chosen version, or copy including its shared data | reader | `reslope fork --version-id --with-data` | `reslope_fork` |
+| See whether data can be copied, and how much | reader | `reslope fork --check` |  |
+| Allow or forbid copying the data | owner | `reslope set --data-copy` |  |
+| Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` |  |
 | Read the publishing guide | author | `reslope skill` | `reslope_guide` |
 | Get the agent skill, editor rule or project instructions as files | author | Not yet |  |
 | Get the set-up for connecting an agent, or the bookmark that publishes a page | anyone | Not yet |  |
@@ -102,7 +102,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Download a version as ZIP, or its manifest | reader | `reslope export` | `reslope_export` |
 | Download a public artifact without signing in | reader | Not yet |  |
 | Download the original file byte for byte | reader | Not yet |  |
-| Download a version together with its data | editor | Not yet |  |
+| Download a version together with its data | editor | `reslope export --with-data` |  |
 | Save the picture of an artifact, to look at it without a browser | reader | Not yet |  |
 | Save the picture that chats show for a link | reader | Not yet |  |
 | Open an artifact or version in the browser, or print its address | reader | Not yet |  |

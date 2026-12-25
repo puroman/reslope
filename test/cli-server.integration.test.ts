@@ -920,6 +920,61 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await reslope(operator, "folders", "list")).toMatchObject({ code: 1, value: undefined });
   });
 
+  it("copies an artifact with its data, and hands one over to a new owner", async () => {
+    const mine = (...args: string[]) => done("owner", ...args), member = "member@team.example.test", rules = join(dir, "db.json"), next = join(dir, "next.html"), zip = join(dir, "with-data.zip");
+    writeFileSync(rules, JSON.stringify({ db: {} }));
+    writeFileSync(next, "<!doctype html><title>Tide</title><p>Second table</p>");
+    const { slug } = await mine("publish", page, "--title", "Tide " + ++published, "--capabilities", rules), { currentVersionId: first } = await mine("info", slug);
+    await mine("data", "set", slug, "docs/one", JSON.stringify({ height: 4 }));
+    await mine("access", slug, "team");
+    expect(await done("team", "fork", slug, "--check")).toEqual({ slug, canCopyData: true, state: "ready", documents: 1, collections: 1 });
+    const copy = await done("team", "fork", slug, "--with-data"), bare = await done("team", "fork", slug);
+    expect(copy).toMatchObject({ data: { documents: 1, collections: 1 } });
+    expect(JSON.stringify(await done("team", "data", "get", copy.slug, "docs/one"))).toContain('"height":4');
+    expect(JSON.stringify((await reslope("team", "data", "get", bare.slug, "docs/one")).value ?? null)).not.toContain("height");
+
+    await mine("update", slug, next, "--expected-version", first);
+    const old = await mine("fork", slug, "--version-id", first);
+    expect((await mine("read", old.slug)).text).toContain("Tide table");
+    expect((await mine("read", slug)).text).toContain("Second table");
+
+    expect(await mine("export", slug, "--with-data", "--out", zip)).toMatchObject({ file: zip, withData: true });
+    expect(await reslope("team", "export", slug, "--with-data", "--out", zip + "2")).toMatchObject({ code: 1, value: undefined });
+    expect([existsSync(zip), existsSync(zip + "2")]).toEqual([true, false]);
+
+    const copies = async () => (await done("team", "find", "--limit", "200")).owned.length, before = await copies();
+    expect(await reslope("team", "set", slug, "--data-copy", "off")).toMatchObject({ code: 1, value: undefined });
+    expect(await mine("set", slug, "--data-copy", "off")).toMatchObject({ dataCopy: false });
+    expect(await mine("fork", slug, "--check")).toMatchObject({ canCopyData: false, state: "disabled", othersMayCopy: false });
+    for (const account of ["team", "owner"] as const) expect(await reslope(account, "fork", slug, "--with-data")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("data_copy_disabled") });
+    expect(await copies()).toBe(before);
+
+    expect(await reslope("team", "transfer", slug, "--to", member, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Only its owner can") });
+    expect(await reslope("owner", "transfer", slug, "--to", "nobody@team.example.test", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("user_not_found") });
+    expect(await mine("transfer", slug, "--to", member, "--dry-run")).toMatchObject({ changed: true, mainLinkCloses: false, dryRun: true });
+    expect(await mine("set", slug, "--title", "Still mine")).toMatchObject({ title: "Still mine" });
+    expect(await mine("transfer", slug, "--to", member, "--yes")).toMatchObject({ owner: member, ownerId: actors.team.id, changed: true });
+    expect(await done("team", "transfer", slug, "--to", member, "--yes")).toMatchObject({ changed: false });
+    expect(await done("team", "set", slug, "--data-copy", "on")).toMatchObject({ dataCopy: true });
+    expect((await reslope("owner", "set", slug, "--data-copy", "off")).code).toBe(1);
+    expect((await reslope("owner", "delete", slug)).code).toBe(1);
+    expect(await reslope("owner", "access", "show", slug)).toMatchObject({ code: 1, value: undefined });
+    // The main link stays open to the workspace.
+    expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(200);
+
+    // A main link that follows a folder of the old owner closes.
+    const filed = await publish(), { folder } = await mine("folders", "create", "Handover");
+    await mine("folders", "share", folder.id, "--audience", "team", "--yes");
+    await mine("set", filed, "--folder", folder.id, "--confirm");
+    expect((await get("collaborator", "/api/v1/artifacts/" + filed)).status).toBe(200);
+    // The operator token has no list of its own, so it cannot say in advance.
+    expect(await done(operator, "transfer", filed, "--to", member, "--dry-run")).toMatchObject({ changed: true, mainLinkCloses: null, dryRun: true });
+    expect(await mine("transfer", filed, "--to", member, "--yes")).toMatchObject({ mainLinkCloses: true });
+    for (const account of ["owner", "collaborator"] as const) expect((await get(account, "/api/v1/artifacts/" + filed)).status).toBe(404);
+    expect(await done("team", "access", "show", filed)).toMatchObject({ artifacts: [{ audience: "private", source: "manual" }] });
+    await mine("folders", "delete", folder.id, "--yes");
+  });
+
   it("shares a folder, moves an artifact out and in, and stops the sharing", async () => {
     // This person has no sharing defaults of their own, so what follows nothing is private.
     const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];

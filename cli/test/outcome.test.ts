@@ -73,6 +73,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "lifecycle set": { args: ["SLUG", "retired"], refused: 3, missing: 1 },
   "edit": { args: ["SLUG", "index.html", "--old", "Tide", "--new", "Wind", "--expected-version", "ver_1"], refused: 3, missing: 1 },
   "fork": { args: ["SLUG"], refused: 3, missing: 1 },
+  "transfer": { args: ["SLUG", "--to", "bo@example.com", "--yes"], refused: 3, missing: 1 },
   "info": { args: ["SLUG"], refused: 3, missing: 1 },
   "find": { refused: 3, missing: none },
   "tags": { args: ["SLUG", "type:report"], refused: 3, missing: 1 },
@@ -198,7 +199,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     const { code, value, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, "nowhere", args));
     expect(code, err.join("\n")).toBe(missing);
     expect(value).toBeUndefined();
-    expect(error).toMatchObject({ code: "not_found", message: expect.stringContaining("site not found") });
+    expect(error).toMatchObject({ code: "not_found", message: expect.stringMatching(/(site|artifact) not found/) });
   });
   it(`${name}: an unknown option exits 2`, async ({ dir, server }) => {
     signIn(server);

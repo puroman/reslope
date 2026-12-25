@@ -54,10 +54,10 @@ author | Show and replace tags | GET /api/v1/artifacts/{slug}/tags, PUT /api/v1/
 author | Show, set and clear the feed card | GET /api/v1/artifacts/{slug}/preview, PUT /api/v1/artifacts/{slug}/preview, DELETE /api/v1/artifacts/{slug}/preview | preview | reslope_set_preview
 owner | Delete an artifact | DELETE /api/v1/artifacts/{slug} | delete | reslope_delete
 reader | Save a copy as my own artifact | POST /api/v1/artifacts/{slug}/fork | fork | reslope_fork
-reader | Copy a chosen version, or copy including its shared data | POST /api/v1/artifacts/{slug}/fork | gap | reslope_fork
-reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{slug}/fork | gap | -
-owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | gap | -
-owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | gap | -
+reader | Copy a chosen version, or copy including its shared data | POST /api/v1/artifacts/{slug}/fork | fork --version-id --with-data | reslope_fork
+reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{slug}/fork | fork --check | -
+owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | set --data-copy | -
+owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | transfer SLUG --to EMAIL | -
 author | Read the publishing guide | GET /for-agents.md | skill | reslope_guide
 author | Get the agent skill, editor rule or project instructions as files | GET /for-agents/skill.zip, GET /for-agents/AGENTS.md, GET /for-agents/cursor-rule.mdc, GET /for-agents/guide.md | gap | -
 anyone | Get the set-up for connecting an agent, or the bookmark that publishes a page | - | gap | -
@@ -82,7 +82,7 @@ reader | Search inside one artifact | GET /api/v1/artifacts/{slug}/grep | grep |
 reader | Download a version as ZIP, or its manifest | GET /api/v1/artifacts/{slug}/export | export | reslope_export
 reader | Download a public artifact without signing in | GET /api/v1/artifacts/{slug}/export | gap | -
 reader | Download the original file byte for byte | GET /api/v1/artifacts/{slug}/download | gap | -
-editor | Download a version together with its data | GET /api/v1/artifacts/{slug}/export | gap | -
+editor | Download a version together with its data | GET /api/v1/artifacts/{slug}/export | export --with-data | -
 reader | Save the picture of an artifact, to look at it without a browser | GET /api/thumbnails/{slug} | gap | -
 reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.png, GET /v/{token}/og-image.png, GET /api/slack/card/{slug} | gap | -
 reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | gap | -
