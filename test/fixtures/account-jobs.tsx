@@ -17,7 +17,6 @@ const account = {
   oidcEnabled: true, isAdmin: false,
   user: { id: "sam", displayName: "Sam Rivera", email: "sam@example.org", avatarUrl: null },
 };
-const page = location.pathname === "/me/claim" ? "claim" : "account";
 function Hint() {
   return <PackageUploadHint model={usePackageJobs("sam")} versionId="ver_one" />;
 }
@@ -29,7 +28,7 @@ const router = createBrowserRouter([{ path: "*", element: location.pathname === 
   <WelcomeNotice />
   {location.pathname === "/filter" && <Filter />}
   <WorkspaceLayout account={account}>
-    <AccountPage data={{ page, account, base: location.origin, locale: "en" }} />
+    <AccountPage data={{ page: "account", account, locale: "en" }} />
   </WorkspaceLayout>
 </> }]);
 

@@ -8,7 +8,7 @@ import { buildProgram } from "../cli/src/cli";
 
 const TABLE = "cli/test/abilities.txt", GAPS = "cli/test/ability-gaps.txt", PAGE = "docs/CLI-COVERAGE.md";
 
-// What gives an agent more power needs a person. The owner approved these ten; each stands for one ability.
+// What gives an agent more power needs a person. The owner approved these nine; each stands for one ability.
 const exceptions: Record<string, string> = {
   E1: "A token could otherwise create more tokens.",
   E2: "A token could otherwise let more programs in.",
@@ -18,7 +18,6 @@ const exceptions: Record<string, string> = {
   E6: "It lets an artifact call an outside service with the owner's key.",
   E7: "The consent page belongs to the provider.",
   E8: "It needs eyes.",
-  E9: "It needs a mouse.",
   E10: "They are stored only in that browser.",
 };
 
@@ -162,8 +161,8 @@ it.each<[string, (lists: Lists) => unknown, string]>([
   ["a removed command", ({ code }) => code.commands.delete("grep"), '"Search inside one artifact" is covered by "grep", which does not exist'],
   ["a removed option", ({ code }) => code.commands.set("access", []), '"Let viewers edit, view only, or inherit" is covered by "access --viewers", which does not exist'],
   ["a new gap", lists => { row(lists, "List folders").how = "gap"; row(lists, "Move an artifact to a folder").how = "folders list, set --folder"; }, '"List folders" is a new gap'],
-  ["a closed gap that is still listed", lists => { row(lists, "List pinned artifacts").how = "find"; }, '"List pinned artifacts" is no longer a gap'],
-  ["a gap whose planned command exists", ({ gaps }) => gaps.set("List pinned artifacts", "find --public"), '"List pinned artifacts" is a gap, but "find --public" exists'],
+  ["a closed gap that is still listed", ({ gaps }) => gaps.set("List folders", "folders tree"), '"List folders" is no longer a gap'],
+  ["a gap whose planned command exists", ({ gaps }) => gaps.set("Stop all sharing at once", "find --public"), '"Stop all sharing at once" is a gap, but "find --public" exists'],
   ["an exception nobody approved", lists => { row(lists, "Approve a new device or command line").how = "exception E11"; }, "Exception E11 is not approved"],
   ["a route that is an ability and is not", ({ table }) => table.at(-1)!.uses.push("GET /healthz"), "GET /healthz is listed twice"],
 ])("notices %s", (_, change, message) => {

@@ -17,6 +17,7 @@ import { recordRbacAudit, tenantActive } from "./rbac-access";
 import type { RbacQuery } from "./rbac-store";
 import { resolveSession } from "./session";
 import { hashPasscode, passcodeProofExpiry, provePasscode } from "./sharing/passcodes";
+import { auditor } from "./token-powers";
 import type { Session, Share, ShareRow, Site } from "./types";
 
 export { isLive } from "./access";
@@ -125,7 +126,7 @@ export async function readAccess(request: Request, site: Site, session?: Session
   if (audit && result === "admin") {
     if (grant.source === "management") {
       const reason = managementReason(request) ?? "";
-      await recordRbacAudit(rbacQuery, site.tenantId, account?.userId ?? null, "site.read", site.id, reason);
+      await recordRbacAudit(rbacQuery, site.tenantId, auditor(account), "site.read", site.id, reason);
     } else {
       const admin = await resolveAdmin(request, account);
       await recordAdminRead(request, admin!, site);

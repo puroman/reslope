@@ -51,6 +51,7 @@ In the CLI, add `--json` and decide by the exit code: 0 done, 1 failed or not fo
 needed, 4 changed meanwhile, 5 partly done. Only `grep` differs: 1 without an error means no match. Standard output
 holds one JSON value or nothing. An error is the last line on standard error,
 `{"error":{"code","message","next"}}`, where `next`, if present, is the command to run.
+`reslope help --json` lists every command with its arguments and options; `reslope help --json comments` only one group.
 
 Use `reslope://skill` for this reference and `docs/MCP.md` in the repository for the catalog and migration
 notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-comments`, `find-template` and
@@ -63,7 +64,7 @@ notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-
 | Download | Destination |
 | --- | --- |
 | [Skill ZIP](https://reslope.example.com/for-agents/skill.zip) | Unpack `reslope/SKILL.md` and `references/{guide,import}.md` under `~/.claude/skills` for Claude Code or `~/.agents/skills` for Codex, Cursor and similar clients. |
-| [Repository instructions](https://reslope.example.com/for-agents/AGENTS.md) | Replace the block from `<!-- reslope` through `<!-- /reslope -->` in `AGENTS.md`. The installer at `/for-agents` handles replacement. |
+| [Repository instructions](https://reslope.example.com/for-agents/AGENTS.md) | Replace the block from `<!-- reslope` through `<!-- /reslope -->` in `AGENTS.md`. The commands at the end of `/for-agents/reference` handle replacement. |
 | [Cursor rule](https://reslope.example.com/for-agents/cursor-rule.mdc) | Save as `.cursor/rules/reslope.mdc`. |
 
 These carry the local policy and guide version. MCP Skills clients can discover `skill://reslope/SKILL.md` with
@@ -92,7 +93,9 @@ change.
 Browser, CLI and MCP logins can differ. Reuse a valid connection. An operator can administer the server but has
 no personal library or folders. Never test identity by publishing. Never ask for credentials in chat.
 
-CLI for operators: server administration is under `reslope admin`; see `reslope admin --help`.
+CLI for administrators: server administration is under `reslope admin`; see `reslope admin --help`. It needs
+`reslope login --allow admin`, which an administrator approves in the browser, or the operator token. Ask for this
+only if the person wants you to administer the server.
 
 ### Direct HTTP sign-in
 
@@ -243,8 +246,8 @@ Unfiled). Check `ok`, `slug` and `folderId`.
 
 ```bash
 reslope folders list --json
-reslope move --folder "<folder-id>" -- "<artifact-slug>"
-reslope move --unfiled -- "<artifact-slug>"
+reslope set "<artifact-slug>" --folder "<folder-id>"
+reslope set "<artifact-slug>" --folder none
 ```
 
 ```bash
@@ -256,8 +259,12 @@ curl -sS -X PUT "$BASE/api/v1/me/folders/assignments" \
 
 Choose one destination. Use `--json` for structured output or `folderId:null` over HTTP to unfile. This changes
 only your filing in flat personal folders. Content, ownership and access stay the same. If either folder is
-shared, a 409 asks you to review the sharing changes in the app first. Unknown or inaccessible targets fail
-without a fallback. Report a failed move separately and retry only the move.
+shared, `reslope_move` and this HTTP call answer 409. `reslope set --folder` then shows how access changes: `--dry-run`
+only shows it, `--confirm` applies it once the owner agrees. To share a
+folder, use `reslope folders share <folder-id> --audience team`. Unknown or inaccessible targets fail without a
+fallback. Report a failed move separately and retry only the move. The CLI also manages folders and pins, and files
+several artifacts at once: see `reslope folders --help`, `reslope pins --help` and `reslope set --help`.
+`reslope fork --help` explains copies with their shared data, and `reslope transfer --help` a new owner.
 
 ## Prepare a release
 
@@ -567,7 +574,7 @@ tags-only update changes only tags. Inspect `newTags` for accidental near-duplic
 
 Finish a new report, prototype or gallery with a visual. Quick uploads can use automatic capture and documents
 use their covers. Prefer one recognizable interaction, the chart that supports the conclusion or a
-before-and-after pair. Keep the artifact's visual identity. The title and description already appear below. Use
+before-and-after pair. Keep the artifact's visual identity. The title already appears below. Use
 only information visible to that audience. See `reslope://preview-skill` and the blank
 `reslope://preview-template`. Check the result at thumbnail size.
 
@@ -1223,8 +1230,8 @@ belongs to `anonymous`.
   policy permits. Account-owned work ignores it. It never proves ownership.
 - Report the credential file location and any `expiresAt` deadline (epoch milliseconds, null for no timer).
   Explain the risk of losing both cookie and management token. Offer to attach unowned work to an account.
-- In the creating browser, sign in, open **My sites**, inspect the claim notice and default publishing
-  workspace, then explicitly confirm adoption. Login alone leaves ownership untouched. The original cookie and
+- In the creating browser, sign in, open **Settings**, check the titles and workspace under **Made in this
+  browser**, then choose **Add to library**. Login alone leaves ownership untouched. The original cookie and
   account session matter. A saved token, browser storage value or share link cannot replace ownership proof.
 - For a lost browser, operator-created work or a historical unowned artifact, give the user the site address and
   intended verified email for an administrator. **Administration → Sites → Assign owner** requires an active

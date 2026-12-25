@@ -3,15 +3,17 @@ import { session, WebContentsView, type WebPreferences } from "electron";
 import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
-import { destination, isSignOut, mayInterfaceRequest, serverOf } from "./rules";
+import { createSidebar, type PageSidebar } from "./sidebar";
+import { destination, isSignOut, mayInterfaceRequest, namesAccount, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
+  onSidebar(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
-  /** Whether the server answers. */
-  reached(): Promise<boolean>;
+  /** Whether the server answers, and is neither too old nor too new. */
+  reached(): Promise<SessionState>;
   /** Makes sure that the person of this connection is signed in. Null if it has no person. */
   session(): Promise<SessionState | null>;
   /** The id of this connection's person. */
@@ -20,29 +22,33 @@ interface Host {
   signOut(): Promise<boolean>;
   /** The interface asks for a sign-in, and the connection has no person. */
   signIn(): void;
+  /** The person wants to go on as somebody else on this server. */
+  switchAccount(): void;
 }
 
-/** `renewed` is a new session, so what the page has loaded so far was for nobody. */
-export type SessionState = "ready" | "renewed" | Exclude<Trouble, "loading" | "ended">;
+export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
 
 export interface ServerView {
   view: WebContentsView;
+  sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** The person has signed out outside the page. */
+  signedOut(): void;
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, inFront, reached, session: personsSession, account, signOut, signIn }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
   let prepared: { address: string } | null = null;
-  guardSession(own, server, address => address === prepared?.address, account);
+  guardSession(own, server, address => address === prepared?.address, account, ready);
   serveFiles(own, server);
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void checkSession().then(person => { if (!person) signIn(); }));
+  guardContents(contents, server, () => void signInAgain(), switchAccount);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
   };
@@ -50,6 +56,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.once("destroyed", () => own.off("will-download", download));
   // A page cannot stop a reload, and the question it could ask would be a dialog of its own.
   contents.on("will-prevent-unload", event => event.preventDefault());
+
+  // Asynchronous, so that a page that has just closed is a refusal like any other.
+  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onSidebar);
 
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
   /** Chromium left the page in the view empty. */
@@ -61,15 +70,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   };
   const show = () => { if (drawn && answered) set(null); };
 
-  /** The last page load was for a new session. If the page needs one again, its cookie does not stay, and loading once more would not help. */
-  let renewed = false;
   function settle(result: SessionState) {
-    if (result === "renewed" && !renewed) {
-      renewed = true;
-      return reload();
-    }
-    if (result === "ready") renewed = false;
-    if (result === "ready" || result === "renewed") {
+    if (result === "ready") {
       answered = true;
       return show();
     }
@@ -77,11 +79,38 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     turn++;
     set(result);
   }
-  /** Runs when the interface seems to be signed out. Resolves to false if the connection has no person. */
+  /** The session cookie after the last check, and until when the app does not check it again. */
+  let sure = { cookie: "", until: 0 };
+  const cookie = async () => (await own.cookies.get({ url: server.origin })).find(({ name }) => name.endsWith("reslope_session"))?.value ?? "";
+  async function check() {
+    const result = await personsSession();
+    if (result === "ready") sure = { cookie: await cookie(), until: Date.now() + 60_000 };
+    return result;
+  }
+  /**
+   * What the interface asks for the person waits here until the person has a session. A session can end while its page is shown, and a request that
+   * then failed, or a new load of the page, would lose what the person is doing. If there is no session, the request goes on and the server refuses it.
+   * False if the person signed out: then it never leaves.
+   */
+  async function ready(method: string, address: string) {
+    if (trouble === "signed-out") return false;
+    // Not again while the app says what is wrong.
+    if (trouble && trouble !== "loading" || !wantsSession(method, address, server)) return true;
+    // The interface loads its page again when the answer names nobody, so a session that has just ended must be found before it asks.
+    const asksWho = !namesAccount(method, address, server);
+    return !asksWho && Date.now() < sure.until && await cookie() === sure.cookie || await check() !== "signed-out";
+  }
+  /** Runs when the interface seems to be signed out. */
   async function checkSession() {
-    const mine = turn, result = await personsSession();
+    const mine = turn, result = await check();
     if (result && result !== "ready" && mine === turn && !contents.isDestroyed()) settle(result);
-    return result !== null;
+    return result;
+  }
+  /** The page shows that nobody is signed in, and the person wants to go on. It can only have been told so in the minute before a check, so it loads again. */
+  async function signInAgain() {
+    const result = await checkSession();
+    if (!result) signIn();
+    else if (result === "ready" && !contents.isDestroyed()) reload();
   }
   // When the request leaves, because the person stays signed out whatever the server answers. Never for an uploaded page, whose origin is always another one.
   own.webRequest.onSendHeaders(({ method, url, initiatorOrigin }) => {
@@ -90,8 +119,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   });
   own.webRequest.onCompleted(details => {
     const { statusCode, url } = details;
-    // Not again while the app says what is wrong.
-    if (statusCode === 401 && fromInterface(details, server) && mayInterfaceRequest(url, server) && (!trouble || trouble === "loading")) void checkSession();
+    if (statusCode !== 401 || !fromInterface(details, server) || !mayInterfaceRequest(url, server) || trouble && trouble !== "loading") return;
+    // The page stays, and what it asks for next gets its answer.
+    sure.until = 0;
+    void checkSession();
   });
 
   let disarm = () => {};
@@ -124,19 +155,21 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // A page that is shown stays while the next one loads.
     if (trouble) set("loading");
     arrived = drawn = answered = false;
-    void personsSession().then(async result => {
-      const next = result ?? (await reached() ? "ready" : "down");
+    void check().then(async result => {
+      const next = result ?? await reached();
       if (mine === turn && !contents.isDestroyed()) settle(next);
     });
   });
   contents.on("did-navigate", () => {
     arrived = true;
     broken = false;
+    sidebar.page(false);
   });
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
     drawn = true;
+    sidebar.page(true);
     show();
   });
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
@@ -166,9 +199,13 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   });
   contents.on("render-process-gone", () => {
     turn++;
+    sidebar.page(false);
     set("ended");
   });
-  contents.once("destroyed", () => disarm());
+  contents.once("destroyed", () => {
+    disarm();
+    sidebar.page(false);
+  });
 
   // The promise is of no use: it also fails when the load before this one was stopped.
   const open = (address: string) => { contents.loadURL(address).catch(() => {}); };
@@ -178,5 +215,5 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     open(isPage(contents.getURL()) ? contents.getURL() : home);
   };
   open(home);
-  return { view, reload };
+  return { view, sidebar, reload, signedOut: () => settle("signed-out") };
 }

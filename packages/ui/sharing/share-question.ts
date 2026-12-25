@@ -12,6 +12,16 @@ type Words = Pick<ReturnType<typeof useUi>, "t" | "locale"> & { audience: Return
 export function editsByLink(audience: AccessAudience, { viewerAccess }: Pick<LinkState, "viewerAccess">) {
   return viewerAccess?.effective === "edit" && audience !== "private" && audience !== "passcode";
 }
+/**
+ * People on the list who may edit only because the link lets them. The server says for each of them whether it admits them.
+ * Not for an open link: it admits everybody, also accounts that may not edit, and Share says there who can edit.
+ */
+export function liftedByLink({ bindings }: Pick<Sharing["panel"], "bindings">, link: LinkState | null) {
+  const audience = link && accessAudience(link.policy);
+  if (!link || !audience || audience === "anyone" || !editsByLink(audience, link)) return [];
+  const below = (role?: string | null) => !role || role === "viewer" || role === "commenter";
+  return bindings.filter(({ person, roleId, access }) => person && access?.opensMainLink && below(roleId) && below(access.inheritedRole));
+}
 /** True when some of those who can open the link now can't afterwards. */
 export function losesAccess(from: AccessAudience, to: AccessAudience) {
   return from !== to && from !== "private" && to !== "anyone" && !(from === "tenant" && to === "login");
@@ -74,8 +84,8 @@ export function question(ask: Ask, { panel, link }: { panel: Sharing["panel"]; l
     ...more > 0 ? [countText(t, more, "{n} more person or group", "{n} more people or groups")] : [],
   ];
   return asked(t("Stop all sharing?"), t("Stop all sharing"), [
-    t(panel.owner && panel.owner.id === panel.viewerId ? "Only you and workspace administrators will be able to open “{title}”."
-      : "Only the owner and workspace administrators will be able to open “{title}”.", { title }),
+    t(panel.owner && panel.owner.id === panel.viewerId ? "Only you and administrators will be able to open “{title}”."
+      : "Only the owner and administrators will be able to open “{title}”.", { title }),
     losing.length > 0 && t("They lose access: {names}.", { names: new Intl.ListFormat(locale).format(losing) }),
     link.links > 0 && countText(t, link.links, "{n} separate link stops working for good.", "{n} separate links stop working for good."),
     link.policy.audience === "public" && t("It leaves the public list."),

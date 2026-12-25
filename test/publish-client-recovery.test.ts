@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { unzipSync, zipSync } from "fflate";
@@ -19,7 +19,7 @@ import { POST as open } from "@/lib/application/uploads";
 import { rbacQuery } from "@/lib/db";
 import { discardUploadSession } from "@/lib/upload-session";
 import { getVersion } from "@/lib/db-sites";
-import { runNextPackageJob } from "@/lib/package-jobs";
+import { dropExpiredPackageJobs, runNextPackageJob } from "@/lib/package-jobs";
 import { failJob, takeJob } from "@/lib/packages/jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { exportSiteZip } from "@/lib/sites";
@@ -107,6 +107,7 @@ async function endpoint(profile: Profile = "current") {
         throw new TypeError("commit reply lost");
       }
       default:
+        if (request.method === "DELETE") return cancel(request, context);
         await runNextPackageJob();
         return progress(request, context);
     }
@@ -183,8 +184,8 @@ describe("Continuing a transfer with a new CLI client", () => {
     expect(desk.versionId).not.toBe(original);
     // Cleanup may run again after the expired upload has already been swept.
     expect(await discardUploadSession(original)).toBe(true);
-    // Once before it looks at the upload, and once after it is found gone.
-    expect(desk.requests.slice(start).filter(route => route === "operations")).toHaveLength(4);
+    // Two before it looks at the upload, two after it is found gone, and one that finds the receipt of the expired opening.
+    expect(desk.requests.slice(start).filter(route => route === "operations")).toHaveLength(5);
     expect(desk.transfers.filter(name => name === "index.html")).toHaveLength(2);
   });
 
@@ -240,6 +241,43 @@ describe("Continuing a transfer with a new CLI client", () => {
     expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
   });
 
+  it.each([["copied", "first"], ["copied", "second"], ["empty", "first"], ["empty", "second"]])(
+    "publishes once after cancelling a failed package on two machines, the second journal %s, the %s one first", async (journal, starts) => {
+      const desk = await endpoint(), options = { title: randomUUID(), operationKey: "coast-both" }, first = join(desk.journal, ".."), second = first + "-2";
+      await desk.gallery();
+      desk.faults.loseReply = true;
+      await expect(desk.publish(options)).rejects.toThrow("commit reply lost");
+      const job = await takeJob(rbacQuery, desk.versionId, randomUUID(), Date.now());
+      await failJob(rbacQuery, job!, Object.assign(new Error("Folder refused"), { statusCode: 400 }), Date.now());
+      if (journal === "copied") await cp(first, second, { recursive: true });
+      expect(await desk.client().cancelUpload(desk.versionId)).toEqual({ cancelled: true });
+
+      const as = (profile: string) => { vi.stubEnv("RESLOPE_CONFIG_DIR", profile); return desk.publish(options); };
+      const { site } = await as(starts === "first" ? first : second);
+      expect((await as(starts === "first" ? second : first)).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
+      expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
+    });
+
+  it("publishes once from two machines with one key after the failed job of the first try has expired", async () => {
+    const desk = await endpoint(), options = { title: randomUUID(), operationKey: "coast-expired" };
+    await desk.gallery();
+    desk.faults.loseReply = true;
+    await expect(desk.publish(options)).rejects.toThrow("commit reply lost");
+    desk.faults.loseReply = false;
+    const first = desk.versionId, job = await takeJob(rbacQuery, first, randomUUID(), Date.now());
+    await failJob(rbacQuery, job!, Object.assign(new Error("Folder refused"), { statusCode: 400 }), Date.now());
+    await rbacQuery("UPDATE package_jobs SET expires_at=1 WHERE version_id=$1", [first]);
+    await rbacQuery("UPDATE upload_sessions SET created_at=1 WHERE version_id=$1", [first]);
+    await dropExpiredPackageJobs();
+    const { site } = await desk.publish(options);
+    expect(site.versionId).not.toBe(first);
+    await rm(desk.journal, { recursive: true });
+    // The second machine learns from its first try that the upload is gone.
+    await expect(desk.publish(options)).rejects.toThrow();
+    expect((await desk.publish(options)).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
+    expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
+  });
+
   it.each(["cancelled", "expired"])("publishes once with the access asked for after its upload was %s", async end => {
     const desk = await endpoint();
     await desk.gallery();
@@ -255,6 +293,45 @@ describe("Continuing a transfer with a new CLI client", () => {
     expect(site.versionId).not.toBe(original);
     expect((await desk.publish(options)).site).toMatchObject({ slug: site.slug, versionId: site.versionId, access: "team" });
     expect(desk.transfers.filter(name => name === "index.html")).toHaveLength(2);
+  });
+
+  it.each([["who opens the replacement", undefined], ["who opens the replacement", "team"], ["who comes second", undefined], ["who comes second", "team"]] as const)(
+    "publishes once after a cancellation when two machines share the key, finished by the one %s, access %s", async (finisher, visibility) => {
+      const desk = await endpoint(), options = { title: randomUUID(), operationKey: "harbour-both", visibility }, first = join(desk.journal, ".."), second = first + "-2";
+      await desk.gallery();
+      if (visibility) desk.faults.loseRequest = true;
+      else desk.faults.interruptFile = 3;
+      await expect(desk.publish(options)).rejects.toThrow(/request lost|transfer interrupted/);
+      desk.faults.loseRequest = false;
+      const original = desk.versionId;
+      await cp(first, second, { recursive: true });
+      expect(await desk.client().cancelUpload(original)).toEqual({ cancelled: true });
+
+      const as = (profile: string) => { vi.stubEnv("RESLOPE_CONFIG_DIR", profile); return desk.publish(options); };
+      desk.faults.interruptFile = desk.transfers.length + 2;
+      await expect(as(first)).rejects.toThrow("file transfer interrupted");
+      desk.faults.interruptFile = 0;
+      const order = finisher === "who comes second" ? [second, first] : [first, second];
+      const { site } = await as(order[0]);
+      expect(site.versionId).not.toBe(original);
+      // With access, the second machine repeats its own submission first. The server cannot tell it from another publication with this key.
+      if (visibility && finisher === "who opens the replacement") await expect(as(order[1])).rejects.toMatchObject({ code: "idempotency_conflict" });
+      else expect((await as(order[1])).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
+      expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
+    });
+
+  it("does not report what another machine published with the same key and other options", async () => {
+    const desk = await endpoint(), shared = { operationKey: "harbour-other", visibility: "team" } as const, mine = { ...shared, title: randomUUID() }, first = join(desk.journal, "..");
+    await desk.gallery();
+    desk.faults.loseRequest = true;
+    await expect(desk.publish(mine)).rejects.toThrow("publication request lost");
+    desk.faults.loseRequest = false;
+    expect(await desk.client().cancelUpload(desk.versionId)).toEqual({ cancelled: true });
+    vi.stubEnv("RESLOPE_CONFIG_DIR", first + "-other");
+    await desk.publish({ ...shared, title: randomUUID() });
+    vi.stubEnv("RESLOPE_CONFIG_DIR", first);
+    await expect(desk.publish(mine)).rejects.toMatchObject({ code: "idempotency_conflict" });
+    expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [mine.title])).toHaveLength(0);
   });
 
   it("gets the answer to a publication with access after its upload has expired", async () => {

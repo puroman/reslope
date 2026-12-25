@@ -1,14 +1,16 @@
 import { renderRetrievalHttpCall, type FindAnswer, type FindRequest, type Hit, type OutlineRow, type GrepAnswer, type GrepRequest, type PatchAnswer, type PatchRequest } from "./retrieval-contract.js";
 import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
+import { matches } from "./connections/server.js";
 import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
 import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
-  DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataReadOptions, DataReadRequest,
+  DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataProfiles, DataReadOptions, DataReadRequest,
   DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
 } from "./data-contract.js";
 import { t } from "./i18n.js";
+import type { CommentMention } from "./mention-types.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertUnchanged, fileBlob, safeRelativePath } from "./archive.js";
 
@@ -88,6 +90,9 @@ export interface CreatedSite extends PublicationEffects {
   notice?: string;
 }
 
+/** What a copy gets of the shared data. Only "ready" has numbers. */
+export interface ForkData { state: "empty" | "disabled" | "ready"; documents?: number; collections?: number }
+
 export interface VersionResult extends PublicationEffects {
   visibility?: AccessLevel;
   versionId: string;
@@ -96,7 +101,7 @@ export interface VersionResult extends PublicationEffects {
 export interface SiteInfo extends Artifact {
   description?: string | null;
   status?: ArtifactStatus;
-  site: Record<string, unknown> & { visibility?: string; updatedAt?: number; createdAt?: number };
+  site: Record<string, unknown> & { visibility?: string; access?: string; expiresAt?: number | null; updatedAt?: number; createdAt?: number };
   version: VersionCapabilities & { id: string; createdAt?: number; source?: string; fileCount?: number;
     packageMeta?: { source: "folder" | "archive"; directories: string[]; ignored?: string[] } };
   files?: string[];
@@ -106,13 +111,23 @@ export interface SiteInfo extends Artifact {
 export interface SearchResult extends Partial<Pick<Hit, "versionId" | "matched" | "missing" | "matches" | "stale">> { relationship?: "owned" | "collaborating" | "team" | "anonymous" | "public"; slug: string; title: string; kind: SiteKind; visibility?: string; access?: string; takenDownAt?: number | null; updatedAt?: number; url: string; snippet: string; snippetVersionId?: string; tags?: string[]; status?: ArtifactStatus }
 export interface SiteText { outline?: OutlineRow[]; slug: string; url: string; title: string; kind: SiteKind; versionId: string; file: string | null; chars: number; truncated?: boolean; text: string; status?: ArtifactStatus; at?: string; next?: string; total?: number; changed?: boolean; notice?: string }
 
-export interface VersionRow extends VersionCapabilities { id: string; createdAt: number; source?: string; fileCount?: number; bytes?: number }
+/** `actor` is who made it, for signed-in readers who ask. */
+export interface VersionRow extends VersionCapabilities { id: string; createdAt: number; source?: string; fileCount?: number; bytes?: number; actor?: { name: string | null } }
 
 export interface SiteRow { slug: string; title: string; kind: SiteKind; visibility?: string; access?: string; updatedAt?: number; createdAt?: number; status?: ArtifactStatus }
 
 export interface ListingPage {
   scope?: string; sites?: SiteRow[]; owned?: SiteRow[]; collaborating?: SiteRow[];
   total?: number; hasMore?: boolean; nextCursor?: string | null; next?: string | null;
+}
+
+/** An artifact in the library as the website lists it. The server's word for work of others is "shared", or "public" if only that opens it. */
+export interface FeedRow extends SiteRow { relationship: "owned" | "shared" | "public"; authorName: string | null; pinned: boolean; description?: string; tags?: string[]; thumbnailVersion?: string }
+export interface FeedAnswer { sites: FeedRow[]; total: number; query: { page: number; folder: string }; folders: FolderState }
+/** What a visitor may see of a shared folder or library. Only "ready" has a name and items. */
+export interface SharedCollection {
+  state: "ready" | "empty" | "login" | "unavailable"; name?: string; owner?: string | null; folders?: { id: string; name: string; count: number }[];
+  items: { slug: string; title: string; folderId: string | null; tenantName: string | null; updatedAt: number; comments: boolean }[];
 }
 
 export type CommentPolicy = "off" | "login" | "members";
@@ -122,6 +137,33 @@ export interface SiteViews {
   views: { viewedAt: number; shareId: string | null; userId: string | null; displayName: string | null; email: string | null }[];
   summary: { windowMs: number; opens: number; uniqueViewers: number; lastViewedAt: number | null };
 }
+
+export interface CommentMessage {
+  id: string; isRoot: boolean; revision: number; createdAt: number; authorUserId: string; authorDisplayName?: string | null;
+  content: { state: "visible"; body: string; format?: "plain" | "lightweight"; mentions?: CommentMention[] } | { state: "deleted" };
+  attachments?: { id: string; name?: string; byteSize?: number }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
+}
+export interface CommentThread {
+  thread: { id: string; revision: number; resolution: { status: "open" | "resolved" }; createdBy: string; createdAt: number; updatedAt: number; resultVersionId?: string | null;
+    /** Empty if the reader cannot open that version. */
+    resultVersionNumber?: number | null; resultAssociation?: { userId: string; at: number; actorKind: "user" | "agent" } | null;
+    anchor: { filePath: string; page?: number }; context: { excerpt: string | null } };
+  space: { id: string; siteId: string; versionId: string; entry: { kind: "main" } | { kind: "share"; shareId: string }; createdAt: number };
+  originalVersion?: { number: number };
+  messages: { items: CommentMessage[]; nextCursor: string | null };
+  permissions: { canResolve: boolean; canReopen: boolean; canAssociateResult?: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
+}
+/** The main discussion, or the one of a separate link. */
+export type CommentEntry = { kind: "main" } | { kind: "share"; shareId: string };
+export interface CommentScope { siteId: string; versionId: string; entry: CommentEntry }
+/** What a comment has besides its text. */
+export interface CommentExtras { mentions?: CommentMention[]; attachmentIds?: string[] }
+export interface Picture { file: string; name: string; type: string; bytes: Uint8Array }
+export interface ThreadPage { items: CommentThread[]; nextCursor: string | null; total?: number; counts?: { open: number; resolved: number } }
+/** At most 1000 messages, the oldest first. `initialized` is false as long as this account has no reading mark there: then nothing counts as unread. */
+export interface UnreadComments { initialized: boolean; snapshotAt: number; hasMore: boolean; messages: { id: string; threadId: string; createdAt: number }[] }
+/** `activity`, the last 100, is only for signed-in people who open the artifact without a separate link. */
+export interface Likes { count: number; liked: boolean; activity?: { id: string; name: string | null; createdAt: number; own: boolean }[] }
 
 export type LinkMode = "view" | "comment" | "edit";
 /** `pending`: invited by address, not by account. It opens the link for whoever signs in with that verified address. */
@@ -157,12 +199,78 @@ export interface DeviceStart {
 export type DevicePoll =
   | { status: "pending" }
   | { status: "expired" }
-  | { status: "approved"; token: string; user: { email?: string; id?: string } };
+  | DeviceApproval;
+export interface DeviceApproval { status: "approved"; token: string; user: { email?: string; id?: string }; scopes?: string[]; expiresAt?: number | null }
 
 export interface Folder { id: string; name: string; createdAt: number }
+/** My folders, and the folder of each artifact that is in one. */
+export interface FolderState { folders: Folder[]; assign: Record<string, string> }
+/** `audience` is the server's word, see audience.ts. */
+export interface FollowedPolicy { audience: string; comments: boolean }
+interface Followed { source: string; sourceName: string | null }
+/** What a change does to the sharing of each artifact. `source` is what it follows afterwards. */
+export interface SharingPreview {
+  confirmation: string; items: ({ slug: string; title: string; tenantName?: string; before: FollowedPolicy; after: FollowedPolicy } & Followed)[];
+  unchanged: number; excluded: number; applied?: boolean;
+}
+/** What a change does to each of several artifacts. `source` is what it follows now. */
+export interface AccessPreview {
+  confirmation: string; items: ({ slug: string; title: string; policy: FollowedPolicy; after: FollowedPolicy; changed: boolean } & Followed)[]; canSelectOrganization: boolean; applied?: boolean;
+}
+/** `policy` is what my new artifacts start with: my own choice, or if `inherited` the one of the workspace, `tenantPolicy`. */
+export interface SharingDefaults { policy: FollowedPolicy; tenantPolicy: FollowedPolicy; inherited: boolean }
+/** What new artifacts of a workspace start with. If `inherited`, it is the default of the server. */
+export type WorkspacePolicy = Pick<SharingDefaults, "policy" | "inherited">;
+/** Whether viewers may edit the artifacts of a workspace that have no setting of their own. */
+export interface WorkspaceViewers { choice: ViewerAccess; effective: "edit" | "view" }
+/** What a server says about itself to everybody. Nothing here is checked yet. */
+export type ServerInstance = Partial<Record<"displayName" | "release" | "signInEnabled" | "signInProvider" | "signInDomains" | "guestSignInEnabled" | "features", unknown>>;
+/** `status` is null without an answer, `says` without one in the server's own words. */
+export interface Health { url: string; status: number | null; says: string | null }
+/** `scope` is the sharing that the preview starts from. */
+interface ScopePreview extends SharingPreview { scope: { enabled: boolean; revision: number } }
+/** How a folder, or without a `folderId` the whole library, is shared, and how many of its artifacts follow what. */
+export interface ScopeSettings {
+  enabled: boolean; revision: number; policy: FollowedPolicy; url: string | null; name: string; folderId: string | null; canSelectOrganization: boolean;
+  eligible: number; following: number; custom: number; folders: number; excluded: number;
+}
+/** The main link of one artifact, as whoever manages it sees it. `follow` is what it would follow, null without an owner. */
+export interface MainLink extends Followed {
+  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { effective: string };
+  follow: (Followed & Pick<MainLink, "policy" | "sourceId">) | null; links: number; members: number; canStop: boolean;
+}
+export interface MainLinkChange {
+  action: "custom" | "follow" | "stop" | "reset-passcode"; expectedRevision: number; policy?: FollowedPolicy;
+  /** Only for a server with the feature `sharing-confirmation`. */
+  expectedFollow?: Pick<MainLink, "policy" | "source" | "sourceId">;
+}
+/** What I may do with an artifact. `sources` are my roles and through whom I have them. */
+export interface Effective { permissions: Partial<Record<"canEditContent" | "canManageSharing" | "canManageGrants" | "canManageAdmins" | "canReadAudit" | "canReadSource" | "canDelete", boolean>>; sources: { subject_type: string; role: string }[] }
+export type RoleId = "viewer" | "commenter" | "editor" | "site-admin";
+type RoleSubject = { type: "user" | "tenant" | "everyone"; id?: string };
+/** `email` is only there if the person has confirmed it, and only for whoever may change roles. */
+export interface RolePerson { id: string; name: string | null; email: string | null }
+/** What somebody has besides a role of their own. */
+export interface OtherAccess { inheritedRole: RoleId | "owner" | "tenant-admin" | null; opensMainLink: boolean }
+export interface RoleRow { id: string; subject: RoleSubject; subjectName: string | null; roleId: RoleId; revision: number; person: RolePerson | null; access: OtherAccess | null }
+/** The Share dialog. `owner` and `bindings` are only there for whoever may see the people of the artifact. */
+export interface SharePanel {
+  siteId: string; viewerId: string | null; owner: RolePerson | null; audience: string; canManageMembers: boolean; canManageAdmins: boolean;
+  bindings: RoleRow[]; bindingCount: number; nextCursor: string | null;
+}
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
-export interface Me { operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+/** A personal token as its owner sees it: never the secret. */
+export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; scopes: string[]; expiresAt: number | null }
+/** An app that works for me. `clientHost` is where its description comes from; without one it chose its own name. */
+export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
+/** `addedAt` is null when no key or connection is stored. The answer also has `hint`, the last characters of the key, and `addedBy`: never show them. */
+export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; host: string; state: string; addedAt: number | null; declaration?: Record<string, unknown>; stoppedReason?: string | null }
+/** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
+export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
+  available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
+  siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
+export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -213,7 +321,7 @@ export interface PreviewKey { revision: string; updatedAt: number }
 export class ApiError extends Error {
   override name = "ApiError";
   /** `explained` says that the message is the server's own. */
-  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false) { super(message); }
+  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false, /** In milliseconds. */ readonly retryAfter?: number) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
   get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
   get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
@@ -222,6 +330,16 @@ export class ApiError extends Error {
 
 /** The server gave up on an accepted package and published nothing. */
 export class PackageError extends Error { override name = "PackageError"; }
+
+/** What the server gives for a passcode. It goes only with requests about what is named in `for`: a slug, or the token of a link. */
+export interface PasscodeProof { cookie: string; for: string[] }
+/** The cookie that proves what was published without an account, if there is one yet. `keep` stores a first one and returns the one that counts. */
+export interface AnonymousProof { cookie: string | null; keep?(cookie: string): Promise<string> }
+/** What a separate link opens, or what is missing. */
+export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone"; slug?: string; mode?: LinkMode }
+/** Whether a path of the server is about one of these. */
+const concerns = (names: string[], pathname: string) => pathname.split("/").some((part, i, parts) =>
+  ["artifacts", "sites", "shares", "s", "v"].includes(parts[i - 1]) && names.some(name => encodeURIComponent(name) === part));
 
 export interface ClientOptions {
   tenantId?: string;
@@ -241,23 +359,41 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  /** Asks for the first proof or has it, so it does not wait for one. */
+  first?: true;
+  /** The body holds a passcode: it leaves once, for one address, whatever the answer is. Without Origin, which a server behind another address would refuse. */
+  secret?: true;
 };
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
   files: { relpath: string; bytes: number; sha256?: string }[]; expiresAt: number;
   partialFiles?: { path: string; sealed?: boolean; finalized?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
 };
+/** What a server with `upload-list` says of an open upload. For single files `source` is null. */
+export interface UploadSummary {
+  versionId: string; source: "folder" | "archive" | null; name: string | null; title: string | null; targetSlug: string | null;
+  receivedFiles: number; receivedBytes: number; createdAt: number; expiresAt: number;
+}
 /** An upload that nobody has submitted yet. */
-export type OpenUpload = UploadStatus & { status: "uploading" };
+export type OpenUpload = UploadStatus & Partial<UploadSummary> & { status: "uploading" };
 /** The ticket is a credential for this one upload. */
 export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
 type PackageFailure = (job: PackageJob) => Error;
 const enc = encodeURIComponent;
+const ROLES = "/api/v1/authorization/bindings";
+const artifact = (resourceId: string) => ({ resourceType: "site", resourceId });
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
 const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
 const version = (expected_version?: string) => ({ expected_version });
+const shared = (token: string) => "/api/v1/shares/" + enc(token);
+/** How long the server asks to wait, in milliseconds. */
+function retryAfter({ headers }: Response) {
+  const after = headers.get("retry-after");
+  return after ? Math.max(0, Number(after) * 1000 || Date.parse(after) - Date.now() || 0) : undefined;
+}
 const bytesOf = (res: Response) => res.bytes();
+function decoded(value?: string) { try { return value && decodeURIComponent(value); } catch { return undefined; } }
 
 function form(mode: "file" | "zip", name: string, bytes: Uint8Array, official?: boolean, capabilities?: CapabilityDeclaration, title?: string, draft?: boolean) {
   const data = new FormData();
@@ -274,19 +410,26 @@ export class ReslopeClient {
   private readonly operation = new AsyncLocalStorage<string>();
   private identity?: Promise<Me>;
   private cookie?: string;
+  /** Another proof than the one that was sent. It is not used and not stored. */
+  private otherCookie?: string;
   /** The passcode this client sent last. */
   private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
-  private context: Pick<ClientOptions, "tenantId" | "shareToken">;
+  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.context = options;
   }
   get authenticated() { return !!this.options.token; }
+  /** Works without an account on purpose, and keeps the proof. */
+  get anonymous() { return !!this.context.anonymous?.keep; }
+  get proven() { return this.anonymous && !!this.cookie; }
+  get otherProof() { return this.anonymous && !!this.otherCookie; }
   setContext(context: typeof this.context) {
     if (context.tenantId !== this.context.tenantId || context.shareToken !== this.context.shareToken) this.identity = undefined;
     this.context = context;
+    if (context.anonymous) this.cookie ??= context.anonymous.cookie ?? undefined;
     return this;
   }
   absolute(link: string) {
@@ -297,7 +440,8 @@ export class ReslopeClient {
   }
   withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
   redact(text: string) {
-    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1], this.passcode])
+    const { shareToken, proof, passcode } = this.context;
+    for (const secret of [this.options.token, shareToken, this.cookie?.split("=")[1], this.otherCookie?.split("=")[1], this.passcode, proof?.cookie.split("=")[1], passcode, passcode?.toUpperCase()])
       // Also as it looks inside JSON, where a quote or backslash is escaped.
       if (secret) text = text.replaceAll(secret, "[redacted]").replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
     return text;
@@ -311,13 +455,56 @@ export class ReslopeClient {
     let message = "HTTP " + status;
     if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
     if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
+    // The server says "not found" here too, and only this header tells the two apart.
+    if (res.headers.get("x-artifact-runtime-db-disabled") === "1") body = { ...body, error: t("This artifact has no shared data. Both the version you asked for and the current one have to declare it") };
     const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
-    return new ApiError(status, explained ? own : message, body, explained && own !== "");
+    return new ApiError(status, explained ? own : message, body, explained && own !== "", retryAfter(res));
+  }
+  /** Set anew for each address, because a redirect can lead to another artifact. */
+  private setCookies(headers: Headers, url: URL) {
+    const { proof } = this.context, pathname = url.pathname.slice(new URL(this.baseUrl).pathname.replace(/\/$/, "").length), cookies = [this.cookie, proof && concerns(proof.for, pathname) ? proof.cookie : undefined].filter(Boolean);
+    if (cookies.length) headers.set("cookie", cookies.join("; "));
+    else headers.delete("cookie");
+  }
+
+  /**
+   * Gets the first proof and has it stored before anything is published with it. So nothing is lost with an answer, and two calls
+   * at once end up with the same one. The server gives it with a new upload, which is given up again.
+   */
+  async prove() {
+    const { anonymous } = this.context;
+    if (!anonymous?.keep || this.cookie) return;
+    const { versionId } = await this.request<{ versionId?: string }>("POST", "/api/v1/uploads", { body: {}, first: true }).catch(error => this.unwelcome(error));
+    const given = this.otherCookie;
+    if (!given) throw new Error(t("The server gave no proof for work without an account, so nothing was published"));
+    this.cookie = given;
+    this.otherCookie = undefined;
+    try {
+      // First, so that a failure below leaves no upload there. It also shows whether the server takes this proof at this address.
+      if (versionId) await this.request("DELETE", session(versionId), { retry: false }).catch(error => { if (error instanceof ApiError && error.status === 401) this.unwelcome(error); });
+      this.cookie = await anonymous.keep(given).catch(error => {
+        throw new Error(t("Nothing was published, because the proof that it is yours could not be stored: {reason}", { reason: this.redact((error as Error).message) }), { cause: error });
+      });
+    } catch (error) {
+      this.cookie = undefined;
+      throw error;
+    }
+  }
+
+  /** With a proof, the server gives the same status at an address that is not its public one. */
+  private unwelcome(error: unknown): never {
+    if (!(error instanceof ApiError) || error.status !== 401 && (error.status !== 403 || this.proven)) throw error;
+    throw new ApiError(error.status, t(this.proven ? "This server lets nobody publish without an account, or {base} is not its public address. Nothing was published, and your sign-in was not used"
+      : "This server lets nobody publish without an account. Nothing was published, and your sign-in was not used", { base: this.baseUrl }), { code: "account_required" }, true);
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
   // for every POST except a data write protected by a server receipt.
   private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
+    if (this.anonymous && method === "POST" && !opts.first && /^\/api\/v1\/(artifacts|uploads|artifacts\/[^/]+\/fork)$/.test(path)) {
+      await this.prove();
+      return this.request<T>(method, path, { ...opts, first: true }, decode).catch(error => this.unwelcome(error));
+    }
     const address = (previous = this.before03) => {
       const url = new URL(this.baseUrl + (previous ? previousApiPath(path) : path));
       for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
@@ -328,14 +515,14 @@ export class ReslopeClient {
     const { tenantId, shareToken } = this.context;
     const { mcp, receipt, body } = opts;
     const headers = new Headers(mcp?.headers);
-    headers.set("origin", url.origin);
+    if (!opts.secret) headers.set("origin", url.origin);
     if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
     if (token) headers.set("authorization", "Bearer " + token);
     if (tenantId) headers.set("x-artifact-tenant", tenantId);
     if (shareToken) headers.set("x-artifact-share", shareToken);
     const key = receipt ?? this.operation.getStore();
     if (key && method === "POST") headers.set("idempotency-key", key);
-    const init: RequestInit = { ...mcp, method, headers, redirect: "manual" };
+    const init: RequestInit & { headers: Headers } = { ...mcp, method, headers, redirect: "manual" };
     if (body instanceof FormData || body instanceof Blob) init.body = body;
     else if (body) {
       init.body = JSON.stringify(body);
@@ -347,19 +534,20 @@ export class ReslopeClient {
     }
 
     const safe = method === "GET" || method === "PUT" || !!receipt;
-    const limit = opts.retry === false ? 0 : retries;
+    const limit = opts.retry === false || opts.secret ? 0 : retries;
     for (let attempt = 0; ; attempt++) {
       let wait = Math.min(8000, 1000 * 2 ** attempt);
-      if (this.cookie) headers.set("cookie", this.cookie);
       try {
         await assertUnchanged(body);
         let destination = url, request = init;
+        this.setCookies(headers, url);
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
           const location = res.headers.get("location");
-          if (!location || redirects === 20) break;
+          if (!location || redirects === 20 || opts.secret) break;
           destination = new URL(location, destination);
-          if (destination.origin !== url.origin || destination.username || destination.password) break;
+          // Another path on the same host can be another server.
+          if (!matches(this.baseUrl, destination.href)) break;
           await res.body?.cancel();
           if (res.status === 303 || (res.status < 303 && request.method === "POST")) {
             const clean = new Headers(headers);
@@ -368,10 +556,11 @@ export class ReslopeClient {
             clean.delete("idempotency-key");
             request = { ...init, method: "GET", headers: clean, body: undefined };
           }
+          this.setCookies(request.headers, destination);
           res = await send(destination.href, request);
         }
         // No route answered, so nothing ran and the call can be sent again.
-        if (res.status === 404 && request === init && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+        if (res.status === 404 && request === init && !opts.secret && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
           this.before03 = true;
           url = address();
           attempt--;
@@ -380,13 +569,22 @@ export class ReslopeClient {
         }
         await assertUnchanged(body);
         const owner = url.protocol === "https:" ? "__Host-reslope_anon=" : "reslope_anon=";
-        for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) this.cookie = line.split(";")[0];
+        for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) {
+          const given = line.split(";")[0];
+          if (!this.context.anonymous) this.cookie = given;
+          else if (given !== this.cookie) this.otherCookie = given;
+        }
         if (mcp && decode) return decode(res);
-        if (res.ok) return decode ? await decode(res) : JSON.parse(await res.text() || "{}");
+        if (res.ok) {
+          if (decode) return await decode(res);
+          const value = JSON.parse(await res.text() || "{}");
+          // Another secret for work without an account. The answer of an operation holds the one of the publication.
+          if (this.anonymous) for (const holder of [value, value?.result]) if (holder && typeof holder === "object") delete holder.editToken;
+          return value;
+        }
         const retry = res.status === 429 || (safe && res.status >= 500) || (receipt && res.status === 408) || (opts.chunk && res.status === 409);
         if (!retry || attempt >= limit) throw await this.failure(res);
-        const after = res.headers.get("retry-after");
-        if (after) wait = Math.min(60000, Math.max(wait, Number(after) * 1000 || Date.parse(after) - Date.now() || 0));
+        wait = Math.min(60000, Math.max(wait, retryAfter(res) ?? 0));
         await res.body?.cancel().catch(() => {});
       } catch (error) {
         if (error instanceof ApiError) throw error;
@@ -405,18 +603,49 @@ export class ReslopeClient {
 
   me() { return this.get<Me>("/api/v1/auth/me"); }
   /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
-  async refusal(): Promise<string | null | undefined> {
-    if (!this.authenticated) return;
+  async refusal() { return (await this.standing()).refused; }
+  /** The same, and whether this is the operator token or one with extra powers. */
+  async standing(): Promise<{ refused?: string | null; able?: boolean }> {
+    if (!this.authenticated) return {};
     try {
-      const { user, operator } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
-      return refusedToken({ user, operator });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return error.code ?? "token_rejected";
-    }
+      const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
+      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length };
+    } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
-  deviceStart() { return this.post<DeviceStart>("/api/v1/device/start"); }
-  devicePoll(device_code: string) { return this.post<DevicePoll>("/api/v1/device/poll", { device_code }); }
+  /** A name and extra powers need the feature `token-scopes`. */
+  deviceStart(ask?: { name: string; scopes?: string[] }) { return this.post<DeviceStart>("/api/v1/device/start", ask); }
+  /** Ends the token of this client on the server. False if it may still work there. */
+  async endToken() {
+    const signal = AbortSignal.timeout(15_000);
+    try {
+      // Without the feature, the address would mean a token with the ID "current".
+      const { features } = await this.request<{ features?: unknown }>("GET", "/api/v1/instance", { retry: false, mcp: { signal } });
+      if (!Array.isArray(features) || !features.includes("token-sign-out")) return false;
+      const { ok } = await this.request<{ ok?: unknown }>("DELETE", "/api/v1/me/tokens/current", { retry: false, mcp: { signal } });
+      return ok === true;
+    } catch (error) { return error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_"); }
+  }
+  devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
+  tokens() { return this.get<{ tokens: TokenRow[] }>("/api/v1/me/tokens"); }
+  /** `ok` only when the server says so. */
+  private async confirmed(method: string, path: string, body?: object): Promise<{ ok?: true }> {
+    const { ok } = await this.request<{ ok?: unknown }>(method, path, { body });
+    return ok === true ? { ok } : {};
+  }
+  revokeToken(id: string) { return this.confirmed("DELETE", "/api/v1/me/tokens/" + enc(id)); }
+  apps() { return this.get<{ connections: AppRow[] }>("/api/v1/me/connections"); }
+  disconnectApp(id: string) { return this.confirmed("DELETE", "/api/v1/me/connections/" + enc(id)); }
+  /** Newest first, 30 at once. Needs the feature `token-notifications`, as `markRead` does. */
+  notifications(query: { unread?: 1; before?: number; id?: string } = {}) {
+    return this.get<{ items: Notification[]; nextCursor: { time: number; id: string } | null }>("/api/v1/notifications", query);
+  }
+  /** One, or all up to a time. The server also confirms an ID that it does not know. */
+  markRead(which: { id: string } | { through: number }) { return this.confirmed("POST", "/api/v1/notifications", which); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
+  /** Instructions for agents as a file. Everybody may read them, so ask with a client that has no token. */
+  agentFile(name: string) {
+    return this.request("GET", "/for-agents/" + name, {}, async res => ({ bytes: await bytesOf(res), type: res.headers.get("content-type")?.split(";")[0].trim() ?? "" }));
+  }
   private preflight() {
     if (this.identity) return this.identity;
     const pending = this.identity = this.me();
@@ -426,7 +655,8 @@ export class ReslopeClient {
   async recoveryIdentity() {
     const { tenantId, shareToken } = this.context;
     const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-    const owner = (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
+    await this.prove();
+    const owner = this.proven ? "anonymous:" + hash(this.cookie!) : (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
     return hash(JSON.stringify([this.baseUrl, owner, tenantId, shareToken]));
   }
   async uploadLimits() {
@@ -451,7 +681,7 @@ export class ReslopeClient {
   replaceWithZip(slug: string, bytes: Uint8Array, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration) {
     return this.post<VersionResult>(site(slug) + "/versions", form("zip", "site.zip", bytes, official, capabilities), version(expected));
   }
-  edit(slug: string, body: { content: string; path?: string; capabilities?: CapabilityDeclaration }, expected?: string) {
+  edit(slug: string, body: { content: string; path?: string; capabilities?: CapabilityDeclaration; baseVersionId?: string }, expected?: string) {
     return this.post<VersionResult>(site(slug) + "/edit", body, version(expected));
   }
   patch(args: PatchRequest, capabilities?: CapabilityDeclaration) {
@@ -462,7 +692,7 @@ export class ReslopeClient {
     return this.post<VersionResult>("/api/v1/publications", { slug, capabilities, expected_version });
   }
   operationStatus(key: string) {
-    return this.get<{ status: "completed" | "running" | "retryable"; result?: VersionResult; expiresAt: number }>("/api/v1/operations/" + enc(key));
+    return this.get<{ status: "completed" | "running" | "retryable"; result?: VersionResult; expiresAt: number; upload?: { versionId: string; status: string; retryable: boolean } }>("/api/v1/operations/" + enc(key));
   }
   openUpload(input: { title?: string; slug?: string; package?: PackageInput } = {}) {
     return this.post<{ versionId: string }>("/api/v1/uploads", input);
@@ -504,6 +734,7 @@ export class ReslopeClient {
     return this.post<VersionResult & { editToken?: string }>(session(id) + "/commit", { title: title || undefined, official, capabilities, draft }, version(expected));
   }
   packageStatus(id: string) { return this.get<PackageJob | OpenUpload>(session(id)); }
+  openUploads() { return this.get<{ uploads: UploadSummary[] }>("/api/v1/uploads"); }
   uploadJobs() { return this.get<{ jobs: PackageJob[] }>("/api/v1/uploads/jobs"); }
   cancelUpload(id: string) { return this.request<{ cancelled?: boolean }>("DELETE", session(id)); }
   uploadTicket(id: string) { return this.post<Partial<UploadTicket>>(session(id) + "/handoff"); }
@@ -522,6 +753,19 @@ export class ReslopeClient {
       throw error;
     }
   }
+  /** Asked once and without waiting long, because somebody wants to know how the server is. */
+  instance() { return this.request<ServerInstance>("GET", "/api/v1/instance", { retry: false, mcp: { signal: AbortSignal.timeout(15_000) } }); }
+  /** The listener answers at its root, also when the server has a path. Without any credential, and without following anybody elsewhere. */
+  async health(check: "healthz" | "readyz"): Promise<Health> {
+    const url = new URL("/" + check, this.baseUrl).href;
+    try {
+      const res = await (this.options.fetch ?? fetch)(url, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(15_000) });
+      const says = await res.json().then(body => typeof body?.status === "string" ? body.status : null, () => null);
+      return { url, status: res.status, says };
+    } catch { return { url, status: null, says: null }; }
+  }
+  /** Whether a member or an owner can be named by address and user ID together, so that nobody else is taken. */
+  async takesExactAccount() { return (await this.features()).includes("exact-account"); }
   retryPackage(id: string) { return this.post<PackageJob>(session(id) + "/retry"); }
   /** Waits until the server is done with a package, whatever came of it. */
   async settledPackage(id: string, say?: (line: string) => void): Promise<PackageJob | OpenUpload> {
@@ -564,8 +808,43 @@ export class ReslopeClient {
     return result as VersionResult;
   }
 
-  getSite(slug: string) { return this.get<SiteInfo>(site(slug)); }
-  listVersions(slug: string) { return this.get<{ versions: VersionRow[]; currentVersionId: string }>(site(slug) + "/versions"); }
+  getSite(slug: string, version_id?: string) { return this.get<SiteInfo>(site(slug), { version_id }); }
+  /** With a signal it is sent once. */
+  private look<T>(path: string, signal?: AbortSignal, query?: Query) { return this.request<T>("GET", path, { query, ...signal && { retry: false, mcp: { signal } } }); }
+  /** Newest first. The current one is null through a link to a fixed version. */
+  listVersions(slug: string, { authors, signal }: { authors?: boolean; signal?: AbortSignal } = {}) {
+    return this.look<{ versions: VersionRow[]; currentVersionId: string }>(site(slug) + "/versions", signal, { activity: authors ? 1 : undefined });
+  }
+  /** When the shared data that this caller may read last changed. */
+  dataFreshness(slug: string, { versionId: version_id, signal }: { versionId?: string; signal?: AbortSignal } = {}) { return this.look<{ updatedAt: number | null }>(site(slug) + "/data/freshness", signal, { version_id }); }
+  pause(ms: number) { return (this.options.sleep ?? delay)(ms); }
+  /** Ends when the server announces one of these events, and also when it closes the connection or refuses it. */
+  announced(slug: string, shown: string, events: string[], signal: AbortSignal): Promise<void> {
+    return this.request("GET", site(slug) + "/events", { query: { version: shown }, retry: false, mcp: { signal, headers: { accept: "text/event-stream" } } }, async res => {
+      const decoder = new TextDecoder();
+      let line = "";
+      if (res.ok) for await (const part of res.body ?? []) {
+        const lines = (line + decoder.decode(part, { stream: true })).split(/\r?\n/);
+        if (lines.some(row => events.includes(/^event: ?(.*)$/.exec(row)?.[1] ?? ""))) return;
+        line = lines.at(-1)!.slice(-100);
+      }
+      else await res.body?.cancel();
+    });
+  }
+  /** With `once` it is not repeated. */
+  shared(token: string, version?: string, once?: boolean) { return this.look<SharedArtifact>(shared(token), once ? AbortSignal.timeout(15_000) : undefined, { version }); }
+  /** What the page of the reader gets. If it cannot open the artifact, the code of the error says what is missing. */
+  reader(slug: string, version_id?: string) { return this.look<{ permissions?: { canEditContent?: boolean } }>(site(slug), AbortSignal.timeout(15_000), { view: "metadata", controls: "reader", version_id }); }
+  /** Sends the passcode of this call, once. Undefined if the server asks for none here. */
+  unlock(place: { slug: string } | { token: string }) {
+    const main = "slug" in place, name = main ? place.slug : place.token;
+    return this.request("POST", main ? site(name) + "/main-sharing/unlock" : shared(name) + "/unlock", { body: { passcode: this.context.passcode }, secret: true, mcp: {} }, async (res): Promise<PasscodeProof | undefined> => {
+      const cookie = res.ok ? res.headers.getSetCookie().map(line => line.split(";")[0]).find(row => /^(__Host-)?ah_(main|pass)_[^=]+=./.test(row)) : undefined;
+      if (!cookie && res.status !== (main ? 404 : 400)) throw res.ok ? new Error(t("The server did not confirm the passcode.")) : await this.failure(res);
+      await res.body?.cancel();
+      return cookie === undefined ? undefined : { cookie, for: [name] };
+    });
+  }
   getOfficial(slug: string) { return this.get<{ officialVersionId: string | null; officialRevision?: number }>(site(slug) + "/official"); }
   setOfficial(slug: string, id: string | null, expectedRevision?: number) {
     return this.request<{ officialVersionId: string | null; previousOfficialVersionId: string | null }>(id ? "PUT" : "DELETE",
@@ -574,22 +853,86 @@ export class ReslopeClient {
   setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
   publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/artifacts", { limit, cursor }); }
   mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/me/artifacts", { limit, cursor }); }
-  listFolders() { return this.get<{ folders: Folder[]; assign: Record<string, string> }>("/api/v1/me/folders"); }
+  /** What belongs to the proof of this client. A server with sign-in answers 404. */
+  anonymousFeed() { return this.get<{ owned: SiteRow[] }>("/api/v1/anonymous-feed"); }
+  /** What this account could add with the proof. */
+  adoptable() { return this.get<{ sites: { id: string; slug: string; title: string }[] }>("/api/v1/me/adopt"); }
+  /** Sent once. The answer names those that were moved. */
+  adopt(choice: { tenantId: string; accountId: string; siteIds: string[] }) { return this.request<{ slugs?: string[] }>("POST", "/api/v1/me/adopt", { body: choice, retry: false }); }
+  feed(params: URLSearchParams) { return this.get<FeedAnswer>("/api/v1/feed?" + params); }
+  collection(token: string) { return this.get<SharedCollection>("/api/v1/collections/" + enc(token)); }
+  listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
+  createFolder(name: string) { return this.post<{ folder: Folder }>("/api/v1/me/folders", { name }); }
+  renameFolder(id: string, name: string) { return this.request<{ ok: boolean }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { name } }); }
+  deleteFolder(id: string) { return this.request<{ deleted: boolean }>("DELETE", "/api/v1/me/folders/" + enc(id)); }
+  importFolders(file: object) { return this.post<FolderState & { report: { foldersCreated: number; sitesFiled: number } }>("/api/v1/me/folders/import", file); }
+  /** Files all of them or none. Without the `confirmation` of a preview it only answers with that preview. */
+  moveArtifacts(slugs: string[], folderId: string | null, confirmation?: string) {
+    return this.post<SharingPreview>("/api/v1/me/sharing/move", { slugs, folderId, confirmation });
+  }
+  sharingScope(folderId: string | null) { return this.get<ScopeSettings>("/api/v1/me/sharing/scopes", { folderId: folderId ?? undefined }); }
+  /** Without the `confirmation` of a preview it only answers with that preview. */
+  changeSharingScope(folderId: string | null, change: { enabled: boolean; policy?: FollowedPolicy; deleteFolder?: true; confirmation?: string }) {
+    return this.post<ScopePreview>("/api/v1/me/sharing/scopes", { folderId, ...change });
+  }
+  /** What is shared, and what each of these artifacts of mine follows. At most 100. */
+  sharingSummary(slugs: string[] = []) {
+    return this.get<{ states: Record<string, Followed & { policy: FollowedPolicy }>; sharedFolders: string[]; allShared: boolean }>("/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""));
+  }
+  /** Changes all of them or none, at most 12. Without the `confirmation` of a preview it only answers with that preview. */
+  changeAccess(slugs: string[], changes: { audience?: string; comments?: boolean; listInDiscover?: boolean }, confirmation?: string) {
+    return this.post<AccessPreview>("/api/v1/me/sharing/batch", { slugs, changes, confirmation });
+  }
+  /** The workspaces I am in, without disabled ones, and my default one, also if it is disabled. */
+  sharingWorkspaces() { return this.get<{ defaultTenant: { id: string } | null; tenants: { id: string; name: string }[] }>("/api/v1/me/sharing/preferences"); }
+  sharingDefaults(tenantId: string) { return this.get<SharingDefaults>("/api/v1/me/sharing/preferences", { tenantId }); }
+  /** Without a policy, the default of the workspace counts again. Sent once: a repeat could undo what somebody changed since. */
+  setSharingDefaults(tenantId: string, policy: FollowedPolicy | null) {
+    return this.request<SharingDefaults>("PUT", "/api/v1/me/sharing/preferences", { body: { tenantId, policy }, retry: false });
+  }
+  pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
+  /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */
+  pin(slug: string) { return this.request<{ pinned: boolean }>("PUT", "/api/v1/me/pins/" + enc(slug), { body: {}, retry: false }); }
+  unpin(slug: string) { return this.request<{ slug: string }>("DELETE", "/api/v1/me/pins/" + enc(slug)); }
   moveToFolder(slug: string, folderId: string | null) {
     return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/v1/me/folders/assignments", { slug, folderId });
   }
   rename(slug: string, title: string) { return this.request<{ slug: string; title: string }>("PATCH", site(slug), { body: { title } }); }
+  /** Its title, and what I may do with it. */
+  deletable(slug: string) { return this.get<{ title: string; permissions?: { canDelete?: boolean } }>(site(slug), { view: "metadata", controls: "reader" }); }
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
   rollback(slug: string, versionId: string) { return this.post<VersionResult>(site(slug) + "/rollback", { versionId }); }
-  fork(slug: string) { return this.post<CreatedSite>(site(slug) + "/fork"); }
-  export(slug: string, version_id?: string) {
-    return this.request("GET", site(slug) + "/export", { query: { version_id } }, async res =>
+  /** Whether the shared data can be copied. `allowCopy` is only for the owner. */
+  forkData(slug: string, source_version_id?: string) { return this.get<{ data: ForkData; allowCopy?: boolean }>(site(slug) + "/fork", { source_version_id }); }
+  fork(slug: string, choice: { data?: "copy"; source_version_id?: string } = {}) { return this.post<CreatedSite>(site(slug) + "/fork", choice); }
+  setDataCopy(slug: string, allowCopy: boolean) { return this.request<{ allowCopy: boolean }>("PATCH", site(slug) + "/fork", { body: { allowCopy } }); }
+  /** Not repeated without an answer: the second one would only say that the artifact belongs to somebody else. */
+  transfer(slug: string, email: string) { return this.post<{ ok: true; ownerId: string }>(site(slug) + "/ownership", { email }); }
+  export(slug: string, version_id?: string, withData?: true) {
+    return this.request("GET", site(slug) + "/export", { query: { version_id, include_data: withData && 1 } }, async res =>
       ({ zip: await bytesOf(res), versionId: res.headers.get("x-artifact-version") }));
+  }
+  /** A version as it was uploaded, or a ZIP of its files. `name` is the server's suggestion. */
+  download(slug: string, version?: string) {
+    return this.request("GET", site(slug) + "/download", { query: { version } }, async res => {
+      const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
+      return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name) };
+    });
+  }
+  /** The picture in the library. With `share`, the one that chats show for that share link, or with null for the main link. */
+  picture(slug: string, share?: string | null) {
+    const path = share === undefined ? "/api/thumbnails/" + enc(slug) : (share === null ? "/s/" + enc(slug) : "/v/" + enc(share)) + "/og-image.png";
+    return this.request("GET", path, {}, async res => ({ bytes: await bytesOf(res), type: res.headers.get("content-type")?.split(";")[0].trim() ?? "" }));
   }
   exportManifest(slug: string, version_id?: string) {
     return this.get<VersionCapabilities & { slug: string; versionId: string; files: string[] }>(site(slug) + "/export", { version_id, manifest: 1 });
   }
   connectorStatus(slug: string) { return this.get<{ connectors: ConnectorStatus[] }>(site(slug) + "/connectors", { view: "status" }); }
+  connectors(slug: string) { return this.get<{ connectors: ConnectorKey[] }>(site(slug) + "/connectors"); }
+  /** Only the answer 204 confirms it. */
+  removeConnectorKey(slug: string, name: string) {
+    return this.request<{ ok?: true }>("DELETE", site(slug) + "/connectors/" + enc(name) + "/secret", {}, async res => res.status === 204 ? { ok: true } : {});
+  }
   runConnector(slug: string, name: string) {
     return this.request<{ code: "ok"; fetchedAt: string }>("POST", site(slug) + "/connectors/" + enc(name) + "/run", { retry: false });
   }
@@ -604,15 +947,15 @@ export class ReslopeClient {
     return this.post<DataRestore>(site(slug) + "/data/restore", { generation, if_generation }, { version_id, as_level });
   }
   dataRead<T extends DataReadRequest>(slug: string, body: T, version_id?: string) {
-    return this.post<T extends { action: "get" } ? DataGet : DataPage>(site(slug) + "/data/read", body, { version_id });
+    return this.post<T extends { action: "get" } ? DataGet : T extends { action: "profiles" } ? DataProfiles : DataPage>(site(slug) + "/data/read", body, { version_id });
   }
   dataWrite(slug: string, body: DataWriteRequest, options: { versionId?: string; operationKey?: string } = {}) {
     const receipt = options.operationKey ?? randomUUID();
     if (!/^[!-~]{1,256}$/.test(receipt)) throw new Error(t("The data operation key must contain 1–256 printable ASCII characters without spaces."));
-    const writes = body.action === "batch" ? body.writes : [body];
     return this.request("POST", site(slug) + "/data/write", { body, receipt, query: { version_id: options.versionId } }, async res => {
-      const data = await res.json() as DataWriteResult;
-      if (!(Number.isSafeInteger(data?.generation) && data.generation > 0 && Array.isArray(data.writes) &&
+      const data = await res.json() as DataWriteResult, reserving = body.action === "acquire";
+      const writes = body.action === "batch" ? body.writes : reserving && data?.acquired === false ? [] : [body];
+      if (reserving === (typeof data?.acquired !== "boolean") || !(Number.isSafeInteger(data?.generation) && data.generation > 0 && Array.isArray(data.writes) &&
         data.writes.length === writes.length && writes.every((w, i) => w.path === data.writes[i]?.path)))
         throw new Error(t("The server did not return a valid artifact data write result."));
       return data;
@@ -642,6 +985,44 @@ export class ReslopeClient {
     });
   }
 
+  /** Its answer can hold the passcode, so nothing of an answer that cannot be read may get into an error. */
+  private async mainSharing(method: "GET" | "PUT", slug: string, body?: MainLinkChange) {
+    const link = await this.request<MainLink>(method, site(slug) + "/main-sharing", { body, ...body && { retry: false } }, async res => {
+      const answer = await res.json().catch(() => null) as MainLink | null;
+      if (!answer?.policy?.audience || answer.policy.audience === "passcode" && !answer.passcode) throw new Error(t("The server sent an empty or incomplete answer."));
+      return answer;
+    });
+    this.passcode = link.passcode ?? undefined;
+    return link;
+  }
+  mainLink(slug: string) { return this.mainSharing("GET", slug); }
+  /** Sent once: a repeat could undo what somebody changed since. */
+  changeMainLink(slug: string, change: MainLinkChange): Promise<Pick<MainLink, "policy" | "source" | "sourceName" | "passcode">> { return this.mainSharing("PUT", slug, change); }
+  permissions(slug: string) { return this.get<Pick<Effective, "permissions">>(site(slug) + "/permissions"); }
+  effective(siteId: string) { return this.get<Effective>("/api/v1/authorization/effective", artifact(siteId)); }
+  commentPermissions(slug: string, versionId: string, shareId?: string) { return this.get<Record<"canRead" | "canCreate" | "canResolveAny" | "canModerate" | "canAggregate", boolean>>(site(slug) + "/comments/permissions", { versionId, shareId }); }
+  sharePanel(slug: string, cursor?: string) { return this.get<SharePanel>(site(slug) + "/sharing", { panel: 1, cursor }); }
+  /** At most 10 members of its workspace whose name or confirmed address begins like this. Nobody for the operator token. */
+  shareMembers(slug: string, q: string) { return this.get<{ members: { person: RolePerson; access: OtherAccess }[] }>(site(slug) + "/sharing", { panel: 1, q }); }
+  /** The same roles as in the panel, with their dates. */
+  roleDates(siteId: string, cursor?: string) { return this.get<{ bindings: { id: string; createdAt: number; updatedAt: number }[]; nextCursor: string | null }>(ROLES, { ...artifact(siteId), cursor }); }
+  /** The roles that I can give, and what each allows. */
+  roles(siteId: string, subjectType: RoleSubject["type"]) { return this.get<{ roles: { id: RoleId; permissions: string[] }[] }>("/api/v1/authorization/roles", { ...artifact(siteId), subjectType }); }
+  /** Active members of its workspace, without guests, whose name or address contains this. The address need not be confirmed. */
+  candidates(siteId: string, q: string, cursor?: string) { return this.get<{ subjects: { id: string; display_name: string | null; email: string | null }[]; nextCursor: string | null }>("/api/v1/authorization/subjects", { ...artifact(siteId), q, cursor }); }
+  workspaceOf(siteId: string) { return this.get<{ subjects: { id: string; name: string }[] }>("/api/v1/authorization/subjects", { ...artifact(siteId), type: "tenant" }); }
+  /** Each change of a role is sent once: a repeat could undo what somebody changed since. */
+  giveRole(siteId: string, subject: RoleSubject, roleId: RoleId) { return this.request<Pick<RoleRow, "id" | "roleId">>("POST", ROLES, { body: { resource: { type: "site", id: siteId }, subject, roleId }, retry: false }); }
+  changeRole(id: string, roleId: RoleId, expectedRevision: number) { return this.request<Pick<RoleRow, "id" | "roleId">>("PATCH", ROLES + "/" + enc(id), { body: { roleId, expectedRevision }, retry: false }); }
+  async removeRole(id: string, expectedRevision: number): Promise<{ ok?: true }> {
+    const { ok } = await this.request<{ ok?: unknown }>("DELETE", ROLES + "/" + enc(id), { body: { expectedRevision }, retry: false });
+    return ok === true ? { ok } : {};
+  }
+  /** 50 at once: my own ones and those where I have the role admin. All for the operator token. */
+  managed(q?: string, cursor?: number) { return this.get<{ resources: { slug: string; name: string; tenant_id: string }[]; nextCursor: string | null }>("/api/v1/authorization/resources", { type: "site", q, cursor }); }
+  /** At most 10 people of my workspaces whose name or confirmed address begins like this. */
+  searchPeople(q: string) { return this.get<{ users: { id: string; displayName: string | null; email: string | null }[] }>("/api/v1/users/search", { q }); }
+  adminActivity(slug: string) { return this.get<{ entries: { id: string; action: string; at: number; reason: string | null }[]; truncated: boolean }>(site(slug) + "/admin-activity"); }
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
   setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
@@ -670,7 +1051,7 @@ export class ReslopeClient {
   tagCatalog() { return this.get<{ groups: { name: string; label: string }[]; tags: { tag: string; count: number }[] }>("/api/v1/tags"); }
   siteTags(slug: string) { return this.get<{ tags: string[] }>(site(slug) + "/tags"); }
   setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
-  siteTitle(slug: string, version_id?: string) { return this.get<{ title: string }>(site(slug), { view: "metadata", version_id }); }
+  siteTitle(slug: string, version_id?: string) { return this.get<{ title: string; version: { id: string } }>(site(slug), { view: "metadata", version_id }); }
   siteDescription(slug: string) { return this.get<{ description: string | null }>(site(slug) + "/description"); }
   setSiteDescription(slug: string, description: string) { return this.put<{ description: string | null }>(site(slug) + "/description", { description }); }
   sitePreview(slug: string, publication_version?: string) { return this.get<SitePreview>(site(slug) + "/preview", { publication_version }); }
@@ -682,16 +1063,66 @@ export class ReslopeClient {
     const { versionId: version_id, file, at, offset, maxChars: max_chars } = opts;
     return this.get<SiteText>(site(slug) + "/text", { version_id, file, at, offset, max_chars });
   }
-  listComments(slug: string, opts: { versionId?: string; shareId?: string; aggregate?: boolean; allVersions?: boolean; status?: string; cursor?: string; limit?: number } = {}) {
+  listComments(slug: string, opts: { versionId?: string; shareId?: string; aggregate?: boolean; allVersions?: boolean; status?: string; q?: string; participated?: boolean; cursor?: string; limit?: number } = {}) {
     const { aggregate, allVersions, ...filters } = opts;
     return this.get<Record<string, unknown>>(site(slug) + "/comments/agent-list", { ...filters, aggregate: aggregate || undefined, allVersions: allVersions || undefined });
   }
-  readComment(slug: string, thread: string, cursor?: string, limit?: number) {
+  /** Whole threads, the last changed first. `everywhere` looks in all versions and links, unless the query names some; it is for those who edit or run the artifact. */
+  commentThreads(slug: string, everywhere: boolean, query: Query) { return this.get<ThreadPage>(site(slug) + "/comments" + (everywhere ? "/aggregate" : ""), query); }
+  /** Who started a thread, and the links. For those who edit or run the artifact. `versionIds`: the version of the link, or the ones it can show. */
+  commentAuthors(slug: string) { return this.get<{ authors: { id: string; label: string | null }[]; shares?: { id: string; mode: LinkMode; versionIds: string[]; active: boolean }[] }>(site(slug) + "/comments/options"); }
+  unreadComments(slug: string, place: Query) { return this.get<UnreadComments>(site(slug) + "/comments/unread", place); }
+  /** `through` marks all up to a time, `messageIds` only these, at most 100. Marks only move forward, so it can be sent again. */
+  markCommentsRead(slug: string, body: object) { return this.post<UnreadComments>(site(slug) + "/comments/unread", body); }
+  followsThread(slug: string, thread: string) { return this.get<{ following: boolean }>(site(slug) + "/comments/" + enc(thread) + "/subscription"); }
+  followThread(slug: string, thread: string, following: boolean) { return this.post<{ following: boolean }>(site(slug) + "/comments/" + enc(thread) + "/subscription", { following }); }
+  likes(slug: string) { return this.get<Likes>(site(slug) + "/likes", { activity: 1 }); }
+  /** Without an account the server would count each call as another visitor, so ask who it is first. */
+  like(slug: string, liked: boolean) { return this.put<Likes>(site(slug) + "/likes", { liked }); }
+  readComment<T = Record<string, unknown>>(slug: string, thread: string, cursor?: string, limit?: number) {
     const path = site(slug) + "/comments/" + enc(thread);
-    return this.get<Record<string, unknown>>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
+    return this.get<T>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
   }
   commentContext(slug: string, thread: string) {
     return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
+  }
+  /** Where a new comment goes: the entry file and version that this reader gets. */
+  discussion(slug: string, version_id?: string) {
+    return this.get<{ kind?: SiteKind; discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader", version_id });
+  }
+  /** The server writes one comment for each `clientRequestId`, so a call without an answer can be sent again. That is what `receipt` turns on. */
+  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string } & CommentExtras) {
+    return this.request<CommentThread>("POST", site(slug) + "/comments", { body, receipt: body.clientRequestId });
+  }
+  replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string } & CommentExtras) {
+    return this.request<CommentMessage>("POST", site(slug) + "/comments/" + enc(thread) + "/messages", { body, receipt: body.clientRequestId });
+  }
+  editComment(slug: string, thread: string, id: string, body: { expectedRevision: number; body: string; mentions: CommentMention[]; bodyFormat?: string }) {
+    return this.request<CommentMessage>("PATCH", site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id), { body });
+  }
+  deleteComment(slug: string, thread: string, id: string, expectedRevision: number) {
+    return this.request<CommentMessage>("DELETE", site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id), { body: { expectedRevision } });
+  }
+  setCommentStatus(slug: string, thread: string, body: { status: "open" | "resolved"; expectedRevision: number }) {
+    return this.request<CommentThread["thread"]>("PATCH", site(slug) + "/comments/" + enc(thread) + "/status", { body });
+  }
+  reactToComment(slug: string, thread: string, id: string, body: { emoji: string; reacted: boolean }) {
+    return this.put<CommentMessage["reactions"]>(site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id) + "/reactions", body);
+  }
+  /** Who can be mentioned in this discussion, by a part of the name: at most 20, without the caller. */
+  mentionable(slug: string, versionId: string, shareId: string | undefined, q: string) { return this.get<{ items: { userId: string; label: string }[]; truncated: boolean }>(site(slug) + "/comments/mentions", { versionId, shareId, q }); }
+  /** Not repeated without an answer. A picture that no comment takes goes after 7 days. */
+  addCommentImage(slug: string, scope: CommentScope, { name, type, bytes }: Picture) {
+    const body = new FormData();
+    body.set("scope", JSON.stringify(scope));
+    body.set("file", new Blob([bytes as BlobPart], { type }), name);
+    return this.request<{ id?: string }>("POST", site(slug) + "/comments/attachments", { body });
+  }
+  /** Only before a comment has it. */
+  discardCommentImage(slug: string, id: string) { return this.request("DELETE", site(slug) + "/comments/attachments/" + enc(id)); }
+  commentImage(slug: string, id: string) { return this.request("GET", site(slug) + "/comments/attachments/" + enc(id), {}, bytesOf); }
+  linkCommentResult(slug: string, thread: string, body: { versionId: string | null; expectedRevision: number }) {
+    return this.request<CommentThread["thread"]>("PATCH", site(slug) + "/comments/" + enc(thread) + "/result", { body });
   }
   commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
   setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }
@@ -717,8 +1148,13 @@ export class ReslopeClient {
     return this.request<{ ok: boolean }>("PATCH", "/api/v1/tenants/" + enc(id), { body: change });
   }
   members(id: string) { return this.get<{ members: WorkspaceMember[] }>("/api/v1/tenants/" + enc(id) + "/members"); }
-  /** An address adds, a user ID changes or removes (null). Sent once: the server refuses to add or remove twice. */
-  changeMember(id: string, person: { email: string } | { userId: string }, role: "admin" | "member" | null) {
+  workspacePolicy(id: string) { return this.get<WorkspacePolicy>("/api/v1/tenants/" + enc(id) + "/sharing-defaults"); }
+  /** Sent once, as is the next: a repeat could undo what somebody changed since. */
+  setWorkspacePolicy(id: string, policy: FollowedPolicy) { return this.request<WorkspacePolicy>("PUT", "/api/v1/tenants/" + enc(id) + "/sharing-defaults", { body: policy, retry: false }); }
+  workspaceViewers(id: string) { return this.get<WorkspaceViewers>("/api/v1/tenants/" + enc(id) + "/viewer-access"); }
+  setWorkspaceViewers(id: string, viewerAccess: "edit" | "view") { return this.request<WorkspaceViewers>("PUT", "/api/v1/tenants/" + enc(id) + "/viewer-access", { body: { viewerAccess }, retry: false }); }
+  /** An address adds, a user ID changes or removes (null). Both together add exactly this account, if the server `takesExactAccount`. Sent once: the server refuses to add or remove twice. */
+  changeMember(id: string, person: { email: string; userId?: string } | { userId: string }, role: "admin" | "member" | null) {
     return this.request<{ ok: boolean }>("PUT", "/api/v1/tenants/" + enc(id) + "/members", { body: { ...person, role }, retry: false });
   }
   adminArtifacts(query: { q?: string; owner?: string; anonymous?: 1; state?: "live" | "taken_down" | "deleted"; limit: number; offset: number }) {
@@ -732,8 +1168,9 @@ export class ReslopeClient {
     return this.request<{ site: AdminArtifactState }>("DELETE", "/api/v1/admin/artifacts/" + enc(slug), { body: { reason } });
   }
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
-  setArtifactOwner(slug: string, email: string) {
-    return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email } });
+  /** `userId` only if the server `takesExactAccount`. */
+  setArtifactOwner(slug: string, email: string, userId?: string) {
+    return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email, userId } });
   }
 
   adminSettings() { return this.get<{ settings: AdminSetting[] }>("/api/v1/admin/settings"); }

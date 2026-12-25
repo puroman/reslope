@@ -390,7 +390,8 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     const scroll = async (y: number) => { await (await frame()).evaluate(y => scrollTo(0, y), y); };
     const [card, mark] = [await top(".place-card"), await top(pin(id))];
     await scroll(60);
-    await expect.poll(() => top(pin(id))).toBe(mark - 60);
+    // The pin may still change its size a little after the click.
+    await expect.poll(async () => Math.abs(await top(pin(id)) - (mark - 60))).toBeLessThanOrEqual(1);
     await expect.poll(() => top(".place-card")).toBeLessThan(card);
     await scroll(700);
     await page.waitForSelector(".place-card[data-away]");

@@ -4,7 +4,7 @@ import type { AnonymousFeedPage, ExplorePage, FeedPage, FeedSite, DirectoryCardD
 import type { PublicInstance } from "@reslope/contracts/instance";
 import type { Locale } from "./i18n";
 
-const accountRoutes = ["account", "sharing-preferences", "authorization", "claim", "tenants"] as const;
+const accountRoutes = ["account", "authorization", "tenants"] as const;
 export type AccountRoute = typeof accountRoutes[number];
 export function isAccountRoute(name: string | undefined): name is AccountRoute {
   return accountRoutes.some(route => route === name);
@@ -13,29 +13,22 @@ export function isAccountRoute(name: string | undefined): name is AccountRoute {
 export type PageName = "admin-console" | "notification-target" | AccountRoute | "agent-setup" | "agent-reference" | "home" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
 
 export type Presentation = {
-  pinnedSites?: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "thumbnailVersion" | "status">[];
   viewer?: { identityDigest: string; name: string | null; guest: boolean };
   anonymous?: AnonymousFeedPage;
-  items: (Pick<FeedSite, "title" | "description" | "kind" | "status"> & Partial<Pick<FeedSite, "updatedAt" | "tags" | "authorName" | "access" | "relationship" | "thumbnailVersion" | "dataUpdatedAt"> & DirectoryCardDetails> & {
-    history?: { href: string; preview: string; canCopy: boolean; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
+  items: (Pick<FeedSite, "title" | "kind" | "status"> & Partial<Pick<FeedSite, "updatedAt" | "authorName" | "access" | "relationship" | "thumbnailVersion">
+    & Pick<DirectoryCardDetails, "versionCount" | "officialVersionId" | "takenDownAt">> & {
+    history?: { href: string; preview: string; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
     id: string; folderId?: string; pinned?: boolean; visibility?: FeedSite["visibility"];
-    permissions?: Pick<FeedPermissions, "canManageSharing" | "canEditContent" | "canReadSource" | "canDelete" | "canManageLifecycle">;
+    permissions?: Pick<FeedPermissions, "canManageSharing" | "canDelete">;
   })[];
   query: (FeedPage | ExplorePage)["query"];
   total: number;
-  publicCount?: number;
   folders?: { id: string; name: string }[];
-  tagGroups?: FeedPage["tagGroups"];
   tagCounts?: FeedPage["tagCounts"];
-  kindCounts?: FeedPage["kindCounts"];
-  sharingCounts?: FeedPage["sharingCounts"];
-  scopeCounts?: FeedPage["scopeCounts"];
-  folderCounts?: FeedPage["counts"];
 };
 
-/** Someone without an account in the public library, where publishing needs one. */
-export const isVisitor = (listing?: Presentation) =>
-  listing !== undefined && listing.query.scope === "public" && !listing.viewer && !listing.anonymous;
+/** Someone without an account, where publishing needs one. */
+export const isVisitor = (listing?: Presentation) => !listing?.viewer && !listing?.anonymous;
 
 export type ShellPage = {
   locale: Locale;
@@ -44,12 +37,12 @@ export type ShellPage = {
   canonicalUrl?: string;
   robots?: "noindex" | "noindex, nofollow";
 } & (
-  | { page: "home"; base: string; presentation?: Presentation }
+  | { page: "home"; presentation?: Presentation }
   | { page: "admin-console"; view: AdminRoute["view"]; tenantId?: string; account: BrowserAccount }
-  | { page: AccountRoute; account: BrowserAccount; base: string }
+  | { page: AccountRoute; account: BrowserAccount }
   | { page: "notification-target"; target: (BrowserNotificationTarget & { notificationId: string; userId: string; oidcEnabled: boolean }) | null }
-  | { page: "agent-setup"; account: BrowserAccount; base: string; dcrEnabled: boolean }
-  | { page: "agent-reference"; account: BrowserAccount; html: string }
+  | { page: "agent-setup"; account: BrowserAccount; base: string }
+  | { page: "agent-reference"; account: BrowserAccount; base: string; html: string }
   | { page: "authorize"; authorization: Exclude<BrowserAuthorization, { kind: "redirect" }> }
   | { page: "activate"; identity: BrowserIdentity; code: string }
   | { page: "collection"; token: string }

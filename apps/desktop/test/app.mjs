@@ -137,6 +137,8 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 const actions = {
+  /** Runs several actions at the same moment. Between two messages from the test, the app could finish the first. */
+  together: (...calls) => { for (const [action, ...values] of calls) actions[action](...values); },
   /** Clicks a point of a view with the mouse. */
   async click(view, x, y) {
     for (const type of ["mousePressed", "mouseReleased"]) await actions.mouse(view, type, x, y);
@@ -156,6 +158,7 @@ const actions = {
   },
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
+  labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
@@ -206,6 +209,7 @@ const actions = {
     process.kill(views[view].getOSProcessId(), "SIGKILL");
     await gone;
   },
+  focus: view => views[view].focus(),
   reload: view => views[view].reload(),
   loading: view => views[view].isLoading(),
   enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),
@@ -221,6 +225,11 @@ const actions = {
   jar: async view => (await sessions[view].cookies.get({})).map(({ name, httpOnly, session }) => `${name} ${httpOnly ? "http-only" : ""} ${session ? "session" : "kept"}`),
   /** The person's session cookie gets lost, as after a long time. */
   loseCookies: view => sessions[view].clearStorageData({ storages: ["cookies"] }),
+  /** The session cookie gets another value: one that the server does not know, or one of somebody else. */
+  spoilCookies: async (view, url, value = "ended") => {
+    const { cookies } = sessions[view], [{ name, path, expirationDate }] = (await cookies.get({ url })).filter(({ name }) => name.endsWith("reslope_session"));
+    await cookies.set({ url, name, path, expirationDate, httpOnly: true, value });
+  },
   /** Puts a cookie where the app sends its sign-in requests from. */
   plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
   windows: () => BaseWindow.getAllWindows().length,

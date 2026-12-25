@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { SharePanelData } from "@reslope/contracts/share-panel";
 import { AUDIENCE_LABELS, type SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { canStopSharing, type AccessAudience, type LinkState } from "@reslope/ui/sharing/share-model";
-import { editsByLink, losesAccess, question, type Ask } from "../packages/ui/sharing/share-question";
+import { editsByLink, liftedByLink, losesAccess, question, type Ask } from "../packages/ui/sharing/share-question";
 import { sharingRequest, unanswered } from "../packages/ui/sharing/sharing-request";
 import { binding, PEOPLE } from "./fixtures/sharing-api";
 
@@ -98,13 +98,13 @@ it("lists everyone who loses access when all sharing stops, but not those who ke
     { ...binding(dana, "viewer"), access: { inheritedRole: "viewer" as const, opensMainLink: true } }];
   const stop = says({ kind: "stop" }, link("anyone", { links: 1, policy: { audience: "public", comments: true } }), { bindings, bindingCount: 5 });
   expect(stop.danger).toBe(true);
-  expect(stop.text).toBe("Only you and workspace administrators will be able to open “Plan”. "
+  expect(stop.text).toBe("Only you and administrators will be able to open “Plan”. "
     + "They lose access: Anyone with the link, Ben Cole, Dana Evans, and 2 more people or groups. "
     + "1 separate link stops working for good. It leaves the public list. Comments are turned off, but none are deleted.");
   const follows = (source: "folder" | "all") => says({ kind: "stop" }, link("tenant", { source, sourceName: source === "folder" ? "Launch" : null })).text;
   expect(follows("folder")).toContain("It stops following the folder “Launch”.");
   expect(follows("all")).toContain("It stops following the shared library.");
-  expect(says({ kind: "stop" }, link("private"), { viewerId: "ben" }).text).toBe("Only the owner and workspace administrators will be able to open “Plan”.");
+  expect(says({ kind: "stop" }, link("private"), { viewerId: "ben" }).text).toBe("Only the owner and administrators will be able to open “Plan”.");
 });
 
 it("says what restoring the default gives, with the right and the public list", () => {
@@ -122,4 +122,23 @@ it("offers to stop sharing only while something is shared", () => {
     expect(canStopSharing(link("private", shared))).toBe(true);
     expect(canStopSharing(link("private", { ...shared, canStop: false }))).toBe(false);
   }
+});
+
+it("names those on the list whom the link lets edit although their own row does not", () => {
+  const row = (roleId: "viewer" | "commenter" | "editor", opensMainLink = true, inheritedRole: "viewer" | "tenant-admin" | null = null) =>
+    ({ ...binding(PEOPLE[1], roleId), access: { inheritedRole, opensMainLink } });
+  const lifted = (name: SharingPolicy["audience"], effective: "edit" | "view", ...bindings: SharePanelData["bindings"]) =>
+    liftedByLink(panelWith({ bindings }), link(name, { viewerAccess: viewers(effective) })).length;
+  for (const name of ["tenant", "login"] as const) {
+    expect(lifted(name, "edit", row("viewer"), row("commenter"), row("viewer", true, "viewer"))).toBe(3);
+    expect(lifted(name, "view", row("viewer"))).toBe(0);
+  }
+  // A passcode never lets anyone edit, a closed link admits nobody, and an open one also admits accounts that may not edit.
+  for (const name of ["passcode", "private", "anyone", "public"] as const) expect(lifted(name, "edit", row("viewer"))).toBe(0);
+  // Someone outside the workspace, whom its link does not admit, and those who may edit anyway.
+  expect(lifted("tenant", "edit", row("viewer", false), row("editor"), row("viewer", true, "tenant-admin"))).toBe(0);
+  // A group is not a person.
+  expect(lifted("tenant", "edit", { ...row("viewer"), subject: { type: "tenant" }, person: null, access: null })).toBe(0);
+  // Without the right to change the link, nobody is told what it allows.
+  expect(liftedByLink(panelWith({ bindings: [row("viewer")] }), null)).toEqual([]);
 });

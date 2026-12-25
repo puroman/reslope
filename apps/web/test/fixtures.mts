@@ -168,6 +168,7 @@ function directory(sites: ListedSite[], url: URL) {
     sort: url.searchParams.get("sort") ?? "updated",
     kind: url.searchParams.get("kind") ?? "all",
     tags: url.searchParams.getAll("tag"),
+    includeDrafts: url.searchParams.has("include_drafts"), includeRetired: url.searchParams.has("include_retired"),
     scope: "public",
   };
   const filtered = sites.filter(site => site.title.toLowerCase().includes(query.q.toLowerCase()) &&
@@ -424,7 +425,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         details: { visibility: "private", audience: "private", tags: [], tagGroups: [], pinned: false,
           participants: [{ name: "Jae Lee", role: "author", tone: 2 }, { name: "Ana Ruiz", role: "commenter", tone: 4 }] },
         permissions: { canEditContent: edits, canReadSource: !!actor, canRename: edits, canRollback: edits, canReadAudit: edits, canDelete: actor === "owner" },
-        ...(actor === "owner" && { dataCopyAllowed: true }),
         ...readerChange,
       });
       if (route === "/api/preview/q3/") {
@@ -464,10 +464,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         : { items: url.searchParams.has("unread") ? items.filter(item => !item.readAt) : items, nextCursor: null }));
     }
     if (focusSurfaces && url.pathname === apiPath + "/api/v1/me/sharing/scopes") {
-      return response.end(JSON.stringify({
-        policy: { audience: "tenant", comments: true }, enabled: true, canSelectOrganization: true,
-        name: "Work", eligible: 12, following: 11, custom: 1, excluded: 0, revision: 1, url: "/c/example",
-      }));
+      return response.end(JSON.stringify({ policy: { audience: "tenant", comments: true }, enabled: true }));
     }
     if (focusSurfaces && request.method === "POST" && url.pathname === apiPath + "/api/v1/artifacts") {
       for await (const chunk of request) { void chunk; }
@@ -479,7 +476,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       return response.end(JSON.stringify({ versionId: "dr7-old", status: "queued" }));
     }
     const previewSharing = { items: [], unchanged: 1, excluded: 0, snapshot: "fixture-snapshot", confirmation: "fixture-confirmation" };
-    if (focusSurfaces && ["/api/v1/me/sharing/batch", "/api/v1/me/sharing/move"].some(path => url.pathname === apiPath + path)) {
+    if (focusSurfaces && url.pathname === apiPath + "/api/v1/me/sharing/move") {
       return response.end(JSON.stringify(previewSharing));
     }
     if (focusSurfaces && url.pathname.startsWith(apiPath + "/api/v1/authorization/bindings")) {
@@ -622,7 +619,9 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (actor === "designer") { await feedDelay(); return response.end(JSON.stringify(designFeed(url))); }
       if (actor !== "member" && actor !== "admin" && actor !== "guest") return response.writeHead(401).end("{}");
       const guest = actor === "guest";
-      const scope = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
+      const asked = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
+      // Like the server, which has no list for Recent.
+      const scope = asked === "recent" ? "owned" : asked;
       const sites = guest ? [] : scope === "public" ? publicSites : memberSites.filter(site => (
         scope === "feed" || (scope === "owned" && site.relationship === "owned") ||
         (scope === "collab" && site.relationship === "shared") || (scope === "pinned" && site.pinned)

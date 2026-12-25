@@ -68,7 +68,7 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
   await page.keyboard.press("Escape");
   await page.waitForSelector(readerMenu, { hidden: true });
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
-  for (const [name, surface] of [["Versions", versions], ["Rename", ".reader-title-input"], ["Download", "dialog[open]"], ["Delete", "[role=alertdialog]"], ["Copying data", "[role=dialog] input[type=checkbox]"]]) {
+  for (const [name, surface] of [["Versions", versions], ["Rename", ".reader-title-input"], ["Download", "dialog[open]"], ["Delete", "[role=alertdialog]"]]) {
     await openReaderMore(page);
     await page.locator(readerItem(name)).click();
     await page.waitForSelector(surface, { visible: true });
@@ -91,7 +91,7 @@ test("each reader sees only what they may do", async t => {
   const { api, page, open } = await start(t);
   const everyone = ["Versions", "Pin", "Download"];
   for (const [account, expected, upload] of [
-    ["owner", [...everyone, "Rename", "Delete", "Connections", "Copying data"], true],
+    ["owner", [...everyone, "Rename", "Delete", "Connections"], true],
     ["editor", [...everyone, "Rename", "Connections"], true],
     ["viewer", [...everyone, "Connections"], false],
     [undefined, everyone, false],
@@ -220,6 +220,34 @@ test("the versions stay open until a restore has its answer", async t => {
   await page.waitForSelector(".version-list", { hidden: true });
   await page.waitForFunction(() => !location.search);
 });
+
+for (const [from, to] of [[1280, 390], [390, 1280]]) {
+  test(`a restore goes on and shows its error when the width changes from ${from} to ${to}px`, async t => {
+    const { page, open } = await start(t);
+    await page.setViewport({ width: from, height: 800 });
+    await open("/s/q3?version=ver-prior", "owner");
+    await openReaderMore(page);
+    await page.locator(readerItem("Versions")).click();
+    const answers: (() => void)[] = [];
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      if (!request.url().endsWith("/rollback")) return void request.continue();
+      answers.push(() => void request.respond({ status: 409, contentType: "application/json", body: '{"error":"The artifact changed"}' }));
+    });
+    await page.locator(".version-list ::-p-text(Restore version 2)").click();
+    await page.waitForSelector(".version-list button:disabled .spin");
+    await page.setViewport({ width: to, height: 800 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.ok(await page.$(".version-list button:disabled .spin"), "still running");
+    answers[0]();
+    await page.waitForSelector(".version-list [role=alert] ::-p-text(The artifact changed)");
+    const inside = await page.$eval(".version-list", list => { const { left, right } = list.getBoundingClientRect(); return left >= 0 && right <= innerWidth; });
+    assert.ok(inside, "the list stays in the window");
+    await page.setViewport({ width: from, height: 800 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.ok(await page.$(".version-list [role=alert]"), "the error stays");
+  });
+}
 
 test("a restore or a new name without an answer gives the dialog back", async t => {
   const { page, open } = await start(t);

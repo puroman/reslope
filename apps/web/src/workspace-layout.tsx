@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { useRevalidator, useLocation } from "react-router";
 import { cn } from "@reslope/ui/cn";
@@ -38,16 +38,14 @@ export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth }:
 }
 
 const column = "mx-auto w-[calc(100%-36px)] sm:w-[calc(100%-48px)] lg:w-[min(1200px,calc(100%-72px))]";
-const quietLink = "px-[7px] text-muted-foreground aria-[current=page]:bg-(--color-bg-active) aria-[current=page]:text-foreground";
+const quietLink = "px-[7px] text-muted-foreground";
 
 export function WorkspaceLayout({ account, children, section, headerCenter, hasSessionHint, refreshAuth }: {
   account: BrowserAccount & { loading?: boolean; error?: boolean }; section?: "admin"; headerCenter?: ReactNode;
   hasSessionHint?: boolean; refreshAuth?: () => void; children: ReactNode;
 }) {
   const { path, t, siteName } = useUi();
-  const location = useLocation();
   const admin = section === "admin";
-  const guide = location.pathname.startsWith("/for-agents");
   return <div className="flex min-h-dvh flex-col bg-background text-foreground">
     <header className={cn(
       "site-header sticky top-0 z-(--layer-overlay) grid h-(--workspace-header-height) grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5",
@@ -55,13 +53,13 @@ export function WorkspaceLayout({ account, children, section, headerCenter, hasS
     )}>
       <div className="flex min-w-0 items-center gap-2">
         <a className={cn(touchLink, "flex items-center gap-1.5 text-base font-medium tracking-(--tracking-tight) whitespace-nowrap text-foreground no-underline sm:text-sm")}
-          href={path("/")} aria-label={t("{siteName} home", { siteName })}><Tile /><span className="max-sm:hidden">{siteName}</span></a>
+          href={path("/")} aria-label={t("{siteName} home", { siteName })}><Tile /><bdi className="max-w-60 truncate max-sm:hidden">{siteName}</bdi></a>
         {admin && <span className="header-section border-s border-border ps-2 text-base/6 text-muted-foreground sm:text-sm/5.5">{t("Administration")}</span>}
       </div>
       <div className="flex min-w-0 items-center justify-center">{headerCenter}</div>
       <div className={cn("flex flex-none items-center gap-1", bellSize)}>
         {!admin && <nav className="shell-quiet-nav me-1 inline-flex items-center gap-0.5" aria-label={t("Navigation")}>
-          <ButtonLink variant="ghost" size="sm" className={quietLink} aria-current={guide ? "page" : undefined} href={path("/for-agents")}>{t("Setup")}</ButtonLink>
+          <ButtonLink variant="ghost" size="sm" className={quietLink} href={path("/for-agents")}>{t("Connect an agent")}</ButtonLink>
           {account.isAdmin && <ButtonLink variant="ghost" size="sm" className={cn(quietLink, "max-lg:hidden")} href={path("/admin")}>{t("Admin")}</ButtonLink>}
         </nav>}
         <ThemeToggle />
@@ -73,18 +71,13 @@ export function WorkspaceLayout({ account, children, section, headerCenter, hasS
       {children}
     </main>
     <footer className={cn(column, "page-footer mt-12 mb-6 flex items-center justify-between gap-5 pt-[17px] text-[13px]/[18px] text-muted-foreground sm:text-xs")}>
-      <span>{siteName}</span>
-      <a className={cn(touchLink, "no-underline underline-offset-5 hover:text-foreground hover:underline")} href={path("/for-agents")}>{t("Help & docs")}</a>
+      <bdi className="min-w-0 truncate">{siteName}</bdi>
+      <a className={cn(touchLink, "flex-none no-underline underline-offset-5 hover:text-foreground hover:underline")} href={path("/for-agents")}>{t("Help & docs")}</a>
     </footer>
   </div>;
 }
 
-export function PublicWorkspace({ signInEnabled, landing, children }: {
-  signInEnabled: boolean; landing: boolean; children: ReactNode;
-}) {
+export function PublicWorkspace({ signInEnabled, children }: { signInEnabled: boolean; children: ReactNode }) {
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
-  useEffect(() => {
-    if (landing && account.user) window.location.reload();
-  }, [account.user, landing]);
   return <WorkspaceLayout account={account} refreshAuth={refreshAuth}>{children}</WorkspaceLayout>;
 }

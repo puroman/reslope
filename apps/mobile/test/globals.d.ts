@@ -5,8 +5,28 @@ declare const phone: {
   fetch: (address: string, init: RequestInit) => Promise<Response>;
   /** There is no space left: a file gets only the first character. */
   full?: boolean;
+  /** No folder can be deleted now. */
+  stuck?: boolean;
   /** The app is ended in the middle of moving a file. */
   ends?: boolean;
+  /** The secure store by name, and whether it refuses everything. */
+  secrets: Map<string, { value: string; keychainAccessible?: string }>;
+  locked?: boolean;
+  /** What the system's browser does with an address. */
+  browser: (address: string, returnAddress: string, options?: { createTask?: boolean }) => Promise<{ type: string; url?: string }>;
+  /** Where the app's own pages wanted to go, for example "navigate /settings". */
+  went: string[];
 };
 /** The web view of the library: what it was told last, and how many there were. */
 declare const webView: { told: import("react-native-webview").WebViewProps; made: number };
+/** What the two lists of a library were given last. */
+declare const lists: Record<"list" | "shelf", import("react-native").FlatListProps<{ slug: string }>>;
+/** The menu of each card on the screen, by what a screen reader says of the card. */
+declare let cardMenus: Record<string, Record<string, () => void>>;
+/** What a screen reader can do with each card on the screen, by what it says of the card. */
+declare const cardActions: Record<string, { names: string[]; choose: (name: string) => void }>;
+/** The iPhone's search field on the page: what it was given last, and what the app told it. */
+declare const searchBar: import("react-native-screens").SearchBarProps & { told: string[] };
+/** What waits for Android's way back. */
+declare const wayBack: (() => boolean)[];
+declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;

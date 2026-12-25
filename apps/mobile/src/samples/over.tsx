@@ -2,44 +2,13 @@ import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Floating } from "@/parts/floating";
-import { Header } from "@/parts/header";
 import { Icon } from "@/parts/icon";
-import { Message } from "@/parts/message";
 import { Sheet } from "@/parts/sheet";
 import { comments, versions } from "./data";
 import { useMarker } from "./marker";
 
 // The parts that lie over a page, as the prototype uses them, over plain content. The real screens replace them.
 const nothing = () => {};
-
-/** The library's header with the menu of accounts. */
-export function Library({ signedIn }: { signedIn?: boolean }) {
-  const [account, setAccount] = useState("Team");
-  const [message, setMessage] = useState(signedIn ? "Signed in to Team" : undefined);
-  const { bottom } = useSafeAreaInsets();
-  const choose = (name: string) => () => { setAccount(name); setMessage(`Signed in to ${name}`); };
-  return (
-    <>
-      <Header
-        title="Library"
-        menu={{ label: account, groups: [
-          { items: [
-            { title: "Team", subtitle: "alex@example.test", on: account === "Team", onPress: choose("Team") },
-            { title: "Studio", subtitle: "alex@studio.test", on: account === "Studio", onPress: choose("Studio") },
-          ] },
-          { items: [{ title: "Offline", icon: "offline", onPress: nothing }, { title: "Settings", icon: "settings", onPress: nothing }] },
-        ] }}
-        buttons={[{ icon: "notifications", label: "Notifications", onPress: nothing }]}
-      />
-      <Report />
-      {/* Takes the place of the search field. */}
-      <View className="absolute inset-x-4 min-h-12 justify-center rounded-3xl bg-muted px-5" style={{ bottom: bottom + 8 }}>
-        <Text className="text-base text-text-secondary">{`Search ${account}`}</Text>
-      </View>
-      {message && <Message key={message} text={message} above={56} stays={signedIn && message === "Signed in to Team"} onDone={() => setMessage(undefined)} />}
-    </>
-  );
-}
 
 const avatars = ["bg-avatar-4", "bg-avatar-5", "bg-avatar-6", "bg-avatar-3"];
 

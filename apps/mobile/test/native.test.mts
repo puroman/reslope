@@ -19,11 +19,15 @@ it("asks Android only for the permissions that the app uses", () => {
   assert.deepEqual(kept, ["android.permission.INTERNET"]);
   // Libraries bring these. The build leaves them out only if they are named.
   assert.deepEqual(permissions.filter(({ $ }) => $["tools:node"] === "remove").map(({ $ }) => $["android:name"]!.replace("android.permission.", "")).sort(),
-    ["READ_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW", "VIBRATE", "WRITE_EXTERNAL_STORAGE"]);
+    ["READ_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW", "USE_BIOMETRIC", "USE_FINGERPRINT", "VIBRATE", "WRITE_EXTERNAL_STORAGE"]);
 });
 
 it("keeps the app's data out of Android's backup", () => {
-  assert.equal(manifest.application[0].$["android:allowBackup"], "false");
+  const { $ } = manifest.application[0];
+  assert.equal($["android:allowBackup"], "false");
+  // These also hold for a move to a new phone by cable, and leave out the secure store.
+  assert.equal($["android:dataExtractionRules"], "@xml/secure_store_data_extraction_rules");
+  assert.equal($["android:fullBackupContent"], "@xml/secure_store_backup_rules");
 });
 
 it("can reach a server without encryption on both systems", () => {

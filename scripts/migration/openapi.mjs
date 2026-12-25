@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../packages/contracts/", import.meta.url));
 const document = {
   openapi: "3.1.0",
-  info: { title: "Reslope API", version: "0.3.5" },
+  info: { title: "Reslope API", version: "0.3.6" },
   paths: {},
   components: { schemas: {}, securitySchemes: {} },
 };
@@ -35,7 +35,8 @@ document.components.schemas.ConnectorDeclaration = JSON.parse(JSON.stringify(con
     : value,
 ));
 for (const [name, schema] of Object.entries({ ArtifactStatus: artifactStatusSchema, LifecycleChange: lifecycleChangeSchema })) {
-  const definition = z.toJSONSchema(schema);
+  // As input, so that an answer may gain fields. A strict object still refuses them.
+  const definition = z.toJSONSchema(schema, { io: "input" });
   delete definition.$schema;
   document.components.schemas[name] = definition;
 }

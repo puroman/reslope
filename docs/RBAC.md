@@ -86,11 +86,12 @@ Unlike the other defaults, a change here also applies to existing artifacts with
 
 ### Where the main link gets its setting
 
-New artifacts start with your own default from **Account → Sharing preferences**, or else the default of the
+New artifacts start with your own default from **Settings → New artifacts**, or else the default of the
 workspace, or else that of the server. A change to a default does not touch existing
 artifacts.
 
-You can also share a folder or your whole collection. The app first shows what will change. Your own
+You can also share a folder or your whole collection with `reslope folders share`
+([details](../cli/README.md#share-a-folder-or-the-whole-library)). It first shows what will change. Your own
 artifacts in it then follow its setting, until you choose another one for a single artifact. A folder wins
 over the collection. When you stop sharing, they go back to the next setting that applies, which is not
 always private.
@@ -100,6 +101,8 @@ always private.
 A workspace administrator opens or changes someone else's artifact by sending `X-Management-Reason`, up
 to 500 characters. Set `X-Management-Reason-Encoding: percent` if the reason is percent-encoded. This
 works only in a browser session, not with a token. The access and its reason go into the audit log.
+A server administrator can also [download and share any artifact](API.md#administer-a-server) with a
+token that was approved for it, at addresses of their own.
 
 Platform administrators are the accounts in `RESLOPE_ADMIN_EMAILS` and the holder of
 `RESLOPE_PUBLISH_API_TOKEN`. Only they can create, disable or restore a workspace. While a workspace is
@@ -110,9 +113,9 @@ disabled, none of its artifacts open, public ones included.
 The browser that made the artifact can manage it, and so can anyone with its edit token. With
 `RESLOPE_ANONYMOUS_SITES=read-only` they can only read it until somebody signs in and claims it.
 
-Signing in does not claim anything by itself. Claim artifacts on the **Account** page in the same
-browser. This removes the edit token for good. If the browser is gone, a platform administrator can
-assign an owner.
+Signing in does not claim anything by itself. Claim artifacts in **Settings**, under **Made in this
+browser**, in the same browser. This removes the edit token for good. If the browser is gone, a
+platform administrator can assign an owner.
 
 ## Ownership and membership
 

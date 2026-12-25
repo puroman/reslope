@@ -1,20 +1,30 @@
 import type { Problem } from "../servers/check";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
+import type { Unread } from "../unread";
 
 export type Screen = "add" | "servers" | "sign-in";
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
- * the server ended the sign-in, or it cannot be used right now.
+ * the server ended the sign-in, or it cannot be used right now. `too-new` is a server that needs a newer app.
  */
-export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "storage";
+export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "too-new" | "storage";
+
+/** An account, as far as the app knows. `signedIn` is missing where nobody has one, `expired` says that a sign-in ended without the person, and `unread` is missing until the server has said it. */
+export type Account = Entry & { signedIn?: boolean; expired?: boolean; unread?: Unread };
+
+/** Whether the page on the screen has its sidebar open. Null if it has none, or does not answer. */
+export type Sidebar = "open" | "closed" | null;
 
 export interface State {
-  servers: Entry[];
+  servers: Account[];
   /** About the page of the current server. */
   trouble: Trouble | null;
+  sidebar: Sidebar;
   signingIn: SigningIn | null;
+  /** When the server on the screen takes requests again, if it is busy and said so. */
+  busyUntil?: number;
   mac: boolean;
   /** The name of the password store on Linux. */
   keychain?: string;
@@ -26,14 +36,20 @@ export interface Calls {
   /** Puts the app's own view above the server, for a menu or a screen, or back below it. */
   cover(on: boolean): Promise<void>;
   open(id: string): Promise<void>;
+  /** Opens or closes the sidebar of the page on the screen. */
+  toggleSidebar(): Promise<void>;
   /** Asks the address whether it is a Reslope server. Nothing is added yet. */
   check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string }>;
   /** Signs in to the server that the last check found, which adds it. A server without any sign-in is added at once. */
   add(): Promise<void>;
   remove(id: string): Promise<void>;
   retry(): Promise<void>;
-  /** Signs in to the current server. */
-  signIn(): Promise<void>;
+  /** Signs in to an account that is in the list. */
+  signIn(id: string): Promise<void>;
+  /** Signs in to the server of this connection as somebody who is not signed in there yet. */
+  addAccount(id: string): Promise<void>;
+  /** Ends the sign-in of an account, which stays in the list. */
+  signOut(id: string): Promise<void>;
   /** Starts the sign-in on the screen from the beginning. */
   signInAgain(): Promise<void>;
   /** Opens the browser again for the sign-in on the screen. */
@@ -46,8 +62,8 @@ export interface Calls {
 
 export interface Bridge extends Calls {
   onState(listener: (state: State) => void): void;
-  /** The menu bar or a number key asks for a screen, or for the server itself. */
-  onShow(listener: (screen: Screen | null) => void): void;
+  /** The menu bar or a number key asks for a screen, or for the server itself. The server on the screen can ask for its other accounts. */
+  onShow(listener: (screen: Screen | "switch-account" | null) => void): void;
 }
 
 const id = (value: unknown) => typeof value === "string" && value.length <= 100;
@@ -55,8 +71,8 @@ const flag = (value: unknown) => typeof value === "boolean";
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], open: [id], check: [value => typeof value === "string" && value.length <= 2000, flag],
-  add: [], remove: [id], retry: [], signIn: [], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  state: [], cover: [flag], open: [id], toggleSidebar: [], check: [value => typeof value === "string" && value.length <= 2000, flag],
+  add: [], remove: [id], retry: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

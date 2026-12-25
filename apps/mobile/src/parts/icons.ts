@@ -9,13 +9,19 @@ const ios26 = Platform.OS === "ios" && Number.parseInt(Platform.Version, 10) >= 
 export const icons = {
   add: Icon.select({ ios: "plus", android: import("@expo/material-symbols/add.xml") }),
   back: Icon.select({ ios: "chevron.left", android: import("@expo/material-symbols/arrow_back.xml") }),
+  browser: Icon.select({ ios: "globe", android: import("@expo/material-symbols/language.xml") }),
   check: Icon.select({ ios: "checkmark", android: import("@expo/material-symbols/check.xml") }),
   choice: Icon.select({ ios: "chevron.up.chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
   close: Icon.select({ ios: "xmark", android: import("@expo/material-symbols/close.xml") }),
   comments: Icon.select({ ios: "bubble", android: import("@expo/material-symbols/chat_bubble.xml") }),
+  document: Icon.select({ ios: "doc.text", android: import("@expo/material-symbols/description.xml") }),
+  empty: Icon.select({ ios: "shippingbox", android: import("@expo/material-symbols/package_2.xml") }),
   external: Icon.select({ ios: "arrow.up.right.square", android: import("@expo/material-symbols/open_in_new.xml") }),
   filter: Icon.select({ ios: "line.3.horizontal.decrease", android: import("@expo/material-symbols/filter_list.xml") }),
+  folder: Icon.select({ ios: "folder", android: import("@expo/material-symbols/folder.xml") }),
+  forward: Icon.select({ ios: "chevron.forward", android: import("@expo/material-symbols/chevron_right.xml") }),
   history: Icon.select({ ios: "clock.arrow.circlepath", android: import("@expo/material-symbols/history.xml") }),
+  key: Icon.select({ ios: "key", android: import("@expo/material-symbols/key.xml") }),
   more: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_vert.xml") }),
   "no-answer": Icon.select({ ios: "icloud.slash", android: import("@expo/material-symbols/cloud_off.xml") }),
   notifications: Icon.select({ ios: "bell", android: import("@expo/material-symbols/notifications.xml") }),
@@ -24,6 +30,7 @@ export const icons = {
   "offline-off": Icon.select({ ios: ios26 ? "arrow.down.circle.badge.xmark" : "iphone.slash", android: import("@expo/material-symbols/file_download_off.xml") }),
   open: Icon.select({ ios: "chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
   outdated: Icon.select({ ios: "arrow.up.circle", android: import("@expo/material-symbols/arrow_circle_up.xml") }),
+  pin: Icon.select({ ios: "pin", android: import("@expo/material-symbols/keep.xml") }),
   "pin-off": Icon.select({ ios: "pin.slash", android: import("@expo/material-symbols/keep_off.xml") }),
   problem: Icon.select({ ios: "exclamationmark.circle", android: import("@expo/material-symbols/error.xml") }),
   search: Icon.select({ ios: "magnifyingglass", android: import("@expo/material-symbols/search.xml") }),
@@ -32,6 +39,7 @@ export const icons = {
   share: Icon.select({ ios: "square.and.arrow.up", android: import("@expo/material-symbols/share.xml") }),
   stopped: Icon.select({ ios: "arrow.triangle.2.circlepath", android: import("@expo/material-symbols/refresh.xml") }),
   unlocked: Icon.select({ ios: "lock.open", android: import("@expo/material-symbols/lock_open.xml") }),
+  warning: Icon.select({ ios: "exclamationmark.triangle", android: import("@expo/material-symbols/warning.xml") }),
 };
 
 export type IconName = keyof typeof icons;

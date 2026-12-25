@@ -2,7 +2,7 @@
 
 Everything Reslope does is available over HTTP. The web app, the command line and MCP use the same addresses.
 
-- **Sign in** with `Authorization: Bearer <token>`. Get a token with the device sign-in below or on the Setup page. Agents should read [`/for-agents.md`](../src/content/publish-skill.md) on their server, which has complete examples.
+- **Sign in** with `Authorization: Bearer <token>`. Get a token with the device sign-in below or in **Settings → Apps and tokens**. Agents should read [`/for-agents.md`](../src/content/publish-skill.md) on their server, which has complete examples.
 - **Subpath:** if the server runs under a path such as `/hub`, put it before every address.
 - **Request and answer formats** are in the OpenAPI file. Generate it with `bun run generate:openapi`.
 
@@ -18,6 +18,8 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 | Name | What you can rely on |
 | --- | --- |
+| `admin-download` | `GET /api/v1/admin/artifacts/<slug>/download` gives an administrator any artifact for a recorded reason, also with a personal token that has the scope `artifacts` |
+| `admin-sharing` | At `sharing`, `main-sharing`, `shares` and `bindings` under `/api/v1/admin/artifacts/<slug>/` an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts` |
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
@@ -82,10 +84,10 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
 
-`POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces` or `admin`.
+`POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces`, `admin` or `artifacts`. A server without the feature `admin-download` does not know `artifacts` and refuses the request.
 
 - **What each one opens** is listed [below](#give-a-token-extra-powers). Everything else works as with an ordinary token.
-- The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` an administrator of the server.
+- The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` and `artifacts` an administrator of the server.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
 - The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
 
@@ -119,10 +121,13 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | --- | --- |
 | `GET /api/v1/search` | Search titles, text and tags |
 | `GET /api/v1/tags` | Tags in use |
+| `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
 | `GET /api/v1/me/artifacts` | Your artifacts |
 | `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
 | `GET, POST /api/v1/me/folders` | Your folders |
 | `PUT /api/v1/me/folders/assignments` | Move an artifact to a folder |
+| `GET, POST /api/v1/me/pins` | The names of what you pinned, as `slugs`; pin several, sent as `slugs` |
+| `PUT, DELETE /api/v1/me/pins/<slug>` | Pin or unpin one |
 
 ### Uploads
 
@@ -221,6 +226,12 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `PATCH /api/v1/admin/users/<id>` | Disable or enable an account |
 | `PATCH /api/v1/admin/users/<id>/tenant` | Set somebody's default workspace |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>` | Take any artifact down, bring it back or delete it |
+| `GET /api/v1/admin/artifacts/<slug>/download` | Download any artifact, with a reason |
+| `GET, PUT /api/v1/admin/artifacts/<slug>/sharing` | See and change who can open any artifact, with a reason |
+| `GET, POST /api/v1/admin/artifacts/<slug>/shares` | Its separate share links |
+| `PATCH, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>` | Change or revoke one |
+| `GET, POST /api/v1/admin/artifacts/<slug>/bindings` | Roles given on it |
+| `PATCH, DELETE /api/v1/admin/artifacts/<slug>/bindings/<id>` | Change or remove one |
 
 ## Give a token extra powers
 
@@ -230,20 +241,21 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 | --- | --- | --- |
 | `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
 | `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
-| `admin` | Everything under `/admin/`, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
+| `admin` | Everything under `/admin/` except the download and the sharing of an artifact, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
+| `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else, so ask for `admin` as well to find artifacts | Administrator of the server |
 
 All addresses start with `/api/v1`.
 
 - **Without the scope** you get `403` with `{"code": "insufficient_scope", "scope": "workspaces"}`. The scope is the word to ask for.
 - **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
-- **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The tools of an agent and the tokens of apps gain nothing either.
+- **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tools of an agent and the tokens of apps gain nothing either.
 - **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries.
 
 ## Administer a server
 
-These are the details of the last six rows above. The OpenAPI file has the type of every field.
+These are the details of the last twelve rows above. The OpenAPI file has the type of every field.
 
-**Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers). Other personal tokens and tokens of apps are refused, also those of an administrator.
+**Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers), and to download or share any artifact with `artifacts`. Other personal tokens and tokens of apps are refused, also those of an administrator.
 
 **Names:** a site is an artifact, and a tenant is a workspace. Times are milliseconds since 1970, sizes are bytes. Limits on the length of a text count an emoji as two characters or more.
 
@@ -283,14 +295,34 @@ An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin` (the ver
 - **Bring back:** with `{"takenDown": false}` it opens again, and with `{"deleted": false}` a deleted artifact comes back, until the server starts to remove its files for good. A `reason` is optional. Send either `takenDown` or `deleted`.
 - **Delete:** `DELETE /api/v1/admin/artifacts/<slug>` with `{"reason": "Spam"}`. The reason is required.
 
-All of them answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownAt`, `takenDownReason` and `deletedAt`.
+These three answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownAt`, `takenDownReason` and `deletedAt`.
+
+**Act on any artifact, with a reason.** This is for the addresses in the next two parts.
+
+- **Reason:** required in the header `X-Management-Reason`, up to 500 characters. With `X-Management-Reason-Encoding: percent` the server decodes it, which you need for anything but plain ASCII. Without a usable reason you get `400` with the code `reason_required`.
+- **Log:** `site.download`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
+- **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused.
+- **Not found:** `404` if the artifact does not exist or is deleted, or if its workspace is disabled.
+
+**Download any artifact.** `GET /api/v1/admin/artifacts/<slug>/download` sends the current version as it was uploaded, or as a ZIP of its files. With `version` it sends another version. It also works for an artifact that is private or taken down.
+
+Shared data and comments are not included.
+
+**See and change who can open any artifact.** These addresses under `/api/v1/admin/artifacts/<slug>/` take and answer the same as those of the owner under `/api/v1/artifacts/<slug>/`:
+
+- `GET, PUT sharing`: the access level, and with `?panel=1` the people and roles
+- `GET, PUT main-sharing`: the main link with its passcode
+- `GET, POST shares`; `PATCH, DELETE shares/<shareId>`; `POST, DELETE shares/<shareId>/grants`: separate links and who is invited to them
+- `GET, POST bindings`; `PATCH, DELETE bindings/<id>`: roles. They work like `/api/v1/authorization/bindings`, but without `resource`, because the address names the artifact
+
+While an artifact is taken down, only the operator token can change who can open it.
 
 | Answer | Meaning |
 | --- | --- |
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
-| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
-| `403` with `code: "role_required"` | A personal token with the scope `admin`, but its person does not administer this server |
+| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
+| `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server |
 | `429` | Too many requests. Not for the default workspace |
 
 Every error has `error`, a sentence for people.
@@ -337,6 +369,54 @@ A version that is public and current opens for everyone, so its address does not
 | `403` `session_required` | The request has an `Authorization: Bearer` header. A token is refused, because the address would end when the token is renewed |
 | `404` | No such artifact or version, no access, or nobody is signed in. The answer does not say which. A taken-down artifact answers this too, except to its owner and moderators |
 
+## Show a person's library
+
+`GET /api/v1/feed` gives one page of the person's own artifacts and those shared with them, the most recently changed first. Servers from 0.3.0 on answer as described here.
+
+- **Pages:** `page` starts at 0, and `pageSize` is 12, 24 or 48. There is a next page if `(page + 1) * pageSize < total`. After the last page you get the last one again, and `query.page` says which one it is.
+- **Folders:** `folder` is an id from `GET /api/v1/me/folders`, or `unfiled`. If the folder is gone, you get the whole library and `query.folder` is `all`.
+- **What to include:** `scope` is `feed` (both), `owned`, `collab` (shared with the person) or `pinned`. `kind` takes one kind, and `sort=title` sorts by title.
+- **Search:** `q` searches titles. Artifacts with an official version come first then, and retired and superseded ones last.
+- **Left out of `feed`:** drafts of other people, and their retired and superseded artifacts unless you search. `include_drafts=1` and `include_retired=1` bring them in.
+- **Cards:** only `controls=cards` adds `cards`, with one entry for each slug in `sites`. An artifact that is only in `pinnedSites` has none.
+
+You can rely on the fields in this table. The answer has more of them for the web app, and those can change in any release. All times are in milliseconds.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `total` | integer | How many artifacts there are on all pages |
+| `query.page` | integer | The page you got |
+| `query.folder` | string | The folder you got |
+| `viewer.userId` | string | Whose library this is |
+| `viewer.displayName` | string or null | Their name |
+| `viewer.guest` | boolean | Whether they are a guest here |
+| `sites[]` | object | The artifacts of this page |
+| `pinnedSites[]` | object | What the person pinned last, at most 12. It has the same fields and comes with every page of these scopes |
+| `sites[].slug` | string | The artifact's name in addresses |
+| `sites[].title` | string | Its title |
+| `sites[].kind` | "single" or "folder" or "document" | A page, several files, or a document such as a PDF |
+| `sites[].relationship` | "owned" or "shared" or "public" | Whether it is the person's own, shared with them, or only open to everybody, which happens among pins |
+| `sites[].authorName` | string or null | Whose it is |
+| `sites[].updatedAt` | integer | When it changed |
+| `sites[].pinned` | boolean | Whether the person pinned it |
+| `sites[].thumbnailVersion` | string or missing | Which picture it has. Missing: no picture |
+| `sites[].status` | object | Which version to open |
+| `sites[].status.draft` | boolean | Whether the owner calls it a draft |
+| `sites[].status.lifecycle.state` | "active" or "retired" or "superseded" | Whether it is still in use |
+| `sites[].status.official` | object or null | The [official version](OFFICIAL-VERSIONS.md), if there is one |
+| `sites[].status.recommended` | object or null | What to open. Null if there is nothing to recommend, as for most drafts and retired artifacts: then open the artifact without naming a version |
+| `sites[].status.recommended.basis` | "official" or "latest" or "replacement" | Why this one |
+| `sites[].status.recommended.slug` | string | The artifact to open. With `replacement` it is another one |
+| `sites[].status.recommended.versionId` | string | The version to open |
+| `cards.<slug>.takenDownAt` | integer or null | When a moderator took it down. Don't show its picture then |
+| `cards.<slug>.officialVersionId` | string or null | The version the owner made official. Go by `status.official`, which is null if the person cannot open it |
+
+Treat a value you don't know like a missing one: a later release can add another `kind`, for example.
+
+- **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
+- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder.
+- **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
+
 ## Addresses that never move
 
 Other services, stored pages or browsers hold these, so they stay outside the version.
@@ -360,6 +440,8 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
+- `GET, PUT /api/v1/admin/artifacts/<slug>/main-sharing`
+- `POST, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>/grants`
 - `POST /api/v1/admin/maintenance`
 - `GET, POST /api/v1/admin/preview-key`
 - `GET, PUT /api/v1/admin/settings`
@@ -370,8 +452,6 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `GET, PATCH /api/v1/artifacts/<slug>/comment-settings`
 - `POST /api/v1/artifacts/<slug>/data/runtime`
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
-- `GET /api/v1/artifacts/<slug>/edit-frame`
-- `GET /api/v1/artifacts/<slug>/editor`
 - `GET /api/v1/artifacts/<slug>/events`
 - `GET, PUT /api/v1/artifacts/<slug>/likes`
 - `GET, PUT /api/v1/artifacts/<slug>/main-sharing`
@@ -383,13 +463,10 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `GET /api/v1/collections/<token>`
 - `POST /api/v1/device/approve`
 - `GET /api/v1/explore`
-- `GET /api/v1/feed`
 - `GET /api/v1/me/connections`
 - `DELETE /api/v1/me/connections/<id>`
 - `PATCH, DELETE /api/v1/me/folders/<id>`
 - `POST /api/v1/me/folders/import`
-- `GET, POST /api/v1/me/pins`
-- `PUT, DELETE /api/v1/me/pins/<slug>`
 - `POST /api/v1/me/sharing/batch`
 - `POST /api/v1/me/sharing/move`
 - `GET, PUT /api/v1/me/sharing/preferences`

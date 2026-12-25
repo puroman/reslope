@@ -6,14 +6,16 @@ import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, may
 export const fromInterface = ({ frame, initiatorOrigin }: { frame?: { parent: unknown } | null; initiatorOrigin?: string }, server: Server) =>
   frame ? !frame.parent : initiatorOrigin === server.origin;
 
-/** `isPrepared` says whether the app is about to answer a page load at this address itself, and `account` whose interface it is. */
-export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>) {
+/** `isPrepared` says whether the app is about to answer a page load at this address itself, `account` whose interface it is, and `ready` is what a request of the interface waits for. It says whether the request may still leave. */
+export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>, ready: (method: string, address: string) => Promise<boolean>) {
   session.webRequest.onBeforeRequest((details, done) => {
-    const { url, resourceType } = details;
+    const { method, url, resourceType } = details;
     // The page of the window never comes over the network. No other request can take the answer that the app has for it.
     const page = resourceType === "mainFrame" && !url.startsWith("devtools:"), prepared = isPrepared(url);
     if (page || prepared) return done({ cancel: !(page && prepared) });
-    done({ cancel: !(fromInterface(details, server) ? isShipped(url) || mayInterfaceRequest(url, server) : mayRequest(url, server.origin)) });
+    if (!fromInterface(details, server)) return done({ cancel: !mayRequest(url, server.origin) });
+    if (isShipped(url) || !mayInterfaceRequest(url, server)) return done({ cancel: !isShipped(url) });
+    ready(method, url).then(go => done({ cancel: !go }), () => done({}));
   });
   // Without a session the server then refuses the request. Otherwise it could take an upload as one from a visitor.
   session.webRequest.onBeforeSendHeaders((details, done) => {
@@ -29,7 +31,7 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   session.setPermissionCheckHandler((contents, permission, _origin, { isMainFrame }) => allowed(contents, permission, isMainFrame));
 }
 
-export function guardContents(contents: WebContents, server: Server, signIn: () => void) {
+export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void) {
   // Pages can open windows by themselves, so one click, Enter or Space opens at most one address in the browser.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
@@ -54,7 +56,7 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     const to = destination(url, server);
     // Electron does not say which frame asks. The press was in the frame that has the focus.
     if (!to || contents.focusedFrame !== contents.mainFrame) leave(url);
-    else if (to !== "page" && spendPress()) {
+    else if (to !== "page" && to !== "switch-account" && spendPress()) {
       if (to === "sign-in") signIn();
       else void openPressed(url);
     }
@@ -66,6 +68,8 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     if (event.isMainFrame ? to === "page" || to === "browser" : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
     event.preventDefault();
     if (to === "sign-in") signIn();
+    // The interface has a button for it. An uploaded page must not open it, whatever its frame may do.
+    else if (to === "switch-account") { if (event.initiator === contents.mainFrame) switchAccount(); }
     else leave(event.url);
   });
   // The server can also send a frame elsewhere. Such an address may belong to this session, so it is not passed on.

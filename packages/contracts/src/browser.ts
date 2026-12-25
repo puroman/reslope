@@ -39,7 +39,7 @@ export interface BrowserAccount {
   /** The only account of a local server. There is nothing to sign out to and no other account. */
   localOwner?: boolean;
   isAdmin: boolean;
-  user: { id: string; displayName: string | null; email: string | null; avatarUrl: string | null } | null;
+  user: { id: string; displayName: string | null; email: string | null; avatarUrl: string | null; guest?: boolean } | null;
 }
 
 export interface ReaderManagement {
@@ -108,7 +108,6 @@ export interface ArtifactMetadata {
   status?: import("./artifact-status").ArtifactStatus;
   discussion?: ReaderDiscussion;
   dataLevel?: "admin" | "owner";
-  dataCopyAllowed?: boolean;
   liveSetup?: true;
   publicCard?: { description: string | null; imageKey: string | null };
   version: { id: string };

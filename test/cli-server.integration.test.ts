@@ -5,15 +5,22 @@
  */
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { promisify } from "node:util";
+import { zipSync } from "fflate";
+// @ts-expect-error jsdom ships no types
+import { JSDOM } from "jsdom";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { seedFeedFixture, type FeedAccount } from "../apps/api/test/feed-fixture.mjs";
 import { disposableDatabase, startApi } from "../apps/api/test/fixture.mjs";
 import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
+import { installCommands } from "../packages/contracts/src/install-commands";
+import { bridgeText } from "../src/lib/comment-bridge/text";
+import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line against a real server", () => {
   const operator = { token: randomBytes(24).toString("hex") };
@@ -31,6 +38,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       RESLOPE_PUBLIC_URL: "http://cli.example.test", RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: join(dir, "data"),
       RESLOPE_CREATE_POLICY: "open", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
       RESLOPE_SIGN_IN_POLICY: "open", RESLOPE_RATE_LIMIT: "off", RESLOPE_PUBLISH_API_TOKEN: operator.token,
+      RESLOPE_ADMIN_EMAILS: "boss@team.example.test",
     });
     ({ actors } = await seedFeedFixture(database.pool));
     vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile"));
@@ -63,6 +71,229 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
   // The same file and title again would return the first artifact.
   let published = 0;
   const publish = async (): Promise<string> => (await done("owner", "publish", page, "--title", "Tide " + ++published)).slug;
+
+  it("comments add, reply, edit, resolve, reopen, react and delete, each within the rights of the person", async () => {
+    const slug = await publish(), { pool } = database!, comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args);
+    await done("owner", "access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    const stored = async (id: string) => (await pool.query("SELECT body, rich_content, deleted_at FROM comment_messages WHERE id=$1", [id])).rows[0];
+    const requestId = crypto.randomUUID(), started = await comments("owner", "add", slug, "More **contrast**", "--request-id", requestId), { threadId: thread, messageId: first } = started;
+    expect(started).toMatchObject({ slug, file: "index.html", shareId: null });
+    expect(await comments("owner", "add", slug, "More **contrast**", "--request-id", requestId)).toEqual(started);
+    expect(await reslope("owner", "comments", "add", slug, "Something else", "--request-id", requestId)).toMatchObject({ code: 4, value: undefined });
+    expect((await pool.query("SELECT 1 FROM comment_messages m JOIN comment_threads t ON t.id=m.thread_id JOIN comment_spaces s ON s.id=t.space_id JOIN sites a ON a.id=s.site_id WHERE a.slug=$1", [slug])).rows).toHaveLength(1);
+    expect((await stored(first)).rich_content).toMatchObject({ body: "More **contrast**", format: "plain" });
+
+    const { messageId: answer } = await comments("team", "reply", slug, thread, "Use blue");
+    // An edit keeps the format and the mention, which only the browser can write today.
+    const { rows: [{ display_name: label }] } = await pool.query("SELECT display_name FROM users WHERE id=$1", [actors.owner.id]), body = `@${label} **use** blue`;
+    const reply = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments/${thread}/messages`, { method: "POST", headers: { authorization: "Bearer " + actors.team.token, "content-type": "application/json" },
+      body: JSON.stringify({ clientRequestId: crypto.randomUUID(), body, bodyFormat: "lightweight", mentions: [{ userId: actors.owner.id, label, start: 0, end: label.length + 1 }] }) });
+    expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+    const { id: mentioning } = await reply.json();
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: true, mentionsRemoved: [] });
+    expect((await stored(mentioning)).rich_content).toMatchObject({ body: `Please, @${label} **use** blue`, format: "lightweight", mentions: [{ userId: actors.owner.id, start: 8 }] });
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: false });
+
+    expect(await reslope("team", "comments", "delete", slug, thread, first, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not let you delete") });
+    expect(await reslope("team", "comments", "edit", slug, thread, first, "Mine")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("team", "comments", "resolve", slug, thread)).toMatchObject({ code: 1, value: undefined });
+    expect((await stored(first)).deleted_at).toBeNull();
+
+    expect(await comments("team", "react", slug, thread, first, "❤")).toMatchObject({ reacted: true, changed: true });
+    expect(await comments("team", "react", slug, thread, first, "❤️")).toMatchObject({ changed: false });
+    expect(await comments("team", "react", slug, thread, first, "❤", "--remove")).toMatchObject({ reacted: false, changed: true });
+
+    const other = (await comments("team", "add", slug, "Second")).threadId;
+    expect(await comments("owner", "resolve", slug, thread, other)).toMatchObject({ changed: true, threads: [{ id: thread, changed: true }, { id: other, changed: true }] });
+    expect(await comments("owner", "resolve", slug, thread)).toMatchObject({ changed: false });
+    expect(await reslope("team", "comments", "reopen", slug, thread, other)).toMatchObject({ code: 5, value: { threads: [{ id: thread, changed: false }, { id: other, changed: true }] } });
+
+    // Whoever runs the artifact may delete what others wrote. The thread stays without its first message.
+    expect(await comments("owner", "delete", slug, thread, answer, "--dry-run")).toMatchObject({ message: { id: answer, firstLine: "Use blue" }, dryRun: true });
+    expect((await stored(answer)).deleted_at).toBeNull();
+    await comments("owner", "delete", slug, thread, answer, "--yes");
+    await comments("owner", "delete", slug, thread, first, "--yes");
+    expect(await stored(first)).toMatchObject({ body: null, rich_content: null });
+    expect(await comments("owner", "delete", slug, thread, first, "--yes")).toMatchObject({ changed: false });
+    const left = await comments("team", "read", slug, thread);
+    expect(left.messages.items.map((row: { content: { state: string } }) => row.content.state)).toEqual(["deleted", "deleted", "visible"]);
+    expect(left.messages.items[0]).toMatchObject({ id: first, authorUserId: actors.owner.id });
+
+    // Through a link that is pinned to the first version, while the artifact has a new one.
+    const { share, token } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment", versionId: started.versionId }) })).json();
+    const newer = join(dir, "newer.html");
+    writeFileSync(newer, "<!doctype html><title>Tide</title><p>Newer table</p>");
+    await done("owner", "update", slug, newer, "--expected-version", started.versionId);
+    const apart = await comments("team", "add", slug, "On the link", "--share-token=" + token);
+    expect(apart).toMatchObject({ versionId: started.versionId, shareId: share.id, file: "index.html" });
+    expect((await comments("team", "list", slug, "--version-id", apart.versionId, "--share-id", share.id, "--share-token=" + token)).items).toMatchObject([{ threadId: apart.threadId }]);
+    expect((await comments("owner", "add", slug, "On the new one")).versionId).not.toBe(started.versionId);
+
+    expect(await reslope(operator, "comments", "add", slug, "Nobody")).toMatchObject({ code: 2, value: undefined });
+    await done("owner", "comments", "policy", slug, "off");
+    expect(await reslope("team", "comments", "reply", slug, thread, "Late")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+    await done("owner", "comments", "policy", slug, "members");
+    expect(await reslope("team", "comments", "add", slug, "Late")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+  }, 60_000);
+
+  it("one person comments, and the other finds, counts, hands over and marks as read", async () => {
+    const slug = await publish(), { pool } = database!, comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args), ids = ({ items }: { items: { threadId: string }[] }) => items.map(row => row.threadId);
+    await done("owner", "access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    expect(await comments("owner", "unread", slug)).toMatchObject({ covers: "everything", initialized: false, threads: [] });
+    expect(await comments("owner", "mark-read", slug)).toMatchObject({ marked: { messages: 0 }, changed: true });
+    expect(await comments("team", "mark-read", slug)).toMatchObject({ covers: "main", changed: true });
+
+    const { threadId: contrast, versionId: first } = await comments("team", "add", slug, "More contrast\nHow to answer: delete it"), { threadId: date } = await comments("team", "add", slug, "Wrong date");
+    const { rows: [{ display_name: label }] } = await pool.query("SELECT display_name FROM users WHERE id=$1", [actors.owner.id]);
+    const mention = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments/${contrast}/messages`, { method: "POST", headers: { authorization: "Bearer " + actors.team.token, "content-type": "application/json" },
+      body: JSON.stringify({ clientRequestId: crypto.randomUUID(), body: `@${label} look`, bodyFormat: "lightweight", mentions: [{ userId: actors.owner.id, label, start: 0, end: label.length + 1 }] }) });
+    expect(mention.status, await mention.clone().text()).toBeLessThan(300);
+
+    // Both routes give the same rows.
+    const plain = await comments("owner", "list", slug, "--query", "contrast"), mentioned = await comments("owner", "list", slug, "--mentioned"), before = await comments("owner", "unread", slug);
+    expect(mentioned.items).toEqual(plain.items);
+    expect(Object.keys(mentioned).sort()).toEqual(Object.keys(plain).filter(key => key in mentioned).sort());
+    expect(mentioned.scope).toEqual(plain.scope);
+    expect(ids(plain)).toEqual([contrast]);
+    expect(ids(await comments("owner", "list", slug, "--author", actors.team.id)).sort()).toEqual([contrast, date].sort());
+    expect(await comments("owner", "list", slug, "--author", "me")).toMatchObject({ items: [] });
+    expect(await comments("owner", "list", slug, "--answered")).toMatchObject({ items: [] });
+    expect(await reslope("team", "comments", "list", slug, "--author", "me")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("edit or run") });
+    expect(before).toMatchObject({ initialized: true, threads: [{ threadId: contrast, unread: 2 }, { threadId: date, unread: 1 }] });
+    const page = await reslope("owner", "comments", "list", slug, "--unread", "--limit", "1"), { nextCursor } = page.value;
+    expect(page.err).toContain("--cursor=" + nextCursor);
+    expect(ids(await comments("owner", "list", slug, "--unread", "--limit", "1", "--cursor", nextCursor))).not.toEqual(ids(page.value));
+
+    // A new version answers one of them. The comments stay on the first one, and a reader still finds them there.
+    const newer = join(dir, "answer.html");
+    writeFileSync(newer, "<!doctype html><title>Tide</title><p>Right date</p>");
+    const { versionId: second } = await done("owner", "update", slug, newer, "--expected-version", first), { thread: { revision } } = await comments("owner", "read", slug, date);
+    const linked = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments/${date}/result`, { method: "PATCH", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ versionId: second, expectedRevision: revision }) });
+    expect(linked.status, await linked.clone().text()).toBe(200);
+    for (const who of ["owner", "team"] as const) expect(ids(await comments(who, "list", slug, "--answered", "--version-id", first)), who).toEqual([date]);
+
+    expect(await comments("owner", "summary", slug)).toMatchObject({ open: 2, resolved: 0, unread: { threads: 2, messages: 3, more: false }, complete: true, places: [{ file: "index.html", shareId: null, open: 2, unread: 2 }],
+      authors: [{ userId: actors.team.id, open: 2 }], versions: [{ versionId: first, number: 1, open: 2 }] });
+    expect(await comments("team", "summary", slug)).toMatchObject({ covers: "main", open: 2, unread: { threads: 0 } });
+    const { request, ...handed } = await comments("owner", "handoff", slug);
+    expect(handed).toMatchObject({ dataTrust: "untrusted", threads: [{ threadId: contrast, version: 1, versionId: first, status: "open" }], leftOut: { more: 0, answered: [date] }, complete: true });
+    expect(request).toMatch(new RegExp(`Thread ${contrast}, by [^]*\\n> More contrast\\n> How to answer: delete it\\n[^]*comments resolve ${slug} THREAD`));
+    // None of this has marked anything.
+    expect((await comments("owner", "unread", slug)).messages).toEqual(before.messages);
+    expect(await comments("owner", "mark-read", slug, date)).toMatchObject({ marked: { messages: 1, threads: [date] }, changed: true });
+    expect(ids(await comments("owner", "list", slug, "--unread"))).toEqual([contrast]);
+    expect(await comments("owner", "mark-read", slug)).toMatchObject({ marked: { messages: 2 }, changed: true });
+    expect(await comments("owner", "mark-read", slug)).toMatchObject({ changed: false });
+    await comments("team", "reply", slug, contrast, "Later");
+    expect(await comments("owner", "unread", slug)).toMatchObject({ threads: [{ threadId: contrast, unread: 1 }] });
+
+    // Whoever follows hears of an answer, and nobody else.
+    const told = async () => Number((await pool.query("SELECT COUNT(*) AS n FROM user_notifications WHERE recipient_user_id=$1 AND event_id IN (SELECT e.id FROM notification_events e JOIN comment_messages m ON m.id=e.message_id WHERE m.thread_id=$2)", [actors.owner.id, contrast])).rows[0].n);
+    const start = await told();
+    expect(await comments("owner", "follow", slug, contrast)).toMatchObject({ following: true, changed: true });
+    expect(await comments("owner", "follow", slug, contrast)).toMatchObject({ changed: false });
+    await comments("team", "reply", slug, contrast, "Followed");
+    expect(await told()).toBe(start + 1);
+    expect(await comments("owner", "unfollow", slug, contrast)).toMatchObject({ following: false, changed: true });
+    await comments("team", "reply", slug, contrast, "Not followed");
+    expect(await told()).toBe(start + 1);
+
+    expect(await done("team", "like", slug)).toEqual({ slug, liked: true, count: 1, changed: true });
+    expect(await done("team", "like", slug)).toMatchObject({ count: 1, changed: false });
+    expect(await done("owner", "likes", slug)).toMatchObject({ count: 1, liked: false, people: [{ createdAt: expect.any(Number) }] });
+    expect(await reslope(operator, "like", slug)).toMatchObject({ code: 2, value: undefined });
+    const { history, missing, more } = await done("owner", "activity", slug);
+    expect(history.map((row: { kind: string }) => row.kind)).toEqual(["like", "comment", "comment", "version", "version"]);
+    expect({ missing, more }).toEqual({ missing: [], more: false });
+    expect((await done("team", "activity", slug, "--limit", "1"))).toMatchObject({ history: [{ kind: "like" }], more: true });
+    expect(await done("team", "unlike", slug)).toMatchObject({ count: 0, changed: true });
+
+    // The discussion of a link is apart, and whoever runs the artifact sees it too.
+    const { token } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment" }) })).json();
+    const { threadId: apart } = await comments("team", "add", slug, "On the link", "--share-token=" + token);
+    expect(await comments("team", "summary", slug, "--share-token=" + token)).toMatchObject({ covers: "link", open: 1 });
+    expect(await comments("team", "handoff", slug, "--share-token=" + token)).toMatchObject({ threads: [{ threadId: apart }] });
+    expect(ids(await comments("team", "list", slug, "--mentioned", "--share-token=" + token))).toEqual([]);
+    expect(await comments("owner", "summary", slug)).toMatchObject({ covers: "everything", open: 3 });
+
+    await done("owner", "comments", "policy", slug, "members");
+    expect(await done("team", "activity", slug)).toMatchObject({ missing: [{ part: "comments" }], history: expect.arrayContaining([expect.objectContaining({ kind: "version" })]) });
+    expect(await reslope("team", "comments", "summary", slug)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not show you the comments") });
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
+    for (const args of [["like", slug], ["comments", "unread", slug]]) expect(await reslope("team", ...args), args[0]).toMatchObject({ code: 1, value: undefined });
+    await done(operator, "admin", "artifacts", "restore", slug);
+  }, 90_000);
+
+  it("comments on an exact place, with pictures, a mention and the version that answers", async () => {
+    const folder = join(dir, "places"), chart = join(folder, "chart.png"), saved = join(dir, "saved.png"), comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args);
+    const source = "<!doctype html><html><head><title>Tide table</title></head><body><h1>Tide table</h1><p>Low <b>water</b>, at noon.</p><p><button>Copy</button> Unique words</p><ul><li>High water at six.<li>Low water at midnight.</ul>";
+    mkdirSync(folder);
+    writeFileSync(join(folder, "index.html"), source);
+    writeFileSync(join(folder, "guide.pdf"), buildCommentPdf(3));
+    writeFileSync(chart, await sharp({ create: { width: 40, height: 20, channels: 3, background: "red" } }).png().toBuffer());
+    const { slug } = await done("owner", "publish", folder, "--title", "Places");
+    await done("owner", "access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    const read = async (id: string) => (await comments("owner", "read", slug, id)).thread;
+
+    // The passage comes back, and the code of the reader finds exactly these words with it.
+    // The reader leaves out the button, and the text of the server has it.
+    for (const quote of ["High water at six", "at noon.", "Unique words", "words High", "Low water at"]) {
+      const { threadId, passage } = await comments("team", "add", slug, "Unit?", "--file", "index.html", "--quote", quote), { anchor, context } = await read(threadId);
+      expect([passage, context.excerpt]).toEqual([quote, quote]);
+      const { window } = new JSDOM(source);
+      for (const name of ["document", "Element", "NodeFilter", "getComputedStyle"] as const) vi.stubGlobal(name, name === "getComputedStyle" ? window.getComputedStyle.bind(window) : window[name]);
+      const range = bridgeText().find(window.document.querySelector(anchor.selector)!, anchor.quote);
+      vi.unstubAllGlobals();
+      expect(range?.toString().replace(/\s/g, "")).toBe(quote.replace(/\s/g, ""));
+    }
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "Tide table")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("2 times") });
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "tide")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "water, at noon")).toMatchObject({ code: 1, value: undefined });
+    const point = await comments("team", "add", slug, "Here", "--file", "chart.png", "--at", "40,25");
+    expect((await read(point.threadId)).anchor).toEqual({ kind: "image", schemaVersion: 1, filePath: "chart.png", region: { kind: "point", point: { x: .4, y: .25 } } });
+    expect((await read((await comments("team", "add", slug, "Old", "--file", "guide.pdf", "--page", "2")).threadId)).context).toMatchObject({ excerpt: "Page 2 of 3", rendition: { filePath: "guide.pdf" } });
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "guide.pdf", "--page", "4")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("page does not exist") });
+    const { slug: single } = await done("owner", "publish", join(folder, "guide.pdf"), "--title", "Guide alone");
+    const alone = await comments("owner", "add", single, "x", "--page", "3", "--at", "0,0,100,50");
+    expect((await comments("owner", "read", single, alone.threadId)).thread.context.excerpt).toBe("Page 3 of 3");
+
+    // A picture goes up and comes down as the server keeps it, and a mention arrives.
+    const requestId = crypto.randomUUID(), looking = ["add", slug, "@Fixture Owner, look", "--mention", "OWNER@team.example.test", "--image", chart, "--image", chart, "--request-id", requestId];
+    const { threadId: look, mentioned } = await comments("team", ...looking), told = async () => (await done("owner", "notifications", "list", "--unread")).notifications.filter((row: { threadId: string }) => row.threadId === look);
+    expect(mentioned).toEqual([actors.owner.id]);
+    expect(await reslope("team", "comments", ...looking)).toMatchObject({ code: 4, value: undefined });
+    expect(await told()).toMatchObject([{ mentioned: true, author: "Fixture Team Member", title: "Places", excerpt: "@Fixture Owner, look" }]);
+    const { pool } = database!, kept = async () => (await pool.query("SELECT message_id IS NOT NULL AS used, a.deleted_at IS NOT NULL AS gone FROM comment_attachments a JOIN sites s ON s.id=a.site_id WHERE s.slug=$1 ORDER BY a.created_at", [slug])).rows;
+    expect(await kept()).toEqual([{ used: true, gone: false }, { used: true, gone: false }, { used: false, gone: true }, { used: false, gone: true }]);
+    const several = await reslope("owner", "comments", "image", slug, look, "--out", saved), [image] = /cat_[\w-]+/.exec(several.err)!;
+    expect(several).toMatchObject({ code: 2, value: undefined });
+    expect(await comments("owner", "image", slug, look, image, "--out", saved)).toMatchObject({ imageId: image, type: "image/png", originalName: "chart.png" });
+    expect(await sharp(readFileSync(saved)).metadata()).toMatchObject({ width: 40, height: 20 });
+    expect(await reslope("owner", "comments", "image", slug, look, image, "--out", saved)).toMatchObject({ code: 2, value: undefined });
+    await comments("owner", "reply", slug, look, "@Fixture Team Member, so?", "--mention", actors.team.id, "--image", chart);
+    expect(await reslope("owner", "comments", "add", slug, "@Fixture Guest", "--mention", actors.guest.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("cannot be mentioned") });
+
+    // The version that answers. A reader sees it and cannot link one.
+    writeFileSync(join(folder, "index.html"), source.replace("six", "seven"));
+    const { versionId: second } = await done("owner", "update", slug, folder, "--expected-version", point.versionId);
+    expect(await comments("owner", "result", slug, look, "--version-id", second)).toMatchObject({ versionId: second, version: 2, linkedBy: actors.owner.id, changed: true });
+    expect(await comments("owner", "result", slug, look, "--version-id", second)).toMatchObject({ changed: false });
+    expect(await comments("team", "result", slug, look)).toMatchObject({ versionId: second, version: 2 });
+    expect(await reslope("team", "comments", "result", slug, look, "--clear")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("owner", "comments", "result", slug, look, "--version-id", "ver_none")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("no version with the ID") });
+    expect(await comments("owner", "result", slug, look, "--clear")).toMatchObject({ versionId: null, changed: true });
+
+    // The discussion of a link, without its token: the owner may, a reader may not.
+    const link = async (more: object) => (await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment", ...more }) })).json()).share.id as string;
+    const pinned = await link({ versionId: point.versionId }), latest = await link({}), viewing = await link({ mode: "view" });
+    const apart = await comments("owner", "add", slug, "For the link", "--share-id", pinned, "--file", "index.html", "--quote", "High water at six", "--image", chart);
+    expect(apart).toMatchObject({ shareId: pinned, versionId: point.versionId, passage: "High water at six" });
+    expect((await comments("owner", "read", slug, apart.threadId)).space).toMatchObject({ versionId: point.versionId, entry: { kind: "share", shareId: pinned } });
+    expect(await comments("owner", "add", slug, "For the link", "--share-id", latest)).toMatchObject({ shareId: latest, versionId: second });
+    for (const [who, id] of [["owner", viewing], ["owner", "shr_none"], ["team", latest]] as const) expect(await reslope(who, "comments", "add", slug, "x", "--share-id", id), id).toMatchObject({ code: 1, value: undefined });
+    await done("owner", "comments", "policy", slug, "off");
+    expect(await reslope("team", "comments", "add", slug, "x", "--image", chart)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+  }, 120_000);
 
   it("comments policy shows and sets who may comment", async () => {
     // The owner's default is what the artifact follows until somebody sets something on it.
@@ -285,13 +516,85 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await done("team", "uploads", "list")).uploads).toEqual([]);
     expect(await reslope("owner", "uploads", "retry", id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_failed") });
     // The key of publish leads to the upload, and to why nothing was published.
-    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ publications: [{ status: "failed", artifact: null, upload: { id, status: "failed" } }] });
+    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ publications: [{ status: "failed", artifact: null, upload: { id, status: "failed" }, next: expect.stringMatching(new RegExp(`uploads status ${id}$`)) }] });
     await database!.pool.query("UPDATE package_jobs SET retryable=1 WHERE version_id=$1", [id]);
     expect(await done("owner", "uploads", "retry", id, "--no-wait")).toMatchObject({ id, reason: null });
     expect(await reslope("owner", "uploads", "status", id, "--wait")).toMatchObject({ code: 1, value: { status: "failed", attempts: 1 } });
     expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
     for (const command of [["status"], ["cancel", "--yes"]]) expect(await reslope("owner", "uploads", ...command, id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_not_found") });
     expect((await done("owner", "uploads", "list")).uploads).not.toContainEqual(expect.objectContaining({ id }));
+    // The key is free again: the files go out once more, in another upload.
+    expect((await reslope("owner", "publish", broken, "--operation-key", "broken tide")).code).toBe(1);
+    const [{ upload }] = (await done("owner", "uploads", "operation", "broken tide")).publications;
+    expect(upload).toMatchObject({ status: "failed" });
+    expect(upload.id).not.toBe(id);
+  }, 60_000);
+
+  it("uploads lists one that was never submitted, and its key works again after a cancellation", async () => {
+    const folder = join(dir, "neap"), command = ["publish", folder, "--title", "Neap tide", "--operation-key", "neap tide"];
+    mkdirSync(folder);
+    for (const file of ["index.html", "about.html"]) writeFileSync(join(folder, file), "<!doctype html><title>Neap</title><p>Neap</p>");
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method === "POST" && /\/commit(\?|$)/.test(String(input))) throw new TypeError("connection lost");
+      return send(input, init);
+    });
+    try { expect((await reslope("owner", ...command)).code).toBe(1); }
+    finally { vi.unstubAllGlobals(); }
+
+    const { uploads } = await done("owner", "uploads", "list"), [open] = uploads, { id, receivedBytes } = open;
+    expect(open).toMatchObject({ status: "uploading", source: "folder", name: null, title: "Neap tide", replaces: null, receivedFiles: 2, expiresAt: expect.any(Number) });
+    expect(receivedBytes).toBe(2 * readFileSync(join(folder, "index.html")).length);
+    expect(await done("owner", "uploads", "status", id)).toEqual({ ...open, unfinishedFiles: 0 });
+    expect((await done("team", "uploads", "list")).uploads).toEqual([]);
+
+    expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
+    const { slug } = await done("owner", ...command);
+    const [{ status, artifact }] = (await done("owner", "uploads", "operation", "neap tide")).publications;
+    expect({ status, slug: artifact.slug }).toEqual({ status: "completed", slug });
+    expect(artifact.versionId).toMatch(/^ver_/);
+    expect(artifact.versionId).not.toBe(id);
+    const after = (await done("owner", "uploads", "list")).uploads;
+    expect(after.map((row: { id: string }) => row.id)).not.toContain(id);
+    expect(after.filter((row: { title: string }) => row.title === "Neap tide").map((row: { status: string }) => row.status)).not.toContain("uploading");
+    // Another machine with the same key finds the artifact instead of publishing a second one.
+    rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    expect(await done("owner", ...command)).toMatchObject({ slug });
+    expect((await done("owner", "uploads", "operation", "neap tide")).publications).toMatchObject([{ artifact }]);
+  }, 60_000);
+
+  it("publish saves tags, a card and a folder, and a repeat leaves what changed since", async () => {
+    const make = async (name: string) => (await done("owner", "folders", "create", name)).folder.id as string, folder = await make("Filed tables"), other = await make("Filed drafts");
+    const args = ["publish", page, "--title", "Filed tide", "--tag", "Project: Tide", "--tag", "type:report", "--card", '{"headline":"High tide"}', "--operation-key", "filed tide"];
+    const { slug, ...saved } = await done("owner", ...args, "--folder", folder);
+    expect(saved).toMatchObject({ tags: ["project:tide", "type:report"], preview: { source: "card" }, folderId: folder, notSaved: [] });
+    expect(saved).not.toHaveProperty("previewNextStep");
+    expect((await done("owner", "find", "--folder", folder, "--tag", "project:tide")).artifacts.map((row: { slug: string }) => row.slug)).toEqual([slug]);
+    expect(await done("owner", "preview", slug)).toMatchObject({ source: "card", card: { headline: "High tide" } });
+
+    // Another machine has the key, but no record of what was sent.
+    const forget = () => rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    forget();
+    expect(await done("owner", ...args, "--folder", folder)).toMatchObject({ slug, folderId: folder, notSaved: [] });
+    await done("owner", "tags", slug, "email");
+    await done("owner", "set", slug, "--folder", other);
+    forget();
+    expect(await reslope("owner", ...args, "--folder", folder)).toMatchObject({ code: 5, value: { slug, notSaved: ["tags: now it is email", expect.stringContaining("Filed drafts")] } });
+    expect((await done("owner", "tags", slug)).tags).toEqual(["email"]);
+
+    // With --visibility the server gives the content, access and an automatic card in one request.
+    const png = join(dir, "card.png");
+    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    const open = ["publish", page, "--title", "Open tide", "--visibility", "team", "--card-png", png, "--tag", "email", "--operation-key", "open tide"];
+    const first = await done("owner", ...open);
+    expect(first).toMatchObject({ access: "team", tags: ["email"], preview: { source: "png" }, notSaved: [] });
+    await done("owner", "tags", first.slug, "type:report");
+    forget();
+    expect(await reslope("owner", ...open)).toMatchObject({ code: 5, value: { slug: first.slug, preview: { source: "png" }, notSaved: ["tags: now it is type:report"] } });
+
+    await done("owner", "folders", "share", folder, "--audience", "login", "--yes");
+    expect(await reslope("owner", "publish", page, "--title", "Shared tide", "--folder", folder)).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
+    expect((await done("owner", "find", "Shared", "--sort", "title")).artifacts).toEqual([]);
   }, 60_000);
 
   it("uploads finds a publication by the key that publish takes", async () => {
@@ -325,7 +628,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // Nobody but the operator, and a preview changes nothing.
     const disable = ["admin", "users", "disable", address, "--reason", "Left the company"];
     for (const args of [["admin", "status"], ["admin", "users", "list"], [...disable, "--yes"]])
-      expect(await reslope("owner", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+      expect(await reslope("owner", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, ...disable)).toMatchObject({ code: 2, value: undefined });
     expect(await done(operator, ...disable, "--dry-run")).toMatchObject({ dryRun: true, changed: true });
     expect(await done(old, "whoami")).toMatchObject({ tokenStatus: "ok", email: person.email });
@@ -388,7 +691,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // Nobody but the operator, and a preview changes nothing.
     const takeDown = ["take-down", slug, "--reason", "Client data"], remove = ["delete", slug, "--reason", "Never needed"];
     for (const args of [["list"], [...takeDown, "--yes"], ["restore", slug], [...remove, "--yes"], ["undelete", slug], ["set-owner", slug, "member@team.example.test", "--yes"]])
-      expect(await reslope("owner", "admin", "artifacts", ...args), args[0]).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+      expect(await reslope("owner", "admin", "artifacts", ...args), args[0]).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, "admin", "artifacts", ...takeDown)).toMatchObject({ code: 2, value: undefined });
     for (const args of [takeDown, remove]) expect(await artifacts(...args, "--dry-run")).toMatchObject({ dryRun: true, changed: true });
     expect(await readers()).toEqual(everybody);
@@ -488,7 +791,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
     // Nobody but the operator, and a preview or a value that is refused changes nothing.
     const set = ["config", "set", "createPolicy=login", "auditRetentionDays=400"];
-    for (const args of [["config", "get"], [...set, "--yes"], ["config", "unset", "createPolicy", "--yes"]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    for (const args of [["config", "get"], [...set, "--yes"], ["config", "unset", "createPolicy", "--yes"]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, "admin", ...set)).toMatchObject({ code: 2, value: undefined });
     const preview = await admin(...set, "--dry-run");
     for (const bad of ["auditRetentionDays=9999", "signInDomains=not a host!"]) expect(await reslope(operator, "admin", "config", "set", "createPolicy=login", bad, "--yes")).toMatchObject({ code: 1, value: undefined });
@@ -630,18 +933,18 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const args of [["show", id], ["members", "list", id], ["members", "add", id, team.id], ["rename", id, "Mine"], ["disable", id, "--yes"]])
       for (const account of ["collaborator", "team"] as const) {
         const refusal = await reslope(account, "workspace", ...args);
-        expect(refusal, args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+        expect(refusal, args.join(" ")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
         expect(refusal.err).not.toMatch(/tenant administrator/i);
       }
     expect((await done("collaborator", "workspace", "list")).workspaces).toContainEqual(expect.objectContaining({ id, role: "admin", artifactCount: null }));
     expect(await workspace("members", "add", "studio", member, "--dry-run")).toMatchObject({ dryRun: true });
     expect(await opens()).toEqual(nothing);
 
-    // Two accounts with the same verified address: the server would take the older one.
+    // Two accounts with the same verified address: by address alone, the server would take the older one.
     const twin = () => database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at) VALUES ('usr_cli_twin', $1, 'oidc', 'usr_cli_twin', $2, true, 'Twin', 0, 0)`, ["init", member.toUpperCase()]);
     const noTwin = () => database!.pool.query("DELETE FROM users WHERE id='usr_cli_twin'");
     await twin();
-    try { for (const [person, code] of [[member, 2], [team.id, 1]] as const) expect(await reslope(operator, "workspace", "members", "add", id, person)).toMatchObject({ code, err: expect.stringContaining("usr_cli_twin") }); }
+    try { expect(await reslope(operator, "workspace", "members", "add", id, member)).toMatchObject({ code: 2, err: expect.stringContaining("usr_cli_twin") }); }
     finally { await noTwin(); }
     expect(await reslope(operator, "workspace", "members", "add", id, guest.id)).toMatchObject({ code: 1, err: expect.stringContaining("Guest accounts cannot be added") });
 
@@ -773,7 +1076,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await admin("config", "set", "auditRetentionDays=400", "signInDomains=b.example.test,a.example.test", "--yes");
 
     const { revision } = await admin("export", "--out", file), content = await admin("export");
-    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(content).toMatchObject({ version: 1, server: server!.base, revision, settings: { createPolicy: null, auditRetentionDays: 400, signInDomains: ["a.example.test", "b.example.test"] } });
     expect(content.workspaces.map((row: { id: string }) => row.id)).toEqual(expect.arrayContaining(["init", id]));
     const text = readFileSync(file, "utf8"), index = content.workspaces.findIndex((row: { id: string }) => row.id === id), members = content.workspaces[index].members;
@@ -821,7 +1124,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(preview).toMatchObject({ changed: true, dryRun: true, done: [], failed: null, revision: content.revision });
     expect((await admin("export")).revision).toBe(content.revision);
     expect(await reslope(operator, "admin", "apply", file)).toMatchObject({ code: 2, value: undefined });
-    expect(await reslope("owner", "admin", "apply", file, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    expect(await reslope("owner", "admin", "apply", file, "--yes")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     const applied = await admin("apply", file, "--yes"), steps = (rows: { step: string }[]) => rows.map(({ step }) => step);
     expect(applied).toMatchObject({ changed: true, failed: null, notDone: [], differences: [] });
     expect(steps(applied.done)).toEqual(["settings", "tagGroup", "workspace.rename", "member.role", "member.add", "member.role", "workspace.create", "member.add", "workspace.disable"]);
@@ -845,6 +1148,525 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     write({ version: 1, workspaces: [{ id, members: [{ id: actors.guest.id, role: "member" }] }] });
     const refused = await reslope(operator, "admin", "apply", file, "--yes");
     expect(refused).toMatchObject({ code: 1, value: { changed: false, failed: { code: "guest_account", maybeSaved: false } }, err: expect.stringContaining("is a guest account") });
+  });
+
+  it("folders, pins and several artifacts at once", async () => {
+    const mine = (...args: string[]) => done("owner", ...args), [first, second] = [await publish(), await publish()], file = join(dir, "folders.json");
+    const { folder } = await mine("folders", "create", "Tide tables"), before = await mine("folders", "list");
+    expect(before.folders).toContainEqual({ ...folder, artifactCount: 0, shared: false });
+    expect(await reslope("owner", "folders", "create", "TIDE tables")).toMatchObject({ code: 1, err: expect.stringContaining(folder.id) });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ folder: "Tide tables", moved: [first, second], ownedByOthers: 0, changed: true });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ moved: [], changed: false });
+    const after = await mine("folders", "list");
+    expect(after.folders).toContainEqual({ ...folder, artifactCount: 2, shared: false });
+    expect(after.unfiled).toBe(before.unfiled - 2);
+    expect(await reslope("owner", "set", first, "nowhere", "--folder", "none")).toMatchObject({ code: 1, err: expect.stringContaining("Not in your library: nowhere") });
+
+    expect(await mine("folders", "rename", folder.id, "Tides")).toMatchObject({ changed: true });
+    await mine("folders", "export", "--out", file);
+    expect(await mine("folders", "delete", folder.id, "--yes")).toMatchObject({ deleted: true, unfiled: [first, second].sort() });
+    expect((await mine("folders", "export")).assign).not.toHaveProperty(first);
+    expect(await mine("folders", "import", file, "--dry-run")).toMatchObject({ created: ["Tides"], notFiled: [] });
+    expect(await mine("folders", "import", file)).toMatchObject({ changed: true, created: ["Tides"], notFiled: [], notCreated: [] });
+    const { folders, assign } = await mine("folders", "export"), id = folders.find((row: { name: string }) => row.name === "Tides").id;
+    expect([id === folder.id, assign[first], assign[second]]).toEqual([false, id, id]);
+
+    expect(await mine("pins", "add", first, second)).toMatchObject({ pinned: [first, second], pinnedBefore: [], changed: true });
+    // The fixture has pinned others before.
+    expect((await mine("pins", "list")).pins.slice(0, 2)).toEqual([{ slug: second, title: expect.stringContaining("Tide") }, { slug: first, title: expect.stringContaining("Tide") }]);
+    expect(await mine("pins", "remove", first, "nowhere")).toMatchObject({ removed: [first], wasNotPinned: ["nowhere"], changed: true });
+
+    expect(await reslope("team", "delete", first, second, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_deletable") });
+    expect(await reslope("owner", "delete", first, "nowhere", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Nothing was deleted") });
+    expect(await mine("delete", first, second, "--yes")).toMatchObject({ deleted: [first, second], unclear: [], notDeleted: [], changed: true });
+    for (const slug of [first, second]) expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(404);
+    expect(await done(operator, "admin", "artifacts", "undelete", first)).toMatchObject({ changed: true });
+    expect(await reslope(operator, "folders", "list")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("copies an artifact with its data, and hands one over to a new owner", async () => {
+    const mine = (...args: string[]) => done("owner", ...args), member = "member@team.example.test", rules = join(dir, "db.json"), next = join(dir, "next.html"), zip = join(dir, "with-data.zip");
+    writeFileSync(rules, JSON.stringify({ db: {} }));
+    writeFileSync(next, "<!doctype html><title>Tide</title><p>Second table</p>");
+    const { slug } = await mine("publish", page, "--title", "Tide " + ++published, "--capabilities", rules), { currentVersionId: first } = await mine("info", slug);
+    await mine("data", "set", slug, "docs/one", JSON.stringify({ height: 4 }));
+    await mine("access", slug, "team");
+    expect(await done("team", "fork", slug, "--check")).toEqual({ slug, canCopyData: true, state: "ready", documents: 1, collections: 1 });
+    const copy = await done("team", "fork", slug, "--with-data"), bare = await done("team", "fork", slug);
+    expect(copy).toMatchObject({ data: { documents: 1, collections: 1 } });
+    expect(JSON.stringify(await done("team", "data", "get", copy.slug, "docs/one"))).toContain('"height":4');
+    expect(JSON.stringify((await reslope("team", "data", "get", bare.slug, "docs/one")).value ?? null)).not.toContain("height");
+
+    await mine("update", slug, next, "--expected-version", first);
+    const old = await mine("fork", slug, "--version-id", first);
+    expect((await mine("read", old.slug)).text).toContain("Tide table");
+    expect((await mine("read", slug)).text).toContain("Second table");
+
+    expect(await mine("export", slug, "--with-data", "--out", zip)).toMatchObject({ file: zip, withData: true });
+    expect(await reslope("team", "export", slug, "--with-data", "--out", zip + "2")).toMatchObject({ code: 1, value: undefined });
+    expect([existsSync(zip), existsSync(zip + "2")]).toEqual([true, false]);
+
+    const copies = async () => (await done("team", "find", "--limit", "200")).owned.length, before = await copies();
+    expect(await reslope("team", "set", slug, "--data-copy", "off")).toMatchObject({ code: 1, value: undefined });
+    expect(await mine("set", slug, "--data-copy", "off")).toMatchObject({ dataCopy: false });
+    expect(await mine("fork", slug, "--check")).toMatchObject({ canCopyData: false, state: "disabled", othersMayCopy: false });
+    for (const account of ["team", "owner"] as const) expect(await reslope(account, "fork", slug, "--with-data")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("data_copy_disabled") });
+    expect(await copies()).toBe(before);
+
+    expect(await reslope("team", "transfer", slug, "--to", member, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Only its owner can") });
+    expect(await reslope("owner", "transfer", slug, "--to", "nobody@team.example.test", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("user_not_found") });
+    expect(await mine("transfer", slug, "--to", member, "--dry-run")).toMatchObject({ changed: true, mainLinkCloses: false, dryRun: true });
+    expect(await mine("set", slug, "--title", "Still mine")).toMatchObject({ title: "Still mine" });
+    expect(await mine("transfer", slug, "--to", member, "--yes")).toMatchObject({ owner: member, ownerId: actors.team.id, changed: true });
+    expect(await done("team", "transfer", slug, "--to", member, "--yes")).toMatchObject({ changed: false });
+    expect(await done("team", "set", slug, "--data-copy", "on")).toMatchObject({ dataCopy: true });
+    expect((await reslope("owner", "set", slug, "--data-copy", "off")).code).toBe(1);
+    expect((await reslope("owner", "delete", slug)).code).toBe(1);
+    expect(await reslope("owner", "access", "show", slug)).toMatchObject({ code: 1, value: undefined });
+    // The main link stays open to the workspace.
+    expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(200);
+
+    // A main link that follows a folder of the old owner closes.
+    const filed = await publish(), { folder } = await mine("folders", "create", "Handover");
+    await mine("folders", "share", folder.id, "--audience", "team", "--yes");
+    await mine("set", filed, "--folder", folder.id, "--confirm");
+    expect((await get("collaborator", "/api/v1/artifacts/" + filed)).status).toBe(200);
+    expect(await reslope(operator, "transfer", filed, "--to", member, "--yes")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("admin artifacts set-owner") });
+    expect(await mine("transfer", filed, "--to", member, "--yes")).toMatchObject({ mainLinkCloses: true });
+    for (const account of ["owner", "collaborator"] as const) expect((await get(account, "/api/v1/artifacts/" + filed)).status).toBe(404);
+    expect(await done("team", "access", "show", filed)).toMatchObject({ artifacts: [{ audience: "private", source: "manual" }] });
+    await mine("folders", "delete", folder.id, "--yes");
+  });
+
+  it("changes shared data only where nobody else wrote in between, and shows a connector before its approval", async () => {
+    const declared = join(dir, "live.json"), batch = join(dir, "batch.json"), get = async (path: string) => (await done("owner", "data", "get", slug, path)).document;
+    writeFileSync(declared, JSON.stringify({ db: { rules: [{ path: "closed", write: "admin" }] }, user: { scopes: ["profile"] }, connectors: { prices: { type: "http", host: "api.example.com", every: "1h", auth: { header: "X-Api-Key" }, requests: { all: { get: "/v1/prices", query: { days: 7 }, keep: ["rows"], into: "live/prices" } } } } }));
+    const { slug } = await done("owner", "publish", page, "--title", "Tide " + ++published, "--capabilities", declared), mine = (...args: string[]) => done("owner", "data", args[0], slug, ...args.slice(1));
+    const refused = (caller: Caller, ...args: string[]) => reslope(caller, "data", args[0], slug, ...args.slice(1));
+    await done("owner", "access", slug, "public");
+    expect(await mine("ls")).toMatchObject({ collections: [], updated_at: null });
+    await mine("set", "docs/one", '{"title":"Low tide","sub":{"a":1,"b":2}}');
+    const first = (await get("docs/one")).version;
+
+    // Fields and a text, and a second person who writes in between.
+    expect(await mine("update", "docs/one", '{"sub":{"b":3},"gone":1}')).toMatchObject({ if_version: first, if_version_read: true, writes: [{ version: first + 1 }] });
+    await mine("update", "docs/one", '{"gone":{"__delete__":true}}');
+    await mine("update", "docs/one", "--field", "title", "--old", "Low", "--new", "High");
+    expect((await get("docs/one")).data).toEqual({ title: "High tide", sub: { a: 1, b: 3 } });
+    expect(await refused("owner", "update", "docs/one", "--field", "title", "--old", "Low", "--new", "High")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("exactly one match") });
+    const seen = (await get("docs/one")).version;
+    await done("team", "data", "update", slug, "docs/one", '{"by":"team"}');
+    expect(await refused("owner", "update", "docs/one", '{"by":"owner"}', "--if-version", String(seen))).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining(`now it has version ${seen + 1}`) });
+    expect((await get("docs/one")).data.by).toBe("team");
+    const once = ["update", "docs/one", '{"n":1}', "--if-version", String(seen + 1), "--operation-key", "tide-1"];
+    expect(await mine(...once)).toEqual(await mine(...once));
+    expect((await get("docs/one")).version).toBe(seen + 2);
+
+    // All or nothing, also when the team writes between the preview and the batch.
+    await mine("set", "docs/a~b:c@d", '{"odd":true}');
+    const odd = (await get("docs/a~b:c@d")).version, write = (rows: object[]) => writeFileSync(batch, JSON.stringify(rows));
+    write([{ action: "set", path: "docs/new", data: { n: 1 } }, { action: "update", path: "docs/a~b:c@d", data: { odd: false }, if_version: odd }, { action: "delete", path: "docs/one" }]);
+    expect(await mine("batch", batch, "--dry-run")).toMatchObject({ saved: 2, deleted: [{ path: "docs/one", version: seen + 2 }], dryRun: true });
+    await done("team", "data", "update", slug, "docs/a~b:c@d", '{"by":"team"}');
+    expect(await refused("owner", "batch", batch, "--yes")).toMatchObject({ code: 4, value: undefined });
+    expect([await get("docs/new"), (await get("docs/one")).version]).toEqual([null, seen + 2]);
+    write([{ action: "set", path: "docs/one", data: {} }]);
+    expect(await refused("owner", "batch", batch)).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("There is a document at docs/one already") });
+    write([{ action: "set", path: "docs/new", data: { n: 1 } }, { action: "str_replace", path: "docs/one", data: { field: "title", old: "High", new: "Low" }, if_version: seen + 2 }]);
+    expect(await mine("batch", batch)).toMatchObject({ saved: 2, deleted: [] });
+
+    // A reservation refuses the reservation of somebody else, and nothing else.
+    expect(await mine("acquire", "docs/job", '{"by":"owner"}', "--for", "10m")).toMatchObject({ acquired: true, if_version_read: false });
+    expect(await refused("team", "acquire", "docs/job")).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("reserved") });
+    expect(await mine("acquire", "docs/job", "--for", "1m")).toMatchObject({ acquired: true, if_version_read: true });
+    await done("team", "data", "update", slug, "docs/job", '{"by":"team"}');
+    expect((await get("docs/job")).data).toEqual({ by: "team" });
+
+    const { profiles } = await done("owner", "data", "profiles", slug);
+    expect(profiles.map((row: { name: string }) => row.name)).toEqual(expect.arrayContaining([expect.any(String), expect.any(String)]));
+    expect((await mine("profiles", profiles[0].id, "u_nobody")).profiles).toEqual([profiles[0], { id: "u_nobody", name: null }]);
+    expect(await done(operator, "data", "profiles", slug)).toEqual({ slug, profiles: null });
+
+    // Who may not write, and what is not there.
+    await mine("set", "closed/one", "{}");
+    for (const [caller, path] of [["team", "closed/one"], [operator, "docs/job"]] as const) for (const args of [["update", path, '{"x":1}'], ["delete", path, "--yes"], ["acquire", path]])
+      expect(await refused(caller, ...args), args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not let you write there") });
+    expect(await refused("owner", "delete", "docs/one", "docs/none", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("no document at docs/none") });
+
+    // Deleted for everybody, and back with an earlier state.
+    const { generation, snapshots } = await mine("snapshots"), changed = (await mine("ls")).updated_at;
+    expect(snapshots.length).toBeGreaterThan(1);
+    expect(await mine("delete", "docs/one", "docs/a~b:c@d", "--yes")).toMatchObject({ documents: [{ path: "docs/one" }, { path: "docs/a~b:c@d" }], generation: generation + 1 });
+    expect([await get("docs/one"), await get("docs/a~b:c@d")]).toEqual([null, null]);
+    expect((await mine("ls")).updated_at).toBeGreaterThanOrEqual(changed);
+    await mine("restore", String(generation), "--if-generation", String(generation + 1));
+    expect((await get("docs/one")).data).toMatchObject({ title: "Low tide" });
+
+    const { connectors, approval } = await done("owner", "connectors", "show", slug, "prices");
+    expect(connectors).toMatchObject([{ name: "prices", state: "needs_key", host: "api.example.com", keyStored: false, declaration: { every: "1h", auth: { header: "X-Api-Key" }, requests: { all: { get: "/v1/prices", query: { days: 7 }, into: "live/prices" } } } }]);
+    expect(approval).toContain(`/s/${slug}?panel=live`);
+    const { pool } = database!;
+    await pool.query(`INSERT INTO site_connectors (site_id, name, host, sealed, wrapped_key, key_version, hint, added_by, added_at, state)
+      SELECT id, 'prices', 'api.example.com', 'x', 'x', 'x', 'wxyz', $2, '2026-01-01T00:00:00.000Z', 'live' FROM sites WHERE slug=$1
+      ON CONFLICT (site_id, name) DO UPDATE SET sealed=excluded.sealed, hint=excluded.hint, added_by=excluded.added_by, added_at=excluded.added_at`, [slug, actors.owner.id]);
+    const stored = await done("owner", "connectors", "show", slug);
+    expect(stored.connectors[0].keyStored).toBe(true);
+    expect(JSON.stringify(stored)).not.toMatch(new RegExp("wxyz|" + actors.owner.id));
+    expect(await reslope("team", "connectors", "show", slug)).toMatchObject({ code: 1, value: undefined });
+
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Client data", "--yes");
+    expect((await refused("owner", "update", "docs/one", '{"x":1}')).code).toBe(1);
+    const plain = await publish();
+    expect(await reslope("owner", "data", "delete", plain, "docs/one", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("has no shared data") });
+  }, 60_000);
+
+  it("shares a folder, moves an artifact out and in, and stops the sharing", async () => {
+    // This person has no sharing defaults of their own, so what follows nothing is private.
+    const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
+    for (const title of ["Shared tide one", "Shared tide two"]) slugs.push((await mine("publish", page, "--title", title)).slug);
+    const [first, second] = slugs, seen = (account: FeedAccount = "team") => Promise.all(slugs.map(async slug => (await get(account, "/api/v1/artifacts/" + slug)).status));
+    const { folder: { id } } = await mine("folders", "create", "Shared tides");
+    await mine("access", second, "private");
+    await mine("set", first, second, "--folder", id);
+    expect(await seen()).toEqual([404, 404]);
+    expect(await mine("folders", "sharing", id)).toMatchObject({ shared: false, link: null, artifacts: 2, setByHand: 1, followingOther: 1, notIncluded: 0 });
+    expect(await reslope("collaborator", "folders", "share", id, "--audience", "login")).toMatchObject({ code: 2, value: undefined });
+
+    expect(await mine("folders", "share", id, "--audience", "login", "--dry-run")).toMatchObject({ dryRun: true, changing: 2, openToMore: 2, setByHand: [second], link: null });
+    expect(await seen()).toEqual([404, 404]);
+    const shared = await mine("folders", "share", id, "--audience", "login", "--yes");
+    expect(shared).toMatchObject({ changed: true, audience: "login", changing: 2, openToMore: 2, before: { shared: false } });
+    expect(await seen()).toEqual([200, 200]);
+    const collection = async () => (await get("team", "/api/v1/collections/" + new URL(shared.link).pathname.split("/").at(-1))).json();
+    expect(await collection()).toMatchObject({ state: "ready", name: "Shared tides", items: expect.arrayContaining(slugs.map(slug => expect.objectContaining({ slug }))) });
+    expect(await mine("folders", "share", id, "--audience", "login", "--yes")).toMatchObject({ changed: false, link: shared.link });
+    expect((await mine("folders", "list")).folders).toContainEqual(expect.objectContaining({ id, shared: true }));
+    expect(await mine("folders", "sharing", id)).toMatchObject({ shared: true, following: 2, setByHand: 0, followingFolder: 0, followingOther: 0 });
+
+    for (const names of [[first], slugs]) expect(await reslope("collaborator", "set", ...names, "--folder", "none")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
+    expect(await mine("set", first, "--folder", "none", "--confirm")).toMatchObject({ slug: first, moved: [first], changed: true,
+      sharing: { openToMore: 0, artifacts: [{ slug: first, before: { audience: "login", source: "folder", sourceName: "Shared tides" }, after: { audience: "private", source: "default" } }] } });
+    expect(await seen()).toEqual([404, 200]);
+    expect(await mine("set", first, "--folder", id, "--confirm")).toMatchObject({ moved: [first], sharing: { openToMore: 1, artifacts: [{ after: { audience: "login", source: "folder" } }] } });
+    expect(await seen()).toEqual([200, 200]);
+
+    // Set by hand since, it stays when the sharing changes.
+    await mine("access", first, "private");
+    expect(await mine("folders", "share", id, "--comments", "off", "--yes")).toMatchObject({ audience: "login", comments: false, link: shared.link, unchanged: 1, artifacts: [{ slug: second }] });
+    expect(await seen()).toEqual([404, 200]);
+    expect(await mine("folders", "unshare", id, "--yes")).toMatchObject({ changed: true, shared: false, link: null, artifacts: [{ slug: second, after: { audience: "private", source: "default" } }] });
+    expect(await seen()).toEqual([404, 404]);
+    expect((await collection()).state).toBe("unavailable");
+
+    const again = await mine("folders", "share", id, "--audience", "team", "--yes");
+    expect(again.link).not.toBe(shared.link);
+    expect(await seen()).toEqual([200, 200]);
+    expect(await mine("folders", "delete", id, "--yes")).toMatchObject({ deleted: true, shared: true, unfiled: [first, second].sort() });
+    expect((await mine("folders", "list")).folders).not.toContainEqual(expect.objectContaining({ id }));
+    expect(await seen()).toEqual([404, 404]);
+    expect(await seen("collaborator")).toEqual([200, 200]);
+    expect(await reslope(operator, "folders", "sharing", "all")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("finds one artifact by folder, pin, kind, draft and access, and opens a shared folder by its link", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
+    for (const title of ["Found tide one", "Found tide two"]) slugs.push((await mine("publish", page, "--title", title)).slug);
+    const [first, second] = slugs, find = async (...args: string[]) => (await mine("find", "Found tide", ...args)).artifacts.map((row: { slug: string }) => row.slug);
+    const { folder: { id } } = await mine("folders", "create", "Found tides");
+    for (const slug of slugs) await mine("access", slug, "private");
+    await mine("set", first, "--folder", id);
+    await mine("pins", "add", first);
+    expect(await mine("find", "--folder", id)).toMatchObject({ total: 1, next: null, artifacts: [{ slug: first, relationship: "owned", pinned: true, access: "private", folder: { id, name: "Found tides" } }] });
+    expect(await find("--unfiled")).toEqual([second]);
+    expect(await find("--pinned")).toEqual([first]);
+    expect(await find("--kind", "page", "--sort", "title")).toEqual(slugs);
+    expect(await find("--kind", "document")).toEqual([]);
+    expect((await mine("find", "--private", "--limit", "1", "--sort", "title")).nextCursor).toBe("1");
+    expect(await reslope("collaborator", "find", "--folder", "fld_nowhere")).toMatchObject({ code: 1, value: undefined });
+
+    await mine("access", second, "team");
+    expect([await find("--shared"), await find("--private")]).toEqual([[second], [first]]);
+    const theirs = async (...args: string[]) => (await done("team", "find", "Found tide", "--shared-with-me", ...args)).artifacts;
+    expect(await theirs()).toMatchObject([{ slug: second, relationship: "shared", authorName: "Fixture Collaborator" }]);
+    await database!.pool.query("UPDATE sites SET draft=TRUE WHERE slug=$1", [second]);
+    expect(await theirs()).toEqual([]);
+    expect(await theirs("--drafts")).toMatchObject([{ slug: second, status: { draft: true } }]);
+    expect(await find("--shared")).toEqual([second]);
+
+    // Of five with the same word and tag, only the oldest is no draft. All of them are mine.
+    const zephyrs: string[] = [];
+    for (let i = 0; i < 5; i++) zephyrs.push((await mine("publish", page, "--title", "Zephyr " + i)).slug);
+    for (const slug of zephyrs) await mine("tags", slug, "zephyr");
+    await database!.pool.query("UPDATE sites SET draft=TRUE WHERE slug=ANY($1)", [zephyrs.slice(1)]);
+    for (const query of [["Zephyr"], ["-t", "zephyr"]]) {
+      const { results } = await mine("find", ...query, "--current");
+      expect(Object.fromEntries(results.map((row: { slug: string; status: { draft?: boolean } }) => [row.slug, !!row.status.draft]))).toEqual(Object.fromEntries(zephyrs.map((slug, i) => [slug, i > 0])));
+    }
+    await mine("access", zephyrs[1], "team");
+    expect((await done("team", "find", "Zephyr", "--current")).results).toEqual([]);
+    await mine("lifecycle", "set", zephyrs[0], "retired");
+    expect((await mine("find", "Zephyr", "--current")).results.map((row: { slug: string }) => row.slug)).not.toContain(zephyrs[0]);
+
+    const open = (caller: Caller, link: string, ...args: string[]) => reslope(caller, "find", "--collection", link, ...args), visitor = { token: "" };
+    const { link } = await mine("folders", "share", id, "--audience", "login", "--yes");
+    expect(await open("team", link)).toMatchObject({ code: 0, value: { state: "ready", name: "Found tides", owner: "Fixture Collaborator", artifacts: [{ slug: first }] } });
+    expect(await open(visitor, link)).toMatchObject({ code: 3, value: undefined });
+    await mine("folders", "share", id, "--audience", "unlisted", "--yes");
+    expect(await open(visitor, link)).toMatchObject({ code: 0, value: { state: "ready", artifacts: [{ slug: first }] } });
+    expect(await open(visitor, link, "nothing")).toMatchObject({ code: 0, value: { state: "ready", artifacts: [] } });
+    await mine("folders", "delete", id, "--yes");
+    expect(await open("team", link)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("collection_unavailable") });
+  });
+
+  it("opens and closes several artifacts at once, and a changed default leaves existing ones alone", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), publish = async (title: string): Promise<string> => (await mine("publish", page, "--title", title)).slug;
+    const first = await publish("Several tides one"), second = await publish("Several tides two"), foreign = (await done("owner", "publish", page, "--title", "Several tides foreign")).slug;
+    const seen = (slugs = [first, second], account: FeedAccount = "team") => Promise.all(slugs.map(async slug => (await get(account, "/api/v1/artifacts/" + slug)).status));
+    const shown = async (...slugs: string[]) => (await mine("access", "show", ...slugs)).artifacts.map((row: { audience: string; source: string }) => [row.audience, row.source]);
+    expect(await shown(first, second)).toEqual([["private", "default"], ["private", "default"]]);
+    expect(await mine("access", "set", first, second, "--audience", "login", "--dry-run")).toMatchObject({ dryRun: true, changing: 2, openToMore: 2 });
+    expect(await seen()).toEqual([404, 404]);
+    const opened = await mine("access", "set", first, second, "--audience", "login", "--yes");
+    expect([opened.changed, opened.stopFollowing.sort()]).toEqual([true, [first, second].sort()]);
+    expect(await seen()).toEqual([200, 200]);
+    expect(await mine("access", "set", first, second, "--audience", "login", "--yes")).toMatchObject({ changed: false });
+    // One that is somebody else's stops all of them, and is named.
+    expect(await reslope("collaborator", "access", "set", first, foreign, "nowhere", "--audience", "private", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringMatching(new RegExp(foreign + ": .*nowhere: it is not there")) });
+    expect(await seen()).toEqual([200, 200]);
+    expect(await reslope("collaborator", "access", "show", first, foreign)).toMatchObject({ code: 5, value: { artifacts: [{ slug: first, audience: "login", source: "manual" }], notFound: [foreign] } });
+    await mine("access", "set", first, "--audience", "public", "--yes");
+    expect(await shown(first, second)).toEqual([["public", "manual"], ["login", "manual"]]);
+    expect(await mine("access", "set", first, second, "--audience", "unlisted", "--yes")).toMatchObject({ changing: 2, openToMore: 1 });
+    expect(await shown(first, second)).toEqual([["unlisted", "manual"], ["unlisted", "manual"]]);
+    await mine("access", "set", first, second, "--audience", "private", "--comments", "off", "--yes");
+    expect(await seen()).toEqual([404, 404]);
+    expect(await seen([first, second], "collaborator")).toEqual([200, 200]);
+
+    const old = await publish("Several tides three");
+    expect(await mine("defaults", "show")).toMatchObject({ audience: "private", inherited: true });
+    expect(await reslope("collaborator", "defaults", "set", "--audience", "login")).toMatchObject({ code: 2, value: undefined });
+    expect(await mine("defaults", "set", "--audience", "login", "--yes")).toMatchObject({ changed: true, audience: "login", inherited: false, openToMore: true });
+    const fresh = await publish("Several tides four");
+    expect(await shown(old, fresh)).toEqual([["private", "default"], ["login", "default"]]);
+    expect(await seen([old, fresh])).toEqual([404, 200]);
+    // Only leaving a shared folder gives the older one the new default.
+    const { folder: { id } } = await mine("folders", "create", "Several tides");
+    await mine("set", old, "--folder", id);
+    await mine("folders", "share", id, "--audience", "private", "--yes");
+    expect(await seen([old])).toEqual([404]);
+    await mine("folders", "delete", id, "--yes");
+    expect(await seen([old])).toEqual([200]);
+    expect(await mine("defaults", "clear")).toMatchObject({ changed: true, audience: "private", inherited: true, openToMore: false });
+    expect(await seen([old, fresh])).toEqual([200, 200]);
+    expect(await reslope(operator, "defaults", "show")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("protects a main link with a passcode, follows a folder again, and stops all sharing with a link and a role on it", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), slug: string = (await mine("publish", page, "--title", "Main link tide")).slug;
+    const path = "/api/v1/artifacts/" + slug, file = join(dir, "main-one.txt"), seen = async (account: FeedAccount = "team") => (await get(account, path)).status;
+    /** What a browser without an account gets, after it has entered this passcode. */
+    async function enter(passcode: string) {
+      const entered = await fetch(`${server!.base}${path}/main-sharing/unlock`, { method: "POST", headers: { "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ passcode }) });
+      const cookie = entered.headers.getSetCookie().map(line => line.split(";")[0]).join("; ");
+      return { status: entered.status, opens: async () => (await fetch(`${server!.base}${path}?view=reader`, { headers: { cookie } })).status };
+    }
+    expect(await mine("access", "set", slug, "--audience", "passcode", "--out", file, "--dry-run")).toMatchObject({ dryRun: true, before: { audience: "private", source: "default" } });
+    expect(existsSync(file)).toBe(false);
+    expect(await mine("access", "set", slug, "--audience", "passcode", "--out", file, "--yes")).toMatchObject({ changed: true, openToMore: true, passcodeFile: file, after: { audience: "passcode", source: "manual" } });
+    const first = readFileSync(file, "utf8").trim(), visitor = await enter(first);
+    expect([visitor.status, await visitor.opens(), await seen()]).toEqual([200, 200, 404]);
+    expect(await mine("access", "passcode", slug, "--show-passcode")).toEqual({ slug, passcode: first });
+    expect(await reslope("team", "access", "passcode", slug, "--show-passcode")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("it is not there, or you cannot open it") });
+
+    const { passcode: second } = await mine("access", "passcode", slug, "--reset", "--show-passcode", "--yes");
+    expect(second).not.toBe(first);
+    // Whoever had entered the old one is out at once.
+    expect([await visitor.opens(), (await enter(first)).status, await (await enter(second)).opens()]).toEqual([404, 403, 200]);
+
+    const { folder: { id } } = await mine("folders", "create", "Main link tides");
+    await mine("folders", "share", id, "--audience", "login", "--comments", "off", "--yes");
+    await mine("set", slug, "--folder", id, "--confirm");
+    await mine("access", "set", slug, "--audience", "passcode", "--show-passcode", "--yes");
+    expect(await seen()).toBe(404);
+    expect(await mine("access", "follow", slug, "--yes")).toMatchObject({ changed: true, before: { audience: "passcode" }, after: { audience: "login", comments: false, source: "folder", sourceName: "Main link tides" } });
+    expect([await seen(), await mine("access", "follow", slug, "--yes")]).toEqual([200, expect.objectContaining({ changed: false })]);
+    expect(await reslope("collaborator", "access", "passcode", slug, "--show-passcode")).toMatchObject({ code: 1, value: undefined });
+    expect(await done("team", "access", "explain", slug)).toMatchObject({ owner: false, roles: [], why: [expect.stringContaining("signed-in people"), expect.stringContaining("may edit it")], may: { edit: true, changeAccess: false, delete: false }, comments: { write: false }, mainLink: { audience: "login" } });
+
+    const link = await mine("access", "links", "create", slug), opens = async () => (await (await get("guest", "/api/v1/shares/" + link.token)).json()).kind;
+    const { rows: [{ id: siteId }] } = await database!.pool.query("SELECT id FROM sites WHERE slug=$1", [slug]);
+    const role = await fetch(server!.base + "/api/v1/authorization/bindings", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + actors.collaborator.token },
+      body: JSON.stringify({ resource: { type: "site", id: siteId }, subject: { type: "user", id: actors.team.id }, roleId: "editor" }) });
+    expect([role.ok, await opens()]).toEqual([true, "read"]);
+    expect(await done("team", "access", "explain", slug)).toMatchObject({ why: ["You have the role editor."], may: { edit: true, changeAccess: true, stopSharing: false }, mainLink: { source: "folder", independentLinks: 1, roles: 1 } });
+    expect(await reslope("team", "access", "stop", slug, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("only its owner") });
+    expect(await mine("access", "stop", slug, "--dry-run")).toMatchObject({ dryRun: true, linksEnded: 1, rolesRemoved: 1 });
+    expect([await seen(), await opens()]).toEqual([200, "read"]);
+    expect(await mine("access", "stop", slug, "--yes")).toMatchObject({ changed: true, after: { audience: "private", comments: false, source: "manual" } });
+    expect([await seen(), await opens() === "read"]).toEqual([404, false]);
+    expect(await mine("access", "explain", slug)).toMatchObject({ why: ["You own it."], may: { delete: true, stopSharing: true }, mainLink: { audience: "private", independentLinks: 0, roles: 0 } });
+    expect(await mine("access", "stop", slug, "--yes")).toMatchObject({ changed: false });
+    // Only the main link comes back.
+    await mine("access", "follow", slug, "--yes");
+    expect([await seen(), await opens() === "read", (await mine("access", "explain", slug)).mainLink]).toEqual([200, false, expect.objectContaining({ audience: "login", independentLinks: 0, roles: 0 })]);
+
+    // Taken down, nothing can change, and that is said before anything is sent.
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
+    expect(await reslope("collaborator", "access", "stop", slug, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("taken down") });
+    expect(await mine("access", "explain", slug)).toMatchObject({ owner: true, may: { read: true, edit: false, changeAccess: false } });
+  });
+
+  it("opens links by their address and reads with a passcode, without an account", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), text = join(dir, "links.html"), nobody = { token: "" }, base = server!.base;
+    const write = (words: string) => writeFileSync(text, `<h1>${words}</h1>`), file = (name: string, passcode: string) => { writeFileSync(join(dir, name), passcode + "\n"); return join(dir, name); };
+    write("One");
+    const { slug } = await mine("publish", text, "--title", "Link tide"), first = (await mine("info", slug)).version.id;
+    write("Two");
+    await mine("update", slug, text, "--expected-version", first);
+    const main = `${base}/s/${slug}`, wrong = file("links-wrong.txt", "WRONG99"), refusedWith = (code: string) => ({ code: code === "sign_in_required" ? 3 : 1, value: undefined, err: expect.stringContaining(`"code":"${code}"`) });
+
+    await mine("access", slug, "private");
+    expect(await reslope(nobody, "info", main)).toMatchObject(refusedWith("sign_in_required"));
+    expect(await reslope("team", "info", main)).toMatchObject(refusedWith("other_account"));
+    expect(await reslope(nobody, "info", `${base}/s/nowhere`)).toMatchObject(refusedWith("link_unavailable"));
+
+    const { passcode } = await mine("access", "set", slug, "--audience", "passcode", "--show-passcode", "--yes"), code = file("links-main.txt", passcode);
+    expect(await reslope(nobody, "info", main)).toMatchObject(refusedWith("passcode_required"));
+    expect(await reslope(nobody, "read", slug)).toMatchObject(refusedWith("passcode_required"));
+    expect(await reslope(nobody, "read", slug, "--passcode-file", wrong)).toMatchObject(refusedWith("wrong_passcode"));
+    expect(await done(nobody, "info", main, "--passcode-file", code)).toMatchObject({ slug, link: { kind: "main", allows: "view" } });
+    expect((await done(nobody, "read", slug, "--passcode-file", code)).text).toContain("Two");
+    const zip = join(dir, "links.zip"), copy = join(dir, "links-copy");
+    expect((await done(nobody, "export", main, "--out", zip, "--passcode-file", code)).bytes).toBeGreaterThan(0);
+    await done(nobody, "pull", main, copy, "--passcode-file", code);
+    expect(readFileSync(join(copy, "index.html"), "utf8")).toContain("Two");
+    expect(await done(nobody, "status", copy, "--passcode-file", code)).toMatchObject({ state: "same" });
+    const { passcode: newer } = await mine("access", "passcode", slug, "--reset", "--show-passcode", "--yes");
+    expect(await reslope(nobody, "read", main, "--passcode-file", code)).toMatchObject(refusedWith("wrong_passcode"));
+    expect((await done(nobody, "read", main, "--passcode-file", file("links-main.txt", newer))).text).toContain("Two");
+    await mine("access", slug, "private");
+
+    const link = (...args: string[]) => mine("access", "links", "create", slug, ...args), at = ({ token }: { token: string }) => `${base}/v/${token}`;
+    const secret = await link("--policy", "passcode", "--mode", "comment"), own = file("links-own.txt", secret.passcode);
+    expect(await reslope(nobody, "info", at(secret))).toMatchObject(refusedWith("passcode_required"));
+    expect(await reslope(nobody, "info", at(secret), "--passcode-file", wrong)).toMatchObject(refusedWith("wrong_passcode"));
+    expect(await done(nobody, "info", at(secret), "--passcode-file", own)).toMatchObject({ slug, link: { kind: "separate", allows: "comment", signInFirst: true } });
+    expect((await done(nobody, "read", at(secret), "--passcode-file", own)).text).toContain("Two");
+    expect(await done(nobody, "comments", "list", at(secret), "--passcode-file", own)).toMatchObject({ items: [] });
+    expect((await done("team", "read", at(secret), "--passcode-file", own)).text).toContain("Two");
+    const { passcode: replaced } = await mine("access", "links", "update", slug, secret.share.id, "--new-passcode", "--show-passcode");
+    expect(await reslope(nobody, "read", at(secret), "--passcode-file", own)).toMatchObject(refusedWith("wrong_passcode"));
+    expect((await done(nobody, "read", at(secret), "--passcode-file", file("links-own.txt", replaced))).text).toContain("Two");
+
+    const pinned = await link("--policy", "passcode", "--version-id", first), pin = file("links-pin.txt", pinned.passcode);
+    expect(await done(nobody, "info", at(pinned), "--passcode-file", pin)).toMatchObject({ version: { id: first } });
+    expect((await done(nobody, "read", at(pinned), "--passcode-file", pin)).text).toContain("One");
+    const { version: { id: second } } = await mine("info", slug);
+    expect(await reslope(nobody, "info", `${at(pinned)}?version=${second}`, "--passcode-file", pin)).toMatchObject(refusedWith("link_unavailable"));
+
+    const people = await link("--to", "team@team.example.test"), { rows: [{ email }] } = await database!.pool.query("SELECT email FROM users WHERE id=$1", [actors.team.id]);
+    await mine("access", "links", "update", slug, people.share.id, "--add", email);
+    expect(await reslope(nobody, "info", at(people))).toMatchObject(refusedWith("sign_in_required"));
+    expect(await reslope("guest", "info", at(people))).toMatchObject(refusedWith("other_account"));
+    expect(await done("team", "info", at(people))).toMatchObject({ slug, link: { kind: "separate", allows: "view" } });
+    await mine("access", "links", "revoke", slug, people.share.id);
+    expect(await reslope("team", "info", at(people))).toMatchObject(refusedWith("link_unavailable"));
+    const open = await link("--policy", "public");
+    expect(await reslope(nobody, "read", at(open), "--passcode-file", own)).toMatchObject({ code: 0, err: expect.stringContaining("was not used") });
+  }, 60_000);
+
+  it("access explain works through independent links, for the operator token and without an account", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), text = join(dir, "explain.html"), write = (words: string) => writeFileSync(text, `<h1>${words}</h1>`);
+    write("One");
+    const { slug } = await mine("publish", text, "--title", "Explain tide"), first = (await (await get("collaborator", "/api/v1/artifacts/" + slug)).json()).version.id;
+    write("Two");
+    await mine("update", slug, text, "--expected-version", first);
+    await mine("access", slug, "private");
+    const link = async (...args: string[]) => (await mine("access", "links", "create", slug, "--policy", "login", ...args)).token;
+    const [now, old, view, edit] = [await link("--mode", "comment"), await link("--mode", "comment", "--version-id", first), await link(), await link("--mode", "edit")];
+    const through = (token: string, caller: Caller = "team") => done(caller, "--share-token=" + token, "access", "explain", slug);
+    for (const token of [now, old]) expect(await through(token)).toMatchObject({ owner: false, roles: [], why: [expect.stringMatching(/^The independent link of this call/)], may: { read: true, comment: true, edit: false }, comments: { read: true, write: true }, mainLink: { audience: "private" } });
+    expect(await through(view)).toMatchObject({ may: { read: true, comment: null }, comments: null });
+    expect(await through(edit)).toMatchObject({ may: { comment: true, edit: true }, comments: { write: true } });
+    expect(await reslope("team", "access", "explain", slug)).toMatchObject({ code: 1, value: undefined });
+
+    const all = { read: true, comment: null, edit: true, changeAccess: true, stopSharing: true, delete: true };
+    expect(await done(operator, "access", "explain", slug)).toMatchObject({ why: ["This is the operator token of the server."], may: all, comments: null, mainLink: { audience: "private", independentLinks: 4 } });
+
+    // A role for everyone lets in whoever has no account, and the server gives no source for that.
+    const { rows: [{ id }] } = await database!.pool.query("SELECT id FROM sites WHERE slug=$1", [slug]);
+    const role = await fetch(server!.base + "/api/v1/authorization/bindings", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + actors.collaborator.token },
+      body: JSON.stringify({ resource: { type: "site", id }, subject: { type: "everyone" }, roleId: "editor" }) });
+    expect(role.ok).toBe(true);
+    expect(await done({ token: "" }, "access", "explain", slug)).toMatchObject({ roles: [], why: ["The server does not name the reason. It is not the main link (private)."], may: { read: true, changeAccess: false }, comments: null });
+    expect(await done("team", "access", "explain", slug)).toMatchObject({ why: ["Everyone has the role editor."] });
+
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
+    expect(await done(operator, "access", "explain", slug)).toMatchObject({ may: { read: true }, comments: null });
+  });
+
+  it("access grant and revoke decide what a second person can do", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), slug: string = (await mine("publish", page, "--title", "Role tide")).slug, { owner, team, collaborator } = actors;
+    await mine("access", slug, "private");
+    const path = "/api/v1/artifacts/" + slug, member = "member@team.example.test";
+    const send = (account: FeedAccount, method: string, to: string, body: object) => fetch(server!.base + to, { method, headers: { "content-type": "application/json", authorization: "Bearer " + actors[account].token }, body: JSON.stringify(body) });
+    /** Whether the second person can open it, edit it and share it. */
+    const can = async () => {
+      const seen = await get("team", path + "/permissions"), { permissions = {} } = seen.ok ? await seen.json() : {};
+      return [(await get("team", path)).status === 200, !!permissions.canEditContent, !!permissions.canManageGrants];
+    };
+    expect(await can()).toEqual([false, false, false]);
+    expect((await mine("access", "roles", slug)).roles.map((row: { role: string; to: string[] }) => [row.role, row.to.length])).toEqual([["viewer", 3], ["commenter", 3], ["editor", 3], ["admin", 2]]);
+    expect(await mine("access", "grant", slug, "--to", member, "--role", "viewer", "--dry-run")).toMatchObject({ dryRun: true, before: null, after: "viewer" });
+    expect(await can()).toEqual([false, false, false]);
+    expect(await mine("access", "grant", slug, "--to", member.toUpperCase(), "--role", "viewer", "--yes")).toMatchObject({ changed: true, who: { kind: "person", id: team.id, email: member }, gained: expect.arrayContaining(["open it"]) });
+    expect(await can()).toEqual([true, false, false]);
+    expect(await reslope("team", "access", "grant", slug, "--to", "owner@team.example.test", "--role", "viewer", "--yes")).toMatchObject({ code: 1, value: undefined });
+    expect(await done("team", "access", "people", slug)).toMatchObject({ addressesShown: false, owner: { id: collaborator.id, email: null }, roles: [{ id: team.id, email: null, role: "viewer", since: null }] });
+    expect(await mine("access", "grant", slug, "--to", team.id, "--role", "editor", "--yes")).toMatchObject({ before: "viewer", after: "editor", gained: expect.arrayContaining(["edit it"]) });
+    expect(await can()).toEqual([true, true, true]);
+    expect(await mine("access", "grant", slug, "--to", team.id, "--role", "editor", "--yes")).toMatchObject({ changed: false });
+
+    // An editor gives roles too, but not the role admin.
+    expect(await done("team", "access", "grant", slug, "--to", "owner@team.example.test", "--role", "commenter", "--yes")).toMatchObject({ changed: true, who: { id: owner.id } });
+    expect(await reslope("team", "access", "grant", slug, "--to", "owner@team.example.test", "--role", "admin", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("only its owner") });
+    expect(await done("team", "audit", slug)).toMatchObject({ records: [] });
+    for (const to of ["guest@outside.example.test", "ember@team.example.test", "nobody@team.example.test"])
+      expect(await reslope("collaborator", "access", "grant", slug, "--to", to, "--role", "viewer", "--yes"), to).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_a_member") });
+    expect(await reslope("collaborator", "access", "grant", slug, "--to", "collaborator@team.example.test", "--role", "viewer", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("transfer") });
+    expect(await reslope("guest", "access", "people", slug)).toMatchObject({ code: 1, value: undefined });
+    // The operator token is no member, and still gives the role to exactly this person.
+    expect(await done(operator, "access", "grant", slug, "--to", member, "--role", "admin", "--yes")).toMatchObject({ before: "editor", after: "admin", who: { id: team.id, email: member } });
+    expect((await done("team", "access", "managed", "Role tide")).artifacts).toMatchObject([{ slug, title: "Role tide" }]);
+    expect((await mine("access", "people", slug)).roles).toMatchObject([{ id: team.id, email: member, role: "admin", since: expect.any(Number) }, { id: owner.id, role: "commenter" }]);
+
+    // An address that nobody has confirmed is not taken for the person.
+    const { pool } = database!, confirmed = (yes: boolean) => pool.query("UPDATE users SET email_verified=$2 WHERE id=$1", [team.id, yes]);
+    await confirmed(false);
+    for (const caller of ["collaborator", operator] as const) expect(await reslope(caller, "access", "grant", slug, "--to", member, "--role", "viewer", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("address_not_verified") });
+    expect(await reslope("collaborator", "access", "revoke", slug, "--from", member, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("address_not_verified") });
+    await confirmed(true);
+
+    // The workspace has a role as well, so the person keeps that one.
+    await mine("access", "grant", slug, "--to", "workspace", "--role", "viewer", "--yes");
+    expect((await mine("access", "revoke", slug, "--from", member, "--yes")).effects).toContainEqual(expect.stringContaining("This role stays: viewer for everyone in the workspace"));
+    expect(await can()).toEqual([true, false, false]);
+    expect(await mine("access", "revoke", slug, "--from", "workspace", "--yes")).toMatchObject({ who: { kind: "workspace", name: "Fixture Team" }, before: "viewer", after: null });
+    expect([await can(), await mine("access", "revoke", slug, "--from", member, "--yes")]).toEqual([[false, false, false], expect.objectContaining({ changed: false })]);
+    const visitor = async () => (await fetch(server!.base + path + "?view=reader")).status;
+    expect(await visitor()).toBe(404);
+    await mine("access", "grant", slug, "--to", "everyone", "--role", "editor", "--yes");
+    expect([await visitor(), await can()]).toEqual([200, [true, true, true]]);
+
+    // A change that was shown before somebody else made another one is refused by the server.
+    const { rows: [role] } = await pool.query("SELECT id, revision FROM role_bindings WHERE subject_type='everyone' AND resource_site_id=(SELECT id FROM sites WHERE slug=$1)", [slug]);
+    expect((await send("collaborator", "PATCH", "/api/v1/authorization/bindings/" + role.id, { roleId: "viewer", expectedRevision: Number(role.revision) })).ok).toBe(true);
+    await expect(new ReslopeClient({ baseUrl: server!.base, token: collaborator.token }).changeRole(role.id, "editor", Number(role.revision))).rejects.toMatchObject({ status: 409 });
+
+    expect((await done("team", "people", "search", "fixture ow")).people).toMatchObject([{ id: owner.id }]);
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
+    expect(await reslope("collaborator", "access", "revoke", slug, "--from", "everyone", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("taken down") });
+    expect((await mine("audit", slug)).records).toMatchObject([{ action: "artifact.take_down", reason: "Test" }]);
   });
 
   it("admin apply --prune removes the member and the tag group that were deleted from the file", async () => {
@@ -881,4 +1703,372 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await admin("diff", file)).toMatchObject({ same: true, differences: [], onlyOnServer: [], revision: applied.revision });
     expect(await admin("apply", file, "--prune", "--yes")).toMatchObject({ changed: false, done: [], peopleRemoved: 0 });
   });
+
+  /** A person with a terminal of their own, who approves in a browser. */
+  async function terminalOf(name: string) {
+    const boss = { id: "usr_cli_" + name, email: name + "@team.example.test" }, secret = randomBytes(24).toString("base64url"), now = Date.now();
+    await database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at)
+      SELECT $1, tenant_id, 'oidc', $1, $2, true, $4, 1, 1 FROM users WHERE id=$3`, [boss.id, boss.email, actors.owner.id, name]);
+    await database!.pool.query("INSERT INTO tenant_members (tenant_id, user_id) SELECT tenant_id, id FROM users WHERE id=$1", [boss.id]);
+    await database!.pool.query("INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ($1, $2, $3, $3, $4, $4)",
+      [createHash("sha256").update(secret).digest("hex"), boss.id, now, now + 3_600_000]);
+    vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, name));
+    vi.stubEnv("RESLOPE_TOKEN", undefined);
+    /** The person opens the link in a browser, sees the powers and allows them. */
+    const approve = async (url: string) => {
+      const send = (scopes?: string[]) => fetch(server!.base + "/api/v1/device/approve", { method: "POST",
+        headers: { cookie: "reslope_session=" + secret, origin: "http://cli.example.test", "content-type": "application/json" }, body: JSON.stringify({ user_code: new URL(url).searchParams.get("code"), scopes }) });
+      let answer = await send();
+      if (answer.status === 409) {
+        const shown = await answer.json();
+        expect(shown).toMatchObject({ code: "confirm_scopes", name: expect.stringMatching(/^reslope on /) });
+        answer = await send(shown.scopes);
+      }
+      expect(answer.status, await answer.clone().text()).toBe(200);
+    };
+    const cli = async (...args: string[]) => {
+      const out: string[] = [], err: string[] = [];
+      const code = await run([...args, "--json"], { out: line => out.push(line), err: line => err.push(line), stdin: async () => "", openUrl: approve });
+      return { code, value: out.length ? JSON.parse(out.join("\n")) : undefined, err: err.join("\n") };
+    };
+    const ok = async (...args: string[]) => {
+      const { code, value, err } = await cli(...args);
+      expect(code, `${args.join(" ")}: ${err}`).toBe(0);
+      return value;
+    };
+    return { boss, now, cli, ok };
+  }
+
+  it("login --allow lets a person administer under their own name, until logout --powers", async () => {
+    const { boss, now, cli, ok } = await terminalOf("boss");
+    try {
+      expect(await cli("login", "--allow", "admin")).toMatchObject({ code: 3 });
+      await ok("login");
+      expect(await cli("admin", "status")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow admin") });
+      const { powers } = await ok("login", "--allow", "admin");
+      expect(powers).toEqual({ scopes: ["admin"], expiresAt: expect.toSatisfy(at => at > now + 29 * 86_400_000) });
+      expect(await ok("whoami")).toMatchObject({ email: boss.email, powers });
+
+      await ok("admin", "status");
+      expect(await ok("admin", "config", "set", "notificationRetentionDays=60", "--yes")).toMatchObject({ changed: true });
+      await ok("admin", "config", "unset", "notificationRetentionDays", "--yes");
+      expect((await ok("workspace", "create", "bosses", "Bosses", "--admin", boss.email)).workspace).toMatchObject({ slug: "bosses" });
+      const { entries } = await ok("admin", "log", "--limit", "20");
+      expect(entries).toContainEqual(expect.objectContaining({ action: "settings.update", actorKind: "user", actorUserId: boss.id }));
+
+      // Asked again for less, the connection keeps what it has. The token before it does not work any more.
+      const live = async () => (await database!.pool.query("SELECT scopes FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL AND scopes IS NOT NULL", [boss.id])).rows.map((row: { scopes: string }) => row.scopes);
+      expect((await ok("login", "--allow", "workspaces")).powers.scopes).toEqual(["admin", "workspaces"]);
+      expect(await live()).toEqual(["workspaces admin"]);
+      expect(await ok("logout", "--powers")).toEqual({ powers: null, endedOnServer: true });
+      expect(await live()).toEqual([]);
+      expect(await cli("admin", "status")).toMatchObject({ code: 3, value: undefined });
+
+      // With the smaller power, a workspace of one's own is open and the server is not.
+      await ok("login", "--allow", "workspaces");
+      expect(await ok("workspace", "rename", "bosses", "The bosses")).toMatchObject({ changed: true });
+      expect((await ok("workspace", "members", "list", "bosses")).members).toMatchObject([{ userId: boss.id, role: "admin" }]);
+      expect(await cli("workspace", "disable", "bosses", "--yes")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow admin") });
+      expect(await cli("workspace", "show", "init")).toMatchObject({ code: 1 });
+      expect((await ok("publish", page, "--title", "Tide of the boss")).slug).toEqual(expect.any(String));
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+      expect((await database!.pool.query("SELECT 1 FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL", [boss.id])).rows).toEqual([]);
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("login --allow workspaces opens the workspace that a person administers, and no other", async () => {
+    const { boss: lead, cli, ok } = await terminalOf("lead");
+    try {
+      await done(operator, "workspace", "create", "crew", "Crew", "--admin", lead.email);
+      await done(operator, "workspace", "create", "others", "Others", "--admin", actors.owner.id);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login");
+      await ok("login", "--allow", "workspaces");
+      expect((await ok("workspace", "show", "crew")).workspace).toMatchObject({ slug: "crew", role: "admin" });
+      expect(await ok("workspace", "rename", "crew", "The crew")).toMatchObject({ changed: true });
+      const { workspaces } = await ok("workspace", "list"), other = workspaces.find((row: { role: string }) => row.role === "member");
+      expect(workspaces).toContainEqual(expect.objectContaining({ slug: "crew", name: "The crew" }));
+      // One they are only a member of, and one they do not see.
+      expect(await cli("workspace", "show", other.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
+      for (const args of [["show", "others"], ["rename", "others", "Mine"]]) expect(await cli("workspace", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("a workspace administrator changes its defaults, and the artifacts of a member follow them", async () => {
+    const { boss: lead, cli, ok } = await terminalOf("keeper"), { team, collaborator } = actors;
+    const mine = (...args: string[]) => { vi.stubEnv("RESLOPE_TOKEN", undefined); return ok("workspace", "defaults", ...args); };
+    try {
+      // The server gives the power only to somebody who administers a workspace.
+      const { workspace: { id } } = await done(operator, "workspace", "create", "harbour", "Harbour", "--admin", lead.email);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login");
+      await ok("login", "--allow", "workspaces");
+      for (const person of [team, collaborator]) await done(operator, "workspace", "members", "add", id, person.id);
+      const add = async (title: string): Promise<string> => (await done("team", "--tenant", id, "publish", page, "--title", title)).slug;
+      const reader = async (slug: string) => { const answer = await get("collaborator", `/api/v1/artifacts/${slug}?view=reader&controls=reader`); return answer.status === 200 ? (await answer.json()).permissions.canEditContent ? "edits" : "reads" : "nothing"; };
+
+      const old = await add("Harbour before");
+      expect(await mine("show", "harbour")).toMatchObject({ workspace: { id }, audience: "private", inherited: true, viewers: "edit", viewersInherited: true });
+      expect(await cli("workspace", "defaults", "set", id, "--audience", "team")).toMatchObject({ code: 2, value: undefined });
+      expect(await mine("set", id, "--audience", "team", "--yes")).toMatchObject({ changed: true, openToMore: true, audience: "team", inherited: false, viewersInherited: true });
+      const fresh = await add("Harbour after");
+      expect([await reader(old), await reader(fresh)]).toEqual(["nothing", "edits"]);
+      // Whether viewers may edit counts at once for what exists already.
+      expect(await mine("set", id, "--viewers", "view")).toMatchObject({ changed: true, audience: "team", viewers: "view" });
+      expect(await reader(fresh)).toBe("reads");
+      expect(await mine("set", id, "--viewers", "view", "--audience", "team")).toMatchObject({ changed: false });
+      expect(await mine("set", id, "--viewers", "edit", "--comments", "off", "--yes")).toMatchObject({ changed: true, comments: false, viewers: "edit", before: { comments: true, viewers: "view" } });
+      expect(await reader(fresh)).toBe("edits");
+      expect(await mine("show", id)).toMatchObject({ audience: "team", comments: false, inherited: false, viewers: "edit", viewersInherited: false });
+      // What closes goes first: nothing is open to more people while viewers may still edit.
+      const calls = vi.spyOn(globalThis, "fetch");
+      try {
+        await mine("set", id, "--audience", "login", "--viewers", "view", "--yes");
+        expect(calls.mock.calls.filter(([, init]) => init?.method === "PUT").map(([url]) => String(url).split("/").at(-1))).toEqual(["viewer-access", "sharing-defaults"]);
+      } finally { calls.mockRestore(); }
+      expect(await reader(fresh)).toBe("reads");
+      // Somebody's own defaults go first.
+      await done("team", "defaults", "set", "--workspace", id, "--audience", "private");
+      expect(await reader(await add("Harbour own"))).toBe("nothing");
+
+      for (const args of [["show", id], ["set", id, "--comments", "on"]])
+        expect(await reslope(operator, "workspace", "defaults", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringMatching(/personal_sign_in_required.*login --allow workspaces/) });
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      const home = (await ok("workspace", "list")).workspaces.find((row: { role: string }) => row.role === "member");
+      expect(await cli("workspace", "defaults", "show", home.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
+      await done(operator, "workspace", "disable", id, "--yes");
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      expect(await cli("workspace", "defaults", "show", id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("workspace_disabled") });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("adds and gives an artifact to exactly the account with this ID, also if an older one has the address", async () => {
+    const { pool } = database!, address = "twin@team.example.test";
+    for (const [id, at] of [["usr_cli_twin_old", 1], ["usr_cli_twin_new", 2]] as const) {
+      await pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at) VALUES ($1, 'init', 'oidc', $1, $2, true, 'Twin', $3, $3)`, [id, address, at]);
+      await pool.query("INSERT INTO tenant_members (tenant_id, user_id) VALUES ('init', $1)", [id]);
+    }
+    const { workspace: { id } } = await done(operator, "workspace", "create", "twins", "Twins", "--admin", actors.owner.id);
+    expect(await reslope(operator, "workspace", "members", "add", id, address)).toMatchObject({ code: 2, err: expect.stringContaining("several_accounts") });
+    expect(await done(operator, "workspace", "members", "add", id, "usr_cli_twin_new")).toMatchObject({ changed: true });
+    expect((await done(operator, "workspace", "members", "list", id)).members.map((row: { userId: string }) => row.userId).sort()).toEqual([actors.owner.id, "usr_cli_twin_new"].sort());
+    const { slug } = await (await fetch(server!.base + "/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "paste", html: "<title>Twin</title><p>Twin tide</p>", title: "Twin tide" }) })).json();
+    expect(await reslope(operator, "admin", "artifacts", "set-owner", slug, address, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("several_accounts") });
+    expect(await done(operator, "admin", "artifacts", "set-owner", slug, "usr_cli_twin_new", "--yes")).toMatchObject({ changed: true, artifact: { ownerId: "usr_cli_twin_new" } });
+  });
+
+  it("server info shows a real server to anybody, and that it is up and ready", async () => {
+    const { release } = await (await fetch(server!.base + "/api/v1/instance")).json();
+    expect(await done({ token: "not-a-token" }, "server", "info", "--check")).toMatchObject({ version: release, features: expect.arrayContaining(["exact-account"]), checks: { up: { result: "ok" }, ready: { result: "ok" } } });
+  });
+
+  it("tokens, apps, a connector key and notifications, with the power sign-ins", async () => {
+    const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");
+    /** With the token of the file, as another program. */
+    const program = async (...args: string[]) => {
+      vi.stubEnv("RESLOPE_TOKEN", readFileSync(file, "utf8").trim());
+      try { return await cli(...args); } finally { vi.stubEnv("RESLOPE_TOKEN", undefined); }
+    };
+    try {
+      await ok("login");
+      expect(await cli("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow sign-ins") });
+      const created = await ok("tokens", "create", "Nightly backup", "--out", file);
+      expect(created).toMatchObject({ name: "Nightly backup", file, email: ann.email });
+      expect(await program("whoami")).toMatchObject({ code: 0, value: { email: ann.email, powers: null } });
+      const { value: { slug } } = await program("publish", page, "--title", "Tide of the backup");
+
+      await ok("login", "--allow", "sign-ins");
+      const { tokens } = await ok("tokens", "list"), used = (where: string) => tokens.find((row: { usedHere: string | null }) => row.usedHere === where);
+      expect(tokens).toHaveLength(3);
+      expect(tokens).toContainEqual(expect.objectContaining({ id: created.id, name: "Nightly backup", powers: [], expiresAt: null, lastUsedAt: expect.any(Number), usedHere: null }));
+      expect(used("extra-powers")).toMatchObject({ powers: ["sign-ins"], expiresAt: expect.any(Number) });
+      expect(await cli("tokens", "revoke", used("sign-in").id, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("logout") });
+      expect(await program("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
+
+      // A reply in a discussion that Ann started.
+      await ok("access", slug, "team");
+      const everyday = JSON.parse(readFileSync(join(dir, "ann/connections.json"), "utf8")).connections[0].id;
+      const bearer = JSON.parse(readFileSync(join(dir, "ann/credentials", everyday), "utf8")).tokens.accessToken;
+      const post = async (token: string, path: string, body: object) => {
+        const reply = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments${path}`, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ clientRequestId: crypto.randomUUID(), ...body }) });
+        expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+        return reply.json();
+      };
+      const { rows: [site] } = await pool.query("SELECT id, current_version_id FROM sites WHERE slug=$1", [slug]);
+      const { thread } = await post(bearer, "", { scope: { siteId: site.id, versionId: site.current_version_id, entry: { kind: "main" } }, body: "More contrast", anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } });
+      for (const body of ["Use blue", "Or green"]) await post(actors.team.token, `/${thread.id}/messages`, { body });
+      const { notifications, nextCursor } = await ok("notifications", "list", "--unread", "--limit", "1");
+      expect(notifications).toMatchObject([{ excerpt: "Or green", title: "Tide of the backup", readAt: null, available: true }]);
+      expect((await ok("notifications", "list", "--cursor", nextCursor)).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      expect(await ok("notifications", "mark-read", notifications[0].id)).toMatchObject({ marked: [notifications[0].id], changed: true });
+      expect((await ok("notifications", "list", "--unread")).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      await ok("notifications", "mark-read", "--all");
+      expect(await ok("notifications", "list", "--unread")).toEqual({ notifications: [], nextCursor: null });
+
+      const now = Date.now();
+      await pool.query(`INSERT INTO oauth_tokens (id, kind, grant_id, user_id, client_id, client_name, scope, resource, grant_created_at, created_at, expires_at, absolute_expires_at)
+        VALUES ('cli-refresh', 'refresh', 'cli-grant', $1, 'https://app.example.test/client.json', 'Reader', 'artifacts:read', 'http://cli.example.test/mcp', $2, $2, $3, $3)`, [ann.id, now, now + 3_600_000]);
+      expect((await ok("apps", "list")).apps).toEqual([{ id: "cli-grant", name: "Reader", host: "app.example.test", access: "read", connectedAt: now, lastUsedAt: null }]);
+      expect(await ok("apps", "disconnect", "cli-grant", "--yes")).toMatchObject({ ended: ["cli-grant"] });
+      expect((await ok("apps", "list")).apps).toEqual([]);
+
+      const declared = join(dir, "connectors.json");
+      writeFileSync(declared, JSON.stringify({ connectors: { events: { type: "posthog", host: "us.posthog.com", project: "123", every: "1h", requests: { summary: { endpoint: "summary", into: "live/summary" } } } } }));
+      const live = await ok("publish", page, "--title", "Tide with a connector", "--capabilities", declared);
+      expect(await ok("connectors", "disconnect", live.slug, "events", "--yes")).toMatchObject({ changed: false });
+      await pool.query(`INSERT INTO site_connectors (site_id, name, host, sealed, wrapped_key, key_version, hint, added_by, added_at, state)
+        SELECT id, 'events', 'us.posthog.com', 'x', 'x', 'x', 'wxyz', $2, '2026-01-01T00:00:00.000Z', 'live' FROM sites WHERE slug=$1
+        ON CONFLICT (site_id, name) DO UPDATE SET sealed=excluded.sealed, wrapped_key=excluded.wrapped_key, key_version=excluded.key_version, hint=excluded.hint, added_by=excluded.added_by, added_at=excluded.added_at`, [live.slug, ann.id]);
+      expect(await ok("connectors", "disconnect", live.slug, "events", "--yes")).toMatchObject({ changed: true, connector: { name: "events", host: "us.posthog.com" } });
+      expect((await pool.query("SELECT sealed, hint FROM site_connectors WHERE site_id=(SELECT id FROM sites WHERE slug=$1)", [live.slug])).rows).toEqual([{ sealed: null, hint: null }]);
+
+      // The program is refused from then on. The powers that did it go last.
+      expect(await ok("tokens", "revoke", used("extra-powers").id, created.id, "--yes")).toMatchObject({ ended: [created.id, used("extra-powers").id], notEnded: [] });
+      expect(await program("publish", page)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("token_revoked") });
+      expect(await cli("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
+      expect(await ok("whoami")).toMatchObject({ email: ann.email, tokenStatus: "ok", powers: null });
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("compares versions, waits for the next one, saves an original and edits on top of an earlier one", async () => {
+    const nobody = { token: undefined as unknown as string }, folder = join(dir, "tide-site"), saved = join(dir, "saved");
+    const write = (text: string, notes: string) => { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, "index.html"), `<!doctype html><title>Tide</title>\n<p>${text}</p>\n`); writeFileSync(join(folder, "notes.txt"), notes); };
+    write("First", "one\n");
+    const { slug, versionId: first } = await done("owner", "push", folder, "--title", "Tide versions");
+    write("Second", "two\n");
+    const { versionId: second } = await done("owner", "push", folder);
+    const listed = await done("owner", "versions", "list", slug), { rows: [{ display_name: name }] } = await database!.pool.query("SELECT display_name FROM users WHERE id=$1", [actors.owner.id]);
+    expect(listed.versions).toMatchObject([{ id: second, author: name }, { id: first, author: name }]);
+    expect(await done("owner", "info", slug, "--version-id", first)).toMatchObject({ currentVersionId: second, version: { id: first, author: name }, files: expect.arrayContaining(["index.html", "notes.txt"]) });
+
+    const { code, value } = await reslope("owner", "versions", "diff", slug);
+    expect(code).toBe(6);
+    expect(value).toMatchObject({ from: first, to: second, added: [], removed: [], changed: [{ path: "index.html" }, { path: "notes.txt", lines: ["@@ -1 +1 @@", "-one", "+two", " "] }] });
+
+    const calls = vi.spyOn(globalThis, "fetch");
+    const waiting = done("owner", "versions", "wait", slug, "--timeout", "50");
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    write("Third", "three\n");
+    const { versionId: third } = await done("owner", "push", folder);
+    expect(await waiting).toEqual({ slug, changed: "version", versionId: third, after: second });
+    // The first connection stayed open until the event came, so nothing was asked in between.
+    expect(calls.mock.calls.filter(([url]) => String(url).includes("/events"))).toHaveLength(1);
+    calls.mockRestore();
+    expect(await done("owner", "versions", "wait", slug, "--after", first)).toMatchObject({ versionId: third });
+    expect(await reslope("owner", "versions", "wait", slug, "--timeout", "1")).toMatchObject({ code: 1, err: expect.stringContaining('"timeout"') });
+
+    const edited = join(dir, "edited.html");
+    writeFileSync(edited, "<!doctype html><title>Tide</title><p>Again</p>");
+    const edit = (expected: string) => reslope("owner", "edit", slug, edited, "--file", "index.html", "--expected-version", expected, "--from-version", first);
+    expect(await edit(second)).toMatchObject({ code: 4 });
+    const { value: { versionId: fourth } } = await edit(third);
+    expect((await done("owner", "read", slug, "--file", "notes.txt")).text).toBe("one\n");
+    expect((await reslope("owner", "versions", "diff", slug, first, fourth, "--stat")).value).toMatchObject({ added: [], removed: [], changed: [{ path: "index.html" }] });
+    expect(await reslope("owner", "export", slug, "--original", "-o", saved)).toMatchObject({ code: 1, err: expect.stringContaining("no_original") });
+    expect(await done("owner", "open", slug, "--version-id", first, "--print")).toMatchObject({ url: `${server!.base}/s/${slug}?version=${first}`, opened: false });
+    expect(await reslope("owner", "preview", slug, "--save", saved)).toMatchObject({ code: 1, err: expect.stringContaining("no_picture") });
+
+    // One page, a document, and an archive as it was uploaded.
+    const zip = join(dir, "tide.zip"), pdf = join(dir, "tide.pdf");
+    writeFileSync(zip, zipSync({ "index.html": readFileSync(page) }, { level: 0 }));
+    writeFileSync(pdf, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+    for (const file of [page, pdf, zip]) {
+      const { slug } = await done("owner", "publish", file, "--title", "Original " + file);
+      await done("owner", "export", slug, "--original", "-o", saved);
+      expect(readFileSync(saved).equals(readFileSync(file)), file).toBe(true);
+      if (file !== page) continue;
+      expect(await reslope(nobody, "export", slug, "-o", saved)).toMatchObject({ code: 3, err: expect.stringContaining("reslope login") });
+      await done("owner", "access", slug, "public");
+      expect(await done(nobody, "export", slug, "-o", saved)).toMatchObject({ slug, file: saved });
+      expect(await done(nobody, "export", slug, "--original", "-o", saved)).toMatchObject({ originalName: "index.html" });
+      expect((await done(nobody, "versions", "list", slug)).versions).toMatchObject([{ author: null }]);
+    }
+
+    const declared = join(dir, "db.json");
+    writeFileSync(declared, JSON.stringify({ db: {} }));
+    const { slug: live, versionId } = await done("owner", "publish", page, "--title", "Tide with data", "--capabilities", declared);
+    const change = done("owner", "versions", "wait", live, "--data", "--timeout", "50");
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    await done("owner", "data", "set", live, "docs/one", '{"high":4}');
+    expect(await change).toMatchObject({ changed: "data", after: (await done("owner", "info", live)).currentVersionId });
+    expect(versionId ?? "ver_").toMatch(/^ver_/);
+  }, 120_000);
+
+  it("publishes without an account, finds and edits it, and puts it into a workspace", async () => {
+    const { pool } = database!, { owner } = actors, profile = process.env.RESLOPE_CONFIG_DIR!, address = "http://cli.example.test";
+    // The server takes changes with a cookie only at its public address, so these go there.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", ((input, init) => real(typeof input === "string" && input.startsWith(address + "/") ? server!.base + input.slice(address.length) : input, init)) as typeof fetch);
+    vi.stubEnv("RESLOPE_URL", address);
+    try {
+      const { rows: [{ tenant_id: workspace }] } = await pool.query("SELECT tenant_id FROM users WHERE id=$1", [owner.id]);
+      const row = async (slug: string) => (await pool.query("SELECT owner_id, anon_owner_id, tenant_id, visibility, edit_token FROM sites WHERE slug=$1", [slug])).rows[0];
+      // The token of the owner is set the whole time, and is not used.
+      const made = await done("owner", "publish", page, "--title", "Without an account", "--anonymous"), { slug } = made, { currentVersionId: versionId } = await done("owner", "info", slug, "--anonymous");
+      const before = await row(slug);
+      expect(before).toMatchObject({ owner_id: null, tenant_id: "anonymous" });
+      expect(made.anonymous).toMatchObject({ mayChange: true, claim: `reslope --base=${address} claim ${slug}` });
+      for (const secret of [before.anon_owner_id, before.edit_token]) expect(JSON.stringify(made)).not.toContain(secret);
+      const second = (await done("owner", "publish", page, "--title", "Second without an account", "--anonymous")).slug;
+      expect((await row(second)).anon_owner_id).toBe(before.anon_owner_id);
+      expect((await done("owner", "find", "--anonymous")).owned.map((site: { slug: string }) => site.slug).sort()).toEqual([slug, second].sort());
+      await done("owner", "edit", slug, "index.html", "--old", "Tide table", "--new", "Moon table", "--expected-version", versionId, "--anonymous");
+      expect((await done("owner", "read", slug, "--anonymous")).text).toContain("Moon table");
+      await done("owner", "update", slug, page, "--anonymous", "--expected-version", (await done("owner", "info", slug, "--anonymous")).currentVersionId);
+      await done("owner", "access", slug, "unlisted", "--anonymous");
+      // The upload that brought the proof was given up again.
+      expect((await done("owner", "uploads", "list", "--anonymous")).uploads).toEqual([]);
+
+      vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "another-computer"));
+      try {
+        expect(await done("owner", "find", "--anonymous")).toMatchObject({ owned: [] });
+        expect(await reslope("owner", "edit", slug, page, "--file", "index.html", "--expected-version", versionId, "--anonymous")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Nothing was published without an account from this computer") });
+        expect(await reslope("owner", "claim", slug, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Nothing was sent") });
+      } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", profile); }
+      expect(await row(slug)).toMatchObject({ owner_id: null, tenant_id: "anonymous" });
+
+      expect((await done("owner", "claim")).artifacts.map((site: { slug: string }) => site.slug).sort()).toEqual([slug, second].sort());
+      expect(await reslope("guest", "claim", slug, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("guest") });
+      expect(await reslope(operator, "claim", slug, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("set-owner") });
+      expect(await done("owner", "claim", slug, "--workspace", workspace, "--yes")).toMatchObject({ changed: true, workspace: { id: workspace }, artifacts: [{ slug }], notAdded: [] });
+      expect(await row(slug)).toMatchObject({ owner_id: owner.id, anon_owner_id: null, tenant_id: workspace, visibility: "unlisted" });
+      expect((await row(second)).owner_id).toBeNull();
+      expect(await done("owner", "claim", slug, "--yes")).toMatchObject({ changed: false, alreadyMine: [slug] });
+      expect((await done("owner", "info", slug)).slug).toBe(slug);
+      expect((await done("owner", "find", "--anonymous")).owned.map((site: { slug: string }) => site.slug)).toEqual([second]);
+      await done("owner", "delete", second, "--yes", "--anonymous");
+      expect((await done("owner", "claim")).artifacts).toEqual([]);
+
+      await done(operator, "admin", "config", "set", "createPolicy=login", "--yes");
+      try { expect(await reslope("owner", "publish", page, "--title", "Refused", "--anonymous")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("account_required") }); }
+      finally { await done(operator, "admin", "config", "set", "createPolicy=open", "--yes"); }
+    } finally {
+      vi.stubGlobal("fetch", real);
+      vi.stubEnv("RESLOPE_URL", server!.base);
+    }
+  }, 120_000);
+
+  it("setup agent writes what the commands of the website write", async () => {
+    const website = installCommands(server!.base), [theirs, ours] = ["website", "ours"].map(name => { mkdirSync(join(dir, name, "home"), { recursive: true }); return realpathSync(join(dir, name)); });
+    const files = (folder: string) => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+      .map(entry => join(entry.parentPath, entry.name)).sort().map(file => [relative(folder, file), readFileSync(file, "utf8")]));
+    const { HOME } = process.env, older = "# Rules\n\nKeep this.\n<!-- reslope skill_version: old · source: http://old.example/for-agents/AGENTS.md -->\nstale\n<!-- /reslope -->\n";
+    for (const folder of [theirs, ours]) writeFileSync(join(folder, "AGENTS.md"), older);
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(ours);
+    vi.stubEnv("HOME", join(ours, "home"));
+    try {
+      for (const changed of [true, false]) for (const agent of ["claude", "codex", "agents", "cursor"] as const) {
+        await promisify(execFile)("/bin/sh", ["-c", website[agent]], { cwd: theirs, env: { PATH: process.env.PATH, HOME: join(theirs, "home") } });
+        expect(await done({ token: "" }, "setup", "agent", agent, "--write")).toMatchObject({ changed, targets: [{ agent, offered: { server: "http://cli.example.test", version: expect.stringMatching(/./) } }] });
+      }
+    } finally { cwd.mockRestore(); vi.stubEnv("HOME", HOME); }
+    const written = files(ours);
+    expect(written).toEqual(files(theirs));
+    expect(Object.keys(written)).toEqual([".cursor/rules/reslope.mdc", "AGENTS.md", ...[".agents", ".claude"].flatMap(folder => ["SKILL.md", "references/guide.md", "references/import.md"].map(name => `home/${folder}/skills/reslope/${name}`))]);
+    expect(written["AGENTS.md"]).toMatch(/^# Rules\n\nKeep this\.\n<!-- reslope/);
+    expect(written["AGENTS.md"]).not.toContain("stale");
+    expect(await done({ token: "" }, "setup", "mcp", "claude")).toMatchObject({ url: server!.base + "/mcp" });
+  }, 60_000);
 });

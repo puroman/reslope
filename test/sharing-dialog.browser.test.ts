@@ -71,6 +71,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.writes()).toEqual([]);
   });
 
+  it("says that the link lets someone edit who is listed with less, and only then", async () => {
+    api.setup({ panel: { bindings: [binding(PEOPLE[1], "viewer"), binding(PEOPLE[2], "viewer")] }, main: { viewerAccess } });
+    await open();
+    expect(await text()).not.toContain("because the link");
+    await item("Edit", "radio").click();
+    await button("Allow editing").click();
+    await shows("Ben Cole can also edit, because the link lets them.");
+    await page.type(SEARCH, "Dana");
+    await button("Add Dana Evans").click();
+    await shows("Ben Cole and others on the list can also edit, because the link lets them.");
+    await choose("Private");
+    await button("Change access").click();
+    await levelIs("Private");
+    expect(await text()).not.toContain("because the link");
+  });
+
   it("adds View on Enter when the workspace link is the only access", async () => {
     await open();
     await page.type(SEARCH, "Dana");
@@ -372,6 +388,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await refresh();
     await levelIs("People with the passcode");
     expect(await page.$eval(".unified-footer-status", node => node.textContent)).toBe("Link copied");
+  });
+
+  it("shows the link for copying by hand when the browser refuses the clipboard", async () => {
+    await open();
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("no")); });
+    await button("Copy link").click();
+    await shows("Automatic copy failed. Select and copy the address below.");
+    expect(await page.$eval('input[aria-label="Artifact link"]', node => (node as HTMLInputElement).value)).toBe(`${screen.origin}/s/demo`);
   });
 
   it("locks every control while a change is saved and shows no old level before the new one", async () => {

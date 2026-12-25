@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Dimensions, Pressable } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as iosAlert from "../src/parts/alert.tsx";
 import * as androidAlert from "../src/parts/alert.android.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
+import { HeldMenu } from "../src/parts/held-menu.android.tsx";
+import * as iosSearch from "../src/parts/search-field.tsx";
+import { SearchField } from "../src/parts/search-field.android.tsx";
 import * as iosSwitch from "../src/parts/switch.tsx";
 import * as androidSwitch from "../src/parts/switch.android.tsx";
 
@@ -55,8 +60,36 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
         assert.deepEqual(changes, [!on]);
       }
     });
+
+    it("lets a person choose one of several in the row's own menu", async () => {
+      const chosen: number[] = [];
+      await draw(<GroupedPage><Group rows={[{ title: "Layout", options: ["Large", "Two"], chosen: 0, onChoose: index => chosen.push(index) }]} /></GroupedPage>);
+      assert.match(document.body.textContent!, /Layout.*Large/);
+      // On Android the menu opens first.
+      if (system === "Android") await press(buttons()[0]);
+      const options = buttons().filter(each => each.hasAttribute("aria-checked"));
+      assert.deepEqual(options.map(each => [each.textContent, each.getAttribute("aria-checked")]), [["Large", "true"], ["Two", "false"]]);
+      await press(options[1]);
+      assert.deepEqual(chosen, [1]);
+    });
   });
 }
+
+it("draws Android's menu of a card only when somebody opens it, by the dots or by holding the card", async () => {
+  const calls: string[] = [];
+  await draw(<HeldMenu address="https://team.example.test/s/a" dots onPress={() => calls.push("open")} items={[{ id: "pin", title: "Pin", icon: "pin" }]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Card" /></HeldMenu>);
+  assert.equal(document.querySelector("nav"), null);
+  await press(document.querySelector("[aria-label=Card]")!);
+  await press([...document.querySelectorAll("[tabindex]")].at(-1));
+  assert.equal(document.querySelectorAll("nav").length, 1);
+  await press(buttons()[0]);
+  assert.deepEqual([calls, document.querySelector("nav")], [["open", "pin"], null]);
+  const card = document.querySelector("[aria-label=Card]")!, mouse = (type: string) => card.dispatchEvent(new window.MouseEvent(type, { bubbles: true, button: 0, buttons: 1 }));
+  await act(async () => { mouse("mousedown"); await new Promise(done => setTimeout(done, 600)); });
+  assert.equal(document.querySelectorAll("nav").length, 1);
+  await act(async () => { mouse("mouseup"); });
+  assert.deepEqual(calls, ["open", "pin"]);
+});
 
 for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {
   it(`makes one switch of a card with two lines on ${system}`, async () => {
@@ -78,7 +111,7 @@ for (const [system, { Alert }] of Object.entries({ iPhone: iosAlert, Android: an
       const [open, set] = useState(true);
       setOpen = set;
       const answer = (kind: string) => () => { calls.push(kind); set(false); };
-      return <Alert open={open} title="Sign out of Team?" message="Copies go." action="Sign out" danger testID="ask" onAction={answer("out")} onCancel={answer("cancel")} />;
+      return <Alert open={open} title="Sign out of Team?" message="Copies go." action="Sign out" danger onAction={answer("out")} onCancel={answer("cancel")} />;
     }
     beforeEach(async () => { calls.length = 0; await draw(<Ask />); });
 
@@ -103,8 +136,43 @@ for (const [system, { Alert }] of Object.entries({ iPhone: iosAlert, Android: an
     });
 
     if (system === "Android") it("takes a tap beside it for Cancel", async () => {
-      await press(document.querySelector("[role=alertdialog][data-testid=ask]")!);
+      await press(document.querySelector("[role=alertdialog]")!);
       assert.deepEqual(calls, ["cancel"]);
     });
   });
 }
+
+it("has Android's search field only while the person searches, with the system's way back", async () => {
+  const calls: string[] = [], note = (what: string) => (text?: unknown) => { calls.push(typeof text === "string" ? what + text : what); };
+  const field = (open: boolean, text: string) => draw(<SearchField name="Team" open={open} text={text} onOpen={note("open")} onText={note("text ")} onSend={note("send")} onClose={note("close")}><p>Page</p></SearchField>);
+  await field(false, "");
+  const page = document.querySelector("p");
+  assert.deepEqual([document.querySelector("input"), wayBack.length], [null, 0]);
+  await field(true, "word");
+  assert.deepEqual([document.querySelector("input")!.value, document.querySelector("p") === page, wayBack.at(-1)!()], ["word", true, true]);
+  for (const name of ["Clear", "Back"]) await press(document.querySelector(`[aria-label=${name}]`)!);
+  assert.deepEqual(calls, ["close", "text ", "close"]);
+  assert.equal(document.activeElement, document.querySelector("input"));
+  await field(false, "");
+  assert.equal(wayBack.length, 0);
+});
+
+it("leaves the page the space that the search field does not take", async () => {
+  const Space = () => { const { top, bottom } = useSafeAreaInsets(); return <p>{`${top} ${bottom}`}</p>; };
+  const nothing = () => {}, seen: string[] = [];
+  for (const [Field, open] of [[iosSearch.SearchField, false], [SearchField, false], [SearchField, true]] as const) {
+    await draw(<SafeAreaInsetsContext.Provider value={{ top: 60, right: 0, bottom: 30, left: 0 }}>
+      <Field name="Team" open={open} text="word" onOpen={nothing} onText={nothing} onSend={nothing} onClose={nothing}><Space /></Field>
+    </SafeAreaInsetsContext.Provider>);
+    const look = () => seen.push(document.querySelector("p")!.textContent);
+    look();
+    const height = 300, screen = Dimensions.get("window").height;
+    await act(async () => (keyboard.keyboardWillChangeFrame ?? keyboard.keyboardDidShow)!({ endCoordinates: { height, screenY: screen - height } }));
+    look();
+    // An iPhone's keyboard keeps its height when it goes.
+    await act(async () => (keyboard.keyboardWillChangeFrame ?? keyboard.keyboardDidHide)!({ endCoordinates: { height, screenY: screen } }));
+    look();
+  }
+  // An iPhone's message comes to lie over the field, and Android's list begins below it.
+  assert.deepEqual(seen, ["60 86", "60 356", "60 86", "60 30", "60 30", "60 30", "0 30", "0 330", "0 30"]);
+});

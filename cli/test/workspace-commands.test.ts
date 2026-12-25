@@ -345,17 +345,17 @@ it("passes on a refusal, and says who may when the token is a person's", async (
   const guest = await workspace(server, { intercept: refusing("PUT", () => Response.json({ error: "Guest accounts cannot be added\u001b[2J" }, { status: 403 })) })("members", "add", "design", cy.id);
   expect(guest).toMatchObject({ code: 1, out: "", err: "error 403: Guest accounts cannot be added [2J" });
 
-  // Ann administers the workspace, but only in the browser. Cy is not in it, and Dee is in none: they learn no more than Ann.
+  // Ann administers the workspace, but her token has no power. Cy is not in it, and Dee is in none: they learn no more than Ann.
   const texts = new Set<string>();
   for (const token of ["ann", "cy", "dee"].map(name => server.token(name + "@example.com"))) for (const args of [["show", "design"], ["show", "nowhere"], ["rename", "design", "Mine", "--dry-run"], ["disable", "design", "--yes"], ["enable", "design"], ["members", "list", "design"], ["members", "add", "design", cy.id],
     ["members", "set", "design", bo.id, "--role", "admin"], ["members", "remove", "design", bo.id, "--yes"], ["create", "sales", "Sales", "--admin", ann.id]]) {
     const { error, ...rest } = await workspace(server, { token })(...args, "--json");
-    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^From the command line, only the operator token/) } });
+    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringMatching(new RegExp(`login --allow ${["create", "disable", "enable"].includes(args[0]) || args[1] === "add" ? "admin" : "workspaces"}: `)) } });
     texts.add(error.message);
     expect(error).not.toHaveProperty("next");
-    expect(rest.err).not.toMatch(/reslope login|--allow|scope|tenant/i);
+    expect(rest.err).not.toMatch(/tenant|design/i);
   }
-  expect(texts.size).toBe(1);
+  expect(texts.size).toBe(2);
   // The operator of a server that lists no workspaces is still the operator.
   const empty = await workspace(server, { intercept: (_, url) => url.pathname.endsWith("/v1/tenants") ? Response.json({ tenants: [] }) : undefined })("show", "design", "--json");
   expect(empty).toMatchObject({ code: 1, error: { code: "not_found" } });
@@ -370,9 +370,33 @@ it("a token that the server rejects after the list needs a sign-in, and one that
     [401, "administrator_required", accepted, undefined, 1], [401, "administrator_required", rejected, "token_unknown", 1]] as const) {
     let times = 0;
     // The server answers the question about the token only once.
-    const intercept = (_: string, url: URL) => url.pathname.endsWith("/admin/log") ? Response.json({ error: "Administrator access required", code }, { status })
+    const intercept = (_: string, url: URL) => url.pathname.endsWith("/tenants/tenant_1") ? Response.json({ error: "Administrator access required", code }, { status })
       : url.pathname.endsWith("/auth/me") ? times++ ? Response.json({ error: "Busy" }, { status: 503 }) : Response.json(me) : undefined;
     expect(await workspace(server, { token, intercept })("show", "design", "--json"), `${status} ${code}`).toMatchObject({ code: expected ? 3 : 1, value: undefined, error: { code: expected ?? "administrator_required" } });
     expect(times, `${status} ${code}`).toBe(asked);
   }
+});
+
+it("members add names exactly one account where the server takes its ID", async ({ server }) => {
+  const { role } = design(server), { state } = server;
+  state.features.push("exact-account");
+  const one = state.account("cy@example.com"), two = state.account("CY@example.com"), silent = state.account("silent@example.com", { emailVerified: false });
+  const add = (options: Parameters<typeof administrator>[1], ...args: string[]) => workspace(server, options)("members", "add", "design", ...args, "--json");
+  expect(await add({}, "cy@example.com")).toMatchObject({ code: 2, error: { code: "several_accounts", message: expect.stringContaining(two.id) } });
+  expect(await add({}, silent.id)).toMatchObject({ code: 1, error: { code: "address_not_verified" } });
+  expect(await add({}, two.id)).toMatchObject({ code: 0, value: { changed: true, member: { userId: two.id, role: "member" } } });
+  expect([role(one.id), role(two.id)]).toEqual([null, "member"]);
+  // The members cannot be read afterwards: nobody else can have been added, so it counts as done.
+  let sent = false;
+  const unread = await add({ intercept: method => { if (method === "PUT") sent = true; else if (sent) return Response.json({}, { status: 500 }); } }, one.id, "--role", "admin");
+  expect(unread).toMatchObject({ code: 0, value: { changed: true, member: { userId: one.id, role: "admin" } } });
+  expect(role(one.id)).toBe("admin");
+});
+
+it("members add adds nobody when the address belongs to another ID by then", async ({ server }) => {
+  const { role } = design(server), { state } = server, cy = state.account("cy@example.com"), other = state.account("other@example.com");
+  state.features.push("exact-account");
+  const moved = await workspace(server, { intercept: method => { if (method === "PUT") { cy.email = "moved@example.com"; other.email = "cy@example.com"; } } })("members", "add", "design", cy.id, "--json");
+  expect(moved).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(new RegExp(`${cy.id}.* was not added to this workspace: cy@example.com is not their address`)) } });
+  expect([role(cy.id), role(other.id)]).toEqual([null, null]);
 });
