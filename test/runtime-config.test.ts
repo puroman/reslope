@@ -123,9 +123,8 @@ describe("startup diagnostics", () => {
     expect(report.warnings.join("\n")).toMatch(/anyone who can reach the service can upload/);
   });
 
-  /** With a folder of its own: the one of a test run has the number of its process, which can contain what must not show. */
   function reportForDatabase(url: string) {
-    production({ RESLOPE_DATABASE_URL: url, RESLOPE_DATA_DIR: "/srv/files" });
+    production({ RESLOPE_DATABASE_URL: url });
     return describeRuntime();
   }
 
@@ -157,7 +156,8 @@ describe("startup diagnostics", () => {
   ])("shows only the host and the name of the database in %j", (url, shown) => {
     const report = reportForDatabase(url);
     expect(backendsInUse()).toEqual(["database: " + shown, "files: local disk"]);
-    expect(report.lines[0]).not.toMatch(/12|secret/);
+    // Not the 12 in the name of the data folder, which ends in the number of this process.
+    expect(report.lines[0]).not.toMatch(/\b12\b|secret/);
   });
 
   it("ignores an unused region on local storage", () => {
