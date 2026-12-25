@@ -51,7 +51,7 @@ async function start(...options: string[]) {
     if (fault) faults.push(fault);
     if (id) error ? waiting.get(id)!.reject(new Error(error)) : waiting.get(id)!.resolve(result);
   });
-  await eventually(() => ask("loading", 0).catch(() => true), false, 45_000);
+  await eventually(() => ask("ready").catch(() => false), true, 45_000);
 }
 async function stop() {
   if (!app || app.exitCode !== null || app.signalCode !== null) return;
