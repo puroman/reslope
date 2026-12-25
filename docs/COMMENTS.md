@@ -106,6 +106,8 @@ Back in the browser closes the open comment, on a phone the whole sheet. The nex
   owner, people with a role on the artifact and people who wrote there. On a share link they are the
   owner and administrators, and people the link still admits who have a role or wrote there. Mentioning
   someone gives no access. Type `@` and go on typing the name; the arrow keys and `Enter` choose from the list.
+  Outside the artifact's workspace you find people only by the name they have for everybody.
+  A mention is part of the text: every reader of the comment sees the name that its author chose.
 - **Reactions.** Any emoji, up to 12 per person and 64 different ones per message. A like on the
   artifact is separate and works without signing in.
 
