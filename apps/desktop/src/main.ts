@@ -162,7 +162,7 @@ async function start() {
     await Promise.all([baseUrl, ...there.map(item => item.id)].map(key => leaving.get(key)));
     const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
     if (turn !== signIns) return;
-    if (known && session && session !== "signed-out") {
+    if (known && session && session !== "signed-out" && session !== "expired") {
       if (session !== "ready" || troubles.has(known.id)) views.get(known.id)?.reload();
       return settled(await servers.settle(known));
     }
@@ -193,7 +193,8 @@ async function start() {
     if (result.ok) return result.value.expiresAt ? "renewed" : "ready";
     switch (result.reason) {
       case "busy": case "too-old": case "storage": return result.reason;
-      case "signed-out": case "wrong-account": return "signed-out";
+      // Signing out deletes the tokens. When the server ends the sign-in, they are still here.
+      case "signed-out": case "wrong-account": return await servers.kept.readTokens(id).catch(() => null) ? "expired" : "signed-out";
       default: return "down";
     }
   }

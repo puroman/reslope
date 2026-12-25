@@ -251,7 +251,7 @@ it("ends a sign-out that is still going on before the app itself ends", async ()
   } finally { server.delay(null); }
   assert.deepEqual([await owner.connections(), await filesOf(join(profile, "sign-ins"))], [[], []]);
   await start();
-  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  await eventually(() => shows("h1"), "Signed out of Reslope");
 
   await press("Sign in");
   await fetch(await owner.approve(await browserOpens(before)));
@@ -266,13 +266,14 @@ it("stays signed out after the person signs out in the interface", async () => {
   assert.equal((await owner.connections()).length, 1);
   const sessions = ofApp("/api/v1/auth/app-session").length;
   await ask("run", 1, `void fetch("/api/v1/auth/logout", { method: "POST" }).then(answer => answer.json()).then(() => location.assign("/"))`);
-  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  assert.match(await shows(), /owner@team\.example\.test stays in the menu\./);
   await eventually(owner.connections, []);
   await eventually(() => ask("jar", 1), []);
   await stop();
   assert.deepEqual([listed().length, await filesOf(join(profile, "sign-ins"))], [1, []]);
   await start();
-  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  await eventually(() => shows("h1"), "Signed out of Reslope");
   assert.equal(ofApp("/api/v1/auth/app-session").length, sessions, "It opened a new session after the sign-out");
 
   await press("Sign in");
@@ -288,7 +289,7 @@ const leftToDo = () => existsSync(join(profile, "clean-up.json"));
 const pressSignOut = () => ask("run", 1, `void fetch("/api/v1/auth/logout", { method: "POST" })`);
 
 const endings: Record<string, { act(): Promise<unknown>; shows: string; listed: number }> = {
-  "a sign-out": { act: pressSignOut, shows: "Sign in to Reslope again", listed: 1 },
+  "a sign-out": { act: pressSignOut, shows: "Signed out of Reslope", listed: 1 },
   "a removal": { act: async () => {
     await ask("menu", "Servers", "Add server");
     await ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
@@ -350,7 +351,7 @@ it("quits soon although the server does not answer, and finishes the sign-out at
   server.answerInstead(path => ["/api/v1/auth/logout", "/oauth/revoke"].includes(path));
   try {
     await pressSignOut();
-    await eventually(() => shows("h1"), "Sign in to Reslope again");
+    await eventually(() => shows("h1"), "Signed out of Reslope");
     spoken += await ask("spoken");
     const quit = Date.now(), exit = once(app, "exit");
     app.send([0, "quit"]);
@@ -365,7 +366,7 @@ it("quits soon although the server does not answer, and finishes the sign-out at
   } finally { server.answerInstead(null); }
   assert.deepEqual([await kept(), leftToDo()], [1, true]);
   await start();
-  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  await eventually(() => shows("h1"), "Signed out of Reslope");
   await eventually(leftToDo, false);
   assert.deepEqual([await kept(), (await owner.connections()).length], [0, approvals - 1]);
 });
@@ -385,11 +386,11 @@ it("starts with a clean-up list that is damaged or cannot be written, and still 
   await start();
   await showsPage(1, "Owned 13");
   await pressSignOut();
-  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  await eventually(() => shows("h1"), "Signed out of Reslope");
   await eventually(kept, 0);
   await stop();
   await start();
-  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  await eventually(() => shows("h1"), "Signed out of Reslope");
 });
 
 it("asks to sign in again after the server ended the connection", async () => {
