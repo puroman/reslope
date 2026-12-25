@@ -1,5 +1,5 @@
 import { membershipRefusal, strongestGrant } from "@/lib/access/membership";
-import { resolveAdmin } from "@/lib/admin";
+import { resolveAdmin, tokenAdmin } from "@/lib/admin";
 import { EditForbiddenError } from "@/lib/auth";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getUser } from "@/lib/db-accounts";
@@ -12,6 +12,7 @@ import { ANONYMOUS_TENANT, INIT_TENANT, type ResourceRole, type TenantRole } fro
 import type { RbacQuery } from "@/lib/rbac-store";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
+import { auditor, personalTokenId, requirePower, type Auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 export async function tenantActive(id: string) {
@@ -63,10 +64,17 @@ export async function managementRole(request: Request, site: Site, session: Sess
   return managementReason(request) ? administrator(request, site.tenantId, session) : null;
 }
 
+/** What `administrator` is for a browser, for a personal token. Only the management of a workspace asks here, never access to an artifact. */
+async function requireTokenManager(session: Session, tenant: string) {
+  if (await tokenAdmin(session)) return;
+  await requirePower(session, "workspaces", async () => await memberRole(tenant, session.userId) === "admin");
+}
+
 const managerRequired = "Tenant administrator access required";
 export async function requireTenantManager(request: Request, tenant: string, existing?: Session | null) {
   const session = existing === undefined ? await resolveSession(request) : existing;
-  if (!await administrator(request, tenant, session)) throw new EditForbiddenError(managerRequired);
+  if (session && personalTokenId(session)) await requireTokenManager(session, tenant);
+  else if (!await administrator(request, tenant, session)) throw new EditForbiddenError(managerRequired);
   const [row] = await rbacQuery("SELECT id FROM tenants WHERE id=$1", [tenant]);
   if (!row) throw Object.assign(new Error("Tenant not found"), { statusCode: 404 });
   if (tenant === ANONYMOUS_TENANT) throw new EditForbiddenError("The anonymous tenant has no editable membership");
@@ -84,9 +92,10 @@ export async function creationTenant(user: string | null, requested?: string) {
   return ANONYMOUS_TENANT;
 }
 
-export async function recordRbacAudit(q: RbacQuery, tenant: string, actor: string | null, action: string, target: string, reason: string) {
-  const values = [createId("rba"), tenant, actor, action, target, reason, Date.now()];
-  await q("INSERT INTO rbac_audit(id,tenant_id,actor_id,action,target_id,reason,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)", values);
+export async function recordRbacAudit(q: RbacQuery, tenant: string, by: Auditor | string | null, action: string, target: string, reason: string) {
+  const { userId, tokenId = null } = typeof by === "string" || !by ? { userId: by } : by;
+  const values = [createId("rba"), tenant, userId, action, target, reason, Date.now(), tokenId];
+  await q("INSERT INTO rbac_audit(id,tenant_id,actor_id,action,target_id,reason,created_at,token_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", values);
 }
 
 export async function activeAdmins(q: RbacQuery, tenant: string) {
@@ -112,7 +121,8 @@ export async function changeTenantMember(request: Request, tenant: string, user:
     await assertSessionCurrent(q, session);
     const [manager] = session ? await q(`SELECT m.role FROM authorization_tenant_members m JOIN users u ON u.id=m.user_id
       WHERE m.tenant_id=$1 AND m.user_id=$2 AND u.disabled_at IS NULL`, [tenant, session.userId]) : [];
-    if (!platform && (!session || isTokenSession(session) || manager?.role !== "admin")) {
+    if (session && personalTokenId(session)) await requireTokenManager(session, tenant);
+    else if (!platform && (!session || isTokenSession(session) || manager?.role !== "admin")) {
       throw new EditForbiddenError(managerRequired);
     }
     if (tenant === ANONYMOUS_TENANT) throw new EditForbiddenError("The anonymous tenant has no members");
@@ -131,6 +141,6 @@ export async function changeTenantMember(request: Request, tenant: string, user:
     if (role === null) await removeMember(q, tenant, user, account.tenant_id === tenant);
     else if (action === "add") await q("INSERT INTO tenant_members(tenant_id,user_id) VALUES($1,$2)", [tenant, user]);
     await putTenantAdmin(q, tenant, user, role === "admin", actor);
-    await recordRbacAudit(q, tenant, actor, "tenant.member.change", user, role ?? "removed");
+    await recordRbacAudit(q, tenant, auditor(session), "tenant.member.change", user, role ?? "removed");
   });
 }

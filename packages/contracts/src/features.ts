@@ -13,6 +13,7 @@ export const serverFeatures = {
   "preview-address": "`GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app",
   "sharing-confirmation": "`GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date",
   "token-notifications": "`GET` and `POST /api/v1/notifications` also accept a token of the person",
+  "token-scopes": "`scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin`",
   "token-sign-out": "`DELETE /api/v1/me/tokens/current` ends the personal token that the request carries",
   "upload-cancel": "`DELETE /api/v1/uploads/<versionId>` gives up an open upload",
 } as const;

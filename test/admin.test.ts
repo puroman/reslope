@@ -46,7 +46,8 @@ describe("console credentials", () => {
     ["listed address with different casing", async () => (await signIn("desk")).headers, 200],
     ["ordinary member", async () => (await signIn()).headers, 401],
     ["unverified listed address", async () => (await signIn("deputy", false)).headers, 401],
-    ["personal token of a listed administrator", async () => personalToken((await signIn("desk")).id), 401],
+    ["personal token of a listed administrator", async () => personalToken((await signIn("desk")).id), 403],
+    ["personal token of a listed administrator with the power", async () => personalToken((await signIn("desk")).id, "admin"), 200],
   ] as const)("overview access for %s", async (_, login, status) => {
     expect((await dashboard(await login())).status).toBe(status);
   });
@@ -502,14 +503,14 @@ it("two simultaneous recovery requests without an operator credential make one a
   expect(entries).toMatchObject([{ action: "site.assign_owner", actorUserId: admin.id }]);
 });
 
-it("a listed administrator cannot assign a site through a personal token", async () => {
+it("a listed administrator cannot assign a site through an ordinary personal token", async () => {
   const { admin, claim } = await recovery(false);
-  expect((await claim(await personalToken(admin.id))).status).toBe(401);
+  expect((await claim(await personalToken(admin.id))).status).toBe(403);
 });
 
 it("an operator can assign without Origin only once", async () => {
   const { owner, recipient, admin, claim } = await recovery(false);
-  expect((await claim(await personalToken(admin.id))).status).toBe(401);
+  expect((await claim(await personalToken(admin.id))).status).toBe(403);
   expect((await claim(operator)).status).toBe(200);
   expect((await claim(operator)).status).toBe(409);
   expect(await owner()).toBe(recipient.id);
