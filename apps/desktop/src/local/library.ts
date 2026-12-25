@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, open as openFile, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { replaceFile } from "../store";
 import type { Log } from "./log";
@@ -10,9 +10,9 @@ import { firstLine, run, within, type Program } from "./programs";
 import { Ended, type Start } from "./watch";
 
 const socketName = ".s.PGSQL.5432";
-/** How long a quit waits. Nothing is killed after it: without the app both programs go on ending, and the keeper then uses force. */
+/** How long a quit waits. Without the app the database goes on ending, and the keeper then uses force. */
 const patience = 15_000;
-/** The server ends itself after 5 s. */
+/** The server ends itself after 5 s. One that hangs is killed, because it would keep the library locked. */
 const serverPatience = 6000;
 /** Names below this one always lead to this computer. index.ts tells Chromium that it is the address 127.0.0.1, where the server listens, and not ::1, where another program can. */
 export const domain = "reslope.localhost";
@@ -43,6 +43,12 @@ async function socketFolder(folder: string) {
   if (!found.isDirectory() || found.uid !== userInfo().uid || found.mode & 0o077) throw new Ended("failed", `${all} is not a private folder of this user`);
   const now = await mkdtemp(join(all, "s-"));
   return { now, removeOlder: async () => { for (const name of await readdir(all)) if (join(all, name) !== now) await rm(join(all, name), { recursive: true, force: true }); } };
+}
+
+/** Makes sure that new and renamed files in a folder are still there after a power failure. */
+async function keep(folder: string) {
+  const handle = await openFile(folder);
+  try { await handle.sync(); } finally { await handle.close(); }
 }
 
 const isFree = (port: number) => new Promise<boolean>(done => {
@@ -84,7 +90,12 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       const start = Date.now(), left = () => patience - (Date.now() - start), faults: string[] = [];
       if (server) {
         server.child.kill();
-        const end = await within(server, serverPatience);
+        let end = await within(server, serverPatience);
+        if (end === undefined) {
+          say("The server hangs and is killed");
+          server.child.kill("SIGKILL");
+          end = await within(server, 1000);
+        }
         // Until it listens to this signal, it just ends. It is not ready then, and the database takes back what was not finished.
         if (end !== 0 && end !== "SIGTERM") faults.push(end === undefined ? "the server has not ended yet" : `the server ended with ${end}`);
       }
@@ -107,8 +118,14 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       try {
         // The role that can do everything has no way in: hba.conf below lets in only the app's own. The locale is PostgreSQL's, so an update of the system cannot break an index.
         await step(join(parts, "postgres/bin/initdb"), ["-D", next, "-U", "postgres", "--auth=peer", "--encoding=UTF8", "--locale-provider=builtin", "--locale=C.UTF-8", "--data-checksums", "--no-instructions"]);
-        await step(postgres, ["--single", "-D", next, "postgres"], "CREATE ROLE reslope LOGIN;\nCREATE DATABASE reslope OWNER reslope;\n");
+        // Without the setting it goes on after an error, and ends with 0.
+        const sql = (database: string, text: string) => step(postgres, ["--single", "-c", "exit_on_error=true", "-D", next, database], text);
+        await sql("postgres", "CREATE ROLE reslope LOGIN;\nCREATE DATABASE reslope OWNER reslope;\n");
+        // Fails if one of the two is not there.
+        await sql("reslope", "SET ROLE reslope;\n");
+        await keep(next);
         await rename(next, data);
+        for (const changed of [folder, dirname(folder)]) await keep(changed);
       } catch (error) {
         maker?.child.kill();
         if (maker) await within(maker, patience);

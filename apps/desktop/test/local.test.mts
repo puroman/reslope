@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { createLog } from "../src/local/log";
+import { firstLine, run } from "../src/local/programs";
 import { Ended, reasons, watch, type LocalState, type Run, type Start } from "../src/local/watch";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -114,6 +115,18 @@ it("waits for another app that may still be ending, without counting it as a fai
   assert.deepEqual(stopped.is === "stopped" && [stopped.reason, stopped.restarts, other.starts.length], ["in-use", 0, 3]);
 });
 
+it("counts a restart also when the library ran for a moment", async () => {
+  const { local, started, is, starts } = fake();
+  void local.start();
+  for (let count = 1; count <= 4; count++) {
+    (await started(count)).up();
+    await is("running");
+    starts[count - 1].end("failed");
+  }
+  const stopped = await is("stopped");
+  assert.deepEqual(stopped.is === "stopped" && [stopped.restarts, starts.length], [3, 4]);
+});
+
 it("counts from the first restart again after a good while", async () => {
   const { local, started, is, starts } = fake({ steady: 20 });
   void local.start();
@@ -126,6 +139,36 @@ it("counts from the first restart again after a good while", async () => {
   (await started(7)).up();
   assert.equal((await is("running")).is, "running");
   await local.stop();
+});
+
+it("waits for its own programs that are still ending, also after the library ran for long", async () => {
+  const { local, started, is, starts } = fake({ rival: 300 });
+  void local.start();
+  (await started(1)).up();
+  await is("running");
+  await pause(350);
+  starts[0].end("failed");
+  (await started(2)).fail("in-use");
+  (await started(3)).up();
+  await is("running");
+  await local.stop();
+});
+
+it("takes the reason from what a program says, and after it was ready only a full disk", async t => {
+  const folder = mkdtempSync(join(tmpdir(), "reslope-programs-")), log = createLog(join(folder, "log.txt"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  async function reason(words: string, ready: boolean) {
+    const script = `${ready ? 'require("fs").writeSync(3, "ready\\n");' : ""} console.error(${JSON.stringify(words)}); setTimeout(() => process.exit(1), 50)`;
+    const program = run("web", log, process.execPath, ["-e", script], { env: {} });
+    if (ready) await firstLine(program, program.child.stdio[3]);
+    return (await program.failure).reason;
+  }
+  for (const [words, before, after] of [
+    ["Cannot find module '@napi-rs/canvas'", "parts", "failed"], ["Another Reslope server is using this library", "in-use", "failed"],
+    ["A newer version of Reslope has used this library", "newer", "failed"], ["No space left on device", "disk-full", "disk-full"],
+    ["Could not initialize PostgreSQL (53100).", "disk-full", "disk-full"], ["Tide table", "failed", "failed"],
+  ]) assert.deepEqual([await reason(words, false), await reason(words, true)], [before, after], words);
+  await log.written();
 });
 
 it("stops in every state, and starts nothing after it", async () => {
