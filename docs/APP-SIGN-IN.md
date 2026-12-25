@@ -76,6 +76,7 @@ The steps are the same, with these differences:
 - **Refresh the tokens** at least every 30 days, even if the window is in use. Without a valid refresh token the session ends too. Everything ends 90 days after the approval.
 - **Leave out `scope` when you refresh.** A refresh without `session` ends the session. A refresh that asks for more than was approved is refused and ends the connection.
 - **One session per connection.** Opening a new one ends the previous one. Give each account its own connection and partition.
+- **Name the account in every request.** Send `Reslope-Account: <account id>` with what the window asks from `/api/v1`. If the session has ended or belongs to someone else, the server answers `401` with `code: "session_ended"` before a write begins. Open a new session with step 3, then repeat the request. Check for the feature `expected-account` first. ([details](API.md#say-which-account-a-request-is-for))
 - **Sign-out.** Signing out in the window ends its session but not the connection. Send the refresh token to `/oauth/revoke` as well.
 - **Sign-in pages in the window.** A signed-out web app goes to `/api/auth/login` by itself. Catch that address and start with step 1.
 

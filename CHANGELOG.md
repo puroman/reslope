@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **An app can make sure that a request is for the right account.** With the header `Reslope-Account`, the server refuses a request whose session has ended or belongs to someone else, instead of publishing it for nobody. ([details](docs/API.md#say-which-account-a-request-is-for), [#178](https://github.com/puroman/reslope/issues/178))
+
 ### Changed
 
 - **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
