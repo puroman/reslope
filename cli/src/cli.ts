@@ -932,8 +932,7 @@ function library(s: Session) {
     if (limit && limit > 50) usage("search limit is at most 50; omit keywords to list with a limit up to 200");
     const c = client(false), query = words.join(" ");
     const result = await c.search(query, limit, tags, include_drafts, { passages, max_chars, cursor, ...current && { active_only: true } });
-    // The server leaves out what is retired or replaced, but not my own drafts.
-    const results = result.results.filter(hit => !current || !hit.status?.draft).map(hit => ({ ...hit, url: c.absolute(hit.url) }));
+    const results = result.results.map(hit => ({ ...hit, url: c.absolute(hit.url) }));
     emit({ ...result, scope: "discoverable", results }, () => {
       out("Discoverable results (owned, collaborative and other public works; visibility is separate):");
       if (!results.length) out("no matches");

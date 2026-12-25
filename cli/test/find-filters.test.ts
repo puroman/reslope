@@ -110,7 +110,7 @@ it.for([
   ["--folder", "fld_a", "--unfiled"], ["--shared", "--private"], ["--pinned", "--shared"], ["--pinned", "--shared-with-me"], ["--shared-with-me", "--private"], ["--public", "--pinned"],
   ["--public", "--folder", "fld_a"], ["--public", "--unfiled"], ["words", "--public", "--kind", "page"], ["-t", "a", "--public", "--kind", "page"],
   ["--drafts"], ["--retired"], ["--pinned", "--drafts"], ["--private", "--retired"], ["words", "--shared-with-me", "--retired"], ["-t", "a", "--shared-with-me", "--retired"],
-  ["--current"], ["-t", "sea", "--current"], ["", "-t", "sea", "--current"], ["words", "--current", "--pinned"], ["words", "--current", "--drafts"], ["words", "--current", "--include-drafts"],
+  ["--current"], ["", "-t", "sea", "--current"], ["words", "--current", "--pinned"], ["words", "--current", "--drafts"], ["words", "--current", "--include-drafts"],
   ["--folder", ""], ["--folder="], ["", "--pinned"], ["-t", "", "--pinned"], ["-t", "a:", "--pinned"], ["-t", "!", "--pinned"], ["-t", "project\uff1a", "--pinned"], ["-t", "\ufb03".repeat(17), "--pinned"], ["words", "--current", "-t", "!"], ["words", "--drafts", "-t", "project\uff1a"], ["x".repeat(201), "--pinned"], ["--pinned", ...Array.from({ length: 11 }, (_, i) => ["-t", "t" + i]).flat()],
   ["--kind", "folder"], ["--kind", ""], ["--sort", "size"], ["--sort", ""], ["--pinned", "--cursor", "abc"], ["--pinned", "--cursor", ""], ["--pinned", "--limit", "0"], ["words", "--pinned", "--passages", "1"], ["words", "--pinned", "--max-chars", "900"],
   ["--collection", ""], ["--collection", "tok", "--pinned"], ["--collection", "tok", "--limit", "5"], ["--collection", "tok", "--sort", "title"], ["--collection", "tok", "--public"], ["--collection", "tok", "--folder", "a", "--unfiled"], ["--collection", "tok", ""],
@@ -119,12 +119,17 @@ it.for([
   expect(server.state.requests).toEqual([]);
 });
 
-it("find WORDS --current leaves out my drafts too, and --drafts is what --include-drafts was", async ({ server }) => {
+it("find --current shows everything the server sends, my drafts too, and --drafts is what --include-drafts was", async ({ server }) => {
   const results = [{ slug: "a", title: "A", status: { draft: true } }, { slug: "b", title: "B", status: { draft: false } }].map(row => ({ kind: "single", url: "/s/" + row.slug, snippet: "", ...row, status: { lifecycle: { state: "active" }, official: null, recommended: null, ...row.status } }));
   const asked: string[] = [], find = administrator(server, { token: server.token(email), intercept: (_, url) => { if (!url.pathname.endsWith("/search")) return; asked.push(url.search); return Response.json({ results, next: "10.abc" }); } }, "find");
   const current = await find("tide", "--current", "--json");
-  expect(current.value.results.map((row: { slug: string }) => row.slug)).toEqual(["b"]);
+  expect(current.value.results.map((row: { slug: string }) => row.slug)).toEqual(["a", "b"]);
+  expect(current.value.results[0].status.draft).toBe(true);
   expect(current.err).toContain("--current");
+  expect((await find("tide", "--current")).out).toMatch(/^a .*\n    Draft$/m);
+  asked.pop();
+  expect((await find("-t", "Sea", "--current", "--json")).value.results).toHaveLength(2);
+  expect(asked.pop()).toBe("?q=&tag=Sea&active_only=1");
   await find("tide", "--current", "-t", "Sea");
   expect(asked.pop()).toBe("?q=tide&tag=Sea&active_only=1");
   for (const word of ["--drafts", "--include-drafts"]) expect((await find("tide", word, "--json")).value.results).toHaveLength(2);
