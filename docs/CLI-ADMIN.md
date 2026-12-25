@@ -103,6 +103,7 @@ reslope access SLUG team --json                                                 
 ## 6. When an artifact is open to too many
 
 `admin artifacts access` and `export` need a reason each time, also to look. The server records it, and the owner of the artifact sees it.
+An administrator of a workspace can use `access` for the artifacts in it, after `reslope login --allow artifacts`.
 Taking down closes the artifact for everybody except its owner, people with a role and administrators. `restore` and `undelete` bring back
 [who could open it before](../cli/README.md#any-artifact-on-the-server), with its links.
 

@@ -122,7 +122,35 @@ it("asks for both scopes with --allow admin where the server knows them, and kee
   await cli("login", "--allow", "admin");
   server.state.features = server.state.features.filter(name => name !== "admin-download");
   expect(await cli("login", "--allow", "admin")).toMatchObject({ value: { powers: { scopes: ["admin", "workspaces"] } }, err: expect.not.stringContaining("downloading") });
-  expect(await cli("login", "--allow", "artifacts")).toMatchObject({ code: 2 });
+  const grants = server.state.grants.size;
+  expect(await cli("login", "--allow", "artifacts")).toMatchObject({ code: 1, error: { code: "not_supported", message: expect.stringContaining("Nothing was asked for") } });
+  expect(server.state.grants.size).toBe(grants);
+});
+
+it("asks for the power artifacts alone only by its own word, and says what it opens for whom", async ({ server }) => {
+  const { cli } = await ann(server, undefined), { state } = server, asked = () => [...state.grants.values()].at(-1)?.scopes;
+  // For somebody who does not ask as an administrator of the server, this server is too old, though it knows the word.
+  expect(await cli("login", "--allow", "workspaces,artifacts")).toMatchObject({ code: 1, error: { code: "not_supported" } });
+  expect(asked()).toBeUndefined();
+  state.features = [...state.features, "workspace-admin-sharing"];
+  const small = await cli("login", "--allow", "workspaces");
+  expect(asked()).toEqual(["workspaces"]);
+  expect(small.err).not.toContain("artifacts of others");
+  const both = await cli("login", "--allow", "artifacts");
+  expect(asked()).toEqual(["workspaces", "artifacts"]);
+  expect(both.err).toMatch(/artifacts of others in the workspaces you administer[^]*If you administer the server, it reaches every artifact on it[^]*reason/);
+  expect(both.err).not.toMatch(/download/i);
+  await cli("logout", "--powers");
+  expect((await cli("login", "--allow", "admin")).err).toContain("This includes downloading anybody's artifact");
+  expect(asked()).toEqual(["admin", "artifacts"]);
+});
+
+it("says in one sentence that only an administrator of the server downloads, and names no way around", async ({ dir, server }) => {
+  const { slug } = await private_(server);
+  vi.stubEnv("RESLOPE_TOKEN", server.state.empowered(["workspaces", "artifacts"], "dora@example.com"));
+  const { code, value, error } = await operator(server, { token: null })(slug, "--out", join(dir, "x.zip"), "--json");
+  expect({ code, value, error }).toEqual({ code: 1, value: undefined, error: { code: "role_required", message: "Only an administrator of the server can download somebody else's artifact." } });
+  expect(readdirSync(dir)).not.toContain("x.zip");
 });
 
 it("a sign-in that was approved without it goes on with everything else, and is told how to get it", async ({ dir, server }) => {
@@ -145,7 +173,7 @@ it("a sign-in that was approved without it goes on with everything else, and is 
   vi.stubEnv("RESLOPE_TOKEN", server.token(ANN));
   expect(await cli(...args)).toMatchObject({ code: 3, error: { code: "insufficient_scope" } });
   vi.stubEnv("RESLOPE_TOKEN", server.state.empowered(["artifacts"], "eve@example.com"));
-  expect(await cli(...args)).toMatchObject({ code: 1, error: { code: "role_required", message: expect.stringContaining("RESLOPE_ADMIN_EMAILS") } });
+  expect(await cli(...args)).toMatchObject({ code: 1, error: { code: "role_required", message: expect.stringMatching(/^Only an administrator of the server can download/) } });
   expect(server.state.adminLog).toEqual([]);
   expect(existsSync(join(dir, "x.zip"))).toBe(false);
 });

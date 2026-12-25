@@ -237,7 +237,7 @@ export interface ScopeSettings {
 }
 /** The main link of one artifact, as whoever manages it sees it. `follow` is what it would follow, null without an owner. */
 export interface MainLink extends Followed {
-  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { choice?: ViewerAccess; effective: string }; organization?: { canSelect: boolean };
+  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { choice?: ViewerAccess; effective: string }; organization?: { name?: string; canSelect: boolean };
   follow: (Followed & Pick<MainLink, "policy" | "sourceId">) | null; links: number; members: number; canStop: boolean;
 }
 export interface MainLinkChange {
@@ -271,7 +271,7 @@ export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; h
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
   siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
-export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
+export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; isAdmin?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -634,12 +634,12 @@ export class ReslopeClient {
   me() { return this.request<Me>("GET", "/api/v1/auth/me", { anywhere: true }); }
   /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
   async refusal() { return (await this.standing()).refused; }
-  /** The same, and whether this is the operator token or one with extra powers. */
-  async standing(): Promise<{ refused?: string | null; able?: boolean }> {
+  /** The same, whether this is the operator token or one with extra powers, and which. */
+  async standing(): Promise<{ refused?: string | null; able?: boolean; scopes?: string[] }> {
     if (!this.authenticated) return {};
     try {
       const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false, anywhere: true }));
-      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length };
+      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length, scopes: token?.scopes };
     } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
   /** A name and extra powers need the feature `token-scopes`. */
@@ -1200,7 +1200,7 @@ export class ReslopeClient {
    * This client for one artifact of somebody else. What it asks about who can open it goes to the addresses for administrators, once and
    * with the reason, after `ready`. The two lists stay as they are. Nothing else is sent, so no everyday address sees this token or the reason.
    */
-  administering(slug: string, reason: string, ready: () => Promise<void>): ReslopeClient {
+  administering(slug: string, reason: string, ready: () => Promise<unknown>): ReslopeClient {
     const own: ReslopeClient = Object.create(this), send = this.request.bind(own) as typeof this.request, everyday = site(slug);
     own.request = async (method, path, opts, decode) => {
       if (method === "GET" && ["/api/v1/admin/artifacts", "/api/v1/admin/users"].includes(path)) return send(method, path, opts, decode);

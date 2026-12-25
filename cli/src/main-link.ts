@@ -39,13 +39,16 @@ export const refused = (slug: string) => (error: unknown): never => {
   throw why ? new CliError(`${slug}: ${t(why)}`, undefined, { cause: error }) : error;
 };
 
+/** An administrator of a workspace gets no title from the server. */
+export const titled = (slug: string, title: string | null) => title === null ? slug : `${slug} "${title}"`;
+
 /** How a main link changes: what may be, what it means, the question, and the passcode. With `admin`, for an artifact of somebody else. */
 export function mainLinks({ client, emit, next, confirmation }: Session, { say, settle }: Tools, admin?: Administered) {
   const explaining = (slug: string) => next("access explain", slug);
 
   async function look(c: ReslopeClient, slug: string) {
     // The server decides, and it records also what it refuses.
-    if (admin) return { title: (await admin.artifact()).title, link: await c.mainLink(slug) };
+    if (admin) return { title: await admin.title(), link: await c.mainLink(slug) };
     const link = await c.mainLink(slug).catch(refused(slug));
     const [{ title }, { permissions }] = await Promise.all([c.siteTitle(slug), c.permissions(slug)]).catch(refused(slug));
     if (!permissions.canManageSharing) throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: t(cannotChange) }), EXIT.failed, { code: "forbidden" });
@@ -65,7 +68,7 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
   async function change(c: ReslopeClient, slug: string, { link, title }: Awaited<ReturnType<typeof look>>, { action, after: planned, head, effects, expectedFollow, details }: Plan, flags: MainLinkFlags, confirm: (question: string[]) => Promise<void>) {
     await admin?.changeable();
     const { dryRun } = flags, opens = (to: Terms) => opensFurther(link.policy.audience, to.policy.audience), edits = link.viewerAccess?.effective === "edit" && !["private", "passcode"].includes(planned.policy.audience);
-    const line = (to: Terms) => `${slug} "${title}": ${termsText(link)} -> ${termsText(to)}${opens(to) ? "; " + t("open to more people") : ""}`;
+    const line = (to: Terms) => `${titled(slug, title)}: ${termsText(link)} -> ${termsText(to)}${opens(to) ? "; " + t("open to more people") : ""}`;
     if (link.policy.audience === "passcode" && planned.policy.audience !== "passcode") effects.unshift(t("Its passcode stops working for good. A later one is a new one."));
     if (opens(planned) && edits) effects.push(admin ? t("Signed-in people who can open it can also edit it. This changes that: {command}", { command: next("access set --viewers=view", slug) }) : t("Signed-in people who can open it can also edit it; reslope access SLUG --viewers view changes that."));
     let after = planned, passcode: string | null | undefined;
@@ -81,8 +84,8 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
     if (passcode && (flags.out !== undefined || flags.showPasscode)) await hand(slug, passcode, flags, true, report);
     else report({}, []);
   }
-  const unchanged = (slug: string, title: string, link: Terms, dryRun?: true) => (shown: object = {}, lines: string[] = []) =>
-    emit({ slug, title, changed: false, dryRun, ...termsView(link), ...shown }, () => say([t("Nothing changed. It is so already: {line}", { line: `${slug} "${title}": ${termsText(link)}` }), ...lines]));
+  const unchanged = (slug: string, title: string | null, link: Terms, dryRun?: true) => (shown: object = {}, lines: string[] = []) =>
+    emit({ slug, title, changed: false, dryRun, ...termsView(link), ...shown }, () => say([t("Nothing changed. It is so already: {line}", { line: `${titled(slug, title)}: ${termsText(link)}` }), ...lines]));
 
   /** For one artifact. The everyday `access set` needs it only for a passcode, because each artifact has its own. */
   async function set(slug: string, { audience, comments }: { audience?: string; comments?: "on" | "off" }, flags: MainLinkFlags) {
@@ -178,7 +181,7 @@ export function mainLinkCommands(session: Session, access: Command, tools: Tools
       const may = { read: true, readSource: !!can.canReadSource, comment: talk ? talk.canCreate : null, edit: !!can.canEditContent, changeAccess: !!can.canManageSharing, managePeople: !!can.canManageGrants && panel.canManageMembers, stopSharing: !!can.canManageAdmins, delete: !!can.canDelete };
       const words: Record<keyof typeof may, string> = { read: "Read it", readSource: "Read its source files", comment: "Comment on it", edit: "Edit it", changeAccess: "Change who can open it", managePeople: "Give and remove roles", stopSharing: "Stop all sharing", delete: "Delete it" };
       const comments = talk && { read: talk.canRead, write: talk.canCreate, resolveAny: talk.canResolveAny, deleteAny: talk.canModerate };
-      emit({ slug, title, may, why, owner, roles, comments, mainLink: link ? { ...termsView(link), independentLinks: link.links, roles: link.members } : { audience: ourWord(audience) } }, () => say([`${slug} "${title}"`, ...why,
+      emit({ slug, title, may, why, owner, roles, comments, mainLink: link ? { ...termsView(link), independentLinks: link.links, roles: link.members } : { audience: ourWord(audience) } }, () => say([`${titled(slug, title)}`, ...why,
         ...Object.entries(may).map(([key, allowed]) => `  ${t(words[key as keyof typeof may])}: ${t(allowed === null ? "the server does not say" : allowed ? "yes" : "no")}`),
         t(!comments ? "Comments: the server does not say." : comments.write ? "Comments: you can read and write them." : comments.read ? "Comments: you can read them, but not write any." : "Comments: you do not see them."),
         t("Main link: {terms}", { terms: link ? termsText(link) : audienceText(audience) }), ...link ? [t("Independent links: {links}. People and groups with a role: {members}. See them: {command}", { links: link.links, members: link.members, command: next("access people", slug) })] : []]));
