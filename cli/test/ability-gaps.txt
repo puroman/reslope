@@ -20,17 +20,7 @@ Read through a passcode (main link or share link) | --passcode-file
 Wait for a new version, or for a change of the data | versions wait SLUG
 See who made each version | versions list (author column)
 Compare two versions | versions diff SLUG A B
-See who has access | access people SLUG
-Give a person a role | access grant SLUG --to EMAIL --role ROLE
-Give the workspace or everyone a role | access grant SLUG --to workspace or everyone --role ROLE
-Appoint an artifact administrator | access grant SLUG --to EMAIL --role admin
-Change a role | access grant (same command replaces)
-Remove a role | access revoke SLUG --from EMAIL
-List the roles I can give | access roles SLUG
-List what I can manage | access managed
 Manage someone else's artifact with a reason | --reason TEXT
-Look up a person by name or address | people search TEXT
-See what administrators did to an artifact | audit SLUG
 Search comments, or only those I took part in | comments list --query --participated
 Filter comments: unread, mentions me, answered, by author, over all links | comments list --unread --mentioned --answered --author
 Count comments, by place, author and version | comments summary SLUG

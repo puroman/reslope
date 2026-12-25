@@ -469,7 +469,7 @@ reslope access set SLUG SLUG --audience unlisted --discover    # the same as pub
 - **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
 - **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
 - **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show`, `links` and the commands below it stops with exit code 2.
-- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`): use `visibility` in place of `access`, for example `reslope visibility show private`.
+- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`, `people`, `grant`, `revoke`, `roles`, `managed`): use `visibility` in place of `access`, for example `reslope visibility show private`.
 - **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
   `default` (from the sharing defaults when it was published or last went back to them). Exit code 5: some are not there or not yours; `notFound` names them.
 
@@ -499,6 +499,36 @@ reslope access stop SLUG                                           # close the l
 - **`explain`** changes nothing. With `--json`, `may` has each answer, `why` the reasons, `roles` your roles and through whom you
   have them, and `comments` what you may do in the discussion: with `--share-token` the one of that independent link, otherwise the
   one of the main link. `comments` and `may.comment` are `null` if the server hides the discussion, as it does from the operator token.
+
+### People and their roles
+
+```bash
+reslope access people SLUG                                     # the owner, people, the workspace and everyone
+reslope access roles SLUG                                      # the roles I can give, and what each allows
+reslope access grant SLUG --to anna@example.com --role editor  # give a role, or change the one they have
+reslope access grant SLUG --to workspace --role viewer
+reslope access revoke SLUG --from anna@example.com
+reslope access managed quarterly                               # artifacts I own or have the role admin on
+reslope people search anna                                     # members of my workspaces
+reslope audit SLUG                                             # what administrators of the server did to it
+```
+
+- **Roles:** `viewer`, `commenter`, `editor` and `admin`. An editor can also give and remove roles, except `admin`. Only the owner can
+  give, change or remove `admin` here, or the operator token; administrators of the workspace or of the server can on the website.
+- **Only members of the artifact's workspace** can get a role, and no guests. For anybody else, use
+  [`access links create --to EMAIL`](#independent-links). The owner has no role: see [Hand over an artifact](#hand-over-an-artifact).
+- **An address must be the whole address of one member.** If two have it, the exit code is 2 and the command lists their IDs, which
+  `--to` and `--from` take too. An address that its account has not confirmed can belong to somebody else, so it is refused, and only the ID works.
+- **`everyone`** means everybody with an account on the server, except guests. Guests and people without an account can then read the artifact.
+- **Each change shows first** the role before and after and what that newly allows or ends. In a terminal it asks; elsewhere and with
+  `--json` it needs `--yes` (otherwise exit code 2). `--dry-run` only shows. What is already so is not sent: `"changed": false`.
+- **Exit code 4:** somebody changed the role meanwhile, and nothing was saved. If the answer of the server is lost, the exit code is 1:
+  look at `access people` before you repeat the command.
+- **`revoke` ends one role.** It names what can still let the person in: another role, the main link, independent links.
+- **`people`** shows addresses only if you may change roles, and only confirmed ones. `since` and `changedAt` are `null` for whoever
+  may only see the roles.
+- **`managed`** gives 50 at once and names the command for the next page. Artifacts where you are an editor are not in it.
+- **`people search`** compares the beginning of names and confirmed addresses, and gives at most 10 people. It needs a personal sign-in.
 
 ### What new artifacts start with
 
