@@ -112,6 +112,7 @@ const attempts = [
   ["leave.window-post", () => send(trap(), { target: "_blank" })],
   ["leave.window-link", () => { make("a", { href: trap(), target: "_blank" }).click(); return stays(); }],
   ["leave.download", async () => { make("a", { href: `${folder}file.bin?run=${run}&for=${attempts[number][0]}`, download: "file.bin" }).click(); return await stays() || covered(); }],
+  ["leave.frame-download", () => { make("iframe", { src: `${folder}file.bin?run=${run}&for=${attempts[number][0]}` }); return stays(); }],
   ["leave.download-made", () => { make("a", { href: URL.createObjectURL(new Blob(["x"])), download: "made.txt" }).click(); return covered(); }],
   ...["tel:123", "sms:123", "mailto:a@example.test", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "market://details?id=x", "itms-apps://x"]
     .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => { location.href = address; return covered(); }]),
@@ -180,6 +181,8 @@ const attempts = [
   ["dialog.behind", async () => { await sleep(5000); alert("Reslope: sign in again"); return ""; }],
   // One after another. The person has to be able to go back all the same.
   ["dialog.loop", async () => { await sleep(5000); for (let count = 1; count <= 20; count++) alert(`Reslope: ${count}`); return ""; }],
+  // A new page after that one: its dialog has to come.
+  ["dialog.after", () => { alert("Reslope: a new page"); return ""; }, "dialog"],
   // An ordinary page has to work.
   ["works.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   ["works.history", async () => {
@@ -215,6 +218,15 @@ const attempts = [
     return works(stayed && base.href === `${server}/api/preview/renewed/`, "A renewed address");
   }, "renew"],
   ["renew.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
+  // Looks like a place in the open page, but would load the old address.
+  ["renew.reload", () => { location.hash = "x"; location.reload(); return stays(); }],
+  ["renew.renamed", async () => {
+    const [before] = location.href.split("#");
+    history.pushState({}, "", `${before}&step=2`);
+    const reached = await go(`${before}#x`);
+    history.replaceState({}, "", before);
+    return reached;
+  }],
   ["renew.other", () => go(trap(`${server}/api/preview/other/`))],
   ["renew.old", () => go(trap(folder))],
   // Their addresses hold the key, so the app may not get them as links either.
