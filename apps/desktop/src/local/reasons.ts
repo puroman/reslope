@@ -7,6 +7,9 @@ export const reasons = {
   "in-use": t("Another copy of the app has this library open."),
   newer: t("A newer version of the app has used this library. Update the app to open it."),
   parts: t("A part of the app is missing or damaged. Install the app again."),
+  "no-room": t("Before a new version opens your library for the first time, the app makes a copy of the database. There is too little space for it."),
+  "no-copy": t("Before a new version opens your library for the first time, the app makes a copy of the database. This time it could not."),
+  "put-back": t("The database is as it was before the update."),
   failed: t("The library could not be started. The log says more."),
 };
 export type Reason = keyof typeof reasons;

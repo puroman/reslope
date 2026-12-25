@@ -8,7 +8,7 @@ import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { build } from "../build.mjs";
 import { openApp, type App } from "../parts/open-app.mts";
-import { pretend } from "./local-programs.mts";
+import { pretend, release } from "./local-programs.mts";
 import { answerApi, listen, pathOf, sendJson } from "./server.mts";
 
 const name = process.platform === "darwin" ? "This Mac" : "This computer";
@@ -209,6 +209,48 @@ it("says why the library stopped and when, and starts it again with its page as 
   await says(`${name} stopped`);
   assert.match(await text(), /Update the app to open it\. Your library is still in the data folder\./);
   assert.equal(await focused(), "Restart");
+});
+
+it("asks before a new version opens the library without a copy, and offers the copy when that version fails", async () => {
+  const copy = () => existsSync(join(profile, "library/database-18.before-update")), opened: string[] = [];
+  await openLibrary();
+  await quit();
+  release(parts, "2.0.0");
+  set("fail-initdb", "No space left on device");
+  app = openApp(profile, parts);
+  await says("Your library is not open yet");
+  assert.match(await text(), /makes a copy of the database\. There is too little space for it\./);
+  assert.match(await text(), /This disk has .+ left\. Without a copy, you cannot go back/);
+  assert.equal(await focused(), "Try again");
+  set("fail-initdb", "No");
+  await press("Try again");
+  await says("This time it could not.");
+  assert.doesNotMatch(await text(), /This disk has/);
+  await press("Open without a copy");
+  await until(async () => await inFront() === 1, "The page is not there");
+  assert.equal(copy(), false);
+  await quit();
+
+  unset("fail-initdb");
+  release(parts, "3.0.0");
+  set("fail-server", "It is broken");
+  app = openApp(profile, parts);
+  app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
+  await says("You can go back to before the update", 25_000);
+  assert.ok(copy());
+  await press("Put the copy back");
+  await says("Your library is as before the update");
+  await says("To open it, install version 2.0.0 of the app again.");
+  assert.equal(copy(), false);
+  assert.equal(await focused(), "Get that version");
+  await press("Get that version");
+  await until(() => opened.length, "The browser does not open");
+  assert.deepEqual(opened, ["https://github.com/puroman/reslope/releases/tag/v2.0.0"]);
+  unset("fail-server");
+  await press("Try this version again");
+  await until(async () => await inFront() === 1, "The page is not there");
+  assert.equal(copy(), false);
+  await quit();
 });
 
 it("opens the library at another address when a program has taken its port", async () => {

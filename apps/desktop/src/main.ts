@@ -33,6 +33,7 @@ const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
 const strip = 36;
 const day = 86_400_000;
+const releases = "https://github.com/puroman/reslope/releases";
 const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
 const background = (theme: Theme) => (theme === "system" ? nativeTheme.shouldUseDarkColors : theme === "dark") ? "#000000" : "#fcfcfc";
@@ -178,6 +179,11 @@ async function start() {
       return { folder, ...await spaceOf(local.folder), ...login };
     },
     restart: async () => { void local?.start(); },
+    startWith: async choice => { void local?.start(choice); },
+    getVersionBefore: async () => {
+      const now = local?.state(), before = now?.is === "stopped" && now.before;
+      if (before) await shell.openExternal(releases + (/^\d+\.\d+\.\d+$/.test(before) ? "/tag/v" + before : ""));
+    },
     showFolder: async () => { if (local) shell.showItemInFolder(local.folder); },
     // Without a library there is nothing to open for.
     openAtLogin: async on => { if (mac && (!on || await local?.exists())) app.setLoginItemSettings({ openAtLogin: on }); },

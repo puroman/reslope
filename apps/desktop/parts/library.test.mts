@@ -1,7 +1,7 @@
 /** Runs a library with the real parts from pack.mjs, and ends the app and each program in every way. app.mts takes the place of the app, under Electron's Node.js. */
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -124,7 +124,7 @@ it("makes a library that only this person can read, and keeps its address", asyn
   assert.ok(env.includes("DO_NOT_TRACK=1"), env.join("\n"));
   assert.deepEqual(env.map(pair => pair.split("=")[0]).filter(name => !name.startsWith("__")).sort(), ["BUN_RUNTIME_TRANSPILER_CACHE_PATH", "DO_NOT_TRACK", "LC_ALL", "NODE_ENV", "PATH",
     "RESLOPE_ARCHIVE_READER", "RESLOPE_DATABASE_URL", "RESLOPE_DATA_DIR", "RESLOPE_PUBLIC_URL", "TMPDIR", "TZ"]);
-  assert.deepEqual(readdirSync(library).sort(), ["address.json", "database-18", "files"]);
+  assert.deepEqual(readdirSync(library).sort(), ["address.json", "database-18", "files", "opened-by.json"]);
   for (const name of ["", "address.json", "database-18", "files", "../log.txt"]) assert.equal(statSync(join(library, name)).mode & 0o077, 0, name);
   assert.equal((await app.ask("/feed")).status, 200);
   await app.quit();
@@ -261,7 +261,7 @@ it("clears a first start that was cut off by the end of the app", async () => {
   app.programs();
   kill("SIGKILL", app.pid);
   const next = await start(folder);
-  assert.deepEqual(readdirSync(join(folder, "My Library")).sort(), ["address.json", "database-18", "files"]);
+  assert.deepEqual(readdirSync(join(folder, "My Library")).sort(), ["address.json", "database-18", "files", "opened-by.json"]);
   await next.quit();
 });
 
@@ -337,11 +337,119 @@ it("does not open what it cannot open, and changes nothing in it", async () => {
   await app.quit();
 });
 
+/** The parts of another version. With `server`, that runs in place of the real one. */
+function version(release: string, server?: string) {
+  const other = join(temporary, release);
+  execFileSync("cp", [process.platform === "darwin" ? "-cR" : "-R", parts, other]);
+  writeFileSync(join(other, "version.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(parts, "version.json"), "utf8")), release }));
+  if (server) writeFileSync(join(other, "server/app/local/local-server.mjs"), server);
+  return other;
+}
+const whole = ["address.json", "database-18", "files", "opened-by.json"], withCopy = [...whole.slice(0, 2), "database-18.before-update", ...whole.slice(2)];
+const inside = () => readdirSync(library).sort(), { release } = JSON.parse(readFileSync(join(parts, "version.json"), "utf8"));
+
+it("copies the database before a new version opens it, and puts the copy back if that one fails", async () => {
+  await (await start()).quit();
+  assert.deepEqual(inside(), whole);
+  // Changes the database for good, as a new version does, and then does not start.
+  const failing = version("9.0.0", `import { SQL } from "bun";
+    const sql = new SQL(process.env.RESLOPE_DATABASE_URL, { max: 1 });
+    await sql\`INSERT INTO applied_migrations(id,checksum,breaking,applied_at,baseline) SELECT '9999-next','x',1,0,id FROM schema_migrations ON CONFLICT DO NOTHING\`;
+    await sql.close();
+    console.error("It does not start");
+    process.exit(1);`);
+  const next = open(data, { from: failing, pauses: "1,1,1" }), stopped = await next.next("stopped");
+  assert.deepEqual([stopped.reason, stopped.before, stopped.restarts], ["failed", release, 3], next.log());
+  assert.ok(next.states.some(state => state.is === "starting" && state.step === "copy"));
+  // Only one copy, from before the first try.
+  assert.equal(next.log().split("Copied the database before the update").length, 2);
+  assert.deepEqual(inside(), withCopy);
+  await next.quit();
+  const old = open(data), refused = await old.next("stopped");
+  assert.deepEqual([refused.reason, refused.before], ["newer", release]);
+  // The version that made the copy just goes on with it.
+  old.say("put-back");
+  await old.next("running");
+  await intact(old);
+  assert.deepEqual(inside(), whole);
+  await old.quit();
+
+  const again = open(data, { from: failing, pauses: "1" });
+  await again.next("stopped");
+  again.say("put-back");
+  const back = await again.next("stopped");
+  assert.deepEqual([back.reason, back.before], ["put-back", release]);
+  assert.deepEqual(inside(), whole);
+  await again.quit();
+  const last = await start();
+  await intact(last);
+  await last.quit();
+});
+
+it("does not count half a copy, and goes on when the app ended while the copy was put back", async () => {
+  const half = join(library, "database-18.copy-abcdef");
+  mkdirSync(half);
+  const next = open(data, { from: version("9.1.0") });
+  await next.next("running");
+  await intact(next);
+  assert.match(next.log(), /Copied the database before the update/);
+  assert.deepEqual(inside(), whole);
+  await next.quit();
+  // The database was away already, and the copy not yet in its place.
+  renameSync(join(library, "database-18"), join(library, "database-18.before-update"));
+  mkdirSync(half);
+  const last = open(data, { from: join(temporary, "9.1.0") });
+  await last.next("running");
+  await intact(last);
+  assert.deepEqual(inside(), whole);
+  // It is the same version, so there is nothing to copy.
+  assert.equal(last.log().split("Copied the database before the update").length, next.log().split("Copied the database before the update").length);
+  await last.quit();
+});
+
+it("opens the library without a copy only when the person says so", async () => {
+  // Nobody can read this file, and the database does not need it.
+  const odd = join(library, "database-18/odd");
+  writeFileSync(odd, "");
+  chmodSync(odd, 0);
+  const next = open(data, { from: version("9.2.0") }), stopped = await next.next("stopped");
+  assert.deepEqual([stopped.reason, stopped.restarts, stopped.before], ["no-copy", 0, undefined], next.log());
+  assert.deepEqual(inside(), whole);
+  next.say("start");
+  assert.equal((await next.next("stopped")).reason, "no-copy");
+  next.say("no-copy");
+  await next.next("running");
+  await intact(next);
+  await next.quit();
+  rmSync(odd, { force: true });
+  assert.deepEqual(inside(), whole);
+});
+
+it("does not copy while another app has the library open, and stops a copy with the app", async () => {
+  const app = await start(), rival = open(data, { from: version("9.3.0"), rival: 1000 });
+  assert.equal((await rival.next("stopped")).reason, "in-use");
+  assert.deepEqual(inside(), whole);
+  rival.say("quit");
+  await until(() => !alive(rival.pid), () => "the end of the second app");
+  await app.quit();
+  for (const ms of [0, 5, 20, 60]) {
+    const next = open(data, { from: join(temporary, "9.3.0") });
+    await next.next("starting", ({ step }) => step === "copy");
+    await pause(ms);
+    await next.quit();
+    assert.equal(next.state()?.is, "off");
+    assert.ok(inside().every(name => !name.includes(".copy-")), `${ms} ms: ${inside()}`);
+  }
+  const last = await start();
+  await intact(last);
+  await last.quit();
+});
+
 /** A small disk of its own. Only a Mac lets everybody make one. */
-async function onDisk(name: string, work: (disk: string) => Promise<void>) {
+async function onDisk(name: string, work: (disk: string) => Promise<void>, system = "APFS") {
   const image = join(temporary, name + ".dmg"), disk = join(temporary, name);
   mkdirSync(disk);
-  execFileSync("hdiutil", ["create", "-quiet", "-size", "200m", "-fs", "APFS", "-volname", "reslope-test", image]);
+  execFileSync("hdiutil", ["create", "-quiet", "-size", "200m", "-fs", system, "-volname", "reslope-test", image]);
   execFileSync("hdiutil", ["attach", "-quiet", "-nobrowse", "-mountpoint", disk, image]);
   try { await work(disk); } finally { execFileSync("hdiutil", ["detach", "-quiet", "-force", disk]); }
 }
@@ -357,11 +465,25 @@ it("opens a library after a first start that had too little space, however littl
     rmSync(fill);
     if (first.is === "stopped") app.say("start");
     await app.next("running");
+    // Nobody has opened it yet, so there is nothing to copy.
+    assert.doesNotMatch(app.log(), /copy of the database|Copied the database/);
     assert.equal((await app.ask("/feed")).status, 200);
     await app.quit();
     rmSync(folder, { recursive: true });
   }
 }));
+
+it("says that there is too little space for a copy, before it begins one", onMac, () => onDisk("old", async disk => {
+  await (await start(disk)).quit();
+  // This kind of disk cannot share the bytes of two files.
+  const next = open(disk, { from: version("9.4.0") }), stopped = await next.next("stopped");
+  assert.deepEqual([stopped.reason, stopped.restarts], ["no-room", 0], next.log());
+  assert.match(next.log(), /There is no copy of the database: It takes \d+ bytes, and only \d+ are free/);
+  next.say("no-copy");
+  await next.next("running");
+  assert.equal((await next.ask("/feed")).status, 200);
+  await next.quit();
+}, "HFS+"));
 
 it("stops after three restarts when the disk is full, and starts again when there is space", onMac, () => onDisk("disk", async disk => {
   const first = await start(disk);
