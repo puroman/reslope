@@ -111,6 +111,12 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .sw[aria-checked="true"]::after { left: 12px; background: var(--primary-foreground); }
 .sw:disabled { opacity: .5; }
 .row .main.wrap small { white-space: normal; }
+/* With little room the button is below the text, and the switch stays beside it. */
+@media (max-width: 560px) {
+  .row[data-id="login"] { flex-wrap: wrap; }
+  .row[data-id="login"] .main { flex-basis: calc(100% - 40px); }
+  .row[data-id="login"] .btn { order: 1; }
+}
 .note { color: var(--muted-foreground); font: var(--small); }
 /* Only for a screen reader. */
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -338,7 +338,7 @@ function librarySection({ id, name }: Account) {
   const [title, about] = now.is === "running" ? [t("The library is running"), t("Since {time}", { time: moment(now.since) })]
     : now.is === "starting" ? [t("The library is starting…"), t("This usually takes a few seconds.")]
     : now.is === "stopped" ? [ran(now.reason) ? t("The library stopped at {time}", { time: moment(now.at) }) : t("The library is not running"), reasons[now.reason]]
-    : [t("The library is not running"), facts ? t("It starts when you open it.") : t("There is none yet. Open it to set it up.")];
+    : facts ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
   const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap" }, h("b", {}, title), h("small", {}, about)), ...rest);
   const login = facts?.login;
   return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, name), h("p", {}, t("Your library on this computer. It works without a server and without internet.")))),
@@ -347,9 +347,9 @@ function librarySection({ id, name }: Account) {
         (facts || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
           : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" })),
-      facts && row("folder", facts.folder, t("{used} used, {free} free on this disk", { used: size(facts.used), free: size(facts.free) }), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
+      facts && row("folder", facts.folder, t("{used} used, {free} free on this disk", { used: facts.used < 1e6 ? t("Less than 1 MB") : size(facts.used), free: size(facts.free) }), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
       state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.")
-        : t("Agents reach {name} while Reslope runs. Closing the window keeps it running, quitting stops it.", { name }),
+        : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
       login === "approval" && button(t("Open System Settings"), "btn sm", () => void app.approveLogin()),
       h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(!!login && login !== "off"), "aria-label": t("Open Reslope when you log in"), disabled: !login,
         click: () => void app.openAtLogin(login === "off").then(learn) }))),

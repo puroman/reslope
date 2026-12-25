@@ -445,8 +445,8 @@ it("tells in Settings how the library is, where its data is and how much space i
   app = openApp(profile, parts);
   await says("Welcome to Reslope");
   await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
-  await says("There is none yet.");
-  assert.equal((await rows())[0], "The library is not running | There is none yet. Open it to set it up.");
+  await says("No library yet");
+  assert.equal((await rows())[0], "No library yet | Open it to set it up.");
   assert.equal(existsSync(join(profile, "library")), false);
   await press("Open");
   await until(async () => await inFront() === 1, "The page is not there");
@@ -491,7 +491,7 @@ it("opens at login on macOS only when a library is there, and asks for the appro
   app = openApp(profile, parts, "--wants-approval");
   await says("Welcome to Reslope");
   await app.ask("key", 0, ",", ["meta"]);
-  await says("There is none yet.");
+  await says("No library yet");
   assert.equal(await app.ask("run", 0, `${toggle}.disabled`), true);
   // Not even a call from the page can turn it on now.
   await app.ask("run", 0, "reslope.openAtLogin(true)");
