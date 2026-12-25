@@ -23,8 +23,8 @@ interface Options {
   /** The library: the database, the files and the address. Only the first start makes something in it, and nothing here repairs or removes any of it. */
   folder: string;
   log: Log;
-  /** Takes the proof to the browser session of this library. It is not written anywhere else. */
-  open(address: string, proof: string): Promise<void>;
+  /** Takes the proof to the browser session of this library. It is not written anywhere else. `serves` says at any time whether this server still has the address: not from the moment when it has ended or is asked to end, although the rest can take long to stop. */
+  open(address: string, proof: string, serves: () => boolean): Promise<void>;
 }
 
 const names = (folder: string): Promise<string[]> => readdir(folder).catch(error => {
@@ -82,10 +82,11 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
     aborted.catch(() => {});
     /** Waits for one step of the start, but not after a quit. */
     const unlessStopped = <T>(step: Promise<T>) => Promise.race([step, aborted]);
-    let database: Program | undefined, server: Program | undefined, answers = false;
+    let database: Program | undefined, server: Program | undefined, answers = false, ending = false;
 
     /** The server first, because it still writes to the database. */
     async function stop() {
+      ending = true;
       if (!database) return;
       const start = Date.now(), left = () => patience - (Date.now() - start), faults: string[] = [];
       if (server) {
@@ -165,11 +166,12 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
         ...env, DO_NOT_TRACK: "1", NODE_ENV: "production", BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0", RESLOPE_ARCHIVE_READER: "../bin/reader",
         RESLOPE_DATABASE_URL: url, RESLOPE_DATA_DIR: join(folder, "files"), RESLOPE_PUBLIC_URL: address,
       } });
-      const line = await unlessStopped(firstLine(server, server.child.stdio[3]));
+      const { child } = server, serves = () => !ending && child.exitCode === null && child.signalCode === null;
+      const line = await unlessStopped(firstLine(server, child.stdio[3]));
       let proof: string;
       // Not the error itself, because it quotes the line.
       try { ({ proof } = JSON.parse(line)); } catch { throw new Ended("failed", "The server did not say that it is ready"); }
-      await unlessStopped(Promise.race([open(address, proof), server.failure.then(ended => { throw ended; })]));
+      await unlessStopped(Promise.race([open(address, proof, serves), server.failure.then(ended => { throw ended; })]));
       say(`Running at ${address}, ${Date.now() - began} ms`);
       return address;
     }
