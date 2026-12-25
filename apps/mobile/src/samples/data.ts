@@ -90,6 +90,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   openArtifact() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
   openInBrowser() {},
+  openLink() {},
 };
 
 /** What its report holds. */

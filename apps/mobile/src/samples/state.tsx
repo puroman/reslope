@@ -52,7 +52,7 @@ const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supp
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
-const artifact = <ArtifactPage library={team} slug="q3" title="Q3 revenue review" onBack={() => {}} />;
+const artifact = <ArtifactPage library={team} slug="q3" title="Q3 revenue review" onBack={() => {}} onAway={() => {}} />;
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
 const preview = (url: string) => ({ previewAddress: async () => ({ ok: true as const, address: { url, versionId: "v1", binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
 

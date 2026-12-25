@@ -26,7 +26,7 @@ Tap the name at the top, open **Settings** and tap **Add server**. For another a
 - **Pin** an artifact to keep it at the top: touch and hold it, then choose **Pin**. The pin is there in your browser too.
 - For two columns with smaller pictures, open **Settings** and change **Library layout**. **Appearance** below it sets light or dark.
 
-Tap an artifact to open it on the whole screen. To go back, swipe from the left edge on an iPhone, or use Android's Back. A document opens in your phone's browser, where you may have to sign in once more.
+Tap an artifact to open it on the whole screen. To go back, swipe from the left edge on an iPhone, or use Android's Back. A link to another site opens over the app, with a button to close it. A document opens in your phone's browser, where you may have to sign in once more.
 
 ## Share a link
 

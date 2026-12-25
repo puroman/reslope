@@ -8,7 +8,7 @@ export default function Artifact() {
   // The artifact belongs to the account that was open when the person tapped it.
   const [library] = useState(current);
   return library && library.id === current?.id && !current.expired
-    ? <ArtifactPage library={library} slug={slug} title={title} version={version} onBack={() => router.dismissTo("/")} /> : <Home />;
+    ? <ArtifactPage library={library} slug={slug} title={title} version={version} onBack={() => router.dismissTo("/")} onAway={router.back} /> : <Home />;
 }
 
 /** The first page says why the library cannot be shown. */
