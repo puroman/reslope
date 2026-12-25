@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import type { ElementHandle } from "puppeteer-core";
 import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
@@ -608,12 +609,20 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.locator(".reader-indicator").click();
     const trigger = ".reader-share";
     const search = 'input[aria-label="Add people by name or email"]';
-    const audience = '.unified-audience select';
+    const audience = ".unified-audience button";
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
-    const status = (text: string) => page.waitForFunction(value => [...document.querySelectorAll('[role="status"], .ds-toast-title')].some(el => el.textContent.trim() === value || el.classList.contains("unified-footer-status") && el.textContent.includes(value)), {}, text);
+    const status = (text: string) => page.waitForFunction(value => [...document.querySelectorAll('[role="status"], .ds-toast-title')].some(el => el.textContent.trim() === value), {}, text);
+    const level = (name: string) => page.waitForFunction((selector, wanted) => document.querySelector(selector)?.textContent === wanted, {}, audience, name);
+    const choose = async (name: string) => {
+      await page.locator(audience).click();
+      const line = await page.waitForFunction(wanted => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(item => item.textContent!.startsWith(wanted)), {}, name);
+      await (line as ElementHandle<HTMLElement>).click();
+      await page.waitForSelector('[role="menu"]', { hidden: true });
+    };
+    const copied = () => page.evaluate(() => window.copiedLink);
 
     await page.locator(trigger).click();
-    await page.waitForSelector(`${audience}:not(:disabled)`);
+    await page.waitForSelector(audience);
     assert.ok(await page.$eval(".unified-share", dialog => {
       const bounds = dialog.getBoundingClientRect();
       const copy = dialog.querySelector(".sharing-copy-button")!.getBoundingClientRect();
@@ -623,52 +632,37 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.waitForFunction((selector, desktop) => (document.activeElement === document.querySelector(selector)) === desktop, {}, search, width === 1440);
     const position = await page.$eval(".unified-share", el => el.getBoundingClientRect().top);
     await page.type(search, "ana");
-    await page.waitForSelector('.unified-result');
+    await button("Add Ana Ruiz").click();
+    await status("Ana Ruiz can view. Link access unchanged.");
     if (width === 1440) assert.equal(await page.$eval(".unified-share", el => el.getBoundingClientRect().top), position);
-    await button("Edit access for Ana Ruiz").click();
-    await status("Ana Ruiz can edit. Link access unchanged.");
     assert.equal(await page.$eval(search, input => input.value), "");
-    assert.equal(await page.$eval(audience, select => select.value), "tenant");
-    assert.deepEqual(api.shareWrites.map(write => [write.method, write.input.roleId]), [["POST", "editor"]]);
+    await level("Members of this workspace");
+    assert.deepEqual(api.shareWrites.map(write => [write.method, write.input.roleId]), [["POST", "viewer"]]);
 
-    await page.select(audience, "private");
-    await page.waitForSelector(".unified-pending");
     await button("Copy link").click();
-    assert.equal(await page.evaluate(() => window.copiedLink), api.apiUrl + "/s/public-a");
-    await status("Your unsaved link change isn't applied.");
+    assert.equal(await copied(), api.apiUrl + "/s/public-a");
+    await choose("Private");
+    await page.keyboard.press("Escape");
+    await level("Members of this workspace");
     assert.equal(api.shareWrites.length, 1);
     await page.keyboard.press("Escape");
     await page.waitForSelector(".unified-share", { hidden: true });
-    await status("Link access unchanged.");
     assert.equal(await page.$eval(trigger, el => el === document.activeElement), true);
 
     await page.locator(trigger).click();
-    await page.waitForSelector(`${audience}:not(:disabled)`);
-    assert.equal(await page.$eval(audience, select => select.value), "tenant");
-    assert.equal(await page.$(".unified-pending"), null);
-    await page.select(audience, "private");
-    await button("Cancel").click();
-    assert.equal(await page.$eval(audience, select => select.value), "tenant");
-    await page.select(audience, "anyone");
-    await page.locator(".unified-discover input").click();
-    await button("Save link access").click();
-    await status("Sharing settings updated");
-    assert.deepEqual(api.shareWrites.at(-1).input.policy, { audience: "public", comments: true });
-
-    await page.waitForSelector(`${audience}:not(:disabled)`);
-    await page.select(audience, "passcode");
-    await button("Save link access").click();
-    await page.waitForSelector('.unified-passcode input');
-    assert.equal(await page.$eval(".unified-passcode input", field => field.value), "code-2468");
-    await page.waitForSelector(".unified-pending", { hidden: true });
-    await page.waitForSelector(".sharing-copy-button:not(:disabled)");
-    await button("Copy link and passcode").click();
+    await level("Members of this workspace");
+    await choose("People with the passcode");
+    await button("Change access").click();
+    await level("People with the passcode");
+    assert.deepEqual(api.shareWrites.at(-1).input.policy, { audience: "passcode", comments: true });
+    await page.waitForFunction(() => document.querySelector(".unified-passcode code")?.textContent === "code-2468");
+    await page.locator(".sharing-copy-button:not(:disabled)").click();
     await page.waitForFunction(() => window.copiedLink?.includes("code-2468"));
-    assert.equal(await page.evaluate(() => window.copiedLink), api.apiUrl + "/s/public-a\nPasscode: code-2468");
-    await page.select(audience, "private");
-    await button("Save link access").click();
-    await page.waitForSelector(".unified-passcode", { hidden: true });
-    await page.waitForSelector(`${audience}:not(:disabled)`);
+    assert.equal(await copied(), api.apiUrl + "/s/public-a\nPasscode: code-2468");
+    await choose("Private");
+    await button("Change access").click();
+    await level("Private");
+    assert.equal(await page.$(".unified-passcode"), null);
     await page.keyboard.press("Escape");
     await page.waitForSelector(".unified-share", { hidden: true });
     await page.goto(api.apiUrl + "/s/public-a?version=ver-prior");
@@ -703,7 +697,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Could not change access"));
   assert.equal(await page.$eval(search, el => el.value), "ana");
   await item("Try again", "button").click();
-  await page.waitForSelector('.unified-member button[aria-label="Access for Ana Ruiz"]');
+  await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]');
   assert.deepEqual(api.shareWrites.map(write => write.input.roleId), ["viewer", "viewer"]);
 
   await openMenu("Access for Ana Ruiz");
@@ -713,7 +707,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await page.waitForSelector('[role="menu"]', { hidden: true });
 
   await openMenu("Access for Ana Ruiz");
-  await item("Remove access", "menuitem").click();
+  await item("Remove", "menuitem").click();
   await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]', { hidden: true });
   await page.waitForFunction(() => document.querySelector(".unified-share-toasts")?.textContent.includes("They can still view through the link."));
   await page.locator('::-p-aria(Undo[role="button"])').filter(button =>
@@ -727,8 +721,8 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Show artifact actions");
   await page.locator(".reader-share").click();
   await page.waitForSelector(".unified-member");
-  assert.match(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim and people who can manage it/);
-  assert.equal(await page.$(".unified-search input, .unified-audience select, .unified-member button"), null);
+  assert.match(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim and people who can edit or manage it/);
+  assert.equal(await page.$(".unified-search input, .unified-audience button, .unified-member button"), null);
   await item("Copy link", "button").click();
   assert.equal(api.shareWrites.length, 5);
 

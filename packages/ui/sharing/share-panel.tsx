@@ -1,200 +1,149 @@
-import { ArrowLeft, Link2, ShieldCheck } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ShareBinding } from "@reslope/contracts/share-panel";
-import type { Visibility } from "@reslope/contracts/shares";
-import type { SharingPolicy, SharingState } from "@reslope/contracts/sharing-policy";
-import { Banner, Button, Dialog, Input, ToastProvider, ToastViewport, useConfirm, useToast } from "../design";
+import { Check, CloudOff, Link2, LogIn, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Banner, Button, ButtonLink, Dialog, Input, Skeleton, ToastProvider, ToastViewport, useToast } from "../design";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
-import { fieldset, hint, small, stack } from "./classes";
+import { hint } from "./classes";
 import { copyText } from "./copy-text";
-import DocumentSharingSettings from "./document-settings";
-import { accessAudience, pendingAudience, type SharingAction } from "./main-sharing-model";
-import ShareLinks from "./share-links";
+import ShareLink from "./share-link";
+import { accessAudience, canStopSharing, shareClipboardText } from "./share-model";
 import SharePeople from "./share-people";
-import ShareViews from "./share-views";
-import SharingMore from "./sharing-more";
-import { withReason } from "./sharing-request";
-import { rosterAfterChange, shareClipboardText } from "./unified-share-model";
-import { useDocumentSharing } from "./use-document-sharing";
-import { useSharePanelData } from "./use-share-panel";
-import { ExpandButton } from "./view-history";
+import { question, type Ask } from "./share-question";
+import { sharingRequest, unanswered } from "./sharing-request";
+import { useSharing } from "./use-sharing";
 
-type Tab = "main" | "links" | "views";
-const wideScreen = () => window.matchMedia("(min-width: 721px)").matches;
-
-/** The dialog for one artifact: its people, its main link, its independent links and its visits. */
-export default function SharePanel({ slug, artifactTitle, visibility: listedVisibility, anchor, onClose, independent, linkPath, refresh }: {
+type Props = {
   slug: string;
   artifactTitle: string;
-  visibility: Visibility;
   anchor: HTMLElement;
   onClose: () => void;
+  /** The separate link through which the reader came. Only its own address is offered. */
   independent?: { path: string; label: string };
   linkPath?: string;
   refresh: () => void;
-}) {
-  const { t, path, request } = useUi();
-  const audienceText = useAudienceText();
-  const pageToast = useToast(), { confirm } = useConfirm();
+};
+export default function SharePanel(props: Props) {
+  return <ToastProvider><ShareDialog {...props} /></ToastProvider>;
+}
+
+/** The dialog for one artifact: its people and its link. It opens nothing else; a question replaces what it shows. */
+function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent, linkPath, refresh }: Props) {
+  const { t, locale, path } = useUi(), audience = useAudienceText(), toast = useToast();
   const [open, setOpen] = useState(true);
-  const [tab, setTab] = useState<Tab>("main");
-  const [expanded, setExpanded] = useState(false);
-  const [creatingLink, setCreatingLink] = useState(false);
-  const [action, setAction] = useState<SharingAction | null>(null);
-  const [draftState, setDraftState] = useState<{ policy: SharingPolicy; revision: number } | null>(null);
-  const [copied, setCopied] = useState<"link" | "passcode" | false | null>(null);
   const [reason, setReason] = useState("");
-  const [reasonDraft, setReasonDraft] = useState("");
-  const [savingPeople, setSavingPeople] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const linksDirty = useRef(false), asking = useRef(false);
+  const [asked, setAsked] = useState<{ ask: Ask; revision: number; done?: boolean } | null>(null);
+  const [refused, setRefused] = useState(false);
+  const [copied, setCopied] = useState<string | false | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null), cancelRef = useRef<HTMLButtonElement>(null), body = useRef<HTMLDivElement>(null);
+  const controller = useSharing(slug, open && !independent, reason, refresh);
+  const { sharing, status, load, write, asksPasscode } = controller;
+  const panel = sharing?.panel, link = sharing?.link, saving = status === "saving";
 
-  const managedRequest = useMemo(() => withReason(request, reason), [reason, request]);
-  const { data: panel, ...access } = useSharePanelData(slug, open && !independent, managedRequest);
-  const mayManage = !panel?.requiresManagementReason || reason !== "";
-  const canManageSharing = Boolean(panel?.canManageSharing && mayManage), canManageMembers = Boolean(panel?.canManageMembers && mayManage);
-  const link = useDocumentSharing(slug, open && canManageSharing, managedRequest);
-  const policy = canManageSharing ? link.data?.policy : panel;
-  const refreshFailed = canManageSharing && link.unavailable && link.failed;
-  const audience = !independent && policy && !refreshFailed ? accessAudience(policy) : undefined;
-  const busy = link.busy || savingPeople, reasonReady = !reason || reasonDraft.trim() === reason;
-  const draft = audience && draftState && draftState.revision === link.data?.revision ? draftState.policy : null;
-  const visibility = panel?.visibility ?? listedVisibility;
-  const needsPasscode = canManageSharing && (policy ?? panel)?.audience === "passcode";
-  const passcode = needsPasscode && !link.unavailable ? link.data?.passcode : null;
-  const copyDisabled = link.busy || (needsPasscode && !passcode);
-  const linkText = () => shareClipboardText(
-    new URL(path(independent?.path ?? linkPath ?? `/s/${encodeURIComponent(slug)}`), window.location.origin).href, passcode, t("Passcode"));
-  const discardNotice = `share-discard-${slug}`;
-
-  const setDraft = (next: SharingPolicy | null) => setDraftState(next && link.data && { policy: next, revision: link.data.revision });
-  function discardDraft() {
-    if (!draft) return;
-    setDraft(null);
-    pageToast.add({ id: discardNotice, title: t("Link access unchanged.") });
-  }
-  /** Asks before unsaved link settings are lost. False means to stay. */
-  async function leave() {
-    if (busy || asking.current) return false;
-    asking.current = true;
-    const agreed = !linksDirty.current || await confirm({ title: t("Discard unsaved sharing changes? Saved settings will stay unchanged.") });
-    asking.current = false;
-    if (!agreed) return false;
-    linksDirty.current = false;
-    discardDraft();
-    return true;
-  }
-  async function show(next: Tab, startLink = false) {
-    if (!await leave()) return false;
-    setCreatingLink(startLink);
-    setTab(next);
-    setAction(null);
-    setCopied(null);
-    if (next === "main") {
-      void access.load();
-      if (canManageSharing && !link.data) void link.load();
-    }
-    return true;
-  }
-  function startAction(next: SharingAction) {
-    discardDraft();
-    setAction(next);
-  }
-
-  function announceChange() {
-    refresh();
-    window.dispatchEvent(new CustomEvent("reslope:shares-changed", { detail: { slug } }));
-  }
-  function linkSaved({ policy: { audience: saved } }: SharingState) {
-    setCopied(null);
-    access.setData(shown => shown && { ...shown, audience: saved });
-    void access.load();
-    announceChange();
-  }
-  function grantChanged(before: ShareBinding | null, after: ShareBinding | null) {
-    access.setData(shown => shown && rosterAfterChange(shown, before, after));
-    announceChange();
-  }
-
-  const settling = access.loading || link.loading;
+  // A question about settings that changed elsewhere goes away, and an answered one stays until the new settings are here.
+  const ask = asked && link && asked.revision === link.revision && !(asked.done && status === "ready") ? asked.ask : null;
+  const asking = ask && sharing && link ? question(ask, { panel: sharing.panel, link }, title, { t, locale, audience }) : null;
+  const lastAsked = useRef<Ask>(null);
   useEffect(() => {
-    if (!open || tab !== "main" || !canManageMembers || settling || !wideScreen()) return;
-    const frame = requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (active === document.body || active?.matches(".unified-share, .unified-share .ds-dialog-head button[aria-label]")) searchRef.current?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [open, tab, canManageMembers, settling]);
-  useEffect(() => {
-    if (!busy) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [busy]);
+    if (ask) { lastAsked.current = ask; cancelRef.current?.focus(); return; }
+    if (!lastAsked.current || status !== "ready") return;
+    const from = body.current?.querySelector<HTMLElement>(`[data-ask="${lastAsked.current.kind}"]`) ?? body.current?.querySelector<HTMLElement>('[data-ask="audience"]');
+    lastAsked.current = null;
+    (from?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ?? from)?.focus({ preventScroll: true });
+  }, [ask, status]);
 
-  const main = tab === "main";
-  const unready = access.loading || !reasonReady;
-  return <ToastProvider>
-    <Dialog open={open} placement="top" size={main ? "default" : expanded ? "expanded" : "wide"} className={main ? "unified-share sm:w-[min(30rem,100%)] [&_.ds-dialog-title]:truncate" : undefined} closeDisabled={busy}
-      title={main ? t("Share “{title}”", { title: artifactTitle }) : t(tab === "views" ? "Who opened it" : "Independent sharing links")}
-      onOpenChange={next => { if (!next) void leave().then(left => { if (left) setOpen(false); }); }}
-      onOpenChangeComplete={next => { if (next) pageToast.close(discardNotice); else onClose(); }}
-      initialFocus={() => main && wideScreen() && searchRef.current ? searchRef.current : true}
-      finalFocus={() => anchor.isConnected ? anchor : document.querySelector<HTMLElement>("h1[tabindex]") ?? true}
-      headerActions={!main ? <ExpandButton expanded={expanded} onChange={setExpanded} />
-        : (canManageSharing || panel?.canReadAudit) && <SharingMore data={canManageSharing ? link.data : null}
-          disabled={busy || unready || (canManageSharing && link.unavailable)} onAction={startAction}
-          onLinks={canManageSharing ? () => void show("links") : undefined} onViews={panel?.canReadAudit ? () => void show("views") : undefined} />}
-      footer={main && <>
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <div className={cn("unified-footer-status min-w-0 flex-1 wrap-anywhere max-sm:basis-full [&>span]:block", small)} role="status">
-            {copied !== null && <span>{t(!copied ? "Automatic copy failed. Select and copy the address below." : copied === "passcode" ? "Link and passcode copied." : "Link copied")}</span>}
-            <span>{independent?.label ?? (audience && audienceText.hint(audience))}</span>
-            {draft && <span>{t("Your unsaved link change isn't applied.")}</span>}
-          </div>
-          <Button className="sharing-copy-button max-sm:grow" variant="primary" disabled={copyDisabled}
-            onClick={() => void copyText(linkText()).then(ok => setCopied(ok && (passcode ? "passcode" : "link")))}>
-            <Link2 size={16} />{t(passcode ? "Copy link and passcode" : "Copy link")}
-          </Button>
-          {copied === false && !copyDisabled && <Input aria-label={t("Artifact link")} value={linkText()} readOnly onFocus={event => event.currentTarget.select()} />}
-        </div>
-        <ToastViewport className="unified-share-toasts max-sm:top-[max(1rem,env(safe-area-inset-top,0px))] max-sm:bottom-auto" />
-      </>}>
-      <div className={cn(stack, main ? "gap-4" : "gap-3")} data-tab={tab}>
-        {!main && <Button className="-ms-2 justify-self-start" variant="ghost" size="sm" onClick={() => void show("main")}><ArrowLeft size={14} />{t("Back to sharing")}</Button>}
-        {main && <>
-          {access.failed && <Banner tone="danger" announce="assertive" actions={<Button size="sm" onClick={() => void access.load()}>{t("Try again")}</Button>}>
-            {t("Could not refresh access. Retry before changing settings.")}
+  function start(next: Ask) {
+    if (!link || controller.isWriting()) return;
+    setRefused(false);
+    setCopied(null);
+    setAsked({ ask: next, revision: link.revision });
+    // Names exactly those who have access now.
+    if (next.kind === "stop") void load();
+  }
+  function dismiss() {
+    setAsked(null);
+    // The refused change may have arrived all the same.
+    if (refused) void load();
+    setRefused(false);
+  }
+  async function confirm() {
+    if (!ask || !link || !asked || status !== "ready") return;
+    setRefused(false);
+    try {
+      await write((request, site) => {
+        const put = (to: string, change: object) => sharingRequest(request, `${site}/${to}`, { method: "PUT", body: change });
+        if (ask.kind === "viewers") return put("sharing", { viewerAccess: ask.to });
+        if (ask.kind === "audience") return put("main-sharing", { action: "custom", expectedRevision: link.revision, policy: { ...link.policy, audience: ask.to } });
+        return put("main-sharing", { action: ask.kind, expectedRevision: link.revision });
+      });
+      setAsked({ ...asked, done: true });
+      toast.add({ type: "success", title: t(ask.kind === "stop" ? "Sharing stopped" : ask.kind === "reset-passcode" ? "New passcode is ready" : "Sharing settings updated") });
+    } catch (error) { if (unanswered(error)) setAsked(null); else setRefused(true); }
+  }
+
+  const known = panel && accessAudience(link?.policy ?? panel), passcode = link?.policy.audience === "passcode" ? link.passcode : null;
+  // An address that is known to ask for a passcode is never copied without it, also not during a refresh or after a failed one.
+  const copyDisabled = asksPasscode && (status !== "ready" || !passcode);
+  const address = shareClipboardText(new URL(path(independent?.path ?? linkPath ?? `/s/${encodeURIComponent(slug)}`), window.location.origin).href, passcode, t("Passcode"));
+  const copyNote = passcode ? "Link and passcode copied." : independent || (known && known !== "passcode") ? "Link copied"
+      : known ? "Link copied. People also need the passcode." : "Link copied. If it asks for a passcode, send that too.";
+  const footer = asking ? <>
+    <Button ref={cancelRef} disabled={saving} onClick={dismiss}>{t("Cancel")}</Button>
+    <Button variant={asking.danger ? "danger" : "primary"} disabled={status !== "ready"} onClick={() => void confirm()}>{saving ? t("Saving…") : refused ? t("Try again") : asking.confirm}</Button>
+  </> : <>
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copied === false ? t("Automatic copy failed. Select and copy the address below.") : copied && t(copied)}</p>
+      {copied === false && !copyDisabled && <Input aria-label={t("Artifact link")} value={address} readOnly onFocus={event => event.currentTarget.select()} />}
+      {link && canStopSharing(link) && <Button variant="ghost" className="-ms-2.5 text-(--color-text-secondary)" disabled={saving} onClick={() => start({ kind: "stop" })}>{t("Stop all sharing")}</Button>}
+      <Button className="sharing-copy-button ms-auto" variant="primary" disabled={copyDisabled} onClick={() => void copyText(address).then(done => setCopied(done && copyNote))}>
+        {copied ? <Check size={16} /> : <Link2 size={16} />}{t(passcode ? "Copy link and passcode" : "Copy link")}
+      </Button>
+    </div>
+    <ToastViewport className="unified-share-toasts max-sm:top-[max(1rem,env(safe-area-inset-top,0px))] max-sm:bottom-auto" />
+  </>;
+
+  return <Dialog open={open} placement="top" className={cn("unified-share sm:w-[min(30rem,100%)]", !asking && "[&_.ds-dialog-title]:truncate")} closeDisabled={saving}
+    title={asking ? asking.heading : t("Share “{title}”", { title })} footer={footer}
+    onOpenChange={next => { if (next || saving) return; if (ask) dismiss(); else setOpen(false); }}
+    onOpenChangeComplete={next => { if (!next) onClose(); }}
+    finalFocus={() => anchor.isConnected ? anchor : document.querySelector<HTMLElement>("h1[tabindex]") ?? true}>
+    {asking && <>
+      <p className="m-0 text-(--color-text-secondary)">{asking.text}</p>
+      {refused && <Banner tone="danger" announce="assertive">{t("Could not update permissions. Current settings remain in effect.")}</Banner>}
+    </>}
+    <div ref={body} className={asking ? "hidden" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"} aria-busy={status === "loading"}>
+      {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("Copying shares this link's access only.")}</p></div>
+        : status === "failed" ? <div className="grid justify-items-center gap-2 py-6 text-center" role="alert">
+          <CloudOff size={20} aria-hidden="true" className="text-muted-foreground" />
+          <b className="font-medium">{t("Access unavailable")}</b>
+          <p className={hint}>{t("It changed elsewhere or couldn't be loaded. Try again to see who can open this artifact.")}</p>
+          <Button variant="primary" onClick={() => { setAsked(null); setRefused(false); void load(); }}>{t("Try again")}</Button>
+        </div> : !panel ? <div className="grid gap-3" role="status">
+          <p className={hint}>{t("Checking who can open this…")}</p>
+          <Skeleton width="60%" /><Skeleton width="80%" /><Skeleton width="60%" />
+        </div> : <>
+          {panel.requiresManagementReason && <Reason reason={reason} onReason={setReason} />}
+          {!panel.viewerId ? <Banner icon={<LogIn />} actions={<ButtonLink size="sm" target="_blank" rel="noopener noreferrer"
+            href={path(`/api/auth/login?return_to=${encodeURIComponent(path(window.location.pathname + window.location.search))}`)}>{t("Sign in")}</ButtonLink>}>
+            {t("Sign in to add people or change link access.")}
+          </Banner> : !panel.canManageMembers && !panel.canManageSharing && !panel.requiresManagementReason && <Banner icon={<ShieldCheck />}>
+            {panel.owner ? t("Only {owner} and people who can edit or manage it can add people or change link access.", { owner: audience.subject({ person: panel.owner, subject: { type: "user" }, subjectName: null }) })
+              : t("Only the owner and people who can edit or manage it can add people or change link access.")}
           </Banner>}
-          {panel?.requiresManagementReason && <Banner title={t("Managing as workspace administrator")} icon={<ShieldCheck />}>
-            <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); setReason(reasonDraft.trim()); }}>
-              <Input value={reasonDraft} maxLength={500} disabled={busy} onChange={event => setReasonDraft(event.target.value)}
-                aria-label={t("Reason for this change")} placeholder={t("Reason, recorded with each change")} />
-              <Button type="submit" size="sm" disabled={busy || !reasonDraft.trim() || reasonDraft.trim() === reason}>{t("Use reason")}</Button>
-            </form>
-          </Banner>}
-          {panel && <SharePeople panel={panel} enabled={canManageMembers && !unready && !link.busy} request={managedRequest}
-            searchRef={searchRef} search={access.search} onBusy={setSavingPeople} onChange={grantChanged} onReload={() => void access.load()}
-            onMore={() => { if (panel.nextCursor) void access.load(panel.nextCursor); }}
-            onIndependentLink={canManageSharing ? () => void show("links", true) : undefined} />}
-          <DocumentSharingSettings link={link} canManage={canManageSharing} audience={audience} accessFailed={access.failed} independent={independent?.label}
-            disabled={savingPeople || unready} action={action} onAction={setAction} draft={draft} onDraft={setDraft} onSaved={linkSaved}
-            onSettingSaved={announceChange} />
-          <div className={cn("flex min-h-8 items-center gap-2 empty:hidden sm:min-h-7", small)} role="status">
-            {link.busy ? t("Updating permissions…") : link.saved && !link.failed && !access.failed && t("Sharing settings updated")}
-          </div>
+          <SharePeople panel={panel} controller={controller} searchRef={searchRef} onStart={() => setCopied(null)} />
+          <ShareLink panel={panel} link={link ?? null} onAsk={start} />
         </>}
-        {tab === "views" && <ShareViews slug={slug} managedRequest={managedRequest} />}
-        {tab === "links" && <fieldset className={cn(fieldset, "gap-4")} disabled={!canManageSharing}>
-          <p className={hint}>{t("Each link has its own access and comment settings. Main link settings do not override them.")}</p>
-          <ShareLinks slug={slug} visibility={visibility} managedRequest={managedRequest} initialCreating={creatingLink}
-            onDirtyChange={dirty => { linksDirty.current = dirty; }}
-            onRequestPrivate={async () => { if (await show("main") && link.data) setDraft(pendingAudience(link.data.policy, "private")); }} />
-          {link.data && <p className={cn(hint, "flex items-center gap-2")}><Link2 size={16} aria-hidden="true" className="flex-none" /><span>{t("Main link access")}: {audienceText.label(accessAudience(link.data.policy))}</span></p>}
-        </fieldset>}
-      </div>
-    </Dialog>
-  </ToastProvider>;
+    </div>
+  </Dialog>;
+}
+
+/** A workspace administrator says once why they change someone else's artifact. */
+function Reason({ reason, onReason }: { reason: string; onReason: (reason: string) => void }) {
+  const { t } = useUi(), [draft, setDraft] = useState("");
+  return <Banner title={t("Managing as workspace administrator")} icon={<ShieldCheck />}>
+    {reason ? t("Recorded with each change: {reason}", { reason }) : <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); onReason(draft.trim()); }}>
+      <Input value={draft} maxLength={500} onChange={event => setDraft(event.target.value)} aria-label={t("Reason for this change")} placeholder={t("Reason, recorded with each change")} />
+      <Button type="submit" size="sm" disabled={!draft.trim()}>{t("Use reason")}</Button>
+    </form>}
+  </Banner>;
 }
