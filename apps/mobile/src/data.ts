@@ -31,6 +31,7 @@ export function tellApart(library: Library, all: Library[]) {
 
 /** An account that the person has just signed out of. */
 export interface Left {
+  /** The library's, and whose it was if another one here has the same name. */
   name: string;
   baseUrl: string;
   /** The server has ended the sign-in too. Otherwise it may still list this phone. */
