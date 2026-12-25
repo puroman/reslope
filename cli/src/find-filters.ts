@@ -76,7 +76,7 @@ const titles = { owned: "My artifacts", feed: "In this folder", pinned: "My pins
 const names = { owned: "mine", feed: "folder", pinned: "pinned", collab: "shared-with-me", public: "public" };
 
 export function filteredFind(session: Session, statusLabel: (status?: ArtifactStatus) => string) {
-  const { io, client, base, emit, json, next } = session, { say } = adminTools(session);
+  const { io, client, base, emit, json, next, anonymous } = session, { say } = adminTools(session);
   const noFolder = (id: string, command?: string) => new CliError(t("There is no folder with the ID {id} here.", { id }), EXIT.failed, { code: "not_found", next: command ?? null });
 
   /** Behind the last page the server sends the last one again, and an unknown folder gives everything. Its answer names what it did. */
@@ -103,6 +103,7 @@ export function filteredFind(session: Session, statusLabel: (status?: ArtifactSt
   }
 
   async function browse(words: string[], flags: Flags) {
+    if (anonymous()) usage("These filters are for the library of an account. With --anonymous, find takes no filters, or words to search for");
     const { scope, params, repeat } = plan(words, flags), { limit = 50, folder } = flags, start = flags.cursor === undefined ? 0 : cursorOf(flags.cursor);
     const c = client();
     if (folder !== undefined && !(await c.listFolders()).folders.some(row => row.id === folder)) throw noFolder(folder, next("folders list"));

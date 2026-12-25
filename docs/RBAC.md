@@ -90,7 +90,8 @@ New artifacts start with your own default from **Settings → New artifacts**, o
 workspace, or else that of the server. A change to a default does not touch existing
 artifacts.
 
-You can also share a folder or your whole collection. The app first shows what will change. Your own
+You can also share a folder or your whole collection with `reslope folders share`
+([details](../cli/README.md#share-a-folder-or-the-whole-library)). It first shows what will change. Your own
 artifacts in it then follow its setting, until you choose another one for a single artifact. A folder wins
 over the collection. When you stop sharing, they go back to the next setting that applies, which is not
 always private.

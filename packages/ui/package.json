@@ -5,9 +5,8 @@
   "type": "module",
   "exports": {
     "./collection": "./feed/shared-collection.tsx",
-    "./sharing/scope-dialog": "./sharing/scope-dialog.tsx",
+    "./sharing/delete-folder-dialog": "./sharing/delete-folder-dialog.tsx",
     "./sharing/policy-fields": "./sharing/policy-fields.tsx",
-    "./sharing/sharing-help": "./sharing/sharing-help.tsx",
     "./sharing/audience-text": "./sharing/audience-text.ts",
     "./runtime": "./runtime.tsx",
     "./me-redirect": "./me-redirect.ts",
@@ -25,7 +24,6 @@
     "./use-phone": "./use-phone.ts",
     "./theme": "./theme.tsx",
     "./reader/reader.css": "./reader/reader.css",
-    "./reader/fork-data-dialog": "./reader/fork-data-dialog.tsx",
     "./reader/download": "./reader/download.ts",
     "./reader/site-data": "./reader/site-data.ts",
     "./reader/viewer-brand": "./reader/viewer-brand.tsx",

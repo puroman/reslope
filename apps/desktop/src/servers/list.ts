@@ -27,6 +27,8 @@ export async function createServers(nameOf: (account: Account) => string | undef
     const connection = (await connections()).find(item => item.id === id);
     if (!connection) return null;
     if (await isKept(id)) await kept.setCurrent(id);
+    // It can have been removed meanwhile.
+    if (leaving.has(id)) return null;
     currentId = id;
     return connection;
   }

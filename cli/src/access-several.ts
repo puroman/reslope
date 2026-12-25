@@ -1,6 +1,6 @@
 /** `reslope access set` and `access show` for several artifacts, and `reslope defaults`: the sharing my new artifacts start with. */
 import { InvalidArgumentError, Option, type Command } from "commander";
-import { quote } from "./arguments.js";
+import { quote, reads } from "./arguments.js";
 import { audienceHelp, audiences, audienceText, opensFurther, ourWord, serverWord, type Audience } from "./audience.js";
 import type { Session } from "./cli.js";
 import type { FollowedPolicy, ReslopeClient, SharingDefaults, SharingPreview } from "./client.js";
@@ -86,7 +86,7 @@ export function severalCommands(session: Session, tools: Tools) {
       emit({ ...details, stopFollowing, effects, changed: true, dryRun }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], title, ...lines, ...effects]));
     });
 
-  access.command("show").description(t("Show who can open my artifacts, whether readers may comment, and where that comes from")).argument("<slug...>", t("identifiers of my own artifacts, up to 100"))
+  reads(access.command("show")).description(t("Show who can open my artifacts, whether readers may comment, and where that comes from")).argument("<slug...>", t("identifiers of my own artifacts, up to 100"))
     .addHelpText("after", t("It comes from your own choice (manual), a shared folder (folder), your shared library (all) or the sharing defaults (default). What came from the defaults stays when the defaults change. Exit code 5: some are not there or not your own; each is named. For an artifact of somebody else, use access SLUG."))
     .action(async (names: string[]) => {
       const slugs = distinct(names, STATES), { states } = await client().sharingSummary(slugs), notFound = slugs.filter(slug => !Object.hasOwn(states, slug));
@@ -137,7 +137,7 @@ export function severalCommands(session: Session, tools: Tools) {
     emit({ ...view(workspace, after), changed: true, before, openToMore: opens(after), effects, dryRun }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], title(after), ...text(after), ...effects]));
   }
   const asks = t("It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).");
-  inWorkspace(defaults.command("show").description(t("Show the access that my new artifacts start with, and the default of the workspace"))).addHelpText("after", facts().join(" "))
+  inWorkspace(reads(defaults.command("show")).description(t("Show the access that my new artifacts start with, and the default of the workspace"))).addHelpText("after", facts().join(" "))
     .action(async ({ workspace: id }: { workspace?: string }) => {
       const c = client(), workspace = await find(c, id), now = await c.sharingDefaults(workspace.id);
       emit(view(workspace, now), () => say([t("Workspace: {workspace}", { workspace: place(workspace) }), ...text(now)]));
