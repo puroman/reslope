@@ -40,7 +40,7 @@ export default function DefaultSharingSettings({ tenantId }: { tenantId: string 
       {error && <Banner tone="danger" announce="assertive">{t(error)}</Banner>}
       {!draft && !error && <SettingsRows aria-busy="true"><SettingsItemSkeleton /><SettingsItemSkeleton /></SettingsRows>}
       {draft && <form className="sharing-defaults-form grid min-w-0 gap-4" onSubmit={event => void save(event)}>
-        <SettingsRows><PolicyFields layout="rows" value={draft} onChange={policy => { setDraft(policy); setSaved(false); }} disabled={busy} /></SettingsRows>
+        <SettingsRows><PolicyFields value={draft} onChange={policy => { setDraft(policy); setSaved(false); }} disabled={busy} /></SettingsRows>
         <Banner tone="success" icon={<CheckCircle2 />} title={<>{t("Effective settings")}: <PolicySummary policy={draft} /></>}>
           {t("Applies to newly created documents")}
         </Banner>
