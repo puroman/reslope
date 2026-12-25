@@ -7,8 +7,9 @@ import { ArtifactPage } from "./reader";
 import { NotificationTargetPage } from "./notification-target";
 import { AuthorizationPage, DeviceActivationPage, MainPasscodePage, ReaderRecoveryPage, SharePage } from "./browser-pages";
 import { FeedWorkspace } from "./publish-workspace";
-import { PublicWorkspace, WorkspaceLayout } from "./workspace-layout";
+import { WorkspaceLayout } from "./workspace-layout";
 import { FolderSync } from "./folder-sync";
+import { HomeLink } from "./home-link";
 import { BrowserAnalyticsMount } from "./browser-analytics";
 import { WelcomeNotice } from "./welcome-notice";
 import { adminNav } from "./admin-routes";
@@ -48,7 +49,6 @@ export function Shell() {
   const recovery = data.page === "reader-denied" || data.page === "reader-version-missing" ? data : null;
   const guide = data.page === "agent-setup" || data.page === "agent-reference" ? data : null;
   const accountPage = isAccountPage(data) ? data : null;
-  const activation = data.page === "activate" ? data : null;
   const adminPage = data.page === "admin-console" ? data : null;
   const adminTitle = adminPage && adminNav.find(item => item.href === (
     adminPage.view === "tenant" ? "/admin/tenants" : pathname.replace(/\/$/, "")
@@ -73,13 +73,12 @@ export function Shell() {
         : adminPage ? <WorkspaceLayout account={adminPage.account} section="admin"
         headerCenter={adminTitle ? <span className="truncate text-base font-medium sm:text-sm">{t(adminTitle)}</span> : undefined}>
         <AdminPage key={adminPage.account.user?.id ?? "operator"} data={adminPage} />
-      </WorkspaceLayout> : activation ? <PublicWorkspace signInEnabled={activation.identity.oidcEnabled}>
-        <DeviceActivationPage key={activation.code} identity={activation.identity} initialCode={activation.code} basename={base} t={t} />
-      </PublicWorkspace> : landing ? <AccountLanding instance={data.instance} /> : data.page === "home" ? <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
+      </WorkspaceLayout> : landing ? <AccountLanding instance={data.instance} /> : data.page === "home" ? <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
         {listing && <Directory key={pathname + search} listing={listing} t={t} />}
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
         : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
+        {data.page === "activate" && <DeviceActivationPage key={data.code} identity={data.identity} initialCode={data.code} basename={base} t={t} />}
         {data.page === "authorize" && <AuthorizationPage result={data.authorization} basename={base} t={t} />}
         {data.page === "share" && <SharePage page={data} basename={base} t={t} />}
         {data.page === "artifact" && <ArtifactPage key={JSON.stringify([data.artifact.slug, data.artifact.management?.viewerId])}
@@ -91,11 +90,9 @@ export function Shell() {
             data.page === "unavailable" ? <Server size={20} /> : data.page === "forbidden" ? <LockKeyhole size={20} />
               : data.page === "gone" ? <FileX size={20} /> : <Search size={20} />
           }>
-            {data.page === "unavailable"
-              ? <ButtonLink href={path(pathname + search)}>{t("Try again")}</ButtonLink>
-              : <ButtonLink component={RouterLink} href={data.page === "forbidden" ? "/?scope=public" : "/"}>
-                {data.page === "forbidden" ? t("Browse public artifacts") : t("Back to home")}
-              </ButtonLink>}
+            {data.page === "unavailable" ? <ButtonLink className="w-full" variant="primary" size="lg" href={path(pathname + search)}>{t("Try again")}</ButtonLink>
+              : data.page === "forbidden" ? <ButtonLink className="w-full" variant="primary" size="lg" component={RouterLink} href="/?scope=public">{t("Browse public artifacts")}</ButtonLink>
+              : <HomeLink t={t} />}
           </FocusCard>
         )}
       </main>}

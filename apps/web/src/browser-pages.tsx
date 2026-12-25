@@ -1,14 +1,13 @@
-import { RouterLink } from "./router-link";
 import { Button, ButtonLink, Field, FocusCard, Input } from "@reslope/ui/design";
-import { ReaderAccessDenied, ReaderVersionMissing } from "@reslope/ui/reader/access-notice";
 import MainPasscodeForm from "@reslope/ui/reader/main-passcode-entry";
 import { ForgetUnavailableVisit } from "./recent-directory";
 import { ArtifactPage } from "./reader";
 import type { BrowserIdentity } from "@reslope/contracts/browser";
 import { useState } from "react";
 import { SignInLinks } from "./approval";
-import { LockKeyhole, UserX, FileX } from "lucide-react";
+import { FileX, History, LockKeyhole, UserX } from "lucide-react";
 import { focusFeedback, focusStack } from "./focus-classes";
+import { HomeLink } from "./home-link";
 import type { translator } from "./i18n";
 import { usePasscodeSubmit } from "./passcode-submit";
 import { loginPath, mountedPath } from "./paths";
@@ -19,6 +18,7 @@ type Translator = ReturnType<typeof translator>;
 export { AuthorizationPage, SignInLinks } from "./approval";
 export { DeviceActivationPage } from "./device-approval";
 
+/** One button: another account, or the first one. */
 function ReaderRecoveryActions({ identity, basename, t, primary = true }: { identity: BrowserIdentity; basename: string; t: Translator; primary?: boolean }) {
   const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
   async function signIn(switchAccount: boolean) {
@@ -36,10 +36,8 @@ function ReaderRecoveryActions({ identity, basename, t, primary = true }: { iden
     }
   }
   return <>
-    {!identity.user && identity.oidcEnabled
-      ? <Button variant={primary ? "primary" : "secondary"} disabled={status === "busy"} onClick={() => void signIn(false)}>{t("Sign in and retry")}</Button>
-      : <Button variant={primary ? "primary" : "secondary"} disabled={status === "busy"} onClick={() => location.reload()}>{t("Retry access")}</Button>}
-    {identity.user && identity.oidcEnabled && <Button disabled={status === "busy"} onClick={() => void signIn(true)}>{t("Switch account")}</Button>}
+    {identity.oidcEnabled && <Button {...primary && { variant: "primary", size: "lg", className: "w-full" }} disabled={status === "busy"}
+      onClick={() => void signIn(Boolean(identity.user))}>{identity.user ? t("Switch account") : t("Sign in")}</Button>}
     {status === "failed" && <p role="alert">{t("Could not sign out. Please try again.")}</p>}
   </>;
 }
@@ -59,15 +57,33 @@ export function ReaderRecoveryPage({ page, basename, t }: {
   basename: string;
   t: Translator;
 }) {
-  const home = mountedPath(basename, "/");
-  if (page.page === "reader-version-missing") {
-    return <ReaderVersionMissing current={mountedPath(basename, `/s/${encodeURIComponent(page.slug)}`)} home={home} t={t} />;
-  }
-  const { identity } = page;
-  return <ReaderAccessDenied signedIn={Boolean(identity.user)} label={identity.user?.email || identity.user?.displayName}
-    loginEnabled={identity.oidcEnabled} home={home} marker={<ForgetUnavailableVisit />} t={t}>
-    <ReaderRecoveryActions identity={identity} basename={basename} t={t} />
-  </ReaderAccessDenied>;
+  if (page.page === "reader-version-missing") return <main id="main">
+    <FocusCard title={t("Version not found")} glyph={<History size={20} />} description={t("This version does not exist or was deleted.")}>
+      <div className={focusStack}>
+        <ButtonLink variant="primary" size="lg" href={mountedPath(basename, `/s/${encodeURIComponent(page.slug)}`)}>{t("Open current version")}</ButtonLink>
+        <HomeLink quiet t={t} />
+      </div>
+    </FocusCard>
+  </main>;
+  return <main id="main">
+    <ForgetUnavailableVisit />
+    <NoAccess title={t("Access denied")} opens={t("Sign in with your account to open this artifact.")} identity={page.identity} basename={basename} t={t} />
+  </main>;
+}
+
+/** Asks a visitor to sign in, and names the account that did not help. */
+export function NoAccess({ title, opens, identity, basename, t }: { title: string; opens: string; identity: BrowserIdentity; basename: string; t: Translator }) {
+  const { user, oidcEnabled } = identity;
+  const signIn = !user && oidcEnabled;
+  return <FocusCard title={signIn ? t("Sign in to view") : title} glyph={<LockKeyhole size={20} />} description={signIn ? opens : <>
+    {user && <>{t("You are signed in as {account}.", { account: user.email || user.displayName || t("your account") })} </>}
+    {t("Ask the person who sent you this link for access.")}
+  </>}>
+    <div className={focusStack}>
+      <ReaderRecoveryActions identity={identity} basename={basename} t={t} />
+      {!signIn && <HomeLink quiet={oidcEnabled} t={t} />}
+    </div>
+  </FocusCard>;
 }
 
 export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { page: "share" }>; basename: string; t: Translator }) {
@@ -102,16 +118,21 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
   if (share.kind === "login") {
     const returnTo = `/v/${encodeURIComponent(token)}${versionQuery}`;
     return <FocusCard title={t("Sign in to view")} glyph={<LockKeyhole size={20} />}
-      description={t("Sign in with your account to open this shared artifact.")}>
+      description={t("Sign in with your account to open this artifact.")}>
       {instance?.signInEnabled ? <div className={focusStack}><SignInLinks returnTo={returnTo} t={t} /></div>
         : <p className="m-0">{t("This deployment has no sign-in configured yet. Ask the person who shared it for a different link.")}</p>}
     </FocusCard>;
   }
-  const forbidden = share.kind === "forbidden";
-  return <FocusCard title={t(forbidden ? "Your account is not on this link's access list" : "This link is no longer valid")}
-    description={t(forbidden ? "Ask the person who shared this artifact to give you access." : "Ask the person who shared this artifact for a new link.")}
-    glyph={forbidden ? <UserX size={20} /> : <FileX size={20} />}>
-    {!forbidden && <ForgetUnavailableVisit />}
-    <ButtonLink component={RouterLink} href="/">{t("Back to home")}</ButtonLink>
+  if (share.kind === "gone") return <LinkGone t={t} />;
+  return <FocusCard title={t("Access denied")} glyph={<UserX size={20} />}
+    description={t("Your account is not on this link's access list. Ask the person who shared this artifact for access.")}>
+    <HomeLink t={t} />
+  </FocusCard>;
+}
+
+export function LinkGone({ t }: { t: Translator }) {
+  return <FocusCard title={t("This link is no longer valid")} description={t("Ask the person who shared it for a new link.")} glyph={<FileX size={20} />}>
+    <ForgetUnavailableVisit />
+    <HomeLink t={t} />
   </FocusCard>;
 }

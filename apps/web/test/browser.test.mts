@@ -300,13 +300,25 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.setJavaScriptEnabled(true);
     assert.equal((await page.goto(api.apiUrl + "/activate?code=NOT-VALID"))!.status(), 200);
     await page.waitForFunction(() => !document.getElementById("web-state"));
-    await page.click("main button[type=submit]");
-    await page.waitForSelector("main [role=alert]");
-    assert.match(await page.$eval("main [role=alert]", alert => alert.textContent), /invalid, expired or already used/);
+    assert.equal(await page.$(".site-header, footer"), null);
+    const place = () => page.$eval("main button[type=submit]", button => [button.getBoundingClientRect().top, scrollY, document.documentElement.scrollHeight - innerHeight]);
+    const wide = page.viewport();
+    for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewport(size);
+      await page.goto(api.apiUrl + "/activate?code=NOT-VALID");
+      await page.waitForFunction(() => !document.getElementById("web-state"));
+      const before = await place();
+      assert.deepEqual(before.slice(1), [0, 0], "The page fits the window");
+      await page.click("main button[type=submit]");
+      await page.waitForSelector("main [role=alert]");
+      assert.deepEqual(await place(), before, "A wrong code moves nothing");
+    }
+    await page.setViewport(wide);
+    assert.match(await page.$eval("main [role=alert]", alert => alert.textContent), /wrong, expired or already used/);
     await page.$eval("main input[name=user_code]", input => input.select());
     await page.type("main input[name=user_code]", "ABCD-1234");
     await page.click("main button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Back to your terminal");
+    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Allowed");
     assert.deepEqual(api.approvals.at(-1), { code: "ABCD-1234", origin: new URL(api.apiUrl).origin });
     await page.goto(api.apiUrl + "/activate?code=MORE-1234");
     await page.waitForFunction(() => !document.getElementById("web-state"));
@@ -314,7 +326,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForSelector('main [aria-label="Requested permissions"]');
     assert.equal(api.approvals.at(-1).code, "ABCD-1234");
     await page.click("main button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Back to your terminal");
+    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Allowed");
     assert.deepEqual(api.approvals.at(-1).scopes, ["sign-ins", "workspaces", "admin"]);
 
     await page.goto(api.apiUrl + "/?scope=public");

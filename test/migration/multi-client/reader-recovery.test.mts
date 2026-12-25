@@ -38,7 +38,7 @@ for (const mount of ["", "/migration"]) {
       assert.equal(response!.status(), 403);
       assert.equal(response!.headers()["cache-control"], "private, no-store");
       assert.doesNotMatch(await response!.text(), /Confidential recovery fixture|<iframe/);
-      assert.equal(await page.$eval("main h1", el => el.textContent), "Access denied");
+      assert.equal(await page.$eval("main h1", el => el.textContent), "Sign in to view");
 
       const login = async (button: any, account: FeedAccount, switching: any) => {
         const signIn = page.waitForRequest(request => new URL(request.url()).pathname === mount + "/api/auth/login", { timeout: 10_000 });
@@ -53,11 +53,10 @@ for (const mount of ["", "/migration"]) {
         assert.equal(page.url(), bookmarked);
         return result;
       };
-      assert.equal((await login("Sign in and retry", "team", false))!.status(), 403);
-      assert.match(await page.$eval("main", el => el.innerText), /Current account: member@team.example.test/);
-      const retry = page.waitForNavigation({ waitUntil: "domcontentloaded" });
-      await page.locator('main ::-p-aria([name="Retry access"][role="button"])').click();
-      assert.equal((await retry)!.status(), 403);
+      assert.equal((await login("Sign in", "team", false))!.status(), 403);
+      assert.equal(await page.$eval("main h1", el => el.textContent), "Access denied");
+      assert.match(await page.$eval("main", el => el.innerText), /You are signed in as member@team\.example\.test\./);
+      assert.deepEqual(await page.$$eval("main :is(a, button)", ways => ways.map(way => way.textContent)), ["Switch account", "Back to home"]);
 
       const logout = page.waitForResponse(response => new URL(response.url()).pathname === mount + "/api/v1/auth/logout");
       assert.equal((await login("Switch account", "owner", true))!.status(), 200);

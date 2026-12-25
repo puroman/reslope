@@ -4,6 +4,12 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Changed
+
+- **The pages before an artifact are much plainer.** Approving a program, "Access denied", "Page not found" and a link that no longer works each show a title, one or two sentences and one main button. The approval still says who the program acts as, what it may do and how to stop it.
+- **Without signing in, a private artifact asks you to sign in.** With an account that has no access, the page names it and offers "Switch account".
+- **A shared folder looks like the library.** Its cards have pictures, and the name of the person who shared it stands once at the top. "Can comment" and the workspace on each card are gone.
+
 ## 0.3.6 (2026-12-25)
 
 The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.

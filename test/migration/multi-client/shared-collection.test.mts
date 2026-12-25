@@ -46,9 +46,9 @@ for (const mount of ["", "/migration"]) {
     const address = collection + "?" + new URLSearchParams({ folder: folder.id, q: "report" });
     const anonymous = await openPage(reader, address);
     assert.doesNotMatch(await anonymous.text(), /Field report|Research/);
-    await reader.waitForFunction(() => document.querySelector("main h1")?.textContent === "Sign in to view this collection");
+    await reader.waitForFunction(() => document.querySelector("main h1")?.textContent === "Sign in to view");
     assert.doesNotMatch(await reader.$eval("body", body => body.innerText), /Field report|Research/);
-    await reader.locator('main ::-p-aria([name="Sign in"])').click();
+    await reader.locator('main ::-p-aria([name="Sign in"][role="button"])').click();
     const account = await reader.waitForSelector("button[name=account][value=collaborator]");
     await Promise.all([reader.waitForNavigation({ waitUntil: "domcontentloaded" }), account!.click()]);
     await settleWelcome(reader);
@@ -64,7 +64,7 @@ for (const mount of ["", "/migration"]) {
       await request.continue().catch(() => {});
     };
     const searchText = () => reader.$eval("input[type=search]", input => input.value);
-    const allSites = '::-p-aria([role="tab"]) ::-p-text(All sites)';
+    const everywhere = '::-p-aria([role="tab"]) ::-p-text(All)';
     await reader.setRequestInterception(true);
     reader.on("request", late);
     await (await reader.$("input[type=search]"))!.click({ count: 3 });
@@ -74,12 +74,12 @@ for (const mount of ["", "/migration"]) {
     await sleep(1000);
     assert.equal(await searchText(), "budget", "A late answer leaves newer text alone");
     await filters(reader, folder.id, "budget");
-    await reader.locator(allSites).click();
+    await reader.locator(everywhere).click();
     await filters(reader, null, "budget");
     await reader.goBack();
     await filters(reader, folder.id, "budget");
     await shows(reader, []);
-    await reader.locator(allSites).click();
+    await reader.locator(everywhere).click();
     await reader.focus("input[type=search]");
     await reader.keyboard.press("End");
     await reader.keyboard.type(" rep", { delay: 40 });
@@ -91,7 +91,7 @@ for (const mount of ["", "/migration"]) {
     await openPage(reader, address);
     await shows(reader, ["Field report"]);
 
-    await reader.locator('::-p-aria([role="tab"]) ::-p-text(All sites)').click();
+    await reader.locator(everywhere).click();
     await shows(reader, ["Field report", "Budget report"]);
     await filters(reader, null, "report");
     await reader.goBack();
