@@ -58,7 +58,7 @@ export function severalCommands(session: Session, tools: Tools) {
       if (discover !== undefined && (!open || audience === "public" && !discover)) usage("--discover and --no-discover are for --audience unlisted; public always means listed in Discover");
       if (audience === "passcode") {
         if (slugs.length > 1) usage("--audience passcode is for one artifact at a time, because each has a passcode of its own");
-        return setPasscode(slugs[0], comments, { ...place, dryRun, yes });
+        return setOne(slugs[0], { audience, comments }, { ...place, dryRun, yes });
       }
       if (place.out !== undefined || place.showPasscode) usage("--out and --show-passcode are for --audience passcode");
       if (!audience && !comments) usage("Give at least one of --audience and --comments");
@@ -96,7 +96,7 @@ export function severalCommands(session: Session, tools: Tools) {
         say(rows.map(({ slug, policy, source, sourceName }) => `${slug}  ${policyText(policy)} (${originText(source, sourceName)})`)));
       if (notFound.length) throw new CliError(missing, EXIT.partly);
     });
-  const setPasscode = mainLinkCommands(session, access, tools);
+  const setOne = mainLinkCommands(session, access, tools);
 
   const defaults = program.command("defaults").description(t("The access that my new artifacts start with, in each workspace"));
   const facts = () => [
