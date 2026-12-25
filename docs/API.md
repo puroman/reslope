@@ -667,7 +667,7 @@ Send the cookie from publication to `GET /api/v1/anonymous-feed` without signing
 
 ### Find people
 
-`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in. An app needs `artifacts:read` or gets 403.
+`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in. An app needs `artifacts:read` or `artifacts:write`, or gets 403.
 
 | Field | Type | What it says |
 | --- | --- | --- |
