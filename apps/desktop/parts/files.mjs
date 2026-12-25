@@ -4,8 +4,6 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 const { platform, arch } = process, mac = platform === "darwin", library = mac ? "dylib" : "so";
-/** The keeper is in #391. With it in main, this becomes true. */
-export const withKeeper = false;
 export const nativePackages = [`@img/sharp-${platform}-${arch}`, `@img/sharp-libvips-${platform}-${arch}`];
 
 const packages = "server/app/node_modules/", shared = "postgres/share/postgresql/", pdf = "server/public/vendor/pdfjs/";
@@ -15,7 +13,7 @@ const expected = [
   ["version.json", 1, 1],
   ["bin/bun", 1, mac ? 140_000 : arch === "x64" ? 165_000 : 150_000],
   ["bin/reader", 1, 1500],
-  ...withKeeper ? [["bin/keeper", 1, 100]] : [],
+  ["bin/keeper", 1, 100],
   ["postgres/bin/initdb", 1, 400],
   ["postgres/bin/postgres", 1, 12_000],
   [`postgres/lib/${mac ? "libpq.5.dylib" : "libpq.so.5"}`, 1, 500],
