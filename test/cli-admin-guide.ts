@@ -78,7 +78,7 @@ export async function runAdminGuide(dir: string) {
   expect(blocks.filter(block => block.notRun)).toEqual([{ ...install, notRun: "installation" }]);
   const steps = blocks.filter(block => !block.notRun).flatMap(block => block.lines).filter(line => line.trim()).map(line => {
     const [, command, comment = ""] = /^(.*?)(?:\s+# (.*))?$/.exec(line)!;
-    expect(command, "Only these programs may run here").toMatch(/^(reslope|export|unset|umask|sed|grep) /);
+    expect(command, "Only these programs may run here").toMatch(/^(set \+x$|(reslope|export|unset|umask|sed|grep) )/);
     return { command, comment };
   });
   // The text names no command that is not run. It may leave out the end of one.
@@ -158,7 +158,7 @@ process.exitCode = await run(process.argv.slice(2));
       /** Takes what it understands out of the comment. */
       const each = (pattern: string, check: (...groups: string[]) => void) => { left = left.replace(new RegExp(pattern, "g"), (_, ...groups) => { checks++; check(...groups); return ""; }); };
       let exit = 0;
-      each("^exit (\\d)", digit => { exit = Number(digit); });
+      each("^exit (\\d+)", digit => { exit = Number(digit); });
       expect(code, where).toBe(exit);
 
       const file = / > (\S+\.json)$/.exec(command)?.[1], json = command.includes(" --json");
@@ -167,6 +167,7 @@ process.exitCode = await run(process.argv.slice(2));
         const hidden = rows(answer).flatMap(({ url, token }) => [url, token]).filter(value => typeof value === "string");
         expect(hidden, `${written}: the file has no secret`).not.toEqual([]);
         secrets.push(...hidden);
+        for (const secret of hidden) expect((out + err).includes(secret), `${written}\nshows the link`).toBe(false);
       }
       each(`"([\\w.]+)": ("[^"]*"|\\[[^\\]]*\\]|-?\\d+|true|false|null|${NAME})(?: for ([\\w@.-]+))?`, (key, value, whom) => {
         const wanted = JSON.parse(value.replace(new RegExp(`^${NAME}$|(?<=\\[)${NAME}(?=\\])`), name => JSON.stringify(known(name)))), row = values.get(whom) ?? whom;
@@ -182,10 +183,12 @@ process.exitCode = await run(process.argv.slice(2));
       each(`^prints (${NAME})`, name => expect(out.trim(), where).toBe(known(name)));
       expect(left, `${written}: a part of the comment is not checked`).not.toMatch(/["[\]{}]|\bexit\b|\bprints\b|\bis \./);
       if (json) expect(checks, `${written}: nothing says what to check`).toBeGreaterThan(0);
-      if (/^(export|unset|umask) /.test(command)) environment.push(command);
+      if (/^(export|set|umask|unset) /.test(command)) environment.push(command);
 
       const error = code && !out ? answer.error as { next?: string; message: string } | undefined : undefined;
-      const said = error?.next ? [error.next] : (error?.message ?? err).match(/\breslope --(?:base|account)=.*$/gm) ?? [], expected = followUps[written];
+      const inText: string[] = (error?.message ?? err).match(/\breslope --(?:base|account)=.*$/gm) ?? [];
+      // The text can go on behind the command that `next` has alone.
+      const said = error?.next ? [error.next, ...inText.filter(line => !line.startsWith(error.next!))] : inText, expected = followUps[written];
       // The same command stands in the guide with and without the power, and only the refusal names the next one.
       if (!expected || !said.length && !code && steps.some(step => step.command === written && step.comment.startsWith("exit"))) { expect(said, `${where}\nnames a command that the list does not have`).toEqual([]); continue; }
       seen.add(written);
