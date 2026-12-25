@@ -293,7 +293,7 @@ Options:
   --dry-run   show every step and what it does, and send no change
   --yes       do it without asking
   -h, --help  display help for command
-Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. What the file does not mention stays as it is. The whole file is checked first; then the steps are sent one by one, and it stops at the first that fails. Exit codes: 0 done or nothing to do, 2 the file is wrong, 4 the server changed since the export or meanwhile, 5 only some steps are done. The answer lists what is done, what failed and what is not done. Nothing is undone.",
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. What the file does not mention stays as it is. The whole file is checked first; then the steps are sent one by one, and it stops at the first that fails. Exit codes: 0 done or nothing to do, 2 the file is wrong, 4 the server changed since the export or meanwhile, 5 something was saved, but not everything. A file with an old revision is refused only if it would change something. The answer lists what is done, what failed and what is not done. Nothing is undone.",
   "reslope admin artifacts": "Usage: reslope admin artifacts [options] [command]
 
 Find any artifact on the server, take it down, delete it, bring it back, and
