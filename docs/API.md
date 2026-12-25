@@ -312,7 +312,7 @@ Shared data and comments are not included.
 **See and change who can open any artifact.** These addresses under `/api/v1/admin/artifacts/<slug>/` take and answer the same as those of the owner under `/api/v1/artifacts/<slug>/`:
 
 - `GET, PUT sharing`: the access level, and with `?panel=1` the people and roles
-- `GET, PUT main-sharing`: the main link with its passcode
+- `GET, PUT main-sharing`: the main link with its passcode. `GET` also has `artifact` with the `title`, `tenantId`, `ownerId` and `takenDownAt`
 - `GET, POST shares`; `PATCH, DELETE shares/<shareId>`; `POST, DELETE shares/<shareId>/grants`: separate links and who is invited to them
 - `GET, POST bindings`; `PATCH, DELETE bindings/<id>`: roles. They work like `/api/v1/authorization/bindings`, but without `resource`, because the address names the artifact
 

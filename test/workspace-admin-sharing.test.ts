@@ -50,13 +50,15 @@ const state = () => Promise.all(["SELECT id, visibility FROM sites ORDER BY id",
   "SELECT id, policy, mode, revoked_at FROM site_shares ORDER BY id"].map(sql => rbacQuery(sql)));
 
 it("gives an administrator of the workspace what the browser gives them, with a record", async () => {
-  const { ada, mine, id, sent, entries, browser } = await start(), everyday = "/api/v1/artifacts/" + mine.slug;
+  const { ada, ben, mine, id, sent, entries, browser } = await start(), everyday = "/api/v1/artifacts/" + mine.slug;
   for (const path of ["/sharing", "/sharing?panel=1", "/main-sharing", "/shares"]) {
     const [web, power] = [await send("GET", everyday + path, browser), await send("GET", admin(mine.slug) + path, sent)];
     expect([path, power.status]).toEqual([path, 200]);
     expect(web.status, path).toBe(200);
-    // The panel tells a browser that it has to send a reason.
-    expect({ ...power.json, requiresManagementReason: 0 }, path).toEqual({ ...web.json, requiresManagementReason: 0 });
+    // The panel tells a browser that it has to send a reason, and only this address names the artifact.
+    const { artifact, ...answer } = power.json;
+    expect({ ...answer, requiresManagementReason: 0 }, path).toEqual({ ...web.json, requiresManagementReason: 0 });
+    expect(artifact, path).toEqual(path === "/main-sharing" ? { title: expect.any(String), tenantId: INIT_TENANT, ownerId: ben.id, takenDownAt: null } : undefined);
   }
   for (const [method, path, ...data] of calls) expect((await send(method, admin(mine.slug) + path, sent, ...data)).status, method + path).toBeLessThan(300);
   const saved = await entries(mine.slug);
@@ -140,4 +142,5 @@ it("leaves the access alone while the artifact is taken down, as in the browser"
   await rbacQuery("UPDATE sites SET taken_down_at=1 WHERE slug=$1", [mine.slug]);
   const [power, web] = [await send("PUT", admin(mine.slug) + "/sharing", sent, ...change), await send("PUT", `/api/v1/artifacts/${mine.slug}/sharing`, browser, ...change)];
   expect([power.status, power.text]).toEqual([403, web.text]);
+  expect((await made("GET", admin(mine.slug) + "/main-sharing", sent)).artifact.takenDownAt).toBe(1);
 });
