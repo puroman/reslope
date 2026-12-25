@@ -94,25 +94,34 @@ export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
 
 function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onLink"]; onFail: Props["onFail"]; onStop: () => void }) {
   const view = useRef<WebView<object>>(null);
-  const [folder, setFolder] = useState({ now: folderOf(uri), before: "" });
-  if (folder.now !== folderOf(uri)) setFolder({ now: folderOf(uri), before: folder.now });
+  const [answered, setAnswered] = useState(false), [first] = useState(uri);
+  // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
+  const address = answered ? uri : first, folder = folderOf(address);
+  /** The newest folder first, then those that the page may still have. */
+  const [folders, setFolders] = useState([folder]);
+  if (folders[0] !== folder) setFolders([folder, ...folders]);
   /** The only script of the app in a page: its links and files go on under the new address. It gives no answer. */
   const renew = useCallback(() => {
-    if (!folder.before) return;
-    const [before, now] = [folder.before, folder.now].map(each => JSON.stringify(each));
-    view.current?.injectJavaScript(`try{const base=document.querySelector("base");base.href=base.href.replace(${before},()=>${now})}catch{}void 0`);
-  }, [folder]);
+    const [now, ...before] = folders;
+    if (before.length) view.current?.injectJavaScript(`try{const base=document.querySelector("base");base.href=${JSON.stringify(before)}.reduce((all,each)=>all.replace(each,()=>${JSON.stringify(now)}),base.href)}catch{}void 0`);
+  }, [folders]);
   useEffect(renew, [renew]);
 
-  const [answered, setAnswered] = useState(false);
-  const late = useEffectEvent(() => onFail("unreachable"));
+  /** Only the first word counts: more can follow before the view is gone. */
+  const told = useRef(false);
+  const fail: Props["onFail"] = why => {
+    if (told.current) return;
+    told.current = true;
+    onFail(why);
+  };
+  const late = useEffectEvent(() => fail("unreachable"));
   useEffect(() => {
     if (answered) return;
     const timer = setTimeout(late, SLOW);
     return () => clearTimeout(timer);
   }, [answered]);
 
-  const begun = useRef(false), loaded = useRef(false);
+  const begun = useRef(false);
   const touch = useRef({ inPlace: false, x: 0, y: 0, ended: -Infinity });
   const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
     if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
@@ -132,7 +141,7 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
         {...title}
         ref={view}
         // With the patch, a new address here loads nothing. The page is then kept to the folder of that one.
-        source={{ uri }}
+        source={{ uri: address }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
           if (link && !isPreview(link, uri) && Date.now() - touch.current.ended < TAP.within) onLink(link.href);
@@ -141,17 +150,17 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
         onLoadProgress={({ nativeEvent: { progress } }) => {
           if (progress > 0.15) setAnswered(true);
           // Android is through without having begun if nothing came of the address, such as a download.
-          if (Platform.OS === "android" && progress === 1 && !begun.current) onFail("problem");
+          if (Platform.OS === "android" && progress === 1 && !begun.current) fail("problem");
         }}
         // A page that was on its way during the renewal still has the old address.
-        onLoad={() => { loaded.current = true; renew(); }}
+        onLoad={renew}
         // Only Android says this, as soon as it has a page.
         onLoadStart={() => { begun.current = true; }}
-        // An iPhone gives up a page that is a download and says only this. What the page itself offers later goes nowhere.
-        onFileDownload={({ nativeEvent }) => { if (!loaded.current && nativeEvent.downloadUrl === uri) onFail("problem"); }}
+        // An iPhone gives up a page that is a download and says only this. With the patch it does not tell of any other download.
+        onFileDownload={() => fail("problem")}
         // Both tell of the page itself, never of a picture or a script in it.
-        onError={() => onFail("unreachable")}
-        onHttpError={({ nativeEvent: { statusCode } }) => onFail(statusCode === 404 || statusCode === 410 ? "missing" : "problem")}
+        onError={() => fail("unreachable")}
+        onHttpError={({ nativeEvent: { statusCode } }) => fail(statusCode === 404 || statusCode === 410 ? "missing" : "problem")}
         onContentProcessDidTerminate={onStop}
         onRenderProcessGone={onStop}
       />
@@ -173,7 +182,9 @@ function web(address: string) {
 
 /** Whether it leads to a preview on the server of that page. Such an address holds the key to an artifact, so it stays in here. */
 function isPreview({ hostname, pathname }: URL, page: string) {
-  if (hostname !== new URL(page).hostname) return false;
+  // With a dot at its end it is the same host.
+  const [link, own] = [hostname, new URL(page).hostname].map(host => host.replace(/\.$/, ""));
+  if (link !== own) return false;
   try {
     return /\/api\/+preview(\/|$)/i.test(decodeURIComponent(pathname));
   } catch {
