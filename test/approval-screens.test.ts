@@ -67,9 +67,9 @@ it("shows an invalid request as text and only links home", async () => {
 });
 
 it.each([
-  ["web", "Only allow connections you started yourself.", "sent back to app.example.org."],
-  ["native", "another app could claim it", "sent back to an app on this device (app.example.org)."],
-  ["loopback", "on your own computer", "sent back to app.example.org."],
+  ["web", "Only allow a connection that you started yourself.", "sent back to app.example.org."],
+  ["native", "Another app could claim that address", "sent back to an app on this device (app.example.org)."],
+  ["loopback", "on your own computer", "sent back to app.example.org, on"],
 ] as const)("shows the %s warning and posts only the request and decision", async (returnKind, warning, destination) => {
   const result: BrowserAuthorization = {
     kind: "consent", clientName: "Example", clientHost: null, accountLabel: user.email,
@@ -77,7 +77,7 @@ it.each([
     requestId: "pending-request", returnKind, returnHost: "app.example.org",
   };
   await show(h(AuthorizationPage, { basename, t, result }));
-  for (const copy of [warning, user.email, destination, "Read", "Change", "Identity", "Email", "constructor"]) {
+  for (const copy of [warning, "registered application", user.email, "revoke this in Settings", destination, "Read", "Change", "Identity", "Email", "constructor"]) {
     expect(host.textContent).toContain(copy);
   }
   const form = host.querySelector("form")!;
@@ -89,10 +89,64 @@ it.each([
   }
 });
 
+const own: Extract<BrowserAuthorization, { kind: "consent" }> = {
+  kind: "consent", clientName: "Reslope app", clientHost: null, accountLabel: "Hana", requestId: "pending-request",
+  scopes: ["openid", "email", "artifacts:read", "artifacts:write", "session"], returnKind: "native", returnHost: "dev.reslope.app",
+};
+
+it.each([
+  ["native", "phone", "another app could take over the sign-in."],
+  ["loopback", "computer", "another program may be asking."],
+] as const)("asks for full access on one short page (%s)", async (returnKind, device, other) => {
+  await show(h(AuthorizationPage, { basename, t, result: { ...own, returnKind } }));
+  expect(host.querySelector("header")!.textContent).toBe(`Approve Reslope on this ${device}?` +
+    "The app gets full access to your account: it can read, publish and comment as you. You are signed in as Hana. You can revoke this in Settings.");
+  expect(host.querySelector(".ds-banner[data-tone=warning]")!.textContent)
+    .toBe(`Allow only if you started signing in from the Reslope app yourself just now. Otherwise deny: ${other}`);
+  const buttons = [...host.querySelectorAll("button")];
+  expect(buttons.map(button => [button.textContent, button.type, button.dataset.variant])).toEqual([
+    ["Allow", "submit", "primary"], ["Deny", "submit", "secondary"], ["Switch account", "button", "ghost"],
+  ]);
+  expect(host.querySelector(".ds-banner")!.compareDocumentPosition(buttons[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(host.contains(document.activeElement)).toBe(false);
+  const form = host.querySelector("form")!;
+  expect([form.method, new URL(form.action).pathname]).toEqual(["post", "/team/oauth/decision"]);
+  for (const [i, decision] of ["allow", "deny"].entries()) {
+    expect([...new FormData(form, buttons[i])]).toEqual([["request", own.requestId], ["decision", decision]]);
+  }
+});
+
+it("keeps the list of permissions for another app that uses the same name", async () => {
+  await show(h(AuthorizationPage, { basename, t, result: { ...own, scopes: ["artifacts:read"] } }));
+  expect(host.querySelector("h1")!.textContent).toBe("Allow Reslope app to use your artifacts?");
+  expect(host.querySelector("[aria-label='Requested permissions']")).not.toBeNull();
+  expect(host.textContent).not.toMatch(/Approve Reslope|Switch account/);
+});
+
+it("signs out before another account signs in, and says when that failed", async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+  const assign = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("location", { pathname: "/team/oauth/authorize", search: "?state=a", hash: "", assign });
+  await show(h(AuthorizationPage, { basename, t, result: own }));
+  await act(async () => host.querySelector<HTMLButtonElement>("button[type=button]")!.click());
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/team/api/v1/auth/logout", expect.objectContaining({ method: "POST" }));
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not sign out. Try again.");
+  expect(assign).not.toHaveBeenCalled();
+});
+
 it("keeps the encoded device code across login without offering approval before sign-in", async () => {
   await show(h(DeviceActivationPage, { basename, t, initialCode: "A+B &", identity: { oidcEnabled: true, user: null } }));
   expect(login("a").searchParams.get("return_to")).toBe("/team/activate?code=A%2BB+%26");
   expect(host.querySelector("form")).toBeNull();
+});
+
+it("says who the program acts as, what it may do and how to stop it, with one button", async () => {
+  await show(h(DeviceActivationPage, { basename, t, initialCode: code, identity: { oidcEnabled: true, user } }));
+  expect(host.querySelector("header")!.textContent).toBe("Allow this program to publish as you?It can read, publish, change and delete artifacts as member@example.org " +
+    "until you revoke it in Settings.");
+  expect(host.querySelector(".ds-banner")!.textContent).toBe("Only allow a code from a program you started yourself, never one somebody sent you.");
+  expect([...host.querySelectorAll("a, button")].map(control => control.textContent.trim())).toEqual(["Allow"]);
 });
 
 it("offers no approval when sign-in is unavailable", async () => {
@@ -123,12 +177,12 @@ async function answering(...answers: [number, object][]) {
 
 it("shows the name, only the powers asked for and the end before it allows them", async () => {
   const sent = await answering([409, { code: "confirm_scopes", ...allowing }], [200, { ok: true }]);
-  for (const copy of ['It calls itself "reslope on <b>mac</b>".', "Manage your workspaces", "Access ends on January 24, 2027", user.email]) expect(host.textContent).toContain(copy);
+  for (const copy of ['It calls itself "reslope on <b>mac</b>".', "Manage your workspaces", "started yourself just now", "Access ends on January 24, 2027", "revoke it in Settings", user.email]) expect(host.textContent).toContain(copy);
   for (const copy of ["Manage your sign-ins", "Manage this server"]) expect(host.textContent).not.toContain(copy);
   expect(sent()).toEqual([{ user_code: code }]);
   await press();
   expect(sent()[1]).toEqual({ user_code: code, scopes: ["workspaces"] });
-  expect(host.querySelector("[role=status]")?.textContent).toBe("Authorized");
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Allowed");
 });
 
 it("goes back without allowing anything", async () => {
@@ -140,8 +194,8 @@ it("goes back without allowing anything", async () => {
 });
 
 it.each([
-  [403, { code: "role_required", scope: "admin" }, "a power that your account does not have"],
-  [409, { code: "confirm_scopes", ...allowing, scopes: ["workspaces", "everything"] }, "authorization failed"],
+  [403, { code: "role_required", scope: "admin" }, "more than your account can do"],
+  [409, { code: "confirm_scopes", ...allowing, scopes: ["workspaces", "everything"] }, "Could not allow the program"],
 ])("offers no approval after %i %j", async (status, body, message) => {
   await answering([status, body]);
   expect(host.querySelector("[role=alert]")?.textContent).toContain(message);
@@ -167,12 +221,12 @@ it("waits for explicit approval, refuses redirects and never displays the respon
     headers: { "content-type": "application/json" }, body: JSON.stringify({ user_code: code }),
   });
   await act(async () => resolve(Response.json({ ok: true }, { status: 404 })));
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("invalid, expired or already used");
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("wrong, expired or already used");
   await submit();
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("authorization failed");
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("Could not allow the program");
   await submit();
   expect(host.querySelector("form")).toBeNull();
-  expect(host.querySelector("[role=status]")?.textContent).toBe("Authorized");
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Allowed");
   expect(host.innerHTML).not.toContain("synthetic-only");
   expect(login("a").pathname + login("a").search).toBe("/team/account?tab=tokens");
 });

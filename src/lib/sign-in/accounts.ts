@@ -21,10 +21,6 @@ export function signedIn(session: Session | null) {
   return session;
 }
 
-export async function requireOwner(session: Session, guest: (user: string) => Promise<boolean>) {
-  if (session.guest || await guest(session.userId)) throw new EditForbiddenError("Guests cannot take ownership");
-}
-
 export function destination(value: unknown) {
   return typeof value === "string" && value !== "anonymous" ? value : null;
 }

@@ -1,6 +1,7 @@
 import { config } from "@/lib/config";
 import { first, joinTransaction, rbacQuery, rbacTransaction, siteDataTransaction } from "@/lib/db";
 import { insertAdminLog } from "@/lib/db-admin";
+import { assertMayOwn } from "@/lib/guest";
 import { toAudit, toSite, toSummary, toVersion, type InsertAuditInput, type ListViewer } from "@/lib/metadata-model";
 import { moveRevision } from "@/lib/sharing/main";
 import { publicDiscoverySql } from "@/lib/sharing-sql";
@@ -104,6 +105,7 @@ export async function setSiteTakenDown(id: string, at: number | null, reason: st
 export function claimSiteAudited(siteId: string, ownerId: string, audit: InsertAuditInput, adminLog?: NewAdminLogEntry): Promise<boolean> {
   const team = "CASE sites.tenant_id WHEN 'anonymous' THEN 'init' ELSE sites.tenant_id END";
   return joinTransaction(async q => {
+    await assertMayOwn(q, ownerId);
     const now = Date.now();
     const [claimed] = await q(
       `UPDATE sites SET owner_id=$1, anon_owner_id=NULL, edit_token='', tenant_id=${team}, updated_at=$2

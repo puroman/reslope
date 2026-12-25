@@ -18,7 +18,7 @@ function TaskAction({ model, job, onRetry }: Task & { onRetry?: () => void }) {
   if (taskState(job) === "failed") {
     if (!canRetry({ model, job })) return <ButtonLink href="/" component={Link} size="sm">{t("Upload again")}</ButtonLink>;
     const pending = model.pending.includes(job.versionId);
-    return <Button size="sm" disabled={pending} onClick={() => { onRetry?.(); void model.retry(job); }}>{t(pending ? "Retrying…" : "Try again")}</Button>;
+    return <Button size="sm" disabled={pending} busy={pending} onClick={() => { onRetry?.(); void model.retry(job); }}>{t("Try again")}</Button>;
   }
   if (job.status !== "completed" || typeof job.result?.slug !== "string") return null;
   return <ButtonLink href={`/s/${encodeURIComponent(job.result.slug)}`} component={Link} size="sm" variant="ghost">
