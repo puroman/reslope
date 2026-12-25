@@ -9,6 +9,7 @@ import type { BrowserNotificationTarget } from "@reslope/contracts/browser";
 import { fail } from "@/lib/comments/store";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getSite, getVersion } from "@/lib/db-sites";
+import { peopleTenants } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
 import { safeRelativePath } from "@/lib/storage";
@@ -35,6 +36,7 @@ async function openInbox(request: Request, session: Session): Promise<Inbox> {
       const site = await getSite(scope.siteId);
       return site && describeCommentPermissions(await resolveCommentAccess(request, site, scope, session)).canRead ? site : null;
     },
+    peopleTenants: () => peopleTenants(session),
   };
 }
 const query = z

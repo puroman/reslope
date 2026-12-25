@@ -396,7 +396,7 @@ You can rely on the fields in this table. The answer has more of them for the we
 | `sites[].title` | string | Its title |
 | `sites[].kind` | "single" or "folder" or "document" | A page, several files, or a document such as a PDF |
 | `sites[].relationship` | "owned" or "shared" or "public" | Whether it is the person's own, shared with them, or only open to everybody, which happens among pins |
-| `sites[].authorName` | string or null | Whose it is |
+| `sites[].authorName` | string or null | Whose it is. Null: they have no name that this person may see |
 | `sites[].updatedAt` | integer | When it changed |
 | `sites[].pinned` | boolean | Whether the person pinned it |
 | `sites[].thumbnailVersion` | string or missing | Which picture it has. Missing: no picture |

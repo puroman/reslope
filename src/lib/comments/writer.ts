@@ -66,7 +66,7 @@ function discussionWriter(q: RbacQuery, request: Request, site: Site, session: S
         throw new CommentImageError(409, "image_unavailable", "An image is unavailable in this discussion; upload it again");
     },
     syncMentions: (scope, messageId, body, mentions, now) =>
-      syncMentions(q, mentionAudience(site, scope, userId), messageId, body, mentions, agent ? "agent" : "user", now),
+      syncMentions(q, mentionAudience(site, scope, session), messageId, body, mentions, agent ? "agent" : "user", now),
     follow: (threadId, source, now) => autoFollow(q, threadId, userId, source, now),
     announceReply: (threadId, messageId, now) => recordReply(q, threadId, messageId, userId, agent, now),
     rememberAccess: scope => rememberShareAccess(q, request, site, scope, session),

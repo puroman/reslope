@@ -17,7 +17,7 @@ import { captureEvent } from "@/lib/product-analytics";
 import { requestBase } from "@/lib/public-base";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { isTokenSession } from "@/lib/publish-token";
-import { accountSiteRole } from "@/lib/rbac-access";
+import { accountSiteRole, peopleTenants } from "@/lib/rbac-access";
 import { getReadableView } from "@/lib/read-view";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
@@ -53,10 +53,10 @@ async function refuseReader(request: Request, site: Site, versionMissing: boolea
   return privateJson({ error: "Access denied", code: bot ? "reader_preview_forbidden" : "reader_forbidden" }, 403);
 }
 
-async function readerDetails(site: Site, userId: string | undefined): Promise<ReaderDetails> {
+async function readerDetails(site: Site, session: Session | null): Promise<ReaderDetails> {
   const [tags, groups, people, { policy: { audience } }, pinned] = await Promise.all([
-    getSiteTags(site.id), listTagGroups(), loadSiteParticipants([site.id]), getSiteSharing(site),
-    userId ? isSitePinned(userId, site.id) : false,
+    getSiteTags(site.id), listTagGroups(), peopleTenants(session).then(tenants => loadSiteParticipants(tenants.has(site.tenantId) ? [site.id] : [])),
+    getSiteSharing(site), session ? isSitePinned(session.userId, site.id) : false,
   ]);
   return {
     tags, audience, pinned, visibility: site.visibility, tagGroups: groups.map(({ name, label }) => ({ name, label })),
@@ -83,7 +83,7 @@ async function readerCard(request: Request, { site, version }: View, description
 async function readerControls(request: Request, view: View, permissions: Permissions, description: string | null) {
   const { site, version, session } = view;
   const [details, visit, data, card, liveSetup] = await Promise.all([
-    readerDetails(site, session?.userId), readerVisit(site, version.entry, countVersions(site.id)), readerData(request, view),
+    readerDetails(site, session), readerVisit(site, version.entry, countVersions(site.id)), readerData(request, view),
     readerCard(request, view, description),
     // A publish token cannot open the setup screens, whoever owns it. They list the connectors of the current version.
     session !== null && !isTokenSession(session) && accountSiteRole(site, session).then(async role =>
