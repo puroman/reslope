@@ -35,7 +35,7 @@ it("has every line of the patch in the installed library", async () => {
 });
 
 it("keeps the main frame to the host and the folder of its address", async () => {
-  const rules = [];
+  const rules: (string | undefined)[] = [];
   for (const path of ["android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt", "apple/RNCWebViewImpl.m"]) {
     rules.push((await readFile(join(library, path), "utf8")).match(/"(\^https\?:[^"]+)"/)?.[1]);
   }
