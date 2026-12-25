@@ -270,6 +270,23 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.main()).toMatchObject({ source: "manual", viewerAccess: { effective: "view" } });
   });
 
+  it.each([
+    ["editing", () => item("Edit", "radio").click()],
+    ["following", restore],
+  ] as const)("says that nothing changed when it can't ask what the server compares, and tries again (%s)", async (_, go) => {
+    api.setup({ main: { viewerAccess, follow } });
+    await open();
+    api.refuse(504, ({ path }) => path === "/api/v1/instance");
+    await go();
+    await yes();
+    await shows("Could not update permissions. Current settings remain in effect.");
+    expect(await page.evaluate(() => document.body.textContent)).not.toContain("may have been saved");
+    expect(api.writes()).toEqual([]);
+    await button("Try again").click();
+    await shows("Share “Pricing and plans”");
+    expect(api.writes()).toHaveLength(1);
+  });
+
   it("still changes both on a server that doesn't compare", async () => {
     api.setup({ main: { viewerAccess, follow }, oldServer: true });
     await open();

@@ -21,7 +21,9 @@ export async function sharingRequest<T>(request: typeof fetch, path: string, { m
 
 /** Whether the server compares a change with what the person saw. The desktop app also talks to older ones, which refuse the extra fields. */
 export async function comparesSharing(request: typeof fetch) {
-  const { features } = await sharingRequest<PublicInstance>(request, "/api/v1/instance");
+  const { features } = await sharingRequest<PublicInstance>(request, "/api/v1/instance")
+    // The change was not sent yet, so this must not count as a change without an answer.
+    .catch(cause => { throw Object.assign(new Error("Request failed", { cause }), { status: 503 }); });
   return features?.includes("sharing-confirmation" satisfies ServerFeature) ?? false;
 }
 
