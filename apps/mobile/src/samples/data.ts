@@ -37,7 +37,7 @@ const samples: Record<string, Sample[]> = {
 export function library(id: string) {
   const all = (samples[id] ?? []).map(([title, kind, author, age, mark]) => {
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    return { slug, title, kind, author, own: author === "You", updatedAt: Date.now() - age, official: mark?.official ?? false, page: `/s/${slug}`, pinned: mark?.pinned };
+    return { slug, title, kind, author, own: author === "You", updatedAt: Date.now() - age, official: mark?.official ?? false, page: `/s/${slug}`, pinned: mark?.pinned ?? false };
   });
   return { pinned: all.filter(({ pinned }) => pinned), items: all.filter(({ pinned }) => !pinned) };
 }
@@ -63,6 +63,10 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   serverRelease: async id => servers[id as keyof typeof servers]?.version,
   readArtifacts: async ({ id }, _page, _signal, name) => ({ ok: true, more: false, ...(name ? { pinned: [], items: folder(name) } : library(id)) }),
   readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
+  twoColumns: false,
+  setTwoColumns() {},
+  setPinned: async () => true,
+  share() {},
   keptCover: () => undefined,
   loadCover: async () => undefined,
   openInBrowser() {},

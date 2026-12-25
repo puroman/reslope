@@ -1,6 +1,6 @@
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState, type ReactElement, type ReactNode } from "react";
-import { LogBox, ScrollView, Text, View } from "react-native";
+import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DataProvider, useData, type Data, type Library as Shown, type Problem } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
@@ -71,6 +71,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
   "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two },
+  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
   "settings-account": { screen: <Account library={team} onSignedOut={() => {}} /> },
   "accounts-signout": { screen: <Account library={team} onSignedOut={() => {}} />, tap: ["Sign out", "Cancel"] },
   "accounts-expired": { screen: <Current />, data: expired },
@@ -81,12 +82,17 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-unreadable": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "now" } } },
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
   "library-feed": { screen: <Current /> },
+  "library-nofolders": { screen: <Current />, data: { readFolders: async () => ({ ok: true, more: false, pinned: [], items: [] }) }, tap: ["Folders", "No folders yet"] },
+  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} /> },
+  // The menu is opened by holding a card: "Pin" in it fails here.
+  "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
+  "library-grid": { screen: <Current />, data: { twoColumns: true } },
   "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
   "library-problem": { screen: <Current />, ...answer("refused") },
   "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} /> },
-  "library-folders": { screen: <Current />, tap: ["Folders", "Finance"] },
+  "library-folders": { screen: <Current />, tap: ["Folders", "Finance, 1 artifact"] },
   // Short, so that the end is on the screen.
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
   "reader-controls": { screen: <Reader dark={false} /> },
@@ -125,10 +131,11 @@ export function State() {
 /** The setting and the choice of a library last as long as the state is open. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
+  const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

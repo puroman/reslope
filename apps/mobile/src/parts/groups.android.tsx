@@ -1,13 +1,14 @@
 import { FieldGroup, Icon, ListItem, RNHostView, Text } from "@expo/ui";
 import { Box, LazyColumn, Row as ComposeRow } from "@expo/ui/jetpack-compose";
 import { clickable, fillMaxSize, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors, type Colors } from "@/theme";
 import type { GroupProps, Row } from "./groups";
 import { Host } from "./host";
 import { icons } from "./icons";
+import { MenuPopup } from "./menu.android";
 import { switchItem } from "./switch.android";
 
 // A text among Compose's parts takes no style from the part around it.
@@ -31,6 +32,8 @@ export function Group({ title, footer, rows }: GroupProps) {
   const colors = useColors();
   // A value beside its title leaves large text no room.
   const stacked = useWindowDimensions().fontScale > 1.3;
+  /** The row whose menu is open. */
+  const [open, setOpen] = useState<string>();
   return (
     <FieldGroup.Section>
       {title && (
@@ -39,7 +42,13 @@ export function Group({ title, footer, rows }: GroupProps) {
         </FieldGroup.SectionHeader>
       )}
       {/* The section rounds its corners by a row's place, and knows a row only as a `ListItem` of its own. */}
-      {rows.map(row => listItem(row, colors, stacked))}
+      {rows.map(row => {
+        if (!("options" in row)) return listItem(row, colors, stacked);
+        const { title, options, chosen, onChoose } = row, id = row.id ?? title;
+        const items = options.map((option, index) => ({ title: option, on: index === chosen, onPress: () => onChoose(index) }));
+        return listItem({ id, title, value: options[chosen], opens: "choice", onPress: () => setOpen(id) }, colors, stacked,
+          <MenuPopup open={open === id} onClose={() => setOpen(undefined)} groups={[{ items }]} />);
+      })}
       {footer && (
         <FieldGroup.SectionFooter>
           <Text textStyle={{ ...small, color: colors["muted-foreground"] }}>{footer}</Text>
@@ -49,7 +58,7 @@ export function Group({ title, footer, rows }: GroupProps) {
   );
 }
 
-function listItem(row: Row, colors: Colors, stacked: boolean) {
+function listItem(row: Exclude<Row, { options: string[] }>, colors: Colors, stacked: boolean, menu?: ReactElement) {
   const card = { containerColor: colors.card };
   if ("on" in row) return switchItem(row, colors, row.id ?? row.title);
   const { title, icon, kind, opens, onPress } = row;
@@ -67,6 +76,7 @@ function listItem(row: Row, colors: Colors, stacked: boolean) {
         <ComposeRow verticalAlignment="center" horizontalArrangement={{ spacedBy: 8 }}>
           {value && <Text textStyle={{ ...body, color: quiet }}>{value}</Text>}
           {(opens === "choice" || opens === "browser") && <Icon name={opens === "choice" ? icons.choice : icons.external} size={opens === "choice" ? 24 : 20} color={quiet} />}
+          {menu}
         </ComposeRow>
       )}
     >

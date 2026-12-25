@@ -2,7 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
-import { createElement, useEffect, useImperativeHandle, useRef } from "react";
+import { cloneElement, createElement, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -89,8 +89,21 @@ const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers =
 const box = ({ children }) => createElement("div", null, children);
 const Toolbar = Object.assign(box, { Button: button });
 // The parts of the router that a screen under test uses. A test puts the route's parameters into the page's address.
+/** The menus of the cards on the screen, by what a screen reader says of the card: the function of each item. */
+globalThis.cardMenus = {};
+const TextLink = ({ children, ...props }) => createElement(web.Text, props, children);
+const CardLink = ({ children, ...props }) => {
+  const [{ props: { children: card } }, { props: { children: items } }] = children;
+  const { accessibilityLabel: name } = card.props;
+  useLayoutEffect(() => {
+    const menu = cardMenus[name] = Object.fromEntries(items.map(({ props }) => [props.children, props.onPress]));
+    return () => { if (cardMenus[name] === menu) delete cardMenus[name]; };
+  });
+  return cloneElement(card, { onPress: props.onPress });
+};
+const Link = Object.assign(props => createElement(props.asChild ? CardLink : TextLink, props), { Trigger: () => null, Menu: () => null, MenuAction: () => null });
 mock.module("expo-router", () => ({
-  Link: web.Text,
+  Link,
   Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
@@ -137,11 +150,12 @@ mock.module("@expo/ui/swift-ui", () => ({
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
   BottomSheet: ({ isPresented, children }) => isPresented && createElement("div", { role: "dialog" }, children),
+  Picker: ({ label, selection, onSelectionChange, children }) => createElement("fieldset", null, label, children.map((option, index) => createElement("button", { key: index, role: "menuitemradio", "aria-checked": index === selection, onClick: () => onSelectionChange(index) }, option))),
   LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
-    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
+    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
     .concat([["accessibilityLabel", label => ({ "aria-label": label })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
