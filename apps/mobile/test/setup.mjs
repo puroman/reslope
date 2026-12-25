@@ -185,7 +185,7 @@ mock.module("@expo/ui/swift-ui", () => ({
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
-    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
+    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "multilineTextAlignment", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
     .concat([["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
