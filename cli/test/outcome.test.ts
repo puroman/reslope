@@ -57,6 +57,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "publish": { args: ["FILE"], refused: 3, missing: none },
   "access": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links create": { args: ["SLUG"], refused: 3, missing: 1 },
+  "access links list": { args: ["SLUG"], refused: 3, missing: 1 },
+  "access links update": { args: ["SLUG", "share_1", "--label", "Board"], refused: 3, missing: 1 },
   "access links revoke": { args: ["SLUG", "share_1"], refused: 3, missing: 1 },
   "update": { args: ["SLUG", "FILE", "--expected-version", "ver_1"], refused: 3, missing: 1 },
   "push": { args: ["FOLDER"], refused: 3, missing: 1 },
