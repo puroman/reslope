@@ -16,9 +16,12 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Without signing in, a private artifact asks you to sign in.** With an account that has no access, the page names it and offers "Switch account".
 - **A shared folder looks like the library.** Its cards have pictures, and the name of the person who shared it stands once at the top. "Can comment" and the workspace on each card are gone.
 - **Signing in from the Reslope app takes one short page.** It names the account, says that the app gets full access and warns you to allow only a sign-in you started yourself. "Switch account" is there too, and on a phone every button is on the first screen.
+- **Waiting, empty and failed look the same everywhere.** Lists, panels and dialogs show quiet placeholders of about the size of what comes, and only when the answer takes a moment. What could not be loaded says so in one sentence, with "Try again" beside it, and what was already on the screen stays.
 
 ### Fixed
 
+- **A button that works keeps its width and its label's place.** "Delete folder", "Allow" and others no longer change size while the server answers.
+- **All emoji load again without reloading the page.** If the full set could not be loaded, "Try again" fetches it.
 - **A refused or interrupted upload keeps your file.** The message offers "Try again", so you do not have to choose the file again. ([#300](https://github.com/puroman/reslope/issues/300))
 - **"Upload new version" refuses a file of the wrong kind at once.** If you choose an archive for a PDF, for example, it says which files fit, before anything is sent. ([#86](https://github.com/puroman/reslope/issues/86))
 - **"Switch account" on "Access denied" no longer signs you out in the desktop app.** It leads to your other accounts, like the account menu. ([#339](https://github.com/puroman/reslope/issues/339))

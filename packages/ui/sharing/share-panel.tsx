@@ -117,8 +117,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
     </>}
     <div ref={body} className={asking ? "hidden" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"} aria-busy={status === "loading"}>
       {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("Copying shares this link's access only.")}</p></div>
-        : status === "failed" ? // Also after someone else's change, when nothing failed to load.
-          <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Could not show who can open this artifact.")}</Banner>
+        : status === "failed" ? <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Access changed elsewhere or could not be loaded.")}</Banner>
           : !panel ? <><Skeleton height="var(--control-lg)" /><Waiting rows={4} picture /></> : <>
           {panel.requiresManagementReason && <Reason reason={reason} onReason={setReason} />}
           {!panel.viewerId ? <Banner icon={<LogIn />} actions={<ButtonLink size="sm" target="_blank" rel="noopener noreferrer"
