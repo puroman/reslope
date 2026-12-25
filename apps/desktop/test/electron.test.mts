@@ -1009,25 +1009,22 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
   await eventually(() => ask("order"), [2, 0]);
   const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
   await eventually(focused, [true, false, false]);
-  // The app loads a page again after a crash only when a person asks, and only for the server that is open.
-  for (const [view, place, again] of [[1, "Team", "itself"], [2, "Studio", "itself"], [2, "Studio", "crash"]] as const) {
+  for (const [view, place] of [[1, "Team"], [2, "Studio"]] as const) {
     const count = loads.length;
-    if (again === "itself") await ask("run", view, "void location.reload()");
-    else {
-      await ask("crash", view);
-      await ask("menu", "View", "Reload page");
-    }
+    await ask("run", view, "void location.reload()");
     await eventually(async () => loads.slice(count), [place]);
     await eventually(() => ask("loading", view), false);
     await pause(300);
-    assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard (${again})`);
+    assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard`);
   }
-  // The one behind it stays as it is.
+  // After a crash the app loads a page again only when a person asks, and nobody can ask for a page that is covered.
   const count = loads.length;
   await ask("crash", 1);
+  await ask("crash", 2);
+  await ask("menu", "View", "Reload page");
   await pause(300);
   assert.deepEqual(loads.slice(count), []);
-  assert.deepEqual(await Promise.all([0, 2].map(view => ask("run", view, "document.hasFocus()"))), [true, false]);
+  assert.equal(await ask("run", 0, "document.hasFocus()"), true);
   assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
 });
 
@@ -1617,13 +1614,29 @@ it("has the items of the prototype in the menu bar, and goes back and forward on
   await eventually(() => shows("h1"), "Settings");
   await eventually(ways, [back + "off " + keys[0], forward + "off " + keys[1], "Open in browser off"]);
   assert.deepEqual(await sizes(), [true, true, true]);
-  for (const item of ["Zoom in", "Zoom out", "Actual size", "Back", "Open in browser"]) await ask("menu", "View", item);
+  assert.equal((await view())[0], "Reload page off CmdOrCtrl+R");
+  await ask("run", 2, "void (window.old = true)");
+  for (const item of ["Reload page", "Zoom in", "Zoom out", "Actual size", "Back", "Open in browser"]) await ask("menu", "View", item);
   await pause(300);
   assert.deepEqual([await size(), await ask("address", 2), opened.length], [0.5, installationsAddress + publicList, count + 2]);
+  assert.equal(await ask("run", 2, "window.old"), true);
   await click(".back");
   await eventually(sizes, [false, false, false]);
+  assert.equal((await view())[0], "Reload page CmdOrCtrl+R");
   await ask("menu", "View", "Actual size");
   await eventually(size, 0);
+  // A link inside the interface changes the address without loading a page.
+  const loaded = loads.length, at = () => ask("address", 2), guide = installationsAddress + "/Studio/s/guide";
+  await ask("click", 2, ...await ask("run", 2, `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector("a[href='/Studio/s/guide']").getBoundingClientRect())`));
+  await eventually(at, guide);
+  await eventually(ways, [back + keys[0], forward + "off " + keys[1], "Open in browser"]);
+  await ask("menu", "View", "Back");
+  await eventually(at, installationsAddress + publicList);
+  await eventually(ways, [back + keys[0], forward + keys[1], "Open in browser"]);
+  await ask("menu", "View", "Forward");
+  await eventually(at, guide);
+  await eventually(ways, [back + keys[0], forward + "off " + keys[1], "Open in browser"]);
+  assert.equal(loads.length, loaded);
   // The page for an approval has a button of its own, and a code in its address.
   await goTo(2, "/Studio/activate?code=ABCD-EFGH");
   await showsPage(2, "This page opens in your browser.");
@@ -1751,6 +1764,9 @@ it("moves the window by the empty part of the strip", { skip: process.platform =
   assert.deepEqual(await place(), [160, 160]);
   // Also back to where it was, without letting go.
   await ask("drag", 500, 18, 60, 10, true);
+  assert.deepEqual(await place(), [160, 160]);
+  // The end of the press can get lost, such as over another window.
+  await ask("drag", 500, 18, 60, 40, false, false);
   assert.deepEqual(await place(), [160, 160]);
   // A button and the page do not.
   const [x, y] = await pointOf(".switch");

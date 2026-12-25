@@ -534,6 +534,8 @@ document.addEventListener("pointerdown", event => {
   void app.moveWindow(0, 0, true);
 });
 document.addEventListener("pointermove", event => {
+  // The end of the press can get lost, such as over another window.
+  if (!(event.buttons & 1)) dragged = null;
   if (dragged) void app.moveWindow(Math.round(event.screenX - dragged.x), Math.round(event.screenY - dragged.y), false);
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });

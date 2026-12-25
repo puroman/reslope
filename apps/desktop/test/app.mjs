@@ -226,9 +226,9 @@ const actions = {
     return { now, maximized: window.isMaximized(), area: screen.getDisplayMatching(now).workArea };
   },
   maximize: on => BaseWindow.getAllWindows()[0][on ? "maximize" : "unmaximize"](),
-  /** Presses a point of the app's own view, moves the mouse from there, with `back` also to where it was, and lets go. The window can move below the mouse meanwhile. */
-  async drag(x, y, byX, byY, back) {
-    const input = views[0].debugger, send = (type, x, y) => input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
+  /** Presses a point of the app's own view, moves the mouse from there, with `back` also to where it was, and lets go. The window can move below the mouse meanwhile. If the button is not `held`, the end of the press got lost. */
+  async drag(x, y, byX, byY, back, held = true) {
+    const input = views[0].debugger, send = (type, x, y) => input.sendCommand("Input.dispatchMouseEvent", { type, x, y, clickCount: 1, ...(held || type !== "mouseMoved" ? { button: "left", buttons: 1 } : { button: "none", buttons: 0 }) });
     if (!input.isAttached()) input.attach();
     await send("mousePressed", x, y);
     await send("mouseMoved", x + byX, y + byY);
