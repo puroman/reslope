@@ -40,7 +40,7 @@ bun run --cwd apps/web build:desktop
 E2E_CHROME=/usr/bin/chromium bun run --cwd apps/web test:desktop
 ```
 
-The first command writes the same screens to `apps/web/dist/desktop/`, for an app that shows them without the web server. The page loads its data from the API at its own origin with the session cookie. `vite.desktop.config.ts` lists the modules it replaces: the document, analytics, pictures of people from other hosts, the passcode forms, which a script sends, and the agent guide and approvals, which open in the browser.
+The first command writes the same screens to `apps/web/dist/desktop/`, for an app that shows them without the web server. The page loads its data from the API at its own origin with the session cookie. `vite.desktop.config.ts` lists the modules it replaces: the document, analytics, pictures of people from other hosts, the passcode forms, which a script sends, "Switch account" in the account menu, which the app answers without signing out, and the agent guide and approvals, which open in the browser.
 
 The app that shows `index.html` has three things to do.
 
