@@ -72,7 +72,7 @@
               "maxItems": 0
             }
           },
-          "additionalProperties": false
+          "additionalProperties": true
         },
         {
           "type": "object",
@@ -116,7 +116,7 @@
                     "type": "integer"
                   }
                 },
-                "additionalProperties": false
+                "additionalProperties": true
               }
             },
             "items": {
@@ -157,11 +157,11 @@
                     "type": "boolean"
                   }
                 },
-                "additionalProperties": false
+                "additionalProperties": true
               }
             }
           },
-          "additionalProperties": false
+          "additionalProperties": true
         }
       ]
     }

@@ -194,6 +194,25 @@ it("removes a staged snapshot when SQLite commit authorization rejects it", asyn
   expect(onCommit).not.toHaveBeenCalled();
 });
 
+it("refuses only the writers in a group who lost access, and saves the others", async () => {
+  const id = await site(), { store, objects, onCommit } = fixture(), denied = new Error("Signed out");
+  await store.write(id, set("docs/one", 1));
+  onCommit.mockClear();
+  const refuse = async () => { throw denied; }, allow = vi.fn(async () => {});
+  const answers = await Promise.allSettled([
+    store.write(id, { ...set("docs/late", 1), authorizeCommit: refuse }), store.write(id, { ...set("docs/two", 2), authorizeCommit: allow }),
+    store.write(id, { ...set("docs/later", 1), authorizeCommit: refuse }), store.write(id, set("docs/three", 3)),
+  ]);
+  expect(answers).toMatchObject([
+    { status: "rejected", reason: { code: "unavailable", cause: denied } }, { status: "fulfilled", value: { generation: 2 } },
+    { status: "rejected", reason: { code: "unavailable", cause: denied } }, { status: "fulfilled", value: { generation: 2 } },
+  ]);
+  expect(allow).toHaveBeenCalledTimes(2);
+  expect((await store.list(id, "docs")).documents.map(({ path }) => path).sort()).toEqual(["docs/one", "docs/three", "docs/two"]);
+  expect(onCommit).toHaveBeenCalledOnce();
+  expect((await objects.listDataGenerations(id)).filter(({ key }) => key.includes("/2-"))).toHaveLength(1);
+});
+
 it("refetches after a pointer change and delays notification until commit", async () => {
   const id = await site();
   const first = fixture();
