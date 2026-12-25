@@ -62,7 +62,7 @@ WebContentsView.prototype.setBackgroundColor = function (colour) {
 /** While pages are held, a page load of a window waits. */
 let held = null;
 /** How often the app has prepared an answer, and what runs after the next one that it gives. */
-let prepared = 0, afterAnswer = null;
+let prepared = 0, afterAnswer = null, emptied = 0;
 app.on("session-created", ({ webRequest, protocol }) => {
   const set = webRequest.onBeforeRequest.bind(webRequest);
   webRequest.onBeforeRequest = listener => set((details, done) => {
@@ -148,10 +148,24 @@ const actions = {
   /** Chooses "Reload page" some time after the app has answered the next page load. */
   reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
   prepared: () => prepared,
-  hold: on => {
+  /** Goes one page back and, some time later, forward again. By place, because Chromium passes over pages that no person has clicked in. */
+  backAndForward: (view, ms) => {
+    const history = views[view].navigationHistory, place = history.getActiveIndex();
+    let arrived = false;
+    const arrive = () => { arrived = true; }, start = ({ isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) arrived = false; };
+    const fail = (_event, code, _text, _address, isMainFrame) => { if (isMainFrame && code === -3 && arrived) emptied++; };
+    views[view].on("did-navigate", arrive).on("did-start-navigation", start).prependListener("did-fail-load", fail);
+    setTimeout(() => views[view].off("did-navigate", arrive).off("did-start-navigation", start).off("did-fail-load", fail), 200);
+    history.goToIndex(place - 1);
+    setTimeout(() => history.goToIndex(place), ms);
+  },
+  /** How many pages Chromium has left empty since the last question. */
+  emptied: () => [emptied, emptied = 0][0],
+  /** With "drop", the loads that waited get no answer at all. */
+  hold: (on, drop) => {
     const waiting = held;
     held = on ? [] : null;
-    waiting?.forEach(go => go());
+    if (!drop) waiting?.forEach(go => go());
   },
   /** Whether the app stands between this view's session and its server. */
   answering: view => sessions[view].protocol.isProtocolHandled("http"),

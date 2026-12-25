@@ -22,7 +22,7 @@ import { deleting, filing } from "./library.js";
 import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { uploading } from "./uploads.js";
-import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
+import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
 
@@ -245,8 +245,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       ? t("{base} does not accept the stored token and answers as to a visitor. Sign in again: {login}", values)
       : t("{base} does not accept the token in RESLOPE_TOKEN and answers as to a visitor. Replace RESLOPE_TOKEN or unset it.", values) };
   }
-  /** What to run after a conflict: it shows the state that won. */
-  function afterConflict(error: unknown) {
+  /** What to run after a conflict, or when nobody knows what happened: it shows the state that won. */
+  function lookAfter(error: unknown) {
+    if (error instanceof UnknownOutcomeError || answer(error)?.code === "operation_expired") return next("find");
     const conflict = answer(error), argument = (name: string): string | undefined => {
       const words = [running?.processedArgs[running.registeredArguments.findIndex(row => row.name() === name)]].flat();
       return words.length === 1 ? words[0] : undefined;
@@ -303,7 +304,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     }
     if (exit === EXIT.signIn && next === undefined) next = signIn();
     if (code === "usage") next ??= named().help;
-    const look = next === undefined ? afterConflict(error) : undefined;
+    const look = next === undefined ? lookAfter(error) : undefined;
     if (look) {
       next = look;
       message = [message, shareNotice()].filter(Boolean).join("\n");
@@ -452,11 +453,16 @@ async function details(c: ReslopeClient, site: CreatedSite | VersionResult, opts
 }
 type Unsaved = { description?: string; share?: string; updated?: boolean };
 /** The error for a publication that was saved with something missing. */
-function partial({ repair }: Session, site: CreatedSite | VersionResult, flags: Pick<PublicationFlags, "visibility" | "description" | "share">, { description, share, updated }: Unsaved) {
+function partial({ next: follow, repair }: Session, site: CreatedSite | VersionResult, flags: Pick<PublicationFlags, "visibility" | "description" | "share">, { description, share, updated }: Unsaved) {
   if (flags.visibility) {
     const failures = [];
     if (description) failures.push("description: " + description);
     if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
+    if (site.unconfirmed?.length) {
+      // Only "info" shows the description.
+      const look = follow(site.access === flags.visibility ? "info" : "access", site.slug), what = [...failures, ...site.unconfirmed].join("; ");
+      return new CliError(t("The content was saved, but {what}. Look before you change anything: {look}", { what, look }), EXIT.partly, { next: look });
+    }
     if (failures.length) return new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, EXIT.partly);
   }
   if (share) {
@@ -912,6 +918,7 @@ function library(s: Session) {
         out(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`);
         const status = statusLabel(info.status);
         if (status) out(status);
+        if (info.description) out("description: " + oneLine(info.description));
         const count = versions.length, shared = !!context().shareToken;
         const summary = shared ? `${count} ${count === 1 ? "version" : "versions"} visible through this share link` : count + " in history";
         out(`current version: ${currentVersionId ?? (shared ? "not opened by this share link" : "none")}  (${summary})`);

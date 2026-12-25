@@ -253,7 +253,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` |  |
 | Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` |  |
 | Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` |  |
-| Remove a member | workspace admin | `reslope workspace members remove` |  |
+| Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` |  |
 | See the workspace's sharing defaults | workspace admin | Not yet |  |
 | Set the default audience and comments | workspace admin | Not yet |  |
 | See and set whether viewers may edit | workspace admin | Not yet |  |
@@ -284,7 +284,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Replace the preview key | server admin | `reslope admin preview-key rotate` |  |
 | List tag groups with their labels | server admin | `reslope admin tag-groups list`, `reslope admin export`, `reslope admin diff` |  |
 | Add a tag group | server admin | `reslope admin tag-groups add`, `reslope admin apply` |  |
-| Remove a tag group | server admin | `reslope admin tag-groups remove` |  |
+| Remove a tag group | server admin | `reslope admin tag-groups remove`, `reslope admin apply --prune` |  |
 | Run maintenance: purge deleted | server admin | `reslope admin maintenance run` |  |
 | Run maintenance: expire unclaimed | server admin | `reslope admin maintenance run` |  |
 | Run maintenance: prune the audit log | server admin | `reslope admin maintenance run` |  |
