@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { format } from "node:util";
 import { Argument, Command, CommanderError, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
-import { accounts, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
+import { accounts, dropPowers, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
   type Selection } from "./accounts.js";
 import { administration } from "./admin.js";
 import { quote, range } from "./arguments.js";
@@ -20,6 +20,7 @@ import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTa
   type Changes, type Link } from "./link.js";
 import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
+import { allowPowers, empower, endTokens, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { uploading } from "./uploads.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
@@ -153,10 +154,11 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   let used: ReslopeClient | undefined, visiting = false;
   /** Help or version, held back for --json. */
   let printed = "";
-  async function choose(request: { folder?: string; stored?: boolean } = {}) {
+  /** `group` is the first word of the command. */
+  async function choose({ group = "", ...request }: { folder?: string; stored?: boolean; group?: string } = {}) {
     selection = unselected = undefined;
     // Kept for base(), so that a command reports wrong usage first.
-    try { selection = await select({ ...request, account: program.opts().account, base: program.opts().base }); }
+    try { selection = empower(group, await select({ ...request, account: program.opts().account, base: program.opts().base })); }
     catch (error) { unselected = error; }
   }
   program.hook("preAction", async (_, action) => {
@@ -170,7 +172,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     }
     await takeOver();
     const name = action.name();
-    if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout" });
+    let group = action;
+    while (group.parent && group.parent !== program) group = group.parent;
+    if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", group: group.name() });
   });
   const json = () => !!program.opts().json;
   /** Also when the arguments could not be read to the end. */
@@ -311,7 +315,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     return exit;
   }
   const chosen = () => ({ selection, unselected });
-  return { io, program, out, err, json, context, base, client, emit, source, next, repair, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
+  return { io, program, out, err, json, context, base, client, emit, source, next, repair, login, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
 }
 export type Session = ReturnType<typeof session>;
 
@@ -322,6 +326,7 @@ function limitsView({ uploadLimits: files, dataLimits: data }: Me) {
     dataLimits: data ? { maxBytes: data.maxBytes, maxDocs: data.maxDocs, keepGenerations: data.keepGenerations } : null,
   };
 }
+const tokenPowers = ({ token }: Me) => token?.scopes?.length && token.expiresAt ? { scopes: token.scopes, expiresAt: token.expiresAt } : null;
 function limitLines({ uploadLimits: files, dataLimits: data }: ReturnType<typeof limitsView>) {
   return [
     ...files ? [t("upload limits: {total} in {count} files, {file} for one file", { total: mb(files.maxBytes), count: files.maxFiles, file: mb(files.maxFileBytes) })
@@ -330,16 +335,27 @@ function limitLines({ uploadLimits: files, dataLimits: data }: ReturnType<typeof
   ];
 }
 
-function identity({ program, base, client, chosen, context, make, noServer, io, out, err, emit, json }: Session) {
+function identity(session: Session) {
+  const { program, base, client, choose, chosen, context, make, noServer, io, out, err, emit, json } = session;
   program.command("login")
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
     .option("--no-open", t("do not try to open the browser"))
-    .action(async ({ open }: { open: boolean }) => {
+    .option("--allow <powers>", t("add powers for 30 days to the sign-in you have, with commas or repeated: admin, workspaces, sign-ins"), parsePowers)
+    .addHelpText("after", t("--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: {list}. End them with reslope logout --powers.", { list: powerList() }))
+    .action(async ({ open, allow }: { open: boolean; allow?: Power[] }) => {
+      const ask = async (c: ReslopeClient, request?: { name: string; scopes: string[] }) => {
+        const start = await c.deviceStart(request);
+        (json() ? err : out)(start.user_message);
+        if (open) await io.openUrl?.(start.verification_url).catch(() => {});
+        err("Waiting for you to click Allow…");
+        return start;
+      };
+      if (allow) {
+        await choose({ stored: true });
+        return allowPowers(session, allow, ask);
+      }
       const { account, base: flag } = program.opts();
-      const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await loginStart(c);
-      (json() ? err : out)(start.user_message);
-      if (open) await io.openUrl?.(start.verification_url).catch(() => {});
-      err("Waiting for you to click Allow…");
+      const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await ask(c);
       const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
       const { email, connection } = await loginWait(c, start, { onPoll: () => err("."), identify });
       emit({ signedIn: true, email, baseUrl: c.baseUrl, connection }, () => {
@@ -347,15 +363,29 @@ function identity({ program, base, client, chosen, context, make, noServer, io, 
         out(`Signed in as ${oneLine(email ?? "(unknown email)")} on ${c.baseUrl}. Token stored.`);
       });
     });
-  program.command("logout").description(t("Forget the stored token for this server"))
-    .action(async () => {
+  program.command("logout").description(t("Forget the stored tokens for this server, and end them there"))
+    .option("--powers", t("end only the extra powers from login --allow, and stay signed in"))
+    .addHelpText("after", t("If the server cannot be reached or is too old, the tokens are only forgotten here. Then endedOnServer is false, and the exit code is still 0. A token in RESLOPE_TOKEN stays as it is."))
+    .action(async ({ powers }: { powers?: true }) => {
       const url = base(), { connection } = chosen().selection!;
-      const removed = await signOut(url, connection?.id);
-      emit({ signedIn: false, ...!removed && { removed } }, () => out(removed ? "Token removed." : "No token is stored for this address."));
+      const tokens = await signOut(url, connection?.id, powers), removed = !!tokens && (!powers || tokens.length > 0);
+      const endedOnServer = tokens && tokens.length ? await endTokens(session, tokens) : undefined;
+      emit({ ...powers ? { powers: null } : { signedIn: false }, endedOnServer, ...!removed && { removed } }, () =>
+        out(powers ? removed ? "Extra powers removed." : "No extra powers are stored for this connection." : removed ? "Token removed." : "No token is stored for this address."));
     });
   program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
     .action(async () => {
-      const c = client(false, false), baseUrl = c.baseUrl, { connection } = chosen().selection!;
+      const c = client(false, false), baseUrl = c.baseUrl, { connection, powers: stored } = chosen().selection!;
+      let powers: ReturnType<typeof tokenPowers> = null;
+      /** What the server says about the second token. */
+      async function livePowers(id: string, token: string) {
+        try { return tokenPowers(await make(baseUrl, token).me()); }
+        catch (error) {
+          if (!(error instanceof ApiError && error.status === 401)) throw error;
+          if (error.code?.startsWith("token_")) await dropPowers(id, token).catch(() => {});
+          return null;
+        }
+      }
       let user: Me["user"] = null, operator = false, tokenStatus = "none", refused: string | null | undefined;
       let limits: ReturnType<typeof limitsView> = { uploadLimits: null, dataLimits: null };
       if (c.authenticated) {
@@ -364,12 +394,14 @@ function identity({ program, base, client, chosen, context, make, noServer, io, 
           ({ user, operator = false } = me);
           refused = refusedToken(me);
           limits = limitsView(me);
+          powers = tokenPowers(me);
           tokenStatus = user ? "ok" : operator ? "operator" : "unidentified";
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 401)) throw e;
           tokenStatus = refused = e.code ?? "token_rejected";
         }
       }
+      if (stored) powers = await livePowers(connection!.id, stored.token);
       const listed = connection && { connection: connection.name, current: connection.current };
       function standing() {
         if (user) return "signed in as " + oneLine(user.email ?? user.id);
@@ -381,32 +413,37 @@ function identity({ program, base, client, chosen, context, make, noServer, io, 
         if (refused) return `the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``;
         return c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate";
       }
-      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus, ...limits }, () => {
+      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus, powers, ...limits }, () => {
         out("base: " + baseUrl);
         if (connection) out("connection: " + oneLine(connection.name) + (connection.current ? " (current)" : ""));
         out(standing());
+        if (powers) out(powersLine(powers));
         limitLines(limits).forEach(out);
       });
       if (refused) throw new CliError(standing(), EXIT.signIn, { code: refused, told: true });
     });
 }
 
-function connections({ program, emit, out }: Session) {
+function connections(session: Session) {
+  const { program, emit, out } = session;
   const group = program.command("accounts").description(t("List, switch and remove connections: one account on one server each"));
   group.command("list", { isDefault: true }).description(t("Show connections; * marks the current one"))
     .action(async () => emit({ accounts: await accounts() }, result => {
       if (!result.accounts.length) out("No connections yet: run reslope login --base <url>");
       for (const row of result.accounts) out(oneLine([(row.current ? "* " : "  ") + row.name, row.email ?? t("(unknown account)"),
-        row.baseUrl, ...row.signedIn ? [] : [t("(signed out)")]].join("  ")));
+        row.baseUrl, ...row.signedIn ? [] : [t("(signed out)")], ...row.powers ? [powersLine(row.powers)] : []].join("  ")));
     }));
   group.command("use").description(t("Make a connection current for later calls")).argument("<name>")
     .action(async (name: string) => emit(await useAccount(name), row =>
       out(oneLine(t("Current connection: {name}", { name: row.name }) + "  " + row.baseUrl))));
-  group.command("remove").description(t("Remove a connection and forget its token")).argument("<name>")
-    .action(async (name: string) => emit(await removeAccount(name), result => {
-      out(t("Removed {name}.", { name: oneLine(result.removed) }));
-      if (result.current) out(t("Current connection: {name}", { name: oneLine(result.current) }));
-    }));
+  group.command("remove").description(t("Remove a connection, and end its tokens on the server")).argument("<name>")
+    .action(async (name: string) => {
+      const { forgotten, ...removed } = await removeAccount(name);
+      emit({ ...removed, endedOnServer: forgotten.length ? await endTokens(session, forgotten) : undefined }, result => {
+        out(t("Removed {name}.", { name: oneLine(result.removed) }));
+        if (result.current) out(t("Current connection: {name}", { name: oneLine(result.current) }));
+      });
+    });
 }
 
 async function capabilities(file?: string) {

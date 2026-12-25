@@ -167,10 +167,12 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
   if (typeof refused === "number") it(`${name}: a token the server does not know exits ${refused}`, async ({ dir, server }) => {
     const { slug } = await owner(server).createPaste(html);
     signIn(server, badToken);
+    // These never send the everyday sign-in, see powers.test.ts. A sign-in would not help while RESLOPE_TOKEN is set.
+    const administers = /^(admin |workspace (?!list$))/.test(name);
+    if (administers) vi.stubEnv("RESLOPE_TOKEN", badToken);
     const { code, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
     expect(code, err.join("\n")).toBe(refused);
-    // A personal sign-in does not administer a server, so these commands do not advise it.
-    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!/^(admin |workspace (?!list$))/.test(name) && { next: "reslope login --base " + server.url } });
+    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!administers && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {

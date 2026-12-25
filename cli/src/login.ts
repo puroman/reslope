@@ -1,7 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { DeviceStart, ReslopeClient } from "./client.js";
+import { ApiError, type DevicePoll, type DeviceStart, type ReslopeClient } from "./client.js";
 import { signedIn } from "./accounts.js";
 import { t } from "./i18n.js";
+
+/** Where a person ends tokens in the browser. */
+export const tokensPage = (baseUrl: string) => baseUrl + "/account?tab=tokens";
 
 export interface LoginWaitOptions {
   intervalSeconds?: number;
@@ -13,18 +16,39 @@ export interface LoginWaitOptions {
 }
 
 export const loginStart = (client: ReslopeClient) => client.deviceStart();
+/** How many answers in a row may get lost. */
+const LOSSES = 5;
 
-export async function loginWait(client: ReslopeClient, start: DeviceStart, options: LoginWaitOptions = {}) {
+/** Waits until a person has approved. The server gives the token out once, so a lost answer may have held it. */
+export async function approval(client: ReslopeClient, start: DeviceStart, options: LoginWaitOptions = {}) {
   const expires = Date.now() + 1000 * (options.timeoutSeconds ?? start.expires_in ?? 600);
   const pause = options.sleep ?? delay;
-  let reply = await client.devicePoll(start.device_code);
+  let lost = 0;
+  const poll = async (): Promise<DevicePoll> => {
+    try {
+      const reply = await client.devicePoll(start.device_code);
+      lost = 0;
+      return reply;
+    } catch (error) {
+      const refused = error instanceof ApiError && error.status < 500;
+      if (refused && !lost) throw error;
+      if (refused || ++lost > LOSSES) throw new Error(t("The answers of the server got lost while waiting, so nothing is stored here. If you have approved, a token may exist that nobody has. End it in the browser and run login again: {page}", { page: tokensPage(client.baseUrl) }));
+      return { status: "pending" };
+    }
+  };
+  let reply = await poll();
   while (reply.status === "pending") {
     if (Date.now() >= expires) throw new Error(t("Timed out waiting for the authorisation to be approved"));
     options.onPoll?.();
     await pause(1000 * Math.max(1, options.intervalSeconds ?? start.interval ?? 5));
-    reply = await client.devicePoll(start.device_code);
+    reply = await poll();
   }
   if (reply.status === "expired") throw new Error(t("The authorisation expired before it was approved; run login again"));
+  return reply;
+}
+
+export async function loginWait(client: ReslopeClient, start: DeviceStart, options: LoginWaitOptions = {}) {
+  const reply = await approval(client, start, options);
   const email = reply.user?.email;
   const id = await options.identify?.(reply.token).catch(() => undefined);
   const connection = await signedIn(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email });

@@ -345,17 +345,17 @@ it("passes on a refusal, and says who may when the token is a person's", async (
   const guest = await workspace(server, { intercept: refusing("PUT", () => Response.json({ error: "Guest accounts cannot be added\u001b[2J" }, { status: 403 })) })("members", "add", "design", cy.id);
   expect(guest).toMatchObject({ code: 1, out: "", err: "error 403: Guest accounts cannot be added [2J" });
 
-  // Ann administers the workspace, but only in the browser. Cy is not in it, and Dee is in none: they learn no more than Ann.
+  // Ann administers the workspace, but her token has no power. Cy is not in it, and Dee is in none: they learn no more than Ann.
   const texts = new Set<string>();
   for (const token of ["ann", "cy", "dee"].map(name => server.token(name + "@example.com"))) for (const args of [["show", "design"], ["show", "nowhere"], ["rename", "design", "Mine", "--dry-run"], ["disable", "design", "--yes"], ["enable", "design"], ["members", "list", "design"], ["members", "add", "design", cy.id],
     ["members", "set", "design", bo.id, "--role", "admin"], ["members", "remove", "design", bo.id, "--yes"], ["create", "sales", "Sales", "--admin", ann.id]]) {
     const { error, ...rest } = await workspace(server, { token })(...args, "--json");
-    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^From the command line, only the operator token/) } });
+    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringMatching(new RegExp(`login --allow ${["create", "disable", "enable"].includes(args[0]) || args[1] === "add" ? "admin" : "workspaces"}: `)) } });
     texts.add(error.message);
     expect(error).not.toHaveProperty("next");
-    expect(rest.err).not.toMatch(/reslope login|--allow|scope|tenant/i);
+    expect(rest.err).not.toMatch(/tenant|design/i);
   }
-  expect(texts.size).toBe(1);
+  expect(texts.size).toBe(2);
   // The operator of a server that lists no workspaces is still the operator.
   const empty = await workspace(server, { intercept: (_, url) => url.pathname.endsWith("/v1/tenants") ? Response.json({ tenants: [] }) : undefined })("show", "design", "--json");
   expect(empty).toMatchObject({ code: 1, error: { code: "not_found" } });
