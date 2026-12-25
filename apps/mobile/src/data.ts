@@ -92,6 +92,18 @@ export interface Folder {
   count: number;
 }
 
+/** Which part of a library: one folder, or what a word finds. */
+export interface Where {
+  folder?: string;
+  q?: string;
+}
+
+/** What the person did last in a library, the newest first. */
+export interface Recents {
+  opened: Artifact[];
+  words: string[];
+}
+
 /** Everything a screen reads from or asks of the world outside it. The app fills it from the person's servers, and
     `src/samples` with sample data. A later screen adds what it needs here, and to both. */
 export interface Data {
@@ -110,8 +122,8 @@ export interface Data {
   openLibrary(id: string): void;
   /** The release that the library's server runs, or `undefined` if it does not say so now. */
   serverRelease(id: string): Promise<string | undefined>;
-  /** One page of the library or of one folder in it, the first is 0. Never throws. */
-  readArtifacts(library: Library, page: number, signal: AbortSignal, folder?: string): Promise<Page<Artifact>>;
+  /** One page of the library or of a part of it, the first is 0. Never throws. */
+  readArtifacts(library: Library, page: number, signal: AbortSignal, where?: Where): Promise<Page<Artifact>>;
   /** All folders of the person in the library, in one page. Never throws. */
   readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
   /** Pins an artifact for this person or takes the pin away. False if the server did not do it. Never throws. */
@@ -120,6 +132,10 @@ export interface Data {
   keptCover(library: Library, artifact: Artifact): string | undefined;
   /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */
   loadCover(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
+  recents(library: Library): Recents;
+  /** The person has opened this one, or searched for this word. */
+  rememberOpened(library: Library, artifact: Artifact): void;
+  rememberWord(library: Library, word: string): void;
   /** Opens a page of a server in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */

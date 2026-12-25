@@ -4,7 +4,8 @@ import { parseFolders } from "@reslope/contracts/folders";
 import { RequestError } from "@reslope/connections/requests";
 import { fetchFor } from "@/accounts";
 import { keepCover, tidyCovers } from "@/covers";
-import type { Artifact, Folder, Library, Page } from "@/data";
+import type { Artifact, Folder, Library, Page, Where } from "@/data";
+import { renewOpened } from "@/recents";
 import { readBytes } from "@/request";
 
 const pageSize = 24;
@@ -54,17 +55,18 @@ async function answer<T>(signal: AbortSignal, work: (signal: AbortSignal) => Pro
   }
 }
 
-/** The same artifacts in the same order as "All" in the browser, or as a folder there. */
-export async function readArtifacts(library: Library, page: number, signal: AbortSignal, folder?: string): Promise<Page<Artifact>> {
+/** The same artifacts in the same order as "All" in the browser, or as a folder or a search there. */
+export async function readArtifacts(library: Library, page: number, signal: AbortSignal, { folder, q }: Where = {}): Promise<Page<Artifact>> {
   if (!tidied.has(library.id)) tidyCovers(library);
   tidied.add(library.id);
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   return answer(signal, async stop => {
-    const { sites, pinnedSites = [], cards = {}, total, query } = await client.feed({ scope: "feed", page, pageSize, folder }, { controls: "cards", signal: stop });
+    const { sites, pinnedSites = [], cards = {}, total, query } = await client.feed({ scope: "feed", page, pageSize, folder, q }, { controls: "cards", signal: stop });
     // For a folder that is gone the server answers with everything.
     if (folder && query.folder !== folder) return { pinned: [], items: [], more: false };
-    // The pinned ones come with every answer, but a folder has no shelf.
-    const [pinned, items] = [folder ? [] : pinnedSites, sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
+    // The pinned ones come with every answer, but only the whole library has a shelf.
+    const [pinned, items] = [folder || q ? [] : pinnedSites, sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
+    renewOpened(library, [...pinned, ...items]);
     return { pinned, items, more: (page + 1) * pageSize < total };
   });
 }

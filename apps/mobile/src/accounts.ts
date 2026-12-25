@@ -8,6 +8,7 @@ import { connections, listIsNewer, requests, signIn } from "@/connections";
 import { allowCovers, dropCovers } from "@/covers";
 import { tellApart, type Accounts, type Library, type SigningIn } from "@/data";
 import { dropPins } from "@/pins";
+import { dropRecents } from "@/recents";
 
 const day = 86_400_000;
 
@@ -108,6 +109,7 @@ async function forget(id: string) {
   try {
     dropCovers(id);
     dropPins(id);
+    dropRecents(id);
     await connections.remove(id);
   } catch (error) {
     allowCovers(id);

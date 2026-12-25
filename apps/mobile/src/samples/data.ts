@@ -1,4 +1,4 @@
-import type { Artifact, Data, Library } from "@/data";
+import type { Artifact, Data, Library, Where } from "@/data";
 
 /** The servers of the approved prototype. */
 export const servers = {
@@ -45,8 +45,21 @@ export function library(id: string) {
 const folders: Record<string, number[]> = { Finance: [0], Harbour: [1, 8, 9], Northwind: [2, 5, 10], Platform: [4, 6, 7], Legal: [3] };
 
 function folder(name: string) {
-  const { pinned, items } = library("team"), all = [...pinned, ...items].sort((a, b) => b.updatedAt - a.updatedAt);
+  const all = newest("team");
   return (Object.entries(folders).find(([each]) => each.toLowerCase() === name)?.[1] ?? []).map(place => all[place]!);
+}
+
+/** What a word finds in the prototype, where artifacts have tags too. */
+const tagged: Record<string, string[]> = { northwind: ["Q3 revenue review", "Pricing page, option B", "Northwind brand guide", "Customer interview notes"] };
+const newest = (id: string) => {
+  const { pinned, items } = library(id);
+  return [...pinned, ...items].sort((a, b) => b.updatedAt - a.updatedAt);
+};
+
+function part(id: string, { folder: name, q = "" }: Where) {
+  if (name) return folder(name);
+  const word = q.toLowerCase();
+  return newest(id).filter(({ title, author }) => tagged[word]?.includes(title) ?? `${title} ${author}`.toLowerCase().includes(word));
 }
 
 /** Answers from memory. A state that needs another answer replaces that one method. */
@@ -61,7 +74,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   closeLeft() {},
   readAccounts() {},
   serverRelease: async id => servers[id as keyof typeof servers]?.version,
-  readArtifacts: async ({ id }, _page, _signal, name) => ({ ok: true, more: false, ...(name ? { pinned: [], items: folder(name) } : library(id)) }),
+  readArtifacts: async ({ id }, _page, _signal, where) => ({ ok: true, more: false, ...(where?.folder || where?.q ? { pinned: [], items: part(id, where) } : library(id)) }),
   readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
   twoColumns: false,
   setTwoColumns() {},
@@ -69,6 +82,9 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   share() {},
   keptCover: () => undefined,
   loadCover: async () => undefined,
+  recents: ({ id }) => ({ opened: newest(id).slice(0, 3), words: ["northwind", "dashboard", "Priya Nair"] }),
+  rememberOpened() {},
+  rememberWord() {},
   openInBrowser() {},
 };
 

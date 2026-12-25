@@ -27,7 +27,7 @@ export function Centered({ icon, kind, title, text, refreshControl, children }: 
   const free = refreshControl && Platform.OS === "ios";
   return (
     // With large text it does not fit on the screen.
-    <ScrollView refreshControl={refreshControl} className="flex-1 bg-background" contentInsetAdjustmentBehavior={free ? "automatic" : "never"} contentContainerClassName={`items-center justify-center px-7 ${free ? "" : "grow"}`}
+    <ScrollView refreshControl={refreshControl} keyboardShouldPersistTaps="handled" className="flex-1 bg-background" contentInsetAdjustmentBehavior={free ? "automatic" : "never"} contentContainerClassName={`items-center justify-center px-7 ${free ? "" : "grow"}`}
       contentContainerStyle={free ? { minHeight: height - top - bottom, paddingVertical: 24 } : { paddingTop: top + 24, paddingBottom: bottom + 24 }}>
       <View className={`size-13 items-center justify-center rounded-[14px] ${look.box}`}><Icon name={icon} color={look.icon} /></View>
       <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{title}</Text>
