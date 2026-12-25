@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
@@ -64,6 +64,18 @@ it("notices a changed file, a program with more rights or fewer rules, and anoth
   const made = contents(copy), faults = () => checkSignature(copy, made).map(fault => fault.replaceAll(copy, "").trim());
   assert.deepEqual(faults(), []);
   assert.ok(checkSignature(copy, made, "TEAM").includes(local + "bin/bun is signed by somebody else"));
+  // Sealed again, the app as a whole is valid, and only the two files themselves are not.
+  const broken = ["bin/bun", "postgres/lib/postgresql/plpgsql.dylib"], whole = new Map(broken.map(path => [path, readFileSync(join(copy, local, path))]));
+  for (const [path, bytes] of whole) {
+    const changed = Buffer.from(bytes);
+    changed[changed.length >> 1] ^= 1;
+    writeFileSync(join(copy, local, path), changed);
+  }
+  sign("../../..", "--preserve-metadata=entitlements,flags");
+  assert.deepEqual(faults().map(fault => fault.split(": ")[0]).sort(), broken.map(path => `${local}${path} is not as it was signed`));
+  for (const [path, bytes] of whole) writeFileSync(join(copy, local, path), bytes);
+  sign("../../..", "--preserve-metadata=entitlements,flags");
+  assert.deepEqual(faults(), []);
   sign("bin/keeper");
   sign("bin/bun", "--options", "runtime", "--entitlements", join(import.meta.dirname, "../../../node_modules/@electron/osx-sign/entitlements/default.darwin.plist"));
   appendFileSync(join(copy, local, "version.json"), " ");
@@ -71,7 +83,9 @@ it("notices a changed file, a program with more rights or fewer rules, and anoth
   assert.match(seal, /a sealed resource is missing or invalid/);
   const own = "com.apple.security.", ours = own + "cs.allow-jit, " + own + "cs.disable-library-validation";
   assert.deepEqual(others.map(fault => fault.replace(/(?<=allow-jit, ).*(?= and not)/, "…")), [
-    local + "version.json has changed", `${local}bin/bun may do ${own}cs.allow-jit, … and not ${ours}`,
+    local + "version.json has changed",
+    // For the app's own program, macOS looks at the whole app.
+    "Contents/MacOS/Reslope is not as it was signed: /Contents/MacOS/Reslope: a sealed resource is missing or invalid", `${local}bin/bun may do ${own}cs.allow-jit, … and not ${ours}`,
     `${local}bin/keeper may do nothing and not ${own}cs.disable-library-validation`, local + "bin/keeper has no hardened runtime",
   ]);
   rmSync(copy, { recursive: true });
