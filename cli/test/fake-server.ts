@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
-import type { AdminAccount, AdminLogRow, LinkPerson, LiveNextSteps, ShareLink, SiteKind, Workspace } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, LinkPerson, LiveNextSteps, ShareLink, SiteKind, Workspace } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
@@ -15,6 +15,8 @@ type Page = {
   owner: string | null; visibility: string; deleted?: boolean;
   description?: string | null; tags?: string[]; preview?: { source: string; revision: number };
   officialRevision: number; officialVersionId: string | null;
+  /** What an administrator sees and changes. A purged artifact is gone for good. */
+  admin?: Partial<AdminArtifact>; purged?: boolean;
   mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
 type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
@@ -370,6 +372,19 @@ export class Library {
     this.accounts.push(account);
     return account;
   }
+  /** An artifact of an account, or of nobody. */
+  artifact(title: string, owner: Account | null = null, fields: Partial<AdminArtifact> = {}) {
+    const slug = fields.slug ?? this.key("page");
+    this.sites.set(slug, { slug, title, kind: "single", versions: [], owner: owner?.id ?? null, visibility: "public", officialRevision: 0, officialVersionId: null,
+      deleted: !!fields.deletedAt, admin: fields });
+    return () => this.adminRow(this.sites.get(slug)!);
+  }
+  private adminRow(page: Page): AdminArtifact & Record<string, unknown> {
+    const owner = this.accounts.find(row => row.id === page.owner);
+    return { id: "site_" + page.slug, slug: page.slug, title: page.title, kind: page.kind, visibility: page.visibility, tenantId: page.owner ? "init" : "anonymous",
+      ownerId: page.owner, ownerEmail: owner?.email ?? null, ownerName: owner?.displayName ?? null, versionCount: 1, byteTotal: 0, updatedAt: 1,
+      takenDownAt: null, takenDownReason: null, deletedAt: page.deleted ? 1 : null, purgedAt: null, anonymous: !page.owner, hasAnonymousOwner: !page.owner, ...page.admin };
+  }
   record(action: string, targetId: string, reason: string | null = null, fields: Partial<AdminLogRow> = {}) {
     this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
   }
@@ -390,7 +405,18 @@ export class Library {
         const users = found.slice(offset, offset + limit);
         return json({ users, total: users.length ? found.length : 0, limit, offset, quota: { sites: 0, bytes: 0 } });
       }
+      case "artifacts": {
+        const q = query.get("q")?.toLowerCase() ?? "", state = query.get("state") ?? "live";
+        const found = [...this.sites.values()].filter(page => !page.purged).map(page => this.adminRow(page))
+          .filter(row => (row.deletedAt !== null) === (state === "deleted") && (state !== "taken_down" || row.takenDownAt !== null)
+            && (query.get("anonymous") !== "1" || !row.ownerId) && (!query.get("owner") || row.ownerId === query.get("owner"))
+            && [row.title, row.slug, row.ownerEmail].some(text => text?.toLowerCase().includes(q)))
+          .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.id.localeCompare(b.id));
+        const sites = found.slice(offset, offset + limit);
+        return json({ sites, total: sites.length ? found.length : 0, limit, offset });
+      }
     }
+    if (area === "artifacts") return this.administerArtifact(request, id!, item);
     if (area !== "users" || request.method !== "PATCH") fail(404, "not found");
     const account = this.accounts.find(row => row.id === id), input = await request.json();
     if (item === "tenant") {
@@ -409,6 +435,43 @@ export class Library {
     Object.assign(account, input.disabled ? { disabledAt: Date.now(), disabledReason: input.reason } : { disabledAt: null, disabledReason: null });
     this.record(input.disabled ? "user.disable" : "user.enable", account.id, input.reason ?? null);
     return json({ user: account });
+  }
+
+  private async administerArtifact(request: Request, slug: string, item?: string) {
+    const page = this.sites.get(slug), input = await request.json(), row = page && this.adminRow(page);
+    const reason: string | null = input.reason?.trim() || null;
+    const saved = (action: string, change: Partial<AdminArtifact>) => {
+      page!.admin = { ...page!.admin, ...change, updatedAt: Date.now() };
+      page!.deleted = this.adminRow(page!).deletedAt !== null;
+      this.record("site." + action, row!.id, reason);
+      return json({ site: this.adminRow(page!) });
+    };
+    if (item === "owner") {
+      if (!row || row.deletedAt !== null) fail(404, "site not found");
+      if (row.ownerId) fail(409, "This site already has an owner", { code: "already_owned" });
+      const owner = this.accounts.find(row => row.emailVerified && row.email?.toLowerCase() === input.email.toLowerCase());
+      if (!owner || owner.disabledAt !== null) fail(404, "An active account with this verified email must sign in first", { code: "user_not_found" });
+      const tenantId = row.tenantId === "anonymous" ? "init" : row.tenantId;
+      if (!owner.memberships.some(member => member.id === tenantId)) fail(403, "The new owner must be an active member of the destination tenant");
+      page!.owner = owner.id;
+      page!.admin = { ...page!.admin, tenantId, updatedAt: Date.now() };
+      this.record("site.assign_owner", row.id, "Assigned owner: " + owner.id);
+      return json({ ok: true, ownerId: owner.id });
+    }
+    if (input.deleted === false) {
+      if (!row || row.deletedAt === null) fail(400, "The site is not deleted");
+      if (page!.purged) fail(400, "The site's files were purged after the retention window; it cannot be restored");
+      return saved("undelete", { deletedAt: null });
+    }
+    if (!row || row.deletedAt !== null) fail(400, "No such site");
+    if (input.takenDown === false) {
+      if (row.takenDownAt === null) fail(400, "The site is not taken down");
+      return saved("restore", { takenDownAt: null, takenDownReason: null });
+    }
+    if (!reason) fail(400, "A reason is required");
+    if (request.method === "DELETE") return saved("delete", { deletedAt: Date.now() });
+    if (row.takenDownAt !== null) fail(400, "The site is already taken down");
+    return saved("take_down", { takenDownAt: Date.now(), takenDownReason: reason });
   }
 
   private async route(request: Request, url: URL, identity?: Identity) {

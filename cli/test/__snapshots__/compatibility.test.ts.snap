@@ -88,8 +88,9 @@ Commands:
   data                             Inspect, write, import, export and restore
                                    shared artifact data
   admin                            Administer the server: its state, the log of
-                                   administrative actions, and accounts. Needs
-                                   the operator token of the server
+                                   administrative actions, accounts and
+                                   artifacts. Needs the operator token of the
+                                   server
   delete <slug>                    Delete a site you own
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
@@ -116,7 +117,7 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # visible shared data collections
-  reslope admin status                       # run the server: state, log, accounts
+  reslope admin status                       # run the server: state, log, accounts, artifacts
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
@@ -243,8 +244,8 @@ Options:
   -h, --help  display help for command",
   "reslope admin": "Usage: reslope admin [options] [command]
 
-Administer the server: its state, the log of administrative actions, and
-accounts. Needs the operator token of the server
+Administer the server: its state, the log of administrative actions, accounts
+and artifacts. Needs the operator token of the server
 
 Options:
   -h, --help      display help for command
@@ -255,7 +256,115 @@ Commands:
   log [options]   Show what administrators did on this server, newest first
   users           Find accounts, disable and enable them, and set their default
                   workspace
+  artifacts       Find any artifact on the server, take it down, delete it,
+                  bring it back, and give one without an owner an owner
   help [command]  display help for command",
+  "reslope admin artifacts": "Usage: reslope admin artifacts [options] [command]
+
+Find any artifact on the server, take it down, delete it, bring it back, and
+give one without an owner an owner
+
+Options:
+  -h, --help                          display help for command
+
+Commands:
+  list [options]                      List artifacts of the whole server with
+                                      their owner, size and state, the last
+                                      changed first
+  take-down [options] <slug>          Take an artifact offline for everybody
+                                      except its owner, people with a role on it
+                                      and administrators. Nothing is removed
+  restore [options] <slug>            End a take-down: the artifact opens again
+                                      for everybody its access allows
+  delete [options] <slug>             Delete an artifact of anybody. It can be
+                                      recovered until the server starts to
+                                      remove its files
+  undelete [options] <slug>           Recover a deleted artifact, until the
+                                      server starts to remove its files
+  set-owner [options] <slug> <email>  Give an artifact without an owner to an
+                                      account. This cannot be undone from here
+  help [command]                      display help for command",
+  "reslope admin artifacts delete": "Usage: reslope admin artifacts delete [options] <slug>
+
+Delete an artifact of anybody. It can be recovered until the server starts to
+remove its files
+
+Arguments:
+  slug             slug of the artifact, in full
+
+Options:
+  --reason <text>  why; only administrators see it, in the log
+  --dry-run        show the artifact and what would happen, and send no change
+  --yes            do it without asking
+  -h, --help       display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. How long a deleted artifact is kept is a setting of the server; the setup in "reslope admin status" shows it. Once the server has started to remove its files, nobody can recover it, although it may still be listed.",
+  "reslope admin artifacts list": "Usage: reslope admin artifacts list [options]
+
+List artifacts of the whole server with their owner, size and state, the last
+changed first
+
+Options:
+  --query <text>     only artifacts with this text in their title, slug or
+                     owner's address
+  --owner <person>   only artifacts of this account (email address or user ID)
+  --without-owner    only artifacts without an owner
+  --state <state>    live (default), taken-down or deleted (choices: "live",
+                     "taken-down", "deleted")
+  --limit <n>        artifacts per page (1-200, default 50)
+  --cursor <cursor>  nextCursor from the previous page; keep the other options
+  -h, --help         display help for command
+The titles of private artifacts appear here too. "live" means everything that is not deleted, so it includes what is taken down; each row shows its own state. "deleted" lists what can be recovered until the server starts to remove its files; it may still be listed after that.",
+  "reslope admin artifacts restore": "Usage: reslope admin artifacts restore [options] <slug>
+
+End a take-down: the artifact opens again for everybody its access allows
+
+Arguments:
+  slug             slug of the artifact, in full
+
+Options:
+  --reason <text>  why, for the log
+  --dry-run        show the artifact and what would happen, and send no change
+  -h, --help       display help for command
+For a deleted artifact, use "admin artifacts undelete".",
+  "reslope admin artifacts set-owner": "Usage: reslope admin artifacts set-owner [options] <slug> <email>
+
+Give an artifact without an owner to an account. This cannot be undone from here
+
+Arguments:
+  slug        slug of the artifact, in full
+  email       address of the new owner
+
+Options:
+  --dry-run   show the artifact and what would happen, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The new owner must have signed in with this verified address and be a member of the artifact's workspace; an anonymous artifact goes to the shared workspace, init. The edit token of the anonymous author ends. The server refuses an artifact that has an owner.",
+  "reslope admin artifacts take-down": "Usage: reslope admin artifacts take-down [options] <slug>
+
+Take an artifact offline for everybody except its owner, people with a role on
+it and administrators. Nothing is removed
+
+Arguments:
+  slug             slug of the artifact, in full
+
+Options:
+  --reason <text>  why; only administrators see it, in the list and in the log
+  --dry-run        show the artifact and what would happen, and send no change
+  --yes            do it without asking
+  -h, --help       display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. "admin artifacts restore" ends it.",
+  "reslope admin artifacts undelete": "Usage: reslope admin artifacts undelete [options] <slug>
+
+Recover a deleted artifact, until the server starts to remove its files
+
+Arguments:
+  slug             slug of the artifact, in full
+
+Options:
+  --reason <text>  why, for the log
+  --dry-run        show the artifact and what would happen, and send no change
+  -h, --help       display help for command
+It does not matter who deleted it. An artifact that was taken down before comes back taken down. A deleted artifact may still be listed when it cannot be recovered any more.",
   "reslope admin log": "Usage: reslope admin log [options]
 
 Show what administrators did on this server, newest first
@@ -265,7 +374,7 @@ Options:
                  or maintenance task (ID as the log shows it)
   --limit <n>    how many entries (1-500, default 100)
   -h, --help     display help for command
-The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is recorded with that workspace, not here.",
+The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here.",
   "reslope admin status": "Usage: reslope admin status [options]
 
 Show accounts, artifacts, storage, warnings and errors of the server's setup,
