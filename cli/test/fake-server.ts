@@ -108,6 +108,10 @@ function select(page: Page, id: string | null) {
 }
 
 const zipped = (files: Tree, id: string, headers = {}) => new Response(new Uint8Array(zipSync(files)), { headers: { "content-type": "application/zip", "x-artifact-version": id, ...headers } });
+const sentVersion = (page: Page, { archive, id, files }: Page["versions"][number]) => {
+  const name = (value: string) => ({ "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(value) });
+  return archive ? new Response(new Uint8Array(archive.bytes), { headers: { ...name(archive.name), "x-artifact-version": id } }) : zipped(stored(page, files), id, name(`${page.slug}-${id}.zip`));
+};
 /** A document has the server's viewer page beside it. */
 const stored = (page: Page, files: Tree): Tree => page.kind === "document" ? { "index.html": utf8("viewer"), ...Object.fromEntries(Object.entries(files).map(([path, bytes]) => ["original/" + path, bytes])) } : files;
 
@@ -154,7 +158,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["admin-download", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -208,6 +212,8 @@ export class Library {
   workspaceViewers = new Map<string, "edit" | "view">();
   viewersDefault: "edit" | "view" = "edit";
   requests: { method: string; path: string; auth: string | null }[] = [];
+  /** "METHOD path" and the reason of an administrator, for each request that had one. */
+  reasons: [call: string, reason: string][] = [];
   /** "METHOD path" and the cookie that came with it, for each request that had one. */
   cookies: [call: string, cookie: string][] = [];
   /** With sign-in the server lists nothing by a cookie. */
@@ -276,11 +282,11 @@ export class Library {
     return key;
   }
   /** Refuses whoever may not administer the server, or this workspace. */
-  private admit(request: Request, identity?: Identity, workspace?: string) {
+  private admit(request: Request, identity?: Identity, workspace?: string, power?: string) {
     if (request.headers.get("authorization") === "Bearer " + this.operatorToken) return;
-    const scope = workspace === undefined ? "admin" : "workspaces", { scopes = [], email = null } = identity ?? {};
+    const scope = power ?? (workspace === undefined ? "admin" : "workspaces"), { scopes = [], email = null } = identity ?? {};
     if (!identity || !this.features.includes("token-scopes")) workspace === undefined ? fail(401, "Administrator access required") : fail(403, "Tenant administrator access required");
-    if (this.administers(identity)) return;
+    if (power ? scopes.includes(power) && this.administrators.has(email ?? "") : this.administers(identity)) return;
     if (!scopes.includes(scope)) fail(403, "This token was not given the power", { code: "insufficient_scope", scope });
     if (workspace === undefined || !this.membersOf(workspace).some(row => row.email === email && row.role === "admin")) fail(403, "This account does not have the role", { code: "role_required", scope });
   }
@@ -549,8 +555,7 @@ export class Library {
       }
       case "GET download": {
         if (!edition) fail(404, "site not found");
-        const { archive, id, files } = edition, name = (value: string) => ({ "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(value) });
-        return archive ? new Response(new Uint8Array(archive.bytes), { headers: { ...name(archive.name), "x-artifact-version": id } }) : zipped(stored(page, files), id, name(`${slug}-${id}.zip`));
+        return sentVersion(page, edition);
       }
       case "GET data": if (item === "freshness") return json({ updatedAt: this.dataTimes.get(slug) ?? fail(404, "site not found", { code: "capability_disabled" }) });
       case "GET official": return json(pointer(page));
@@ -897,7 +902,43 @@ export class Library {
     this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
   }
 
-  private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string) {
+  /** As in src/lib/application/account/admin-artifact.ts: the record comes before the files, also for a version that is not there. */
+  private downloadForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string) {
+    this.admit(request, identity, undefined, "artifacts");
+    if (!this.reasons.at(-1)?.[1].trim() || !request.headers.has("x-management-reason")) fail(400, "Give a reason of at most 500 characters in X-Management-Reason", { code: "reason_required" });
+    const page = this.sites.get(slug), asked = url.searchParams.get("version");
+    if (!page || page.deleted) return fail(404, "site not found");
+    this.record("site.download", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
+    const edition = asked ? page.versions.find(row => row.id === asked) : page.versions.at(-1);
+    if (!edition) return fail(404, "version not accessible");
+    return sentVersion(page, edition);
+  }
+  /** As in src/lib/application/account/admin-artifact.ts: the record comes first, also before a refusal, and then the everyday handlers work as for the operator. */
+  private async shareForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string, item: string, part?: string) {
+    this.admit(request, identity, undefined, "artifacts");
+    if (!request.headers.get("x-management-reason")?.trim()) fail(400, "Give a reason of at most 500 characters in X-Management-Reason", { code: "reason_required" });
+    const page = this.sites.get(slug), write = request.method !== "GET", owner = page?.owner ?? null;
+    if (!page || page.deleted) return fail(404, "site not found");
+    this.record(write ? "site.access_change" : "site.access_view", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
+    // As in src/lib/access/permissions.ts: a person may still look then, but the panel names nobody. The operator token is not held up.
+    const held = this.takenDown.has(slug) && !!identity;
+    if (held && write) fail(403, "This site has been taken down by an administrator");
+    const body = write ? await request.text() : undefined, plain = new Request(url, { method: request.method, headers: { authorization: "Bearer " + this.operatorToken }, body: body || undefined });
+    if (item === "shares") return this.site(plain, url, owner, slug, item, part);
+    if (held && item === "sharing") return json({ ...await (await this.mainLink(plain, page, null, item, true)).json(), owner: null, canManageSharing: false, canManageMembers: false, canManageAdmins: false, bindings: [], bindingCount: 0, nextCursor: null });
+    if (item === "main-sharing" || !write && item === "sharing") return this.mainLink(plain, page, null, item, true);
+    const input = JSON.parse(body || "{}"), stored = this.mainLinks.get(slug) ?? { revision: 0 };
+    if (item === "bindings") {
+      if (part && !stored.roles?.some(row => row.id === part)) fail(404, "Resource not found");
+      return this.authorization(new Request(url, { method: request.method, headers: plain.headers, body: JSON.stringify({ ...input, resource: { type: "site", id: slug } }) }), url.searchParams, null, item, part);
+    }
+    if (input.expectedRevision !== stored.revision) fail(409, "Sharing settings changed; refresh before trying again.");
+    this.mainLinks.set(slug, { ...stored, viewerAccess: input.viewerAccess === "inherit" ? undefined : input.viewerAccess, revision: stored.revision + 1 });
+    return json({ url: "/s/" + slug, viewerAccess: { choice: input.viewerAccess, effective: input.viewerAccess === "inherit" ? "edit" : input.viewerAccess, source: "site" } });
+  }
+  private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string, part?: string) {
+    if (item === "download") return this.downloadForAdmin(request, url, identity, id!);
+    if (item && ["sharing", "main-sharing", "shares", "bindings"].includes(item)) return this.shareForAdmin(request, url, identity, id!, item, part);
     this.admit(request, identity);
     const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
     const live = [...this.sites.values()].filter(page => !page.deleted);
@@ -1260,7 +1301,7 @@ export class Library {
   private rolesOf(slug: string, who: string | null) { return (this.mainLinks.get(slug)?.roles ?? []).filter(({ user }) => !user || user === who); }
   private can(page: Page, owner: string | null, operator = false) {
     const roles = this.rolesOf(page.slug, owner), mine = page.owner !== null && page.owner === owner, all = operator || mine, admin = all || roles.some(({ role }) => role === "admin");
-    const manages = admin || roles.some(({ role }) => role === "editor"), write = manages && !this.takenDown.has(page.slug);
+    const manages = admin || roles.some(({ role }) => role === "editor"), write = manages && (operator || !this.takenDown.has(page.slug));
     return { manages, permissions: { canEditContent: write, canManageSharing: write, canManageGrants: write, canManageAdmins: write && all, canReadAudit: admin, canReadSource: manages, canDelete: write && all } };
   }
   /** As in src/lib/application/main-sharing.ts, and what `access explain` reads. */
@@ -1284,10 +1325,10 @@ export class Library {
     if (!manages) fail(403, "You do not have permission to perform this action on this report");
     const follow = this.followable.get(slug) ?? { ...this.sharingDefault, source: "default" };
     const state = () => { const now = this.followed.get(slug) ?? terms; return { policy: policy(now), ...origin(now.source), pending: false, revision: stored.revision, passcode: stored.passcode ?? null }; };
-    if (request.method === "GET") return json({ ...state(), viewerAccess: { effective: stored.viewerAccess ?? "edit" }, follow: page.owner ? { policy: policy(follow), ...origin(follow.source) } : null,
+    if (request.method === "GET") return json({ ...state(), viewerAccess: { choice: stored.viewerAccess ?? "inherit", effective: stored.viewerAccess ?? "edit" }, organization: { name: "Design", canSelect: this.home?.id !== "init" }, follow: page.owner ? { policy: policy(follow), ...origin(follow.source) } : null,
       links: this.shares.filter(link => link.slug === slug && !link.revoked).length, members: stored.roles?.length ?? 0, canStop: permissions.canManageAdmins });
     const { action: change, expectedRevision, expectedFollow, policy: wanted } = await request.json();
-    if (this.takenDown.has(slug)) fail(403, "This site has been taken down by an administrator");
+    if (this.takenDown.has(slug) && !operator) fail(403, "This site has been taken down by an administrator");
     if (change === "stop" && !permissions.canManageAdmins) fail(403, "You do not have permission to perform this action on this report");
     if (expectedFollow && !this.features.includes("sharing-confirmation")) fail(400, "Invalid request");
     if (expectedRevision !== undefined && expectedRevision !== stored.revision || expectedFollow && JSON.stringify([policy(follow), origin(follow.source).source, origin(follow.source).sourceId]) !== JSON.stringify([policy(expectedFollow.policy), expectedFollow.source, expectedFollow.sourceId]))
@@ -1317,7 +1358,7 @@ export class Library {
     const q = query.get("q")?.toLowerCase(), offset = Number(query.get("cursor") ?? 0);
     if (q !== undefined) return json({ members: !manages || owner === null ? [] : this.people.filter(row => !row.gone && [row.name, row.confirmed === false ? undefined : row.email].some(word => word?.toLowerCase().startsWith(q))).slice(0, 10).map(({ id }) => ({ person: person(id), binding: null, access: access(id) })) });
     const shown = reads ? roles : [];
-    return json({ siteId: page.slug, viewerId: owner, owner: reads && page.owner ? person(page.owner) : null, audience, canManageMembers: manages, canManageAdmins: permissions.canManageAdmins, bindingCount: shown.length, nextCursor: shown.length > offset + 2 ? String(offset + 2) : null,
+    return json({ siteId: page.slug, viewerId: owner, owner: reads && page.owner ? person(page.owner) : null, audience, canManageSharing: permissions.canManageSharing, canManageMembers: manages, canManageAdmins: permissions.canManageAdmins, bindingCount: shown.length, nextCursor: shown.length > offset + 2 ? String(offset + 2) : null,
       bindings: shown.slice(offset, offset + 2).map(row => ({ ...this.binding(row), person: row.user ? person(row.user) : null, access: row.user ? access(row.user) : null })) });
   }
   /** As in src/lib/authorization.ts, with pages of two. */
@@ -1471,7 +1512,7 @@ export class Library {
     }
     if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
     if (area === "uploads") return this.transfer(request, url, author, id, action, tail);
-    if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
+    if (area === "admin") return this.administer(request, url, identity, id, action, tail[0], tail[1]);
     if (area === "tenants") return this.tenants(request, identity, id, action);
     if (area === "artifacts") return this.site(request, url, author, id, action, tail[0]);
     return fail(404, "not found");
@@ -1481,6 +1522,8 @@ export class Library {
     const auth = request.headers.get("authorization");
     const url = new URL(request.url);
     this.requests.push({ auth, path: url.pathname, method: request.method });
+    const reason = request.headers.get("x-management-reason");
+    if (reason !== null) this.reasons.push([request.method + " " + url.pathname, decodeURIComponent(reason)]);
     const cookie = request.headers.get("cookie"), sent = /(?:^|; )reslope_anon=([^;]+)/.exec(cookie ?? "")?.[1];
     if (cookie) this.cookies.push([request.method + " " + url.pathname, cookie]);
     if (this.rateLimitNext > 0) {

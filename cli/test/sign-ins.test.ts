@@ -70,8 +70,8 @@ it("needs the power sign-ins, which admin does not include, and asking for it ke
     expect(await cli(...args, "--json"), args.join(" ")).toMatchObject({ code: 3, error: { code: "insufficient_scope", next } });
   expect(server.state.requests).toEqual([]);
   const { opened, code } = await cli("login", "--allow", "sign-ins");
-  expect({ code, opened }).toEqual({ code: 0, opened: [expect.stringMatching(/has extra powers: admin, workspaces, until .*asked for admin, workspaces, sign-ins now.*logout --powers/)] });
-  expect((await cli("whoami", "--json")).value.powers.scopes).toEqual(["admin", "workspaces", "sign-ins"]);
+  expect({ code, opened }).toEqual({ code: 0, opened: [expect.stringMatching(/has extra powers: admin, workspaces, artifacts, until .*asked for admin, workspaces, sign-ins, artifacts now.*logout --powers/)] });
+  expect((await cli("whoami", "--json")).value.powers.scopes).toEqual(["admin", "workspaces", "sign-ins", "artifacts"]);
   expect((await cli("tokens", "list")).code).toBe(0);
   const help = (await cli("login", "--help")).out;
   expect(help).toContain("you are asked for them and the new ones together");

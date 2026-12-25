@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
+import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -161,14 +161,17 @@ describe("The interface", () => {
   });
   it("opens its pages from the app, and nothing else of the server", () => {
     for (const [address, to] of [["/tools", "page"], ["/tools/", "page"], ["/tools/s/page?version=1#top", "page"], ["/tools/oauth/authorize?client_id=app&state=1", "browser"], ["/tools/activate?code=ABCD-EFGH", "browser"], ["/tools/activate", "browser"],
-      ["/tools/oauth/authorizeX", "page"], ["/tools/oauth/authorize/x", "page"], ["/tools/oauth", "page"], ["/tools/activate/", "page"], ["/tools/activate%2F", "page"], ["/tools/activated", "page"], ["/oauth/authorize", null], ["/activate", null],
+      ["/tools/oauth/authorizeX", "page"], ["/tools/oauth/authorize/x", "page"], ["/tools/oauth", "page"], ["/tools/activate%2F", "page"], ["/tools/activated", "page"], ["/oauth/authorize", null], ["/activate", null],
       ["/tools/for-agents", "browser"], ["/tools/for-agents/reference", "browser"], ["/tools/for-agents?lang=en", "browser"],
-      ["/tools/for-agentsX", "page"], ["/tools/for-agents.md", "page"], ["/tools/for-agents/", "page"], ["/tools/for-agents/other", "page"], ["/tools/for-agents%2Freference", "page"],
-      ["/tools/for-agents#x", "page"], ["/tools/x/for-agents", "page"], ["/for-agents", null], ["/tools/for-agents/../api/v1/feed", null], ["/tools/for-agents/%2e%2e/api/v1/feed", null],
+      ["/tools/for-agentsX", "page"], ["/tools/for-agents.md", "page"], ["/tools/for-agents/other", "page"], ["/tools/for-agents%2Freference", "page"],
+      // The interface shows the same page for these.
+      ["/tools/activate?code=ABCD-EFGH#x", "browser"], ["/tools/activate/?code=ABCD-EFGH", "browser"], ["/tools/activate//", "browser"], ["/tools/%61ctivate?code=ABCD-EFGH", "browser"], ["/tools/oauth/authorize?state=1#x", "browser"], ["/tools/for-agents/", "browser"], ["/tools/for-agents#x", "browser"],
+      ["/tools/oauth%2Fauthorize", "page"], ["/tools/activate%", "page"], ["/tools/x/for-agents", "page"], ["/for-agents", null], ["/tools/for-agents/../api/v1/feed", null], ["/tools/for-agents/%2e%2e/api/v1/feed", null],
       ["/tools/api/auth/login?return_to=/", "sign-in"], ["/tools/api/auth/login?silent=1&return_to=/", null],
       ["/tools/api/auth/login?return_to=/&switch_account=1", "switch-account"], ["/tools/api/auth/login?silent=1&switch_account=1", null], ["/api/auth/login?switch_account=1", null], ["/tools/api/v1/feed?switch_account=1", null],
       ["/tools/api/v1/instance", null], ["/tools/oauth/decision", null], ["/", null], ["/toolshed", null], ["/api/auth/login", null]] as const) {
       assert.equal(destination(hosted + address, tools), to, address);
+      assert.equal(mayOpenPage(hosted + address, tools), to === "page", address);
     }
     for (const user of ["ada@", "ada:x@", ":x@"]) assert.equal(destination(hosted.replace("//", "//" + user) + "/tools/for-agents", tools), null, user);
   });
