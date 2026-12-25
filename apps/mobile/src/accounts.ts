@@ -5,6 +5,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { openAuthSessionAsync } from "expo-web-browser";
 import { useSyncExternalStore } from "react";
 import { connections, listIsNewer, requests, signIn } from "@/connections";
+import { dropCovers } from "@/covers";
 import { tellApart, type Accounts, type Library, type SigningIn } from "@/data";
 
 const day = 86_400_000;
@@ -103,6 +104,7 @@ export function openLibrary(id: string) {
 async function forget(id: string) {
   const ended = await requests.signOut(id);
   if (!ended.ok) throw new Error("The phone could not delete the secrets");
+  dropCovers(id);
   await connections.remove(id);
   return ended.value.endedOnServer;
 }

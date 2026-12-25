@@ -62,6 +62,26 @@ export interface SigningIn {
   cancel(): void;
 }
 
+/** An artifact as a list shows it. Its title and names come from other people. */
+export interface Artifact {
+  slug: string;
+  title: string;
+  kind: "single" | "folder" | "document";
+  /** The person's own one. */
+  own: boolean;
+  author?: string;
+  updatedAt: number;
+  /** It has an official version, and that is not out of date. */
+  official: boolean;
+  /** The page of its server that opens it: the official version if there is one, as in the browser. */
+  page: string;
+  /** The picture's version. Without it there is no picture. */
+  cover?: string;
+}
+
+/** `offline`: there was no answer. `refused`: the server answered with something else. */
+export type ArtifactPage = { ok: true; pinned: Artifact[]; artifacts: Artifact[]; more: boolean } | { ok: false; reason: "offline" | "refused" };
+
 /** Everything a screen reads from or asks of the world outside it. The app fills it from the person's servers, and
     `src/samples` with sample data. A later screen adds what it needs here, and to both. */
 export interface Data {
@@ -80,6 +100,12 @@ export interface Data {
   openLibrary(id: string): void;
   /** The release that the library's server runs, or `undefined` if it does not say so now. */
   serverRelease(id: string): Promise<string | undefined>;
+  /** One page of the library, the first is 0. Never throws. */
+  readArtifacts(library: Library, page: number, signal: AbortSignal): Promise<ArtifactPage>;
+  /** The address of an artifact's picture if this phone has it already. */
+  keptCover(library: Library, artifact: Artifact): string | undefined;
+  /** Asks the server for the picture. `undefined` if there is none. Never throws. */
+  loadCover(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
   /** Opens a page of a server in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** The setting "Allow unencrypted servers". */
