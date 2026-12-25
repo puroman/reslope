@@ -10,7 +10,7 @@ export function Unreadable() {
     return <Centered icon="outdated" title={t("Update Reslope")} text={t("A newer version of the app has saved your libraries on this phone. This one can’t open them.")} />;
   }
   return (
-    <Centered kind="problem" icon="problem" title={t("Your libraries didn’t open")} text={t("This phone didn’t let the app read which ones you use. Try again, or restart the phone.")}>
+    <Centered kind="problem" icon="problem" title={t("Your libraries didn’t open")} text={t("The app couldn’t read them from this phone. Try again, or restart the phone.")}>
       <Button label={t("Try again")} onPress={readAccounts} />
     </Centered>
   );

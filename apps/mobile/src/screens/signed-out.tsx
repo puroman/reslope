@@ -13,7 +13,7 @@ export function SignedOut() {
       <Alert
         open={!confirmed}
         title={title}
-        message={t("{name} didn’t confirm it, so your account there may still list this phone. To remove it, open Connected applications and disconnect “Reslope app”.", { name })}
+        message={t("{name} didn’t confirm it, so your account there may still list this phone as “Reslope app”. You can remove it in the browser.", { name })}
         cancel={t("Close")}
         action={t("Open in browser")}
         onCancel={closeLeft}
