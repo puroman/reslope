@@ -548,6 +548,21 @@ it("keeps the first failure when it cannot find out who asks", async ({ server }
   expect(await access("links create", slug, "--policy", "public")).toMatchObject({ code: 1, error: { message: expect.stringContaining("taken down by an administrator") } });
 });
 
+it("stops before a change when the server does not say which artifact it is", async ({ server }) => {
+  const { slug } = await dora(server);
+  const send: typeof fetch = async (input, init) => {
+    const answer = await fetch(input, init);
+    if (init?.method !== "GET" || !String(input).endsWith("/main-sharing")) return answer;
+    const { artifact, ...link } = await answer.json();
+    expect(artifact).toBeDefined();
+    return Response.json(link, { headers: answer.headers });
+  };
+  const { access } = await signedInAs(server, "dora@example.com", ["artifacts"], server.url, send);
+  for (const [command, ...args] of [["show"], ["set", "--audience", "login", "--yes"], ["grant", "--to", CARA_ID, "--role", "viewer", "--yes"]])
+    expect(await access(command, slug, ...args)).toMatchObject({ code: 1, error: { code: "not_supported" } });
+  expect(asked(server, slug).filter(call => !call.startsWith("GET "))).toEqual([]);
+});
+
 it("answers the same for an artifact of another workspace, a deleted one and none", async ({ server }) => {
   const { slug, page, access } = await dora(server), { state } = server;
   for (const args of [["show"], ["set", "--audience", "login", "--yes"], ["set", "--viewers", "view", "--dry-run"], ["grant", "--to", CARA, "--role", "viewer", "--yes"], ["grant", "--to", "workspace", "--role", "viewer", "--yes"], ["revoke", "--from", "everyone", "--yes"], ["links list"], ["links create", "--policy", "public"], ["links revoke", "share_1"]]) {
