@@ -38,6 +38,15 @@ export async function memberRole(tenant: string, user: string) {
   return (await memberRoles(tenant, [user])).get(user) ?? null;
 }
 
+/** The workspaces whose people this account may see: its own ones, and none for a guest or without signing in. */
+export async function peopleTenants(session: Pick<Session, "userId" | "guest"> | null): Promise<Set<string>> {
+  if (!session || session.guest || await isGuestUser(session.userId)) return new Set();
+  const rows = await rbacQuery(`SELECT m.tenant_id FROM authorization_tenant_members m
+    JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
+    WHERE m.user_id=$1`, [session.userId]);
+  return new Set(rows.map(row => String(row.tenant_id)));
+}
+
 export async function administersAnyTenant(user: string) {
   const rows = await rbacQuery(`SELECT 1 FROM authorization_tenant_members m JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
     WHERE m.user_id=$1 AND m.role='admin' AND t.id<>$2 LIMIT 1`, [user, ANONYMOUS_TENANT]);

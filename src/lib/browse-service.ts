@@ -8,6 +8,7 @@ import { listFolders } from "./db-folders";
 import type { DirectoryPage, DirectoryQuery, FeedRelationship } from "./directory-query";
 import { toSite, toSummary, type ListViewer, type Row } from "./metadata-model";
 import { VIEWER_EDIT_PERMISSIONS, type Permission } from "./rbac";
+import { peopleTenants } from "./rbac-access";
 import { listTagGroups, loadSiteTags } from "./tags";
 import { catchUpThumbnails } from "./thumbnails";
 import type { Session, SiteSummary } from "./types";
@@ -21,10 +22,10 @@ type Options = {
   countOnlyReadablePins?: boolean;
 };
 
-function summary(row: Row, pinned: boolean): SiteSummary {
+/** People outside the workspace get the name its owner has for everybody, or none. */
+function summary(row: Row, pinned: boolean, tenants: Set<string>): SiteSummary {
   const label = (value: unknown) => typeof value === "string" ? value.trim() : "";
-  const email = label(row.owner_email);
-  const authorName = label(row.owner_display_name) || (email ? email.split("@", 1)[0] : null);
+  const authorName = label(tenants.has(String(row.tenant_id)) ? row.owner_display_name : row.owner_public_name) || null;
   return { ...toSummary(row), relationship: Number(row.is_owner) ? "owned" : "shared", authorName, pinned };
 }
 
@@ -51,7 +52,8 @@ async function permissionsForPage(rows: Row[], session: Session | null) {
 export async function readDirectory(viewer: ListViewer, input: DirectoryQuery, options: Options = {}): Promise<DirectoryPage> {
   const user = viewer.userId ?? null;
   const personal = input.scope !== "public";
-  const [saved, groups] = await Promise.all([personal && user ? listFolders(user) : [], personal ? listTagGroups() : []]);
+  const session = viewer.session ?? (user ? { userId: user } as Session : null);
+  const [saved, groups, tenants] = await Promise.all([personal && user ? listFolders(user) : [], personal ? listTagGroups() : [], peopleTenants(session)]);
   const folders = saved.map(({ id, name, createdAt }) => ({ id, name, createdAt }));
   const tagGroups = groups.map(({ name, label }) => ({ name, label }));
   const plan = browse(input, folders);
@@ -65,18 +67,17 @@ export async function readDirectory(viewer: ListViewer, input: DirectoryQuery, o
   if (relationships) for (const row of rows.concat(rail?.pins ?? [])) {
     feedRelationships[String(row.slug)] = Number(row.is_owner) ? "owned" : Number(row.is_shared) ? "shared" : "public";
   }
-  const ids = rows.map(row => String(row.id));
-  const [people, tags] = await Promise.all([loadSiteParticipants(ids), loadSiteTags(ids)]);
-  const session = viewer.session ?? (user ? { userId: user } as Session : null);
+  const near = rows.filter(row => tenants.has(String(row.tenant_id)));
+  const [people, tags] = await Promise.all([loadSiteParticipants(near.map(row => String(row.id))), loadSiteTags(rows.map(row => String(row.id)))]);
   const permissions = personal ? await permissionsForPage(rows, session) : {};
   const assign: Record<string, string> = {};
   const sites = rows.map(row => {
     if (personal && row.folder_id) assign[String(row.slug)] = String(row.folder_id);
     const id = String(row.id);
-    return { ...summary(row, !!Number(row.is_pinned)), ...sharing(row, plan.details), participants: people[id] ?? [], tags: tags.get(id) ?? [] };
+    return { ...summary(row, !!Number(row.is_pinned), tenants), ...sharing(row, plan.details), participants: people[id] ?? [], tags: tags.get(id) ?? [] };
   });
   const missing = rows.some(row => row.taken_down_at == null && row.kind !== "document" && !row.thumbnail_version);
   if (missing && options.scheduleThumbnailBackfill !== false) catchUpThumbnails();
   return { ...page, sites, tagGroups, permissions, folders: { folders, assign }, ...(relationships && { feedRelationships }),
-    pinnedSites: rail?.pins.map(row => summary(row, true)), pinnedSlugs: rail?.pinnedSlugs, scopeCounts: rail?.scopeCounts };
+    pinnedSites: rail?.pins.map(row => summary(row, true, tenants)), pinnedSlugs: rail?.pinnedSlugs, scopeCounts: rail?.scopeCounts };
 }
