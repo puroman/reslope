@@ -414,7 +414,7 @@ You can rely on the fields in this table. The answer has more of them for the we
 Treat a value you don't know like a missing one: a later release can add another `kind`, for example.
 
 - **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
-- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder.
+- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
 
 ## Addresses that never move
