@@ -4,7 +4,8 @@ import type { FakeServer } from "./fake-server.js";
 import { it } from "./workspace.js";
 
 type Options = Parameters<typeof administrator>[1];
-const broken = [() => Response.json({ error: "internal error" }, { status: 500 }), () => { throw new TypeError("connection lost"); }, () => new Response(null, { status: 204 }), () => Response.json({ other: 1 })];
+const gateway = () => new Response("<html>Gateway Timeout</html>", { status: 504, headers: { "content-type": "text/html" } });
+const broken = [gateway, () => Response.json({ error: "internal error" }, { status: 500 }), () => { throw new TypeError("connection lost"); }, () => new Response(null, { status: 204 }), () => Response.json({ other: 1 })];
 const asking = (server: FakeServer, during: () => void = () => {}, asked: string[] = []) => administrator(server, { ask: async question => { asked.push(question); during(); return "yes"; } });
 
 it("tag-groups list shows the groups in the order of the server", async ({ server }) => {
@@ -92,7 +93,7 @@ it("preview-key rotate sends the revision from before the question", async ({ se
 
 it("preview-key rotate reads the status when no answer came, and never says to repeat a rotation", async ({ server }) => {
   const { state } = server;
-  for (const answer of broken) for (const [saved, reads, text] of [[false, true, /still pkey_1, so the key was not replaced\. You can repeat/], [true, true, /changed from pkey_1 to pkey_2: the key was replaced.*Do not repeat/], [true, false, /nobody knows whether.*admin preview-key status before you repeat/]] as const) {
+  for (const answer of broken) for (const [saved, reads, text] of [[false, true, /was still pkey_1 when it was read, but the first request may still finish\. Look again with .*admin preview-key status before you decide/], [true, true, /changed from pkey_1 to pkey_2: the key was replaced.*Do not repeat/], [true, false, /nobody knows whether.*admin preview-key status: if the revision is not pkey_1/]] as const) {
     state.previewKey = { revision: "pkey_1", updatedAt: 1 };
     let sent = 0;
     const options: Options = { intercept: method => {
@@ -104,7 +105,8 @@ it("preview-key rotate reads the status when no answer came, and never says to r
     const { code, value, error } = await administrator(server, options)("preview-key", "rotate", "--yes", "--json");
     expect({ code, value, sent }).toEqual({ code: 1, value: undefined, sent: 1 });
     expect(error.message).toMatch(text);
-    expect(error.message).not.toContain("what is already so stays");
+    expect(error.message).not.toMatch(/what is already so stays|rerun|[Uu]pload|You can repeat/);
+    if (answer === gateway) expect(error.message).toMatch(/answered with status 504 and gave no reason/);
   }
 });
 
@@ -115,10 +117,18 @@ it("maintenance asks for every task that removes something, and names what goes 
   for (const task of ["everything", ""]) expect((await admin("maintenance", "run", task, "--yes")).code).toBe(2);
   expect(state.requests).toEqual([]);
   for (const task of removing) expect(await asking(server, undefined, asked)("maintenance", "run", task), task).toMatchObject({ code: 0, err: "" });
-  expect(asked).toEqual([/for good\?\n[^]*RESLOPE_DELETED_RETENTION_DAYS/, /anonSiteTtlDays decides: 0 days\. It is 0, so nothing is deleted[^]*undelete/, /auditRetentionDays decides: 0 days\. It is 0, so nothing is removed/, /6 hours[^]*No setting decides/, /an hour old[^]*Pictures of comments/].map(text => expect.stringMatching(text)));
+  expect(asked).toEqual([/for good\?\n[^]*RESLOPE_DELETED_RETENTION_DAYS[^]*A removal that has begun is finished, whatever the setting says now/, /anonSiteTtlDays decides: 0 days\. It is 0, so nothing is deleted[^]*undelete/, /auditRetentionDays decides: 0 days\. It is 0, so nothing is removed/, /6 hours[^]*No setting decides/, /an hour old[^]*Pictures of comments/].map(text => expect.stringMatching(text)));
   expect(await admin("maintenance", "run", "backfill-text")).toMatchObject({ code: 0, out: "0 artifacts were read for the search." });
   const { out } = await admin("maintenance", "run", "--help");
   for (const task of [...removing, "backfill-text"]) expect(out).toContain(task + ":");
+  expect(out.replace(/\s+/g, " ")).toContain("at most about once an hour and in portions, so on a quiet server it can take longer");
+});
+
+it("maintenance says that an invalid number of days keeps the logs, but not old artifacts", async ({ server }) => {
+  const { state } = server, asked: string[] = [];
+  state.settings = state.settings.map(row => row.kind === "int" ? { ...row, value: 30, updatedAt: 5 } : row);
+  for (const task of ["prune-audit", "expire-anonymous"]) await asking(server, undefined, asked)("maintenance", "run", task);
+  expect(asked).toEqual([expect.stringMatching(/decides: not a valid number of days\. Until that is corrected, nothing is removed/), expect.stringMatching(/decides: 30 days\.\n/)]);
 });
 
 it("maintenance has a preview only for reconcile, and always says whether it is one", async ({ server }) => {
@@ -152,7 +162,7 @@ it("maintenance says when more is left, and exits 5 when something failed", asyn
     state.maintenance[task] = [result, result];
     const run = await admin("maintenance", "run", task, "--yes", "--json");
     expect(run, task).toMatchObject({ code, value: { task, result, moreMayRemain: more } });
-    if (code) expect(run.error).toMatchObject({ code: "partly_done", message: expect.stringMatching(/failed and stay/) });
+    if (code) expect(run.error).toMatchObject({ code: "partly_done", message: expect.stringMatching(task === "backfill-text" ? /^2 items failed\. The log/ : /failed\. What failed may already be partly removed and impossible to recover\. The log/) });
     expect((await admin("maintenance", "run", task, "--yes")).out, task).toMatch(text);
   }
 });
@@ -171,6 +181,14 @@ it("maintenance repeats backfill-text until nothing is left or nothing moves", a
   let sent = 0;
   expect(await run({ intercept: method => method === "POST" && ++sent === 2 ? Response.json({ error: "busy" }, { status: 503 }) : undefined }))
     .toMatchObject({ code: 5, value: { result: { indexed: 20 }, moreMayRemain: true }, error: { code: "partly_done", message: expect.stringMatching(/did not confirm the end/) } });
+  // Also when the reason is one that ends other commands differently, or says nothing.
+  for (const [status, error] of [[401, "Sign in"], [401, ""], [400, ""], [400, "Bad task"], [409, "Busy"]] as const) {
+    state.maintenance["backfill-text"] = [pass(20, 1)];
+    sent = 0;
+    const partly = await run({ intercept: method => method === "POST" && ++sent === 2 ? Response.json({ error }, { status }) : undefined });
+    expect(partly, status + error).toMatchObject({ code: 5, value: { result: { indexed: 20 } }, error: { code: "partly_done", message: expect.stringMatching(/^The text was read only in part/) } });
+    expect(partly.err.split("\n")).toHaveLength(1);
+  }
 });
 
 it("maintenance sends nothing when the setting that decides changed during the question", async ({ server }) => {

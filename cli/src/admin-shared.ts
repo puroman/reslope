@@ -59,7 +59,8 @@ export function adminTools({ io, client, emit, json, next }: Session) {
     if (!c.authenticated) throw new CliError(who, EXIT.signIn, { next: null });
     try { return await work(c); }
     catch (error) {
-      if (answer(error)?.status !== 401) throw error;
+      // A command that knows how it ended has said so.
+      if (answer(error)?.status !== 401 || error instanceof CliError && error.exitCode !== undefined) throw error;
       const refused = answer(error)!.code ?? await c.refusal();
       const lines = [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
       throw new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
@@ -75,9 +76,11 @@ export function adminTools({ io, client, emit, json, next }: Session) {
       return saved;
     }
     catch (error) {
-      const status = answer(error)?.status;
+      const { status, body } = answer(error) ?? {};
       if (status !== undefined && status < 500 && status !== 408) throw error;
-      throw new CliError(describe(error).message + "\n" + await doubt(), undefined, { cause: error });
+      // Without a message from the server, the client would speak of an upload to resume.
+      const silent = status !== undefined && !(body && typeof body === "object" && "error" in body && body.error);
+      throw new CliError((silent ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error });
     }
   }
 
