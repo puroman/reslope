@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirectDocument, type RouteObject } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { localeFor } from "../i18n";
+import { keepLibrary } from "../keep-library";
 import { createPageLoader } from "../page-loader";
 import { READER_NAVIGATION_HEADER, type PageName } from "../presentation";
 import { routes } from "../routes";
@@ -30,7 +31,7 @@ const loadPage = createPageLoader({
 
 /** The page this document opened with. The web app gives a share page a document of its own, and so does this. */
 let opened: PageName | undefined;
-const router = createBrowserRouter(routes(async (request, page, ...route) => {
+const router = createBrowserRouter(routes(keepLibrary(async (request, page, ...route) => {
   if (opened && (opened === "share" || page === "share")) return redirectDocument(request.url);
   const headers = new Headers(request.headers);
   if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
@@ -43,7 +44,7 @@ const router = createBrowserRouter(routes(async (request, page, ...route) => {
   }
   if (!request.signal.aborted) opened ??= page;
   return data;
-}).map(route => ({ ...route, HydrateFallback: Loading } as RouteObject)), { basename: basePath || "/" });
+}, () => router)).map(route => ({ ...route, HydrateFallback: Loading } as RouteObject)), { basename: basePath || "/" });
 
 listenForBackSteps();
 createRoot(document.getElementById("app")!).render(

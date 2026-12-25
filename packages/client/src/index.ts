@@ -71,8 +71,9 @@ function authorizationOutcome(data: BrowserAuthorization): BrowserAuthorization 
       (data.accountLabel === null || typeof data.accountLabel === "string") &&
       Array.isArray(data.scopes) && data.scopes.every(scope => typeof scope === "string") &&
       typeof data.returnHost === "string" && ["web", "loopback", "native"].includes(data.returnKind)) {
-    const { requestId, clientName, clientHost, accountLabel, scopes, returnHost, returnKind } = data;
-    return { kind: "consent", requestId, clientName, clientHost, accountLabel, scopes, returnHost, returnKind };
+    const { requestId, clientName, clientHost, accountLabel, accountEmail, scopes, returnHost, returnKind } = data;
+    return { kind: "consent", requestId, clientName, clientHost, accountLabel, scopes, returnHost, returnKind,
+      ...(typeof accountEmail === "string" && { accountEmail }) };
   }
   throw new Error("Invalid browser authorization response");
 }
@@ -329,7 +330,8 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       if (!opens || opens.origin !== base.origin || opens.username || opens.password || !opens.pathname.startsWith(base.pathname + "api/preview/") ||
           typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
           (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
-      return { url: opens.href, versionId, binding: data.binding, expiresAt };
+      return { url: opens.href, versionId, binding: data.binding, expiresAt,
+        ...(Array.isArray(data.uses) && data.uses.every(name => typeof name === "string") ? { uses: data.uses } : {}) };
     },
 
     async artifact(slug: string, { version, readerHeaders, controls, ...options }: BrowserRequestOptions & {

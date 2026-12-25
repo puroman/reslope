@@ -22,12 +22,14 @@ const abilities = ["app-sign-in-phone", "exact-account", "expected-account", "sh
 const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> = {
   "admin-download": "GET /api/v1/admin/artifacts/:slug/download",
   "admin-sharing": "PUT /api/v1/admin/artifacts/:slug/sharing",
+  "admin-versions": "GET /api/v1/admin/artifacts/:slug/versions",
   "app-session": "POST /api/v1/auth/app-session",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
   "preview-address": "GET /api/v1/artifacts/:slug/preview-address",
   "token-sign-out": "DELETE /api/v1/me/tokens/current",
   "upload-cancel": "DELETE /api/v1/uploads/:versionId",
   "upload-list": "GET /api/v1/uploads",
+  "workspace-artifacts": "GET /api/v1/tenants/:tenantId/artifacts",
 };
 
 it("has a route behind every name", () => {
