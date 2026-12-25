@@ -129,7 +129,7 @@ it("previews a change without sending it", async ({ server, dir }) => {
   expect(value.link.expiresAt).toBeGreaterThan(Date.now() + 6 * DAY);
   expect(value).not.toHaveProperty("passcode");
   expect(existsSync(file)).toBe(false);
-  expect((await update(["--policy", "people", "--add", "bo@example.com", "--dry-run"])).out).toMatch(/^Nothing was sent\.\nBefore: .*passcode.*\nIt would be: .*people.*bo@example\.com\nMore access: .*bo@example\.com/);
+  expect((await update(["--policy", "people", "--add", "bo@example.com", "--dry-run"])).out).toMatch(/^Nothing was changed\.\nBefore: .*passcode.*\nIt would be: .*people.*bo@example\.com\nMore access: .*bo@example\.com/);
   expect(await json(["--version-id", "ver_other", "--dry-run"])).toMatchObject({ code: 1, value: undefined, error: { code: "not_found", next: `reslope --account=${name} versions list ${slug}` } });
   expect(writes(server)).toEqual([]);
   expect(link).toMatchObject({ policy: "passcode", passcode: "123456", revision: 0 });
@@ -232,6 +232,11 @@ it("keeps a passcode out of errors, and says when it may already be valid", asyn
   expect(unsure.err).not.toContain(sent);
   expect(readFileSync(file, "utf8").trim()).toBe(sent);
   expect(link.passcode).toBe("123456");
+  for (const status of [408, 307, 204]) {
+    const kept = join(dir, status + ".txt"), { code, error } = await json(["--new-passcode", "--out", kept], method => method === "PATCH" ? new Response(null, { status }) : undefined);
+    expect({ code, error }, String(status)).toMatchObject({ code: 1, error: { message: expect.stringContaining(status + ".txt") } });
+    expect(existsSync(kept), String(status)).toBe(true);
+  }
 });
 
 it("create keeps the passcode you chose out of errors", async ({ server }) => {
@@ -292,10 +297,22 @@ it("create exits 5 when inviting fails, and names the command that invites every
   const { code, value, error, err } = await cli(["access", "links", "create", slug, "--to", "bo@example.com", "cy@example.com", "--json"],
     method => method === "PATCH" ? Response.json({ error: "internal error" }, { status: 500 }) : undefined);
   const { id, token } = server.state.shares[1];
-  expect({ code, value }).toMatchObject({ code: 5, value: { share: { id }, people: [] } });
-  expect(error).toMatchObject({ code: "partly_done", next: `reslope --account=${name} access links update --add=bo@example.com --add=cy@example.com ${slug} ${id}` });
+  expect({ code, value }).toMatchObject({ code: 5, value: { share: { id }, people: null } });
+  expect(error).toMatchObject({ code: "partly_done", message: expect.stringMatching(/did not confirm that these people are invited[^]*looks first/), next: `reslope --account=${name} access links update --add=bo@example.com --add=cy@example.com ${slug} ${id}` });
   expect((await cli([...error.next.split(" ").slice(1), "--json"])).value.link.people).toMatchObject([{ email: "bo@example.com" }, { email: "cy@example.com" }]);
   expect(err).not.toContain(token);
+  const refused = await cli(["access", "links", "create", slug, "--to", "bo@example.com", "--json"], method => method === "PATCH" ? Response.json({ error: "too many people" }, { status: 400 }) : undefined);
+  expect(refused).toMatchObject({ code: 5, value: { people: [] }, error: { message: expect.stringContaining("inviting people failed: too many people") } });
+});
+
+it("does not call a new or ended link certain without a clear answer, and shows where to look", async ({ server }) => {
+  const { slug, name, link } = await linked(server), look = `reslope --account=${name} access links list ${slug}`;
+  for (const [method, args] of [["POST", ["create", slug]], ["PATCH", ["update", slug, link.id, "--label", "Two"]], ["DELETE", ["revoke", slug, link.id]]] as const)
+    for (const status of [204, 307, 408, 504]) {
+      const { code, value, error } = await cli(["access", "links", ...args, "--json"], sent => sent === method ? new Response(null, { status }) : undefined);
+      expect({ code, value, error }, `${method} ${status}`).toMatchObject({ code: 1, value: undefined, error: { next: look, message: expect.stringContaining("it may have been saved. Look before you repeat it: " + look) } });
+      expect(error.message).not.toMatch(/rerun|resume/);
+    }
 });
 
 it("passes on the refusal for somebody who does not manage the artifact", async ({ server }) => {

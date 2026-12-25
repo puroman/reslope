@@ -74,8 +74,33 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
   it("does not offer to delete a folder without a preview", async () => {
     for (let call = 0; call < 2; call++) api.refuse(503, ({ method }) => method === "POST");
     await open("delete");
+    await shows("Could not load the folder.");
+    expect(await submitDisabled()).toBe(true);
+    await button("Try again").click();
+    await ready("button[type=submit]");
+    expect(await page.$("[role=alert]")).toBeNull();
+  });
+
+  it.each([401, 403, 404])("shows a refusal (%i) in the server's words, without offering to try again", async status => {
+    for (let call = 0; call < 2; call++) api.refuse(status, ({ method }) => method === "GET");
+    await open("delete");
     await shows("Refused");
     expect(await submitDisabled()).toBe(true);
+    expect(await text()).not.toContain("Try again");
+  });
+
+  it("keeps the width and the name of a button that works", async () => {
+    await open("delete");
+    await ready("button[type=submit]");
+    const width = () => page.$eval("button[type=submit]", node => node.getBoundingClientRect().width);
+    const before = await width(), held = api.hold(({ method, body }) => method === "POST" && Boolean(body!.confirmation));
+    await button("Delete folder").click();
+    await held.arrived;
+    await page.waitForSelector("button[type=submit][aria-busy=true]");
+    expect(await width()).toBe(before);
+    expect(await page.$('button[type=submit]::-p-aria([name="Delete folder"][role="button"])')).not.toBeNull();
+    held.release();
+    await shows("closed, saved 1");
   });
 
   it("says what a move changes before it happens, also out of a folder", async () => {

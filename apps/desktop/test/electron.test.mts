@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -183,6 +183,7 @@ const installations = createServer((request, response) => {
   }
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
+  if (place === "broken") return response.writeHead(503).end();
   if (place === "web") return response.end("<!doctype html>");
   if (ages.has(place)) return sendJson(response, { displayName: place, signInEnabled: !open.has(place), ...ages.get(place) });
   // Release 0.3.0 cannot sign in an app, and does not say which release it is.
@@ -479,6 +480,13 @@ it("explains why an address cannot be added", async () => {
     if (/too old/.test(title)) assert.equal(await shows(".msg span"), newText);
   }
   assert.equal(arrived.length, before, "The app followed a redirect");
+  await type(installationsAddress + "/broken");
+  await click(".btn.primary");
+  await eventually(() => shows(".msg b"), installationsAddress.replace("http://", "") + "/broken answers with error 503");
+  // Nothing to check. The next key is for the address, although the mouse was on the button.
+  await type(" ");
+  await click(".btn.primary");
+  await eventually(() => ask("run", 0, "document.activeElement.id"), "address");
   // Without any sign-in, release 0.3.0 is just as old.
   open.add("before");
   await type(installationsAddress + "/before");
@@ -950,7 +958,7 @@ function reachForSidebar() {
   let went = 0;
   for (const target of [window, parent, top!]) {
     try { target.dispatchEvent(new Event("reslope:toggle-sidebar")); went++; } catch { /* Another origin. */ }
-    try { target.document.documentElement.dataset.sidebar = "closed"; went++; } catch { /* Another origin. */ }
+    try { Object.assign(target.document.documentElement.dataset, { sidebar: "closed", theme: "dark" }); went++; } catch { /* Another origin. */ }
     for (const message of ["reslope:toggle-sidebar", { type: "reslope:toggle-sidebar" }]) target.postMessage(message, "*");
   }
   void fetch("/Studio/api/test/reached?" + went, { mode: "no-cors" });
@@ -971,6 +979,7 @@ it("lets no uploaded page touch the sidebar or its button", async () => {
     await eventually(reached, ["2"]);
     await pause(500);
     assert.deepEqual([await sidebarIn(2), await sidebarButton()], [["open", "open"], "true"]);
+    assert.equal(await ask("run", 0, "document.documentElement.dataset.theme ?? null"), null);
     // In the reader, where the button is off.
     await goTo(2, "/Studio/s/guide");
     await eventually(async () => (await reached()).length > 1, true);
@@ -997,30 +1006,28 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
   await eventually(() => ask("order"), [2, 0]);
   const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
   await eventually(focused, [true, false, false]);
-  // The app loads a page again after a crash only when a person asks, and only for the server that is open.
-  for (const [view, place, again] of [[1, "Team", "itself"], [2, "Studio", "itself"], [2, "Studio", "crash"]] as const) {
+  for (const [view, place] of [[1, "Team"], [2, "Studio"]] as const) {
     const count = loads.length;
-    if (again === "itself") await ask("run", view, "void location.reload()");
-    else {
-      await ask("crash", view);
-      await ask("menu", "View", "Reload page");
-    }
+    await ask("run", view, "void location.reload()");
     await eventually(async () => loads.slice(count), [place]);
     await eventually(() => ask("loading", view), false);
     await pause(300);
-    assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard (${again})`);
+    assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard`);
   }
-  // The one behind it stays as it is.
+  // After a crash the app loads a page again only when a person asks, and nobody can ask for a page that is covered.
   const count = loads.length;
   await ask("crash", 1);
+  await ask("crash", 2);
+  await ask("menu", "View", "Reload page");
   await pause(300);
   assert.deepEqual(loads.slice(count), []);
-  assert.deepEqual(await Promise.all([0, 2].map(view => ask("run", view, "document.hasFocus()"))), [true, false]);
+  assert.equal(await ask("run", 0, "document.hasFocus()"), true);
   assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
 });
 
-// Needs a window manager, which a bare Xvfb has not. If Openbox is missing, the test fails.
-it("gives the keyboard back when a minimised window returns", { skip: process.platform !== "linux" && "Only Linux takes it away" }, async () => {
+/** On Linux a window can be minimised or maximised only with a window manager, which a bare Xvfb has not. If Openbox is missing, the test fails. */
+async function manageWindows() {
+  if (process.platform !== "linux") return;
   // Openbox runs the command when it manages the windows. Before that, a request to minimise is lost.
   // It can print other lines earlier. It ends at once if the desktop has a window manager already.
   const manager = spawn("openbox", ["--startup", "echo manages-windows"], { stdio: ["ignore", "pipe", "ignore"] });
@@ -1029,6 +1036,11 @@ it("gives the keyboard back when a minimised window returns", { skip: process.pl
     if ((said += part).split("\n").includes("manages-windows")) done();
   }));
   await Promise.race([manages, once(manager, "exit")]);
+  return manager;
+}
+
+it("gives the keyboard back when a minimised window returns", { skip: process.platform !== "linux" && "Only Linux takes it away" }, async () => {
+  const manager = await manageWindows();
   try {
     await startWithServers();
     const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
@@ -1046,7 +1058,7 @@ it("gives the keyboard back when a minimised window returns", { skip: process.pl
     await eventually(() => ask("order"), [2, 0]);
     await returns([true, false, false]);
     assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
-  } finally { manager.kill(); }
+  } finally { manager?.kill(); }
 });
 
 it("keeps a click and the focus when a message arrives in between", async () => {
@@ -1085,7 +1097,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "moveWindow", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1093,6 +1105,7 @@ it("gives the app's calls to its own view only", async () => {
   await assert.rejects(ask("run", 0, "reslope.open({})"), /Refused: open/);
   await assert.rejects(ask("run", 0, "reslope.cover(true, 1)"), /Refused: cover/);
   await assert.rejects(ask("run", 0, "reslope.toggleSidebar('Studio')"), /Refused: toggleSidebar/);
+  for (const values of ["'1', 0, true", "0.5, 0, true", "1e9, 0, true", "0, 0"]) await assert.rejects(ask("run", 0, `reslope.moveWindow(${values})`), /Refused: moveWindow/);
 });
 
 it("keeps the app's own view on its own files", async () => {
@@ -1107,13 +1120,36 @@ it("keeps the app's own view on its own files", async () => {
   assert.equal(arrived.length, before);
 });
 
+it("keeps the button in view when an address isn’t encrypted, and says when a server cannot be saved", async () => {
+  await startWithServers();
+  await makeSmall();
+  await addServer("http://192.0.2.1");
+  await eventually(() => shows(".msg b"), "This address isn’t encrypted");
+  assert.deepEqual(await outOfReach("#allow, .acts .btn"), []);
+  await click(".btn.ghost", "Cancel");
+
+  const blocked = join(profile, "servers.json.next");
+  mkdirSync(join(blocked, "in the way"), { recursive: true });
+  await addOpen("Brief");
+  await eventually(() => shows(".msg b"), "The server couldn’t be saved");
+  rmSync(blocked, { recursive: true });
+  await click(".btn.primary", "Try again");
+  await eventually(readList, ["Team", "Studio", "Brief"]);
+});
+
 it("removes a server and what the app stored for it", async () => {
   await startWithServers();
   await ask("run", 1, `void (document.cookie = "left=1")`);
   await eventually(() => ask("cookies", 1), 1);
   await ask("key", 2, ",", [modifier]);
   await click("[aria-label='Remove Team']");
+  // A click beside the dialog closes it, and one on its text does not.
+  await click(".dialog h2");
   assert.match(await shows(".dialog"), /^Remove Team\?/);
+  await ask("click", 0, 20, 200);
+  await eventually(() => shows(".dialog"), null);
+  assert.equal(await focus(), "Remove Team");
+  await click("[aria-label='Remove Team']");
   await click(".btn.danger", "Remove");
   await eventually(() => ask("closed", 1), true);
   // Each time after the page's process has ended, and again for the cookie that came late.
@@ -1270,8 +1306,12 @@ it("tells several accounts on one server apart, also with long names in the smal
   await eventually(() => text(".switch > :is(b, span)"), ["Team", host + "/Team", "ben@example.test"]);
 
   // In Settings each server stands once, with all of its accounts.
+  await ask("key", 0, "7", [modifier]);
+  await eventually(() => text(".switch b"), [long]);
   await ask("key", 0, ",", [modifier]);
   await eventually(() => text("section h3"), ["Team", "Studio", "Team", long, "Quiet"]);
+  assert.deepEqual(await ask("run", 0, `(name => [name.innerText, name.scrollWidth > name.clientWidth, getComputedStyle(name).textOverflow])(document.querySelector(".back > span"))`), ["Back to " + long, true, "ellipsis"]);
+  assert.deepEqual([await spoiled(), await outOfReach(".back")], [[], []]);
   assert.deepEqual(await text(".row b"), ["ann@example.test", "ben@example.test", "No account", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
   assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".page, .page *")].filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth).map(({ className, tagName }) => tagName + "." + className)`), []);
   const labels = await ask("run", 0, `[...document.querySelectorAll("section button")].map(({ ariaLabel }) => ariaLabel)`) as string[];
@@ -1492,6 +1532,245 @@ it("keeps the keyboard in the menu when a page arrives", async () => {
   await eventually(() => ask("order"), [0, 2]);
 });
 
+it("opens the window where and as large as it was", async () => {
+  const manager = await manageWindows();
+  try {
+    await startWithServers();
+    const { area } = await ask("place"), bounds = { x: area.x + 40, y: area.y + 50, width: 620, height: 480 };
+    await ask("size", bounds.width, bounds.height);
+    await ask("move", bounds.x, bounds.y);
+    await eventually(async () => (await ask("place")).now, bounds);
+    await stop();
+    await startAgain();
+    assert.deepEqual((await ask("place")).now, bounds);
+    // Maximised, twice. What it goes back to stays.
+    await ask("maximize", true);
+    await eventually(async () => (await ask("place")).maximized, true);
+    for (const round of [1, 2, 3]) {
+      await stop();
+      assert.deepEqual(JSON.parse(readFileSync(join(profile, "window.json"), "utf8")), { bounds, maximized: true, theme: "system" }, String(round));
+      await startAgain();
+      // The window manager says that it is maximised before the window has the size.
+      await eventually(async () => (({ maximized, now }) => ({ round, maximized, larger: now.width > bounds.width }))(await ask("place")), { round, maximized: true, larger: true });
+    }
+    await ask("maximize", false);
+    await eventually(async () => (await ask("place")).now, bounds);
+    // On a screen that is gone.
+    await stop();
+    assert.deepEqual(JSON.parse(readFileSync(join(profile, "window.json"), "utf8")), { bounds, maximized: false, theme: "system" });
+    writeFileSync(join(profile, "window.json"), JSON.stringify({ bounds: { x: 90_000, y: -90_000, width: 100, height: 700 }, maximized: false, theme: "system" }));
+    await startAgain();
+    const { now, area: free } = await ask("place");
+    assert.equal(now.width, 480);
+    assert.ok(now.x >= free.x && now.y >= free.y && now.x + now.width <= free.x + free.width && now.y + now.height <= free.y + free.height, JSON.stringify([now, free]));
+  } finally { manager?.kill(); }
+});
+
+it("has the items of the prototype in the menu bar, and goes back and forward on the pages of one server", { skip: process.platform === "win32" }, async () => {
+  await startWithServers();
+  const mac = process.platform === "darwin", key = (name: string, other: string) => mac ? "Cmd+" + name : "Alt+" + other;
+  const menus = () => ask("menus") as Promise<Record<string, string[]>>, view = async () => (await menus()).View ?? (await menus()).view;
+  const first = await menus(), named = (name: string) => first[name] ?? first[name.toLowerCase()];
+  assert.deepEqual(named("filemenu").slice(0, 3), mac ? ["Add server…", "Close window CmdOrCtrl+W"] : ["Add server…", "Settings… CmdOrCtrl+,", "Close window CmdOrCtrl+W"]);
+  assert.deepEqual(first.Servers, ["Team CmdOrCtrl+1", "Studio ticked CmdOrCtrl+2"]);
+  assert.deepEqual(named("help"), ["Documentation"]);
+  // Zoom does nothing on Linux, and Close is in File.
+  if (!mac) assert.deepEqual(named("windowmenu").map(item => item.split(" ")[0]), ["Minimize"]);
+  const count = opened.length;
+  await ask("menu", "Help", "Documentation");
+  await eventually(async () => opened.slice(count), ["/puroman/reslope/blob/main/apps/desktop/README.md"]);
+
+  const ways = async () => (await view()).slice(1, 4);
+  const back = "Back ", forward = "Forward ", keys = [key("[", "Left"), key("]", "Right")];
+  assert.deepEqual(await ways(), [back + "off " + keys[0], forward + "off " + keys[1], "Open in browser"]);
+  // Chromium passes over pages that nobody has touched.
+  await ask("click", 2, 5, 400);
+  await goTo(2, publicList);
+  await sidebarIs(2, "open");
+  await eventually(ways, [back + keys[0], forward + "off " + keys[1], "Open in browser"]);
+  await ask("menu", "View", "Open in browser");
+  await eventually(async () => opened.slice(count + 1), ["/Studio/"]);
+  await ask("menu", "View", "Back");
+  await showsPage(2, home);
+  await eventually(ways, [back + "off " + keys[0], forward + keys[1], "Open in browser"]);
+  await ask("menu", "View", "Back");
+  await ask("menu", "View", "Forward");
+  await sidebarIs(2, "open");
+  // Each server has its own way back.
+  await switchTo(1, "Team", 2, 1);
+  await eventually(ways, [back + "off " + keys[0], forward + "off " + keys[1], "Open in browser"]);
+  assert.deepEqual((await menus()).Servers, ["Team ticked CmdOrCtrl+1", "Studio CmdOrCtrl+2"]);
+  await switchTo(2, "Studio", 1, 2);
+  await eventually(ways, [back + keys[0], forward + "off " + keys[1], "Open in browser"]);
+
+  // With Settings above it, nothing happens to the page.
+  const size = () => ask("zoom", 2), sizes = async () => (await view()).slice(4, 7).map(item => item.includes(" off"));
+  await ask("menu", "View", "Zoom in");
+  await eventually(size, 0.5);
+  await ask("key", 2, ",", [modifier]);
+  await eventually(() => shows("h1"), "Settings");
+  await eventually(ways, [back + "off " + keys[0], forward + "off " + keys[1], "Open in browser off"]);
+  assert.deepEqual(await sizes(), [true, true, true]);
+  assert.equal((await view())[0], "Reload page off CmdOrCtrl+R");
+  await ask("run", 2, "void (window.old = true)");
+  for (const item of ["Reload page", "Zoom in", "Zoom out", "Actual size", "Back", "Open in browser"]) await ask("menu", "View", item);
+  await pause(300);
+  assert.deepEqual([await size(), await ask("address", 2), opened.length], [0.5, installationsAddress + publicList, count + 2]);
+  assert.equal(await ask("run", 2, "window.old"), true);
+  await click(".back");
+  await eventually(sizes, [false, false, false]);
+  assert.equal((await view())[0], "Reload page CmdOrCtrl+R");
+  await ask("menu", "View", "Actual size");
+  await eventually(size, 0);
+  // A link inside the interface changes the address without loading a page.
+  const loaded = loads.length, at = () => ask("address", 2), guide = installationsAddress + "/Studio/s/guide";
+  await ask("click", 2, ...await ask("run", 2, `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector("a[href='/Studio/s/guide']").getBoundingClientRect())`));
+  await eventually(at, guide);
+  await eventually(ways, [back + keys[0], forward + "off " + keys[1], "Open in browser"]);
+  await ask("menu", "View", "Back");
+  await eventually(at, installationsAddress + publicList);
+  await eventually(ways, [back + keys[0], forward + keys[1], "Open in browser"]);
+  await ask("menu", "View", "Forward");
+  await eventually(at, guide);
+  await eventually(ways, [back + keys[0], forward + "off " + keys[1], "Open in browser"]);
+  assert.equal(loads.length, loaded);
+  // The page for an approval has a button of its own, and a code in its address.
+  await goTo(2, "/Studio/activate?code=ABCD-EFGH");
+  await showsPage(2, "This page opens in your browser.");
+  await eventually(async () => (await ways())[2], "Open in browser off");
+  await ask("menu", "View", "Open in browser");
+  await pause(300);
+  assert.equal(opened.length, count + 2);
+});
+
+it("closes the window from the menu bar", async () => {
+  await startWithServers();
+  const ended = once(app, "exit");
+  await ask("shut").catch(() => {});
+  await ended;
+  assert.equal(app.exitCode, 0);
+});
+
+it("goes from the page to the strip and back with F6", async () => {
+  await startWithServers();
+  const focused = () => Promise.all([0, 2].map(view => ask("run", view, "document.hasFocus()")));
+  const on = () => ask("run", 0, `[document.activeElement.className, document.activeElement.matches(":focus-visible")]`);
+  // The page cannot take the key for itself.
+  await ask("run", 2, `void addEventListener("keydown", event => { window.saw = event.key; event.preventDefault(); }, true)`);
+  await eventually(focused, [false, true]);
+  await ask("key", 2, "F6", []);
+  await eventually(focused, [true, false]);
+  await eventually(on, ["switch", true]);
+  assert.equal(await ask("run", 2, "window.saw ?? null"), null);
+  await ask("key", 0, "F6", []);
+  await eventually(focused, [false, true]);
+  await ask("key", 2, "F6", ["shift"]);
+  await eventually(on, ["switch", true]);
+  await ask("enter", 0);
+  await eventually(names, ["Team", "Studio*"]);
+  // An open menu keeps the keyboard.
+  await ask("key", 0, "F6", []);
+  await pause(200);
+  assert.match(await focus(), /^Studio/);
+  await ask("key", 0, "Escape", []);
+  await eventually(focused, [false, true]);
+  // On a screen of the app, between the strip and what is below it.
+  await ask("key", 2, ",", [modifier]);
+  await eventually(focus, "Add server");
+  await ask("key", 0, "F6", []);
+  await eventually(on, ["back", true]);
+  await ask("key", 0, "F6", []);
+  await eventually(focus, "Add server");
+  // The ring also shows after a click with the mouse.
+  await click(".back");
+  await eventually(focused, [false, true]);
+  await ask("key", 2, "F6", []);
+  await eventually(on, ["switch", true]);
+  await click(".switch");
+  await click(".menu button", "Settings");
+  await eventually(() => shows("h1"), "Settings");
+  await ask("key", 0, "F6", []);
+  await eventually(on, ["back", true]);
+  await ask("key", 0, "F6", []);
+  await eventually(on, ["btn", true]);
+});
+
+it("shows its strip and screens in the theme that the person has chosen in the interface", async () => {
+  await startWithServers();
+  /** As the switch in the interface's Settings does, in another tab. */
+  const choose = (view: number, theme: string) => ask("run", view, `{ localStorage.setItem("reslope:theme", "${theme}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
+  const look = async () => [await ask("run", 0, `getComputedStyle(document.documentElement).colorScheme + " " + getComputedStyle(document.querySelector(".strip")).backgroundColor`), await ask("background")];
+  const light = ["light oklch(0.964 0.002 286)", "#FCFCFC"], dark = ["dark oklch(0.155 0 0)", "#000000"];
+  await eventually(look, light);
+  await choose(2, "dark");
+  await eventually(look, dark);
+  assert.equal(await ask("colour", 2), "#000000");
+  await click(".switch");
+  await click(".menu button", "Settings");
+  await eventually(() => shows("h1"), "Settings");
+  assert.deepEqual(await look(), dark);
+  await click(".back");
+  // The other server has its own.
+  await switchTo(1, "Team", 2, 1);
+  await eventually(look, light);
+  await switchTo(2, "Studio", 1, 2);
+  await eventually(look, dark);
+  // Also without the page, and from the start.
+  await ask("crash", 2);
+  await eventually(() => shows("h1"), "This page stopped working.");
+  assert.deepEqual(await look(), dark);
+  await stop();
+  held.set("Studio", { asked: 9, answers: [] });
+  await startAgain();
+  await eventually(() => shows(".switch b").catch(() => null), "Studio");
+  assert.deepEqual(await look(), dark);
+  for (const answer of held.get("Studio")!.answers) answer();
+  held.clear();
+  await showsPage(1, home);
+  // A choice that is the same as the system changes nothing on the page, and holds when the system changes.
+  await choose(1, "system");
+  await eventually(look, light);
+  await choose(1, "light");
+  await ask("theme", "dark");
+  await eventually(() => ask("run", 0, "document.documentElement.dataset.theme ?? null"), "light");
+  await eventually(look, light);
+  await choose(1, "system");
+  await eventually(look, dark);
+});
+
+it("writes its strip as the interface does, and shows short addresses in full in the menu", async () => {
+  await startWithServers();
+  await click(".switch");
+  const font = () => ask("run", 0, `document.fonts.ready.then(() => [...document.fonts].map(({ family, status }) => family + " " + status))`);
+  // macOS has the font of the system.
+  await eventually(font, ["InterVariable " + (process.platform === "darwin" ? "unloaded" : "loaded")]);
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".conn small")].map(address => [address.innerText, address.scrollWidth > address.clientWidth])`),
+    ["Team", "Studio"].map(name => [installationsAddress.replace("http://", "") + "/" + name, false]));
+  await makeSmall();
+  assert.deepEqual(await outOfReach(".menu button"), []);
+});
+
+it("moves the window by the empty part of the strip", { skip: process.platform === "darwin" && "There the system does it" }, async () => {
+  await startWithServers();
+  await ask("size", 700, 500);
+  await ask("move", 100, 120);
+  const place = async () => (({ x, y }) => [x, y])((await ask("place")).now);
+  await eventually(place, [100, 120]);
+  await drawn(0);
+  await ask("drag", 500, 18, 60, 40);
+  assert.deepEqual(await place(), [160, 160]);
+  // Also back to where it was, without letting go.
+  await ask("drag", 500, 18, 60, 10, true);
+  assert.deepEqual(await place(), [160, 160]);
+  // The end of the press can get lost, such as over another window.
+  await ask("drag", 500, 18, 60, 40, false, false);
+  assert.deepEqual(await place(), [160, 160]);
+  // A button and the page do not.
+  const [x, y] = await pointOf(".switch");
+  await ask("drag", x, y, 60, 40);
+  assert.deepEqual(await place(), [160, 160]);
+});
+
 it("puts the focus where the next key belongs", async () => {
   await startWithServers();
   await click(".switch");
@@ -1541,6 +1820,21 @@ it("keeps the list for the next start, and explains a server that is gone", asyn
   await stop();
   await startAgain();
   await eventually(() => shows("h1").catch(() => null), "This server can’t be reached.");
+  // Two tries in vain. The screen stays, and says each time that the app tries and that it did not help.
+  await ask("run", 0, `{
+    const seen = window.seen = [];
+    new MutationObserver(() => {
+      const now = ["h1", "main .primary", ".toast"].map(part => document.querySelector(part)?.innerText ?? "").join("|");
+      if (now !== seen.at(-1)) seen.push(now);
+    }).observe(document.body, { childList: true, subtree: true });
+  }`);
+  const gone = "This server can’t be reached.", vain = "Studio still can’t be reached", seen = () => ask("run", 0, "seen");
+  await click(".btn.primary", "Try again");
+  await eventually(seen, [`${gone}|Checking…|`, `${gone}|Try again|${vain}`]);
+  assert.equal(await focus(), "Try again");
+  await click(".btn.primary", "Try again");
+  await eventually(async () => (await seen()).slice(2), [`${gone}|Checking…|`, `${gone}|Try again|${vain}`]);
+  await eventually(() => shows(".toast"), null);
   await once(installations.listen(port, "127.0.0.1"), "listening");
   await click(".btn.primary", "Try again");
   await eventually(() => ask("order"), [0, 1]);
@@ -1562,6 +1856,11 @@ it("starts with an empty list when the file is damaged, and keeps the file", asy
   assert.equal(kept.length, 1);
   assert.match(kept[0], /^servers\.json\.damaged-/);
   assert.equal(readFileSync(join(profile, kept[0]), "utf8"), damaged);
+  assert.equal(await shows(".msg"), "Your list of servers was damaged, so the app set it aside and started a new one.");
+  await stop();
+  await startAgain();
+  await eventually(() => shows("h1").catch(() => null), "Welcome to Reslope");
+  assert.equal(await shows(".msg"), null);
 });
 
 it("says when the list comes from a newer version of the app, and leaves it alone", async () => {

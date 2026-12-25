@@ -142,7 +142,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(down.status, 502);
     assertShellHeaders(down);
     const downHtml = await down.text();
-    assert.match(downHtml, /<h1[^>]*>Failed to load<\/h1>/);
+    assert.match(downHtml, /<h1[^>]*>Could not load this page<\/h1>/);
     assert.match(downHtml, /Try again/);
     assert.doesNotMatch(downHtml, /Synthetic internal details/);
     // Agents still find their guide in the source and in the answer, but a person does not read about it.
@@ -604,7 +604,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     const gatedHtml = await gated.text();
     assert.match(gatedHtml, /cookie jar/);
     assert.match(gatedHtml, /X-Artifact-Share/);
-    assert.match(gatedHtml, /Incorrect passcode\. Please try again\./);
+    assert.match(gatedHtml, /Incorrect passcode\. Try again\./);
     assert.match(gatedHtml, new RegExp(`action="${basePath}/api/v1/shares/share-passcode/unlock"`));
     assert.doesNotMatch(gatedHtml, /Private share title|Confidential share description|<iframe/);
 

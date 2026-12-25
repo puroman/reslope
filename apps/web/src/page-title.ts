@@ -17,17 +17,17 @@ export function pageTitle(data: ShellPage, t: Translator): string {
     "agent-reference": t("Full publishing guide"),
     home: name,
     authorize: t("Connect an application"),
-    activate: t("Device authorization"),
+    activate: t("Allow a program"),
     "main-passcode": t("Enter the passcode"),
-    "reader-denied": t("Access denied"),
+    "reader-denied": data.page === "reader-denied" && !data.identity.user && data.identity.oidcEnabled ? t("Sign in to view") : t("Access denied"),
     "reader-version-missing": t("Version not found"),
-    collection: t("Collection"),
+    collection: t("Shared folder"),
     share: shareTitle,
     artifact: data.page === "artifact" ? data.artifact.title : "",
     gone: t("Artifact unavailable"),
     "not-found": t("Page not found"),
     forbidden: t("Access denied"),
-    unavailable: t("Failed to load"),
+    unavailable: t("Could not load this page"),
   };
   return data.page === "home" ? name : `${headings[data.page]} — ${name}`;
 }

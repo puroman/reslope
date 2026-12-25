@@ -34,7 +34,7 @@ for (const mount of ["", "/migration"]) {
     } finally { await visitor.close(); }
     await openReaderMore(page);
     assert.deepEqual(await page.$$eval(`${readerMenu} [role=menuitem]`, items => items.map(item => item.textContent)),
-      ["Versions", "Pin", "Download", "Rename", "Delete", "Connections"]);
+      ["Versions", "Pin", "Download", "Rename", "Delete"]);
     await page.locator(readerItem("Delete")).click();
     const deletion = '[role="alertdialog"]';
     await page.locator(deletion + ' ::-p-aria([name="Cancel"][role="button"])').click();

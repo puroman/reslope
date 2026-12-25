@@ -1,12 +1,6 @@
 # Changelog
 
-This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first.
-
-## Unreleased
-
-### Added
-
-- **Settings in the unreleased phone app has light or dark, help, and a way to report a problem.** The app follows your phone, or stays light or dark. ([details](docs/PHONE.md), [#35](https://github.com/puroman/reslope/issues/35))
+This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
 ## 0.3.7 (2026-12-25)
 

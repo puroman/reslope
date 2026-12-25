@@ -19,7 +19,7 @@ export function move({ slug, folderId }: { slug?: unknown; folderId?: unknown })
 
 type ImportTarget = {
   create(name: string, limit: number): Promise<string | null>;
-  available(): Promise<Set<string>>;
+  filed(): Promise<Set<string>>;
   file(slug: string, folder: string): Promise<boolean>;
 };
 
@@ -39,11 +39,11 @@ export async function reconcile(local: FolderState, saved: Folder[], target: Imp
     names.set(key, destination);
     destinations.set(item.id, destination);
   }
-  const eligible = await target.available();
+  const filed = await target.filed();
   const batch = Object.entries(local.assign).slice(0, 500);
   for (const [slug, id] of batch) {
     const folder = destinations.get(id);
-    if (folder && eligible.has(slug) && await target.file(slug, folder)) sitesFiled++;
+    if (folder && !filed.has(slug) && await target.file(slug, folder)) sitesFiled++;
   }
   return { foldersCreated, foldersMatched, sitesFiled, sitesSkipped: batch.length - sitesFiled };
 }
