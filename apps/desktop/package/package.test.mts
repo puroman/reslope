@@ -1,20 +1,23 @@
 /** Looks into the app that package.mjs has made, and runs one that differs only in its first file: `bun run --cwd apps/desktop package` does both. */
+import { getCurrentFuseWire } from "@electron/fuses";
+import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
-import { openProgram } from "../parts/open-app.mts";
-import { identifier, inside, pack } from "./package.mjs";
+import { openApp, openProgram } from "../parts/open-app.mts";
+import { fuses, identifier, inside, pack } from "./package.mjs";
 
 const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const folder = join(import.meta.dirname, "dist/app", `Reslope-${process.platform}-${process.arch}`), { program, resources } = inside(folder);
 /** A short path, for the sockets. */
-const profile = realpathSync(mkdtempSync("/tmp/reslope-"));
+const newProfile = () => realpathSync(mkdtempSync("/tmp/reslope-")), profile = newProfile(), older = newProfile();
 let tried = "";
 before(async () => { tried = await pack({ test: true }); });
-after(() => { for (const path of [profile, tried]) rmSync(path, { recursive: true, force: true }); });
+after(() => { for (const path of [profile, older, tried]) rmSync(path, { recursive: true, force: true }); });
 
 /** The archive begins with the list of its files. */
 function archive(path: string) {
@@ -29,7 +32,7 @@ function archive(path: string) {
   return files;
 }
 
-it("holds the app, the parts of a library and all terms, and nothing else", () => {
+it("holds the app, the parts of a library and all terms, and nothing else", async () => {
   const files = archive(join(resources, "app.asar")), names = [...files.keys()];
   assert.deepEqual(names.filter(name => !name.startsWith("dist/")), ["package.json"]);
   for (const name of ["dist/main.js", "dist/app/preload.cjs", "dist/interface/index.html", "dist/interface/THIRD-PARTY.txt"]) assert.ok(files.has(name), name);
@@ -38,11 +41,15 @@ it("holds the app, the parts of a library and all terms, and nothing else", () =
   assert.deepEqual([productName, main], ["Reslope", "dist/main.js"]);
   assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), ["LICENSE.electron.txt", "LICENSES.chromium.html", "app.asar", ...mac ? ["electron.icns"] : [], "local"]);
   assert.deepEqual(check(join(resources, "local"), root), []);
-  assert.ok(existsSync(program));
+  const { version: _, ...wire } = await getCurrentFuseWire(program);
+  assert.deepEqual(wire, Object.fromEntries(Object.entries(fuses).map(([fuse, on]) => [fuse, (on ? "1" : "0").charCodeAt(0)])));
   if (!mac) return;
   const about = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(resources, "../Info.plist")], { encoding: "utf8" }));
   assert.deepEqual([about.CFBundleIdentifier, about.CFBundleName, about.CFBundleShortVersionString, about.LSMinimumSystemVersion], [identifier, "Reslope", version, "13.0"]);
   // macOS itself says on an Intel Mac that the app is not supported there, because no part of it is for that processor.
+  // Electron compares the archive with this at the start, and each part of it when it reads that.
+  const bytes = readFileSync(join(resources, "app.asar")), hash = createHash("sha256").update(bytes.subarray(16, 16 + bytes.readUInt32LE(12))).digest("hex");
+  assert.deepEqual(about.ElectronAsarIntegrity, { "Resources/app.asar": { algorithm: "SHA256", hash } });
   assert.equal(execFileSync("lipo", ["-archs", program], { encoding: "utf8" }).trim(), "arm64");
   const icon = join(profile, "icon.png");
   execFileSync("sips", ["-s", "format", "png", join(resources, about.CFBundleIconFile), "--out", icon], { stdio: "ignore" });
@@ -53,8 +60,8 @@ it("runs a library with the parts inside, without a switch", async () => {
   const path = join(profile, "this-computer.log"), log = () => existsSync(path) ? readFileSync(path, "utf8") : "";
   let address = "";
   for (const first of [true, false]) {
-    // A packed app does not listen to the switch for other parts.
-    const begin = log().length, app = openProgram(inside(tried).program, profile, "--local-parts=/nowhere"), said = () => log().slice(begin);
+    // A packed app does not listen to the switch for other parts, and does not become a Node that runs any code.
+    const begin = log().length, app = openProgram(inside(tried).program, profile, ["--local-parts=/nowhere"], { ELECTRON_RUN_AS_NODE: "1" }), said = () => log().slice(begin);
     const until = async (ready: () => unknown, what: string) => {
       for (const end = Date.now() + 30_000; !await ready(); await Bun.sleep(50)) assert.ok(Date.now() < end && app.exitCode === null, what + "\n" + said());
     };
@@ -77,4 +84,27 @@ it("runs a library with the parts inside, without a switch", async () => {
   }
   // Nothing was written into the app.
   assert.deepEqual(check(join(inside(tried).resources, "local"), root), []);
+});
+
+it("keeps the cookies of an app that did not encrypt them, and encrypts all that it writes", async () => {
+  const parts = join(inside(tried).resources, "local");
+  for (const [name, open, encrypted] of [["before", () => openApp(older, parts), false], ["after", () => openProgram(inside(tried).program, older), true], ["last", () => openProgram(inside(tried).program, older), true]] as const) {
+    const app = open();
+    try {
+      const until = async (ready: () => Promise<unknown>) => { for (const end = Date.now() + 30_000; !await ready().catch(() => false); await Bun.sleep(50)) assert.ok(Date.now() < end && app.exitCode === null, name); };
+      if (name === "before") {
+        await until(() => app.ask("run", 0, `!!document.querySelectorAll(".pick")[1]`));
+        await app.ask("run", 0, `document.querySelectorAll(".pick")[1].click()`);
+      }
+      await until(async () => (await app.ask<number[]>("order")).at(-1) === 1);
+      const cookies = await app.ask<string>("run", 1, `document.cookie = "${name}=1; max-age=9999"; document.cookie`);
+      assert.deepEqual(cookies.split("; ").sort(), { before: ["before=1"], after: ["after=1", "before=1"], last: ["after=1", "before=1", "last=1"] }[name]);
+      app.kill();
+      assert.deepEqual(await app.gone, [0, null]);
+    } finally { app.kill("SIGKILL"); }
+    const file = new Database(join(older, "Partitions/this-computer/Cookies"), { readonly: true });
+    const row = file.query("SELECT value, length(encrypted_value) > 0 AS encrypted FROM cookies WHERE name = ?").get(name);
+    file.close();
+    assert.deepEqual(row, encrypted ? { value: "", encrypted: 1 } : { value: "1", encrypted: 0 });
+  }
 });
