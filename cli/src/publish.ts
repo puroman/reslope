@@ -6,6 +6,7 @@ import { extractZip, fileBlob, inspect, oneShotLimit, preflightTree, totalSize, 
 import { ApiError, type AccessLevel, type CapabilityDeclaration, type CreatedSite, type PackageInput, type PublicationSource,
   type ReslopeClient, type SharePolicy, type ShareResult, type SiteInfo, type VersionResult } from "./client.js";
 import { t } from "./i18n.js";
+import { CliError, EXIT } from "./outcome.js";
 import { recovery, type Journal } from "./recovery.js";
 import { isInlineUploadRejection, supportsChunkedSingleFile } from "./upload-contract.js";
 
@@ -121,7 +122,7 @@ function missing(error: unknown) {
 }
 
 // Check both operation keys even when the local journal was lost. `strict` is for a commit that another machine may have sent.
-async function previous(c: ReslopeClient, j: Journal, route: Route, say?: Options["onProgress"], strict = false): Promise<Transfer | undefined> {
+async function previous(c: ReslopeClient, j: Journal, route: Route, { slug, onProgress: say }: Options, strict = false): Promise<Transfer | undefined> {
   for (const [suffix, tried] of [["inline", j.inlineAttempted], ["commit:" + j.generation, j.commitAttempted]] as const) {
     const answered = await c.operationStatus(j.id + ":" + suffix).catch(error => {
       if (missing(error).code !== "operation_not_found" && (tried || strict)) throw unknown();
@@ -130,6 +131,8 @@ async function previous(c: ReslopeClient, j: Journal, route: Route, say?: Option
     const { status, result } = answered ?? {};
     if (status === "running") throw new Error(t("The previous publication is still running; retry later with the same files"));
     if (status === "completed" && result?.slug && result.versionId) {
+      // The record of this machine would have refused it. Without one, only the result shows what the key was used for.
+      if (slug && result.slug !== slug) throw new CliError(t("This --operation-key was already used for another artifact, {other}. This attempt published nothing to {slug}. Choose a new --operation-key", { other: result.slug, slug }), EXIT.changed, { code: "idempotency_conflict" });
       say?.(t("Recovered the previously published artifact"));
       return { site: result, replayed: true, route: suffix === "inline" ? route : "chunked" };
     }
@@ -201,7 +204,7 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
       }
     }
     if (j && !visibility) {
-      const found = await previous(c, j, route, say);
+      const found = await previous(c, j, route, opts);
       if (found) return found;
     }
     const fits = totalSize(files) <= oneShotLimit() && !(visibility && route === "zip");
@@ -231,7 +234,7 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
         const strict = !!j.commitAttempted || !!operationKey;
         if (missing(error).code !== "upload_not_found" && strict) throw unknown();
         // A result is saved before its upload goes, so this comes second.
-        const found = await previous(c, j, route, say, strict);
+        const found = await previous(c, j, route, opts, strict);
         if (found) return found;
         // The receipt of an upload that expired stays, and leads everybody with this key to the next round. After a cancellation the round
         // is free, or somebody has opened a replacement: the keyed start below joins it. Without a clear answer nothing is sent.
@@ -258,7 +261,7 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
           else await c.uploadFile(id, relpath, source);
         } catch (error) {
           // The key can have opened an upload that another machine has published since.
-          const found = j && error instanceof ApiError && error.status === 404 && await previous(c, j, route, say);
+          const found = j && error instanceof ApiError && error.status === 404 && await previous(c, j, route, opts);
           if (found) return found;
           throw error;
         }
