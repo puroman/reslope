@@ -59,14 +59,15 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
       [...out !== undefined && !failure ? [t("The passcode is in {file}", { file: out })] : [], ...showPasscode ? [t("Passcode: {passcode}", { passcode })] : []]);
     if (!failure) return;
     const command = next("access passcode --out=passcode.txt", slug);
-    throw new CliError(t("The change is saved, but the passcode could not be written: {reason}\nRead it with: {command}", { reason: failure.message, command }), EXIT.partly, { next: command });
+    throw new CliError(t("The change is saved, but the passcode could not be written: {reason}\nRead it with: {command}", { reason: failure.message, command }) + (admin ? "\n" + t("It asks first, and without a terminal it needs --yes. If somebody has changed who can open the artifact meanwhile, it sets the passcode again.") : ""), EXIT.partly, { next: command });
   }
 
   async function change(c: ReslopeClient, slug: string, { link, title }: Awaited<ReturnType<typeof look>>, { action, after: planned, head, effects, expectedFollow, details }: Plan, flags: MainLinkFlags, confirm: (question: string[]) => Promise<void>) {
+    await admin?.changeable();
     const { dryRun } = flags, opens = (to: Terms) => opensFurther(link.policy.audience, to.policy.audience), edits = link.viewerAccess?.effective === "edit" && !["private", "passcode"].includes(planned.policy.audience);
     const line = (to: Terms) => `${slug} "${title}": ${termsText(link)} -> ${termsText(to)}${opens(to) ? "; " + t("open to more people") : ""}`;
     if (link.policy.audience === "passcode" && planned.policy.audience !== "passcode") effects.unshift(t("Its passcode stops working for good. A later one is a new one."));
-    if (opens(planned) && edits) effects.push(admin ? t("Signed-in people who can open it can also edit it; admin artifacts access set SLUG --viewers view changes that.") : t("Signed-in people who can open it can also edit it; reslope access SLUG --viewers view changes that."));
+    if (opens(planned) && edits) effects.push(admin ? t("Signed-in people who can open it can also edit it. This changes that: {command}", { command: next("access set --viewers=view", slug) }) : t("Signed-in people who can open it can also edit it; reslope access SLUG --viewers view changes that."));
     let after = planned, passcode: string | null | undefined;
     if (!dryRun) {
       await confirm([head + "?", line(planned), ...effects]);
