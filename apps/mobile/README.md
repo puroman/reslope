@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one on the whole screen. Documents still open in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -58,7 +58,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
 - The build has to be installed and Expo's server running. The devices are left in light mode.
 - A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
-- `reader-dialog` shows a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
+- `reader-artifact`, `reader-deadlink` and `reader-dialog` show a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
 ## Show a page that nobody vouches for
@@ -147,6 +147,16 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **A cover** comes through `fetchFor(id)` like everything else. The app looks at the first bytes and takes only PNG, JPEG and WebP. [`Cover`](src/parts/cover.tsx) is the only part that shows a picture, and gets no address of a server. Four load at a time, those on the screen first, and none for a card that has left it.
 - **Pictures on the phone** lie in one folder for each account in the system's cache folder, through [`src/covers.ts`](src/covers.ts). Signing out deletes the folder. A picture that shows shared data stays in memory, as the server asks.
 - **Neither system keeps an answer**, because its own cache is shared by all accounts and signing out does not clear it. `sender()` says so with every request.
+
+## An open artifact
+
+A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with nothing of the app around it. The way back is the system's own.
+
+- **The address** of the page is the work of [`createReading`](src/screens/reading.ts), without anything of a screen in it. Whoever has the address can open the artifact for half an hour, so it lives there in memory and nowhere else. The route has the artifact's name, title and version.
+- **It is renewed** two minutes before it ends, and as soon as the person comes back to the app. The page stays as it is. If the server gives no new one because the person may not open the artifact any more, the page goes.
+- **A page that is missing** is no artifact that is missing. When a link in a page leads nowhere, the app asks for a new address, and the answer says which of the two it is.
+- **A newer version** that takes the place of the open one does not reload the page. It comes with the first link that fails.
+- **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock. Android's web view cannot do that, so there the page ends at the clock.
 
 ## How it fits the repository
 
