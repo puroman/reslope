@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Problem } from "@/data";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
-import { useTopSpace } from "@/parts/header";
 import { Notice, type NoticeProps } from "@/parts/notice";
 import { SwitchCard } from "@/parts/switch";
 
@@ -24,7 +23,7 @@ interface Props {
 
 /** The first screen of a new installation and the page "Add server": it asks for the server's address, and says at once if the app cannot use it. */
 export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn, adding }: Props) {
-  const { bottom } = useSafeAreaInsets(), top = useTopSpace();
+  const { top, bottom } = useSafeAreaInsets();
   const { checkServer, allowsHttp, setAllowsHttp } = useData();
   const [typed, setTyped] = useState(initialAddress);
   const [typing, setTyping] = useState(false);
@@ -66,8 +65,10 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
     AccessibilityInfo.announceForAccessibilityWithOptions(`${title}. ${text}`, { queue: true });
   };
   return (
-    <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="never" contentContainerClassName="px-5" contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <View style={{ paddingTop: top + (adding ? 8 : typing ? 24 : problem ? 36 : 64) }}>
+    <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior={adding ? "automatic" : "never"} contentContainerClassName="px-5" contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled"
+      // Under a header the field is high enough, and this would push the text above it out of sight.
+      automaticallyAdjustKeyboardInsets={!adding}>
+      <View style={{ paddingTop: adding ? 8 : top + (typing ? 24 : problem ? 36 : 64) }}>
         {!adding && (
           <>
             <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">

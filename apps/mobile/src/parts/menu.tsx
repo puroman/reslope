@@ -1,7 +1,6 @@
 import { Button, Host, HStack, Image, Menu as NativeMenu, Section, Text, Toggle } from "@expo/ui/swift-ui";
 import { accessibilityLabel, contentShape, font, foregroundStyle, frame, lineLimit, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { ComponentProps } from "react";
-import { View } from "react-native";
 import { useColors } from "@/theme";
 import { icons, type IconName } from "./icons";
 
@@ -42,12 +41,12 @@ type SymbolName = ComponentProps<typeof Image>["systemName"];
 /** A button that opens the system's menu. */
 export function Menu({ label, icon, about = label, maxWidth, groups }: MenuProps) {
   const ink = foregroundStyle(useColors().foreground);
-  const menu = (
-    <Host {...(maxWidth ? { fitContents: true } : { matchContents: true })}>
+  return (
+    <Host matchContents>
       <NativeMenu
         modifiers={[menuOrder("fixed"), accessibilityLabel(about)]}
         label={(
-          <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44 }), contentShape(shapes.rectangle()), ink]}>
+          <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44, maxWidth }), contentShape(shapes.rectangle()), ink]}>
             {icon
               ? <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 17, weight: "medium" })]} />
               : <Text modifiers={[font({ size: 17, weight: "semibold" }), lineLimit(1)]}>{label}</Text>}
@@ -59,7 +58,6 @@ export function Menu({ label, icon, about = label, maxWidth, groups }: MenuProps
       </NativeMenu>
     </Host>
   );
-  return maxWidth ? <View style={{ maxWidth }}>{menu}</View> : menu;
 }
 
 export const MenuItems = ({ groups }: Pick<MenuProps, "groups">) => groups.map(({ title, items }, index) => (

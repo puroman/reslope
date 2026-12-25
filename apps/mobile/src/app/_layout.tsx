@@ -5,6 +5,7 @@ import { Platform, useColorScheme } from "react-native";
 import { loadAccounts, openLibrary, signInTo, useAccounts } from "@/accounts";
 import { checkServer } from "@/connections";
 import { DataProvider } from "@/data";
+import { t } from "@/i18n";
 import { setAllowsHttp, useAllowsHttp } from "@/settings";
 import { useColors } from "@/theme";
 import "../global.css";
@@ -32,12 +33,14 @@ export default function Layout() {
           headerTintColor: colors.foreground,
           headerShadowVisible: false,
           ...Platform.select({
-            ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal" },
+            ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" } },
             // Material's title for a small top bar. The navigator's own theme names the medium family.
             android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
           }),
         }}>
-          <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal" }} />
+          <Stack.Screen name="welcome" options={{ animation: "none" }} />
+          {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
+          <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
       </DataProvider>
       <StatusBar style="auto" />

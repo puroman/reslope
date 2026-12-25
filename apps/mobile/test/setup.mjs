@@ -71,6 +71,7 @@ const Toolbar = Object.assign(box, { Button: button });
 mock.module("expo-router", () => ({
   Link: web.Text,
   Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), Toolbar },
+  Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${to}`); }])),
   // A "leave" event stands for another screen that opens over this one.
   useFocusEffect: effect => useEffect(() => {
