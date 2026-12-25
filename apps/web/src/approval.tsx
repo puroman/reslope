@@ -69,7 +69,7 @@ function OwnAppPage({ basename, result, t }: Omit<ApprovalProps, "result"> & { r
     {t("You are signed in as {account}.", { account: result.accountLabel ?? t("your account") })} {t("You can revoke this in Settings.")}
   </>}>
     <Banner icon={<TriangleAlert size={16} />} tone="warning">
-      {t("Allow only if you pressed \"Sign in\" in the Reslope app yourself just now.")}{" "}
+      {t("Allow only if you started signing in from the Reslope app yourself just now.")}{" "}
       {phone ? t("Otherwise deny: another app could take over the sign-in.") : t("Otherwise deny: another program may be asking.")}
     </Banner>
     <form className={focusStack} action={mountedPath(basename, "/oauth/decision")} method="post">
