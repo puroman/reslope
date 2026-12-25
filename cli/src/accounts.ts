@@ -53,8 +53,13 @@ const secrets: SecretStore = {
   async write(id, secret) { save(secretFile(id), JSON.stringify(secret)); },
   async remove(id) { rmSync(secretFile(id), { force: true }); },
 };
+/** The shared code would take a damaged list for an empty one, and the next sign-in would replace it. */
+function intact(raw: string | null) {
+  if (raw !== null && !Array.isArray(JSON.parse(raw)?.connections)) throw new Error("Damaged list");
+  return raw;
+}
 const book = () => createConnections({
-  secrets, store: { async read() { return read(listFile()); }, async write(json) { save(listFile(), json); } },
+  secrets, store: { read: async () => intact(read(listFile())), async write(json) { save(listFile(), json); } },
 });
 
 /** Two agents can run the command line at once, and the list is rewritten as a whole. */
@@ -94,8 +99,10 @@ function powersOf(row: Connection): Powers | null {
   return token && Array.isArray(scopes) && expiresAt! > Date.now() && userId && userId === row.account.subject ? { token, scopes, expiresAt: expiresAt! } : null;
 }
 const nameOf = (row: Connection, rows: Connection[]) => rows.filter(other => other.label === row.label).length > 1 ? row.id : row.label;
-/** No list, or one that cannot be read, leaves a call working from the old files. */
-const listed = () => book().list().catch(() => []);
+/** No list leaves a call working from the old files. One that cannot be read stops it: only the list says which address a token is for. */
+const listed = () => book().list().catch(() => {
+  throw new AccountError(t("The list of connections cannot be read, so no sign-in was used and nothing was sent: {file}. If a newer reslope wrote it, update this one. If it is damaged, move it away and run reslope login.", { file: listFile() }));
+});
 
 function ambiguous(what: string, found: Connection[], rows: Connection[]): never {
   throw new AccountError([
@@ -106,7 +113,7 @@ function ambiguous(what: string, found: Connection[], rows: Connection[]): never
 
 /** A name, or an account, server address or host that only one connection has. */
 async function find(reference: string) {
-  const rows = await book().list();
+  const rows = await listed();
   let found = rows.filter(row => row.label === reference || row.id === reference);
   const address = normalize(reference);
   if (!found.length) found = rows.filter(row =>
@@ -174,8 +181,11 @@ export async function select({ account, base, folder, stored, anonymous }: Reque
   return chosen(row);
 }
 
-export const loginServer = async (account?: string, base?: string) =>
-  account === undefined ? serverFor(base) : (await byName(account, base)).baseUrl;
+/** Looks at the list first, so that nobody approves a sign-in that could not be stored. */
+export async function loginServer(account?: string, base?: string) {
+  await listed();
+  return account === undefined ? serverFor(base) : (await byName(account, base)).baseUrl;
+}
 
 /**
  * The single `token` file of the first versions names no server. Creating the list settles it, and from then
@@ -263,7 +273,7 @@ export const signedIn = async (...signIn: Parameters<typeof renewed>) => (await 
 export const powersView = ({ scopes, expiresAt }: Omit<Powers, "token">) => ({ scopes, expiresAt });
 
 export async function accounts() {
-  const rows = await book().list(), current = await book().current();
+  const rows = await listed(), current = await book().current();
   return Promise.all(rows.map(async row => {
     const signedIn = !!await tokenOf(row), powers = signedIn ? powersOf(row) : null;
     return { name: nameOf(row, rows), baseUrl: row.baseUrl, email: row.account.email ?? null,

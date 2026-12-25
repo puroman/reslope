@@ -273,6 +273,23 @@ it("gives no token to another path or scheme on a listed host, and signs nothing
   expect((await select({ base: "http://shelf.example.test" }))?.token).toBeNull();
 });
 
+it("stops when the list cannot be read, instead of using a token for an address that only the list knows", async ({ dir, server }) => {
+  await signedIn(server.url + "/a", server.token("ann@example.com"), { email: "ann@example.com" });
+  const { command } = terminal(), file = profile(dir, "connections.json"), list = readFileSync(file, "utf8");
+  for (const broken of [list.slice(0, -20), "", "null", JSON.stringify({ ...JSON.parse(list), version: 2 })]) {
+    writeFileSync(file, broken);
+    server.state.requests = [];
+    for (const args of [["--base", server.url + "/b", "find"], ["find"], ["--account", "ann", "find"], ["accounts"], ["logout"], ["--base", server.url, "login", "--no-open"]])
+      expect((await command(2, ...args)).error, args.join(" ")).toContain("cannot be read, so no sign-in was used and nothing was sent: " + file);
+    expect([server.state.requests, readFileSync(file, "utf8")]).toEqual([[], broken]);
+    // Neither of these needs the list.
+    await command(0, "--base", server.url, "find", "--anonymous");
+    vi.stubEnv("RESLOPE_TOKEN", server.token("ann@example.com"));
+    await command(0, "--base", server.url, "find");
+    vi.stubEnv("RESLOPE_TOKEN", undefined);
+  }
+});
+
 it("says so when logout has no token to remove for an address", async ({ server }) => {
   const { command, json } = terminal();
   await signedIn(server.url + "/a", server.token("ann@example.com"), { email: "ann@example.com" });
