@@ -3,8 +3,8 @@ import { AppState } from "react-native";
 import type { Data, Unopened } from "@/data";
 
 const minute = 60_000;
-/** Renews this long before the end. The phone's clock can be wrong, so never at once and never later than the server's half hour. */
-const early = 2 * minute, soonest = minute, latest = 25 * minute;
+/** An address lives this long, or shorter if the session ends. It is renewed a little before that, but never at once. */
+const life = 30 * minute, early = 2 * minute, soonest = minute;
 
 type Answer = Awaited<ReturnType<Data["previewAddress"]>>;
 type PreviewAddress = Extract<Answer, { ok: true }>["address"];
@@ -40,10 +40,16 @@ export function createReading(ask: Ask) {
     for (const listener of listeners) listener();
   };
 
+  /** Asks nothing more, and takes no answer that is on its way. */
+  function halt() {
+    running?.abort();
+    running = undefined;
+    clearTimeout(timer);
+  }
+
   /** Undefined if another question has taken its place. */
   async function question(known?: PreviewAddress) {
-    running?.abort();
-    clearTimeout(timer);
+    halt();
     const mine = running = new AbortController(), answer = await ask(mine.signal, known);
     if (mine !== running) return;
     running = undefined;
@@ -56,15 +62,16 @@ export function createReading(ask: Ask) {
     timer = setTimeout(() => void renew(), time);
   }
 
-  function keep(address: PreviewAddress) {
-    const left = address.expiresAt - Date.now();
-    endsAt = address.expiresAt;
-    replaced = false;
-    wait(Math.min(latest, Math.max(soonest, left - early)));
+  function keep({ expiresAt }: PreviewAddress) {
+    const said = expiresAt - Date.now();
+    // Anything else means that the phone's clock is wrong.
+    const left = said > 0 && said <= life ? said : life;
+    endsAt = Date.now() + left;
+    wait(Math.max(soonest, left - early));
   }
 
   function fail(problem: Reading["problem"]) {
-    clearTimeout(timer);
+    halt();
     renewAt = Infinity;
     set({ ...nothing, problem });
   }
@@ -79,21 +86,22 @@ export function createReading(ask: Ask) {
   function begin(answer: Answer) {
     if (!answer.ok) return fail(answer.reason);
     keep(answer.address);
+    replaced = false;
     set({ ...nothing, address: answer.address });
   }
 
   async function renew() {
     const { address } = reading;
     if (!address || running) return;
-    let answer = await question(address);
+    let answer = await question(replaced ? undefined : address);
     // Only the newest version may be open to this person, and there is a newer one now.
-    if (answer && !answer.ok && answer.reason === "missing") answer = await question();
+    if (!replaced && answer && !answer.ok && answer.reason === "missing") answer = await question();
     if (!answer) return;
     if (!answer.ok) return answer.reason === "missing" ? fail("missing") : wait(minute / 2);
-    // The person goes on with what is there. The new version comes with the first link that leads nowhere.
-    if (answer.address.versionId !== address.versionId) { replaced = true; renewAt = Infinity; return; }
     keep(answer.address);
-    set({ ...reading, address: answer.address });
+    // The person goes on with what is there. The new version comes with the first link that leads nowhere.
+    replaced = answer.address.versionId !== address.versionId;
+    if (!replaced) set({ ...reading, address: answer.address });
   }
 
   return {
@@ -133,11 +141,7 @@ export function createReading(ask: Ask) {
       if (problem ? problem === "unreachable" : !shown && !stopped) void open();
       else if (Date.now() >= renewAt) void renew();
     },
-    stop() {
-      running?.abort();
-      running = undefined;
-      clearTimeout(timer);
-    },
+    stop: halt,
   };
 }
 

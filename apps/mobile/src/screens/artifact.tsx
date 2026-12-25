@@ -1,9 +1,9 @@
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { NavigationBar } from "expo-navigation-bar";
-import { Stack } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
@@ -23,9 +23,10 @@ interface Props {
   title: string;
   /** Without it the newest one opens. */
   version?: string;
+  /** To the library. */
   onBack: () => void;
-  /** The app cannot show this one, so the browser has it now. */
-  onAway: () => void;
+  /** To where the person came from. */
+  onLeave: () => void;
 }
 
 /** What an artifact can use of the server while the app shows it, by the server's names. */
@@ -34,7 +35,7 @@ const able: string[] = [];
 const opensHere = ({ uses = [] }: PreviewAddress) => uses.every(name => able.includes(name));
 
 /** One artifact on the whole screen, with nothing of the app around it. */
-export function ArtifactPage({ library, slug, title, version, onBack, onAway }: Props) {
+export function ArtifactPage({ library, slug, title, version, onBack, onLeave }: Props) {
   const { previewAddress, openInBrowser, openLink } = useData(), [edges, setEdges] = useState<Edges>();
   const { address, shown, stopped, problem, reading } = useReading(async (signal, known) => {
     const ask = (which: Parameters<typeof previewAddress>[3]) => previewAddress(library, slug, signal, which);
@@ -43,12 +44,14 @@ export function ArtifactPage({ library, slug, title, version, onBack, onAway }: 
     // The card can be old, and its version replaced since then.
     return version && !answer.ok && answer.reason === "missing" ? ask({}) : answer;
   });
-  const here = !address || opensHere(address);
-  const goAway = useEffectEvent(() => {
-    openInBrowser(library.baseUrl, `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`);
-    onAway();
-  });
-  useEffect(() => { if (!here) goAway(); }, [here]);
+  // For the browser. The card's version can be gone, so it gets the one that the server has.
+  const elsewhere = address && !opensHere(address) && `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(address.versionId)}` : ""}`;
+  // Only in front: something else can lie above this page by now, and going back would close that.
+  useFocusEffect(useCallback(() => {
+    if (!elsewhere) return;
+    openInBrowser(library.baseUrl, elsewhere);
+    onLeave();
+  }, [elsewhere, library, openInBrowser, onLeave]));
   if (problem) {
     return (
       <View className="flex-1 bg-background">
@@ -59,10 +62,10 @@ export function ArtifactPage({ library, slug, title, version, onBack, onAway }: 
     );
   }
   return (
-    <Screen edges={shown ? edges : undefined}>
+    <Screen edges={shown ? edges : undefined} onLeave={onLeave}>
       <Bars edges={shown ? edges : undefined} />
       <Header title={title} hidden={!stopped} />
-      {address && here && (
+      {address && !elsewhere && (
         <ArtifactView address={address.url} page={address.versionId} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
           onFail={why => void reading.failed(why)} onLink={openLink} />
       )}
@@ -81,9 +84,11 @@ function Bars({ edges }: { edges?: Edges }) {
 /** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
     Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
     and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in. */
-function Screen({ edges, children }: { edges?: Edges; children: ReactNode }) {
+function Screen({ edges, onLeave, children }: { edges?: Edges; onLeave: () => void; children: ReactNode }) {
   const top = useTopSpace(), { bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
-  if (Platform.OS === "ios") return <View className="flex-1 bg-background">{children}</View>;
+  // VoiceOver's gesture for back has to work from inside the page too, where nothing else hears it. If this view may collapse, the
+  // system gets the page beside it and not in it.
+  if (Platform.OS === "ios") return <View className="flex-1 bg-background" collapsable={false} onAccessibilityEscape={onLeave}>{children}</View>;
   // The line that stands for gestures needs less, and a page may run under that.
   const height = bottom > 40 ? bottom : 0;
   return (

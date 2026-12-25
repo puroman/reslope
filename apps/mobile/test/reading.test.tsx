@@ -38,24 +38,36 @@ describe("the address of an open artifact", () => {
     await answer("first");
     reading.shown();
     for (const [count, name] of ["second", "third"].entries()) {
-      await pass(24 * minute);
+      await pass(27 * minute);
       assert.equal(asked.length, count + 1);
-      await pass(3 * minute);
+      await pass(minute);
       assert.deepEqual([asked.length, asked.at(-1)!.known?.url], [count + 2, url()]);
       await answer(name);
       assert.deepEqual(reading.now(), { address: { url: name, versionId: "v1", binding: "same", expiresAt: Date.now() + 30 * minute }, shown: true, stopped: false });
     }
   });
 
-  it("is not asked for without a pause if the phone's clock is wrong", async () => {
-    await answer("first", "v1", -60 * minute);
+  it("lives for half an hour if the phone's clock is wrong, and a dead link is still one", async () => {
+    for (const [count, wrong] of [-60 * minute, 600 * minute].entries()) {
+      await answer("again", "v1", wrong);
+      reading.shown();
+      await pass(27 * minute);
+      assert.equal(asked.length, count + 1);
+      await pass(minute);
+      assert.equal(asked.length, count + 2);
+    }
+    await answer("last", "v1", -60 * minute);
+    void reading.failed("missing");
+    await answer("other");
+    assert.equal(what(), "deadlink");
+  });
+
+  it("is not asked for without a pause if it ends soon", async () => {
+    await answer("first", "v1", 1);
     await pass(minute - 1);
     assert.equal(asked.length, 1);
     await pass(1);
     assert.equal(asked.length, 2);
-    await answer("second", "v1", 600 * minute);
-    await pass(26 * minute);
-    assert.equal(asked.length, 3);
   });
 
   it("is asked for as soon as the person is back after a long time, and the page stays", async () => {
@@ -77,7 +89,7 @@ describe("the address of an open artifact", () => {
   it("takes the page away only if the person may not open the artifact any more", async () => {
     await answer("first");
     reading.shown();
-    await pass(27 * minute);
+    await pass(28 * minute);
     await answer("unreachable");
     assert.equal(what(), "first");
     await pass(minute / 2);
@@ -96,13 +108,41 @@ describe("the address of an open artifact", () => {
   it("leaves the person with the version they read when a newer one takes its place, until a link in it fails", async () => {
     await answer("first");
     reading.shown();
-    await pass(27 * minute);
+    await pass(28 * minute);
     await answer("missing");
     await answer("newer", "v2");
     assert.equal(what(), "first");
     void reading.failed("missing");
     await answer("newest", "v2");
     assert.equal(what(), "newest");
+  });
+
+  it("opens the version that was replaced again if it is back, as the page's own address has ended", async () => {
+    await answer("first");
+    reading.shown();
+    await pass(28 * minute);
+    await answer("missing");
+    await answer("newer", "v2");
+    await pass(5 * minute);
+    void reading.failed("missing");
+    await answer("back", "v1");
+    assert.equal(what(), "back");
+  });
+
+  it("goes on asking after a newer version came, and takes the page away once the artifact is gone", async () => {
+    await answer("first");
+    reading.shown();
+    await pass(28 * minute);
+    await answer("missing");
+    await answer("newer", "v2");
+    await pass(28 * minute);
+    assert.deepEqual([asked.length, asked.at(-1)!.known], [4, undefined]);
+    await answer("newer still", "v3");
+    assert.equal(what(), "first");
+    await pass(28 * minute);
+    // Without a second question: this one was for the newest already.
+    await answer("missing");
+    assert.deepEqual([asked.length, what()], [5, "missing"]);
   });
 });
 
@@ -117,6 +157,17 @@ describe("a page that does not come", () => {
     await answer("first");
     await reading.failed("unreachable");
     assert.equal(what(), "unreachable");
+  });
+
+  it("ends a renewal that was on its way, and asks nothing behind the page that says so", async () => {
+    await answer("first");
+    await pass(28 * minute);
+    const renewal = asked.at(-1)!;
+    await reading.failed("unreachable");
+    assert.equal(renewal.signal.aborted, true);
+    await renewal.answer("second");
+    await pass(60 * minute);
+    assert.deepEqual([asked.length, what()], [2, "unreachable"]);
   });
 
   it("is a dead link if the artifact is there and was open", async () => {

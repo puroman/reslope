@@ -481,6 +481,38 @@ describe("the page of a library", () => {
       };
       for (const nothing of [undefined, []]) assert.deepEqual(await opens(nothing), ["the app"]);
       for (const name of ["db", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
+      // The browser gets the version that the server has, not the one that was on the card.
+      refuses = { "a v3": 404 };
+      assert.deepEqual(await opens(["db"]), [`${team}/s/a?version=newest`, "back"]);
+    });
+
+    it("goes to the browser only while it is in front, and otherwise when the person is back", async () => {
+      await add("alex");
+      uses = ["db"];
+      phone.went.length = went.length = 0;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      held["alex /api/v1/artifacts/a/preview-address"] = promise;
+      await visit("slug=a&title=A");
+      await act(async () => { window.dispatchEvent(new window.Event("leave")); });
+      await act(async () => { resolve(); await settled(); });
+      assert.deepEqual([went, phone.went], [[], []]);
+      await act(async () => { window.dispatchEvent(new window.Event("back")); });
+      assert.deepEqual([went, phone.went], [[`${team}/s/a`], ["back"]]);
+    });
+
+    it("leads back with VoiceOver's gesture on an iPhone, also from inside the page", async () => {
+      const was = Platform.OS;
+      Platform.OS = "ios";
+      try {
+        await add("alex");
+        await visit("slug=a&title=A");
+        await comes();
+        phone.went.length = 0;
+        voiceOverBack!();
+        assert.deepEqual(phone.went, ["back"]);
+      } finally {
+        Platform.OS = was;
+      }
     });
 
     it("leads from a dead link to the first page", async () => {
