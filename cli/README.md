@@ -454,8 +454,8 @@ reslope admin artifacts set-owner SLUG anna@example.com --dry-run
   look at `runtime.warnings` and `runtime.errors`.
 - **`log`** shows the newest entries first, at most 500, and has no pages. It says when older entries may exist
   (`olderMayExist`). `--target` takes a user ID, an email address, or the ID of an artifact or maintenance task as the log
-  shows it. A change of a default workspace is recorded with that workspace, not here. With `--json`, an entry also has the
-  network address it came from.
+  shows it. A change of a default workspace is always recorded with that workspace; servers up to 0.3.3 do not show it here.
+  With `--json`, an entry also has the network address it came from.
 - **A person** is an email address or a user ID. The address has to match in full; upper and lower case are the same. If
   several accounts have it, the command exits with 2, lists their IDs and changes nothing.
 - **`disable`** ends every sign-in, personal token and connected app of the person, and refuses new sign-ins. The person sees
@@ -475,7 +475,7 @@ reslope admin artifacts set-owner SLUG anna@example.com --dry-run
 ### Any artifact on the server
 
 - **`artifacts list`** shows artifacts of everybody, also the titles of private ones. Without `--state` it lists all that are not
-  deleted, including those taken down; `state` in each row says which. `--state deleted` lists what can still be recovered.
+  deleted, including those taken down; `state` in each row says which. `--state deleted` lists deleted ones.
   `--without-owner` finds what somebody published without an account. `visibility` only says who can open it without signing in.
 - **SLUG** has to match in full, with upper and lower case.
 - **`take-down`** closes the artifact for everybody except its owner, people with a role on it, and administrators. Others see
@@ -483,17 +483,23 @@ reslope admin artifacts set-owner SLUG anna@example.com --dry-run
   shared data, and its connectors stop. Nothing is removed. Nobody gets a message. The owner sees that it is taken down, but not
   the reason: only administrators see that. **`restore`** ends it.
 - **`delete`** closes it for everybody, also for its owner and for administrators. The server keeps it for
-  `RESLOPE_DELETED_RETENTION_DAYS`; the setup in `reslope admin status` shows the number. Until then **`undelete`** brings it
-  back with its versions, access, links, comments and shared data, no matter who deleted it. After that the server removes the
-  files, comments and data, and nobody can recover it. What was taken down before comes back taken down.
+  `RESLOPE_DELETED_RETENTION_DAYS`; the setup in `reslope admin status` shows the number. **`undelete`** brings it
+  back with its versions, access, links, comments and shared data, no matter who deleted it, until the server starts to remove
+  its files. From then on nobody can recover it, although it may still be listed as deleted. What was taken down before comes
+  back taken down.
 - **`set-owner`** works only for an artifact without an owner, and cannot be undone from here. The new owner must have signed
   in with this verified address and be a member of the artifact's workspace; an anonymous artifact moves to the shared
-  workspace, `init`. The edit token of the anonymous author ends. Who can open it stays the same, but people who can open it and
-  are signed in can then also edit it, unless the workspace or the server limits viewers to reading.
-- **Changed meanwhile:** after your `yes` the artifact is looked up again. If it is another one or has another owner, nothing is
-  sent and the exit code is 4. It is also 4 if somebody reversed your change before the server answered. If somebody else did
-  the same first, that is a success with `"changed": false`; only two deletions at the same instant both read `true`, because
-  the server does not say more.
+  workspace, `init`. The anonymous author loses access, and the edit token ends. The settings of its links stay, but signed-in
+  people who can open it through its main link can then also edit it, unless the artifact, its workspace or the server limits
+  viewers to reading. While it is taken down, the new owner can open it, but nobody with an account can edit, share or delete
+  it until it is restored.
+- **`set-owner` takes only an address,** because the server does. So if several accounts have verified it, the command exits with
+  1, not with 2 as `admin users` does: it lists their IDs, but naming one of them would not help. After a change it reads the
+  artifact again; if that fails, the owner is set all the same and `updatedAt` is `null`.
+- **Changed meanwhile:** after your `yes` the artifact is looked up again. If it is another one, or its owner, state, visibility
+  or workspace changed, nothing is sent and the exit code is 4. It is also 4 if somebody reversed your change before the server
+  answered. If somebody else did the same first, that is a success with `"changed": false`; only two deletions at the same
+  instant both read `true`, because the server does not say more.
 
 ## Connect an MCP client
 

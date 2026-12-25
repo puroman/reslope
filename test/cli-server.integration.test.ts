@@ -342,8 +342,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const refused = (email: string) => reslope(operator, "admin", "artifacts", "set-owner", slug, email, "--yes");
 
     expect((await artifacts("list", "--without-owner", "--query", "Found tide")).artifacts).toMatchObject([{ slug, ownerId: null, workspaceId: "anonymous" }]);
-    // Whoever may open it with an account may also edit it once it has an owner, as the command says.
-    await database!.pool.query("UPDATE sites SET visibility='unlisted' WHERE slug=$1", [slug]);
+    // A link for the team is stored as private. Once there is an owner, whoever it lets in may also edit, as the command says.
+    await done(operator, "access", slug, "team", "--viewers", "edit");
     const mayEdit = async () => (await (await get("collaborator", `/api/v1/artifacts/${slug}?view=reader&controls=reader`)).json()).permissions.canEditContent;
     expect(await mayEdit()).toBe(false);
     // The author keeps the token while it is taken down, but can only look.
@@ -357,13 +357,17 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(outside).toMatchObject({ code: 1, err: expect.stringContaining("not_a_member") });
     expect(outside.err).toContain(`admin users set-workspace ${team.id} init`);
     await done(operator, "admin", "users", "set-workspace", team.id, "init");
-    expect(await give("MEMBER@team.example.test", "--dry-run")).toMatchObject({ dryRun: true, artifact: { ownerId: team.id } });
+    const preview = await give("MEMBER@team.example.test", "--dry-run");
+    expect(preview).toMatchObject({ dryRun: true, artifact: { ownerId: team.id, visibility: "private" } });
+    expect(preview.effects.join()).toContain("signed-in people who can open it through its main link can also edit it");
+    expect(await mayEdit()).toBe(false);
     expect(await rename(author)).toBe(200);
     const given = await give("MEMBER@team.example.test", "--yes");
     expect(given).toMatchObject({ changed: true, before: { ownerId: null, workspaceId: "anonymous" }, artifact: { ownerId: team.id, ownerEmail: "member@team.example.test", workspaceId: "init" } });
-    expect((await artifacts("list", "--query", slug)).artifacts).toMatchObject([{ slug, ownerId: team.id, ownerEmail: "member@team.example.test", ownerName: given.artifact.ownerName, workspaceId: "init" }]);
+    expect((await artifacts("list", "--query", slug)).artifacts).toEqual([given.artifact]);
+    expect(given.artifact.updatedAt).toBeGreaterThan(given.before.updatedAt);
     expect([await rename(author), await rename(recipient), await mayEdit()]).toEqual([expect.toSatisfy(status => status >= 400), 200, true]);
-    expect(given.effects.join()).toContain("signed in can also edit it");
+    expect(given.effects).toEqual(preview.effects);
     expect((await artifacts("list", "--without-owner", "--query", "Found tide")).artifacts).toEqual([]);
 
     expect(await give("member@team.example.test", "--yes")).toMatchObject({ changed: false });
