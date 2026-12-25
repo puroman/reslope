@@ -249,10 +249,10 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       const major = parseInt(version), data = join(folder, "database-" + major), copy = data + ".before-update", opened = join(folder, "opened-by.json");
       // The end of the app can come while the copy takes the place of the database.
       if (!(await names(folder)).includes(basename(data))) await rename(copy, data).then(() => keep(folder), error => { if (error.code !== "ENOENT") throw error; });
-      const there = await names(folder), first = !there.includes(basename(data)),
+      const unread = { release: null, copy: true }, there = await names(folder), first = !there.includes(basename(data)),
         // Nothing here means that no version has opened it yet, for example after a first start that failed. Then there is nothing to go back to.
-        // `copy` says that the copy which is there is from before the next version. One without it is from an earlier update, or this app has ended while it made it.
-        kept: { release: string | null; copy?: boolean } | undefined = await readFile(opened, "utf8").then(JSON.parse).then(({ release, copy }) => ({ release: release ?? null, copy })).catch(error => error.code === "ENOENT" ? undefined : { release: null }),
+        // `copy` says that the copy which is there is from before the next version. One without it is from an earlier update, or this app has ended while it made it. If nobody can read the file, the copy stays: a new one could be of a database that the next version has changed.
+        kept: { release: string | null; copy?: boolean } | undefined = await readFile(opened, "utf8").then(JSON.parse).then(({ release, copy }) => release ? { release, copy } : unread).catch(error => error.code === "ENOENT" ? undefined : unread),
         last = kept?.release;
       const remember = async (now: typeof kept) => {
         await replaceFile(opened, JSON.stringify(now));
