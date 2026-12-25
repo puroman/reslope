@@ -2,9 +2,9 @@
 import { Command, InvalidArgumentError, Option } from "commander";
 import { changeOptions, policyOptions } from "./access-several.js";
 import { checkReason, type AdminTools } from "./admin-shared.js";
-import { audienceHelp, audiences, serverWord, type Audience } from "./audience.js";
+import { audienceHelp, audiences, audienceText, serverWord, type Audience } from "./audience.js";
 import type { Session } from "./cli.js";
-import type { AdminAccount, AdminArtifact, ReslopeClient, ViewerAccess } from "./client.js";
+import { NotSent, type AdminAccount, type AdminArtifact, type ReslopeClient, type ViewerAccess } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { tools } from "./library.js";
 import { linkCommands } from "./links.js";
@@ -87,12 +87,12 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
     const slug = String(args[0]).trim(), { reason, ...flags } = args.at(-2) as { reason: string; dryRun?: true };
     if (/^\.*$/.test(slug)) usage("Name the artifact by its slug");
     // Asked without a token, and before the reason leaves this computer.
-    const ready = () => current.ready ??= make(base(), null).features().then(features => {
+    const ready = () => current.ready ??= make(base(), null).features().catch(error => { throw new NotSent(t("Nothing was sent, because the server did not say what it can do: {reason}", { reason: describe(error).message })); }).then(features => {
       if (!features.includes("admin-sharing")) throw new CliError(t("{base} does not let administrators change from the command line who can open an artifact: its version is too old.", { base: base() }), EXIT.failed, { code: "not_supported" });
     });
     current = { c: c.administering(slug, reason, ready), slug };
     try { await work(slug, ...args.slice(1, -2), flags); } catch (error) { throw await explained(error); }
-    if (flags.dryRun) err("The server has recorded this look with your reason, and the artifact's owner sees both. It can still refuse the change, for example when the owner is a guest.");
+    if (flags.dryRun) err("The server has recorded this look with your reason, and the artifact's owner, if it has one, sees both. It can still refuse the change, for example when the owner is a guest.");
   }, "artifacts")).copyInheritedSettings(artifacts).description(t("See and change who can open anybody's artifact, for a reason that the server records"));
   artifacts.addCommand(access);
 
@@ -109,7 +109,7 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
       emit({ slug, title, owner: owner && whoView(person(owner)), ...link && { mainLink: { ...termsView(link), hasPasscode, viewers: viewers && { choice: viewers.choice, effective: viewers.effective } } },
         ...takenDownAt !== null && { takenDown: true }, roles: hidden ? null : rows.map(({ who, role }) => ({ ...whoView(who), role })), roleCount: hidden ? null : bindingCount, nextCursor, ...shares && { links: shares.map(linkView) } }, () => [cells(`${slug} "${title}"`), cells("owner", owner ? whoText(person(owner)) : t("nobody")),
         ...link ? [t("Main link: {terms}", { terms: oneLine(termsText(link)) }), ...hasPasscode ? [t("It has a passcode.")] : [], ...viewers ? [t(viewers.effective === "edit" ? "Signed-in people whom the main link lets in can edit it." : "Signed-in people whom the main link lets in can only view it.")] : []] : [],
-        ...rows.map(({ who, role }) => cells(role, whoText(who))), ...rows.length ? [] : [hidden ? t("Not shown: who has a role.") : bindingCount ? t("Nobody is on this page. {n} have a role in all.", { n: bindingCount }) : t("Nobody else has a role.")], ...shares ? shares.length ? shares.map(linkLine) : [t("No independent links.")] : []].forEach(line => io.out(line)));
+        ...rows.map(({ who, role }) => cells(role, whoText(who))), ...rows.length ? [] : [hidden ? t("Not shown: who has a role.") : bindingCount ? t("Nobody is on this page. Roles in all: {n}.", { n: bindingCount }) : t("Nobody else has a role.")], ...shares ? shares.length ? shares.map(linkLine) : [t("No independent links.")] : []].forEach(line => io.out(line)));
       if (hidden) err(takenDown(slug).message);
       if (nextCursor) err(t("More people have a role ({n} in all): {command}", { n: bindingCount, command: next(`access show --cursor=${nextCursor}${json() ? " --json" : ""}`, slug) }));
     });
@@ -120,10 +120,11 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
     if (choice === viewers) return emit({ slug, title, changed: false, dryRun, viewers: { choice, effective: before } }, () => say([t("Nothing changed. It is so already: {line}", { line: `${slug} "${title}": ${viewers}` })]));
     await admin.changeable();
     const head = t("Change what signed-in people whom the main link lets in may do"), line = (after: string) => `${slug} "${title}": ${before} -> ${after}`, planned = viewers === "inherit" ? t("the default of its workspace or the server") : viewers;
-    if (!dryRun) await confirm([head + "?", line(planned)]);
+    const effects = [t("The main link is for: {audience}.", { audience: audienceText(link.policy.audience) }), ...viewers === "inherit" ? [t("That default can let them edit.")] : []];
+    if (!dryRun) await confirm([head + "?", line(planned), ...effects]);
     const saved = dryRun ? undefined : (await settle(() => c.setViewerAccess(slug, viewers, undefined, link.revision), "viewerAccess", next("access show", slug))).viewerAccess!;
-    emit({ slug, title, changed: true, dryRun, before: { choice, effective: before }, after: { choice: viewers, effective: saved?.effective ?? (viewers === "inherit" ? null : viewers) } }, () =>
-      say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], head, line(saved?.effective ?? planned)]));
+    emit({ slug, title, changed: true, dryRun, before: { choice, effective: before }, after: { choice: viewers, effective: saved?.effective ?? (viewers === "inherit" ? null : viewers) }, effects }, () =>
+      say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], head, line(saved?.effective ?? planned), ...effects]));
   }
   passcodeOptions(changeOptions(policyOptions(access.command("set").description(t("Change who can open an artifact through its main link")).argument("<slug>"), [...audiences, "passcode"])))
     .addOption(new Option("--viewers <choice>", t("whether signed-in people whom the main link lets in may edit; on its own")).choices(["edit", "view", "inherit"]).conflicts(["audience", "comments", "out", "showPasscode"]))

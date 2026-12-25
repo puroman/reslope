@@ -323,6 +323,8 @@ export interface PreviewKey { revision: string; updatedAt: number }
 
 export class ApiError extends Error {
   override name = "ApiError";
+  /** What stays true when somebody replaces the message. */
+  note?: string;
   /** `explained` says that the message is the server's own. */
   constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false, /** In milliseconds. */ readonly retryAfter?: number) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
@@ -392,6 +394,8 @@ function enc(part: string) {
   return encodeURIComponent(part);
 }
 const ROLES = "/api/v1/authorization/bindings";
+/** All that an administrator can ask of somebody else's artifact. */
+const ADMINISTERED = /^((GET|PUT) \/(sharing|main-sharing)|(GET|POST) \/(shares|bindings)|(PATCH|DELETE) \/(shares|bindings)\/(?!(\.|%2e){1,2}$)[^/?#]+)$/i;
 const artifact = (resourceId: string) => ({ resourceType: "site", resourceId });
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
@@ -521,7 +525,8 @@ export class ReslopeClient {
       await this.prove();
       return this.request<T>(method, path, { ...opts, first: true }, decode).catch(error => this.unwelcome(error));
     }
-    const address = (previous = this.before03) => {
+    // No server from before 0.3 knows the addresses that take a reason.
+    const address = (previous = this.before03 && !opts.headers) => {
       const url = new URL(this.baseUrl + (previous ? previousApiPath(path) : path));
       for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
       return url;
@@ -1192,13 +1197,19 @@ export class ReslopeClient {
     own.request = async (method, path, opts, decode) => {
       if (method === "GET" && ["/api/v1/admin/artifacts", "/api/v1/admin/users"].includes(path)) return send(method, path, opts, decode);
       const part = path.startsWith(everyday + "/") ? path.slice(everyday.length) : path.startsWith(ROLES) ? "/bindings" + path.slice(ROLES.length) : "";
-      if (!/^\/(sharing|main-sharing|shares|bindings)(\/(?!\.{1,2}$)[^/]+)?$/.test(part)) throw new NotSent(t("An administrator cannot ask for this, so nothing was sent: {path}", { path }));
+      if (!ADMINISTERED.test(method + " " + part)) throw new NotSent(t("An administrator cannot ask for this, so nothing was sent: {path}", { path }));
       await ready();
       return send(method, "/api/v1/admin/artifacts/" + enc(slug) + part, { ...opts, headers: managementReasonHeaders(reason), retry: false }, decode).catch(error => {
-        if (!isRefusal(error instanceof ApiError ? error.status : undefined)) error.message += "\n" + t("The server may have recorded this with your reason already.");
+        if (!isRefusal(error instanceof ApiError ? error.status : undefined)) {
+          const note = t("The server may have recorded this with your reason already.");
+          error.message += "\n" + note;
+          if (error instanceof ApiError) error.note = note;
+        }
         throw error;
       });
     };
+    // It was made for the client that this one comes from.
+    own.mcpFetch = async () => { throw new NotSent(t("An administrator cannot ask for this, so nothing was sent: {path}", { path: "/mcp" })); };
     return own;
   }
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */

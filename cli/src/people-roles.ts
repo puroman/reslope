@@ -61,7 +61,8 @@ type Roster = SharePanel & { title: string };
 async function look(c: ReslopeClient, slug: string, admin?: Administered): Promise<Roster> {
   const everybody = () => everyPage(cursor => c.sharePanel(slug, cursor));
   // For an administrator the artifact comes first, because the look at its people is recorded.
-  const [{ title }, pages] = admin ? [await admin.artifact(), await everybody()] : await Promise.all([c.siteTitle(slug), everybody()]).catch(refused(slug));
+  const row = admin && await admin.artifact();
+  const [pages, { title }] = row ? [await everybody(), row] : await Promise.all([everybody(), c.siteTitle(slug)]).catch(refused(slug));
   const bindings = [...new Map(pages.flatMap(page => page.bindings).map(row => [row.id, row])).values()], last = pages.at(-1)!;
   if (pages.some(page => page.bindingCount !== bindings.length)) throw new CliError("The roles changed while they were read. Try again.", EXIT.changed);
   return { ...last, bindings, title };

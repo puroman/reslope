@@ -108,10 +108,10 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
       return saved;
     }
     catch (error) {
-      const { status, explained } = answer(error) ?? {};
+      const { status, explained, note } = answer(error) ?? {};
       if (isRefusal(status) || error instanceof NotSent || error instanceof CliError && error.exitCode !== undefined) throw error;
       // Without a message from the server, the client would speak of an upload to resume.
-      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
+      throw new CliError((status !== undefined && !explained ? [t("The server or a gateway answered with status {status} and gave no reason.", { status }), note].filter(Boolean).join("\n") : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
     }
   }
 
