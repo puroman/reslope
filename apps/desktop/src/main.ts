@@ -163,7 +163,7 @@ async function start() {
     const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
     if (turn !== signIns) return;
     if (known && session && session !== "signed-out" && session !== "expired") {
-      if (session !== "ready" || troubles.has(known.id)) views.get(known.id)?.reload();
+      if (troubles.has(known.id)) views.get(known.id)?.reload();
       return settled(await servers.settle(known));
     }
     const target: Target = { baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), connectionId: known?.id, expected: nameOf(known?.account) };
@@ -188,10 +188,17 @@ async function start() {
   async function sessionOf(id: string): Promise<SessionState | null> {
     const connection = await servers.kept.get(id);
     if (!connection?.account.subject) return null;
-    const ending = cleanUp.get(id);
-    if (ending) return ending === "undo" ? "expired" : "signed-out";
+    const ending = () => {
+      const now = cleanUp.get(id);
+      return now && (now === "undo" ? "expired" : "signed-out");
+    };
+    const before = ending();
+    if (before) return before;
     const result = await openSession(connection);
-    if (result.ok) return result.value.expiresAt ? "renewed" : "ready";
+    // The person can sign out or remove the server while it is asked.
+    const after = await servers.kept.get(id) ? ending() : "signed-out";
+    if (after) return after;
+    if (result.ok) return "ready";
     switch (result.reason) {
       case "busy": case "too-old": case "storage": return result.reason;
       // Not by the person, who is asked above.
@@ -212,8 +219,8 @@ async function start() {
   }
 
   async function state() {
-    const entries = await servers.entries();
-    return { servers: entries, trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, signingIn: flow.state(), mac,
+    const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
+    return { servers: entries, busyUntil: waits.get(at), trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, signingIn: flow.state(), mac,
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
