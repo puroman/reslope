@@ -323,6 +323,7 @@ printf %s "$CODE" | reslope read SLUG --passcode-file -
   the server limits guesses. If no passcode is needed, the command reads normally and says so on standard error.
 - **The token of a link and the passcode are never printed.** A command for the next page says what to give again. A folder that you
   pulled through a separate link does not keep its token: set `RESLOPE_SHARE_TOKEN` to the last part of the address for `status` and `pull`.
+  With a share token or `--passcode-file`, a linked folder of another server does not switch the call to it (exit code 2): add `--base`.
 
 ### Compare versions and save files
 

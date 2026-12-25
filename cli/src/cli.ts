@@ -180,7 +180,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   /** Help or version, held back for --json. */
   let printed = "";
   /** `command` is its words. */
-  async function choose({ command = "", ...request }: { folder?: string; stored?: boolean; command?: string } = {}) {
+  async function choose({ command = "", folder: linked, ...rest }: { folder?: string; stored?: boolean; command?: string } = {}) {
+    // Like RESLOPE_TOKEN: a share token or a passcode was given for the server of this call, so a folder cannot send it to another one.
+    const request = { ...rest, folder: context().shareToken || opened.file !== undefined ? undefined : linked };
     selection = unselected = undefined;
     // Kept for base(), so that a command reports wrong usage first.
     try { selection = empower(command, await select({ ...request, account: program.opts().account, base: program.opts().base })); }
