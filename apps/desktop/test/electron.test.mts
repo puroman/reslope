@@ -913,9 +913,9 @@ it("keeps a click and the focus when a message arrives in between", async () => 
     await pause(100);
     assert.equal(await focus(), "Remove Team");
     await ask("mouse", 0, "mouseReleased", ...point);
-    await eventually(() => shows("#remove"), "Remove Team?");
+    await eventually(() => shows("#asks"), "Remove Team?");
     await click(".dialog .btn", "Cancel");
-    await eventually(() => shows("#remove"), null);
+    await eventually(() => shows("#asks"), null);
   }
 });
 
@@ -936,7 +936,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "check", "copyAddress", "cover", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "state", "stopSignIn"]);
+  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "signOut", "state", "stopSignIn"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -997,6 +997,8 @@ it("keeps both buttons in view when a server with a long address is removed", as
   await startWithServers("/project".repeat(62));
   await makeSmall();
   await ask("key", 2, ",", [modifier]);
+  await eventually(() => shows("h1"), "Settings");
+  await ask("run", 0, `document.querySelector("[aria-label='Remove Team']").scrollIntoView({ block: "center" })`);
   await click("[aria-label='Remove Team']");
   await eventually(() => ask("run", 0, "document.querySelectorAll('.dialog .btn').length"), 2);
   assert.deepEqual(await outOfReach(".dialog .btn"), []);
@@ -1014,9 +1016,11 @@ it("fits long names on every screen of a sign-in", async () => {
   const state = await ask("run", 0, "reslope.state()");
   assert.equal(state.signingIn.name, name);
   const titles = new Set<string>();
-  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
+  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "already-signed-in", "ended", "offline", "busy", "too-old", "storage", "off"]) {
     for (const expected of [undefined, account]) {
-      await ask("sendState", { ...state, busyUntil: Date.now() + 600_000, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
+      const there = { id: "Team", ended: step === "ended" };
+      await ask("sendState", { ...state, busyUntil: Date.now() + 600_000,
+        signingIn: { ...state.signingIn, step: there.ended ? "already-signed-in" : step, expected, another: !expected, there, account, release: "0.3.0" } });
       await pause(50);
       titles.add(await shows("h1"));
       await ask("run", 0, "document.querySelector('.acts').scrollIntoView({ block: 'end' })");
@@ -1027,7 +1031,7 @@ it("fits long names on every screen of a sign-in", async () => {
     }
   }
   // Declined, expired and timed out share one title.
-  assert.equal(titles.size, 10);
+  assert.equal(titles.size, 13);
   await click(".btn", "Back");
   await eventually(() => ask("order"), [0, 2]);
   assert.deepEqual(readList(), ["Team", "Studio"]);
@@ -1041,6 +1045,7 @@ it("tells several accounts on one server apart, also with long names in the smal
     ["Team", "Team", { subject: "1", email: "ann@example.test" }], ["Studio", "Studio"], ["Team", "Team", { subject: "2", email: "ben@example.test" }],
     ["other", "Team", { subject: "1", displayName: "Guest" }], ["other", "Team", { subject: "2", displayName: "Guest" }],
     [long, long, { subject: "1", email: end + "1@example.test" }], [long, long, { subject: "2", email: end + "2@example.test" }],
+    ["Quiet", "Quiet", { subject: "1" }], ["Quiet", "Quiet", { subject: "2" }],
   ];
   const connections = rows.map(([path, label, account = {}], index) => ({ id: String(index), baseUrl: `${installationsAddress}/${path}`, allowInsecureHttp: true, label, account, createdAt: 1 }));
   writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "0", connections }));
@@ -1051,19 +1056,22 @@ it("tells several accounts on one server apart, also with long names in the smal
   const spoiled = () => ask("run", 0, `[...document.querySelectorAll(".strip, .strip *, .menu, .menu *")]
     .filter(element => element.clientWidth && element.scrollWidth > element.clientWidth && getComputedStyle(element).textOverflow !== "ellipsis" || element.matches("b, span, small") && element.getBoundingClientRect().width < 30)
     .map(({ className, tagName, innerText }) => tagName + "." + className + " " + innerText)`);
-  await eventually(() => ask("labels", "Servers").then(labels => labels.slice(0, 7)), [
+  await eventually(() => ask("labels", "Servers").then(labels => labels.slice(0, 9)), [
     `Team · ${host}/Team · ann@example.test`, `Team · ${host}/Team · ben@example.test`, "Studio", `Team · ${host}/other · Guest`, `Team · ${host}/other · Guest (2)`,
-    `${long} · ${end}1@example.test`, `${long} · ${end}2@example.test`,
+    `${long} · ${end}1@example.test`, `${long} · ${end}2@example.test`, "Quiet · Unnamed account", "Quiet · Unnamed account (2)",
   ]);
   for (const [place, strip] of [[1, ["Team", host + "/Team", "ann@example.test"]], [2, ["Team", host + "/Team", "ben@example.test"]], [3, ["Studio", host + "/Studio"]],
-    [5, ["Team", host + "/other", "Guest (2)"]], [7, [long, end + "2@example.test"]]] as [number, string[]][]) {
+    [5, ["Team", host + "/other", "Guest (2)"]], [9, ["Quiet", "Unnamed account (2)"]], [7, [long, end + "2@example.test"]]] as [number, string[]][]) {
     await ask("key", 0, String(place), [modifier]);
     await eventually(() => text(".switch > :not(svg)"), strip);
     assert.deepEqual([await spoiled(), await outOfReach(".switch, .switch svg")], [[], []], String(place));
   }
+  // What the strip cuts off is in its tooltip.
+  assert.ok(await ask("run", 0, `[...document.querySelectorAll(".switch b, .switch span")].every(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth)`));
+  assert.equal(await ask("run", 0, `document.querySelector(".switch").title`), `${long} · ${host}/${long} · ${end}2@example.test`);
   await click(".switch");
-  await eventually(() => text(".server b"), ["Team", "Team", long]);
-  assert.deepEqual(await text(".conn .what"), ["ann@example.test", "ben@example.test", "Studio\n" + host + "/Studio", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test"]);
+  await eventually(() => text(".server b"), ["Team", "Team", long, "Quiet"]);
+  assert.deepEqual(await text(".conn .what"), ["ann@example.test", "ben@example.test", "Studio\n" + host + "/Studio", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
   assert.deepEqual(await spoiled(), []);
   // Nothing of an account is cut off, because two of them can differ at the end.
   assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".under .what span")].filter(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) => scrollWidth > clientWidth || scrollHeight > clientHeight).length`), 0);
@@ -1071,6 +1079,25 @@ it("tells several accounts on one server apart, also with long names in the smal
   await ask("run", 0, "void (document.querySelector('.menu').scrollTop = 0)");
   await click(".conn", "ben@example.test");
   await eventually(() => text(".switch > :not(svg)"), ["Team", host + "/Team", "ben@example.test"]);
+
+  // In Settings each server stands once, with all of its accounts.
+  await ask("key", 0, ",", [modifier]);
+  await eventually(() => text("section h3"), ["Team", "Studio", "Team", long, "Quiet"]);
+  assert.deepEqual(await text(".row b"), ["ann@example.test", "ben@example.test", "No account", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".page, .page *")].filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth).map(({ className, tagName }) => tagName + "." + className)`), []);
+  const labels = await ask("run", 0, `[...document.querySelectorAll("section button")].map(({ ariaLabel }) => ariaLabel)`) as string[];
+  assert.deepEqual([labels.includes(null!), new Set(labels).size], [false, labels.length], "Two buttons have the same name");
+  for (let row = 0; row < rows.length; row++) {
+    await ask("run", 0, `document.querySelectorAll(".row")[${row}].scrollIntoView({ block: "center" })`);
+    assert.deepEqual(await outOfReach(`[data-id="${row === 1 ? 2 : row === 2 ? 1 : row}"] button`), [], String(row));
+  }
+  for (const [id, about] of [["2", "Team account? ben@example.test"], ["8", "Quiet account? Unnamed account (2)"], ["6", `${long} account? ${end}2@example.test`]]) {
+    await ask("run", 0, `document.querySelector('[data-id="${id}"] .icon').click()`);
+    assert.ok((await shows(".dialog"))!.startsWith("Remove this " + about), id);
+    assert.deepEqual(await outOfReach(".dialog .btn"), []);
+    await click(".dialog .btn", "Cancel");
+    assert.equal(await ask("run", 0, `document.activeElement.closest(".row").dataset.id`), id);
+  }
 });
 
 it("removes the server on the screen when another one looks the same", async () => {
@@ -1089,7 +1116,7 @@ it("removes the server on the screen when another one looks the same", async () 
     await eventually(() => shows("h1"), "Sign in to Team again");
     texts.add(await card());
     await click(".btn", "Remove");
-    await eventually(() => shows(".dialog .lead"), `${host}/${servers[place - 1]}`);
+    await eventually(() => shows(".dialog .lead + .lead"), `${host}/${servers[place - 1]}`);
     await click(".dialog .btn", "Cancel");
     await eventually(() => shows(".dialog"), null);
   }
