@@ -25,6 +25,9 @@ export interface PublishOutcome {
   share?: ShareResult; shareError?: string; replayed?: boolean;
 }
 
+/** Nobody can tell whether something was published, so only a person who looks can go on. */
+export class UnknownOutcomeError extends Error {}
+
 export const mb = (bytes: number) => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(bytes / 1024)) + "KB";
 
 async function finish(client: ReslopeClient, transfer: Transfer, policy?: SharePolicy | false): Promise<PublishOutcome> {
@@ -128,10 +131,10 @@ async function previous(c: ReslopeClient, j: Journal, route: Route, say?: Option
       }
     } catch (error) {
       if (missing(error).code !== "operation_not_found" && tried)
-        throw new Error(t("This server cannot confirm the previous publication outcome. Inspect the artifact before starting a new operation; upgrade the server for automatic recovery."));
+        throw new UnknownOutcomeError(t("This server cannot confirm the previous publication outcome. Inspect the artifact before starting a new operation; upgrade the server for automatic recovery."));
     }
   }
-  if (j.result) throw new Error(t("The server cannot verify the cached publication; inspect the artifact before using a new --operation-key"));
+  if (j.result) throw new UnknownOutcomeError(t("The server cannot verify the cached publication; inspect the artifact before using a new --operation-key"));
 }
 
 async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, route: Route, page = false): Promise<Transfer> {
@@ -171,11 +174,22 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
     return c.replaceWithFile(slug, basename(file.absPath), bytes, expectedVersion, official, capabilities);
   }
 
+  /** The access and the description are set after the content is saved. Somebody may have changed them since, so this only looks. */
+  async function asFound({ site, ...rest }: Transfer): Promise<Transfer> {
+    const now = await c.getVisibility(site.slug).catch(() => undefined), access = now?.access ?? now?.visibility;
+    return { ...rest, site: { ...site, visibility: now?.visibility, access,
+      visibilityError: access === visibility ? undefined : t("it is {access}, not {visibility}", { access: access ?? t("unknown"), visibility: visibility! }),
+      descriptionError: description === undefined ? undefined : t("not known whether it was saved") } as VersionResult };
+  }
+
   async function run(): Promise<Transfer> {
     const limits = await c.uploadLimits();
     const asyncPackage = !!opts.package && limits.asyncPackages === 1;
-    if (j?.versionId && visibility && j.commitAttempted)
-      return { site: await commit(j.versionId, asyncPackage), replayed: true, route: "chunked" };
+    if (j?.versionId && visibility && j.commitAttempted) {
+      try { return { site: await commit(j.versionId, asyncPackage), replayed: true, route: "chunked" }; }
+      // The server has neither a result for the key nor the upload. What follows finds out why.
+      catch (error) { if (!(error instanceof ApiError && error.status === 404) || error.code === "site_not_found") throw error; }
+    }
     if (j?.versionId && asyncPackage) {
       const job = await c.packageStatus(j.versionId).catch(error => { missing(error); });
       if (job && job.status !== "uploading") {
@@ -211,6 +225,9 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
         }).map(f => f.relpath);
       } catch (error) {
         missing(error);
+        // A result is saved before its upload goes. Only now is it certain that no earlier attempt can still publish.
+        const found = j.commitAttempted && await previous(c, j, route, say);
+        if (found) return visibility ? await asFound(found) : found;
         await state!.save({ versionId: undefined, generation: j.generation + 1, commitAttempted: false, done: [] });
       }
     }

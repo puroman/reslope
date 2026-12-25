@@ -164,7 +164,7 @@ export class Library {
   maintenance: Record<string, Record<string, unknown>[]> = {};
   asked: unknown[] = [];
   liveNextSteps?: (slug: string) => LiveNextSteps;
-  private receipts = new Map<string, unknown>();
+  receipts = new Map<string, unknown>();
   private serial = 0;
   private key(prefix: string) { return prefix + (++this.serial).toString(36).padStart(8, "0"); }
 

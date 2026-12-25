@@ -21,7 +21,7 @@ import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTa
 import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { uploading } from "./uploads.js";
-import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
+import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
 
@@ -243,8 +243,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       ? t("{base} does not accept the stored token and answers as to a visitor. Sign in again: {login}", values)
       : t("{base} does not accept the token in RESLOPE_TOKEN and answers as to a visitor. Replace RESLOPE_TOKEN or unset it.", values) };
   }
-  /** What to run after a conflict: it shows the state that won. */
-  function afterConflict(error: unknown) {
+  /** What to run after a conflict, or when nobody knows what happened: it shows the state that won. */
+  function lookAfter(error: unknown) {
+    if (error instanceof UnknownOutcomeError) return next("find");
     const conflict = answer(error), argument = (name: string): string | undefined =>
       running?.processedArgs[running.registeredArguments.findIndex(row => row.name() === name)];
     const slug = argument("slug"), path = argument("path");
@@ -299,7 +300,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     }
     if (exit === EXIT.signIn && next === undefined) next = signIn();
     if (code === "usage") next ??= named().help;
-    const look = next === undefined ? afterConflict(error) : undefined;
+    const look = next === undefined ? lookAfter(error) : undefined;
     if (look) {
       next = look;
       message = [message, shareNotice()].filter(Boolean).join("\n");
