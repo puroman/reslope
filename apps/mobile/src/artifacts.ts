@@ -69,13 +69,16 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
   });
 }
 
+/** Half of an emoji: the server cuts a long name anywhere, and with one the name cannot be part of an address. */
+const half = /[\uD800-\uDFFF]/gu;
+
 export function readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>> {
   return answer(signal, async stop => {
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/me/folders`, { signal: stop, headers: { accept: "application/json" } });
     const bytes = response.status === 200 ? await readBytes(response, foldersSize) : undefined, text = new TextDecoder().decode(bytes);
     if (!Array.isArray(JSON.parse(text)?.folders)) throw new Error("These are no folders");
     const { folders, assign } = parseFolders(text), all = Object.values(assign);
-    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name, count: all.filter(each => each === id).length })), more: false };
+    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: name.replace(half, ""), count: all.filter(each => each === id).length })), more: false };
   });
 }
 

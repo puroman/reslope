@@ -210,6 +210,10 @@ describe("a pin", () => {
     return { ok: true, more, pinned: [...pinned].map(slug => all.find(each => each.slug === slug) ?? { ...art(slug), pinned: true }), items: all };
   };
   const seen = (feed: ReturnType<typeof make>) => [feed.now().pinned!, feed.now().items].map(all => all.map(({ slug, pinned }) => slug + (pinned ? "!" : "")).join(""));
+  const failed = () => {
+    const last = pins.takeFailed();
+    return last && [last.artifact.slug, last.pinned];
+  };
   beforeEach(() => { [asked, sent, pins] = [[], [], createPins()]; });
 
   it("moves the card at once: first on the shelf, or back to its own place", async () => {
@@ -230,7 +234,8 @@ describe("a pin", () => {
     assert.deepEqual(seen(feed), ["a!", "bc"]);
     await sent[0].answer(false);
     await sent[1].answer(false);
-    assert.deepEqual([await pin, await unpin, seen(feed)], [false, false, ["c!", "ab"]]);
+    await Promise.all([pin, unpin]);
+    assert.deepEqual(seen(feed), ["c!", "ab"]);
   });
 
   it("stays when a list arrives that was asked for before it, and gives way to a later one", async () => {
@@ -269,7 +274,47 @@ describe("a pin", () => {
     assert.deepEqual(sent.map(({ pinned }) => pinned), [true, false]);
     // The server has it pinned, whatever the list said before.
     await sent[1].answer(false);
-    assert.deepEqual([await first, seen(feed)], [false, ["a!", "b"]]);
+    await first;
+    assert.deepEqual(seen(feed), ["a!", "b"]);
+    // The pin was made, so it is the other one that failed. It is said once.
+    assert.deepEqual([failed(), failed()], [["a", false], undefined]);
+  });
+
+  it("is sent again after somebody has taken it away in the browser", async () => {
+    const feed = make(true);
+    await asked[0].answer(list("ab"));
+    void set("a", true);
+    await sent[0].answer(true);
+    void feed.refresh();
+    await asked[1].answer(list("ab"));
+    void set("a", true);
+    assert.deepEqual([sent.length, seen(feed)], [2, ["a!", "b"]]);
+    // A list from before it says nothing about it, although the server had confirmed a pin by then.
+    void feed.refresh();
+    await sent[1].answer(true);
+    await asked[2].answer(list("ab"));
+    assert.deepEqual(seen(feed), ["a!", "b"]);
+    void feed.refresh();
+    await asked[3].answer(list("ab"));
+    void set("a", true);
+    await sent[2].answer(false);
+    assert.deepEqual([seen(feed), failed()], [["", "ab"], ["a", true]]);
+  });
+
+  it("stays after an unpin with a slow answer and a newer list", async () => {
+    const feed = make(true);
+    await asked[0].answer(list("ab"));
+    void set("a", true);
+    await sent[0].answer(true);
+    void set("a", false);
+    void feed.refresh();
+    await sent[1].answer(true);
+    await asked[1].answer(list("ab"));
+    void set("a", true);
+    await sent[2].answer(true);
+    // The next change draws the list again.
+    void set("b", true);
+    assert.deepEqual(seen(feed), ["b!a!", ""]);
   });
 
   it("from a folder is on the shelf too, and stays where it is in the folder", async () => {

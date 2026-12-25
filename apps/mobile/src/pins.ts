@@ -5,8 +5,9 @@ import type { Changes } from "@/screens/feed";
 interface Wish {
   artifact: Artifact;
   pinned: boolean;
-  /** What the server has confirmed. */
+  /** What the server has confirmed last, and how often it has confirmed something. */
   confirmed?: boolean;
+  times: number;
   running: boolean;
 }
 
@@ -14,6 +15,7 @@ interface Wish {
     they were if the server does not agree. */
 export function createPins() {
   const wishes = new Map<string, Wish>(), listeners = new Set<() => void>();
+  let failed: Pick<Wish, "artifact" | "pinned"> | undefined;
   const show = () => { for (const listener of listeners) listener(); };
   return {
     wishes: () => [...wishes.values()],
@@ -21,9 +23,15 @@ export function createPins() {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    /** False if the server did not do it. One request at a time for each artifact, so that the last tap is what the server gets last. */
+    /** The last change that the server did not make, once: the page on top says it, also if the person made it on another one. */
+    takeFailed() {
+      const last = failed;
+      failed = undefined;
+      return last;
+    },
+    /** One request at a time for each artifact, so that the last tap is what the server gets last. */
     async set(artifact: Artifact, pinned: boolean, send: (pinned: boolean) => Promise<boolean>) {
-      const { slug } = artifact, wish = wishes.get(slug) ?? { artifact, pinned, running: false };
+      const { slug } = artifact, wish = wishes.get(slug) ?? { artifact, pinned, times: 0, running: false };
       wish.pinned = pinned;
       // The newest one is first on the shelf.
       wishes.delete(slug);
@@ -32,19 +40,20 @@ export function createPins() {
       // From here on it counts in every list, also in one that had it already.
       wish.running = true;
       show();
-      if (running) return true;
-      let done = true;
-      while (done && wish.pinned !== wish.confirmed) {
-        const asked = wish.pinned;
+      if (running) return;
+      let asked: boolean, done: boolean;
+      // The first one always goes out: what was confirmed before can have changed in the browser.
+      do {
+        asked = wish.pinned;
         done = await send(asked);
-        if (done) wish.confirmed = asked;
-      }
+        if (done) Object.assign(wish, { confirmed: asked, times: wish.times + 1 });
+      } while (done && wish.pinned !== asked);
       wish.running = false;
-      if (done) return true;
+      if (done) return;
+      failed = { artifact, pinned: asked };
       if (wish.confirmed === undefined) wishes.delete(slug);
       else wish.pinned = wish.confirmed;
       show();
-      return false;
     },
   };
 }
@@ -65,16 +74,16 @@ export const dropPins = (id: string) => { all.delete(id); };
 /** The changed pins for one list. With a `shelf` the pinned ones stand there. The server names those in its list too, so one
     that leaves the shelf is in the list again by itself, at its own place. */
 export function changesFor({ wishes, subscribe }: Pins, shelf: boolean): Changes<Artifact> {
-  /** What this list's answer has in it already, with what the server had confirmed by then. */
-  const known = new Map<Wish, boolean | undefined>();
+  /** What this list's answer has in it already, with how often the server had confirmed it by then. */
+  const known = new Map<Wish, number>();
   return {
     subscribe,
     asking() {
-      const done = wishes().map(wish => [wish, wish.confirmed] as const);
-      return () => { for (const [wish, confirmed] of done) known.set(wish, confirmed); };
+      const done = wishes().map(wish => [wish, wish.times] as const);
+      return () => { for (const [wish, times] of done) known.set(wish, times); };
     },
     apply(pinned, items) {
-      const open = wishes().filter(wish => wish.running || !known.has(wish) || known.get(wish) !== wish.confirmed);
+      const open = wishes().filter(wish => wish.running || known.get(wish) !== wish.times);
       const now = new Map(open.map(wish => [wish.artifact.slug, wish.pinned]));
       const change = (all: Artifact[]) => all.map(each => (now.get(each.slug) ?? each.pinned) === each.pinned ? each : { ...each, pinned: !each.pinned });
       if (!shelf) return { pinned, items: change(items) };

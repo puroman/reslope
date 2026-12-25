@@ -23,3 +23,5 @@ declare const webView: { told: import("react-native-webview").WebViewProps; made
 declare const lists: Record<"list" | "shelf", import("react-native").FlatListProps<{ slug: string }>>;
 /** The menu of each card on the screen, by what a screen reader says of the card. */
 declare let cardMenus: Record<string, Record<string, () => void>>;
+/** What a screen reader can do with each card on the screen, by what it says of the card. */
+declare const cardActions: Record<string, { names: string[]; choose: (name: string) => void }>;
