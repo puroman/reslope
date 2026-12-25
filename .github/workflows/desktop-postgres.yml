@@ -1,0 +1,40 @@
+name: PostgreSQL for the desktop app
+# Not on every push. The Linux builds run when their own files change, and all of them by hand on main for a release: gh workflow run desktop-postgres.yml
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/desktop/postgres/**
+      - .github/workflows/desktop-postgres.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        # The standard macOS runner is free for a public repository. The larger ones, with "large" in the name, never are.
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        # GitHub can take longer than half an hour to find a Mac, so no pull request waits for one.
+        exclude:
+          - runner: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+      # In an older Ubuntu, because the result needs the C library that it was built with or a newer one.
+      - if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/reslope" ubuntu:22.04 sh -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends gcc libc6-dev make bison flex perl curl ca-certificates bzip2 xz-utils
+            sh /reslope/apps/desktop/postgres/build.sh'
+          bun run --cwd apps/desktop postgres:test
+      - if: runner.os == 'macOS'
+        run: bun run --cwd apps/desktop postgres
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postgresql-${{ runner.os }}-${{ runner.arch }}
+          path: apps/desktop/postgres/out/
+          if-no-files-found: error
