@@ -131,12 +131,12 @@ const capabilityOption = t("version capability declaration as a JSON file; omit 
 
 function session(place: Io, make: Factory, argv: string[]) {
   const opened: Opened = {};
-  /** Also when the server repeats the token of a link. */
+  /** Also when the server repeats the token of a link, or the proof that `claim` sends. */
   const hidden = (line: string) => {
-    const shown = opened.token ? line.replaceAll(opened.token, "[redacted]") : line;
+    const shown = [opened.token, opened.claimed].reduce<string>((text, secret) => secret ? text.replaceAll(secret, "[redacted]") : text, line);
     return used?.anonymous ? used.redact(shown) : shown;
   };
-  const io: Io = { ...place, out: line => place.out(hidden(line)), err: line => place.err(hidden(line)) };
+  const io: Io = { ...place, out: line => place.out(hidden(line)), err: line => place.err(hidden(line)), ask: place.ask && (question => place.ask!(hidden(question))) };
   const end = argv.indexOf("--"), asked = argv.slice(0, end < 0 ? undefined : end).includes("--json");
   const program = new Command("reslope")
     .version(version, "-v, --version", t("print the CLI version"))

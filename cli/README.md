@@ -131,7 +131,7 @@ It shows the titles, the workspace and what changes, then asks. Without a termin
 
 - **Stays:** who can open it, its address, separate links, versions and comments.
 - **Changes:** the server no longer deletes it by date. Signed-in people who can open it by its main link can then usually edit it too;
-  `reslope access YOUR_SLUG --viewers view` stops that. The proof no longer opens it, so leave out `--anonymous`.
+  `reslope access YOUR_SLUG --viewers view` stops that. The proof no longer counts for it, so leave out `--anonymous`.
 - **Exit code 5** means that some were not added; it names them. A repeat is safe. Guests and the operator token cannot claim.
 
 ## Find and file work

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
 import { keepProof, signedIn, storedProof } from "../src/accounts.js";
@@ -131,6 +131,29 @@ it("publishes nothing if the proof cannot be stored, read or had", async ({ serv
   await refused("could not be stored", { before: call => { if (call === "POST /api/v1/uploads" && !blocked) { blocked = true; mkdirSync(folder(), { recursive: true, mode: 0o500 }); } } });
 });
 
+it("leaves no upload on the server, and no proof here, when the first step fails", async ({ server }) => {
+  mkdirSync(process.env.RESLOPE_CONFIG_DIR!, { recursive: true });
+  let blocked = false;
+  const full = await computer(server, { before: call => { if (call === "POST /api/v1/uploads" && !blocked) { blocked = true; mkdirSync(folder(), { recursive: true, mode: 0o500 }); } } })("publish", "-", "--anonymous");
+  expect([full.code, full.err, server.state.uploads.size]).toEqual([1, expect.stringContaining("could not be stored"), 0]);
+  chmodSync(folder(), 0o700);
+  // An address that is not the public one: the server gives a proof, and then does not take it.
+  const { code, error } = await computer(server, { before: call => call.startsWith("DELETE /api/v1/uploads/") ? Response.json({ error: "Please sign in first" }, { status: 401 }) : undefined })("publish", "-", "--anonymous", "--json");
+  expect([code, error.code, error.message, storedProof(server.url), creations(server)]).toEqual([3, "account_required", expect.stringContaining("is not its public address"), null, 0]);
+});
+
+it("gets no proof to look something up, and refuses commands that need an account", async ({ server }) => {
+  const cli = computer(server), looked = await cli("uploads", "operation", "key-of-mine", "--anonymous", "--json");
+  expect([looked.code, looked.error.code, calls(server), storedProof(server.url)]).toEqual([1, "operation_not_found", [], null]);
+  vi.stubEnv("RESLOPE_TOKEN", server.token(email));
+  for (const command of [["connectors", "disconnect", "page", "sales", "--yes"], ["defaults", "show"]]) {
+    const { code, err } = await cli(...command, "--anonymous");
+    expect([code, err]).toEqual([2, expect.stringContaining("needs an account")]);
+  }
+  expect((await cli("uploads", "handoff", "site.zip", "--anonymous")).text).not.toContain("RESLOPE_TOKEN");
+  expect(server.state.requests.every(({ auth }) => auth === null)).toBe(true);
+});
+
 it("takes no new proof for a damaged one", async ({ server }) => {
   await published(server);
   const file = join(folder(), readdirSync(folder())[0]);
@@ -237,6 +260,10 @@ it("says who can open it now, also when it only repeats a publication", async ({
   expect(out).toContain("Anyone with the link can open it.");
   expect(out).not.toContain("Only this computer can open it");
   expect((await cli("find", "--anonymous", "--json")).value.total).toBe(1);
+  // For some kinds of access, only the newer field has the word.
+  const site = { slug, title: "Tide", site: { visibility: "private", access: "passcode", expiresAt: null }, version: { id: "ver_1" } };
+  const locked = computer(server, { before: call => /^GET .*\/artifacts\/[^/]+$/.test(call) ? Response.json(site) : undefined });
+  expect((await locked("publish", "-", "--anonymous", "--operation-key", "one-more")).out).toContain("Its main link is for: passcode.");
 });
 
 it("hides the edit token of the server, and leaves a field of that name in shared data", async ({ server }) => {
@@ -307,6 +334,27 @@ it("claim refuses what the proof is not for, and a workspace I am not in", async
   expect(server.state.adopted).toEqual([]);
 });
 
+it("claim never shows the proof, also when the server repeats it", async ({ server }) => {
+  await published(server);
+  const secret = proof(server).split("=")[1], asked: string[] = [];
+  await published(server, "Mine: " + secret);
+  await signIn(server);
+  const cli = computer(server, { ask: async question => { asked.push(question); return "yes"; } });
+  for (const { code, text } of [await cli("claim"), await cli("claim", "--all", "--dry-run", "--json"), await cli("claim", "--all")]) {
+    expect([code, text]).toEqual([0, expect.stringContaining("Mine: [redacted]")]);
+    expect(text).not.toContain(secret);
+  }
+  expect(asked).toEqual([expect.stringContaining("Mine: [redacted]")]);
+  expect(asked[0]).not.toContain(secret);
+});
+
+it("claim does not say that something was added when nothing was", async ({ server }) => {
+  const slug = await published(server);
+  await signIn(server);
+  const { code, out, err } = await computer(server, { before: call => { if (call === "POST /api/v1/me/adopt") server.state.takenDown.add(slug); } })("claim", slug, "--yes");
+  expect([code, out, err]).toEqual([1, "", expect.stringContaining("Not added: " + slug)]);
+});
+
 it("claim names those that the server did not add", async ({ server }) => {
   const [slug, wind] = [await published(server), await published(server, "Wind")];
   await signIn(server);
@@ -322,7 +370,7 @@ it("claim finds out what happened when the answer is lost, and sends it once", a
   const before = await computer(server, { before: lose })("claim", slug, "--yes", "--json");
   expect([before.code, before.error.code, before.error.next]).toEqual([1, "not_confirmed", expect.stringMatching(/claim$/)]);
   const after = await computer(server, { after: lose })("claim", slug, "--yes", "--json");
-  expect([after.code, after.value.changed]).toEqual([0, true]);
+  expect([after.code, after.value.changed, after.value.workspace]).toEqual([0, true, null]);
   expect(server.state.adopted).toHaveLength(1);
 });
 
