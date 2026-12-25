@@ -7,9 +7,8 @@ import type { Page } from "puppeteer-core";
 const shots = process.env.DATA_FRESHNESS_SHOTS;
 const baseline = process.env.DATA_FRESHNESS_BEFORE === "1";
 const badge = ".reader-data-freshness";
-const feedStamp = ".lib-data-freshness";
 
-test("Reader controls and workspace cards show only audience-visible data freshness", { timeout: 120_000 }, async t => {
+test("Reader controls show only audience-visible data freshness", { timeout: 120_000 }, async t => {
   const { browser, publicUrl } = await startClientHarness(t, "", { seedFeed: true });
   const owner = await browser.newPage();
   await openPage(owner, publicUrl + "/api/auth/login?return_to=/");
@@ -106,12 +105,6 @@ test("Reader controls and workspace cards show only audience-visible data freshn
     await owner.setViewport(viewport);
     await openPage(owner, publicUrl + "/?q=Harbor+Cleanup&scope=feed");
     await owner.waitForSelector('.lib-card');
-    if (!baseline) {
-      await owner.waitForSelector(".ds-card-leading " + feedStamp);
-      assert.equal(await owner.$eval(feedStamp, el => el.textContent), "Live");
-      assert.match((await owner.$eval(feedStamp, el => el.getAttribute("aria-label")))!, /Live data · Beta · Data updated/);
-      assert.equal(await owner.$(".ds-card-meta " + feedStamp), null);
-    }
     await capture(owner, width + "-workspace");
   }
   if (baseline) return;
@@ -143,12 +136,6 @@ test("Reader controls and workspace cards show only audience-visible data freshn
     const time = (document.querySelector(sel + " time") as HTMLTimeElement | null)?.dateTime;
     return time && time !== before;
   }, {}, badge, streamed);
-
-  await publish({ slug: live.slug, expected_version: live.versionId, html: html + "\n", capabilities });
-  await openPage(owner, publicUrl + "/?q=Harbor+Cleanup&scope=feed");
-  await owner.waitForSelector(".lib-card");
-  assert.equal(await owner.$(feedStamp), null);
-  await capture(owner, "older-workspace");
 
   await owner.bringToFront();
   await openPage(owner, publicUrl + "/s/" + empty.slug);

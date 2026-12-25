@@ -241,6 +241,23 @@ describe("Continuing a transfer with a new CLI client", () => {
     expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
   });
 
+  it.each([["copied", "first"], ["copied", "second"], ["empty", "first"], ["empty", "second"]])(
+    "publishes once after cancelling a failed package on two machines, the second journal %s, the %s one first", async (journal, starts) => {
+      const desk = await endpoint(), options = { title: randomUUID(), operationKey: "coast-both" }, first = join(desk.journal, ".."), second = first + "-2";
+      await desk.gallery();
+      desk.faults.loseReply = true;
+      await expect(desk.publish(options)).rejects.toThrow("commit reply lost");
+      const job = await takeJob(rbacQuery, desk.versionId, randomUUID(), Date.now());
+      await failJob(rbacQuery, job!, Object.assign(new Error("Folder refused"), { statusCode: 400 }), Date.now());
+      if (journal === "copied") await cp(first, second, { recursive: true });
+      expect(await desk.client().cancelUpload(desk.versionId)).toEqual({ cancelled: true });
+
+      const as = (profile: string) => { vi.stubEnv("RESLOPE_CONFIG_DIR", profile); return desk.publish(options); };
+      const { site } = await as(starts === "first" ? first : second);
+      expect((await as(starts === "first" ? second : first)).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
+      expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
+    });
+
   it.each(["cancelled", "expired"])("publishes once with the access asked for after its upload was %s", async end => {
     const desk = await endpoint();
     await desk.gallery();

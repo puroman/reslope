@@ -168,6 +168,7 @@ function directory(sites: ListedSite[], url: URL) {
     sort: url.searchParams.get("sort") ?? "updated",
     kind: url.searchParams.get("kind") ?? "all",
     tags: url.searchParams.getAll("tag"),
+    includeDrafts: url.searchParams.has("include_drafts"), includeRetired: url.searchParams.has("include_retired"),
     scope: "public",
   };
   const filtered = sites.filter(site => site.title.toLowerCase().includes(query.q.toLowerCase()) &&
@@ -479,7 +480,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       return response.end(JSON.stringify({ versionId: "dr7-old", status: "queued" }));
     }
     const previewSharing = { items: [], unchanged: 1, excluded: 0, snapshot: "fixture-snapshot", confirmation: "fixture-confirmation" };
-    if (focusSurfaces && ["/api/v1/me/sharing/batch", "/api/v1/me/sharing/move"].some(path => url.pathname === apiPath + path)) {
+    if (focusSurfaces && url.pathname === apiPath + "/api/v1/me/sharing/move") {
       return response.end(JSON.stringify(previewSharing));
     }
     if (focusSurfaces && url.pathname.startsWith(apiPath + "/api/v1/authorization/bindings")) {

@@ -55,10 +55,14 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "accounts list": { refused: local, missing: none },
   "accounts use": { args: ["name"], refused: local, missing: none },
   "accounts remove": { args: ["name"], refused: local, missing: none },
-  "publish": { args: ["FILE"], refused: 3, missing: none },
+  "publish": { args: ["FILE", "--tag", "type:report", "--folder", "fld_1"], refused: 3, missing: none },
   "access": { args: ["SLUG"], refused: 3, missing: 1 },
   "access set": { args: ["SLUG", "--audience", "login", "--yes"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
   "access show": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
+  "access passcode": { args: ["SLUG", "--show-passcode"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access follow": { args: ["SLUG", "--yes"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access stop": { args: ["SLUG", "--yes"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access explain": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
   "access links create": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links list": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links update": { args: ["SLUG", "share_1", "--label", "Board"], refused: 3, missing: 1 },
@@ -76,6 +80,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "lifecycle set": { args: ["SLUG", "retired"], refused: 3, missing: 1 },
   "edit": { args: ["SLUG", "index.html", "--old", "Tide", "--new", "Wind", "--expected-version", "ver_1"], refused: 3, missing: 1 },
   "fork": { args: ["SLUG"], refused: 3, missing: 1 },
+  "transfer": { args: ["SLUG", "--to", "bo@example.com", "--yes"], refused: 3, missing: 1 },
   "info": { args: ["SLUG"], refused: 3, missing: 1 },
   "find": { refused: 3, missing: none },
   "tags": { args: ["SLUG", "type:report"], refused: 3, missing: 1 },
@@ -109,6 +114,13 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "comments list": { args: ["SLUG"], refused: 3, missing: 1 },
   "comments read": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments context": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments add": { args: ["SLUG", "Blue"], refused: 3, missing: 1 },
+  "comments reply": { args: ["SLUG", "thread", "Blue"], refused: 3, missing: 1 },
+  "comments edit": { args: ["SLUG", "thread", "message", "Blue"], refused: 3, missing: 1 },
+  "comments delete": { args: ["SLUG", "thread", "message", "--yes"], refused: 3, missing: 1 },
+  "comments resolve": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments reopen": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments react": { args: ["SLUG", "thread", "message", "👍"], refused: 3, missing: 1 },
   "comments policy": { args: ["SLUG", "off"], refused: 3, missing: 1 },
   "views": { args: ["SLUG"], refused: 3, missing: 1 },
   "export": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -209,7 +221,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     const { code, value, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, "nowhere", args));
     expect(code, err.join("\n")).toBe(missing);
     expect(value).toBeUndefined();
-    expect(error).toMatchObject({ code: "not_found", message: expect.stringContaining("site not found") });
+    expect(error).toMatchObject({ code: "not_found", message: expect.stringMatching(/(site|artifact) not found/) });
   });
   it(`${name}: an unknown option exits 2`, async ({ dir, server }) => {
     signIn(server);
@@ -522,4 +534,13 @@ it("tells apart a shared folder that is gone, needs a sign-in, or has nothing fo
     expect(error.message).not.toContain("tok_secret");
   }
   expect(server.state.requests).toEqual([]);
+});
+
+it("says how to go on when the server knows the publication key with other files", async ({ dir, server }) => {
+  signIn(server);
+  const cli = terminal({ fetch: async (input, init) => (init?.method ?? "GET") === "GET" ? fetch(input, init)
+    : Response.json({ error: "The operation key was reused with different publication arguments", code: "idempotency_conflict" }, { status: 409 }) });
+  const { code, error } = await strict(cli, "publish", put(dir, "page.html", html), "--operation-key", "coast");
+  expect(code).toBe(4);
+  expect(error).toMatchObject({ code: "idempotency_conflict", message: expect.stringMatching(/an upload that was cancelled\. This attempt published nothing\..*reslope uploads operation KEY.*new --operation-key/) });
 });
