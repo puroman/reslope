@@ -242,9 +242,10 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (state.undo) ended.add(state.undo.thread.id);
     return allPins(listed, view === "resolved" ? null : overview, ended);
   }, [rows, listed, view, overview, state.undo]);
-  /** Whether some comment may be answered. The overview knows every open one, up to its limit; of the resolved ones only the loaded are known. */
+  /** Whether some comment may be answered. The overview knows every open one, up to its limit; of the resolved ones only the loaded are known.
+   *  Until the first rows of a view are here, `hasMore` is about the view before. */
   const answered = everyPin.some(pin => pin.answered)
-    || state.hasMore && (view === "resolved" || !overview || overview.items.length < overview.counts.open);
+    || state.hasMore && listed.length > 0 && (view === "resolved" || !overview || overview.items.length < overview.counts.open);
   /** The way through the comments with Next and Previous: along the page it knows all of them, else those in the list. */
   const way = useMemo(() => view === "open" && !filtered && filters.sort === "page"
     ? pageOrder(everyPin, placed).map(({ id }) => id) : listed.map(({ thread }) => thread.id), [view, filtered, filters.sort, everyPin, placed, listed]);

@@ -282,6 +282,20 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await text(".comment-resolved")).toContain("Answered in version 2 · Agent");
   });
 
+  it("does not offer answers for resolved comments because more open ones wait", async () => {
+    for (let n = 0; n < 6; n++) api.add("u-ben", `Open ${n}`, { minutesAgo: n });
+    await open();
+    await expect.poll(rows).toHaveLength(5);
+    const resolved = api.hold(({ query }) => query.get("status") === "resolved");
+    await page.locator(".comment-tabs ::-p-text(Resolved)").click();
+    await resolved.arrived;
+    await painted();
+    expect(await page.$(".comment-chips")).toBeNull();
+    resolved.release();
+    await page.waitForSelector(".comment-empty");
+    expect(await page.$(".comment-chips")).toBeNull();
+  });
+
   it("keeps the menu of the list to order, place, pins and reading marks", async () => {
     api.add("u-ben", "Budget figures", { minutesAgo: 2 });
     await open();
