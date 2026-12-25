@@ -196,7 +196,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Independent links and view history in 
 
   const openHistory = async () => {
     await page.goto(screen.origin);
-    await page.locator("::-p-text(View history)").click();
+    await page.click("#share");
+    await button("More sharing options").click();
+    await page.locator("::-p-text(Who opened it)").click();
     await page.waitForSelector(".share-views");
   };
   it("lists visits, newest first, and says how each visitor arrived", async () => {

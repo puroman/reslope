@@ -9,14 +9,16 @@ export function NativePopover(props: Omit<ComponentPropsWithRef<"div">, "popover
 }
 
 export function Popover({ trigger, children, side = "bottom", align = "start", sideOffset = 6, alignOffset,
-  label, openOnHover, ...props }: Pick<BasePopover.Root.Props, "open" | "defaultOpen" | "onOpenChange" | "modal"> &
-  PopoverPlacement & { trigger: ReactElement; children: ReactNode; label: string; openOnHover?: boolean }) {
+  label, openOnHover, anchor, finalFocus, className, ...props }: Pick<BasePopover.Root.Props, "open" | "defaultOpen" | "onOpenChange" | "modal"> &
+  Pick<BasePopover.Popup.Props, "finalFocus"> & PopoverPlacement & { children: ReactNode; label: string; openOnHover?: boolean; className?: string } &
+  /* Without a trigger the owner opens it, beside `anchor`. */
+  ({ trigger: ReactElement; anchor?: undefined } | { trigger?: undefined; anchor: BasePopover.Positioner.Props["anchor"] })) {
   return <BasePopover.Root {...props}>
-    <BasePopover.Trigger render={trigger} openOnHover={openOnHover} />
+    {trigger && <BasePopover.Trigger render={trigger} openOnHover={openOnHover} />}
     <BasePopover.Portal>
-      <BasePopover.Positioner className={popupPositioner} side={side} align={align}
+      <BasePopover.Positioner className={popupPositioner} anchor={anchor} side={side} align={align}
         sideOffset={sideOffset} alignOffset={alignOffset}>
-        <BasePopover.Popup className={popupVariants({ content: "popover" })} aria-label={label}>{children}</BasePopover.Popup>
+        <BasePopover.Popup className={popupVariants({ content: "popover", className })} finalFocus={finalFocus} aria-label={label}>{children}</BasePopover.Popup>
       </BasePopover.Positioner>
     </BasePopover.Portal>
   </BasePopover.Root>;

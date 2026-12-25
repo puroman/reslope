@@ -15,8 +15,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 0 | 0 | 13 |
-| Running the server | 0 | 0 | 27 |
-| **All** | 64 | 10 | 151 |
+| Running the server | 6 | 0 | 21 |
+| **All** | 70 | 10 | 145 |
 
 ## Signing in and accounts
 
@@ -265,12 +265,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
-| Overview: accounts, artifacts, storage, warnings, runtime | server admin | Not yet |  |
-| Read the administrator log | server admin | Not yet |  |
-| Find accounts, with storage and workspaces | server admin | Not yet |  |
-| Disable an account, with a reason | server admin | Not yet |  |
-| Enable an account | server admin | Not yet |  |
-| Change an account's default workspace | server admin | Not yet |  |
+| Overview: accounts, artifacts, storage, warnings, runtime | server admin | `reslope admin status` |  |
+| Read the administrator log | server admin | `reslope admin log` |  |
+| Find accounts, with storage and workspaces | server admin | `reslope admin users list` |  |
+| Disable an account, with a reason | server admin | `reslope admin users disable --reason` |  |
+| Enable an account | server admin | `reslope admin users enable` |  |
+| Change an account's default workspace | server admin | `reslope admin users set-workspace` |  |
 | Find any artifact: live, taken down, deleted, anonymous | server admin | Not yet |  |
 | Take an artifact down, with a reason | server admin | Not yet |  |
 | Bring a taken-down artifact back | server admin | Not yet |  |
