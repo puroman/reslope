@@ -13,24 +13,27 @@ import { ARCHIVES, DOCUMENTS, PAGES, useFilePicker } from "./file-picker";
 import { PageDrop } from "./page-drop";
 import { problemFrom, ProblemNotice, quotaTitle } from "./problem-notice";
 import type { PublishActions } from "./publish-actions";
-import { UploadConfirmation, type UploadChoice } from "./upload-confirmation";
+import { UploadConfirmation } from "./upload-confirmation";
 import { useUploadLeaveGuard } from "./upload-leave-guard";
 
 const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
   // A problem alone is its own card.
   "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 
+const triggerClass = cn("home-upload-trigger flex-none max-sm:w-8 max-sm:border-transparent max-sm:bg-transparent max-sm:px-0 max-sm:text-foreground max-sm:shadow-none",
+  "max-sm:hover:bg-accent max-sm:active:bg-accent");
+
 const UploadContext = createContext<{ busy: boolean; browse: () => void } | null>(null);
 
-/** Opens the file dialog of the FeedUpload around it. In a top bar a phone shows only the plus. */
-export function UploadButton({ bar }: { bar?: boolean }) {
+/** Opens the file dialog of the FeedUpload around it. A phone shows only the plus. */
+export function UploadButton() {
   const { t } = useUi(), upload = useContext(UploadContext);
   if (!upload) throw new Error("UploadButton belongs inside FeedUpload");
-  const button = <Button data-ui-action="upload" disabled={upload.busy} onClick={upload.browse}
-    {...(bar ? { size: "sm", className: "home-upload-trigger flex-none max-sm:w-8 max-sm:px-0" } : { variant: "primary" })}>
-    <Plus size={16} aria-hidden="true" /><span className={cn(bar && "max-sm:sr-only")}>{t("Upload")}</span>
-  </Button>;
-  return bar ? <Tooltip side="bottom" label={t("Upload a file. Drop a folder on the page, or zip it.")}>{button}</Tooltip> : button;
+  return <Tooltip side="bottom" label={t("Upload a file. Drop a folder on the page, or zip it.")}>
+    <Button data-ui-action="upload" variant="primary" size="sm" className={triggerClass} disabled={upload.busy} onClick={upload.browse}>
+      <Plus size={16} aria-hidden="true" /><span className="max-sm:sr-only">{t("Upload")}</span>
+    </Button>
+  </Tooltip>;
 }
 
 /** Publishes new pages: the state of an upload and what is shown about it. It stays mounted around the library,
@@ -52,13 +55,13 @@ export function FeedUpload({ write, published, closed, renderJob, children }: Pu
     try { ask(await droppedFiles(transfer, t)); } catch (error) { setProblem(problemFrom(error, t("Upload failed"))); }
   }
 
-  async function send(content: Picked, choice: UploadChoice) {
+  async function send(content: Picked) {
     const resumable = packageFor(content)?.source === "archive";
     setJob(null);
     setProblem(null);
     setSending({ resumable, done: 0, total: 0 });
     try {
-      const result = await uploads.publish({ content, ...choice }, {
+      const result = await uploads.publish({ content }, {
         progress: (done, total) => setSending({ resumable, done, total }),
         confirmPrevious: () => new Promise(answer => setPrevious({ answer })),
       });
@@ -89,7 +92,7 @@ export function FeedUpload({ write, published, closed, renderJob, children }: Pu
       {problem && <ProblemNotice problem={problem} />}
     </aside>, document.body)}
 
-    {asking && <UploadConfirmation content={asking} onClose={choice => { setAsking(null); if (choice) void send(asking, choice); }} />}
+    {asking && <UploadConfirmation content={asking} onClose={agreed => { setAsking(null); if (agreed) void send(asking); }} />}
     {previous && <ConfirmDialog title={t("Previous upload found")}
       body={t("This browser cannot verify whether the selected file matches the previous submitted upload. View that task, or upload the selected file as a new task.")}
       confirmLabel={t("View previous task")} cancelLabel={t("Upload selected file")}

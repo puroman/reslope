@@ -218,12 +218,9 @@ export function Gallery() {
         </Group>
         <Group title="Settings template"><SettingsSpecimen /></Group>
         <Group title="Card">
-          <Card title="Q3 pricing review" href="#artifacts" selected leading={<Checkbox aria-label="Select Q3 pricing review" defaultChecked />} cover={<div className="gallery-cover" aria-hidden="true"><Tile size="lg" /></div>}
-            meta={<><Avatar name="Sam Kim" decorative /><span>Web page · v4 · 2 hours ago</span></>}
-            actions={<>
-              <Button variant="glass" size="sm" iconOnly compactTouch aria-label="Card actions" data-touch><MoreHorizontal aria-hidden="true" /></Button>
-              <Button variant="glass" size="sm" iconOnly compactTouch aria-label="Pin" data-persist><Pin size={14} aria-hidden="true" /></Button>
-            </>} />
+          {(["grid", "list"] as const).map(layout => <Card key={layout} layout={layout} title="Q3 pricing review" href="#artifacts" cover={<div className="gallery-cover" aria-hidden="true"><Tile size="lg" /></div>}
+            meta={<span>You · 2 hours ago</span>}
+            actions={<Button variant="ghost" size="sm" iconOnly compactTouch aria-label="Card actions"><MoreHorizontal aria-hidden="true" /></Button>} />)}
         </Group>
       </div>
     </main>

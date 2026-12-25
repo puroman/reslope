@@ -77,7 +77,7 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await shot("mobile-disconnected");
 });
 
-test("keeps the file chosen for upload and moves Select into Display when the bar becomes narrow", { timeout: 30_000 }, async t => {
+test("keeps the file chosen for upload when the bar becomes narrow", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
   const browser = await openChromium(t);
@@ -89,14 +89,14 @@ test("keeps the file chosen for upload and moves Select into Display when the ba
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "report.html");
   await writeFile(file, "<h1>Chosen page</h1>");
-  const confirmation = '::-p-aria([name="Confirm upload"][role="dialog"])';
+  const confirmation = '::-p-aria([name="Upload this file?"][role="dialog"])';
 
   await page.click('button[aria-controls="feed-filters"]');
   await page.waitForSelector('.app-shell[data-rail="closed"]');
   const upload = '.app-head ::-p-aria([name="Upload"][role="button"])';
   const barButtons = () => page.$$eval(".app-head button", buttons => buttons.filter(button => button.checkVisibility()).map(button => button.textContent || button.getAttribute("aria-label")));
   const labels = await barButtons();
-  assert.deepEqual(labels.slice(labels.indexOf("Select")).slice(0, 3), ["Select", "Upload", "Display"]);
+  assert.deepEqual(labels.slice(labels.indexOf("Display")).filter(label => ["Display", "Upload", "Select"].includes(label!)), ["Display", "Upload"]);
   const chooser = page.waitForFileChooser();
   await page.click(upload);
   await (await chooser).accept([file]);
@@ -108,17 +108,16 @@ test("keeps the file chosen for upload and moves Select into Display when the ba
   await page.waitForSelector(confirmation, { hidden: true });
 
   const phoneLabels = await barButtons();
-  assert.ok(phoneLabels.includes("Upload") && !phoneLabels.includes("Select"), phoneLabels.join());
+  assert.ok(phoneLabels.includes("Upload") && phoneLabels.includes("Display"), phoneLabels.join());
   assert.equal(await page.$eval(".home-upload-trigger", button => button.getBoundingClientRect().width), 32, "a phone shows only the plus");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   const phoneChooser = page.waitForFileChooser();
   await page.click(upload);
   await (await phoneChooser).cancel();
   await page.click(".lib-display");
-  await page.locator('[role="dialog"][aria-label="Display"] ::-p-aria([name="Select"][role="button"])').click();
-  await page.waitForSelector(".lib-selbar", { visible: true });
-  await page.waitForSelector('[role="dialog"][aria-label="Display"]', { hidden: true });
-  assert.ok(await page.$("[data-artifact-id] input[type=checkbox]"));
+  await page.locator('::-p-aria([name="List"][role="menuitemradio"])').click();
+  await page.waitForFunction(() => new URL(location.href).searchParams.get("view") === "list" || localStorage.length > 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 });
 
 for (const basePath of ["", "/team/artifacts"]) {
@@ -154,10 +153,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$(".app-panel .page-footer"), null);
     await page.waitForFunction(() => document.documentElement.dataset.theme === (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") && !document.getElementById("web-state"));
     assert.equal(await page.$eval("[data-result-count]", output => (output as HTMLElement).dataset.resultCount), "13");
-    assert.match(await page.$eval("#feed-scope-public", el => el.textContent), /Public\s*1/);
+    assert.deepEqual(await page.$$eval("#feed-filters [id^=feed-scope]", items => items.map(item => item.textContent)),
+      ["All13", "Yours", "Shared with you", "Pinned", "Recent", "Public"], "only the open place has a count");
     assert.equal((await page.$$eval("[data-artifact-id]", rows => rows.map(row => (row as HTMLElement).dataset.artifactId))).length, 12);
     await page.evaluate(() => { window.webDocument = "original"; });
-    await page.click('button[aria-label="Switch to dark theme"]');
+    await page.evaluate(() => { localStorage.setItem("reslope:theme", "dark"); });
+    await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(await page.$eval('meta[name="theme-color"]', meta => meta.content), "#000000");
     assert.equal(await page.$eval("html", html => getComputedStyle(html).colorScheme), "dark");
@@ -226,15 +227,13 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => new URL(location.href).searchParams.get("page") === "1");
     await page.waitForSelector(".lib-pager button:first-child:not(:disabled)");
     await page.click(".lib-display");
-    const pageSize = 'select[name="pageSize"]';
-    await page.waitForSelector(pageSize, { visible: true });
-    assert.equal(await page.$eval(pageSize, select => select.labels[0].textContent), "Results per page");
-    assert.equal(await page.$eval(pageSize, select => select.value), "12");
-    await page.select(pageSize, "24");
+    await page.waitForSelector("[role=menuitemradio]");
+    assert.deepEqual(await page.$$eval("[role=menuitemradio]", items => items.map(item => [item.textContent, item.ariaChecked])),
+      [["Grid", "true"], ["List", "false"], ["Recently updated", "false"], ["Title A–Z", "true"]]);
+    await page.keyboard.press("Escape");
+    await page.goto(base + "/?sort=title&pageSize=24");
     await page.waitForFunction(() => document.querySelectorAll("[data-artifact-id]").length === 13);
     const updatedQuery = new URL(page.url()).searchParams;
-    assert.equal(updatedQuery.get("pageSize"), "24");
-    assert.equal(updatedQuery.get("sort"), "title");
     assert.equal(updatedQuery.has("page"), false);
     assert.equal(await page.$(".lib-pager"), null);
     await page.reload();
@@ -249,11 +248,16 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => (document.querySelector("[data-result-count]") as HTMLElement)?.dataset.resultCount === "1");
     assert.equal(new URL(page.url()).searchParams.get("scope"), "collab");
     assert.equal(await page.$eval("[data-artifact-id]", row => (row as HTMLElement).dataset.artifactId), "team-13");
-    await page.click("button[title='project:alpha']");
-    await page.waitForFunction(() => new URL(location.href).searchParams.getAll("tag").length === 1);
-    await page.click("button[title='format:report']");
-    await page.waitForFunction(() => new URL(location.href).searchParams.getAll("tag").length === 2);
-    assert.deepEqual(new URL(page.url()).searchParams.getAll("tag"), ["project:alpha", "format:report"]);
+    const tag = "button[title='project:alpha']";
+    assert.equal(await page.$(tag), null, "Tags start closed");
+    await page.click("button[aria-controls=feed-tags]");
+    await page.click(tag);
+    await page.waitForSelector(tag + "[aria-current=true]");
+    assert.equal(new URL(page.url()).search, "?tag=project%3Aalpha", "a tag is a place of its own");
+    await page.goto(base + "/?tag=project:alpha&tag=format:report&kind=single");
+    await heading("project:alpha, format:report");
+    assert.deepEqual(await page.$$eval("#feed-tags button[aria-current=true]", tags => tags.map(item => item.title)), ["format:report", "project:alpha"],
+      "an old address opens, and the closed group shows its tags");
 
     assert.deepEqual(errors, []);
   });
@@ -812,4 +816,28 @@ test("a refused sign-out keeps the session visible and allows retry", async t =>
   await Promise.all([page.waitForNavigation(), signOut.click()]);
   assert.equal(new URL(page.url()).pathname, "/");
   assert.equal(attempts, 2);
+});
+
+test("a phone shows the whole name of the place, and a server name cannot turn the header around", { timeout: 30_000 }, async t => {
+  const api = await startFixtureApi(t);
+  api.setDisplayName("Sample \u202eecapskroW" + " of a team with a very long name".repeat(3));
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const page = await (await openChromium(t)).newPage();
+  await page.evaluateOnNewDocument(() => { Object.defineProperty(navigator, "platform", { value: "Win32" }); });
+  await page.setViewport({ width: 390, height: 844 });
+  await page.goto(api.apiUrl + "/?scope=public");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  assert.equal(await page.$eval("h1", heading => heading.scrollWidth <= heading.clientWidth), true, "Public is not cut");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+  await page.setViewport({ width: 1280, height: 900 });
+  const [name, width, rail] = await page.$eval(".app-brand", brand => [brand.textContent, brand.getBoundingClientRect().right, brand.closest("aside")!.getBoundingClientRect().right] as const);
+  assert.doesNotMatch(name!, /\u202e/);
+  assert.ok(width <= rail, "a long name stays inside the sidebar");
+  assert.match(await page.$eval("input[type=search]", input => input.closest("label, div")!.textContent!), /Ctrl K/, "the shortcut has the key this computer has");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.down("Control");
+  await page.keyboard.press("k");
+  await page.keyboard.up("Control");
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), "search");
 });

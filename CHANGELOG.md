@@ -11,10 +11,20 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Scripts can rely on the addresses that administer a server.** Those for its state, its log, its accounts, and taking down, deleting and recovering artifacts are now part of the public API, so their documented fields stay. ([details](docs/API.md#administer-a-server), [#204](https://github.com/puroman/reslope/issues/204))
 - **Manage any artifact on your server from the command line.** `reslope admin artifacts` finds an artifact, takes it down, deletes it, brings it back, or gives one without an owner an owner. It needs the operator token. ([details](cli/README.md#administer-a-server))
 
+### Changed
+
+- **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
+- **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
+- **Before an upload you see who will be able to open it.** One sentence follows your own sharing default, or that of your shared library.
+- **Without an account you see only the places that work without one.** The sidebar has Public and no longer leads to a sign-in page.
+
 ### Fixed
 
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
+- **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
+- **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
+- **"Clear filters" also clears a tag.** Before, a search inside a tag stayed in it.
 
 ### Removed
 
@@ -22,6 +32,11 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The "Publish this page" bookmark is gone.** Use `reslope publish`, or Upload in the library. A bookmark you still have opens the library and publishes nothing.
 - **Explore is now the library's Public view.** It needs no account, and `/explore` leads there. In a terminal, use `reslope find --public`.
 - **The notification center page is gone.** The bell keeps the same list and now also shows on a phone. In a terminal, `reslope comments list <slug>` shows the comments of an artifact. `/notifications` opens the library.
+- **Changing several artifacts at once in the library is gone.** In a terminal, repeat `reslope access`, `reslope set` or `reslope delete` for each artifact.
+- **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads. "Copy link" is in Share, and an installation without accounts keeps "Save a copy".
+- **Choosing the official version in the library or while uploading is gone.** Use `reslope versions official`, or `--official` when you publish.
+- **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work. In a terminal, use `reslope find`.
+- **The theme button beside the title is gone.** The theme is in your account menu.
 
 ## 0.3.4 (2026-12-25)
 

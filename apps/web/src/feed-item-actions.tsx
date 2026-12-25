@@ -1,7 +1,7 @@
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
-import { FOLDERS_KEY, parseFolders, serializeFolders, createFolder, newFolderId, assignSite } from "@reslope/contracts/folders";
+import { FOLDERS_KEY, parseFolders, serializeFolders, assignSite } from "@reslope/contracts/folders";
 import { usePins } from "@reslope/ui/feed/use-pins";
-import { useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type AnchorHTMLAttributes } from "react";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
 import { useToast } from "@reslope/ui/design";
 import FeedActionsMenu from "@reslope/ui/feed-actions-menu";
@@ -10,8 +10,6 @@ import { useUi } from "@reslope/ui/runtime";
 import ConfirmDialog from "@reslope/ui/confirm-dialog";
 import SharePanel from "@reslope/ui/sharing/share-panel";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
-import VersionUpload from "@reslope/ui/upload/version-upload";
-import { ArtifactLifecycleDialog } from "./artifact-lifecycle-dialog";
 import { artifactReferenceHref } from "@reslope/ui/feed/artifact-status";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
 import type { Presentation } from "./presentation";
@@ -23,7 +21,7 @@ export function FeedLink({ slug, href, ...props }: AnchorHTMLAttributes<HTMLAnch
   return <Link {...props} to={href} data-slug={slug} state={{ directory: location.pathname + location.search }} />;
 }
 
-export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>, anonymous = false) {
+export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Presentation, "folders" | "viewer" | "anonymous">) {
   const localPins = usePins(null);
   const { t, request, json } = useUi();
   const navigate = useNavigate();
@@ -33,10 +31,7 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast }); }, [actions.toast, showToast]);
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
-  const [upload, setUpload] = useState<Item | null>(null);
-  const [lifecycle, setLifecycle] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
   const [move, setMove] = useState<{ slugs: string[]; folderId: string | null; preview: SharingPreview } | null>(null);
-  const [busy, setBusy] = useState(false);
   const moving = useRef(false);
   const pinning = useRef(false);
   async function togglePin(item: Pick<Item, "id" | "pinned">) {
@@ -50,57 +45,46 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
       actions.flash(t(item.pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
     } finally { pinning.current = false; }
   }
-  async function fileIn(item: Item, folderId: string | null, name?: string) {
-    if (moving.current || (!name && folderId === (item.folderId ?? null))) return;
+  async function fileIn(item: Item, folderId: string | null) {
+    if (moving.current || folderId === (item.folderId ?? null)) return;
     if (anonymous) {
-      let state = parseFolders(readLocal(FOLDERS_KEY));
-      if (name) { folderId = newFolderId(); state = createFolder(state, name, folderId, Date.now()); }
-      state = assignSite(state, item.id, folderId);
+      const state = assignSite(parseFolders(readLocal(FOLDERS_KEY)), item.id, folderId);
       if (!writeLocal(FOLDERS_KEY, serializeFolders(state))) actions.flash(t("Could not move artifacts. {error}", { error: t("Failed to load") }));
       return;
     }
     moving.current = true;
-    setBusy(true);
     try {
-      if (name) {
-        const { folder } = await json<{ folder: { id: string } }>("/api/v1/me/folders", { method: "POST", body: { name } });
-        folderId = folder.id;
-        refresh();
-      }
       const body = { slugs: [item.id], folderId };
       const preview = await json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body });
-      if (preview.items.length || name) setMove({ ...body, preview });
+      if (preview.items.length) setMove({ ...body, preview });
       else {
         await json("/api/v1/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
-        actions.flash(t("Moved to {name}", { name: folders.find(folder => folder.id === folderId)?.name ?? t("Unfiled") }));
+        const name = folders.find(folder => folder.id === folderId)?.name;
+        actions.flash(name ? t("Moved to {name}", { name }) : t("Moved out of the folder"));
         refresh();
       }
     } catch (error) {
       actions.flash(t("Could not move artifacts. {error}", { error: error instanceof Error ? error.message : t("Failed to load") }));
-    } finally { moving.current = false; setBusy(false); }
+    } finally { moving.current = false; }
   }
-  function render(item: Item, ownLibrary: boolean, appearance: "card" | "row" = "card") {
-    const { id: slug, title, permissions } = item;
+  /** An owner manages here and does the rest in the reader. Without accounts this menu is all there is, and a visitor only reads. */
+  function render(item: Item) {
+    const { id: slug, title, permissions, folderId = null } = item;
     const href = item.history?.href ?? artifactReferenceHref(slug, item.status);
-    return <FeedActionsMenu slug={slug} href={href} title={title} permissions={permissions} request={request} SiteLink={FeedLink}
-        folders={folders} folderId={item.folderId ?? null} pinned={Boolean(item.pinned)} moving={busy} appearance={appearance}
-        onShare={anchor => setSharing({ item, anchor })} onCopy={() => void actions.copyLink(slug, item.history?.href)} onFork={item.history?.unavailable || !(ownLibrary || item.history?.canCopy) ? undefined : () => void actions.fork(slug, href)}
-        onPin={ownLibrary ? () => void togglePin(item) : undefined} onUpload={() => setUpload(item)} onDelete={() => actions.remove(slug, title)}
-        onLifecycle={permissions?.canManageLifecycle ? anchor => setLifecycle({ item, anchor }) : undefined}
-        onFile={ownLibrary ? (id, name) => void fileIn(item, id, name) : undefined} />;
+    const own = Boolean(viewer || anonymous);
+    return <FeedActionsMenu slug={slug} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
+      onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
+      onShare={permissions?.canManageSharing ? anchor => setSharing({ item, anchor }) : undefined} onPin={own ? () => void togglePin(item) : undefined}
+      onFile={own && folders.length ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => actions.remove(slug, title) : undefined} />;
   }
   const dialogs = <>
-    {lifecycle && <ArtifactLifecycleDialog key={lifecycle.item.id} slug={lifecycle.item.id} title={lifecycle.item.title}
-      onClose={() => setLifecycle(null)} onSaved={() => { actions.flash(t("Artifact status saved")); refresh(); }} restoreFocus={lifecycle.anchor} />}
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} visibility={sharing.item.visibility ?? "private"} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
-    {upload && <VersionUpload key={upload.id} target={{ slug: upload.id, title: upload.title, kind: upload.kind, canOfficial: Boolean(upload.permissions?.canManageSharing) }}
-      request={request} onClose={() => setUpload(null)} onPublished={refresh} />}
     {move && <MoveSharingDialog slugs={move.slugs} folders={folders} initialFolderId={move.folderId} initialPreview={move.preview}
       onSaved={refresh} onClose={() => setMove(null)} />}
     {actions.deleteRequest && <ConfirmDialog danger title={t('Delete "{title}"?', { title: actions.deleteRequest.title })}
       body={t("It leaves the library and its link stops working.")}
       confirmLabel={t("Delete")} onConfirm={actions.confirmDelete} onClose={actions.cancelDelete} />}
   </>;
-  return { render, dialogs, togglePin, share: (item: Item, anchor: HTMLElement) => setSharing({ item, anchor }) };
+  return { render, dialogs };
 }

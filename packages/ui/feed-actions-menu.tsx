@@ -1,66 +1,51 @@
 import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentType } from "react";
-import { ArrowUpRight, Copy, Download, Ellipsis, FileUp, Folder, FolderInput, FolderPlus, Inbox, Link2, Pin, Share2, Tag, Trash2 } from "lucide-react";
-import type { FeedPermissions } from "@reslope/contracts/directory";
+import { ArrowUpRight, Copy, Download, Ellipsis, Folder, FolderInput, Inbox, Link2, Pin, PinOff, Trash2, UserPlus } from "lucide-react";
 import { Button } from "./design/button";
-import { useConfirm } from "./design/confirm";
-import { Menu, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSubmenu, Separator } from "./design/menu";
+import { Menu, MenuGroup, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem } from "./design/menu";
 import SiteDownload from "./reader/site-download";
 import { useUi } from "./runtime";
 
-const NEW_FOLDER = "__new__";
-type ActionPermissions = Partial<Pick<FeedPermissions, "canManageSharing" | "canEditContent" | "canDelete">>;
 type ItemLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { slug: string; href: string }>;
 
-export default function FeedActionsMenu({ slug, href, title, permissions, SiteLink, request,
-  pinned, folderId, folders, moving, sharingOpening, appearance = "card", onShare, onCopy, onPin, onUpload, onFork, onFile, onDelete, onLifecycle }: {
-  href?: string; slug: string; title: string; permissions?: ActionPermissions; SiteLink: ItemLink;
-  request: typeof fetch; pinned: boolean; folderId: string | null;
-  folders: readonly { id: string; name: string }[]; moving: boolean; sharingOpening?: boolean;
-  appearance?: "card" | "row";
-  onShare: (anchor: HTMLElement) => void; onCopy: () => void; onPin?: () => void; onUpload: () => void;
-  onFork?: () => void; onFile?: (folderId: string | null, newFolder?: string) => void; onDelete: () => void;
-  onLifecycle?: (anchor: HTMLElement) => void;
+/** The one menu of a card. It offers what it gets a callback for. */
+export default function FeedActionsMenu({ slug, href, title, SiteLink, request, pinned, folderId, folders, onShare, onCopy, onPin, onFork, onFile, onDelete }: {
+  slug: string; href: string; title: string; SiteLink: ItemLink; request: typeof fetch;
+  pinned: boolean; folderId: string | null; folders: readonly { id: string; name: string }[];
+  onShare?: (anchor: HTMLElement) => void; onPin?: () => void; onFile?: (folderId: string | null) => void; onDelete?: () => void;
+  /** Without an account the menu also opens, copies the link and downloads. */
+  onCopy?: () => void; onFork?: () => void;
 }) {
   const { t } = useUi();
-  const { prompt } = useConfirm();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [moving, setMoving] = useState(false);
   const [download, setDownload] = useState(0);
   const downloadHost = useRef<HTMLSpanElement>(null);
   useEffect(() => { if (download) downloadHost.current?.querySelector("button")?.click(); }, [download]);
-  const label = t("Actions for {title}", { title });
   return <>
-    <Menu align="end" trigger={<Button ref={trigger} variant={appearance === "card" ? "glass" : "ghost"} size={appearance === "card" ? "sm" : "xs"} iconOnly aria-label={label}
-      compactTouch={appearance === "card"} data-touch={appearance === "card" || undefined}>
-      <Ellipsis aria-hidden="true" />
-    </Button>}>
-      <MenuLinkItem label={t("Open")} icon={<ArrowUpRight />} href={href ?? `/s/${slug}`} render={<SiteLink slug={slug} href={href ?? `/s/${slug}`} />} />
-      {permissions?.canManageSharing && <MenuItem label={t("Share")} icon={<Share2 />} disabled={sharingOpening}
-        onClick={() => trigger.current && onShare(trigger.current)} />}
-      <MenuItem label={t("Copy link")} icon={<Link2 />} onClick={onCopy} />
-      {onPin && <MenuItem label={pinned ? t("Unpin artifact") : t("Pin artifact")} icon={<Pin />} onClick={onPin} />}
-      <MenuItem label={t("Download")} icon={<Download />} onClick={() => setDownload(count => count + 1)} />
-      {(permissions?.canEditContent || onLifecycle || onFork || onFile) && <Separator />}
-      {permissions?.canEditContent && <MenuItem label={t("Upload new version")} icon={<FileUp />} onClick={onUpload} />}
-      {onLifecycle && <MenuItem label={t("Artifact status")} icon={<Tag />} onClick={() => trigger.current && onLifecycle(trigger.current)} />}
-      {onFork && <MenuItem label={t("Save a copy")} icon={<Copy />} onClick={onFork} />}
-      {onFile && <MenuSubmenu label={t("Move to folder")} icon={<FolderInput />}>
-        <MenuRadioGroup value={folderId ?? "unfiled"} onValueChange={value => {
-          if (value === NEW_FOLDER) return;
-          onFile(value === "unfiled" ? null : String(value));
-        }}>
-          <MenuRadioItem value="unfiled" label={t("Unfiled")} icon={<Inbox />} disabled={moving} />
-          {folders.map(folder => <MenuRadioItem key={folder.id} value={folder.id} label={folder.name} icon={<Folder />} disabled={moving} />)}
-        </MenuRadioGroup>
-        <Separator />
-        <MenuItem label={t("+ New folder…")} icon={<FolderPlus />} disabled={moving} onClick={() => {
-          void prompt({ title: t("New folder name"), label: t("Folder name"), required: true, confirmLabel: t("Create folder") })
-            .then(name => { if (name?.trim()) onFile(null, name); });
-        }} />
-      </MenuSubmenu>}
-      {permissions?.canDelete && <>
-        <Separator />
-        <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={onDelete} />
-      </>}
+    <Menu align="end" className="w-54 max-sm:w-60" onOpenChange={open => { if (open) setMoving(false); }}
+      trigger={<Button ref={trigger} variant="ghost" size="sm" iconOnly compactTouch aria-label={t("Actions for {title}", { title })}><Ellipsis aria-hidden="true" /></Button>}>
+      <MenuGroup label={title}>
+        {/* The folders take the place of the actions, so the keyboard moves on to the first folder. */}
+        {moving && onFile ? <div key="move" ref={list => list?.querySelector<HTMLElement>("[role=menuitemradio]")?.focus()}>
+          <MenuGroup label={t("Move to folder")}>
+            <MenuRadioGroup value={folderId ?? ""} onValueChange={value => onFile(value || null)}>
+              {folders.map(folder => <MenuRadioItem closeOnClick key={folder.id} value={folder.id} label={folder.name} icon={<Folder />} />)}
+              <MenuRadioItem closeOnClick value="" label={t("No folder")} icon={<Inbox />} />
+            </MenuRadioGroup>
+          </MenuGroup>
+        </div> : <>
+          {onCopy && <>
+            <MenuLinkItem label={t("Open")} icon={<ArrowUpRight />} href={href} render={<SiteLink slug={slug} href={href} />} />
+            <MenuItem label={t("Copy link")} icon={<Link2 />} onClick={onCopy} />
+            <MenuItem label={t("Download")} icon={<Download />} onClick={() => setDownload(count => count + 1)} />
+          </>}
+          {onFork && <MenuItem label={t("Save a copy")} icon={<Copy />} onClick={onFork} />}
+          {onShare && <MenuItem label={t("Share")} icon={<UserPlus />} onClick={() => trigger.current && onShare(trigger.current)} />}
+          {onPin && <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff /> : <Pin />} onClick={onPin} />}
+          {onFile && <MenuItem label={t("Move to folder")} icon={<FolderInput />} closeOnClick={false} onClick={() => setMoving(true)} />}
+          {onDelete && <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={onDelete} />}
+        </>}
+      </MenuGroup>
     </Menu>
     {download > 0 && <span ref={downloadHost} className="sr-only" inert aria-hidden="true">
       <SiteDownload slug={slug} request={request} />
