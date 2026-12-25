@@ -23,6 +23,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **What you end in the desktop app stays ended.** After you sign out, remove a server or cancel a sign-in, the app finishes the job at its next start if it was closed or crashed before the end. ([#245](https://github.com/puroman/reslope/issues/245), [#246](https://github.com/puroman/reslope/issues/246))
 - **The desktop app keeps your work when a session ends.** It opens a new session without loading the page again, so an open dialog, a chosen file or an unfinished comment stays. ([#279](https://github.com/puroman/reslope/issues/279))
+- **"Remove" in the desktop app always removes the server on the screen.** If two signed-out servers had the same name and you used the same email on both, it could remove the other one.
 - **The desktop app no longer gets stuck on "Loading…"** when it is started on a busy computer.
 
 ## 0.3.5 (2026-12-25)

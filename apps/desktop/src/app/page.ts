@@ -360,6 +360,8 @@ function draw() {
   const name = showing(), dialog = removeDialog();
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
+  // The cards of two servers can look the same, and the buttons of each mean its own server.
+  if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
   if (dialog) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : [])];
