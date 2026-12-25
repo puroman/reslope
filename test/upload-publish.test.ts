@@ -52,7 +52,7 @@ describe("a publication whose outcome is unknown", () => {
   it("does not confuse a changed file with the lost one", async () => {
     const uploads = screen();
     api.loseAnswer(isPost("/api/v1/artifacts"));
-    await expect(uploads.publish({ content: page() })).rejects.toThrow("Retry to check the result");
+    await expect(uploads.publish({ content: page() })).rejects.toThrow("Try again to check");
     await uploads.publish({ content: page("report.html", "<title>Another</title>") });
     expect(await api.publishedTitles()).toEqual(["Report", "Another"]);
   });
@@ -84,7 +84,7 @@ describe("an interrupted transfer", () => {
   it("sends only the missing files when the person tries again", async () => {
     const uploads = screen();
     api.loseRequest(({ method, path }) => method === "PUT" && path.endsWith("logo.svg"), 4);
-    await expect(uploads.publish({ content: folder() })).rejects.toThrow("Upload interrupted");
+    await expect(uploads.publish({ content: folder() })).rejects.toThrow("The upload stopped");
     api.log.length = 0;
     await uploads.publish({ content: folder() });
     expect(api.count(isPut(FILES))).toBe(1);
@@ -120,7 +120,7 @@ describe("an archive", () => {
   it("is sent in parts of 4 MiB and continues after a reload", async () => {
     api.loseRequest(isPut(CHUNKS), 0);
     api.loseRequest(({ method, path }) => method === "PUT" && CHUNKS.test(path) && api.count(isPut(CHUNKS)) > 1, 4);
-    await expect(screen().publish({ content: archive(noise()) })).rejects.toThrow("Select the same file again to resume");
+    await expect(screen().publish({ content: archive(noise()) })).rejects.toThrow("Choose the same file again to go on");
     const before = api.count(isPut(CHUNKS)), progress: number[] = [];
     expect(await screen().publish({ content: archive(noise()) }, { progress: done => progress.push(done) })).toEqual({ job: expect.any(String) });
     expect(api.count(isPut(CHUNKS)) - before).toBe(1);
@@ -175,7 +175,7 @@ describe("an archive", () => {
   it("is refused above the server's limit, and accepted at it", async () => {
     const limit = vi.spyOn(limits, "archiveMaxBytes", "get").mockReturnValue(3);
     try {
-      await expect(screen().publish({ content: archive("four") })).rejects.toThrow("Archive exceeds the server upload limit.");
+      await expect(screen().publish({ content: archive("four") })).rejects.toThrow("This archive is larger than the server accepts.");
       expect(api.count(isPost("/api/v1/uploads"))).toBe(0);
       expect(await screen().publish({ content: archive("one") })).toEqual({ job: expect.any(String) });
     } finally { limit.mockRestore(); }

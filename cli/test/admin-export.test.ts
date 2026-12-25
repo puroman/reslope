@@ -282,9 +282,53 @@ it("is named only below reslope admin", async () => {
     let text = "";
     command.configureOutput({ writeOut: more => { text += more; } }).outputHelp();
     // The power says what it includes, because a person approves it there.
-    if (words[0] !== "login" && /admin artifacts (export|access)|management.reason|recorded reason|downloading anybody/i.test(text)) everyday.push(words.join(" "));
+    if (words[0] !== "login" && /admin artifacts (export|versions|access)|management.reason|recorded reason|downloading anybody/i.test(text)) everyday.push(words.join(" "));
     if (command.options.some(option => option.long === "--reason") && words.join(" ") !== "lifecycle set") everyday.push(words.join(" ") + " --reason");
     for (const child of command.commands) walk(child, [...words, child.name()]);
   })(buildProgram(), []);
   expect(everyday).toEqual([]);
+});
+
+it("lists the versions of somebody else's private artifact, so that one can be downloaded, with one recorded look", async ({ dir, server }) => {
+  const { slug, id, page } = await private_(server), { state } = server, admin = administrator(server), versions = (...args: string[]) => admin("artifacts", "versions", slug, "--reason", REASON, ...args);
+  page.versions.push({ ...page.versions[0], id: "ver_new" });
+  const { code, value, err } = await versions("--json");
+  expect({ code, err }).toEqual({ code: 0, err: "" });
+  expect(value).toEqual({ slug, currentVersionId: "ver_new", versions: [expect.objectContaining({ id: "ver_new" }), expect.objectContaining({ id })], recorded: true, effects: [expect.stringMatching(/owner sees both, but not who it was/)] });
+  expect(state.reasons).toEqual([[`GET /api/v1/admin/artifacts/${slug}/versions`, REASON]]);
+  expect(state.adminLog).toMatchObject([{ action: "site.versions_view", reason: REASON }]);
+  expect((await admin("artifacts", "export", slug, "--reason", REASON, "--version-id", value.versions[1].id, "--out", join(dir, "old.zip"), "--json")).value).toMatchObject({ versionId: id });
+  const text = (await versions()).out;
+  expect(text).toMatch(new RegExp(`^ver_new\\t\\S+Z\\tweb\\tcurrent\\n${id}\\t`));
+  expect(text).toMatch(/admin artifacts export --version-id=VERSION_ID --reason=REASON/);
+  expect(text).not.toContain(REASON);
+  // Who asked for a version that is not there learns where the IDs are.
+  expect((await operator(server)(slug, "--version-id", "ver_none", "--out", join(dir, "x.zip"), "--json")).error.message).toMatch(/See its versions: \S.* admin artifacts versions --reason=REASON/);
+});
+
+it("lists no versions without the reason, the feature, the power or the role, and never by the everyday sign-in", async ({ server }) => {
+  const { slug } = await private_(server), { state } = server, words = ["admin", "artifacts", "versions", slug], args = [...words, "--reason", REASON];
+  const { cli } = await ann(server, ["admin", "artifacts"]);
+  state.requests = [];
+  expect((await cli(...words)).code).toBe(2);
+  expect(state.requests).toEqual([]);
+  expect(await cli(...args)).toMatchObject({ code: 0, value: { recorded: true } });
+  expect(await cli("admin", "artifacts", "versions", "nowhere", "--reason", REASON)).toMatchObject({ code: 1, error: { code: "not_found", next: expect.stringContaining("admin artifacts list --query=nowhere") } });
+  state.administrators.delete(ANN);
+  expect(await cli(...args)).toMatchObject({ code: 1, error: { code: "role_required", message: expect.stringMatching(/^Only an administrator of the server can list the versions/) } });
+  state.reasons = [];
+  // Neither the power admin without artifacts nor the everyday sign-in is sent.
+  for (const scopes of [["admin"], undefined]) expect(await (await ann(server, scopes)).cli(...args), String(scopes)).toMatchObject({ code: 3, value: undefined });
+  state.features = state.features.filter(name => name !== "admin-versions");
+  expect(await administrator(server)("artifacts", "versions", slug, "--reason", REASON, "--json")).toMatchObject({ code: 1, error: { code: "not_supported" } });
+  expect(state.reasons).toEqual([]);
+});
+
+it("says that a look may be recorded when the answer to it is lost or empty, and does not repeat it", async ({ server }) => {
+  const { slug } = await private_(server);
+  for (const reply of [() => new Response("", { status: 504 }), () => Response.json({}), () => Response.json({ versions: "none", currentVersionId: null }), () => new Response("<p>gateway</p>", { headers: { "content-type": "text/html" } })]) {
+    let sent = 0;
+    const { code, value, error } = await administrator(server, { intercept: (_, url) => url.pathname.endsWith("/versions") ? (sent++, reply()) : undefined })("artifacts", "versions", slug, "--reason", REASON, "--json");
+    expect({ code, value, error, sent }).toMatchObject({ code: 1, value: undefined, sent: 1, error: { message: expect.stringMatching(/may have recorded this look with your reason already/), next: expect.stringMatching(/admin log$/) } });
+  }
 });

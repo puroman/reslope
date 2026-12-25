@@ -175,8 +175,9 @@ it("workspaces opens the commands for one's own workspaces, and names the power 
   expect(await done("workspace", "members", "set", "design", BOB, "--role", "admin")).toMatchObject({ changed: true });
   expect(await cli("workspace", "members", "set", "design", "nobody@example.com", "--role", "admin", "--json")).toMatchObject({ code: 1, error: { code: "not_a_member" } });
   expect(await done("workspace", "members", "remove", "design", bob.id, "--yes")).toMatchObject({ changed: true });
+  expect(await done("workspace", "members", "add", "design", BOB)).toMatchObject({ changed: true, member: { userId: bob.id } });
   const before = server.state.requests.length;
-  for (const args of [["create", "sales", "Sales", "--admin", ANN], ["disable", "design", "--yes"], ["enable", "design"], ["members", "add", "design", BOB]])
+  for (const args of [["create", "sales", "Sales", "--admin", ANN], ["disable", "design", "--yes"], ["enable", "design"]])
     expect(await cli("workspace", ...args, "--json"), args.join(" ")).toMatchObject({ code: 3, error: { code: "insufficient_scope", next: `reslope --account=${name} login --allow admin` } });
   expect(await cli("admin", "status", "--json")).toMatchObject({ code: 3, error: { next: `reslope --account=${name} login --allow admin` } });
   expect(server.state.requests.slice(before)).toEqual([]);
@@ -192,7 +193,7 @@ it("names the smaller power to somebody who administers only the workspace now",
   const { name } = await signIn(server), { cli, done } = terminal(server);
   await done("login", "--allow", "admin");
   server.state.administrators.clear();
-  for (const args of [["show", "design"], ["rename", "design", "Brand"], ["members", "list", "design"], ["members", "remove", "design", BOB, "--yes"]])
+  for (const args of [["show", "design"], ["rename", "design", "Brand"], ["members", "list", "design"], ["members", "add", "design", "new@example.com"], ["members", "remove", "design", BOB, "--yes"]])
     expect(await cli("workspace", ...args, "--json"), args.join(" ")).toMatchObject({ code: 3, error: { code: "insufficient_scope", next: `reslope --account=${name} login --allow workspaces` } });
   expect(await cli("workspace", "disable", "design", "--yes", "--json")).toMatchObject({ code: 1, error: { code: "role_required" } });
   await done("login", "--allow", "workspaces");

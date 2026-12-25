@@ -7,12 +7,14 @@ const unlessGone = (error: NodeJS.ErrnoException) => {
   return null;
 };
 async function usedBy(folder: string): Promise<number> {
-  const entries = await readdir(folder, { withFileTypes: true }).catch(unlessGone) ?? [];
-  const sizes = await Promise.all(entries.map(async entry => {
+  let used = 0;
+  // One after the other, because a library can have very many files, and the app has other files to write meanwhile.
+  for (const entry of await readdir(folder, { withFileTypes: true }).catch(unlessGone) ?? []) {
     const path = join(folder, entry.name);
-    return entry.isDirectory() ? usedBy(path) : entry.isFile() ? ((await lstat(path).catch(unlessGone))?.blocks ?? 0) * 512 : 0;
-  }));
-  return sizes.reduce((sum, size) => sum + size, 0);
+    if (entry.isDirectory()) used += await usedBy(path);
+    else if (entry.isFile()) used += ((await lstat(path).catch(unlessGone))?.blocks ?? 0) * 512;
+  }
+  return used;
 }
 
 /** What the files in a folder take on the disk, and what is free there, in bytes. A number that the system does not tell is missing. */

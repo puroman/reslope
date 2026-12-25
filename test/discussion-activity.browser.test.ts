@@ -131,10 +131,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser
     await page.waitForSelector(heart + ":enabled");
     api.refuse(503, savesLike);
     await page.click(heart);
-    await page.waitForSelector("::-p-text(Could not update your like. Try again.)");
+    await page.waitForSelector("::-p-text(Could not confirm your like. Try again.)");
     await page.click(heart);
     await page.waitForSelector(heart + '[aria-pressed="true"]');
-    await page.waitForFunction(() => !document.body.textContent!.includes("Could not update your like"));
+    await page.waitForFunction(() => !document.body.textContent!.includes("Could not confirm your like"));
   });
 
   it.runIf(process.env.ACTIVITY_SHOTS)("saves screenshots", async () => {

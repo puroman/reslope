@@ -183,7 +183,7 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
 | `GET, PATCH /api/v1/tenants/<id>` | Its artifacts and latest records (200 each); change `name` or, as a platform administrator, `disabled`. The slug is permanent. |
 | `GET, PUT /api/v1/tenants/<id>/members` | List members. Add by verified email with `{email, role}` (409 for an existing member). With `{email, userId, role}` only that account is added, and only if it has verified the address (404 otherwise); this needs the feature `exact-account`, and other servers ignore `userId` here. An ID alone never adds anybody. The answer names the account in `userId`. Use `{userId, role}` to change or remove an existing member (404 if absent). Use `admin` or `member` for roles and `null` for removal. |
 | `GET /api/v1/authorization/resources` | What you can manage: `type=site` or `tenant`, optional `q` |
-| `GET /api/v1/authorization/subjects` | Who can get a role: `resourceType`, `resourceId`, `type`, `q` |
+| `GET /api/v1/authorization/subjects` | Who can get a role: `resourceType`, `resourceId`, `type`, `q`. An app needs `artifacts:write` |
 | `GET /api/v1/authorization/roles` | Roles you can give: `resourceType`, `resourceId`, `subjectType` |
 | `GET, POST /api/v1/authorization/bindings` | List grants of a resource; add `{resource, subject, roleId}` |
 | `PATCH, DELETE /api/v1/authorization/bindings/<id>` | `{roleId, expectedRevision}`; `{expectedRevision}` |
