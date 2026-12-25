@@ -263,6 +263,7 @@ only shows it, `--confirm` applies it once the owner agrees. To share a
 folder, use `reslope folders share <folder-id> --audience team`. Unknown or inaccessible targets fail without a
 fallback. Report a failed move separately and retry only the move. The CLI also manages folders and pins, and files
 several artifacts at once: see `reslope folders --help`, `reslope pins --help` and `reslope set --help`.
+`reslope fork --help` explains copies with their shared data, and `reslope transfer --help` a new owner.
 
 ## Prepare a release
 

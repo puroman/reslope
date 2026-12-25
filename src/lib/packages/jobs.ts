@@ -133,8 +133,19 @@ export async function failJob(q: RbacQuery, { versionId, lease, attempt }: Taken
     [versionId, lease, retryable && attempt < ATTEMPTS ? "queued" : "failed", JSON.stringify(failure), retryable ? 1 : 0, now + attempt * RETRY_DELAY_MS]);
 }
 
-export async function dropExpiredJobs(q: RbacQuery, now: number): Promise<void> {
-  await q("DELETE FROM package_jobs WHERE expires_at<$1 AND (lease IS NULL OR lease_until<$1)", [now]);
+const EXPIRED = "expires_at<$1 AND (lease IS NULL OR lease_until<$1)";
+
+export async function hasExpiredJobs(q: RbacQuery, now: number): Promise<boolean> {
+  return (await q(`SELECT 1 FROM package_jobs WHERE ${EXPIRED} LIMIT 1`, [now])).length > 0;
+}
+
+/** Returns the operations that waited for these jobs. */
+export async function dropExpiredJobs(q: RbacQuery, now: number) {
+  const dropped = await q(`DELETE FROM package_jobs WHERE ${EXPIRED} RETURNING owner_key,payload`, [now]);
+  return dropped.flatMap(row => {
+    const { operation } = JSON.parse(String(row.payload)) as { operation?: { id: string; lease: string } };
+    return operation ? [{ ...operation, owner: String(row.owner_key) }] : [];
+  });
 }
 
 const PARTIAL = ["tagsError", "visibilityError", "descriptionError", "previewError"];
