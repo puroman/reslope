@@ -872,6 +872,17 @@ test("filters from an old address are named and can be cleared", { timeout: 30_0
   }
 });
 
+test("a folder has only Rename and Delete, and Yours has no menu", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "?folder=work");
+  await at("Work", "?folder=work");
+  await page.click('main button[aria-label="Folder actions"]');
+  await page.waitForSelector("[role=menuitem]");
+  assert.deepEqual(await page.$$eval("[role=menuitem]", items => items.map(item => item.textContent)), ["Rename", "Delete"]);
+  await page.goto(origin + "/?scope=owned");
+  await at("Yours", "?scope=owned");
+  assert.equal(await page.$('main button[aria-label$=" actions"]'), null);
+});
+
 test("a tag keeps a visitor in Public", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "?tag=guide&scope=public", false);
   await at("guide", "?tag=guide&scope=public");

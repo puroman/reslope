@@ -233,7 +233,7 @@ it("shows no value after a change without an answer until the server says what i
 it("offers no choice while a shared library decides, and says when a shared folder does", async () => {
   await settings({ "/me/sharing/scopes": { body: { enabled: true, policy: { audience: "anyone", comments: true } } } });
   expect(host.querySelector("#new-artifacts select, #new-artifacts [role=switch]")).toBeNull();
-  expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/Your shared library decides this\..*Anyone with the link/);
+  expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/Your shared library decides this\. To change it, run reslope folders share all\..*Anyone with the link/);
   await act(async () => root.unmount());
   root = createRoot(host);
   await settings({ "/me/sharing/summary": { body: { sharedFolders: ["f1"], allShared: false } } });

@@ -465,10 +465,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         : { items: url.searchParams.has("unread") ? items.filter(item => !item.readAt) : items, nextCursor: null }));
     }
     if (focusSurfaces && url.pathname === apiPath + "/api/v1/me/sharing/scopes") {
-      return response.end(JSON.stringify({
-        policy: { audience: "tenant", comments: true }, enabled: true, canSelectOrganization: true,
-        name: "Work", eligible: 12, following: 11, custom: 1, excluded: 0, revision: 1, url: "/c/example",
-      }));
+      return response.end(JSON.stringify({ policy: { audience: "tenant", comments: true }, enabled: true }));
     }
     if (focusSurfaces && request.method === "POST" && url.pathname === apiPath + "/api/v1/artifacts") {
       for await (const chunk of request) { void chunk; }
