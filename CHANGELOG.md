@@ -4,6 +4,16 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **Download anybody's artifact from the command line, as an administrator.** `reslope admin artifacts export` needs a reason, which the server records and the artifact's owner sees. Approve `reslope login --allow admin` again to use it; the approval now includes it. `reslope export` stays as it was. ([details](cli/README.md#download-anybodys-artifact))
+- **See and change who can open anybody's artifact from the command line, as an administrator.** `reslope admin artifacts access` shows and changes the main link, the roles and the independent links. Each command needs a reason, which the server records and the artifact's owner sees, also for a preview. The everyday `reslope access` stays as it was. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
+- **A guide for administering a server without a browser.** It goes from an empty server to daily work, with what an agent checks after each command and the few things that still need a person. ([details](docs/CLI-ADMIN.md))
+
+## 0.3.6 (2026-12-25)
+
+The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.
+
 ### Breaking changes
 
 - **Changing several artifacts at once in the library is gone.** In a terminal, `reslope access set`, `reslope set --folder` and `reslope delete` take several artifacts.
@@ -20,13 +30,11 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Added
 
 - **Use several accounts on one server in the desktop app.** Settings lists each server with its accounts. There you add an account, sign out of one, or remove one, and the others stay signed in. ([details](apps/desktop/README.md))
+- **The desktop app shows what is new in your other accounts.** A dot at the top says that something is unread there, and a triangle that an account needs you to sign in. The menu says how many mentions and replies wait for each account. ([details](apps/desktop/README.md))
 - **Organize your library from the command line.** `reslope folders` creates, renames and deletes folders, and saves them to a file and brings them back. `reslope pins` lists, adds and removes pins. `reslope set` files several artifacts at once, and `reslope delete` deletes several after a question. ([details](cli/README.md#find-and-file-work))
 - **Share a folder or your whole library from the command line.** `reslope folders share` shows first which artifacts change and which open to more people, then gives you the link; `folders unshare` stops it. `reslope set --folder` can now also move artifacts into and out of a shared folder. ([details](cli/README.md#share-a-folder-or-the-whole-library))
 - **Administer from the command line under your own name.** After `reslope login --allow admin` and your approval in the browser, `reslope admin` and `reslope workspace` work for 30 days. `--allow workspaces` is for the workspaces you administer. The operator token still works too. `reslope logout` now also ends the sign-in on the server, and says so if it could not. ([details](cli/README.md#administer-under-your-own-name))
 - **The API lets a server administrator download any artifact and change who can open it, for a recorded reason.** A personal token can do it with the new scope `artifacts`, which a person approves in the browser for 30 days. Tokens you approved before do not have it. The artifact's owner sees what was done and the reason. ([details](docs/API.md#administer-a-server), [#353](https://github.com/puroman/reslope/issues/353))
-- **Download anybody's artifact from the command line, as an administrator.** `reslope admin artifacts export` needs a reason, which the server records and the artifact's owner sees. Approve `reslope login --allow admin` again to use it; the approval now includes it. `reslope export` stays as it was. ([details](cli/README.md#download-anybodys-artifact))
-- **See and change who can open anybody's artifact from the command line, as an administrator.** `reslope admin artifacts access` shows and changes the main link, the roles and the independent links. Each command needs a reason, which the server records and the artifact's owner sees, also for a preview. The everyday `reslope access` stays as it was. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
-- **A guide for administering a server without a browser.** It goes from an empty server to daily work, with what an agent checks after each command and the few things that still need a person. ([details](docs/CLI-ADMIN.md))
 - **The unreleased phone app signs you in and lists your artifacts.** After you enter your server's address, you approve the app in the phone's browser. The library shows your artifacts with their pictures, the pinned ones on top and your folders beside them, and opens them in the browser. Search finds an artifact while you type and offers what you opened last. In an artifact's menu you pin it or share its link. Settings has a layout with two columns. You can add several servers and accounts, switch between them in the menu at the top, and sign out on the account's page. ([details](apps/mobile/README.md#the-library), [#35](https://github.com/puroman/reslope/issues/35))
 - **`reslope uploads list` also shows uploads that are still open.** You see what has arrived and until when the server keeps it. After you cancel a failed upload, the command no longer asks for a new key, because the same one works again. This needs a server from 0.3.5 on. ([details](cli/README.md#look-after-an-upload), [#264](https://github.com/puroman/reslope/issues/264))
 - **Change who can open several artifacts at once, and what new ones start with, from the command line.** `reslope access set` shows first how each artifact changes, then changes all of them or none; `access show` says where the access of each comes from. `reslope defaults` shows, sets and clears the access of your new artifacts; existing ones keep theirs. ([details](cli/README.md#change-several-artifacts-at-once))

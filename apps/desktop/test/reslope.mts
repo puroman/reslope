@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { listen } from "./server.mts";
 
-export interface Call { method: string; path: string; headers: IncomingHttpHeaders; status?: number; cookies: string[]; body: string; at: number }
+export interface Call { method: string; path: string; query: string; headers: IncomingHttpHeaders; status?: number; cookies: string[]; body: string; at: number }
 
 export async function startReslope() {
   /** What reached the server, with its answers. `strays` asked for something else than the API. */
@@ -17,12 +17,12 @@ export async function startReslope() {
   /** The server gets requests for this address late, and not at all if the app has gone by then. */
   let slow: { path: string; ms: number } | null = null;
   const gateway = createServer(async (request, response) => {
-    const url = request.url!, path = url.split("?")[0];
+    const url = request.url!, [path, query = ""] = url.split("?");
     if (!/^\/(api|oauth|\.well-known)\//.test(path) || path === "/oauth/authorize") {
       strays.push(url);
       return response.writeHead(503).end();
     }
-    const call: Call = { method: request.method!, path, headers: request.headers, cookies: [], body: "", at: Date.now() };
+    const call: Call = { method: request.method!, path, query, headers: request.headers, cookies: [], body: "", at: Date.now() };
     calls.push(call);
     if (instead?.(path, response, request)) return;
     if (slow?.path === path) await new Promise(done => setTimeout(done, slow!.ms));
