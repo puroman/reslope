@@ -107,7 +107,11 @@ export function repeatedKeys(source: string): string[] {
     if (!Array.isArray(value)) each(Object.keys(value));
     for (const item of Object.values(value)) visit(item, each, depth + 1);
   }
-  visit(Bun.YAML.parse(numbered), keys => {
+  let marked;
+  // The number also goes into a word in the name of an anchor, and then its alias leads nowhere.
+  try { marked = Bun.YAML.parse(numbered); }
+  catch { return [t("The keys of the file could not be checked for repetitions. With --prune, write it without YAML anchors, aliases or merges")]; }
+  visit(marked, keys => {
     const here = new Map<string, number>();
     for (const key of keys) {
       // One without a number is written with an escape.

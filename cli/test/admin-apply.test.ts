@@ -441,7 +441,7 @@ it("--prune asks with the number of people first, and somebody who joins during 
   expect(question).not.toContain("Nobody is removed");
   // Somebody joins, or the person who should go gets a new block.
   for (const [change, undo] of [[() => { state.join(cy, "tenant_1"); }, () => state.leave(cy, "tenant_1")], [() => { bo.tenantId = "tenant_1"; }, () => { bo.tenantId = "init"; }]] as const) {
-    expect(await administrator(server, ask(change))("apply", name, "--prune")).toMatchObject({ code: 4, out: "", err: expect.stringMatching(/^Nothing was changed\..*admin diff/) });
+    expect(await administrator(server, ask(change))("apply", name, "--prune")).toMatchObject({ code: 4, out: "", err: expect.stringMatching(/^Nothing was changed\..*admin diff[^]*Do not only copy the new revision/) });
     undo();
   }
   expect(sent(server)).toEqual([]);
@@ -577,6 +577,9 @@ it("--prune refuses a key that is there twice or comes from an anchor, with its 
     expect(error.message, text).toContain(`${key}: this key is there twice in one entry, or an anchor repeats it (line ${lines}; written: `);
   }
   for (const [text, line] of [[json('"members"'), "1, 2"], [json('"mem\\u0062ers"'), "?"]]) expect(await administrator(server)("apply", put(dir, "server.json", text), "--prune", "--yes", "--json")).toMatchObject({ code: 2, error: { message: expect.stringContaining(`(line ${line}; written: `) } });
+  // The numbered copy of the text cannot be read, because the name of the anchor has such a word.
+  expect(await prune(server, dir, `workspaces: [{slug: design, members: &my-members [${a}]}, {slug: sales, members: *my-members}]`))
+    .toMatchObject({ code: 2, value: undefined, error: { code: "invalid_file", message: expect.stringContaining("without YAML anchors") } });
   expect(sent(server)).toEqual([]);
   expect(role(server, bo.id)).toBe("member");
   // Without --prune it stays as it was: the last one counts.
@@ -601,7 +604,7 @@ it("--prune: the text says who was gone already, and counts only what this run r
   expect(done).toMatch(/^This run removed 1 person from a workspace, who lost access\.\nDone:\n  Remove the tag group client/);
   expect(done).toContain(bo.id);
   expect(done).not.toContain(cy.id);
-  expect(idle).toMatch(new RegExp(`^  Remove cy@example\\.com \\(${cy.id}\\) from Design \\(tenant_1\\): already gone, this run changed nothing\\nRevision`));
+  expect(idle).toMatch(new RegExp(`^  Remove cy@example\\.com \\(${cy.id}\\) from Design \\(tenant_1\\): already gone, this step changed nothing\\nRevision`));
   // Everything was gone before the first step.
   state.join(bo, "tenant_1"); state.groups = [{ name: "client", label: "Client" }];
   const gone = await administrator(server, at((_, url) => url.pathname.endsWith("/tag-groups"), () => { state.leave(bo, "tenant_1"); state.groups = []; }, 2))("apply", file(dir, await revised(server, text)), "--prune", "--yes");

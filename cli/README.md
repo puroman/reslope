@@ -716,8 +716,8 @@ reslope admin apply server.yaml --prune --yes
   added after the export is never removed by an old file. The one thing it cannot see is a member who was removed and added back with the
   same role and address. A run that stopped partway usually changes the revision too.
 - **After exit 4 or 5, export again and make your change in the new file.** Do not only copy the new `revision` into the old file:
-  `--prune` would then also remove whoever was added meanwhile. The answer lists them, with `--json` under `onlyOnServer`. For
-  `admin diff` they are not a difference, so it can exit with 0.
+  `--prune` would then also remove whoever was added meanwhile. Once steps were sent and the server could be read again, the answer
+  lists them, with `--json` under `onlyOnServer`. For `admin diff` they are not a difference, so it can exit with 0.
 - **Each entry has a key only once.** If `tagGroups`, `workspaces`, `members`, `id`, `email`, `slug` or `name` is there twice in one
   entry, or an anchor or merge of YAML repeats it, nothing is sent (exit 2). The message names the lines.
 - **A removal has the consequences of `workspace members remove` and `tag-groups remove`:** roles given to the person on single
