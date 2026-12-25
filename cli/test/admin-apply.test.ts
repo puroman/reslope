@@ -223,7 +223,7 @@ it("says so when the server cannot be read after the last step", async ({ dir, s
 });
 
 it("needs the operator token, and a file for this server", async ({ dir, server }) => {
-  expect(await apply(server, dir, "", { token: server.token("ann@example.com") })).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required" } });
+  expect(await apply(server, dir, "", { token: server.token("ann@example.com") })).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope" } });
   expect(await apply(server, dir, "server: https://other.example")).toMatchObject({ code: 2, value: undefined, error: { code: "invalid_file" } });
 });
 

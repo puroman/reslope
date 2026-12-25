@@ -291,7 +291,7 @@ it("the revision follows the content only, and the file has no secret", async ({
 
 it("needs the operator token, and says so without reading members", async ({ dir, server }) => {
   for (const args of [["export", "--out", join(dir, "a.yaml")], ["diff", put(dir, "b.yaml", "version: 1")]])
-    expect(await administrator(server, { token: server.token("ann@example.com") })(...args, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required" } });
+    expect(await administrator(server, { token: server.token("ann@example.com") })(...args, "--json")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope" } });
   expect(existsSync(join(dir, "a.yaml"))).toBe(false);
 });
 
