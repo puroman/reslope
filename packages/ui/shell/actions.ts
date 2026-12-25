@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import { requestFork } from "../reader/fork-data-dialog";
 import { useUi } from "../runtime";
-import { editHeaders, removed, sourceLink } from "./core/links";
+import { removed, sourceLink } from "./core/links";
 
 type Services = { request: typeof fetch; refresh(): void; navigate(path: string): void; forgetRecent?(slug: string): void };
 type Target = { title: string; slug: string };
 
-export function useSiteActions(tokens: Readonly<Record<string, string | undefined>>, io: Services) {
+export function useSiteActions(io: Services) {
   const { path, t } = useUi();
   const [toast, announce] = useState<string | null>(null);
   const [deleteRequest, select] = useState<Target | null>(null);
@@ -31,10 +31,7 @@ export function useSiteActions(tokens: Readonly<Record<string, string | undefine
     copying(id);
     try {
       const { version, share } = sourceLink(href);
-      const send: typeof fetch = (url, init) => io.request(url, {
-        ...init, headers: { ...editHeaders(tokens[id]), ...init?.headers },
-      });
-      const result = await requestFork(send, id, version, share);
+      const result = await requestFork(io.request, id, version, share);
       flash(t("Saved as a new site"));
       io.navigate(open(result.slug));
     } catch (failure) {
@@ -44,7 +41,7 @@ export function useSiteActions(tokens: Readonly<Record<string, string | undefine
   async function rename(id: string, title: string, previous: string) {
     if (!title || previous === title) return;
     try {
-      const headers = { "content-type": "application/json", ...editHeaders(tokens[id]) };
+      const headers = { "content-type": "application/json" };
       const result = await io.request(endpoint(id), { method: "PATCH", headers, body: JSON.stringify({ title }) });
       const data = await result.json().catch(() => null);
       if (!result.ok) throw new Error(data?.error || t("Failed to rename"));
@@ -57,7 +54,7 @@ export function useSiteActions(tokens: Readonly<Record<string, string | undefine
     const id = deleteRequest.slug;
     deleting(id);
     try {
-      const result = await io.request(endpoint(id), { headers: editHeaders(tokens[id]), method: "DELETE" });
+      const result = await io.request(endpoint(id), { method: "DELETE" });
       if (!removed(result.ok, result.status)) throw new Error();
       io.forgetRecent?.(id);
       flash(t("Deleted"));

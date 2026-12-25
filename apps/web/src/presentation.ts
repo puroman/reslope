@@ -33,6 +33,10 @@ export type Presentation = {
   folderCounts?: FeedPage["counts"];
 };
 
+/** Someone without an account in the public library, where publishing needs one. */
+export const isVisitor = (listing?: Presentation) =>
+  listing !== undefined && listing.query.scope === "public" && !listing.viewer && !listing.anonymous;
+
 export type ShellPage = {
   locale: Locale;
   instance?: PublicInstance;

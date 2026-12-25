@@ -341,6 +341,36 @@ for (const basePath of ["", "/team/artifacts"]) {
   });
 }
 
+test("a visitor without an account is offered only what works in the public library", { timeout: 30_000 }, async t => {
+  const api = await startFixtureApi(t);
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const page = await (await openChromium(t)).newPage();
+  const dragFile = () => page.evaluate(async () => {
+    document.body.dispatchEvent(Object.assign(new Event("dragenter", { bubbles: true, cancelable: true }), { dataTransfer: { types: ["Files"], files: [], items: [] } }));
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return Boolean(document.querySelector(".page-drop"));
+  });
+  const ready = () => page.waitForFunction(() => !document.getElementById("web-state"));
+
+  await page.goto(api.apiUrl + "/?scope=public");
+  await ready();
+  assert.equal(await dragFile(), false, "a dropped file could not be published");
+  await page.click('[data-artifact-id="public-a"] button[aria-label="Actions for Public field guide"]');
+  await page.waitForSelector("[role=menuitem]");
+  assert.deepEqual(await page.$$eval("[role=menuitem]", items => items.map(item => item.textContent)), ["Open", "Copy link", "Download"]);
+
+  await page.goto(api.apiUrl + "/?scope=public&tag=missing&q=test");
+  await ready();
+  await page.locator('main ::-p-aria([name="Clear filters"][role="button"])').click();
+  await page.waitForSelector('[data-artifact-id="public-a"]');
+  assert.equal(new URL(page.url()).search, "?scope=public");
+
+  await page.browser().defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: new URL(api.apiUrl).hostname });
+  await page.goto(api.apiUrl + "/?scope=public");
+  await ready();
+  assert.equal(await dragFile(), true, "a member can drop a file here");
+});
+
 for (const basePath of ["", "/team/artifacts"]) {
   test(`Chromium reads and unlocks versioned share links at ${basePath || "/"}`, { timeout: 30_000 }, async t => {
     const api = await startFixtureApi(t, { apiPath: basePath });
