@@ -21,7 +21,12 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+| `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
+| `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
+| `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
+| `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
+| `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
 
 **If you write a client:**
 
@@ -34,9 +39,31 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 **If you change the server:**
 
 - A new address that an app calls needs a new name in [`features.ts`](../packages/contracts/src/features.ts) and in the table above. So does a new ability of an existing address, if an app has to know about it first.
+- A new address also needs a line in `cli/test/abilities.txt`, which says [how the command line covers it](CLI-COVERAGE.md).
 - Within `v1`, never remove a name or give it a new meaning. If the behavior changes, add another name.
 
 **Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
+
+### Say which account a request is for
+
+An app that shows several accounts can lose a session at any moment. Without this header the server then treats the request like one from a visitor, or like one from whoever is signed in now. Something could be published for nobody or for the wrong person.
+
+Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is `user.id` from `GET /api/v1/auth/me`. It works with a session cookie and with a token.
+
+| Answer | What it means |
+| --- | --- |
+| `401` with `code: "session_ended"` | The request is not signed in as this account. Sign in again and repeat it. A write was refused before it began. A read may have counted as a view. |
+| `400` with `code: "two_credentials"` | The request carries an `Authorization` header and a session cookie, which can belong to different people. Send one of them. |
+| `400` with `code: "account_not_used"` | A code or ticket decides whose account this address works for, not the sign-in. Leave the header out. |
+| Any answer that repeats the header with the same id | The server checked the account before it began. |
+| Any other answer without the header | The server did not check, or the session ended while it worked. It may also be older than this feature. |
+
+- No request with the header is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
+- When a write fails in any other way, its outcome is unknown, like after a lost answer. Look at what is there before you repeat it.
+- Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session. `POST /api/v1/device/start`, `POST /api/v1/device/poll` and `PUT /api/v1/uploads/<id>/handoff` refuse it with `account_not_used`.
+- The header gives no access. It can only make the server refuse.
+- Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
+- Without the header nothing changes.
 
 ## Public addresses
 
@@ -49,6 +76,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
+| `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
 
 ### Artifacts
 
@@ -90,7 +118,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | Address | What it does |
 | --- | --- |
 | `POST /api/v1/uploads` | Open an upload |
-| `GET /api/v1/uploads/<versionId>` | Its progress |
+| `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
 | `POST /api/v1/uploads/<versionId>/commit` | Publish it |
@@ -125,6 +153,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/artifacts/<slug>/comments/overview` | Totals of the open threads, and where the 300 most recently updated ones are. Needs `versionId` |
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
+| `GET, POST /api/v1/notifications` | Your [notifications](COMMENTS.md#notifications), `unread=1` for the unread ones, `badge=1` for whether there are any; mark one (`id`) or all up to a time (`through`) as read |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
 | `GET, DELETE /api/v1/artifacts/<slug>/comments/attachments/<id>` | Read or delete one |
 
@@ -168,6 +197,68 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/admin/artifacts` | Every artifact on the server |
 | `POST /api/v1/admin/artifacts/<slug>/owner` | Give one to another owner |
 | `POST /api/v1/admin/reconcile` | Clean up files no version uses |
+| `GET /api/v1/admin/overview` | [The state of the server](#administer-a-server) |
+| `GET /api/v1/admin/log` | What administrators did |
+| `GET /api/v1/admin/users` | Find accounts |
+| `PATCH /api/v1/admin/users/<id>` | Disable or enable an account |
+| `PATCH /api/v1/admin/users/<id>/tenant` | Set somebody's default workspace |
+| `PATCH, DELETE /api/v1/admin/artifacts/<slug>` | Take any artifact down, bring it back or delete it |
+
+## Administer a server
+
+These are the details of the last six rows above. The OpenAPI file has the type of every field.
+
+**Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. Personal tokens and tokens of apps are refused, also those of an administrator.
+
+**Names:** a site is an artifact, and a tenant is a workspace. Times are milliseconds since 1970, sizes are bytes. Limits on the length of a text count an emoji as two characters or more.
+
+**State of the server.** `GET /api/v1/admin/overview` takes no parameters and answers with:
+
+- `overview`: the numbers `users`, `disabledUsers`, `sites`, `anonymousSites` (without an owner), `takenDownSites`, `deletedSites` (their files are not yet removed for good) and `byteTotal`. `sites` includes those without an owner and those taken down, but not the deleted ones.
+- `runtime`: the lists `errors`, `warnings` and `lines` about the setup. They are sentences for people, and the wording can change.
+- `recent`: the 20 newest log entries.
+
+**Log.** `GET /api/v1/admin/log` answers with `entries`, newest first. There are no pages. Its parameters are `limit` (1 to 500, 100 if you leave it out) and `target` (up to 100 characters), which must be the whole `targetId`. An entry has:
+
+- `id`, `createdAt` and `action`, for example `user.disable`. New actions can appear.
+- `actorKind`: `user`, `token` (the operator token) or `system` (the server itself), and `actorUserId`, which is `null` unless it is a `user`.
+- `targetKind`: `user`, `site` or `system`, and `targetId`. New kinds can appear.
+- `reason` and `ip`, or `null`. The reason is text for people, so don't take it apart.
+
+A changed default workspace is the action `user.default_tenant.change`, and its reason names the old and the new workspace. Servers up to 0.3.3 record it only with the workspace.
+
+**Accounts.** `GET /api/v1/admin/users` answers with `users` and `total`, the number of all that match. Behind the last page `total` is 0. Its parameters:
+
+- `q`: part of the email address or name, up to 200 characters
+- `sort`: `recent` (last sign-in, the default), `storage` or `sites`, highest first
+- `disabled`: `1` for disabled accounts only
+- `limit`: 1 to 200, 50 if you leave it out
+- `offset`: how many to skip. Somebody who signs in meanwhile can move to another page
+
+An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin` (the verified address is in `RESLOPE_ADMIN_EMAILS`, also if the account is disabled), `tenantId` (the default workspace), `memberships` (`id` and `name` of each workspace), `siteCount`, `byteTotal`, `lastLoginAt`, `disabledAt` and `disabledReason`.
+
+**Disable or enable.** `PATCH /api/v1/admin/users/<id>` takes `{"disabled": true, "reason": "Left the company"}`. The reason has up to 500 characters. It is required to disable, and the person sees it when they try to sign in. Disabling ends their sessions, tokens and connected apps for good. The answer is `user` with `id`, `disabledAt` and `disabledReason`.
+
+**Default workspace.** `PATCH /api/v1/admin/users/<id>/tenant` takes `{"tenantId": "<workspace id>"}` and no other field. The account joins the workspace if it is not a member. The answer has `tenantId` and `membershipAdded`. Repeating it changes nothing.
+
+**Any artifact.** If the answer is a success, the change is in the log with its reason. The artifact's owner can see both, but not who did it. A reason has up to 500 characters.
+
+- **Take down:** `PATCH /api/v1/admin/artifacts/<slug>` with `{"takenDown": true, "reason": "Contains personal data"}`. The reason is required.
+- **Bring back:** with `{"takenDown": false}` it opens again, and with `{"deleted": false}` a deleted artifact comes back, until the server starts to remove its files for good. A `reason` is optional. Send either `takenDown` or `deleted`.
+- **Delete:** `DELETE /api/v1/admin/artifacts/<slug>` with `{"reason": "Spam"}`. The reason is required.
+
+All of them answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownAt`, `takenDownReason` and `deletedAt`.
+
+| Answer | Meaning |
+| --- | --- |
+| `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
+| `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
+| `403` with `code: "insufficient_scope"` | A token of an app that lacks the scope. With the scope it gets a `401` |
+| `429` | Too many requests. Not for the default workspace |
+
+Every error has `error`, a sentence for people.
+
+**Not part of the contract:** answers have more fields than these, which the web app uses and which can change in any release. They are `limit`, `offset` and `quota` in the list of accounts, `authProvider`, `avatarUrl`, `createdAt` and `updatedAt` of an account, and everything but the named fields in the answers to a change of an account or artifact.
 
 ## Show a version in an app
 
@@ -232,17 +323,11 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
-- `PATCH, DELETE /api/v1/admin/artifacts/<slug>`
-- `GET /api/v1/admin/log`
 - `POST /api/v1/admin/maintenance`
-- `GET /api/v1/admin/overview`
 - `GET, POST /api/v1/admin/preview-key`
 - `GET, PUT /api/v1/admin/settings`
 - `GET, POST, DELETE /api/v1/admin/tag-groups`
 - `GET /api/v1/admin/tenants/availability`
-- `GET /api/v1/admin/users`
-- `PATCH /api/v1/admin/users/<id>`
-- `PATCH /api/v1/admin/users/<id>/tenant`
 - `GET /api/v1/anonymous-feed`
 - `GET /api/v1/artifacts/<slug>/admin-activity`
 - `GET, PATCH /api/v1/artifacts/<slug>/comment-settings`
@@ -275,7 +360,6 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `GET /api/v1/me/sharing/summary`
 - `GET, POST /api/v1/me/tokens`
 - `DELETE /api/v1/me/tokens/<id>`
-- `GET, POST /api/v1/notifications`
 - `GET /api/v1/notifications/<id>`
 - `GET /api/v1/oauth/authorize`
 - `GET /api/v1/shares/<token>`

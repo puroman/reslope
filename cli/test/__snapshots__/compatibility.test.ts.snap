@@ -83,8 +83,13 @@ Commands:
   export [options] <slug>          Download the current version as a zip; prints
                                    the version id for --expected-version
   connectors                       Inspect and run Live connectors
+  views [options] <slug>           Show how often an artifact was opened in the
+                                   last seven days, then who opened it and when
   data                             Inspect, write, import, export and restore
                                    shared artifact data
+  admin                            Administer the server: its state, the log of
+                                   administrative actions, and accounts. Needs
+                                   the operator token of the server
   delete <slug>                    Delete a site you own
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
@@ -107,8 +112,11 @@ Common tasks:
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
   reslope comments list YOUR_SLUG --json     # read feedback before revising
+  reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
+  reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # visible shared data collections
+  reslope admin status                       # run the server: state, log, accounts
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
@@ -136,20 +144,28 @@ Commands:
 Advanced: independent links with their own access and isolated discussion
 
 Options:
-  -h, --help                display help for command
+  -h, --help                         display help for command
 
 Commands:
-  revoke <slug> <share-id>  Revoke an independent link; main-link access is
-                            unchanged
-  create [options] <slug>   Create an independent link and isolated discussion;
-                            ordinary sharing uses access
-  help [command]            display help for command",
+  list [options] <slug>              Show the independent links of an artifact:
+                                     name, who can open it, what they may do,
+                                     version, expiry and people. Leaves out the
+                                     secret addresses
+  revoke <slug> <share-id>           Revoke an independent link; main-link
+                                     access is unchanged
+  create [options] <slug>            Create an independent link and isolated
+                                     discussion; ordinary sharing uses access
+  update [options] <slug> <link-id>  Change an independent link in place: its
+                                     address stays the same
+  help [command]                     display help for command",
   "reslope access links create": "Usage: reslope access links create [options] <slug>
 
 Create an independent link and isolated discussion; ordinary sharing uses access
 
 Options:
-  -p, --policy <policy>  public | login | email | passcode (default: "public")
+  -p, --policy <policy>  public | login | people | passcode (default: public, or
+                         people with --to)
+  --to <email...>        invite these people; the link then has policy people
   --mode <mode>          view | comment | edit (default: "view")
   --version-id <id>      pin a view/comment link to this version
   -l, --label <label>    a label to tell links apart
@@ -157,12 +173,44 @@ Options:
   --passcode <code>      choose the passcode (policy passcode); omitted =
                          generated
   -h, --help             display help for command",
+  "reslope access links list": "Usage: reslope access links list [options] <slug>
+
+Show the independent links of an artifact: name, who can open it, what they may
+do, version, expiry and people. Leaves out the secret addresses
+
+Options:
+  --show-urls  also show the address of each link, which is a secret
+  -h, --help   display help for command",
   "reslope access links revoke": "Usage: reslope access links revoke [options] <slug> <share-id>
 
 Revoke an independent link; main-link access is unchanged
 
 Options:
   -h, --help  display help for command",
+  "reslope access links update": "Usage: reslope access links update [options] <slug> <link-id>
+
+Change an independent link in place: its address stays the same
+
+Arguments:
+  slug
+  link-id                ID from access links list
+
+Options:
+  -l, --label <label>    a label to tell links apart; "" removes it
+  -p, --policy <policy>  who can open it: public | login | people | passcode
+  --mode <mode>          what they may do: view | comment | edit
+  --expires <days>       7, 30 or 90 days from now, or never
+  --version-id <id>      fix the link to this version, or latest to follow the
+                         newest
+  --new-passcode         replace the passcode; needs --out or --show-passcode
+  --out <file>           write a new passcode to this new private file
+  --show-passcode        print a new passcode
+  --add <email...>       invite these people to a link with policy people
+  --remove <person...>   take these people off the link: email address, or the
+                         user ID that access links list shows
+  --dry-run              show the link before and after, and send nothing
+  -h, --help             display help for command
+Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each
@@ -193,6 +241,105 @@ Make a connection current for later calls
 
 Options:
   -h, --help  display help for command",
+  "reslope admin": "Usage: reslope admin [options] [command]
+
+Administer the server: its state, the log of administrative actions, and
+accounts. Needs the operator token of the server
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  status          Show accounts, artifacts, storage, warnings and errors of the
+                  server's setup, and the last administrative actions
+  log [options]   Show what administrators did on this server, newest first
+  users           Find accounts, disable and enable them, and set their default
+                  workspace
+  help [command]  display help for command",
+  "reslope admin log": "Usage: reslope admin log [options]
+
+Show what administrators did on this server, newest first
+
+Options:
+  --target <id>  only this account (user ID or email address), or this artifact
+                 or maintenance task (ID as the log shows it)
+  --limit <n>    how many entries (1-500, default 100)
+  -h, --help     display help for command
+The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is recorded with that workspace, not here.",
+  "reslope admin status": "Usage: reslope admin status [options]
+
+Show accounts, artifacts, storage, warnings and errors of the server's setup,
+and the last administrative actions
+
+Options:
+  -h, --help  display help for command
+Warnings and errors of the setup do not change the exit code: it is 0 when the server answered. With --json, look at runtime.warnings and runtime.errors.",
+  "reslope admin users": "Usage: reslope admin users [options] [command]
+
+Find accounts, disable and enable them, and set their default workspace
+
+Options:
+  -h, --help                                       display help for command
+
+Commands:
+  list [options]                                   List accounts with their workspaces, number of artifacts, storage, last sign-in and state
+  disable [options] <person>                       Disable an account: end every sign-in, token and connected app of the person, and refuse new ones
+  enable [options] <person>                        Let a disabled account sign in again. Earlier sign-ins, tokens and connected apps stay ended
+  set-workspace [options] <person> <workspace-id>  Set the workspace where new artifacts of an account go when they name no other
+  help [command]                                   display help for command",
+  "reslope admin users disable": "Usage: reslope admin users disable [options] <person>
+
+Disable an account: end every sign-in, token and connected app of the person,
+and refuse new ones
+
+Arguments:
+  person           email address or user ID
+
+Options:
+  --reason <text>  why; the person sees it when they try to sign in, and the log
+                   keeps it
+  --dry-run        show the account and what would happen, and send no change
+  --yes            do it without asking
+  -h, --help       display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Artifacts stay online, with their links. Enabling the account later does not bring the sign-ins, tokens and apps back. The server refuses to disable an administrator (a verified address in RESLOPE_ADMIN_EMAILS) and the only active administrator of a workspace.",
+  "reslope admin users enable": "Usage: reslope admin users enable [options] <person>
+
+Let a disabled account sign in again. Earlier sign-ins, tokens and connected
+apps stay ended
+
+Arguments:
+  person           email address or user ID
+
+Options:
+  --reason <text>  why, for the log
+  --dry-run        show the account and what would happen, and send no change
+  -h, --help       display help for command",
+  "reslope admin users list": "Usage: reslope admin users list [options]
+
+List accounts with their workspaces, number of artifacts, storage, last sign-in
+and state
+
+Options:
+  --query <text>     only accounts with this text in their address or name
+  --sort <order>     last sign-in, storage or number of artifacts, highest first
+                     (default recent) (choices: "recent", "storage",
+                     "artifacts")
+  --disabled         only disabled accounts
+  --limit <n>        accounts per page (1-200, default 50)
+  --cursor <cursor>  nextCursor from the previous page; keep the other options
+  -h, --help         display help for command",
+  "reslope admin users set-workspace": "Usage: reslope admin users set-workspace [options] <person> <workspace-id>
+
+Set the workspace where new artifacts of an account go when they name no other
+
+Arguments:
+  person        email address or user ID
+  workspace-id  ID of the workspace
+
+Options:
+  --dry-run     show the account and what would happen, and send no change
+  -h, --help    display help for command
+The person joins the workspace as a member if they are not in it. Other memberships, roles and existing artifacts stay as they are. Guests can only have the shared workspace, init.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read feedback and exact context before updating the same artifact; never marks
@@ -210,6 +357,8 @@ Commands:
   context <slug> <thread-id>         Exact original version, anchor, quoted
                                      context and independent source/edit
                                      capabilities
+  policy [options] <slug> [policy]   Show or set who may comment on an artifact
+                                     through its main link
   help [command]                     display help for command",
   "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
 
@@ -233,6 +382,20 @@ Options:
                      version
   --limit <n>        page size (1-100)
   -h, --help         display help for command",
+  "reslope comments policy": "Usage: reslope comments policy [options] <slug> [policy]
+
+Show or set who may comment on an artifact through its main link
+
+Arguments:
+  slug
+  policy      off, login (signed-in people who can open it) or members (people
+              whose access includes commenting) (choices: "off", "login",
+              "members")
+
+Options:
+  --dry-run   show what would change and send nothing
+  -h, --help  display help for command
+Setting a policy separates the artifact from the sharing of its folder or your default, so later changes there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a guest account, its main link closes. Setting the present policy changes nothing. Independent links keep their own mode.",
   "reslope comments read": "Usage: reslope comments read [options] <slug> <thread-id>
 
 Read discussion; follow messages.nextCursor using --cursor until null
@@ -738,7 +901,9 @@ Use preview for the feed card and lifecycle for retiring or superseding.",
 Compatibility alias: use access links create
 
 Options:
-  -p, --policy <policy>  public | login | email | passcode (default: "public")
+  -p, --policy <policy>  public | login | people | passcode (default: public, or
+                         people with --to)
+  --to <email...>        invite these people; the link then has policy people
   --mode <mode>          view | comment | edit (default: "view")
   --version-id <id>      pin a view/comment link to this version
   -l, --label <label>    a label to tell links apart
@@ -831,6 +996,15 @@ Restore an earlier version as a new current version
 
 Options:
   -h, --help  display help for command",
+  "reslope views": "Usage: reslope views [options] <slug>
+
+Show how often an artifact was opened in the last seven days, then who opened it
+and when
+
+Options:
+  --limit <n>  how many of the latest opens to list (1-500, default 200)
+  -h, --help   display help for command
+The count leaves out the people who run the artifact; the list includes them. With --json, the list also has the network address and browser of each open, as the server recorded them.",
   "reslope visibility": "Usage: reslope visibility [options] <slug> [state]
 
 Compatibility alias: use access

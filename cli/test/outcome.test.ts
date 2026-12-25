@@ -57,6 +57,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "publish": { args: ["FILE"], refused: 3, missing: none },
   "access": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links create": { args: ["SLUG"], refused: 3, missing: 1 },
+  "access links list": { args: ["SLUG"], refused: 3, missing: 1 },
+  "access links update": { args: ["SLUG", "share_1", "--label", "Board"], refused: 3, missing: 1 },
   "access links revoke": { args: ["SLUG", "share_1"], refused: 3, missing: 1 },
   "update": { args: ["SLUG", "FILE", "--expected-version", "ver_1"], refused: 3, missing: 1 },
   "push": { args: ["FOLDER"], refused: 3, missing: 1 },
@@ -80,6 +82,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "comments list": { args: ["SLUG"], refused: 3, missing: 1 },
   "comments read": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments context": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments policy": { args: ["SLUG", "off"], refused: 3, missing: 1 },
+  "views": { args: ["SLUG"], refused: 3, missing: 1 },
   "export": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors status": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
@@ -92,6 +96,12 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "data snapshots": { args: ["SLUG"], refused: 3, missing: 1 },
   "data restore": { args: ["SLUG", "1", "--if-generation", "2"], refused: 3, missing: 1 },
   "delete": { args: ["SLUG"], refused: 3, missing: 1 },
+  "admin status": { refused: 3, missing: none },
+  "admin log": { refused: 3, missing: none },
+  "admin users list": { refused: 3, missing: none },
+  "admin users disable": { args: ["ann@example.com", "--reason", "Left", "--yes"], refused: 3, missing: none },
+  "admin users enable": { args: ["ann@example.com"], refused: 3, missing: none },
+  "admin users set-workspace": { args: ["ann@example.com", "init"], refused: 3, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
 };
@@ -124,7 +134,8 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     signIn(server, badToken);
     const { code, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
     expect(code, err.join("\n")).toBe(refused);
-    if (refused) expect(error).toMatchObject({ code: "token_unknown", next: "reslope login --base " + server.url });
+    // A personal sign-in does not administer a server, so these commands do not advise it.
+    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!name.startsWith("admin ") && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {

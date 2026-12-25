@@ -111,8 +111,30 @@ export interface ListingPage {
   total?: number; hasMore?: boolean; nextCursor?: string | null; next?: string | null;
 }
 
+export type CommentPolicy = "off" | "login" | "members";
+/** `readerAccess`: everyone who can open the artifact may read its comments, unless only members may. */
+export interface CommentSettings { mainPolicy: CommentPolicy; readerAccess: boolean }
+export interface SiteViews {
+  views: { viewedAt: number; shareId: string | null; userId: string | null; displayName: string | null; email: string | null }[];
+  summary: { windowMs: number; opens: number; uniqueViewers: number; lastViewedAt: number | null };
+}
+
+export type LinkMode = "view" | "comment" | "edit";
+/** `pending`: invited by address, not by account. It opens the link for whoever signs in with that verified address. */
+export interface LinkPerson { userId: string | null; email: string | null; displayName: string | null; pending?: boolean }
+/** An independent link as its managers see it. The address in `url` is a secret. */
+export interface ShareLink {
+  id: string; label: string | null; policy: SharePolicy; mode: LinkMode; versionId: string | null; expiresAt: number | null;
+  status: "live" | "expired" | "revoked"; hasPasscode: boolean; createdAt: number; revision: number; grants: LinkPerson[]; url?: string | null;
+}
+export interface LinkChange {
+  label?: string | null; policy?: SharePolicy; mode?: LinkMode; versionId?: string | null; expiresInDays?: number | null; passcode?: string;
+  /** Everybody the link is for. Whoever is missing here is taken off. */
+  grants?: ({ userId: string } | { email: string })[];
+}
+
 export interface ShareResult {
-  share: { id: string; policy: SharePolicy; label?: string | null; expiresAt?: number | null };
+  share: ShareLink;
   token: string;
   url: string;
   passcode?: string;
@@ -142,6 +164,21 @@ export interface Me { operator?: boolean; uploadLimits?: UploadLimits; user: { i
  */
 export const refusedToken = ({ user, operator }: Pick<Me, "user" | "operator">) =>
   user || operator ? null : operator === false ? "token_unknown" : undefined;
+
+export interface AdminAccount {
+  id: string; email: string | null; emailVerified: boolean; displayName: string | null; isAdmin: boolean;
+  tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
+  lastLoginAt: number | null; disabledAt: number | null; disabledReason: string | null;
+}
+export interface AdminLogRow {
+  id: string; createdAt: number; action: string; actorKind: "user" | "token" | "system"; actorUserId: string | null;
+  targetKind: string; targetId: string; reason: string | null; ip: string | null;
+}
+export interface AdminOverview {
+  overview: Record<"users" | "disabledUsers" | "sites" | "anonymousSites" | "takenDownSites" | "deletedSites" | "byteTotal", number>;
+  runtime: Record<"lines" | "warnings" | "errors", string[]>; recent: AdminLogRow[];
+}
+export interface Workspace { id: string; name: string; disabledAt: number | null }
 
 export class ApiError extends Error {
   override name = "ApiError";
@@ -201,6 +238,8 @@ export class ReslopeClient {
   private readonly operation = new AsyncLocalStorage<string>();
   private identity?: Promise<Me>;
   private cookie?: string;
+  /** The passcode this client sent last. */
+  private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
   private context: Pick<ClientOptions, "tenantId" | "shareToken">;
@@ -222,8 +261,9 @@ export class ReslopeClient {
   }
   withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
   redact(text: string) {
-    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1]])
-      if (secret) text = text.replaceAll(secret, "[redacted]");
+    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1], this.passcode])
+      // Also as it looks inside JSON, where a quote or backslash is escaped.
+      if (secret) text = text.replaceAll(secret, "[redacted]").replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
     return text;
   }
   private async failure(res: Response) {
@@ -542,11 +582,19 @@ export class ReslopeClient {
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
   setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
   revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
-  listShares(slug: string) { return this.get<{ shares: ShareResult["share"][] }>(site(slug) + "/shares"); }
+  listShares(slug: string) { return this.get<{ shares: ShareLink[] }>(site(slug) + "/shares"); }
+  /** Saves all of it or nothing. Refused with 409 if the link is no longer at this revision. */
+  updateShare(slug: string, id: string, change: LinkChange, expectedRevision: number) {
+    this.passcode = change.passcode;
+    return this.request<{ share: ShareLink }>("PATCH", site(slug) + "/shares/" + enc(id), { body: { ...change, expectedRevision } });
+  }
   createShare(slug: string, body: {
-    source?: "publish" | "manual"; mode?: "view" | "comment" | "edit"; versionId?: string;
+    source?: "publish" | "manual"; mode?: LinkMode; versionId?: string;
     policy: SharePolicy; label?: string; expiresInDays?: number; passcode?: string;
-  }) { return this.post<ShareResult>(site(slug) + "/shares", body); }
+  }) {
+    this.passcode = body.passcode;
+    return this.post<ShareResult>(site(slug) + "/shares", body);
+  }
 
   search(query: string, limit?: number, tags: string[] = [], include_drafts?: boolean, extra: Pick<FindRequest, "passages" | "max_chars" | "cursor"> = {}) {
     const { path } = renderRetrievalHttpCall({ op: "find", args: { query, tags, limit, include_drafts, ...extra } });
@@ -581,6 +629,22 @@ export class ReslopeClient {
   commentContext(slug: string, thread: string) {
     return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
   }
+  commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
+  setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }
+  views(slug: string, limit?: number) { return this.get<SiteViews>(site(slug) + "/views", { limit }); }
+
+  adminOverview() { return this.get<AdminOverview>("/api/v1/admin/overview"); }
+  adminLog(target?: string, limit?: number) { return this.get<{ entries: AdminLogRow[] }>("/api/v1/admin/log", { target, limit }); }
+  adminUsers(query: { q?: string; sort?: "recent" | "storage" | "sites"; disabled?: 1; limit: number; offset: number }) {
+    return this.get<{ users: AdminAccount[]; total: number }>("/api/v1/admin/users", query);
+  }
+  setUserDisabled(id: string, disabled: boolean, reason?: string) {
+    return this.request<{ user: Pick<AdminAccount, "disabledAt" | "disabledReason"> }>("PATCH", "/api/v1/admin/users/" + enc(id), { body: { disabled, reason } });
+  }
+  setDefaultWorkspace(user: string, tenantId: string) {
+    return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
+  }
+  workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
 
   // The SDK owns successful response streams and all protocol-level retries.
   mcpFetch: typeof fetch = async (input, init = {}) => {

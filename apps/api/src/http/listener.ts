@@ -1,6 +1,11 @@
 import { API_VERSION, API_VERSION_HEADER } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { errorResponse, privateJson } from "@/lib/api-http";
+import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
+import { resolveSession } from "@/lib/session";
+import { AuthError } from "@/lib/sign-in/errors";
 import { Hono } from "hono";
 import { getPath } from "hono/utils/url";
 import { rbacQuery } from "@/lib/db";
@@ -9,7 +14,7 @@ import { PUT as writeChunk } from "@/lib/application/upload-chunk";
 import { POST as commitUpload } from "@/lib/application/upload-commit";
 import { PUT as writeFile } from "@/lib/application/upload-file";
 import * as uploadHandoff from "@/lib/application/upload-handoff";
-import { GET as uploadStatus } from "@/lib/application/upload-status";
+import { DELETE as cancelUpload, GET as uploadStatus } from "@/lib/application/upload-status";
 import { POST as openUpload } from "@/lib/application/uploads";
 import { routePath } from "./api-paths";
 import { agentDocumentRoutes } from "./agent-document-routes";
@@ -34,6 +39,31 @@ export function routes(basePath: string, shutdown: AbortSignal) {
       if (getPath(c.req.raw) !== c.req.path) c.header("Link", `<${c.req.path}>; rel="successor-version"`);
     }
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
+  });
+  const misplaced = (error: string, code: string) => privateJson({ error, code }, 400);
+  // A ticket decides whose account these are for, whoever is signed in.
+  for (const [method, path] of [["POST", "/api/v1/device/start"], ["POST", "/api/v1/device/poll"], ["PUT", "/api/v1/uploads/:versionId/handoff"]]) {
+    app.on(method, basePath + path, async (c, next) => c.req.raw.headers.has(ACCOUNT_HEADER)
+      ? misplaced(`This address does not use the signed-in account. Leave out ${ACCOUNT_HEADER}.`, "account_not_used") : next());
+  }
+  app.use(async (c, next) => {
+    const request = c.req.raw, { headers, method } = request, account = headers.get(ACCOUNT_HEADER);
+    if (account === null || !c.req.path.startsWith(basePath + "/api/v1/")) return next();
+    if (headers.has("authorization") && requestCookies(request).hasSession) {
+      return misplaced(`Send a token or a session cookie with ${ACCOUNT_HEADER}, not both.`, "two_credentials");
+    }
+    const refusal = () => resolveSession(request, { readOnly: true }).then(() => null, error => error instanceof AuthError
+      ? privateJson({ error: error.message, code: "session_ended" }, 401) : errorResponse(error));
+    const refused = await refusal();
+    if (refused) return refused;
+    await next();
+    // The session can end while a handler runs. Whether a write was saved by then is unknown, so its answer goes out without the header.
+    const ended = c.res.status === 401 ? await refusal() : null;
+    if (!ended) c.header(ACCOUNT_HEADER, account);
+    else if (["GET", "HEAD"].includes(method)) {
+      c.res = undefined;
+      c.res = ended;
+    }
   });
   const mounted = new Hono().basePath(basePath || "/");
   const version = "/api/v1/uploads/:versionId";
@@ -71,6 +101,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   mounted.on(["GET", "DELETE"], "/mcp", () => mcp.GET());
   mounted.post("/api/v1/uploads", c => openUpload(c.req.raw));
   mounted.get(version, c => uploadStatus(c.req.raw, params(c.req.param("versionId"))));
+  mounted.delete(version, c => cancelUpload(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(`${version}/chunks`, c => writeChunk(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(files, c => writeFile(c.req.raw, {
     params: Promise.resolve({ versionId: c.req.param("versionId"), relpath: c.req.param("relpath").split("/") }),
@@ -88,7 +119,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     ...OIDC_CALLBACK_PATHS.map(path => [path, "GET, HEAD, OPTIONS"] as const),
     ["/mcp", "DELETE, GET, HEAD, OPTIONS, POST"],
     ["/api/v1/uploads", "OPTIONS, POST"],
-    [version, "GET, HEAD, OPTIONS"],
+    [version, "DELETE, GET, HEAD, OPTIONS"],
     [`${version}/chunks`, "OPTIONS, PUT"],
     [files, "OPTIONS, PUT"],
     [`${version}/commit`, "OPTIONS, POST"],
