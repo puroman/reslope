@@ -15,8 +15,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 0 | 0 | 13 |
-| Running the server | 6 | 0 | 21 |
-| **All** | 70 | 10 | 145 |
+| Running the server | 12 | 0 | 15 |
+| **All** | 76 | 10 | 139 |
 
 ## Signing in and accounts
 
@@ -271,12 +271,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Disable an account, with a reason | server admin | `reslope admin users disable --reason` |  |
 | Enable an account | server admin | `reslope admin users enable` |  |
 | Change an account's default workspace | server admin | `reslope admin users set-workspace` |  |
-| Find any artifact: live, taken down, deleted, anonymous | server admin | Not yet |  |
-| Take an artifact down, with a reason | server admin | Not yet |  |
-| Bring a taken-down artifact back | server admin | Not yet |  |
-| Delete any artifact, with a reason | server admin | Not yet |  |
-| Recover a deleted artifact | server admin | Not yet |  |
-| Give an ownerless artifact an owner | server admin | Not yet |  |
+| Find any artifact: live, taken down, deleted, anonymous | server admin | `reslope admin artifacts list --state --without-owner --owner` |  |
+| Take an artifact down, with a reason | server admin | `reslope admin artifacts take-down --reason` |  |
+| Bring a taken-down artifact back | server admin | `reslope admin artifacts restore` |  |
+| Delete any artifact, with a reason | server admin | `reslope admin artifacts delete --reason` |  |
+| Recover a deleted artifact | server admin | `reslope admin artifacts undelete` |  |
+| Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
 | Download any artifact with a recorded reason | server admin | Not yet |  |
 | Read the live settings and where each value comes from | server admin | Not yet |  |
 | Change live settings, or return one to the environment value | server admin | Not yet |  |

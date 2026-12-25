@@ -269,4 +269,105 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await reslope(operator, "admin", "users", "disable", collaborator.id, "--reason", "Left", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Assign another active") });
     expect(await done("collaborator", "whoami")).toMatchObject({ tokenStatus: "ok" });
   });
+
+  /** What somebody without a role on the artifact gets who opens it. */
+  const visitor = async (slug: string, headers?: Record<string, string>) => (await fetch(`${server!.base}/api/v1/artifacts/${slug}?view=reader`, { headers })).status;
+  const artifacts = (...args: string[]) => done(operator, "admin", "artifacts", ...args);
+
+  it("admin takes an artifact down, restores, deletes and recovers it, and readers notice", async () => {
+    const slug = await publish(), title = "Tide " + published, open = async (account: FeedAccount) => (await get(account, `/api/v1/artifacts/${slug}?view=reader`)).status;
+    await done("owner", "access", slug, "unlisted");
+    const { token } = await done("owner", "access", "links", "create", slug, "--policy", "public");
+    const shared = async () => (await (await fetch(server!.base + "/api/v1/shares/" + token)).json()).kind;
+    const readers = async () => ({ visitor: await visitor(slug), team: await open("team"), owner: await open("owner"), operator: await visitor(slug, { authorization: "Bearer " + operator.token }), link: await shared() });
+    const everybody = { visitor: 200, team: 200, owner: 200, operator: 200, link: "read" };
+    expect(await readers()).toEqual(everybody);
+    expect(await artifacts("list", "--query", title, "--owner", "owner@team.example.test")).toMatchObject({ total: 1, nextCursor: null, artifacts: [{ slug, title, state: "live", ownerId: actors.owner.id, ownerEmail: "owner@team.example.test", versionCount: 1, takenDownAt: null, deletedAt: null }] });
+
+    // Nobody but the operator, and a preview changes nothing.
+    const takeDown = ["take-down", slug, "--reason", "Client data"], remove = ["delete", slug, "--reason", "Never needed"];
+    for (const args of [["list"], [...takeDown, "--yes"], ["restore", slug], [...remove, "--yes"], ["undelete", slug], ["set-owner", slug, "member@team.example.test", "--yes"]])
+      expect(await reslope("owner", "admin", "artifacts", ...args), args[0]).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    expect(await reslope(operator, "admin", "artifacts", ...takeDown)).toMatchObject({ code: 2, value: undefined });
+    for (const args of [takeDown, remove]) expect(await artifacts(...args, "--dry-run")).toMatchObject({ dryRun: true, changed: true });
+    expect(await readers()).toEqual(everybody);
+
+    const down = await artifacts(...takeDown, "--yes");
+    expect(down).toMatchObject({ changed: true, before: { state: "live" }, artifact: { slug, state: "taken-down", takenDownReason: "Client data", ownerId: actors.owner.id } });
+    expect(await readers()).toEqual({ visitor: 410, team: 410, owner: 200, operator: 200, link: "gone" });
+    // The owner can neither change it nor see the reason.
+    expect((await reslope("owner", "set", slug, "--title", "Mine")).code).not.toBe(0);
+    expect(await (await get("owner", "/api/v1/artifacts/" + slug)).text()).not.toContain("Client data");
+    expect((await artifacts("list", "--state", "taken-down")).artifacts).toEqual([down.artifact]);
+    expect(await artifacts(...takeDown, "--yes")).toEqual({ artifact: down.artifact, changed: false });
+
+    expect(await artifacts("restore", slug)).toMatchObject({ changed: true, artifact: { state: "live", takenDownReason: null } });
+    expect(await readers()).toEqual(everybody);
+    expect(await artifacts("restore", slug)).toMatchObject({ changed: false });
+
+    await artifacts(...takeDown, "--yes");
+    expect(await artifacts(...remove, "--yes")).toMatchObject({ changed: true, artifact: { state: "deleted", takenDownReason: "Client data" } });
+    expect(await readers()).toEqual({ visitor: 404, team: 404, owner: 404, operator: 404, link: "gone" });
+    expect(await artifacts(...remove, "--yes")).toMatchObject({ changed: false });
+    expect((await artifacts("list", "--query", title)).artifacts).toEqual([]);
+    expect(await artifacts("list", "--query", title, "--state", "deleted")).toMatchObject({ artifacts: [{ slug, state: "deleted" }] });
+    expect(await reslope(operator, "admin", "artifacts", "restore", slug)).toMatchObject({ code: 1, err: expect.stringContaining("artifact_deleted") });
+    expect(await artifacts("undelete", slug, "--reason", "Asked for it")).toMatchObject({ changed: true, artifact: { state: "taken-down" } });
+    expect(await readers()).toMatchObject({ visitor: 410, owner: 200 });
+    await artifacts("restore", slug);
+    expect(await readers()).toEqual(everybody);
+    expect(await artifacts("undelete", slug)).toMatchObject({ changed: false });
+
+    const { entries } = await done(operator, "admin", "log", "--target", down.artifact.id);
+    expect(entries.map((row: { action: string; reason: string | null }) => [row.action, row.reason])).toEqual([["artifact.restore", null], ["artifact.undelete", "Asked for it"], ["artifact.delete", "Never needed"],
+      ["artifact.take_down", "Client data"], ["artifact.restore", null], ["artifact.take_down", "Client data"]]);
+
+    // Once the files are removed, nobody can recover it.
+    await artifacts(...remove, "--yes");
+    await database!.pool.query("UPDATE sites SET deleted_at=1 WHERE slug=$1", [slug]);
+    expect((await fetch(server!.base + "/api/v1/admin/maintenance", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + operator.token }, body: JSON.stringify({ task: "purge-deleted" }) })).status).toBe(200);
+    expect(await reslope(operator, "admin", "artifacts", "undelete", slug)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
+    expect((await done(operator, "admin", "status")).runtime.lines.join()).toMatch(/deleted sites kept \d+ days/);
+  });
+
+  it("admin gives an ownerless artifact an owner, and the old edit token ends", async () => {
+    const response = await fetch(server!.base + "/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "paste", html: "<title>Found</title><p>Found tide</p>", title: "Found tide" }) });
+    expect(response.status).toBeLessThan(300);
+    const { slug, editToken } = await response.json(), { team, collaborator } = actors;
+    expect(editToken).toEqual(expect.any(String));
+    const rename = async (headers: Record<string, string>) => (await fetch(server!.base + "/api/v1/artifacts/" + slug, { method: "PATCH", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ title: "Found tide" }) })).status;
+    const author = { "x-edit-token": editToken }, recipient = { authorization: "Bearer " + team.token };
+    expect([await rename(author), await rename(recipient)]).toEqual([200, expect.toSatisfy(status => status >= 400)]);
+    const give = (email: string, ...args: string[]) => artifacts("set-owner", slug, email, ...args);
+    const refused = (email: string) => reslope(operator, "admin", "artifacts", "set-owner", slug, email, "--yes");
+
+    expect((await artifacts("list", "--without-owner", "--query", "Found tide")).artifacts).toMatchObject([{ slug, ownerId: null, workspaceId: "anonymous" }]);
+    // Whoever may open it with an account may also edit it once it has an owner, as the command says.
+    await database!.pool.query("UPDATE sites SET visibility='unlisted' WHERE slug=$1", [slug]);
+    const mayEdit = async () => (await (await get("collaborator", `/api/v1/artifacts/${slug}?view=reader&controls=reader`)).json()).permissions.canEditContent;
+    expect(await mayEdit()).toBe(false);
+    // The author keeps the token while it is taken down, but can only look.
+    await artifacts("take-down", slug, "--reason", "Whose is it?", "--yes");
+    expect([await visitor(slug), await visitor(slug, author), await rename(author)]).toEqual([410, 200, 403]);
+    await artifacts("restore", slug);
+
+    expect(await refused("nobody@team.example.test")).toMatchObject({ code: 1, err: expect.stringContaining("user_not_found") });
+    // An anonymous artifact goes to the shared workspace, so its new owner has to be in it.
+    const outside = await refused("member@team.example.test");
+    expect(outside).toMatchObject({ code: 1, err: expect.stringContaining("not_a_member") });
+    expect(outside.err).toContain(`admin users set-workspace ${team.id} init`);
+    await done(operator, "admin", "users", "set-workspace", team.id, "init");
+    expect(await give("MEMBER@team.example.test", "--dry-run")).toMatchObject({ dryRun: true, artifact: { ownerId: team.id } });
+    expect(await rename(author)).toBe(200);
+    const given = await give("MEMBER@team.example.test", "--yes");
+    expect(given).toMatchObject({ changed: true, before: { ownerId: null, workspaceId: "anonymous" }, artifact: { ownerId: team.id, ownerEmail: "member@team.example.test", workspaceId: "init" } });
+    expect((await artifacts("list", "--query", slug)).artifacts).toMatchObject([{ slug, ownerId: team.id, ownerEmail: "member@team.example.test", ownerName: given.artifact.ownerName, workspaceId: "init" }]);
+    expect([await rename(author), await rename(recipient), await mayEdit()]).toEqual([expect.toSatisfy(status => status >= 400), 200, true]);
+    expect(given.effects.join()).toContain("signed in can also edit it");
+    expect((await artifacts("list", "--without-owner", "--query", "Found tide")).artifacts).toEqual([]);
+
+    expect(await give("member@team.example.test", "--yes")).toMatchObject({ changed: false });
+    expect(await refused("collaborator@team.example.test")).toMatchObject({ code: 1, err: expect.stringContaining("already_owned") });
+    expect((await artifacts("list", "--owner", collaborator.id, "--query", slug)).artifacts).toEqual([]);
+  });
 });

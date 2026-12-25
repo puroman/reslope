@@ -442,6 +442,12 @@ reslope admin users disable anna@example.com --reason "Left the company" --dry-r
 reslope admin users disable anna@example.com --reason "Left the company" --yes
 reslope admin users enable anna@example.com
 reslope admin users set-workspace anna@example.com WORKSPACE_ID
+reslope admin artifacts list --query report --state taken-down
+reslope admin artifacts take-down SLUG --reason "Contains client data" --yes
+reslope admin artifacts restore SLUG
+reslope admin artifacts delete SLUG --reason "Contains client data" --yes
+reslope admin artifacts undelete SLUG
+reslope admin artifacts set-owner SLUG anna@example.com --dry-run
 ```
 
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
@@ -458,12 +464,36 @@ reslope admin users set-workspace anna@example.com WORKSPACE_ID
 - **`enable`** lets them sign in again. The ended sign-ins, tokens and connected apps do not come back.
 - **`set-workspace`** decides where new artifacts go when they name no workspace. The person joins it as a member if
   they are not in it. Other memberships, roles and existing artifacts stay. Guests can only have the shared workspace, `init`.
-- **`disable` asks first.** In a terminal you type `yes`. Elsewhere, and with `--json`, it exits with 2 unless you add `--yes`.
-- **`--dry-run`** shows the account and what would happen. It cannot check everything: `notChecked` with `--json` names what
+- **`disable`, `take-down`, `delete` and `set-owner` ask first.** In a terminal you type `yes`. Elsewhere, and with `--json`,
+  they exit with 2 unless you add `--yes`.
+- **`--dry-run`** shows the account or artifact and what would happen. It cannot check everything: `notChecked` with `--json` names what
   only the server can refuse.
 - **Repeating is safe.** What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
   when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
   first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
+
+### Any artifact on the server
+
+- **`artifacts list`** shows artifacts of everybody, also the titles of private ones. Without `--state` it lists all that are not
+  deleted, including those taken down; `state` in each row says which. `--state deleted` lists what can still be recovered.
+  `--without-owner` finds what somebody published without an account. `visibility` only says who can open it without signing in.
+- **SLUG** has to match in full, with upper and lower case.
+- **`take-down`** closes the artifact for everybody except its owner, people with a role on it, and administrators. Others see
+  that an administrator took it down, and separate links stop working. Accounts cannot edit it, comment on it or change its
+  shared data, and its connectors stop. Nothing is removed. Nobody gets a message. The owner sees that it is taken down, but not
+  the reason: only administrators see that. **`restore`** ends it.
+- **`delete`** closes it for everybody, also for its owner and for administrators. The server keeps it for
+  `RESLOPE_DELETED_RETENTION_DAYS`; the setup in `reslope admin status` shows the number. Until then **`undelete`** brings it
+  back with its versions, access, links, comments and shared data, no matter who deleted it. After that the server removes the
+  files, comments and data, and nobody can recover it. What was taken down before comes back taken down.
+- **`set-owner`** works only for an artifact without an owner, and cannot be undone from here. The new owner must have signed
+  in with this verified address and be a member of the artifact's workspace; an anonymous artifact moves to the shared
+  workspace, `init`. The edit token of the anonymous author ends. Who can open it stays the same, but people who can open it and
+  are signed in can then also edit it, unless the workspace or the server limits viewers to reading.
+- **Changed meanwhile:** after your `yes` the artifact is looked up again. If it is another one or has another owner, nothing is
+  sent and the exit code is 4. It is also 4 if somebody reversed your change before the server answered. If somebody else did
+  the same first, that is a success with `"changed": false`; only two deletions at the same instant both read `true`, because
+  the server does not say more.
 
 ## Connect an MCP client
 
@@ -562,7 +592,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `administrator_required`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `administrator_required`, `artifact_deleted`, `already_owned`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
