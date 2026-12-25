@@ -1,6 +1,7 @@
 /** `reslope export --original`, `preview --save` and `reslope open`: an artifact as a file here, or in the browser. */
 import { randomUUID } from "node:crypto";
 import { realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { ReslopeClient } from "./client.js";
 import { identifier } from "./copy-transfer.js";
@@ -10,7 +11,7 @@ import { answer, CliError, EXIT } from "./outcome.js";
 import { mb } from "./publish.js";
 
 /** Replaces the file like `export`, but only once all of it is written. */
-async function save(file: string, bytes: Uint8Array) {
+export async function save(file: string, bytes: Uint8Array) {
   const target = await realpath(file).catch(() => file), old = await stat(target).catch(() => undefined);
   // A device such as /dev/stdout. A folder fails with its own message.
   if (old && !old.isFile()) return writeFile(target, bytes);
@@ -28,7 +29,7 @@ async function save(file: string, bytes: Uint8Array) {
 export async function readable<T>(c: ReslopeClient, work: () => Promise<T>) {
   try { return await work(); }
   catch (error) {
-    if (c.authenticated || ![401, 403, 404].includes(answer(error)?.status ?? 0)) throw error;
+    if (c.authenticated || c.anonymous || ![401, 403, 404].includes(answer(error)?.status ?? 0)) throw error;
     throw new CliError(t("{message}. Without a sign-in only public artifacts can be downloaded: run `reslope login` (or set RESLOPE_TOKEN).", { message: (error as Error).message }), EXIT.signIn, { cause: error, code: "sign_in_required" });
   }
 }
@@ -67,7 +68,7 @@ export async function savePicture({ client, emit, out, context }: Session, slug:
 }
 
 export function opening({ program, client, emit, io, err, context }: Session) {
-  program.command("open").description(t("Open an artifact in the browser, and print its address")).argument("<slug>", undefined, identifier)
+  reads(program.command("open")).description(t("Open an artifact in the browser, and print its address")).argument("<slug>", undefined, identifier)
     .option("--version-id <id>", t("open this version"), identifier).option("--print", t("only print the address"))
     .addHelpText("after", t("The browser uses its own sign-in. The address never contains a token."))
     .action(async (slug: string, { versionId, print }: { versionId?: string; print?: true }) => {

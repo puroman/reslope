@@ -51,6 +51,7 @@ In the CLI, add `--json` and decide by the exit code: 0 done, 1 failed or not fo
 needed, 4 changed meanwhile, 5 partly done. Only `grep` differs: 1 without an error means no match. Standard output
 holds one JSON value or nothing. An error is the last line on standard error,
 `{"error":{"code","message","next"}}`, where `next`, if present, is the command to run.
+`reslope help --json` lists every command with its arguments and options; `reslope help --json comments` only one group.
 
 Use `reslope://skill` for this reference and `docs/MCP.md` in the repository for the catalog and migration
 notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-comments`, `find-template` and
@@ -245,8 +246,8 @@ Unfiled). Check `ok`, `slug` and `folderId`.
 
 ```bash
 reslope folders list --json
-reslope move --folder "<folder-id>" -- "<artifact-slug>"
-reslope move --unfiled -- "<artifact-slug>"
+reslope set "<artifact-slug>" --folder "<folder-id>"
+reslope set "<artifact-slug>" --folder none
 ```
 
 ```bash
@@ -258,9 +259,11 @@ curl -sS -X PUT "$BASE/api/v1/me/folders/assignments" \
 
 Choose one destination. Use `--json` for structured output or `folderId:null` over HTTP to unfile. This changes
 only your filing in flat personal folders. Content, ownership and access stay the same. If either folder is
-shared, a 409 asks you to review the sharing changes in the app first. Unknown or inaccessible targets fail
-without a fallback. Report a failed move separately and retry only the move. The CLI also manages folders and
-pins, and files several artifacts at once: see `reslope folders --help`, `reslope pins --help` and `reslope set --help`.
+shared, `reslope_move` and this HTTP call answer 409. `reslope set --folder` then shows how access changes: `--dry-run`
+only shows it, `--confirm` applies it once the owner agrees. To share a
+folder, use `reslope folders share <folder-id> --audience team`. Unknown or inaccessible targets fail without a
+fallback. Report a failed move separately and retry only the move. The CLI also manages folders and pins, and files
+several artifacts at once: see `reslope folders --help`, `reslope pins --help` and `reslope set --help`.
 `reslope fork --help` explains copies with their shared data, and `reslope transfer --help` a new owner.
 
 ## Prepare a release

@@ -1,4 +1,5 @@
 /** `reslope server info`: what a server says about itself, and whether it is up and ready. Never sends a token. */
+import { reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { Health, ServerInstance } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -28,7 +29,7 @@ const checkText = ({ url, result, status }: ReturnType<typeof judge>, ok: string
 
 export function serverInfo({ program, io, base, make, emit }: Session) {
   const server = program.command("server").description(t("What the server says about itself"));
-  server.command("info").description(t("Show the name, version, ways to sign in and features of the server. Works without signing in, and sends no token"))
+  reads(server.command("info")).description(t("Show the name, version, ways to sign in and features of the server. Works without signing in, and sends no token"))
     .option("--check", t("also ask whether it is up (/healthz) and ready (/readyz)"))
     .addHelpText("after", t("With --check the exit code is 0 only if both answer well, otherwise 1. Both are at the root of the host, also for a server with a path in its address. \"Not reachable from here\" is not \"down\": a gateway can keep them for itself."))
     .action(async ({ check }: { check?: true }) => {

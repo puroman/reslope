@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { exec } from "../../../apps/api/test/fixture.mts";
 import { openMcp } from "../../../apps/api/test/publication-fixture.mts";
-import { openPage, openReaderMore, signedOutContext, startClientHarness } from "./fixture.mts";
+import { openPage, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 test("Fork copies only eligible data through the API, the command line and MCP", { timeout: 100_000 }, async t => {
@@ -36,8 +36,6 @@ test("Fork copies only eligible data through the API, the command line and MCP",
   const capture = async (page: Page, name: string) => {
     if (process.env.FORK_SHOTS) await page.screenshot({ path: process.env.FORK_SHOTS + name + ".png" });
   };
-  const button = (label: string) => `::-p-aria([name="${label}"][role="button"])`;
-  const menuItem = (label: string) => `::-p-aria([name="${label}"][role="menuitem"])`;
 
   for (const shouldCopy of [false, true]) {
     const fork = await call(reader, endpoint + "/fork", shouldCopy ? { data: "copy" } : {});
@@ -64,26 +62,17 @@ test("Fork copies only eligible data through the API, the command line and MCP",
   const defaultCopy = JSON.parse((await exec(process.execPath, [cliPath, "fork", slug, "--json"], { env: { ...process.env, ...env } })).stdout);
   assert.deepEqual((await call(reader, "/api/v1/artifacts/" + defaultCopy.slug + "/data")).result.collections, []);
 
-  await openPage(reader, source);
-  await openReaderMore(reader);
-  await reader.locator(menuItem("Copying data")).click();
-  await reader.locator('[role="dialog"] input[type="checkbox"]').click();
-  await reader.locator(button("Save settings")).click();
-  await reader.waitForSelector('[role="dialog"]', { hidden: true });
+  await exec(process.execPath, [cliPath, "set", slug, "--data-copy", "off", "--json"], { env: { ...process.env, ...env } });
   assert.equal((await remote("fork", { slug, data: "copy" }, { error: true })).code, "data_copy_disabled");
 
   const outsider = await signedOutContext(browser, publicUrl);
   try {
     const page = await outsider.newPage();
     await openPage(page, source);
-    await openReaderMore(page);
-    assert.equal(await page.$(menuItem("Copying data")), null);
     assert.equal((await call(page, endpoint + "/fork", { data: "copy" })).status, 401);
     await openPage(page, publicUrl + "/api/auth/login?return_to=%2F");
     await Promise.all([page.waitForNavigation(), page.locator('button[name=account][value=team]').click()]);
     await openPage(page, source);
-    await openReaderMore(page);
-    assert.equal(await page.$(menuItem("Copying data")), null);
     assert.equal((await call(page, endpoint + "/fork", { data: "copy" })).status, 403);
     await capture(page, "after-viewer");
     assert.equal((await call(page, endpoint + "/fork", {})).status, 200);

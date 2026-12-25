@@ -6,18 +6,16 @@ import { when } from "./admin-shared.js";
 import { safeRelativePath } from "./archive.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import type { CommentMessage, CommentThread, ReslopeClient } from "./client.js";
+import type { CommentEntry, CommentMessage, CommentScope, CommentThread, ReslopeClient } from "./client.js";
+import { anchorOf, checkPlace, commentPlaces, discussionOfLink, type Extras, extraOptions, findMentions, type Place, placeOptions, readPictures, withPictures } from "./comments-places.js";
 import { t } from "./i18n.js";
 import { tools } from "./library.js";
-import { rebaseMentions } from "./mention-types.js";
+import { type CommentMention, rebaseMentions } from "./mention-types.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { distinct } from "./sign-ins.js";
 
 /** COMMENT_LIMITS.body in packages/contracts/src/discussions/contracts.ts. The server counts without the space around the text. */
 const LIMIT = 10_000;
-
-/** The main discussion, or the one of a separate link. */
-export type Entry = { kind: "main" } | { kind: "share"; shareId: string };
 
 /** One sign that a person sees. The server knows the exact list. */
 function parseEmoji(value: string) {
@@ -64,7 +62,7 @@ export function commentWriting(session: Session) {
   const reading = (slug: string, thread: string) => next("comments read", slug, thread);
   const open = async (...ids: string[]) => (await person(...ids)).c;
   async function words(text: string) {
-    const body = text === "-" ? await io.stdin() : text, { length } = body.trim();
+    const body = (text === "-" ? await io.stdin() : text).trim(), { length } = body;
     if (!length) usage("The text is empty");
     if (length > LIMIT) usage(t("The text has {n} characters. The server takes at most {max}", { n: length, max: LIMIT }));
     return body;
@@ -89,53 +87,70 @@ export function commentWriting(session: Session) {
     }).catch(linked);
   }
   /** Sends a new comment. The client repeats it with the same ID, so the server writes it once. */
-  async function write<T extends object>(send: (clientRequestId: string) => Promise<T>, need: (keyof T)[], command: string, id: string = randomUUID()) {
-    const doubt = () => t("The server did not confirm the comment, so it may have been written. Look before you repeat it: {command}\nWith --request-id {id}, the same command never writes a second one.", { command, id });
+  async function write<T extends object>(send: (clientRequestId: string) => Promise<T>, need: (keyof T)[], command: string, id: string = randomUUID(), pictures = false) {
+    const doubt = () => t("The server did not confirm the comment, so it may have been written. Look before you repeat it: {command}\nWith --request-id {id}, the same command never writes a second one.", { command, id })
+      + (pictures ? " " + t("If the comment is there, it then ends with exit code 4, because the pictures would be new ones.") : "");
     return save(() => send(id), { need, next: command, doubt }).catch(error => {
       const status = answer(error)?.status;
       if (error instanceof CliError) throw error;
-      if (status === 409) throw new CliError(t("Nothing was written now: this request ID was used before, for another text, file, version or thread. That comment can be in another version or thread than the one this shows: {command}", { command }), EXIT.changed, { cause: error, next: command });
+      if (status === 409 && answer(error)?.code !== "image_unavailable") throw new CliError(t(pictures ? "Nothing was written now: this request ID was used before, for the same comment or another one. Pictures get a new ID with each try, so the server cannot tell. That comment can be in another version or thread than the one this shows: {command}"
+        : "Nothing was written now: this request ID was used before, for another text, file, version or thread. That comment can be in another version or thread than the one this shows: {command}", { command }), EXIT.changed, { cause: error, next: command });
       throw status === 403 ? refuse("The server does not let you comment here.", error) : error;
     }).catch(linked);
   }
 
   const text = t("the text, or - to read it from standard input"), named = t("It appears under the name of the signed-in person.");
-  const limits = t("The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters.");
+  const limits = t("The text is plain: markup is shown as it is typed, and an @name mentions somebody only with --mention. It has at most 10,000 characters.");
   const inThread = (name: string, description: string) => group.command(name).description(t(description)).argument("<slug>").argument("<thread-id>", t("thread ID from comments list"));
   const onMessage = (name: string, description: string) => inThread(name, description).argument("<message-id>", t("message ID from comments read"));
   const repeatable = (command: Command) => command.option("--request-id <uuid>", t("a UUID of your own: the same command with the same ID never writes a second comment"), parseRequestId);
 
-  repeatable(group.command("add").description(t("Start a thread about the whole artifact, on its current version")).argument("<slug>").argument("<text>", text))
-    .option("--file <path>", t("the page of a folder it is about (default: the first page)"))
-    .addHelpText("after", [named, limits, t("Reslope tells nobody about a new thread. People see it when they look at the comments.")].join(" "))
-    .action(async (slug: string, given: string, { file, requestId }: { file?: string; requestId?: string }) => {
-      const body = await words(given), c = await open(slug), { discussion, version } = await c.discussion(slug), versionId = version?.id;
+  const mentioning = t("Whoever you mention with --mention gets a notification in Reslope. Their name has to be in the text, as @name.");
+  extraOptions(repeatable(placeOptions(group.command("add").description(t("Start a thread about the artifact, one of its files or an exact place, on its current version")).argument("<slug>").argument("<text>", text)
+    .option("--file <path>", t("the page, picture or PDF of a folder it is about (default: the first page)")))))
+    .option("--share-id <id>", t("write in the discussion of this link without its token, on the version it shows. For the owner and people with the role admin"))
+    .addHelpText("after", [named, limits, t("Reslope tells nobody else about a new thread. People see it when they look at the comments."), mentioning, t("--quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. It cannot do so for text that the page hides or keeps in a form or button, or after the first 100,000 characters. A folder needs --file for a picture or a PDF.")].join(" "))
+    .action(async (slug: string, given: string, { file, requestId, shareId, image, mention, ...place }: { file?: string; requestId?: string; shareId?: string } & Place & Extras) => {
+      checkPlace(place);
+      if (shareId !== undefined && context().shareToken) usage("--share-id is for a link whose token you do not have. Leave out one of the two");
+      const body = await words(given), pictures = await readPictures(image), c = await open(slug, ...shareId === undefined ? [] : [shareId]);
+      const { discussion, version, kind } = await (shareId === undefined ? c.discussion(slug) : discussionOfLink(c, slug, shareId)), versionId = version?.id;
       if (!discussion?.siteId || !versionId) throw new CliError("Nothing was written. The server did not say where the comments of this artifact are.", EXIT.failed, { code: "not_supported" });
-      let filePath = discussion.filePath, entry: Entry = { kind: "main" };
+      let filePath = discussion.filePath, entry: CommentEntry = shareId === undefined ? { kind: "main" } : { kind: "share", shareId };
       if (file !== undefined) try { filePath = safeRelativePath(file, discussion.packagePaths); } catch (error) { usage((error as Error).message); }
       if (context().shareToken) {
-        const scope = (await c.listComments(slug, { limit: 1 })).scope as { versionId: string; entry: Entry };
+        const scope = (await c.listComments(slug, { limit: 1 })).scope as { versionId: string; entry: CommentEntry };
         if (scope.versionId !== versionId) linked(new CliError("Nothing was written. There is a new version meanwhile, so read it first.", EXIT.changed, { next: next("read", slug) }));
         entry = scope.entry;
       }
-      const scope = { siteId: discussion.siteId, versionId, entry }, anchor = { kind: "document", schemaVersion: 1, filePath };
+      const scope: CommentScope = { siteId: discussion.siteId, versionId, entry }, anchor = await anchorOf(c, slug, versionId, filePath, file !== undefined, kind === "document", place);
+      const mentions = await findMentions(c, slug, scope, body, mention);
       // With the ID of the link, the list fails without its token instead of showing the main discussion.
-      const listing = next(["comments list --version-id=" + quote(versionId), ...entry.kind === "share" ? ["--share-id=" + quote(entry.shareId)] : []].join(" "), slug);
-      const { thread, messages } = await write(clientRequestId => c.addComment(slug, { scope, clientRequestId, anchor, body }), ["thread", "messages"], listing, requestId).catch(error => {
+      const listing = next(["comments list --version-id=" + quote(versionId), ...entry.kind === "share" ? ["--share-id=" + quote(entry.shareId), ...shareId === undefined ? [] : ["--aggregate"]] : []].join(" "), slug);
+      const { thread, messages } = await withPictures(c, slug, scope, pictures, attachmentIds =>
+        write(clientRequestId => c.addComment(slug, { scope, clientRequestId, anchor, body, mentions, attachmentIds }), ["thread", "messages"], listing, requestId, !!attachmentIds)).catch(error => {
         // The artifact was there just now, so it is the discussion that this person cannot open.
         throw !(error instanceof CliError) && answer(error)?.status === 404 ? refuse("The server does not let you comment here.", error) : error;
       });
-      emit({ slug, threadId: thread.id, messageId: messages.items[0]?.id, versionId, file: filePath, shareId: entry.kind === "share" ? entry.shareId : null },
-        () => say([t("Comment written about {file}. Thread: {thread}", { file: filePath, thread: thread.id })]));
+      const passage = place.quote === undefined ? undefined : thread.context?.excerpt ?? null;
+      emit({ slug, threadId: thread.id, messageId: messages.items[0]?.id, versionId, file: anchor.filePath, shareId: entry.kind === "share" ? entry.shareId : null, passage, page: place.page, at: place.at, images: pictures.length || undefined, mentioned: mentions?.map(row => row.userId) },
+        () => say([t("Comment written about {file}. Thread: {thread}", { file: anchor.filePath, thread: thread.id }), ...passage === null ? [t("The server does not find the passage in what the page itself shows, so the website cannot mark it.")] : []]));
     });
 
-  repeatable(inThread("reply", "Answer in a thread").argument("<text>", text))
-    .addHelpText("after", [named, limits, t("Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved.")].join(" "))
-    .action(async (slug: string, thread: string, given: string, { requestId }: { requestId?: string }) => {
-      const body = await words(given), c = await open(slug, thread);
-      const { id } = await write(clientRequestId => c.replyComment(slug, thread, { clientRequestId, body }), ["id"], reading(slug, thread), requestId);
-      emit({ slug, threadId: thread, messageId: id }, () => say([t("Answer written. Message: {id}", { id })]));
+  extraOptions(repeatable(inThread("reply", "Answer in a thread").argument("<text>", text)))
+    .addHelpText("after", [named, limits, t("Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved."), mentioning].join(" "))
+    .action(async (slug: string, thread: string, given: string, { requestId, image, mention }: { requestId?: string } & Extras) => {
+      const body = await words(given), pictures = await readPictures(image), c = await open(slug, thread), send = (mentions?: CommentMention[], attachmentIds?: string[]) =>
+        write(clientRequestId => c.replyComment(slug, thread, { clientRequestId, body, mentions, attachmentIds }), ["id"], reading(slug, thread), requestId, !!attachmentIds);
+      async function withExtras() {
+        const { space: { siteId, versionId, entry } } = await c.readComment<CommentThread>(slug, thread).catch(linked), scope = { siteId, versionId, entry }, mentions = await findMentions(c, slug, scope, body, mention);
+        return { mentions, ...await withPictures(c, slug, scope, pictures, ids => send(mentions, ids)) };
+      }
+      const { id, mentions } = pictures.length || mention ? await withExtras() : { mentions: undefined, ...await send() };
+      emit({ slug, threadId: thread, messageId: id, images: pictures.length || undefined, mentioned: mentions?.map(row => row.userId) }, () => say([t("Answer written. Message: {id}", { id })]));
     });
+
+  commentPlaces(session, group);
 
   onMessage("edit", "Replace the text of your own message. Its images stay").argument("<text>", text)
     .addHelpText("after", t("The mentions in the unchanged beginning and end of the text stay; the command names those that went. Nobody gets a notification about the change. If the message changed meanwhile, nothing is saved (exit code 4). The text has at most 10,000 characters."))
@@ -144,8 +159,8 @@ export function commentWriting(session: Session) {
       if (content.state === "deleted") throw new CliError("This message was deleted, so it has no text to change.", EXIT.failed, { code: "deleted" });
       const refused = "The server does not let you change this message. Only its author may.";
       if (!rights?.canEdit) throw refuse(refused);
-      if (content.body === body.trim()) return emit({ ...place, changed: false }, () => say([t("Nothing changed: the message has this text already.")]));
-      const before = content.mentions ?? [], mentions = rebaseMentions(content.body, body.trim(), before), gone = [...new Set(before.map(row => row.userId))].filter(user => !mentions.some(row => row.userId === user));
+      if (content.body === body) return emit({ ...place, changed: false }, () => say([t("Nothing changed: the message has this text already.")]));
+      const before = content.mentions ?? [], mentions = rebaseMentions(content.body, body, before), gone = [...new Set(before.map(row => row.userId))].filter(user => !mentions.some(row => row.userId === user));
       const mentionsRemoved = gone.map(user => before.find(row => row.userId === user)!.label);
       await change(c, [slug, thread, id], () => c.editComment(slug, thread, id, { expectedRevision: revision, body, mentions, bodyFormat: content.format }), "Nothing was saved.", refused);
       emit({ ...place, changed: true, mentionsRemoved }, () => say([t("Message changed."), ...gone.length ? [t("Not mentioned any more: {names}", { names: mentionsRemoved.join(", ") })] : []]));

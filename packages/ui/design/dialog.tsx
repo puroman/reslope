@@ -15,7 +15,6 @@ type DialogProps = Pick<BaseDialog.Root.Props, "open" | "onOpenChange" | "onOpen
     footer?: ReactNode;
     trigger?: ReactElement;
     alert?: boolean;
-    headerActions?: ReactNode;
     size?: "default" | "wide" | "expanded" | "drawer";
     placement?: "center" | "top";
     closeDisabled?: boolean;
@@ -41,13 +40,12 @@ export function NativeDialog(props: ComponentPropsWithRef<"dialog">) {
 }
 
 export function Dialog({ title, description, footer, children, trigger, alert, initialFocus, finalFocus,
-  headerActions, size = "default", placement = "center", closeDisabled, className, ...props }: DialogProps) {
+  size = "default", placement = "center", closeDisabled, className, ...props }: DialogProps) {
   const { t } = useUi();
   const content = <AlertDialogContent className={cn(dialogVariants({ size, placement }), className)} initialFocus={initialFocus} finalFocus={finalFocus} data-size={size}
     data-placement={placement === "top" ? "top" : undefined}>
     <header className="ds-dialog-head flex items-center gap-2 ps-5 pe-4 pt-4 pb-2">
       <BaseDialog.Title className="ds-dialog-title m-0 min-w-0 flex-1 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{title}</BaseDialog.Title>
-      {headerActions}
       {!alert && <BaseDialog.Close disabled={closeDisabled} render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}>
         <X aria-hidden="true" />
       </BaseDialog.Close>}

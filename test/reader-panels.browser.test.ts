@@ -62,18 +62,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect([unusable, await failure()]).toEqual([["Failed to download"], ["Failed to download"]]);
   });
 
-  it("saves the owner's choice about copies", async () => {
-    answers["PATCH /fork"] = { status: 500, body: {} };
-    await open("copy-settings");
-    await page.locator('[role="dialog"] input').click();
-    await press("Save settings");
-    await page.waitForSelector(alert);
-    answers["PATCH /fork"] = { body: { allowCopy: false } };
-    await press("Save settings");
-    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("saved");
-    expect(bodies).toEqual([{ allowCopy: false }, { allowCopy: false }]);
-  });
-
   it("shows each version with its author, its age and how it was made, and marks the open and the official one", async () => {
     await openHistory();
     expect(await text(".ver-row small")).toEqual(["You · 3 days ago · Uploaded", "Mei · 7 days ago · Restored"]);
