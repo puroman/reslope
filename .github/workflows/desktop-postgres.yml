@@ -71,7 +71,7 @@ jobs:
         run: |
           bun run --cwd apps/desktop installers
           # Nothing but the packages that this one names is there, so a library that it forgets is missing.
-          docker run --rm -v "$PWD/apps/desktop/package/dist/installers:/in:ro" ubuntu:22.04 sh -ec '
+          docker run --rm -v "$PWD/apps/desktop/package/dist/installers:/in:ro" ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f sh -ec '
             apt-get update
             apt-get install -y --no-install-recommends /in/*.deb
             find /usr/lib/reslope -type f -exec ldd {} + 2>/dev/null | grep "not found" && exit 1 || true'

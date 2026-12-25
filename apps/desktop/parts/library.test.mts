@@ -343,7 +343,10 @@ async function onDisk(name: string, work: (disk: string) => Promise<void>) {
   mkdirSync(disk);
   execFileSync("hdiutil", ["create", "-quiet", "-size", "200m", "-fs", "APFS", "-volname", "reslope-test", image]);
   execFileSync("hdiutil", ["attach", "-quiet", "-nobrowse", "-mountpoint", disk, image]);
-  try { await work(disk); } finally { execFileSync("hdiutil", ["detach", "-quiet", "-force", disk]); }
+  try { await work(disk); } finally {
+    // The system itself may still look at the new files, and then the disk is busy.
+    await until(() => spawnSync("hdiutil", ["detach", "-quiet", "-force", disk]).status === 0, () => `${disk} is still busy`, 60_000);
+  }
 }
 const onMac = { skip: process.platform !== "darwin" };
 
