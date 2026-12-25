@@ -116,6 +116,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin tag-groups remove": { args: ["type", "--yes"], refused: 3, missing: none },
   "admin preview-key status": { refused: 3, missing: none },
   "admin preview-key rotate": { args: ["--yes"], refused: 3, missing: none },
+  "admin export": { refused: 3, missing: none },
+  "admin diff": { args: ["CONFIG"], refused: 3, missing: none },
   "admin maintenance run": { args: ["backfill-text"], refused: 3, missing: none },
   "workspace list": { refused: 3, missing: none },
   "workspace show": { args: ["init"], refused: 3, missing: none },
@@ -149,7 +151,7 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   const folder = join(dir, "linked");
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
-  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]') };
+  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n") };
   return args.map(arg => words[arg] ?? arg);
 }
 

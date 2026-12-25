@@ -89,9 +89,9 @@ Commands:
                                    shared artifact data
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
-                                   settings, tag groups, the preview key and
-                                   maintenance. Needs the operator token of the
-                                   server
+                                   settings, tag groups, the preview key,
+                                   maintenance and its configuration as a file.
+                                   Needs the operator token of the server
   workspace                        List workspaces, create, rename, disable and
                                    enable them, and manage their members. All
                                    but the list needs the operator token of the
@@ -251,27 +251,31 @@ Options:
   "reslope admin": "Usage: reslope admin [options] [command]
 
 Administer the server: its state, the log of administrative actions, accounts,
-artifacts, settings, tag groups, the preview key and maintenance. Needs the
-operator token of the server
+artifacts, settings, tag groups, the preview key, maintenance and its
+configuration as a file. Needs the operator token of the server
 
 Options:
-  -h, --help      display help for command
+  -h, --help        display help for command
 
 Commands:
-  status          Show accounts, artifacts, storage, warnings and errors of the
-                  server's setup, and the last administrative actions
-  log [options]   Show what administrators did on this server, newest first
-  users           Find accounts, disable and enable them, and set their default
-                  workspace
-  artifacts       Find any artifact on the server, take it down, delete it,
-                  bring it back, and give one without an owner an owner
-  config          Read and change the live settings of the server
-  tag-groups      List, add, rename and remove the groups that tags such as
-                  project:cloud are sorted into
-  preview-key     See the age of the key behind the addresses of previews, and
-                  replace it
-  maintenance     Run a maintenance task of the server now
-  help [command]  display help for command",
+  status            Show accounts, artifacts, storage, warnings and errors of
+                    the server's setup, and the last administrative actions
+  log [options]     Show what administrators did on this server, newest first
+  users             Find accounts, disable and enable them, and set their
+                    default workspace
+  artifacts         Find any artifact on the server, take it down, delete it,
+                    bring it back, and give one without an owner an owner
+  config            Read and change the live settings of the server
+  tag-groups        List, add, rename and remove the groups that tags such as
+                    project:cloud are sorted into
+  preview-key       See the age of the key behind the addresses of previews, and
+                    replace it
+  maintenance       Run a maintenance task of the server now
+  export [options]  Write the settings, tag groups, workspaces and members of
+                    the server as YAML. Changes nothing
+  diff <file>       Compare a file of "admin export" with the server. Changes
+                    nothing
+  help [command]    display help for command",
   "reslope admin artifacts": "Usage: reslope admin artifacts [options] [command]
 
 Find any artifact on the server, take it down, delete it, bring it back, and
@@ -431,6 +435,27 @@ Options:
   --yes       do it without asking
   -h, --help  display help for command
 Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. All settings are saved together or none.",
+  "reslope admin diff": "Usage: reslope admin diff [options] <file>
+
+Compare a file of "admin export" with the server. Changes nothing
+
+Arguments:
+  file        YAML or JSON file, or - to read standard input
+
+Options:
+  -h, --help  display help for command
+Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server. The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.",
+  "reslope admin export": "Usage: reslope admin export [options]
+
+Write the settings, tag groups, workspaces and members of the server as YAML.
+Changes nothing
+
+Options:
+  --out <file>  write to this new file, which only you can read (default:
+                standard output)
+  --force       replace the file if it exists
+  -h, --help    display help for command
+The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link. A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it.",
   "reslope admin log": "Usage: reslope admin log [options]
 
 Show what administrators did on this server, newest first

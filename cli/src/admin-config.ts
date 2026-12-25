@@ -10,7 +10,7 @@ import { CliError, EXIT, usage } from "./outcome.js";
 export type Values = ReadonlyMap<string, string | null>;
 
 /** The server separates the entries with commas only. An entry of the environment can have a space in it. */
-const items = (value: string | number) => [...new Set(String(value).toLowerCase().split(",").map(item => item.trim()).filter(Boolean))];
+export const items = (value: string | number) => [...new Set(String(value).toLowerCase().split(",").map(item => item.trim()).filter(Boolean))];
 const added = (from: AdminSetting, to: AdminSetting) => items(to.value).filter(item => !items(from.value).includes(item));
 /** The order of a list has no meaning. */
 const sameValue = (a: AdminSetting, b: AdminSetting) => a.kind === "list" ? !added(a, b).length && !added(b, a).length : a.value === b.value;
