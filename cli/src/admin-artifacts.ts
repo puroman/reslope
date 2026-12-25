@@ -1,7 +1,7 @@
 /** `reslope admin artifacts`: find any artifact, take it down, delete it, bring it back, and give one without an owner an owner. */
 import { Option, type Command } from "commander";
 import { checkCursor, checkReason, count, everyRow, flag, PAGE, searchText, size, when, type AdminTools } from "./admin-shared.js";
-import { range } from "./arguments.js";
+import { range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, AdminArtifact, AdminArtifactState, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -89,7 +89,7 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
   const { changed: report, unchanged, page } = reports("artifact", { view: artifactView, line: artifactLine, name: artifactName });
   const artifacts = admin.command("artifacts").description(t("Find any artifact on the server, take it down, delete it, bring it back, and give one without an owner an owner"));
 
-  artifacts.command("list").description(t("List artifacts of the whole server with their owner, size and state, the last changed first"))
+  reads(artifacts.command("list")).description(t("List artifacts of the whole server with their owner, size and state, the last changed first"))
     .option("--query <text>", t("only artifacts with this text in their title, slug or owner's address"))
     .option("--owner <person>", t("only artifacts of this account (email address or user ID)"))
     .addOption(new Option("--without-owner", t("only artifacts without an owner")).conflicts("owner"))

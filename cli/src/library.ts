@@ -1,4 +1,5 @@
 /** `reslope folders` and `reslope pins`, and moving or deleting several artifacts at once. */
+import { reads } from "./arguments.js";
 import { severalCommands } from "./access-several.js";
 import { adminTools, count } from "./admin-shared.js";
 import { store, wrong } from "./admin-file.js";
@@ -102,7 +103,7 @@ export function filing(session: Session) {
     return name;
   }
 
-  folders.command("list").description(t("List my flat folder labels with stable IDs and how many artifacts each has, and whether it is shared; save an ID for subsequent moves"))
+  reads(folders.command("list")).description(t("List my flat folder labels with stable IDs and how many artifacts each has, and whether it is shared; save an ID for subsequent moves"))
     .action(async () => {
       const c = client(), [state, artifacts, { sharedFolders, allShared }] = await Promise.all([c.listFolders(), mine(c), c.sharingSummary()]), filed = Object.values(state.assign);
       const rows = state.folders.map(row => ({ ...row, artifactCount: filed.filter(id => id === row.id).length, shared: sharedFolders.includes(row.id) }));
@@ -157,7 +158,7 @@ export function filing(session: Session) {
       report(true);
     });
 
-  folders.command("export").description(t("Write my folders and what is in them as JSON, for folders import. Changes nothing"))
+  reads(folders.command("export")).description(t("Write my folders and what is in them as JSON, for folders import. Changes nothing"))
     .option("--out <file>", t("write to this new file, which only you can read (default: standard output)")).option("--force", t("replace the file if it exists"))
     .action(async ({ out: file, force }: { out?: string; force?: true }) => {
       if (force && file === undefined) usage("--force is for --out FILE");
@@ -208,7 +209,7 @@ export function filing(session: Session) {
   severalCommands(session, shared);
 
   const pins = program.command("pins").description(t("Pin artifacts to the top of my library; only I see my pins")), pinned = next.bind(null, "pins list");
-  pins.command("list").description(t("List my pinned artifacts, the last pinned first"))
+  reads(pins.command("list")).description(t("List my pinned artifacts, the last pinned first"))
     .action(async () => {
       const c = client(), [{ slugs }, artifacts] = await Promise.all([c.pins(), mine(c)]), rows = slugs.map(slug => ({ slug, title: artifacts.get(slug) ?? null }));
       emit({ pins: rows }, () => say([t("Pinned ({n}):", { n: rows.length }), ...rows.map(({ slug, title }) => `${slug}  ${title ?? t("(not in my library)")}`)]));

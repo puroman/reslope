@@ -33,8 +33,8 @@ signed-in person | Claim artifacts that were made in a browser before signing in
 author | Publish a file, folder, ZIP or HTML from stdin | POST /api/v1/artifacts, POST /api/v1/publications, POST /api/v1/uploads, PUT /api/v1/uploads/{versionId}/files/{relpath}, PUT /api/v1/uploads/{versionId}/chunks, POST /api/v1/uploads/{versionId}/commit | publish | reslope_publish, reslope_upload_start, reslope_upload_write
 author | Publish with tags and a card in the same call | POST /api/v1/publications | publish --tag --card --card-png --card-html | reslope_publish
 author | Publish straight into a folder | PUT /api/v1/me/folders/assignments | publish --folder | -
-anyone | Publish without an account, keep the proof, claim it after signing in | POST /api/v1/artifacts, POST /api/v1/me/adopt | gap | -
-anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | gap | -
+anyone | Publish without an account, keep the proof, claim it after signing in | POST /api/v1/artifacts, POST /api/v1/me/adopt | publish --anonymous, claim | -
+anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | find --anonymous, edit --anonymous | -
 author | Replace the content as a new version | POST /api/v1/artifacts/{slug}/versions, POST /api/v1/publications | update | reslope_update
 author | Edit one file (replacement or patch) | POST /api/v1/artifacts/{slug}/edit | edit | reslope_edit
 author | Edit on top of an earlier version | POST /api/v1/artifacts/{slug}/edit | edit --from-version | -
@@ -59,8 +59,9 @@ reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{s
 owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | set --data-copy | -
 owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | transfer SLUG --to EMAIL | -
 author | Read the publishing guide | GET /for-agents.md | skill | reslope_guide
-author | Get the agent skill, editor rule or project instructions as files | GET /for-agents/skill.zip, GET /for-agents/AGENTS.md, GET /for-agents/cursor-rule.mdc, GET /for-agents/guide.md | gap | -
-anyone | Get the set-up for connecting an agent, or the bookmark that publishes a page | - | gap | -
+author | Get the agent skill, editor rule or project instructions as files | GET /for-agents/skill.zip, GET /for-agents/AGENTS.md, GET /for-agents/cursor-rule.mdc, GET /for-agents/guide.md | setup agent --write --out --user --project --dry-run --force | -
+anyone | Get the set-up for connecting an agent | GET /api/v1/instance | setup mcp | -
+anyone | See every command with its arguments and options, also as data | - | help | -
 author | Give an agent on this machine the agent tools | POST /mcp | mcp | -
 
 ## Finding and reading

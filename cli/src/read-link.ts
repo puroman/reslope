@@ -16,6 +16,8 @@ const READS = new Set(["info", "read", "outline", "ls", "grep", "export", "open"
 export interface Opened {
   /** The value of --passcode-file. */
   file?: string; passcode?: string; proof?: PasscodeProof; token?: string; slug?: string;
+  /** The proof that `claim` sends. */
+  claimed?: string;
   /** The version that the address of the main link names. */
   version?: string;
   /** Only when the call names an address. The main link does not say itself what it allows. */

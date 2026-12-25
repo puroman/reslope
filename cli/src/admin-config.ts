@@ -1,5 +1,6 @@
 /** `reslope admin config`: read the live settings of the server, save them, and return them to the environment. */
 import type { Command } from "commander";
+import { reads } from "./arguments.js";
 import { when, type AdminTools, type Save } from "./admin-shared.js";
 import type { Session } from "./cli.js";
 import type { AdminSetting, ReslopeClient } from "./client.js";
@@ -158,7 +159,7 @@ export function administerConfig(admin: Command, session: Session, { asAdmin, sa
   const { changed: report, unchanged } = reports<AdminSetting[]>("settings", { view: rows => rows.map(settingView), line: summary, name: rows => oneLine(rows.map(row => row.key).join(", ")) });
   const config = admin.command("config").description(t("Read and change the live settings of the server"));
 
-  config.command("get").description(t("Show settings with their value, where it comes from, the environment variable, the allowed values and the last change"))
+  reads(config.command("get")).description(t("Show settings with their value, where it comes from, the environment variable, the allowed values and the last change"))
     .argument("[keys...]", t("only these settings (default: all)"))
     .addHelpText("after", t("A value saved on the server counts before the environment variable. \"admin config unset\" removes it."))
     .action((keys: string[]) => asAdmin(async c => {
