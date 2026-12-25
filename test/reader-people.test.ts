@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
@@ -23,7 +24,7 @@ async function start() {
     const { sites, cards } = await made("GET", `/api/v1/feed?controls=cards&scope=${scope}`, headers);
     return { author: sites.find((site: { slug: string }) => site.slug === slug).authorName, people: cards[slug].participants };
   };
-  return { ada, ben, eve, slug, reader, card };
+  return { ada, ben, eve, slug, siteId: String(id), versionId, reader, card };
 }
 const mailbox = (who: Member) => who.email.split("@")[0];
 const names = (people: { name: string }[]) => people.map(person => person.name);
@@ -82,4 +83,32 @@ it("heads a shared collection with the name its owner has for everybody, or for 
   expect(await owner(eve.headers)).toMatchObject({ state: "ready", owner: null });
   await upsertUser({ authProvider: "test", providerSubject: mailbox(ada), email: ada.email, emailVerified: true, displayName: "Ada Lind", publicDisplayName: "Ada Lind" });
   expect(await owner()).toMatchObject({ state: "ready", owner: "Ada Lind" });
+});
+
+it("names the people of a discussion, a like and a version by the same rule", async () => {
+  const { ada, ben, eve, slug, siteId, versionId } = await start(), path = `/api/v1/artifacts/${slug}`;
+  /** Ada and Ben both published this version. */
+  const call = (everybody: string | null) => Promise.all([ada, ben].map(who => name(who, "login@mail.example.com", everybody)));
+  await call(null);
+  const { revision } = await made("GET", path + "/main-sharing", ada.headers);
+  await made("PUT", path + "/main-sharing", ada.headers, { action: "custom", policy: { audience: "public", comments: true }, expectedRevision: revision });
+  const write = async (body: string) => (await made("POST", path + "/comments", ben.headers, { scope: { siteId, versionId, entry: { kind: "main" } },
+    clientRequestId: randomUUID(), body, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } })).thread;
+  await write("Still open");
+  const thread = await write("Mind the gap");
+  await made("PATCH", `${path}/comments/${thread.id}/status`, ben.headers, { status: "resolved", expectedRevision: thread.revision });
+  await made("PUT", path + "/likes", ben.headers, { liked: true });
+
+  /** What each address answers. Likes and versions name people only to those who signed in. */
+  const answers = (headers?: Headers) => Promise.all([`/comments/${thread.id}`, `/comments/${thread.id}/messages`, `/comments?versionId=${versionId}`,
+    `/comments/overview?versionId=${versionId}`, ...headers ? ["/likes?activity=1", "/versions?activity=1"] : []].map(async rest => [rest, JSON.stringify(await made("GET", path + rest, headers))]));
+  const naming = async (text: string, headers?: Headers) => (await answers(headers)).filter(([, answer]) => answer.includes(text)).length;
+  expect(await naming("login@mail.example.com", eve.headers)).toBe(6);
+
+  const stranger = await member();
+  await leaves(stranger);
+  expect([await naming("login@mail.example.com"), await naming("login@mail.example.com", stranger.headers)]).toEqual([0, 0]);
+  await call("Ben Ortiz");
+  expect([await naming("Ben Ortiz"), await naming("Ben Ortiz", stranger.headers)]).toEqual([4, 6]);
+  expect([await naming("login@mail.example.com"), await naming("login@mail.example.com", stranger.headers)]).toEqual([0, 0]);
 });
