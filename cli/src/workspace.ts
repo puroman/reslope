@@ -9,7 +9,8 @@ import { answer, CliError, EXIT, usage } from "./outcome.js";
 
 type Role = "admin" | "member";
 /** Artifacts without an owner live in the first, everybody starts in the second. The server lets nobody disable them. */
-const ANONYMOUS = "anonymous", SHARED = "init";
+export const ANONYMOUS = "anonymous";
+const SHARED = "init";
 /** The server sends at most so many artifacts and records of a workspace. A terminal shows the first few. */
 const SENT = 200, SHOWN = 10;
 
@@ -98,7 +99,9 @@ export function administerWorkspaces(session: Session, { say, asAdmin, save, rep
     const rows = await all(c);
     if (!rows.some(row => row.role === "platform-admin")) try { await c.adminLog(undefined, 1); }
     catch (error) {
-      if (![401, 403].includes(answer(error)?.status ?? 0)) throw error;
+      const { status, code } = answer(error) ?? {};
+      // The server can stop accepting the token after it sent the list.
+      if (![401, 403].includes(status ?? 0) || status === 401 && (code ?? await c.refusal())) throw error;
       throw new CliError("From the command line, only the operator token manages workspaces: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Administrators of a workspace manage it in the browser.",
         EXIT.failed, { code: "administrator_required", denied: false, next: null });
     }
