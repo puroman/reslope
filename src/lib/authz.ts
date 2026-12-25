@@ -114,13 +114,11 @@ export async function requirePermission(request: Request, site: Site, permission
   return { actor: resolveActor(viewer), viewer, ...authority };
 }
 
-export async function requireVisiblePermission(
-  request: Request, site: Site, permission: Permission, notFound = "site not found", session?: Session | null, audit = true,
-) {
+export async function requireVisiblePermission(request: Request, site: Site, permission: Permission, notFound = "site not found") {
   try {
-    return await requirePermission(request, site, permission, session, audit);
+    return await requirePermission(request, site, permission);
   } catch (error) {
-    if (error instanceof EditForbiddenError && !site.takenDownAt && !await canReadSite(request, site, session, false)) {
+    if (error instanceof EditForbiddenError && !site.takenDownAt && !await canReadSite(request, site, undefined, false)) {
       throw Object.assign(new Error(notFound), { statusCode: 404 });
     }
     throw error;

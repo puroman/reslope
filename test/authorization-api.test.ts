@@ -101,6 +101,11 @@ it("answers about an artifact or a role that somebody cannot see as about one th
       expect(await read(bindings.PATCH(request(cookie, "", "PATCH", { roleId: "editor", expectedRevision: 1 }), target(role)))).toEqual(missing);
     }
   }
+  await query("UPDATE sites SET taken_down_at=1 WHERE id=$1", [w.site.id]);
+  for (const get of [bindings.GET, roles, subjects]) expect(await read(get(request(w.outsider.cookie, w.filter + "&subjectType=user")))).toEqual(missing);
+  expect(await read(w.remove(id, 1, w.outsider))).toEqual(missing);
+  expect((await bindings.GET(w.list(w.owner))).status).toBe(200);
+  await query("UPDATE sites SET taken_down_at=NULL WHERE id=$1", [w.site.id]);
   // Who can open the artifact knows that it exists.
   expect((await bindings.GET(w.list(w.member))).status).toBe(403);
   expect((await w.remove(id, 1, w.member)).status).toBe(403);
