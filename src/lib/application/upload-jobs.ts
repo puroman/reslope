@@ -4,7 +4,7 @@ import { listPackageJobs, readablePackageJob } from "@/lib/package-jobs";
 import { resolveSession } from "@/lib/session";
 import { ownerKeyFor } from "@/lib/upload-session";
 
-export async function GET(request: Request): Promise<Response> {
+export async function withUploadOwner(request: Request, list: (owner: string | null) => Promise<Response>) {
   try {
     await assertPresentedBearerAlive(request, await resolveSession(request));
     const owner = await ownerKeyFor(request);
@@ -12,6 +12,12 @@ export async function GET(request: Request): Promise<Response> {
     if (expected !== null && expected !== (owner?.startsWith("u:") ? owner.slice(2) : "anonymous")) {
       return json({ error: "The signed-in account changed. Reload to see your upload tasks." }, 409);
     }
+    return await list(owner);
+  } catch (error) { return errorResponse(error); }
+}
+
+export function GET(request: Request) {
+  return withUploadOwner(request, async owner => {
     const jobs = await listPackageJobs(owner);
     // Leaves out a job whose artifact is gone or no longer readable.
     const readable = await Promise.all(jobs.map(job => readablePackageJob(request, job).catch(error => {
@@ -19,5 +25,5 @@ export async function GET(request: Request): Promise<Response> {
       return null;
     })));
     return json({ jobs: readable.filter(Boolean) });
-  } catch (error) { return errorResponse(error); }
+  });
 }

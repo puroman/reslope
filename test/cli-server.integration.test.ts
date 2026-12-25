@@ -291,8 +291,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await done("owner", "uploads", "retry", id, "--no-wait")).toMatchObject({ id, reason: null });
     expect(await reslope("owner", "uploads", "status", id, "--wait")).toMatchObject({ code: 1, value: { status: "failed", attempts: 1 } });
     expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
-    expect(await done("owner", "uploads", "status", id)).toMatchObject({ status: "failed", retryable: false });
-    expect(await reslope("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("not_open") });
+    for (const command of [["status"], ["cancel", "--yes"]]) expect(await reslope("owner", "uploads", ...command, id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_not_found") });
+    expect((await done("owner", "uploads", "list")).uploads).not.toContainEqual(expect.objectContaining({ id }));
   }, 60_000);
 
   it("uploads finds a publication by the key that publish takes", async () => {
