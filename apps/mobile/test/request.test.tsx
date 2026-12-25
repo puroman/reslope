@@ -87,6 +87,13 @@ describe("an answer", () => {
     assert.deepEqual(await ask(base, `${base}/api`), { status: 200, body: "Zoë" });
   });
 
+  it("is a new one each time, not one that the phone or a proxy has kept", async () => {
+    let cache: string | undefined;
+    answer = (request, response) => { cache = request.headers["cache-control"]; response.end(); };
+    await ask(base, `${base}/api`);
+    assert.equal(cache, "no-cache");
+  });
+
   it("is the redirect itself, and nobody asks where it leads", async () => {
     answer = (_, response) => { response.writeHead(302, { location: "/elsewhere" }).end("moved"); };
     assert.deepEqual(await ask(base, `${base}/api`), { status: 302, body: "" });
