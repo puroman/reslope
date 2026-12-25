@@ -170,10 +170,11 @@ async function start() {
     },
     showLog: async () => { if (local) shell.showItemInFolder(local.log); },
     library: async () => {
-      if (!local || !await local.exists()) return null;
+      if (!local) return null;
+      const status = mac && app.getLoginItemSettings().status, login = status ? { login: status === "enabled" ? "on" : status === "requires-approval" ? "approval" : "off" } as const : {};
+      if (!await local.exists()) return login;
       const home = app.getPath("home") + "/", folder = local.folder.startsWith(home) ? "~/" + local.folder.slice(home.length) : local.folder;
-      const status = mac && app.getLoginItemSettings().status;
-      return { folder, ...await spaceOf(local.folder), ...status && { login: status === "enabled" ? "on" : status === "requires-approval" ? "approval" : "off" } };
+      return { folder, ...await spaceOf(local.folder), ...login };
     },
     restart: async () => { void local?.start(); },
     showFolder: async () => { if (local) shell.showItemInFolder(local.folder); },
@@ -430,6 +431,8 @@ async function start() {
     // Nobody would see it, and a mark in the Dock needs a permission. The window does not take the keyboard from another app.
     } else if (hidden && local?.state().is === "stopped" && !window.isDestroyed()) {
       await servers.open(here);
+      // A screen that was left open would hide the reason.
+      ownView.show(null);
       await update();
       window.showInactive();
       return appears();
