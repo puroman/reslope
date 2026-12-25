@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { seedFeedFixture, type FeedAccount } from "../apps/api/test/feed-fixture.mjs";
 import { disposableDatabase, startApi } from "../apps/api/test/fixture.mjs";
 import { run } from "../cli/src/cli";
+import { ReslopeClient } from "../cli/src/client";
 
 describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line against a real server", () => {
   const operator = { token: randomBytes(24).toString("hex") };
@@ -227,11 +228,37 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await done("owner", "uploads", "status", handed.id, "--wait")).toMatchObject({ status: "completed", replaces: null, artifact });
     expect(await reslope("owner", "uploads", "cancel", handed.id, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("already_published") });
 
+    // Packing again under the same name must not send what was removed from the folder.
+    writeFileSync(join(folder, "report", "secret.txt"), "Tide secret");
+    const first = await done("owner", "uploads", "handoff", "next.zip");
+    await elsewhere(folder, first.pack.replace("FOLDER", "report"));
+    expect((await elsewhere(folder, "unzip -l next.zip")).stdout).toContain("secret.txt");
+    rmSync(join(folder, "report", "secret.txt"));
     const next = await done("owner", "uploads", "handoff", "next.zip", "--update", artifact.slug);
     await elsewhere(folder, next.pack.replace("FOLDER", "report"));
     await elsewhere(folder, next.send);
     expect(await reslope("owner", "uploads", "publish", next.id)).toMatchObject({ code: 2, err: expect.stringContaining("wrong_target") });
     expect(await done("owner", "uploads", "publish", next.id, "--update", artifact.slug, "--expected-version", next.expectedVersion)).toMatchObject({ artifact: { slug: artifact.slug, versionId: next.id } });
+    const { files } = await done("owner", "info", artifact.slug);
+    expect(files.join()).toContain("about.html");
+    expect(files.join()).not.toContain("secret.txt");
+  }, 60_000);
+
+  it("uploads finds what was published in another way than with its key", async () => {
+    const archive = join(dir, "week.zip"), key = "tide week 2", folder = join(dir, "week");
+    mkdirSync(folder);
+    for (const file of ["index.html", "about.html"]) writeFileSync(join(folder, file), "<!doctype html><title>Week</title><p>Week</p>");
+    await elsewhere(folder, "zip -qr ../week.zip .");
+    // As after an interruption between sending the archive and publishing it.
+    const client = new ReslopeClient({ baseUrl: server!.base, token: actors.owner.token });
+    const id = createHash("sha256").update(JSON.stringify([await client.recoveryIdentity(), key])).digest("hex");
+    const { versionId } = await client.withOperation(id + ":start:0", () => client.openUpload({ package: { source: "archive", name: "week.zip" } }));
+    await client.uploadArchiveChunks(versionId, new Blob([readFileSync(archive)]));
+    expect((await done("owner", "uploads", "operation", key)).publications).toMatchObject([{ status: "retryable", artifact: null, upload: { id: versionId, status: "uploading" } }]);
+    const { artifact } = await done("owner", "uploads", "publish", versionId);
+    expect((await done("owner", "uploads", "operation", key)).publications).toMatchObject([{ status: "completed", artifact, notSaved: [], upload: { id: versionId } }]);
+    await database!.pool.query("DELETE FROM package_jobs WHERE version_id=$1", [versionId]);
+    expect((await done("owner", "uploads", "operation", key)).publications).toMatchObject([{ status: "unknown", artifact: null, upload: null }]);
   }, 60_000);
 
   it("uploads cancels an open one, and lists and retries one that failed", async () => {
@@ -251,7 +278,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await done("team", "uploads", "list")).uploads).toEqual([]);
     expect(await reslope("owner", "uploads", "retry", id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_failed") });
     // The key of publish leads to the upload, and to why nothing was published.
-    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ status: "running", artifact: null, upload: { id, status: "failed" } });
+    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ publications: [{ status: "failed", artifact: null, upload: { id, status: "failed" } }] });
     await database!.pool.query("UPDATE package_jobs SET retryable=1 WHERE version_id=$1", [id]);
     expect(await done("owner", "uploads", "retry", id, "--no-wait")).toMatchObject({ id, reason: null });
     expect(await reslope("owner", "uploads", "status", id, "--wait")).toMatchObject({ code: 1, value: { status: "failed", attempts: 1 } });
@@ -262,7 +289,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
   it("uploads finds a publication by the key that publish takes", async () => {
     const { slug } = await done("owner", "publish", page, "--title", "Keyed tide", "--operation-key", "tide week 1");
-    expect(await done("owner", "uploads", "operation", "tide week 1")).toMatchObject({ status: "completed", artifact: { slug }, upload: null });
+    expect(await done("owner", "uploads", "operation", "tide week 1")).toMatchObject({ publications: [{ status: "completed", artifact: { slug }, upload: null }] });
     expect(await reslope("team", "uploads", "operation", "tide week 1")).toMatchObject({ code: 1, err: expect.stringContaining("operation_not_found") });
     expect(await done("owner", "whoami")).toMatchObject({ uploadLimits: { maxFiles: expect.any(Number) }, dataLimits: { maxDocs: expect.any(Number) } });
   });

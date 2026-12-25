@@ -78,7 +78,8 @@ it("lists submitted archives with fixed fields, and says what is not in the list
 it("shows every state, and only --wait turns a failure into an exit code", async ({ server }) => {
   const ann = person(server), id = await ann.sent();
   expect(await ann.done("uploads", "status", id)).toMatchObject({ id, status: "uploading", receivedFiles: 1, receivedBytes: archive.length, unfinishedFiles: 0, retryable: false });
-  expect((await ann.plain(["uploads", "status", id])).out.join("\n")).toContain("uploads publish " + id);
+  // A folder can have a file named original too, and the server does not say which it is.
+  expect((await ann.plain(["uploads", "status", id])).out.join("\n")).not.toContain("uploads publish");
   expect(await ann.json(["uploads", "status", id, "--wait"])).toMatchObject({ code: 1, value: { status: "uploading" }, error: { code: "not_submitted" } });
 
   const { artifact } = await ann.done("uploads", "publish", id);
@@ -103,7 +104,10 @@ it("reports a published archive whose access was not saved", async ({ server }) 
   await ann.done("uploads", "publish", id);
   Object.assign(server.state.jobs.get(id)!.result!, { visibilityError: "refused" });
   expect(await ann.json(["uploads", "status", id])).toMatchObject({ code: 0, value: { notSaved: ["main-link access: refused"] } });
-  expect(await ann.json(["uploads", "status", id, "--wait"])).toMatchObject({ code: 5, error: { code: "partly_done" } });
+  expect(await ann.json(["uploads", "status", id, "--wait"])).toMatchObject({ code: 5, error: { code: "partly_done", next: expect.stringMatching(/ info page\w+$/) } });
+  // While the server still works on it, nobody knows.
+  Object.assign(server.state.jobs.get(id)!, { status: "processing", result: undefined });
+  expect(await ann.done("uploads", "status", id)).toMatchObject({ notSaved: null });
 });
 
 it("retries only what the server would try again", async ({ server }) => {
@@ -183,6 +187,8 @@ it("hands an archive over with a ticket that is only in the output", async ({ di
   expect(JSON.stringify(handed)).not.toMatch(/elsewhere|rm -rf/);
   expect(curl.slice(0, 6)).toEqual(["curl", "--fail-with-body", "-sS", "-g", "-T", name]);
   expect(curl.at(-1)).toBe(`${server.url}/api/v1/uploads/${handed.id}/handoff`);
+  // zip adds to an archive that is there. Through a pipe it makes a new one.
+  expect(handed.pack).toBe(`(cd FOLDER && zip -qr - .) > ${/-T (.*) -H/.exec(handed.send)![1]}`);
   const [header, ticket] = curl[7].split(": "), transfer = (value: string) => fetch(curl.at(-1)!, { method: "PUT", headers: { [header]: value }, body: archive });
   expect(handed.publish + handed.pack).not.toContain(ticket);
 
@@ -198,6 +204,8 @@ it("hands an archive over with a ticket that is only in the output", async ({ di
   const human = await ann.plain(["uploads", "handoff", "tide.tar.gz"]);
   expect(human.out.join("\n")).toMatch(/tar -czf 'tide\.tar\.gz' -C FOLDER \.[^]*X-Upload-Ticket: aup_[^]*uploads publish ver_/);
   expect(human.err).toEqual([]);
+  expect(human.out.join("\n")).toMatch(/already is replaced[^]*look first: .*uploads status ver_[^]*If nothing has arrived, get a new ticket/);
+  expect(human.out.join("\n")).not.toMatch(/fails, the ticket|works once/);
   const files = (path: string): string[] => readdirSync(path).flatMap(entry => statSync(join(path, entry)).isDirectory() ? files(join(path, entry)) : [readFileSync(join(path, entry), "utf8")]);
   put(dir, "profile/kept", "x");
   expect(files(dir).join("\n")).not.toContain("aup_");
@@ -210,6 +218,7 @@ it("keeps the ticket out of errors, whatever the server answers", async ({ serve
     answering("POST", "/handoff", { error: secret }, 502),
     answering("POST", "/handoff", { ...good, expiresAt: secret }),
     answering("POST", "/handoff", { ...good, headers: { "X-Upload-Ticket": secret + "' ; rm -rf ~ '" } }),
+    ...[400, 418].map(status => answering("POST", "/handoff", { error: secret, code: secret }, status)),
     async (url, init) => String(url).endsWith("/handoff") ? new Response(`{"headers":{"X-Upload-Ticket":${secret}`) : fetch(url, init),
   ];
   for (const fetch of answers) {
@@ -218,10 +227,26 @@ it("keeps the ticket out of errors, whatever the server answers", async ({ serve
     expect(err.join("\n")).not.toContain("aup_");
     expect(JSON.parse(err[0]).error).toMatchObject({ code: "no_ticket", message: expect.stringMatching(/uploads handoff --upload=ver_/) });
   }
+  // The server takes the token everywhere else, so signing in again would not help.
+  const known = { 401: [1, /^personal_sign_in_required$/], 403: [1, /^forbidden$/], 404: [1, /^upload_not_found$/], 409: [4, /^conflict$/], 429: [1, /^rate_limited$/] } as const;
+  for (const [status, [exit, name]] of Object.entries(known)) for (const flags of [[], ["--json"]]) {
+    const body = { error: secret, message: secret, hint: secret, code: secret, currentVersionId: secret };
+    const { code, out, err } = await ann.plain(["uploads", "handoff", "tide.zip", ...flags], { fetch: answering("POST", "/handoff", body, Number(status)) });
+    expect({ code, out }, status).toEqual({ code: exit, out: [] });
+    expect(err.join("\n")).not.toContain("aup_");
+    if (flags.length) expect(JSON.parse(err[0]).error.code).toMatch(name);
+  }
   // A name from the server that is not a file name.
   const { versionId } = await ann.api.openUpload({ package: { source: "archive", name: "tide.zip" } });
   for (const archiveName of ["../tide.zip", "tide.zip\u001b[2J.zip", "tide.sh"])
     expect((await ann.json(["uploads", "handoff", "--upload", versionId], { fetch: answering("POST", "/handoff", { ...good, archiveName }) })).error.code).toBe("no_ticket");
+});
+
+it("promises a ticket no longer than its upload has left, and keeps the reminder out of the command", async ({ server }) => {
+  const ann = person(server), { versionId } = await ann.api.openUpload({ package: { source: "archive", name: "tide.zip" } }), closes = Date.now() + 60_000;
+  const nearly = await ann.json(["uploads", "handoff", "--upload", versionId], { fetch: answering("GET", versionId, { status: "uploading", files: [], partialFiles: [], expiresAt: closes }) });
+  expect(nearly.value).toMatchObject({ expiresAt: closes, publish: expect.stringMatching(new RegExp(`uploads publish ${versionId}$`)), publishNote: expect.stringMatching(/--update SLUG.*RESLOPE_TOKEN/) });
+  expect(await ann.done("uploads", "handoff", "tide.zip")).toMatchObject({ publish: expect.stringMatching(/uploads publish ver_\w+$/), publishNote: "Run it with the same RESLOPE_TOKEN." });
 });
 
 it("checks the call before it opens an upload", async ({ server }) => {
@@ -264,6 +289,18 @@ it("publishes only an archive that arrived in full, and once", async ({ server }
   expect(server.state.sites.size).toBe(1);
 });
 
+it("does not call a publication done without its slug and version", async ({ dir, server }) => {
+  const ann = person(server), id = await ann.sent();
+  const other = { versionId: "ver_other", status: "completed", result: { slug: "bay", versionId: "ver_other" } };
+  for (const body of [{}, null, { slug: "bay" }, { versionId: id }, other, { status: "queued" }, { versionId: id, status: "completed", result: { title: "Bay" } }]) {
+    const { code, value, error } = await ann.json(["uploads", "publish", id], { fetch: answering("POST", "/publications", body) });
+    expect({ code, value, error }, JSON.stringify(body)).toMatchObject({ code: 1, value: undefined, error: { code: "not_confirmed", next: expect.stringMatching(new RegExp(`uploads status ${id}$`)) } });
+  }
+  const file = put(dir, "page.html", page);
+  expect(await ann.json(["publish", file, "--visibility", "team"], { fetch: answering("POST", "/publications", {}) })).toMatchObject({ code: 1, value: undefined });
+  expect((await ann.json(["publish", file, "--visibility", "team"])).code).toBe(0);
+});
+
 it("names what helps when a publication fails or is saved in part", async ({ server }) => {
   const ann = person(server);
   server.state.nextFailure = { error: "Busy", retryable: true };
@@ -272,41 +309,100 @@ it("names what helps when a publication fails or is saved in part", async ({ ser
   expect(failed.error.message).not.toContain("publish/update command");
   const saved = { slug: "bay", title: "Bay", kind: "folder", versionId: "ver_9", url: "/s/bay", visibilityError: "refused" };
   const partly = await ann.json(["uploads", "publish", await ann.sent(), "--visibility", "team"], { fetch: answering("POST", "/publications", saved) });
-  expect(partly).toMatchObject({ code: 5, value: { artifact: { slug: "bay" }, access: null, notSaved: ["main-link access: refused"] }, error: { code: "partly_done", message: expect.stringMatching(/Do not publish it again\..* access bay team/) } });
+  expect(partly).toMatchObject({ code: 5, value: { artifact: { slug: "bay" }, access: null, notSaved: ["main-link access: refused"] }, error: { code: "partly_done", next: expect.stringMatching(/ info bay$/), message: expect.stringMatching(/version ver_9.*Do not publish it again\..*newer version.* access bay$/) } });
+  // Somebody may have published a newer version since, so no command here may change its access or description.
+  for (const [flags, error] of [[["--visibility", "public"], { visibilityError: "newer version" }], [["--description", "Low tide"], { descriptionError: "newer version" }]] as const) {
+    const { out, err } = await ann.plain(["uploads", "publish", await ann.sent(), ...flags], { fetch: answering("POST", "/publications", { ...saved, visibilityError: undefined, ...error }) });
+    expect([...out, ...err].join("\n")).not.toMatch(/access bay public|reslope[^\n]* set |--description/);
+  }
 });
 
 it("finds a publication by the key that publish takes, and by a key of the API", async ({ dir, server }) => {
   const ann = person(server), file = put(dir, "page.html", page), look = (key: string) => ann.json(["uploads", "operation", key]);
-  const { slug, versionId } = await ann.done("publish", file, "--operation-key", "tide week 1");
-  expect((await look("tide week 1")).value).toMatchObject({ key: "tide week 1", status: "completed", artifact: { slug }, upload: null });
-  expect(versionId).toBeUndefined();
+  const { slug } = await ann.done("publish", file, "--operation-key", "tide-week-1");
+  expect((await look("tide-week-1")).value).toMatchObject({ key: "tide-week-1", publications: [{ status: "completed", artifact: { slug }, notSaved: null, upload: null }] });
   await ann.api.withOperation("api-key-1", () => ann.api.createPaste("<p>Tide</p>"));
-  expect((await look("api-key-1")).value).toMatchObject({ status: "completed", artifact: { kind: "single" } });
+  expect((await look("api-key-1")).value.publications).toMatchObject([{ status: "completed", artifact: { kind: "single" } }]);
   await ann.api.withOperation("api-open-1", () => ann.api.openUpload());
-  expect((await look("api-open-1")).value).toMatchObject({ artifact: null, upload: { status: "uploading" } });
+  expect((await look("api-open-1")).value.publications).toMatchObject([{ status: "open", artifact: null, upload: { status: "uploading" } }]);
   expect(await look("nobody")).toMatchObject({ code: 1, value: undefined, error: { code: "operation_not_found", message: expect.stringContaining("nobody") } });
+
+  // The same words for something else that goes to the server as they are.
+  const { slug: second } = await ann.api.withOperation("tide-week-1", () => ann.api.createPaste("<p>Ebb</p>"));
+  const both = (await look("tide-week-1")).value.publications;
+  expect(both.map((row: { artifact: { slug: string } }) => row.artifact.slug)).toEqual([second, slug]);
+  expect(Object.keys(both[0])).toEqual(Object.keys(both[1]));
+  expect((await ann.plain(["uploads", "operation", "tide-week-1"])).out.join("\n")).toMatch(new RegExp(`Two publications[^]*/s/${second} [^]*/s/${slug} `));
 });
 
-it("tells a publication that runs, waits to be repeated, failed or expired", async ({ server }) => {
-  const ann = person(server), id = await ann.failed(true), missing = { error: "Operation not found", code: "operation_not_found" };
+/** Looks up the key "tide" on a server that knows only these steps of it. */
+async function tracing(ann: ReturnType<typeof person>, rows: Record<string, unknown>) {
   const key = createHash("sha256").update(JSON.stringify([await ann.api.recoveryIdentity(), "tide"])).digest("hex");
-  const steps = (rows: Record<string, unknown>): typeof fetch => async (url, init) => {
+  const steps: typeof fetch = async (url, init) => {
     const name = decodeURIComponent(String(url).split("/api/v1/operations/")[1] ?? "");
     if (!name) return fetch(url, init);
     const row = rows[name.replace(key, "KEY")] as { http?: number } | undefined;
-    return Response.json(row ?? missing, { status: row ? row.http ?? 200 : 404, headers: { "Reslope-Api-Version": "1" } });
+    return Response.json(row ?? { error: "Operation not found", code: "operation_not_found" }, { status: row ? row.http ?? 200 : 404, headers: { "Reslope-Api-Version": "1" } });
   };
-  const look = (rows: Record<string, unknown>) => ann.json(["uploads", "operation", "tide"], { fetch: steps(rows) });
-  const opened = { status: "completed", expiresAt: 9, result: { versionId: id } }, running = { status: "running", expiresAt: 9 };
-  expect((await look({ "KEY:start:0": opened })).value).toMatchObject({ status: "retryable", artifact: null, upload: { id } });
+  const { code, value, error } = await ann.json(["uploads", "operation", "tide"], { fetch: steps });
+  return { code, error, rows: value?.publications, text: (await ann.plain(["uploads", "operation", "tide"], { fetch: steps })).out.join("\n") };
+}
+const opened = (versionId: string) => ({ status: "completed", expiresAt: 9, result: { versionId } }), running = { status: "running", expiresAt: 9 }, released = { status: "retryable", expiresAt: 9 };
+const receipt = (slug: string, versionId = "ver_none") => ({ status: "completed", expiresAt: 9, result: { slug, title: slug, kind: "folder", url: "/s/" + slug, versionId } });
+
+it("tells a publication that runs, waits to be repeated, failed or expired", async ({ server }) => {
+  const ann = person(server), open = await ann.sent(), id = await ann.failed(true);
+  for (const rows of [{ "KEY:start:0": opened(open) }, { "KEY:start:0": opened(open), "KEY:commit:0": released }, { "KEY:inline": released }])
+    expect(await tracing(ann, rows)).toMatchObject({ rows: [{ status: "retryable", artifact: null }], text: expect.stringContaining("Repeat the same command") });
   // A job that failed keeps its key reserved, so "running" alone would mislead.
-  expect((await look({ "KEY:start:0": opened, "KEY:commit:0": running })).value).toMatchObject({ status: "running", upload: { status: "failed", reason: "The archive has no page" } });
-  expect((await ann.plain(["uploads", "operation", "tide"], { fetch: steps({ "KEY:start:0": opened, "KEY:commit:0": running }) })).out.join("\n")).toMatch(/but the upload failed[^]*uploads retry/);
-  const second = { status: "completed", expiresAt: 9, result: { slug: "bay", title: "Bay", kind: "folder", url: "/s/bay", versionId: "ver_2" } };
-  expect((await look({ "KEY:start:0": opened, "KEY:start:1": opened, "KEY:commit:1": second })).value).toMatchObject({ status: "completed", artifact: { slug: "bay" } });
-  expect((await look({ "KEY:inline": running })).value).toMatchObject({ status: "running", upload: null });
-  expect(await look({ tide: { http: 410, error: "The recovery window has expired", code: "operation_expired" } })).toMatchObject({ code: 1, value: undefined, error: { code: "operation_expired" } });
-  expect(await look({ tide: { http: 404, error: "Published artifact is no longer available", code: "site_not_found" } })).toMatchObject({ code: 1, error: { code: "artifact_gone" } });
+  const failed = await tracing(ann, { "KEY:start:0": opened(id), "KEY:commit:0": running });
+  expect(failed).toMatchObject({ rows: [{ status: "failed", artifact: null, upload: { id, status: "failed", reason: "The archive has no page" } }], text: expect.stringMatching(/The upload failed[^]*uploads retry/) });
+  expect((await tracing(ann, { "KEY:start:0": opened(id), "KEY:start:1": opened("ver_none"), "KEY:commit:1": receipt("bay") })).rows).toMatchObject([{ status: "completed", artifact: { slug: "bay" } }]);
+  expect((await tracing(ann, { "KEY:inline": running })).rows).toMatchObject([{ status: "running", upload: null }]);
+  const expired = { http: 410, error: "The recovery window has expired", code: "operation_expired" }, gone = { http: 404, error: "Published artifact is no longer available", code: "site_not_found" };
+  expect(await tracing(ann, { tide: expired })).toMatchObject({ code: 1, rows: undefined, error: { code: "operation_expired" } });
+  expect(await tracing(ann, { tide: gone })).toMatchObject({ code: 1, error: { code: "artifact_gone" } });
+  // Neither may hide what the key stands for in the other way.
+  for (const row of [expired, gone]) {
+    const both = await tracing(ann, { tide: row, "KEY:inline": receipt("bay") });
+    expect(both).toMatchObject({ code: 0, rows: [{ status: "unavailable", reason: expect.any(String), artifact: null }, { status: "completed", reason: null, artifact: { slug: "bay" } }] });
+    expect(Object.keys(both.rows[0])).toEqual(Object.keys(both.rows[1]));
+  }
+});
+
+it("never advises to repeat what may be published already", async ({ server }) => {
+  const ann = person(server), id = await ann.sent(), { artifact } = await ann.done("uploads", "publish", id);
+  for (const commit of [undefined, released]) {
+    const { rows, text } = await tracing(ann, { "KEY:start:0": opened(id), ...commit && { "KEY:commit:0": commit } });
+    expect(rows).toMatchObject([{ status: "completed", artifact, notSaved: [], upload: { id } }]);
+    expect(text).toMatch(/published in another way/);
+    expect(text).not.toMatch(/nothing is published|repeat/i);
+  }
+  expect((await tracing(ann, { tide: opened(id) })).rows).toMatchObject([{ status: "completed", artifact }]);
+  // Six hours later only the receipt of the opening is left.
+  server.state.jobs.delete(id);
+  for (const rows of [{ "KEY:start:0": opened(id) }, { "KEY:start:0": opened(id), "KEY:commit:0": released }, { tide: opened(id) }]) {
+    const lost = await tracing(ann, rows);
+    expect(lost.rows).toMatchObject([{ status: "unknown", artifact: null, notSaved: null, upload: null }]);
+    expect(lost.text).toMatch(/result is unknown[^]*reslope [^\n]*find/);
+    expect(lost.text).not.toMatch(/nothing is published|repeat/i);
+  }
+});
+
+it("takes access and description from the end of the upload, not from its receipt", async ({ server }) => {
+  const ann = person(server), id = await ann.sent(), { artifact } = await ann.done("uploads", "publish", id), job = server.state.jobs.get(id)!, result = job.result!;
+  const steps = { "KEY:start:0": opened(id), "KEY:commit:0": receipt(artifact.slug, id) };
+  job.result = { ...result, visibilityError: "not allowed" };
+  const refused = await tracing(ann, steps);
+  expect(refused).toMatchObject({ rows: [{ status: "completed", notSaved: ["main-link access: not allowed"] }], text: expect.stringContaining("not saved with it: main-link access: not allowed") });
+  Object.assign(job, { status: "processing", result: undefined });
+  expect(await tracing(ann, steps)).toMatchObject({ rows: [{ status: "running", artifact: { slug: artifact.slug }, notSaved: null }], text: expect.stringContaining("still sets the access") });
+  Object.assign(job, { status: "failed", retryable: false, error: "Refused" });
+  const failed = await tracing(ann, steps);
+  expect(failed).toMatchObject({ rows: [{ status: "failed", artifact: { slug: artifact.slug }, notSaved: null }], text: expect.stringMatching(/Published: [^]*may not be saved/) });
+  expect(failed.text).not.toMatch(/publish the files again/);
+  server.state.jobs.delete(id);
+  expect(await tracing(ann, steps)).toMatchObject({ rows: [{ status: "completed", notSaved: null }], text: expect.stringMatching(/does not say here[^]* access page/) });
 });
 
 it("prints nothing from the server that a terminal would obey", async ({ server }) => {
