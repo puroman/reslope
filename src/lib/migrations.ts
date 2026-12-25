@@ -43,4 +43,10 @@ ALTER TABLE device_grants ADD COLUMN name TEXT;
 ALTER TABLE device_grants ADD COLUMN scopes TEXT;
 ALTER TABLE device_grants ADD COLUMN token_expires_at BIGINT;`,
   },
+  {
+    // The personal token that made a change. Older entries do not name one.
+    id: "0006-token-log",
+    sql: `ALTER TABLE admin_log ADD COLUMN token_id TEXT;
+ALTER TABLE rbac_audit ADD COLUMN token_id TEXT;`,
+  },
 ];

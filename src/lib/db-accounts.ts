@@ -1,4 +1,4 @@
-import { first, rbacQuery, rbacTransaction } from "@/lib/db";
+import { first, joinTransaction, rbacQuery, rbacTransaction } from "@/lib/db";
 import {
   createId, toDeviceGrant, toOauthAuthorization, toOauthClient, toOauthConnection, toOauthToken, toOidcFlow, toPublishToken, toSession, toUser, tuples,
   UserCodeConflictError, type CreateOidcFlowInput, type CreateSessionInput, type DeviceGrant, type PublishToken, type UpsertUserInput,
@@ -54,8 +54,10 @@ export function getUser(id: string): Promise<User | null> {
   return first(toUser, "SELECT * FROM users WHERE id=$1", id);
 }
 
-export function getUserByVerifiedEmail(email: string): Promise<User | null> {
-  return first(toUser, "SELECT * FROM users WHERE email_verified AND lower(email)=lower($1) ORDER BY created_at, id LIMIT 1", email);
+/** Several accounts can have verified one address. Without `id` the oldest counts, with it only that account. */
+export function getUserByVerifiedEmail(email: string, id: string | null = null): Promise<User | null> {
+  return first(toUser, `SELECT * FROM users WHERE email_verified AND lower(email)=lower($1) AND id=COALESCE(CAST($2 AS TEXT),id)
+    ORDER BY created_at, id LIMIT 1`, email, id);
 }
 
 export async function searchUsers(q: string, viewerId: string, limit = 10): Promise<User[]> {
@@ -64,7 +66,7 @@ export async function searchUsers(q: string, viewerId: string, limit = 10): Prom
 
 /** `at` null enables the account again. False when it already is in the asked state. */
 export async function setUserDisabled(id: string, at: number | null, reason: string | null): Promise<boolean> {
-  const changed = await rbacTransaction(q => q(
+  const changed = await joinTransaction(q => q(
     `UPDATE users SET disabled_at=$1, disabled_reason=$2, updated_at=$3
      WHERE id=$4 AND disabled_at IS ${at === null ? "NOT NULL" : "NULL"} RETURNING id`,
     [at, at === null ? null : reason, at ?? Date.now(), id]));
@@ -73,7 +75,7 @@ export async function setUserDisabled(id: string, at: number | null, reason: str
 
 /** How many were still valid. Takes the shared lock: a change that already checked this access commits first. */
 async function revoke(table: "sessions" | "publish_tokens" | "oauth_tokens", at: number, which: string, ...params: (string | null)[]): Promise<number> {
-  const revoked = await rbacTransaction(q => q(
+  const revoked = await joinTransaction(q => q(
     `UPDATE ${table} SET revoked_at=$1 WHERE revoked_at IS NULL AND ${which} RETURNING id`, [at, ...params]));
   return revoked.length;
 }

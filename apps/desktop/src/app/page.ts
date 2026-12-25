@@ -1,5 +1,6 @@
 import { translatorFor } from "@reslope/contracts/i18n";
-import type { Bridge, Screen, State } from "./calls";
+import type { Bridge, Screen, State, Trouble } from "./calls";
+import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 
 declare global { interface Window { reslope: Bridge } }
@@ -40,9 +41,9 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], trouble: null, mac: true };
+let state: State = { servers: [], trouble: null, signingIn: null, mac: true };
 let screen: Screen | null = null, menu = false, removing: string | null = null;
-let form: { address: string; problem?: Problem; shown?: string; checking?: boolean } = { address: "" };
+let form: { address: string; problem?: Problem; shown?: string; release?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
 
@@ -51,12 +52,27 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 function go(next: typeof screen) {
   turn++;
+  // Also one that has not started yet, because the server takes a while to answer.
+  if (next !== "sign-in") void app.stopSignIn();
   screen = next;
   menu = false;
   removing = null;
   form = { address: "" };
   draw();
   document.querySelector<HTMLElement>("[data-first]")?.focus();
+}
+
+/** Starts a sign-in and shows it. If the person is still signed in, there is none, and the server shows. */
+async function signIn(start: () => Promise<void>) {
+  const mine = ++turn;
+  form = { ...form, checking: true };
+  draw();
+  await start();
+  const next = await app.state();
+  // What came in between has already stopped this one, and may have started another.
+  if (mine !== turn) return;
+  state = next;
+  go(state.signingIn ? "sign-in" : null);
 }
 
 function openServer(id: string) {
@@ -79,19 +95,20 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   try {
     result = await app.check(address, allowInsecureHttp);
     if (mine !== turn) return;
-    if (!("problem" in result)) await app.add();
+    if (!("problem" in result)) {
+      if (result.signIn) return await signIn(app.add);
+      await app.add();
+      if (mine === turn) go(null);
+      return;
+    }
   } catch { result = { problem: "invalid", address }; }
   if (mine !== turn) return;
-  if ("problem" in result) {
-    form = { address, problem: result.problem, shown: result.address };
-    draw();
-    const field = document.querySelector<HTMLInputElement>(result.problem === "insecure" ? "#allow" : "#address")!;
-    field.focus();
-    // The field is new, and its caret would be in front of the address.
-    if (field.id === "address") field.setSelectionRange(field.value.length, field.value.length);
-    return;
-  }
-  go("sign-in");
+  form = { address, problem: result.problem, shown: result.address, release: result.release };
+  draw();
+  const field = document.querySelector<HTMLInputElement>(result.problem === "insecure" ? "#allow" : "#address")!;
+  field.focus();
+  // The field is new, and its caret would be in front of the address.
+  if (field.id === "address") field.setSelectionRange(field.value.length, field.value.length);
 }
 
 const problems: Record<Problem, [icon: string, title: string, text: string]> = {
@@ -100,7 +117,7 @@ const problems: Record<Problem, [icon: string, title: string, text: string]> = {
   unreachable: ["cloud-off", t("No answer from {address}"), t("Check the address and your connection. Some servers can only be reached on a company network or VPN.")],
   moved: ["circle-alert", t("{address} sends you to another address"), t("Open it in your browser, then enter the address that the browser shows.")],
   other: ["circle-alert", t("This isn’t a Reslope server"), t("Something answered at this address, but it isn’t Reslope. If Reslope lives under a path, include it: example.test/reslope.")],
-  old: ["circle-arrow-up", t("This server runs an older Reslope"), t("The app needs 0.3.0 or newer. Ask the person who runs the server to update it. It still works in your browser.")],
+  old: ["circle-arrow-up", t("This server runs an older Reslope"), t("The app needs 0.3.1 or newer. Ask the person who runs the server to update it. It still works in your browser.")],
   new: ["circle-arrow-up", t("This server needs a newer app"), t("Update the app to use this server. It still works in your browser.")],
 };
 /** The app says "Mac" as the prototype does, and "computer" on other systems. */
@@ -111,7 +128,7 @@ const insecureText = () => state.mac
 function message(problem: Problem) {
   const [name, title, text] = problems[problem];
   return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert" }, icon(name),
-    h("div", {}, h("b", {}, t(title, { address: form.shown ?? "" })), h("span", {}, problem === "insecure" ? insecureText() : text)));
+    h("div", {}, h("b", {}, problem === "old" && form.release ? t("This server runs Reslope {release}", { release: form.release }) : t(title, { address: form.shown ?? "" })), h("span", {}, problem === "insecure" ? insecureText() : text)));
 }
 
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
@@ -139,25 +156,89 @@ function addScreen() {
     h("div", { class: "acts" }, send, button(t("Cancel"), "btn ghost", () => go(null)))));
 }
 
+/** What a sign-in that did not work, or a session that cannot be used, looks like. `declined` and `expired` are one screen in the prototype. */
+function reason(step: Exclude<Step, "starting" | "waiting" | "done">, { name, address, account = "", expected, release }: Omit<SigningIn, "step">): Child[] {
+  const say = (drawing: string, tone: string, title: string, text: string) => [glyph(drawing, tone), h("h1", {}, title), h("p", {}, text)];
+  switch (step) {
+    case "declined": case "expired": return say("circle-x", "danger", t("Sign-in wasn’t approved"),
+      t("{address} said the request was declined or timed out.", { address }));
+    case "wrong-account": return say("user-round-check", "warn", t("You signed in as {account}", { account }),
+      t("{name} belongs to {expected} in this app. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
+    case "offline": return say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
+    case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), t("It got too many requests. Wait a minute, then try again."));
+    case "too-old": return say("circle-arrow-up", "warn", release ? t("This server runs Reslope {release}", { release }) : t("This server runs an older Reslope"),
+      t("The app needs 0.3.1 or newer. Ask the person who runs the server to update it. It still works in your browser."));
+    case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
+      ? t("The app keeps it only in a password store, such as GNOME Keyring or KWallet. This computer offers “{keychain}”, or the store is locked.", { keychain: state.keychain })
+      : t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now."));
+    case "off": return say("circle-alert", "warn", t("{name} has no sign-in", { name }), t("Everyone sees the same there."));
+  }
+}
+
+/** In place of the interface, for a person whose session cannot be opened. */
+const stopped = (step: Extract<Trouble, "busy" | "too-old" | "storage">) =>
+  card(...reason(step, current() ?? { name: "", address: "" }), h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true })));
+
+const signInButton = () => h("button", { type: "button", class: "btn primary", disabled: form.checking, "data-first": true, click: () => void signIn(app.signIn) },
+  form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : t("Sign in"));
+
+function signInScreen() {
+  const back = button(t("Cancel"), "btn ghost", () => go(null));
+  const now = state.signingIn;
+  if (!now) {
+    const { name = "", address = "" } = current() ?? {};
+    return card(glyph("globe"), h("h1", {}, t("Sign in to {name}", { name })), h("p", {}, t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
+      h("div", { class: "acts" }, signInButton(), back));
+  }
+  const { step, name, address, expected, account = "", release } = now;
+  if (step === "starting" || step === "waiting") {
+    const open = step === "waiting";
+    return card(glyph("globe"), h("h1", {}, t("Finish signing in in your browser")),
+      h("p", {}, expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
+        : t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })),
+      h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, t("Waiting for your browser…"))),
+      h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": true, disabled: !open }),
+        !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress(), { disabled: !open }), back));
+  }
+  if (step === "done") {
+    return card(glyph("check", "good"), h("h1", {}, t("Signed in to {name}", { name })),
+      h("div", { class: "rows" }, h("div", { class: "row" }, h("i", { class: "who", "aria-hidden": "true" }, [...account][0]?.toUpperCase()),
+        h("div", { class: "main" }, h("b", {}, account), h("small", {}, release ? `${address} · Reslope ${release}` : address)))),
+      h("div", { class: "acts" }, button(t("Open {name}", { name }), "btn primary", () => go(null), { "data-first": true })));
+  }
+  const again = step !== "too-old" && step !== "off";
+  return card(...reason(step, now), h("div", { class: "acts" },
+    again && button(t("Try again"), "btn primary", () => void app.signInAgain(), { "data-first": true }), again ? back : button(t("Back"), "btn", () => go(null), { "data-first": true })));
+}
+
+function askToRemove(id: string) {
+  removing = id;
+  draw();
+  document.querySelector<HTMLElement>(".dialog button")?.focus();
+}
+
 const screens = {
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, t("Add a server to see your team’s work.")),
     h("div", { class: "rows clip" }, h("button", { type: "button", class: "pick", "data-first": true, click: () => go("add") }, icon("server", 18),
       h("span", {}, h("b", {}, t("Add a server")), h("small", {}, t("You need its address and an account"))), icon("chevron-right")))),
   add: addScreen,
-  "sign-in": () => {
-    const { name = "", address = "" } = current() ?? {};
-    return card(glyph("globe"), h("h1", {}, t("Signing in isn’t available yet")),
-      h("p", {}, t("{name} is in your list of servers. A later version of the app will open your browser here, so that you can sign in.", { name })),
-      h("div", { class: "rows" }, h("div", { class: "row" }, h("div", { class: "main" }, h("b", {}, name), h("small", {}, address)))),
-      h("div", { class: "msg" }, icon("circle-alert"), h("span", {}, t("Until then you see only what the server shows without an account."))),
-      h("div", { class: "acts" }, button(t("Open {name}", { name }), "btn primary", () => go(null), { "data-first": true })));
-  },
+  "sign-in": signInScreen,
   // Nothing to press. It appears only when the page takes a while.
   loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
   ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, t("This can happen when the computer runs out of memory. The server isn’t affected.")),
     h("div", { class: "acts" }, button(t("Reload page"), "btn primary", () => void app.retry(), { "data-first": true }))),
   down: () => card(glyph("cloud-off", "warn"), h("h1", {}, t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
     h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true }))),
+  "signed-out": () => {
+    const { id = "", name = "", account = "" } = current() ?? {};
+    return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
+      h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account })),
+      h("div", { class: "acts" }, signInButton(),
+        button(t("Remove"), "btn ghost", () => askToRemove(id))));
+  },
+  busy: () => stopped("busy"),
+  "too-old": () => stopped("too-old"),
+  storage: () => stopped("storage"),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
     h("div", { class: "scroll" }, h("div", { class: "col" },
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, t("You sign in to each server separately."))),
@@ -165,11 +246,7 @@ const screens = {
       state.servers.length > 0 && h("div", { class: "rows" }, ...state.servers.map(({ id, name, address, saved }) => h("div", { class: "row", "data-id": id },
         h("div", { class: "main" }, h("b", {}, name), h("small", {}, saved ? address : t("{address} · until you quit", { address }))),
         button(t("Open"), "btn sm", () => openServer(id)),
-        button(icon("trash"), "btn ghost icon", () => {
-          removing = id;
-          draw();
-          document.querySelector<HTMLElement>(".dialog button")?.focus();
-        }, { "aria-label": t("Remove {name}", { name }) }))))))),
+        button(icon("trash"), "btn ghost icon", () => askToRemove(id), { "aria-label": t("Remove {name}", { name }) }))))))),
 };
 
 function strip() {

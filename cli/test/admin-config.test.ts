@@ -173,7 +173,7 @@ it("says when nobody knows whether a change was saved, and does not send it twic
 it("passes on the refusal and says who may", async ({ server }) => {
   const personal = server.token("ann@example.com");
   for (const command of [["get"], ["set", "createPolicy=token", "--yes"], ["unset", "createPolicy", "--dry-run"]])
-    expect(await config(server, { token: personal })(...command, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringContaining("only the operator token") } });
+    expect(await config(server, { token: personal })(...command, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringContaining("the operator token") } });
 });
 
 it("says what the settings do to people, apps and artifacts that are there already", async ({ server }) => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { InsufficientScopeError, TokenRejectedError } from "../auth";
+import { RoleRequiredError } from "../sign-in/errors";
 import { limits } from "../config";
 import { CommentImageError, QuotaExceededError, SourceChangedError, UploadConflictError } from "../errors";
 import { SKILL_VERSION_HEADER, getSkillVersion } from "../publish-skill";
@@ -22,7 +23,7 @@ function details(cause: object) {
   if (cause instanceof UploadConflictError || cause instanceof SourceChangedError) return { code: cause.code, retryable: cause.retryable };
   if (cause instanceof CommentImageError || cause instanceof TokenRejectedError) return { code: cause.code };
   if (cause instanceof QuotaExceededError) return { code: cause.code, details: cause.details };
-  if (cause instanceof InsufficientScopeError) return { code: cause.code, scope: cause.scope };
+  if (cause instanceof InsufficientScopeError || cause instanceof RoleRequiredError) return { code: cause.code, scope: cause.scope };
   if (cause instanceof SharingRuleError) return { code: cause.code, revision: cause.revision };
   if (cause instanceof PayloadTooLargeError)
     return { code: "inline_upload_too_large", limitBytes: limits.inlineUploadMaxBytes, effect: "none", recovery: "upload_files" };

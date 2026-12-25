@@ -505,7 +505,7 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
       expect(await store.getSite(id)).toMatchObject({ ownerId: user.id, tenantId: "init", editToken: "" });
       expect(await store.claimSiteAudited(id, user.id, audit(id))).toBe(false);
       expect(await store.listAudit(id)).toHaveLength(2);
-      expect(await store.listAdminLog({ targetId: id, limit: 5 })).toStrictEqual([log]);
+      expect(await store.listAdminLog({ targetId: id, limit: 5 })).toStrictEqual([{ ...log, token: null }]);
       expect((await store.listAdminLog({ limit: 1 }))).toHaveLength(1);
       expect(await store.hasRecentAdminLog(user.id, "site.assign_owner", id, 5)).toBe(true);
       expect(await store.hasRecentAdminLog(user.id, "site.assign_owner", id, 6)).toBe(false);

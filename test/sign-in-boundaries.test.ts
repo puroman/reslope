@@ -106,11 +106,15 @@ it("requires a browser and same origin for token changes, and enforces both limi
   const { token, id } = await valid.json();
   expect(id).toBe(sha256hex(token));
   const bearer = "Bearer " + token;
-  expect((await GET(browser(cookie, bearer))).status).toBe(401);
+  // A token is recognised here, but only one with the power "sign-ins" may go on.
+  expect((await GET(browser(cookie, bearer))).status).toBe(403);
   expect((await issue("child", origin, bearer)).status).toBe(401);
-  for (const headers of [new Headers({ cookie, origin: "null" }), new Headers({ cookie, origin, authorization: bearer })]) {
+  for (const [headers, status] of [
+    [new Headers({ cookie, origin: "null" }), 401],
+    [new Headers({ cookie, origin, authorization: bearer }), 403],
+  ] as const) {
     const result = await DELETE(new Request(origin, { method: "DELETE", headers }), { params: Promise.resolve({ id }) });
-    expect(result.status).toBe(401);
+    expect(result.status).toBe(status);
   }
   for (let index = 1; index < 100; index++) {
     await insertPublishToken({ id: sha256hex(randomUUID()), name: "fixture", userId: user.id, createdAt: Date.now() });
