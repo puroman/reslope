@@ -83,6 +83,7 @@ it("shows that it is asking, asks once, and hands over the server it found", asy
   await act(async () => { button().click(); button().click(); });
   assert.equal(button().textContent, "Checking…");
   assert.equal(button().getAttribute("aria-busy"), "true");
+  assert.equal(button().getAttribute("aria-label"), "Checking…");
   assert.equal(button().getAttribute("aria-disabled"), "true");
   assert.ok(button().querySelector('[role="progressbar"]'));
   await press();
