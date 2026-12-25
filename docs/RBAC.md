@@ -198,8 +198,8 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
 - Giving the same role twice changes nothing. Giving a different one needs `PATCH`. A stale
   `expectedRevision` returns 409.
 - `GET` of `sharing` names the `revision` of the main link. Send it back as `expectedRevision`, and a change is
-  refused with 409 if somebody changed the link in between. This needs the feature `sharing-confirmation`; other
-  servers answer 400.
+  refused with 409 if the link, who may edit through it, or the owner changed in between. This needs the feature
+  `sharing-confirmation`; other servers answer 400.
 - The browser sends the `accountId` shown when you confirm the claim. If it is missing or the
   signed-in account has changed, the request returns 409 and nothing moves. Only listed IDs still owned
   by this browser move. Token clients that omit `siteIds` claim all eligible artifacts in the browser.
