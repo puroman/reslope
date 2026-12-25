@@ -1,7 +1,9 @@
 import { createArtifactClient } from "@reslope/client";
 import { createRequests, RequestError, type SessionCookie } from "@reslope/connections/requests";
 import { describe, expect, it } from "vitest";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { rbacQuery } from "@/lib/db";
+import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { appServers, installApp, installServer, platform, secrets, sent, stack, type Person, type Sent } from "./fixtures/app-servers";
 
 appServers();
@@ -28,8 +30,8 @@ function install(kind: Kind) {
   return { app, kept, inits, network, restart, requests: restart() };
 }
 
-async function one(kind: Kind, baseUrl = "https://one.example.org") {
-  const server = installServer(baseUrl), installed = install(kind);
+async function one(kind: Kind, baseUrl = "https://one.example.org", older = false) {
+  const server = Object.assign(installServer(baseUrl), { older }), installed = install(kind);
   const ada = await server.person("Ada"), { id } = await installed.app.connect(ada);
   const fetch = installed.requests.fetchFor(id), read = () => fetch(baseUrl + "/api/v1/feed");
   return { server, ada, id, fetch, read, ...installed };
@@ -37,6 +39,8 @@ async function one(kind: Kind, baseUrl = "https://one.example.org") {
 
 const count = (path: string, method?: string) => sent.filter(item => item.path === path && (!method || item.method === method)).length;
 const openings = () => count("/api/v1/auth/app-session", "POST");
+const questions = () => sent.filter(({ owner, path }) => owner !== "app" && path === "/api/v1/auth/me").length;
+const json = (method: string, data: unknown): RequestInit => ({ method, body: JSON.stringify(data), headers: { "content-type": "application/json" } });
 const endSessions = (person: Person) => person.server.inside(() =>
   rbacQuery("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND grant_id IS NOT NULL", [Date.now(), person.id]));
 const owners = (server: Server, title: string) => server.inside(async () =>
@@ -50,6 +54,12 @@ const failure = (work: Promise<unknown>) => work.then(() => "no failure", error 
 const because = (reason: string, unconfirmed = false) => ({ ok: false, reason, unconfirmed });
 const on = (path: string, fault: Response | "undelivered" | "lost" | "silent" | "redirected", method?: string) => (request: Sent) =>
   request.path === path && (!method || request.method === method) ? fault instanceof Response ? fault.clone() : fault : undefined;
+/** Holds something until `open` is called. `reached` says that it got there. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>(resolve => { open = resolve; });
+  return { open: () => open(), reached: false, async pass() { this.reached = true; await opened; } };
+}
 /** Until the condition holds, for a step inside a call that has not answered yet. */
 async function when(condition: () => boolean) {
   for (let i = 0; !condition(); i++) {
@@ -73,6 +83,82 @@ function expectNoLeak(people: Map<string, string>) {
   expect(seen).toBeGreaterThan(0);
 }
 
+describe.each(kinds.flatMap(kind => [[kind, false], [kind, true]] as const))("%s, older server: %s", (kind, older) => {
+  const start = () => one(kind, undefined, older);
+
+  it("answers what depends on the person in full after the session has ended", async () => {
+    const { server, ada, fetch, app } = await start(), api = server.baseUrl + "/api/v1/";
+    const send = async (path: string, init?: RequestInit) => {
+      const answer = await fetch(api + path, init), text = await answer.text();
+      expect(answer.ok, path + text).toBe(true);
+      return JSON.parse(text);
+    };
+    const { slug } = await send("artifacts", publication("Zebrafish"));
+    await send(`artifacts/${slug}/tags`, json("PUT", { tags: ["zebrafish"] }));
+    const { token } = await send(`artifacts/${slug}/shares`, json("POST", { policy: "login" }));
+    const scope = { folderId: null, enabled: true, policy: { audience: "private", comments: true } };
+    await send("me/sharing/scopes", json("POST", { ...scope, confirmation: (await send("me/sharing/scopes", json("POST", scope))).confirmation }));
+    const collection = (await send("me/sharing/scopes")).url.split("/").pop();
+    await server.inside(async () => {
+      await flushAfterResponseForTests();
+      const now = Date.now(), later = now + 600_000;
+      await rbacQuery(`INSERT INTO package_jobs (version_id,owner_key,title,payload,state,stage,processed,total,lease_until,available_at,created_at,expires_at)
+        VALUES ('fixture',$1,'Survey','{}','processing','extracting',2,4,$2,$2,$3,$2)`, ["u:" + ada.id, later, now]);
+    });
+    const approval = new URL((await app.start(server.baseUrl)).address).search;
+    for (const [path, pick, expected] of [
+      ["search?q=zebrafish", answer => answer.results.length, 1],
+      ["tags", answer => answer.tags.length, 1],
+      ["shares/" + token, answer => answer.kind, "read"],
+      ["collections/" + collection, answer => [answer.state, answer.items.length], ["ready", 1]],
+      ["uploads/jobs", answer => answer.jobs.length, 1],
+      ["oauth/authorize" + approval, answer => answer.kind, "consent"],
+      ["auth/me?controls=feed", answer => answer.user?.id, ada.id],
+      [`artifacts/${slug}/editor`, answer => answer.mode, "source"],
+      ["artifacts/" + slug, answer => answer.title, "Zebrafish"],
+    ] as [string, (answer: any) => unknown, unknown][]) {
+      expect(pick(await send(path)), path).toEqual(expected);
+      await endSessions(ada);
+      expect(pick(await send(path)), path + " after the end").toEqual(expected);
+    }
+  });
+
+  it("publishes once and for the right person after the session has ended", async () => {
+    const { server, ada, fetch } = await start(), address = server.baseUrl + "/api/v1/artifacts";
+    // Without a session this server would take the artifact from an anonymous visitor.
+    await fetch(address, publication("First"));
+    await endSessions(ada);
+    expect((await fetch(address, publication("Second"))).status).toBe(200);
+    expect([await owners(server, "First"), await owners(server, "Second")]).toEqual([[ada.id], [ada.id]]);
+    expect(sent.filter(({ path, method }) => path === "/api/v1/artifacts" && method === "POST").map(({ status }) => status)).toEqual(older ? [200, 200] : [200, 401, 200]);
+  });
+
+  it("opens exactly one session for 20 requests at once on an ended one", async () => {
+    const { ada, read } = await start();
+    expect((await read()).status).toBe(200);
+    await endSessions(ada);
+    const answers = await Promise.all(Array.from({ length: 20 }, read));
+    expect(answers.map(answer => answer.status)).toEqual(Array(20).fill(200));
+    expect(openings()).toBe(2);
+    // The browser's own cookie store adds the ended one. The module sends the token alone.
+    if (kind === "phone") expect(sent.filter(request => request.path === "/api/v1/auth/app-session").map(({ headers }) => headers.get("cookie"))).toEqual([null, null]);
+  });
+
+  it("asks who is signed in only before the first request, unless the server ignores the account", async () => {
+    const { server, ada, fetch, read } = await start();
+    await read();
+    await fetch(server.baseUrl + "/api/v1/artifacts", publication("Dunes"));
+    await read();
+    expect(questions()).toBe(older ? 3 : 1);
+    // As after an update of the server, and after its return to the older release.
+    server.older = !older;
+    for (let i = 0; i < 3; i++) await read();
+    expect(questions()).toBe(older ? 4 : 3);
+    await endSessions(ada);
+    expect((await (await read()).json()).viewer.userId).toBe(ada.id);
+  });
+});
+
 describe.each(kinds)("%s", kind => {
   it("carries the shared client, also on a server under a path", async () => {
     const { server, ada, id, fetch, inits } = await one(kind, "https://two.example.org/team");
@@ -89,17 +175,6 @@ describe.each(kinds)("%s", kind => {
     expect(own.filter(({ headers }) => headers.has("authorization")).map(({ headers }) => headers.get("cookie"))).toEqual([null]);
     expect(new Set(inits.map(init => init.redirect))).toEqual(new Set(["error"]));
     expect(new Set(inits.map(init => init.credentials))).toEqual(new Set([kind === "phone" ? "omit" : "include"]));
-  });
-
-  it("opens exactly one session for 20 requests at once on an ended one", async () => {
-    const { ada, read } = await one(kind);
-    expect((await read()).status).toBe(200);
-    await endSessions(ada);
-    const answers = await Promise.all(Array.from({ length: 20 }, read));
-    expect(answers.map(answer => answer.status)).toEqual(Array(20).fill(200));
-    expect(openings()).toBe(2);
-    // The browser's own cookie store adds the ended one. The module sends the token alone.
-    if (kind === "phone") expect(sent.filter(request => request.path === "/api/v1/auth/app-session").map(({ headers }) => headers.get("cookie"))).toEqual([null, null]);
   });
 
   it("repeats a read that arrives with the old session after a new one was opened", async () => {
@@ -130,46 +205,28 @@ describe.each(kinds)("%s", kind => {
     expect([count("/api/v1/artifacts/missing"), count("/api/v1/admin/overview")]).toEqual([1, 1]);
   });
 
-  it("asks for a good session where the server would answer an anonymous visitor", async () => {
-    const { server, ada, fetch } = await one(kind);
-    const { slug } = await (await fetch(server.baseUrl + "/api/v1/artifacts", publication("Dunes"))).json();
-    await endSessions(ada);
-    expect((await (await fetch(server.baseUrl + "/api/v1/auth/me?controls=feed")).json()).user.id).toBe(ada.id);
-    await endSessions(ada);
-    expect((await (await fetch(`${server.baseUrl}/api/v1/artifacts/${slug}/editor`)).json()).mode).toBe("source");
-  });
-
-  it("repeats only once", async () => {
-    const { server, ada, read } = await one(kind);
-    await read();
-    await endSessions(ada);
-    server.fault = on("/api/v1/feed", Response.json({}, { status: 401 }));
-    expect((await read()).status).toBe(401);
-    expect([count("/api/v1/feed"), openings()]).toEqual([3, 2]);
-  });
-
-  it("publishes once and for the right person after the session has ended", async () => {
-    const { server, ada, fetch } = await one(kind);
-    // Without a session this server would take the artifact from an anonymous visitor.
-    await fetch(server.baseUrl + "/api/v1/artifacts", publication("First"));
-    await endSessions(ada);
-    expect((await fetch(server.baseUrl + "/api/v1/artifacts", publication("Second"))).status).toBe(200);
-    expect([await owners(server, "First"), await owners(server, "Second")]).toEqual([[ada.id], [ada.id]]);
-    expect(count("/api/v1/artifacts", "POST")).toBe(2);
-  });
-
-  it("never repeats a write, whatever the server says", async () => {
-    const { server, ada, fetch } = await one(kind);
-    for (const status of [401, 403, 404]) {
-      server.fault = async request => {
-        if (request.path !== "/api/v1/artifacts") return;
-        await rbacQuery("UPDATE sessions SET revoked_at=1 WHERE user_id=$1 AND grant_id IS NOT NULL", [ada.id]);
-        return Response.json({}, { status });
-      };
+  it("repeats a refused request only once, and nothing that was refused otherwise", async () => {
+    const { server, fetch, read } = await one(kind);
+    const refuse = (body: object, status = 401) => { server.fault = request => /feed$|artifacts$/.test(request.path) ? Response.json(body, { status }) : undefined; };
+    const publish = () => fetch(server.baseUrl + "/api/v1/artifacts", publication("Dunes"));
+    refuse({ code: "session_ended" });
+    expect([(await read()).status, await (await publish()).json()]).toEqual([401, { code: "session_ended" }]);
+    expect([count("/api/v1/feed"), count("/api/v1/artifacts"), openings()]).toEqual([2, 2, 1]);
+    for (const [body, status] of [[{}, 401], [{ code: "unauthorized" }, 401], [{ code: "session_ended" }, 403], [{}, 404]] as const) {
+      refuse(body, status);
       sent.length = 0;
-      expect((await fetch(server.baseUrl + "/api/v1/artifacts", publication("Dunes"))).status).toBe(status);
-      expect(count("/api/v1/artifacts")).toBe(1);
+      expect([(await read()).status, (await publish()).status]).toEqual([status, status]);
+      expect([count("/api/v1/feed"), count("/api/v1/artifacts")]).toEqual([1, 1]);
     }
+  });
+
+  it("names the person in every request with the session, and in no other", async () => {
+    const { server, ada, id, fetch, read } = await one(kind);
+    await read();
+    await fetch(server.baseUrl + "/api/v1/artifacts", publication("Dunes"));
+    await fetch(server.baseUrl + "/api/v1/instance", { credentials: "omit" });
+    expect(sent.filter(({ owner }) => owner === id).map(({ path, headers }) => [path, headers.get(ACCOUNT_HEADER)])).toEqual([
+      ["/api/v1/auth/me", null], ["/api/v1/auth/app-session", null], ["/api/v1/feed", ada.id], ["/api/v1/artifacts", ada.id], ["/api/v1/instance", null]]);
   });
 
   it("does not repeat a write whose answer got lost, and says so", async () => {
@@ -183,13 +240,121 @@ describe.each(kinds)("%s", kind => {
     expect(await failure(read())).toEqual(because("offline"));
   });
 
-  it("sends a stream once", async () => {
-    const { server, ada, fetch } = await one(kind);
-    await fetch(server.baseUrl + "/api/v1/feed");
+  it("does not repeat a stream, and says that nothing was done", async () => {
+    const { server, ada, fetch, read } = await one(kind), { body, ...init } = publication("Stream");
+    const publish = () => fetch(server.baseUrl + "/api/v1/artifacts", { ...init, body: new Blob([body as string]).stream(), duplex: "half" } as RequestInit);
+    await read();
     await endSessions(ada);
-    const { body, ...init } = publication("Stream");
-    const answer = await fetch(server.baseUrl + "/api/v1/artifacts", { ...init, body: new Blob([body as string]).stream(), duplex: "half" } as RequestInit);
-    expect([answer.status, await owners(server, "Stream")]).toEqual([200, [ada.id]]);
+    expect(await failure(publish())).toEqual(because("session-ended"));
+    expect([count("/api/v1/artifacts"), await owners(server, "Stream")]).toEqual([1, []]);
+    expect([(await publish()).status, await owners(server, "Stream")]).toEqual([200, [ada.id]]);
+  });
+
+  it("marks every failure after a write was sent, and none of a read", async () => {
+    const { server, ada, fetch, network, read } = await one(kind), { send } = network;
+    const after = (change: (answer: Response) => Response) => {
+      network.send = async (...request) => {
+        const answer = await send(...request);
+        return /feed$|artifacts$/.test(request[1]) ? change(answer) : answer;
+      };
+    };
+    const busy = () => Response.json({}, { status: 429, headers: { "retry-after": "7" } });
+    const publish = (title: string, signal?: AbortSignal) => failure(fetch(server.baseUrl + "/api/v1/artifacts", { ...publication(title), signal }));
+    after(busy);
+    expect([await publish("Busy"), await failure(read())]).toEqual([{ ...because("busy", true), retryAfter: 7 }, { ...because("busy"), retryAfter: 7 }]);
+    after(() => Object.defineProperty(busy(), "redirected", { value: true }));
+    expect([await publish("Moved"), await failure(read())]).toEqual([because("offline", true), because("offline")]);
+    const stop = new AbortController();
+    after(answer => { stop.abort(); return answer; });
+    expect(await publish("Cancelled", stop.signal)).toEqual(because("cancelled", true));
+    for (const title of ["Busy", "Moved", "Cancelled"]) expect(await owners(server, title)).toEqual([ada.id]);
+  });
+
+  it("does not call a refused write uncertain when it is ended before the repeat", async () => {
+    const { server, ada, fetch, read } = await one(kind), stop = new AbortController(), reason = new Error("Left the screen"), held = gate();
+    await read();
+    await endSessions(ada);
+    server.fault = async request => { if (request.path === "/api/v1/auth/me") await held.pass(); };
+    const publish = expect(fetch(server.baseUrl + "/api/v1/artifacts", { ...publication("Dunes"), signal: stop.signal })).rejects.toBe(reason);
+    await when(() => held.reached);
+    stop.abort(reason);
+    await publish;
+    held.open();
+    expect([count("/api/v1/artifacts"), await owners(server, "Dunes")]).toEqual([1, []]);
+  });
+
+  it("serves nobody else when another person takes the connection over", async () => {
+    const { app, server, read, kept, id, ada } = await one(kind), { openSession } = app, held = gate();
+    const ben = await server.person("Ben"), other = await app.connect(ben);
+    app.openSession = async (...call) => {
+      if (!held.reached) await held.pass();
+      return openSession(...call);
+    };
+    const pending = failure(read());
+    await when(() => held.reached);
+    await app.connections.replaceTokens(id, (await app.connections.readTokens(other.id))!, other.account);
+    held.open();
+    expect(await pending).toEqual(because("signed-out"));
+    expect([count("/api/v1/feed"), [...kept.values()].some(({ subject }) => subject === ada.id)]).toEqual([0, false]);
+    expect((await (await read()).json()).viewer.userId).toBe(ben.id);
+  });
+
+  it("ends the opening of a session at sign-out, so that it leaves no cookie behind", async () => {
+    const { app, server, id, read, requests, kept, inits } = await one(kind), { handle } = server, held = gate();
+    // The server has opened the session, but its answer is still on the way. The server cannot be told of the sign-out.
+    server.handle = async request => {
+      const reply = await handle(request);
+      if (request.url.endsWith("/app-session")) await held.pass();
+      return reply;
+    };
+    server.fault = on("/oauth/revoke", "undelivered");
+    const pending = failure(read());
+    await when(() => held.reached);
+    expect(await requests.signOut(id)).toEqual({ ok: true, value: { endedOnServer: false } });
+    expect(await pending).toEqual(because("signed-out"));
+    expect(inits.find(({ url }) => url.endsWith("/app-session"))?.signal?.aborted).toBe(true);
+    app.jars.clear();
+    held.open();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect([app.jars.get(id)?.size ?? 0, kept.size, count("/api/v1/feed")]).toEqual([0, 0, 0]);
+  });
+
+  it("is done with sign-out only when the opening has ended", async () => {
+    const { id, read, requests, network } = await one(kind), { send } = network, held = gate(), ending = gate();
+    // It takes a while to end.
+    network.send = async (...request) => {
+      if (!request[1].endsWith("/app-session")) return send(...request);
+      await held.pass();
+      await ending.pass();
+      throw new TypeError("Ended");
+    };
+    const pending = failure(read());
+    await when(() => held.reached);
+    let done = false;
+    const leaving = requests.signOut(id).then(() => { done = true; });
+    held.open();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect([await pending, done]).toEqual([because("signed-out"), false]);
+    ending.open();
+    await leaving;
+  });
+
+  it("shares one sign-out, and keeps a sign-in that was begun after it", async () => {
+    const { app, network, id, requests, ada, read, kept } = await one(kind), { send } = network, held = gate();
+    network.send = async (...request) => {
+      if (!held.reached) await held.pass();
+      return send(...request);
+    };
+    const pending = failure(read());
+    await when(() => held.reached);
+    const leaving = [requests.signOut(id), requests.signOut(id)], entering = app.connect(ada, { connectionId: id });
+    held.open();
+    expect(await pending).toEqual(because("signed-out"));
+    expect((await entering).id).toBe(id);
+    expect(await Promise.all(leaving)).toEqual(Array(2).fill({ ok: true, value: { endedOnServer: true } }));
+    expect(count("/oauth/revoke")).toBe(1);
+    expect((await (await read()).json()).viewer.userId).toBe(ada.id);
+    expect(kept.size).toBe(kind === "phone" ? 1 : 0);
   });
 
   it("keeps four accounts on two servers apart while they are used, signed out and removed", async () => {
@@ -247,7 +412,7 @@ describe.each(kinds)("%s", kind => {
       await expect(fetch(address), address).rejects.toThrow();
       await expect(fetch(address, { method: "POST" }), address).rejects.toThrow();
     }
-    for (const name of ["Cookie", "Authorization", "Origin"]) {
+    for (const name of ["Cookie", "Authorization", "Origin", ACCOUNT_HEADER]) {
       await expect(fetch(server.baseUrl + "/api/v1/feed", { headers: { [name]: "x" } })).rejects.toThrow("Leave out");
     }
     await expect(fetch(new Request(server.baseUrl + "/api/v1/feed"))).rejects.toThrow("not a Request");
@@ -375,21 +540,6 @@ describe.each(kinds)("%s", kind => {
     expect(await leaving).toMatchObject({ ok: true });
     expect(count("/api/v1/instance")).toBe(0);
   });
-
-  it("stores nothing when sign-out comes while a session opens", async () => {
-    const { server, id, read, requests, kept } = await one(kind);
-    let release = () => {};
-    server.fault = request => request.path === "/api/v1/auth/app-session" ? new Promise<void>(resolve => { release = resolve; }) : undefined;
-    const running = failure(read());
-    await when(() => openings() === 1);
-    const leaving = requests.signOut(id);
-    expect(await running).toEqual(because("signed-out"));
-    release();
-    expect(await leaving).toMatchObject({ ok: true });
-    await new Promise(resolve => setTimeout(resolve, 20));
-    expect(kept.size).toBe(0);
-    expect(count("/api/v1/feed")).toBe(0);
-  });
 });
 
 it("ends requests where the runtime cannot combine signals", async () => {
@@ -438,6 +588,57 @@ it("finds the session in joined Set-Cookie lines, and opens another instead of u
   expect(kept.get(id)).toEqual({ baseUrl: server.baseUrl, subject: ada.id, cookie: expect.stringMatching(/^__Host-reslope_session=[\w-]+$/) });
   expect(sent.some(({ headers }) => headers.get("cookie")?.includes(ben.headers.cookie))).toBe(false);
   expect((await app.connections.get(id))?.account.subject).toBe(ada.id);
+});
+
+it("keeps the sign-in and the cookie of whoever comes while a sign-out waits for the secret store", async () => {
+  const { app, read, id, network, kept, requests, ada } = await one("phone"), cookies = network.cookies!;
+  const reading = gate(), { read: load, remove } = cookies;
+  cookies.read = async key => { await reading.pass(); return load(key); };
+  const pending = failure(read());
+  await when(() => reading.reached);
+  const leaving = requests.signOut(id);
+  await app.connect(ada, { connectionId: id });
+  reading.open();
+  expect([await pending, await leaving]).toEqual([because("signed-out"), { ok: true, value: { endedOnServer: true } }]);
+  await read();
+  const removing = gate();
+  let removals = 0;
+  cookies.remove = async key => { if (removals++) await removing.pass(); return remove(key); };
+  const first = requests.signOut(id), second = requests.signOut(id);
+  await first;
+  await app.connect(ada);
+  await read();
+  removing.open();
+  await second;
+  expect([kept.has(id), removals]).toEqual([true, 1]);
+});
+
+it.each(["joined", "hidden", "plain", "without expiresAt"] as const)("sends nothing without the cookie that the server takes: %s", async mode => {
+  const { network, fetch, server, kept, id, ada } = await one("phone"), { send } = network;
+  network.send = async (...request) => {
+    const answer = await send(...request);
+    if (!request[1].endsWith("/app-session")) return answer;
+    const headers = new Headers(answer.headers), line = headers.get("set-cookie")!, body = await answer.json();
+    headers.delete("set-cookie");
+    if (mode === "joined") headers.set("set-cookie", "reslope_session=fixture; Path=/, " + line);
+    if (mode === "plain") headers.set("set-cookie", line.replace("__Host-", ""));
+    if (mode === "without expiresAt") { headers.set("set-cookie", line); delete body.expiresAt; }
+    return Response.json(body, { headers });
+  };
+  const publish = () => fetch(server.baseUrl + "/api/v1/artifacts", publication("Dunes"));
+  if (mode === "hidden" || mode === "plain") {
+    expect(await failure(publish())).toEqual(because("no-cookie"));
+    expect([count("/api/v1/artifacts"), kept.size]).toEqual([0, 0]);
+  } else {
+    expect((await publish()).status).toBe(200);
+    expect([await owners(server, "Dunes"), openings(), kept.get(id)?.cookie.split("=")[0]]).toEqual([[ada.id], 1, "__Host-reslope_session"]);
+  }
+});
+
+it("takes the plain cookie name from a server without encryption", async () => {
+  const { read, kept, id } = await one("phone", "http://localhost:4000");
+  expect((await read()).status).toBe(200);
+  expect(kept.get(id)?.cookie).toMatch(/^reslope_session=/);
 });
 
 it.each(["read", "write", "remove"] as const)("says when the secret store cannot %s", async broken => {

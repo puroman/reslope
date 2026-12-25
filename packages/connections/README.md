@@ -149,16 +149,26 @@ await requests.signOut(id); // instead of signIn.signOut
 - **Phone:** `send` calls a `fetch` without a cookie store. Also give `cookies`, which
   reads, writes and removes one secure store entry per connection, apart from the tokens.
   Only the session cookie is kept, so a passcode for a share is not remembered.
+- **`send` must obey `signal`.** Sign-out ends a session that is still being opened, and
+  waits until that request has ended. After that `send` must not store a cookie.
 - **Addresses** are complete. One outside the connection, a `Request`, or a `Cookie`,
-  `Authorization` or `Origin` header throws before anything is sent.
-- **An ended session:** 401, 403 and 404 can mean one. Then `openSession` asks
-  `/api/v1/auth/me`, opens a session only if nobody is signed in, and the read is
-  repeated once. A public artifact opens as for a visitor until another request notices.
-- **Writes** are sent once and never repeated. The session is checked before each one,
-  because the server can take a new artifact, upload or fork from an anonymous visitor.
-- **Failures** throw a `RequestError`. Its `failure` has the reasons above. Any other
-  answer of the server is a normal `Response`. If `unconfirmed` is true, a write may have
-  been carried out: look before you send it again.
+  `Authorization`, `Origin` or `Reslope-Account` header throws before anything is sent.
+- **The right person or nobody.** Every request with the session
+  [names its account](../../docs/API.md#say-which-account-a-request-is-for). If the server
+  answers `session_ended`, nothing has begun: a new session is opened and the request, also a
+  write, is sent once more. Nothing else is ever repeated.
+- **Without the session:** pass `credentials: "omit"` for what works with a ticket, such as
+  an upload handoff. The server refuses the account's name there.
+- **Older servers**, up to 0.3.3, ignore the name. Their answers do not repeat it, so each
+  request first asks who is signed in. One gap stays: if the session ends between
+  that question and the request, the server treats the request as one from a visitor.
+- **Failures** throw a `RequestError`. Its `failure` has the reasons above, or `cancelled`
+  (your signal ended a write that was already sent), `session-ended` (a stream cannot be
+  sent again: make the request again) or `no-cookie` (`send` shows no cookie that the
+  server takes). A read or an unsent write that you end throws the signal's own reason.
+- **Unconfirmed writes.** If `unconfirmed` is true, the write may have been carried out:
+  look before you send it again. Any other answer is a normal `Response`, but after a 5xx,
+  or a 401 without `session_ended`, a write is just as uncertain.
 - **Time limits** are yours: pass a `signal`. Only opening a session has a limit.
 - **Remove an account:** `requests.signOut`, close its views, clear its cookie store, then
   `connections.remove`. Running requests end with `signed-out`.
