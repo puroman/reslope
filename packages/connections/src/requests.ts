@@ -160,12 +160,15 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
 
     async function deliver() {
       unconfirmed = write;
-      let response;
+      let response: A | undefined;
       try {
         response = await network.send(id, url, { ...init, method, signal, redirect: "error",
           headers: { ...headers, ...(cookies && withSession && account.cookie && { cookie: account.cookie }) },
           credentials: withSession && !cookies ? "include" : "omit" });
-      } catch { throw failed("offline", write); }
+      } catch { /* Reported below. */ }
+      // After a failure the server may be another one, for example an older release.
+      if (withSession) account.guarded = response?.headers.get(accountHeader) === account.subject;
+      if (!response) throw failed("offline", write);
       // Reslope explains its own errors in JSON. Anything else comes from a proxy in front of it.
       const down = response.status >= 500 && !response.headers.get("content-type")?.includes("json");
       if (response.redirected || down) throw failed("offline", write);
@@ -178,7 +181,6 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
       // A server that did not repeat the name may serve an ended session as a visitor, so ask it who is signed in.
       if (withSession && (repeated || !account.guarded)) await until(() => check(id, account), signals, reason);
       const { response, refused } = await until(deliver, signals, reason);
-      if (withSession) account.guarded = response.headers.get(accountHeader) === account.subject;
       if (!refused || repeated) return response;
       unconfirmed = false;
       if (typeof (init.body as ReadableStream | null | undefined)?.getReader === "function") throw failed("session-ended");

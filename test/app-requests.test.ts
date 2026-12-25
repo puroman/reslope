@@ -160,6 +160,19 @@ describe.each(kinds.flatMap(kind => [[kind, false], [kind, true]] as const))("%s
 });
 
 describe.each(kinds)("%s", kind => {
+  it.each(["busy", "lost"] as const)("asks again after an answer that names nobody: %s", async fault => {
+    const { server, ada, fetch, read } = await one(kind);
+    await read();
+    // The server goes back to an older release, and this request falls into the change.
+    server.older = true;
+    server.fault = on("/api/v1/feed", fault === "lost" ? "lost" : new Response("{}", { status: 429 }));
+    expect(await failure(read())).toMatchObject({ reason: fault === "lost" ? "offline" : "busy" });
+    server.fault = undefined;
+    await endSessions(ada);
+    await fetch(server.baseUrl + "/api/v1/artifacts", publication("After"));
+    expect(await owners(server, "After")).toEqual([ada.id]);
+  });
+
   it("carries the shared client, also on a server under a path", async () => {
     const { server, ada, id, fetch, inits } = await one(kind, "https://two.example.org/team");
     const client = createArtifactClient({ baseUrl: server.baseUrl, fetch });
