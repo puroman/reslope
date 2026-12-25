@@ -15,6 +15,8 @@ export interface DiscussionViewer {
   canEdit(): Promise<boolean>;
   /** Holds an editing role here, rather than editing only because the main link lets viewers edit. */
   isEditor(): Promise<boolean>;
+  /** The column over `u` with the name of a person that this viewer may see. */
+  nameColumn(): Promise<string>;
   versions(): Promise<Map<string, { number: number; createdAt: number; entry: string; packagePaths: boolean }>>;
 }
 
@@ -87,8 +89,8 @@ export function attachmentDTO({ id, name, mime_type, byte_size, width, height }:
 export type StoredThread = { thread: CommentThread; space: CommentSpace };
 
 /** Loads threads with their space. Clauses use t for the thread and s for the space. */
-export async function selectThreads(q: Query, clauses: string, params: readonly (string | number | null)[]): Promise<StoredThread[]> {
-  const rows = await q(`SELECT t.*, u.display_name AS resolver_display_name, s.site_id, s.version_id, s.kind, s.share_id, s.created_at AS space_created_at
+export async function selectThreads(q: Query, clauses: string, params: readonly (string | number | null)[], name = "u.public_display_name"): Promise<StoredThread[]> {
+  const rows = await q(`SELECT t.*, ${name} AS resolver_display_name, s.site_id, s.version_id, s.kind, s.share_id, s.created_at AS space_created_at
     FROM comment_threads t JOIN comment_spaces s ON s.id=t.space_id LEFT JOIN users u ON u.id=t.resolved_by ${clauses}`, params);
   return rows.map(row => ({
     thread: threadDTO(row), space: spaceDTO({ ...row, id: row.space_id, created_at: row.space_created_at }),
