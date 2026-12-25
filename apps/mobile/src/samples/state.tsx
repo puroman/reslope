@@ -52,9 +52,10 @@ const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supp
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
-const artifact = <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" onBack={() => {}} onLeave={() => {}} />;
+const report = (version?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" version={version} onBack={() => {}} onLeave={() => {}} />;
+const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
-const preview = (url: string) => ({ previewAddress: async () => ({ ok: true as const, address: { url, versionId: "v1", binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
+const preview = (url: string): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
 
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
@@ -116,7 +117,10 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
   "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls", "Back"] },
   "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls", "Back"] },
-  "reader-versions": { screen: <Reader sheet="versions" /> },
+  "reader-official": { screen: report("v3"), data: preview(served), tap: ["Q3 revenue review", "Official · v3. Versions"] },
+  "reader-older": { screen: report("v2"), data: preview(served), tap: ["Q3 revenue review", "Older · v2. Versions"] },
+  "reader-versions": { screen: report("v3"), data: preview(served), tap: ["Official · v3. Versions", "Version 4, You, 2 hours ago"] },
+  "reader-versions-noanswer": { screen: report("v3"), data: { ...preview(served), readVersions: async () => ({ ok: false, reason: "unreachable" }) }, tap: ["Show controls", "More"] },
   // Without an address there is no page to show either.
   "reader-stopped": { screen: <ArtifactView address="" page="" onLink={() => {}} onFail={() => {}} /> },
   // A tap on the page does nothing here. The picture waits for the button then.

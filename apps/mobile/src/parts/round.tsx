@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Pressable, View, type HostInstance } from "react-native";
-import { Face, type PageBehind } from "./floating";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Pressable, Text, View, type HostInstance } from "react-native";
+import { Capsule, CapsuleIcon, useCapsuleInk, type PageBehind } from "./floating";
 import type { IconName } from "./icons";
 
 export interface RoundProps {
@@ -10,17 +10,34 @@ export interface RoundProps {
   page?: PageBehind;
   /** A screen reader goes to it when it appears. */
   focus?: boolean;
+  /** A few words in the same capsule, which are a button of their own. */
+  tag?: { text: string; label: string; onPress: () => void };
+  /** The words come after the button and not before it. */
+  mirrored?: boolean;
+  /** The tag is there without the button. */
+  alone?: boolean;
 }
 
 /** One round button that floats over a page. It is a view of React Native with the system's look, so that it can be dragged and
     a screen reader can be sent to it. */
-export function Round({ icon, label, onPress, page, focus }: RoundProps) {
-  const button = useRef<HostInstance>(null);
-  useEffect(() => { if (focus && button.current) AccessibilityInfo.sendAccessibilityEvent(button.current, "focus"); }, [focus]);
+export function Round({ icon, label, onPress, page, focus, tag, mirrored, alone }: RoundProps) {
+  const button = useRef<HostInstance>(null), ink = useCapsuleInk(page), [pressed, setPressed] = useState(false);
+  useEffect(() => { if (focus && !alone && button.current) AccessibilityInfo.sendAccessibilityEvent(button.current, "focus"); }, [focus, alone]);
+  const press = { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false), accessibilityRole: "button" as const };
   return (
     // Glass that is a little transparent is not drawn as glass any more, so there it grows, as the system's own does.
-    <Pressable ref={button} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} className="ios:active:scale-110 android:active:opacity-70">
-      <View pointerEvents="none"><Face icon={icon} page={page} /></View>
-    </Pressable>
+    <View className={pressed ? `${tag ? "ios:scale-105" : "ios:scale-110"} android:opacity-70` : ""}>
+      <Capsule page={page}>
+        <View className={mirrored ? "flex-row-reverse" : "flex-row"}>
+          {tag && (
+            <Pressable {...press} accessibilityLabel={tag.label} onPress={tag.onPress} className={`min-h-11 shrink justify-center android:min-h-11.5 ${alone ? "px-4" : mirrored ? "pr-4" : "pl-4"}`}>
+              {/* It lies over the page, so it grows only as far as the capsule is high. */}
+              <Text numberOfLines={1} maxFontSizeMultiplier={2} className="text-[15px]/[20px] font-medium" style={{ color: ink }}>{tag.text}</Text>
+            </Pressable>
+          )}
+          {!alone && <Pressable {...press} ref={button} accessibilityLabel={label} onPress={onPress}><View pointerEvents="none"><CapsuleIcon icon={icon} page={page} /></View></Pressable>}
+        </View>
+      </Capsule>
+    </View>
   );
 }

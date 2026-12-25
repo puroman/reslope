@@ -1,4 +1,4 @@
-import type { Artifact, Data, Library, Where } from "@/data";
+import type { Artifact, Data, Library, Version, Where } from "@/data";
 
 /** The servers of the approved prototype. */
 export const servers = {
@@ -62,6 +62,14 @@ function part(id: string, { folder: name, q = "" }: Where) {
   return newest(id).filter(({ title, author }) => tagged[word]?.includes(title) ?? `${title} ${author}`.toLowerCase().includes(word));
 }
 
+/** Those of its report. */
+const versions = (): Version[] => [
+  { id: "v4", number: 4, current: true, official: false, createdAt: Date.now() - 2 * hour, own: true },
+  { id: "v3", number: 3, current: false, official: true, createdAt: Date.now() - 3 * day, own: false, author: "Mei Tanaka" },
+  { id: "v2", number: 2, current: false, official: false, createdAt: Date.now() - 13 * day, own: true },
+  { id: "v1", number: 1, current: false, official: false, createdAt: Date.now() - 15 * day, own: true },
+];
+
 /** Answers from memory. A state that needs another answer replaces that one method. */
 export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrary"> = {
   async checkServer(address) {
@@ -91,18 +99,13 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   rememberWord() {},
   openArtifact() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
+  readVersions: async () => ({ ok: true, versions: versions() }),
+  readAudience: async () => "tenant",
   openInBrowser() {},
   openLink() {},
 };
 
 /** What its report holds. */
-export const versions = [
-  { name: "Version 4", about: "Added the change by region · 2h" },
-  { name: "Version 3", about: "Numbers checked by finance · Monday", official: true },
-  { name: "Version 2", about: "Shorter introduction · 12 December" },
-  { name: "Version 1", about: "First version · 10 December" },
-];
-
 export const comments = [
   { who: "Sam Okafor", when: "25m", spot: "Central Europe", text: "@Alex does this include the Vienna office?", unread: true },
   { who: "Priya Nair", when: "2h", spot: "Net revenue closed at $4.82M", text: "Can we split expansion from new business here? The board will ask which one moved.", replies: "2 replies", unread: true },

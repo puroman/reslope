@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/parts/icon";
 import { Sheet } from "@/parts/sheet";
-import { comments, versions } from "./data";
+import { comments } from "./data";
 import { useMarker } from "./marker";
 
 // The sheets that lie over a page, as the prototype uses them, over plain content. The real screens replace them.
@@ -11,34 +11,12 @@ const nothing = () => {};
 
 const avatars = ["bg-avatar-4", "bg-avatar-5", "bg-avatar-6", "bg-avatar-3"];
 
-export function Reader({ sheet }: { sheet: "versions" | "half" | "full" }) {
-  const [versionsOpen, setVersionsOpen] = useState(sheet === "versions");
-  const [commentsOpen, setCommentsOpen] = useState(sheet === "half" || sheet === "full");
-  const [version, setVersion] = useState("Version 4");
-  const inSheet = useMarker(sheet === "versions" ? "reader-versions" : sheet === "full" ? "comments-full" : "comments-list");
+export function Reader({ sheet }: { sheet: "half" | "full" }) {
+  const [commentsOpen, setCommentsOpen] = useState(true);
+  const inSheet = useMarker(sheet === "full" ? "comments-full" : "comments-list");
   return (
     <>
       <Report />
-      <Sheet open={versionsOpen} onClose={() => setVersionsOpen(false)} title="Versions" testID={inSheet}>
-        {versions.map(({ name, about, official }) => (
-          <Pressable
-            key={name}
-            accessibilityRole="button"
-            accessibilityState={{ selected: version === name }}
-            onPress={() => { setVersion(name); setVersionsOpen(false); }}
-            className="min-h-14 flex-row items-center gap-3 px-6 py-2.5 active:bg-bg-active"
-          >
-            <View className="flex-1">
-              <View className="flex-row flex-wrap items-center gap-x-2">
-                <Text className="text-base text-foreground">{name}</Text>
-                {official && <View className="flex-row items-center gap-1"><Icon name="official" size={16} color="success" /><Text className="text-[14px]/[20px] text-success">Official</Text></View>}
-              </View>
-              <Text className="text-[14px]/[20px] text-text-secondary">{about}</Text>
-            </View>
-            {version === name && <Icon name="check" size={20} color="accent-text" />}
-          </Pressable>
-        ))}
-      </Sheet>
       <Sheet
         open={commentsOpen}
         onClose={() => setCommentsOpen(false)}

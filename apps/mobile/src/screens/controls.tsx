@@ -10,7 +10,7 @@ import { Floating } from "@/parts/floating";
 import { Handle } from "@/parts/handle";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import type { MenuItem } from "@/parts/menu";
-import { Round } from "@/parts/round";
+import { Round, type RoundProps } from "@/parts/round";
 import { useScreenReader } from "@/parts/screen-reader";
 import { useCard } from "@/screens/artifacts";
 import { useFailedPin } from "@/screens/failed-pin";
@@ -39,31 +39,37 @@ interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen">
   /** The artifact's page on its server. */
   page: string;
   edges?: Edges;
+  /** What the round button says of the version on the screen, if that needs saying. */
+  tag?: string;
+  /** Who can open the artifact, if that is known. */
+  audience?: string;
+  onVersions: () => void;
   onLeave: () => void;
 }
 
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
 /** One quiet button over an artifact. It brings the way back and what the person can do with the artifact. */
-export function Controls({ library, slug, title, page, edges, open, setOpen, onLeave }: Props) {
+export function Controls({ library, slug, title, page, edges, tag, audience, open, setOpen, onVersions, onLeave }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), [used, setUsed] = useState(false), [menu, setMenu] = useState(false);
   const hide = () => setOpen(false), ios = Platform.OS === "ios";
   // An iPhone does not say what is at the bottom. Its glass can be read over the other kind of page too.
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
   const above = top + (ios ? 0 : 8), below = keyboard ? keyboard + (ios ? 8 : bottom + 8) : ios ? Math.max(bottom, 16) : bottom + 16;
-  if (!open) {
-    return (
-      <>
-        <Handle icon="more" label={t("Show controls")} onPress={() => { setUsed(true); setMenu(false); setOpen(true); }} focus={used} page={controlsPlace.height < 0.5 ? upper : lower}
-          place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below} />
-        <FailedPin library={library} />
-      </>
-    );
-  }
-  const items: MenuItem[] = [...(pin ? [pin] : []), { title: t("Open in browser"), icon: "external", onPress: () => openInBrowser(library.baseUrl, page) }];
+  const versions = () => { hide(); onVersions(); };
+  const said: RoundProps["tag"] = tag === undefined ? undefined : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions };
+  // The tag stays while the controls are shown, between the way back and the capsule.
+  const handle = (!open || said) && (
+    <Handle key="handle" icon="more" label={t("Show controls")} onPress={() => { setUsed(true); setMenu(false); setOpen(true); }} focus={used} page={controlsPlace.height < 0.5 ? upper : lower}
+      tag={said} alone={open} taken={open ? { top: controlsPlace.side === "left" ? above + 56 : above, bottom: below + 74 } : undefined}
+      place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below} />
+  );
+  if (!open) return <>{handle}<FailedPin library={library} /></>;
+  const items: MenuItem[] = [...(pin ? [pin] : []), { title: t("Versions"), icon: "history", onPress: versions }, { title: t("Open in browser"), icon: "external", onPress: () => openInBrowser(library.baseUrl, page) }];
   return (
     <>
+      {handle}
       {!menu && <Appear style={{ position: "absolute", top: above, left: ios ? 16 : 8 }}><Round icon="back" label={t("Back")} onPress={onLeave} focus page={upper} /></Appear>}
       {/* An open menu hangs on its button, which only cannot be seen then. */}
       {/* The system says how large the capsule is only while it comes, and it would stay where one without a height begins. So the height is fixed. */}
@@ -71,7 +77,7 @@ export function Controls({ library, slug, title, page, edges, open, setOpen, onL
         <View style={{ opacity: menu ? 0 : 1 }}>
           <Floating page={lower} onMenu={now => { setMenu(now); if (!now) hide(); }} actions={[
             { icon: "share", label: t("Share"), onPress: () => { hide(); share(title, library.baseUrl + page); } },
-            { icon: "more", label: t("More"), menu: [{ items: items.map(item => ({ ...item, onPress() { hide(); item.onPress(); } })) }] },
+            { icon: "more", label: t("More"), menu: [{ title: audience, items: items.map(item => ({ ...item, onPress() { hide(); item.onPress(); } })) }] },
           ]} />
         </View>
       </Appear>
