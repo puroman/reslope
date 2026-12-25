@@ -326,10 +326,10 @@ function cliCommand(op: RetrievalCall["op"], operands: string[], flags: string[]
     : [...prefix, ...positionals, ...flags]).join(" ");
 }
 
+/** The command for a call. A share token is a secret, so it is never part of it. */
 export function renderRetrievalCliCall(call: RetrievalCall, cli: {
   base?: string;
   tenant?: string;
-  shareToken?: string;
   json?: boolean;
   filesWithMatches?: boolean;
 } = {}): string {
@@ -345,12 +345,12 @@ export function renderRetrievalCliCall(call: RetrievalCall, cli: {
       return cliCommand(call.op, slug === undefined ? [q] : [q, slug], [
         ...(matchCase === false ? ["-i"] : []),
         ...cliOptions({ source: scope === "source", ...fields, files_with_matches: cli.filesWithMatches }),
-      ], cliOptions({ base: cli.base, tenant: cli.tenant, share_token: cli.shareToken, json: cli.json }));
+      ], cliOptions({ base: cli.base, tenant: cli.tenant, json: cli.json }));
     }
     case "read": {
       const { slug, ...fields } = call.args;
       return cliCommand(call.op, [slug], cliOptions(fields),
-        cliOptions({ base: cli.base, tenant: cli.tenant, share_token: cli.shareToken, json: cli.json }));
+        cliOptions({ base: cli.base, tenant: cli.tenant, json: cli.json }));
     }
     case "edit": {
       const { slug, path, expected_version, edits } = call.args;

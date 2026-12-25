@@ -14,7 +14,9 @@ bun link --cwd cli
 reslope --version
 ```
 
-If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH`. Optionally set `alias rslp=reslope`.
+If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH`.
+
+`rslp` is a short second name for the same command. Only run it once this package is installed: `npx rslp` or `bunx rslp` without it fetches an unrelated npm package of that name.
 
 From the folder with your report, connect to a server with OIDC enabled.
 
@@ -37,7 +39,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
-| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership |
+| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
 credential on the server nor unsets an environment override.
@@ -45,7 +47,8 @@ credential on the server nor unsets an environment override.
 Use `reslope whoami --json` to diagnose access. Never publish a test artifact to identify a token.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
-leave operators unidentified.
+leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
+and with 0 when you have none.
 
 Keyword `find`, `find --public`, `read`, `info` and `skill` work without a token where permitted.
 CLI publication, updates, sharing and deletion require one. An open local install issues none. Use
@@ -202,7 +205,7 @@ slug. Never overwrite blindly.
 `set <slug>` changes metadata without a new version: `--title <title>`, `--description <text>` (one
 line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, `""` removes all) and
 `--folder <id|none>`. Combine them in one call. If one change fails, the others are still saved and
-the command exits with code 5. `publish --description <text>` and
+the command exits with code 5. If none was saved, it exits with the code of the cause. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
 
 ### Work from comments
@@ -361,7 +364,7 @@ reslope data export SLUG -o reviews.sqlite
   integer or valid path segment. It stays in the row. The CLI fetches current versions, skips
   identical rows and replaces changed rows in atomic batches of at most 50 writes and 1 MiB.
   Automatic retries keep the batch and receipt key. If confirmation fails, import stops and reports
-  confirmed batches. Inspect affected rows before restarting. A new run reads fresh versions and can
+  confirmed batches. It exits with code 5 if there are any. Inspect affected rows before restarting. A new run reads fresh versions and can
   overwrite later changes.
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
@@ -417,19 +420,59 @@ The old names still work but are hidden from help. They will be removed in a lat
 
 ## Scripts and development
 
-Use `--json` for structured results. `reslope skill` prints the publishing guide. Hidden aliases
-`list`, `search` and `rename` correspond to `find`, `find <words…>` and `update --title`. A
-12-character slug can start with a dash (`reslope read -ZewUxS6Qjq4`). If it resembles a short flag
-such as `-t`, put all options before `--` as in `reslope --json read -- -YOUR_SLUG`.
+`reslope skill` prints the publishing guide. Hidden aliases `list`, `search` and `rename` correspond to
+`find`, `find <words…>` and `update --title`. A 12-character slug can start with a dash
+(`reslope read -ZewUxS6Qjq4`). If it resembles a short flag such as `-t`, put all options before `--`
+as in `reslope --json read -- -YOUR_SLUG`.
 
-| Exit | Meaning |
-| --- | --- |
-| 0 | Success |
-| 1 | Local or server error |
-| 2 | Invalid usage |
-| 3 | Missing credential or HTTP 401 |
-| 4 | Conflict (HTTP 409) |
-| 5 | Saved content with a failed access, description or link step |
+### Exit codes
+
+Every command follows this table.
+
+| Exit | Meaning | What to do |
+| --- | --- | --- |
+| 0 | Done | |
+| 1 | Failed. Also: not found, or not allowed | Read the message |
+| 2 | Wrong usage | Change the command |
+| 3 | Sign in needed: no token, or the server does not accept it | `reslope login`, or replace `RESLOPE_TOKEN` |
+| 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
+| 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
+| 6 | Differences found. Reserved, no command uses it yet | |
+
+- **The one exception is `grep`.** Without a match it exits with 1, as `grep` does, and prints no error.
+- **A token the server does not accept** gets the answers of a visitor, often "not found". So when a
+  command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
+  that is the reason. If the command succeeds because the artifact is public, it exits with 0 and
+  prints a warning on standard error.
+- **An accepted token without a personal account,** such as an operator's, exits with 1 and
+  `personal_sign_in_required` where a command needs your own library, for example `folders list`.
+- **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
+  meanwhile.
+- **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
+  to link a folder to it.
+
+### Output for scripts and agents
+
+With `--json`, standard output holds one JSON value or nothing. A command that exits with 5 prints what
+was saved there. Progress, warnings, the command for the next page and the approval text of `login` go
+to standard error as text. An error is one line of JSON on standard error, and always the last:
+
+```json
+{"error":{"code":"token_revoked","message":"error 404: site not found\nhttps://your-host.example does not accept …","next":"reslope login --base https://your-host.example"}}
+```
+
+- `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
+  `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
+  `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+- `message` is the text you see without `--json`.
+- `next` is a command that continues from here. It names the account or the server, and the tenant if you
+  gave one, so it works the same after you switch connections. It is absent if there is no single one, and
+  for a command that writes while `RESLOPE_TOKEN` is set. Then `message` says what to do.
+
+`--help` with `--json` prints `{"help": "…"}`. `--version` always prints the bare number, and `mcp` speaks its
+own protocol.
+
+### Development
 
 Run these from `cli/`.
 
