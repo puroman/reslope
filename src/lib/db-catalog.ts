@@ -23,7 +23,7 @@ const scopes = {
 };
 
 const flag = (test: string) => `CASE WHEN ${test} THEN 1 ELSE 0 END`;
-const summary = `s.*, v.entry, u.email AS owner_email, u.display_name AS owner_display_name,
+const summary = `s.*, v.entry, u.display_name AS owner_display_name, u.public_display_name AS owner_public_name,
   (SELECT COUNT(*) FROM versions WHERE site_id=s.id) AS version_count,
   (SELECT description FROM site_details WHERE site_id=s.id) AS description,
   (SELECT version_id || CASE WHEN preview_revision>0 THEN '.p' || CAST(preview_revision AS TEXT) ELSE '' END
