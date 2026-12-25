@@ -2,6 +2,7 @@
  * Makes the app as people install it, with Electron and the parts of a library inside, for the computer it runs on: apps/desktop/package/dist.
  * The parts have to be there: `bun run --cwd apps/desktop parts`.
  */
+import { flipFuses, FuseV1Options as Fuse, FuseVersion } from "@electron/fuses";
 import { packager } from "@electron/packager";
 import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -20,6 +21,23 @@ export const inside = folder => ({
   program: join(folder, mac ? "Reslope.app/Contents/MacOS/Reslope" : "reslope"),
   resources: join(folder, mac ? "Reslope.app/Contents/Resources" : "resources"),
 });
+
+/** What Electron itself allows in a packed app. A newer Electron with one more of these stops the packing until somebody has decided about it. */
+export const fuses = {
+  // Nobody can use the app, with its name and its rights, to run other code.
+  [Fuse.RunAsNode]: false,
+  [Fuse.EnableNodeOptionsEnvironmentVariable]: false,
+  [Fuse.EnableNodeCliInspectArguments]: false,
+  [Fuse.OnlyLoadAppFromAsar]: true,
+  // Electron can check the archive on macOS, not on Linux.
+  [Fuse.EnableEmbeddedAsarIntegrityValidation]: mac,
+  // Never off again: an app without it cannot read the cookies.
+  [Fuse.EnableCookieEncryption]: true,
+  // As Electron has them. The app's own page is a file in the archive, and needs the second.
+  [Fuse.LoadBrowserProcessSpecificV8Snapshot]: false,
+  [Fuse.GrantFileProtocolExtraPrivileges]: true,
+  [Fuse.WasmTrapHandlers]: true,
+};
 
 /** With `test`, the app starts through test/app.mjs, which shows nothing on the screen and lets a test look inside. Everything else is the same. */
 export async function pack({ test = false } = {}) {
@@ -44,6 +62,8 @@ export async function pack({ test = false } = {}) {
       // Electron's own terms lie beside the app, and there nobody would keep them.
       afterCopyExtraResources: [async ({ buildPath }) => {
         for (const [from, to] of [["LICENSE", "LICENSE.electron.txt"], ["LICENSES.chromium.html", "LICENSES.chromium.html"]]) await copyFile(join(buildPath, from), join(inside(buildPath).resources, to));
+        // Before the packager signs Electron again, because this changes the program.
+        await flipFuses(inside(buildPath).program, { version: FuseVersion.V1, strictlyRequireAllFuses: true, ...fuses });
       }],
     });
     const faults = check(join(inside(folder).resources, "local"), root);
