@@ -138,16 +138,19 @@ These filters list your own artifacts, unless the table says otherwise. They nee
 | `--shared`, `--private` | Yours that others can open, or only you |
 | `--shared-with-me` | What others share with you |
 | `--drafts`, `--retired` | Adds drafts, or retired and replaced work, of other people, with `--shared-with-me`, `--folder` or `--public`. Yours are always listed. In a search, `--drafts` is the new name of `--include-drafts` |
-| `--current` | Only for a search with words or `-t`: leaves out drafts and retired or replaced work |
-| `--sort updated` or `title` | Newest change first, or by title |
+| `--current` | Only for a search with words, also beside `-t`: leaves out drafts and retired or replaced work |
+| `--sort updated` or `title` | Newest change first, or by title. With words or tags, official work comes first and retired or replaced work last, each in this order |
 | `--collection LINK` | A shared folder or library, by its link or token, also without a sign-in |
 
 - **Combining.** All filters must fit. With them, words are looked for in the title only, and tags of the same group are alternatives.
   A combination that the server would ignore, such as `--pinned --shared`, exits with 2 and says why. An unknown folder exits with 1.
 - **Pages.** `total` is the number in all. `next` is the command for the next page with the same filters, also printed on stderr.
+  Two calls are no snapshot: if the library changes in between, an artifact can be missing or come twice. If it keeps changing
+  within one call, that call exits with 1.
 - **Whose it is.** `relationship` is `owned`, `shared` or `public`, `authorName` names the owner, and the text says “shared by” or “public, by”.
   `folder` and `pinned` are yours.
-- **`--collection`** shows everything at once and takes words, `--folder` and `--unfiled`. A link of another server exits with 2 and
+- **`--collection`** shows everything at once and takes words, `--folder` and `--unfiled`. Without them, a link
+  copied with `?folder=` or `?q=` shows what the page shows. A link of another server exits with 2 and
   sends nothing. A link that opens nothing exits with 1 (`collection_unavailable`), one that needs a sign-in with 3. If you
   are signed in and nothing in it is open to you, `state` is `empty` and the exit code 0.
 

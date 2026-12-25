@@ -110,8 +110,8 @@ it.for([
   ["--folder", "fld_a", "--unfiled"], ["--shared", "--private"], ["--pinned", "--shared"], ["--pinned", "--shared-with-me"], ["--shared-with-me", "--private"], ["--public", "--pinned"],
   ["--public", "--folder", "fld_a"], ["--public", "--unfiled"], ["words", "--public", "--kind", "page"], ["-t", "a", "--public", "--kind", "page"],
   ["--drafts"], ["--retired"], ["--pinned", "--drafts"], ["--private", "--retired"], ["words", "--shared-with-me", "--retired"], ["-t", "a", "--shared-with-me", "--retired"],
-  ["--current"], ["words", "--current", "--pinned"], ["words", "--current", "--drafts"], ["words", "--current", "--include-drafts"],
-  ["--folder", ""], ["--folder="], ["", "--pinned"], ["-t", "", "--pinned"], ["-t", "a:", "--pinned"], ["-t", "!", "--pinned"], ["x".repeat(201), "--pinned"], ["--pinned", ...Array.from({ length: 11 }, (_, i) => ["-t", "t" + i]).flat()],
+  ["--current"], ["-t", "sea", "--current"], ["", "-t", "sea", "--current"], ["words", "--current", "--pinned"], ["words", "--current", "--drafts"], ["words", "--current", "--include-drafts"],
+  ["--folder", ""], ["--folder="], ["", "--pinned"], ["-t", "", "--pinned"], ["-t", "a:", "--pinned"], ["-t", "!", "--pinned"], ["-t", "project\uff1a", "--pinned"], ["-t", "\ufb03".repeat(17), "--pinned"], ["words", "--current", "-t", "!"], ["words", "--drafts", "-t", "project\uff1a"], ["x".repeat(201), "--pinned"], ["--pinned", ...Array.from({ length: 11 }, (_, i) => ["-t", "t" + i]).flat()],
   ["--kind", "folder"], ["--kind", ""], ["--sort", "size"], ["--sort", ""], ["--pinned", "--cursor", "abc"], ["--pinned", "--cursor", ""], ["--pinned", "--limit", "0"], ["words", "--pinned", "--passages", "1"], ["words", "--pinned", "--max-chars", "900"],
   ["--collection", ""], ["--collection", "tok", "--pinned"], ["--collection", "tok", "--limit", "5"], ["--collection", "tok", "--sort", "title"], ["--collection", "tok", "--public"], ["--collection", "tok", "--folder", "a", "--unfiled"], ["--collection", "tok", ""],
 ])("find refuses %j before it asks the server", async (args, { server }) => {
@@ -125,6 +125,8 @@ it("find WORDS --current leaves out my drafts too, and --drafts is what --includ
   const current = await find("tide", "--current", "--json");
   expect(current.value.results.map((row: { slug: string }) => row.slug)).toEqual(["b"]);
   expect(current.err).toContain("--current");
+  await find("tide", "--current", "-t", "Sea");
+  expect(asked.pop()).toBe("?q=tide&tag=Sea&active_only=1");
   for (const word of ["--drafts", "--include-drafts"]) expect((await find("tide", word, "--json")).value.results).toHaveLength(2);
   expect(asked).toEqual(["?q=tide&active_only=1", "?q=tide&include_drafts=1", "?q=tide&include_drafts=1"]);
 });
@@ -132,7 +134,7 @@ it("find WORDS --current leaves out my drafts too, and --drafts is what --includ
 it("find --collection opens a shared folder or library by its link, also without a sign-in", async ({ server }) => {
   const item = (slug: string, title: string, folderId: string | null) => ({ slug, title, folderId, tenantName: "Design", updatedAt: 1, comments: slug === "a" });
   server.state.collections.set("tok_1", () => ({ state: "ready", name: "Sea " + nasty, owner: "Bob", folders: [{ id: "fld_b", name: "Charts", count: 1 }], items: [item("a", "Tide", null), item("b", "Wind " + nasty, "fld_b")] }));
-  for (const token of [server.token(email), null]) for (const link of ["tok_1", server.url + "/c/tok_1", server.url + "/c/tok_1/?q=x"]) {
+  for (const token of [server.token(email), null]) for (const link of ["tok_1", server.url + "/c/tok_1", server.url + "/c/tok_1/?from=mail"]) {
     const { code, value } = await finder(server, token).find("--collection", link, "--json");
     expect(code).toBe(0);
     expect(value).toMatchObject({ scope: "collection", state: "ready", owner: "Bob", total: 2, artifacts: [{ slug: "a", workspace: "Design", folder: null, comments: true }, { slug: "b", folder: "Charts" }] });
@@ -144,4 +146,49 @@ it("find --collection opens a shared folder or library by its link, also without
   expect(await titles("--collection", "tok_1", "--unfiled")).toEqual(["Tide"]);
   expect(await titles("--collection", "tok_1", "--folder", "fld_b")).toEqual(["Wind " + nasty]);
   expect(await find("--collection", "tok_1", "--folder", "fld_x", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
+});
+
+it("find reads and counts tags as the server does", async ({ server }) => {
+  await publish(server, "Tide", { tags: ["project:sea"] });
+  const { titles, asked } = finder(server);
+  expect(await titles("--private", "-t", " Project\uff1aSEA ", ...Array.from({ length: 10 }, () => ["-t", "#project:sea"]).flat())).toEqual(["Tide"]);
+  expect(asked[0]).toMatchObject({ tag: "project:sea" });
+});
+
+/** Changes the library after the feed has answered this many times in all, and says how often it was asked. */
+function changing(server: FakeServer, change: (answers: number) => void) {
+  let answers = 0;
+  const find = administrator(server, { token: server.token(email), after: (_, url) => { if (url.pathname.endsWith("/feed")) change(++answers); } }, "find");
+  return { find, answers: () => answers };
+}
+it("find starts again when the list changes between two pages, and gives up when it keeps changing", async ({ server }) => {
+  const slugs: string[] = [];
+  for (let i = 0; i < 60; i++) slugs.push(await publish(server, "Tide " + i, { updatedAt: 1000 - i }));
+  const listed = (value: { artifacts: { slug: string }[] }) => value.artifacts.map(row => row.slug);
+  // One goes, so the next page would start one too late.
+  const gone = changing(server, answers => { if (answers === 1) server.state.sites.get(slugs[0])!.deleted = true; });
+  const first = await gone.find("--private", "--json");
+  expect(first.value).toMatchObject({ total: 59, hasMore: true, nextCursor: "50" });
+  expect([listed(first.value), gone.answers()]).toEqual([slugs.slice(1, 51), 4]);
+  // One moves to the top. The number stays the same, and one comes twice.
+  const moved = changing(server, answers => { if (answers === 1) server.state.sites.get(slugs[59])!.updatedAt = 2000; });
+  expect(listed((await moved.find("--private", "--limit", "200", "--json")).value)).toEqual([slugs[59], ...slugs.slice(1, 59)]);
+  expect(moved.answers()).toBe(4);
+  const restless = changing(server, answers => { const page = server.state.sites.get(slugs[1])!; page.deleted = answers % 2 === 1; });
+  expect(await restless.find("--private", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "failed", message: "The list changed while it was read. Repeat the command." } });
+  expect(restless.answers()).toBe(8);
+});
+
+it("find --collection shows what the page shows for a link that was copied with a folder or words", async ({ server }) => {
+  const item = (slug: string, title: string, folderId: string | null) => ({ slug, title, folderId, tenantName: "Design", updatedAt: 1, comments: false });
+  server.state.collections.set("tok_1", () => ({ state: "ready", name: "All", owner: "Bob", folders: [{ id: "fld_a", name: "A", count: 1 }, { id: "fld_b", name: "B", count: 1 }],
+    items: [item("a", "Tide", "fld_a"), item("b", "Wind", "fld_b"), item("c", "Tide two", null)] }));
+  const { titles } = finder(server), link = (query: string) => ["--collection", server.url + "/c/tok_1?" + query];
+  expect(await titles(...link("folder=fld_a&q=TIDE"))).toEqual(["Tide"]);
+  expect(await titles(...link("q=tide"))).toEqual(["Tide", "Tide two"]);
+  expect(await titles(...link("folder=unfiled"))).toEqual(["Tide two"]);
+  expect(await titles(...link("folder=fld_gone&q=wind"))).toEqual(["Wind"]);
+  expect(await titles(...link("folder=fld_a&q=tide"), "--folder", "fld_b")).toEqual(["Wind"]);
+  expect(await titles(...link("folder=fld_a&q=tide"), "wind")).toEqual(["Wind"]);
+  expect(await titles(...link("folder=fld_a&q=tide"), "--unfiled")).toEqual(["Tide two"]);
 });

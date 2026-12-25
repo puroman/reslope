@@ -7,13 +7,18 @@ import { matches } from "./connections/server.js";
 import { oneLine, t } from "./i18n.js";
 import { CliError, EXIT, usage } from "./outcome.js";
 import type { ArtifactStatus } from "./artifact-status.js";
+import { normalizeTag } from "./tag-format.js";
 
 /** Our word for each kind, and the server's. "folder" would read like --folder. */
 const KINDS = { document: "document", page: "single", files: "folder" } as const;
 /** From packages/contracts/src/catalog/pages.ts and src/lib/directory-query.ts. The server cuts off what is longer, and does not say so. */
-const PAGE = 48, WORDS = 200, TAGS = 10, TAG = 48;
-/** The server drops a tag that has no letter or digit on each side of its colon. */
-const validTag = (tag: string) => tag.length <= TAG && /^[^:]*[\p{L}\p{N}_][^:]*(:.*[\p{L}\p{N}_].*)?$/u.test(tag);
+const PAGE = 48, WORDS = 200, TAGS = 10;
+/** The tags as the server reads them. It drops one that it cannot read, and all after the tenth. */
+function readTags(tags: string[] = []) {
+  const read = new Set(tags.map(tag => normalizeTag(tag) ?? usage(t("This is not a tag: \"{tag}\"", { tag }))));
+  if (read.size > TAGS) usage(t("At most {max} tags", { max: TAGS }));
+  return [...read];
+}
 
 export interface Filters {
   folder?: string; unfiled?: true; pinned?: true; shared?: true; private?: true; sharedWithMe?: true; kind?: keyof typeof KINDS;
@@ -31,24 +36,21 @@ export const filterOptions = (command: Command) => command
   .option("--shared-with-me", t("what others share with me"))
   .option("--drafts", t("include drafts of other people; yours are always there"))
   .option("--retired", t("include what other people retired or replaced; yours is always there"))
-  .option("--current", t("with words or a tag: leave out drafts and what is retired or replaced"))
-  .addOption(new Option("--sort <order>", t("updated: newest change first; title: by title")).choices(["updated", "title"]))
+  .option("--current", t("with words: leave out drafts and what is retired or replaced"))
+  .addOption(new Option("--sort <order>", t("updated: newest change first; title: by title. With words or tags, official work comes first and retired or replaced work last, each in this order")).choices(["updated", "title"]))
   .option("--collection <link>", t("open a shared folder or library by its link, also without signing in"));
 
 const lists = { public: "--public", pinned: "--pinned", sharedWithMe: "--shared-with-me", shared: "--shared", private: "--private" } as const;
 
 /** Refuses what the server would ignore without a word. */
 function plan(words: string[], flags: Flags) {
-  const { folder, unfiled, tag: tags = [], kind, sort, drafts, includeDrafts, retired } = flags, q = words.join(" ").trim();
+  const { folder, unfiled, kind, sort, drafts, includeDrafts, retired } = flags, tags = readTags(flags.tag), q = words.join(" ").trim();
   const chosen = (Object.keys(lists) as (keyof typeof lists)[]).filter(name => flags[name]), [list] = chosen;
   if (chosen.length > 1) usage(t("Choose one of {flags}", { flags: chosen.map(name => lists[name]).join(", ") }));
   if (folder !== undefined && unfiled) usage("Choose one of --folder, --unfiled");
   if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID");
   if (words.length && !q) usage("The words to search for are empty");
   if (q.length > WORDS) usage(t("At most {max} characters to search for", { max: WORDS }));
-  if (tags.length > TAGS) usage(t("At most {max} tags", { max: TAGS }));
-  const wrong = tags.find(tag => !validTag(tag));
-  if (wrong !== undefined) usage(t("This is not a tag: \"{tag}\"", { tag: wrong }));
   if (flags.passages !== undefined || flags.maxChars !== undefined) usage("--passages and --max-chars are for a search in the contents. With these filters, words are looked for in the title only.");
   if (list === "public" && (folder !== undefined || unfiled || q || tags.length)) usage("--public takes no folder, words or tags");
   const scope = list === "public" ? "public" : list === "pinned" ? "pinned" : list === "sharedWithMe" ? "collab" : list || folder === undefined ? "owned" : "feed";
@@ -79,19 +81,25 @@ export function filteredFind(session: Session, statusLabel: (status?: ArtifactSt
 
   /** Behind the last page the server sends the last one again, and an unknown folder gives everything. Its answer names what it did. */
   async function read(c: ReslopeClient, params: URLSearchParams, start: number, limit: number) {
-    const rows = new Map<string, FeedRow & { folder: { id: string; name: string } | null }>(), folder = params.get("folder");
-    for (let page = Math.floor(start / PAGE), end = start; ; page++) {
-      params.set("page", String(page));
-      const { sites, total, query, folders: { folders, assign } } = await c.feed(params), first = page * PAGE;
-      if (folder && query.folder !== folder) throw noFolder(folder, next("folders list"));
-      const taken = query.page === page ? sites.slice(end - first, start + limit - first) : [];
-      for (const row of taken) {
-        const place = folders.find(({ id }) => id === assign[row.slug]);
-        rows.set(row.slug, { ...row, thumbnailVersion: undefined, folder: place ? { id: place.id, name: place.name } : null });
+    const folder = params.get("folder");
+    // The server counts from the top for each page, so a change in between moves the rows.
+    restart: for (let restarts = 0; restarts <= 3; restarts++) {
+      const rows = new Map<string, FeedRow & { folder: { id: string; name: string } | null }>();
+      for (let page = Math.floor(start / PAGE), end = start, before: number | undefined; ; page++) {
+        params.set("page", String(page));
+        const { sites, total, query, folders: { folders, assign } } = await c.feed(params), first = page * PAGE;
+        if (folder && query.folder !== folder) throw noFolder(folder, next("folders list"));
+        const taken = query.page === page ? sites.slice(end - first, start + limit - first) : [], due = Math.max(0, Math.min(first + PAGE, start + limit, total) - end);
+        if (total !== (before ??= total) || taken.length !== due || taken.some(row => rows.has(row.slug))) continue restart;
+        for (const row of taken) {
+          const place = folders.find(({ id }) => id === assign[row.slug]);
+          rows.set(row.slug, { ...row, thumbnailVersion: undefined, folder: place ? { id: place.id, name: place.name } : null });
+        }
+        end += due;
+        if (end >= total || end >= start + limit) return { rows: [...rows.values()], total, end: end < total ? end : null };
       }
-      end += taken.length;
-      if (!taken.length || end >= total || end >= start + limit) return { rows: [...rows.values()], total, end: taken.length && end < total ? end : null };
     }
+    throw new CliError("The list changed while it was read. Repeat the command.", EXIT.failed);
   }
 
   async function browse(words: string[], flags: Flags) {
@@ -128,7 +136,11 @@ export function filteredFind(session: Session, statusLabel: (status?: ArtifactSt
     if (state === "unavailable") throw new CliError("This link opens nothing: the sharing was stopped, or the link is not complete. Ask the person who shared it for a new one.", EXIT.failed, { code: "collection_unavailable", next: null });
     if (state === "login") throw new CliError("Nothing in this shared folder is open to a visitor. Sign in to see what is open to you.", EXIT.signIn, { denied: true });
     if (state === "ready" && folder !== undefined && !folders.some(row => row.id === folder)) throw noFolder(folder);
-    const artifacts = items.filter(row => (folder === undefined || row.folderId === folder) && (!unfiled || !row.folderId) && row.title.toLowerCase().includes(q))
+    // As packages/ui/feed/core/collection.ts reads a link that was copied with a folder or words. It ignores a folder that is not there.
+    const copied = words.length || folder !== undefined || unfiled ? undefined : URL.parse(link)?.searchParams, wanted = copied?.get("folder");
+    const known = folders.some(row => row.id === wanted) || wanted === "unfiled" && folders.length > 0 && items.some(row => !row.folderId);
+    const place = unfiled ? "unfiled" : folder ?? (known ? wanted : undefined), text = copied?.get("q")?.toLowerCase() ?? q;
+    const artifacts = items.filter(row => (!place || (place === "unfiled" ? !row.folderId : row.folderId === place)) && row.title.toLowerCase().includes(text))
       .map(({ slug, title, tenantName, updatedAt, comments, folderId }) => ({ slug, title, workspace: tenantName, updatedAt, comments, folder: folders.find(row => row.id === folderId)?.name ?? null }));
     emit({ scope: "collection", state, name, owner, folders, artifacts, total: artifacts.length }, () => {
       if (state === "empty") return say([t("You are signed in, but nothing in this shared folder is open to you.")]);
@@ -143,8 +155,10 @@ export function filteredFind(session: Session, statusLabel: (status?: ArtifactSt
     if (collection !== undefined) await open(collection, words, flags);
     else {
       const filtered = [folder, unfiled, pinned, kind, shared, flags.private, sharedWithMe, retired, sort, searching ? undefined : drafts].some(value => value !== undefined);
-      if (current && (filtered || !searching)) usage("--current works only for words or a tag without other filters: the server always lists your own drafts and retired artifacts.");
+      if (current && filtered) usage("--current works only for a search without other filters: the server always lists your own drafts and retired artifacts.");
+      if (current && !words.join("").trim()) usage("--current needs words to search for, also beside a tag. Add words, or leave out --current.");
       if (current && (drafts || includeDrafts)) usage("Choose one of --current, --drafts");
+      if (current || drafts) readTags(flags.tag);
       if (!filtered) return false;
       await browse(words, flags);
     }
