@@ -92,7 +92,6 @@
     "./comments/core/preview": "./comments/core/preview.ts",
     "./comments/core/unread": "./comments/core/unread.ts",
     "./comments/core/view": "./comments/core/view.ts",
-    "./comments/comment-result": "./comments/comment-result.tsx",
     "./comments/comment-sign-in": "./comments/comment-sign-in.tsx",
     "./comments/thread-view": "./comments/thread-view.tsx",
     "./comments/comment-toast": "./comments/comment-toast.tsx",

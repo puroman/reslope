@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Code, Eye, Loader2, X } from "lucide-react";
+import { ArrowUp, Loader2, X } from "lucide-react";
 import { COMMENT_LIMITS } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
 import { Button, Pressable, Textarea } from "../design";
-import { bodyText, composerTool, microText, quietText } from "./classes";
-import { CommentBody } from "./comment-body";
+import { bodyText, microText, quietText } from "./classes";
 import { scopeOf, type Composer, type ComposerState, type Target } from "./core/composer";
 import { hasContent } from "./core/drafts";
 import { ImageUploads } from "./image-uploads";
@@ -63,8 +62,8 @@ function Sending() {
 export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
   const t = useT();
   const field = useRef<HTMLTextAreaElement>(null);
-  const { text, sending, preview, uploading, conflict, saved } = writing;
-  const body = target ? text.body : "", previewed = preview && target !== null;
+  const { text, sending, uploading, conflict } = writing;
+  const body = target ? text.body : "";
   const written = target !== null && hasContent({ body, attachments: text.images });
   useEffect(() => { if (target && !sending) field.current?.focus({ preventScroll: true }); }, [target, sending]);
   useLayoutEffect(() => {
@@ -73,11 +72,7 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
     node.style.height = "auto";
     node.style.height = `${Math.min(TALLEST, node.scrollHeight + node.offsetHeight - node.clientHeight)}px`;
   }, [body, target]);
-  const caret = (from: number, to = from) => requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(from, to); });
-  const markCode = () => {
-    const { selectionStart: from, selectionEnd: to } = field.current!;
-    if (composer.code(from, to)) caret(from + 1, to + 1);
-  };
+  const caret = (at: number) => requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(at, at); });
   const underway = sending && target !== null;
   const place = target?.kind === "create" && target.anchor.kind !== "document" ? target.anchor : null;
   const placeText = place ? commentAnchorLabel(place, "quote" in place ? quoteText(place.quote) : null, t, Infinity) : "";
@@ -90,7 +85,7 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
     </div>}
     {target && destination}
     <div className={fieldClass}>
-      <Textarea className={cn(textClass, target && "flex-[1_0_100%]", underway && "text-muted-foreground")} hidden={previewed} ref={field} rows={1} aria-label={t(kind === "reply" ? "Reply" : "Comment")} placeholder={placeholder} maxLength={COMMENT_LIMITS.body}
+      <Textarea className={cn(textClass, target && "flex-[1_0_100%]", underway && "text-muted-foreground")} ref={field} rows={1} aria-label={t(kind === "reply" ? "Reply" : "Comment")} placeholder={placeholder} maxLength={COMMENT_LIMITS.body}
         value={body} disabled={waiting} readOnly={underway} aria-busy={underway || undefined}
         onFocus={() => { if (!target) onStart?.(); }}
         onChange={event => { if (!target) onStart?.(); composer.type(event.target.value); }}
@@ -105,19 +100,11 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
           event.preventDefault();
           if (!busy) onSend();
         }} />
-      {previewed && <div className={cn("comment-body comment-body-preview max-h-60 flex-[1_0_100%] overflow-auto px-2 py-1 wrap-anywhere whitespace-pre-wrap", bodyText)}>
-        <CommentBody body={body || placeholder} mentions={text.mentions} format={text.format} />
-      </div>}
       {target && <ImageUploads composer={composer} writing={writing} endpoint={endpoint} shareToken={shareToken} disabled={busy}>
-        <MentionPicker key={JSON.stringify(scopeOf(target))} endpoint={endpoint} shareToken={shareToken} textarea={field} scope={scopeOf(target)} disabled={busy || preview}
+        <MentionPicker key={JSON.stringify(scopeOf(target))} endpoint={endpoint} shareToken={shareToken} textarea={field} scope={scopeOf(target)} disabled={busy}
           onInsert={(person, from, to) => { const end = composer.mention(person, from, to); if (end !== null) caret(end); }} />
-        <Button variant="ghost" size="sm" iconOnly className={composerTool} disabled={busy || preview} title={t("Code format: for field names, filenames or code snippets.")} aria-label={t("Code format")}
-          onClick={markCode}><Code /></Button>
-        <Button variant="ghost" size="sm" iconOnly className={composerTool} disabled={busy} pressed={preview} aria-label={preview ? t("Back to editing") : t("Preview comment style")}
-          title={preview ? t("Back to editing") : t("Preview comment style")} onClick={composer.togglePreview}><Eye /></Button>
       </ImageUploads>}
       <div className="comment-compose-footer ms-auto flex items-center gap-2">
-        {written && <span className={cn("text-muted-foreground max-sm:hidden", microText)} title={t("Draft kept in this tab")}>{saved && t("Draft saved")}</span>}
         {written && kind !== "edit" && <Button variant="ghost" size="xs" className={cn(draftButton, microText, "sm:text-2xs/4")} disabled={busy} onClick={onDiscard}>{t("Discard draft")}</Button>}
         {kind === "edit" ? <>
           <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>{t("Cancel")}</Button>
