@@ -41,10 +41,12 @@ export interface ComposerState {
   restoring: boolean;
 }
 
+export interface Posted { thread: CommentThreadDetail; message: CommentMessage }
+
 /** The server, as the composer sees it. A refused request rejects with an error that carries its HTTP status. */
 export interface Outbox {
-  /** Answers with the discussion that a new comment opened. */
-  send(target: Target, text: Text, requestId: string): Promise<CommentThreadDetail | null>;
+  /** Answers with the comment as it is saved, and the discussion it belongs to. */
+  send(target: Target, text: Text, requestId: string): Promise<Posted>;
   latest(target: Target & { kind: "edit" }): Promise<CommentMessage | undefined>;
   upload(scope: CommentScope, file: File, progress: (percent: number) => void): { done: Promise<{ image: CommentAttachment; resized: boolean }>; cancel(): void };
   /** Deletes an uploaded image that no comment uses. */
@@ -74,6 +76,25 @@ function posted(target: Target): Text {
   return { body, format, mentions, images: target.message.attachments ?? [] };
 }
 const imageIds = ({ images }: Text) => images.map(image => image.id).join();
+/** The text as the server stores it. */
+const saved = (text: Text): Text => ({ ...text, body: text.body.trim(), mentions: normalizedMentions(text.body, text.mentions) });
+const wording = (text: Text) => {
+  const { body, format, mentions } = saved(text);
+  return JSON.stringify([body, format, mentions.map(({ userId, start, end }) => [userId, start, end]), imageIds(text)]);
+};
+const same = (one: Text, other: Text) => wording(one) === wording(other);
+const toDraft = ({ body, format, mentions, images }: Text) => ({ body, bodyFormat: format, attachments: images,
+  mentions: mentions.filter(({ start, end, label }) => body.slice(start, end) === "@" + label) });
+const fromDraft = ({ body, bodyFormat = "plain", mentions = [], attachments = [] }: NonNullable<Draft["sent"]>): Text =>
+  ({ body, format: bodyFormat, mentions, images: attachments });
+
+/** These answers come before the server looks for an earlier copy of a request, so they say nothing about that copy. */
+const UNDECIDED = [401, 403, 404, 408, 429];
+/** Whether nothing was saved for certain. A lost connection or a failing server leaves that open. */
+function nothingSaved(cause: unknown, repeated: boolean) {
+  const status = statusOf(cause);
+  return status >= 400 && status < 500 && !(repeated && UNDECIDED.includes(status));
+}
 
 /** Finds the target of a stored draft again, or null when this reader may no longer write there. */
 async function revive(draft: Draft, source: Pick<DiscussionSource, "access" | "thread">, viewerId: string | null): Promise<Target | null> {
@@ -96,7 +117,8 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
   const listeners = new Set<() => void>();
   const shelf = createDraftShelf(store, clock.now);
   let state: ComposerState = { ...closed, sending: false, drafts: null, restoring: true };
-  let requestId: string | null = null;
+  /** The last request and what it said, until the server has answered it. The server may have saved it. */
+  let request: { id: string; text: Text } | null = null;
   /** Text on its way to a position the reader is choosing. */
   let carried: { key: string; text: Text } | null = null;
   const uploading = new Map<string, { file: File; cancel(): void }>();
@@ -116,8 +138,8 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     const { target, text } = state;
     if (!target) return;
     const original = posted(target);
-    const draft = { ...describe(target), body: text.body, bodyFormat: text.format, attachments: text.images, requestId,
-      mentions: text.mentions.filter(({ start, end, label }) => text.body.slice(start, end) === "@" + label) };
+    const draft = { ...describe(target), ...toDraft(text), requestId: request?.id ?? null,
+      ...(request && !same(request.text, text) && { sent: toDraft(request.text) }) };
     if (hasContent(draft) && !(text.body === original.body && imageIds(text) === imageIds(original))) shelf.keep(draft);
     else shelf.drop(draftKey(draft));
   }
@@ -135,12 +157,12 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
   function show(target: Target, draft = shelf.find(keyOf(target))) {
     settleRestore();
     carried = null;
-    requestId = draft?.requestId ?? null;
+    request = draft?.requestId ? { id: draft.requestId, text: fromDraft(draft.sent ?? draft) } : null;
     const revision = draft?.revision;
     update({ ...listed(), preview: false, conflict: null, imageRefusal: null, resized: [], saved: draft !== undefined, restoring: false,
       // An edit continues from the revision it began with, so a change made meanwhile is noticed.
       target: target.kind === "edit" && revision ? { ...target, message: { ...target.message, revision } } : target,
-      text: draft ? { body: draft.body, format: draft.bodyFormat ?? "plain", mentions: draft.mentions ?? [], images: draft.attachments ?? [] } : posted(target) });
+      text: draft ? fromDraft(draft) : posted(target) });
   }
   function cancelUploads() {
     uploading.forEach(({ cancel }) => cancel());
@@ -149,7 +171,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
   function clear() {
     cancelSave();
     cancelUploads();
-    requestId = carried = null;
+    request = carried = null;
     update({ ...closed, ...listed() });
   }
   function leave() {
@@ -161,7 +183,8 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
   }
   function write(change: Partial<Text>) {
     if (!state.target) return;
-    requestId = null;
+    // An edit names the revision it changes, so it can never be saved twice.
+    if (state.target.kind === "edit") request = null;
     update({ text: { ...state.text, ...change }, saved: false });
     put();
     update(listed());
@@ -190,6 +213,27 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       const code = typeof cause === "object" && cause !== null && "code" in cause ? cause.code : null;
       if (uploading.has(id)) patchUpload(id, { problem: code === "image_too_large" || code === "image_invalid" ? code : "failed" });
     }
+  }
+  /**
+   * Sends the text. After an unanswered request that request comes first: the server answers with the comment it has, or
+   * saves it now. That comment then gets the new text, so nobody posts the same comment twice.
+   */
+  async function deliver(target: Target, text: Text): Promise<Posted> {
+    const repeated = request !== null, current = request ??= { id: newId(), text };
+    // Stored first: after a reload the same request can be repeated without posting twice.
+    save();
+    let done: Posted;
+    try { done = await outbox.send(target, saved(current.text), current.id); }
+    catch (cause) {
+      if (!nothingSaved(cause, repeated)) throw cause;
+      if (request === current) request = null;
+      if (same(current.text, text)) { if (refused) save(); throw cause; }
+      return deliver(target, text);
+    }
+    if (!repeated || target.kind === "edit") return done;
+    const { thread, message } = done, edit: Target = { kind: "edit", thread, message };
+    if (message.content.state === "deleted") { request = null; return deliver(target, text); }
+    return same(posted(edit), text) ? done : outbox.send(edit, saved(text), current.id);
   }
   /** Replaces the whole text and moves the mentions along with it. */
   const retype = (body: string) => ({ body, mentions: rebaseMentions(state.text.body, body, state.text.mentions) });
@@ -293,19 +337,18 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     async send(): Promise<CommentThreadDetail | null | undefined> {
       const { target, text } = state;
       if (!target || state.sending || state.uploading || state.conflict || !hasContent({ body: text.body, attachments: text.images })) return undefined;
-      const id = requestId ??= newId();
-      // Stored first: after a reload the same request can be repeated without posting twice.
-      save();
       update({ sending: true });
       try {
-        const opened = await outbox.send(target, { ...text, mentions: normalizedMentions(text.body, text.mentions) }, id);
+        const { thread, message } = await deliver(target, text);
         if (!refused) shelf.release();
-        const key = keyOf(target);
-        if (shelf.find(key)?.requestId === id) shelf.drop(key);
+        const key = keyOf(target), draft = shelf.find(key);
+        // Another page of this tab may have changed the text meanwhile.
+        if (draft && same(fromDraft(draft), text)) shelf.drop(key);
         if (state.target === target) clear();
         shelf.save();
         update(listed());
-        return opened;
+        return target.kind !== "create" ? null : { ...thread, messages: { ...thread.messages,
+          items: thread.messages.items.map(item => item.id === message.id ? { ...item, ...message } : item) } };
       } catch (cause) {
         const reason = typeof cause === "object" && cause !== null && "reason" in cause && cause.reason;
         if (target.kind === "edit" && statusOf(cause) === 409 && !reason) {

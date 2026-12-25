@@ -333,7 +333,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       expect.arrayContaining(["Draft · Comment from last week", "Draft · Without a position in its key"]));
   });
 
-  it("repeats a failed request unchanged, and starts a new one after an edit", async () => {
+  it("repeats a failed request unchanged, and gives its comment the text written since", async () => {
     await open();
     await write("Total is wrong");
     api.refuse(503, isPost);
@@ -341,15 +341,18 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-composer .comment-error");
     await page.reload();
     await typed("Total is wrong");
-    api.refuse(503, isPost);
+    // The server saves this one, but its answer is lost.
+    api.lose(isPost);
     await send();
     await page.waitForSelector(".comment-composer .comment-error");
     await page.type(editor, "!");
+    await page.reload();
+    await typed("Total is wrong!");
     await send();
     await closed();
-    const [first, second, third] = api.posted().map(({ clientRequestId }) => clientRequestId);
-    expect(second).toBe(first);
-    expect(third).not.toBe(first);
+    expect(api.posted().map(({ body }) => body)).toEqual(Array(3).fill("Total is wrong"));
+    expect(new Set(api.posted().map(({ clientRequestId }) => clientRequestId)).size).toBe(1);
+    await page.waitForFunction(() => document.querySelector(".comment-conversation")?.textContent.includes("Total is wrong!"));
     expect(await stored()).toEqual([]);
   });
 
