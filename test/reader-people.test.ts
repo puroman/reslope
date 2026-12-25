@@ -72,7 +72,13 @@ it("heads a shared collection with the name its owner has for everybody, or for 
   await name(ada, "ada.login", null);
   expect(await owner()).toMatchObject({ state: "ready", owner: null });
   expect(await owner(eve.headers)).toMatchObject({ state: "ready", owner: "ada.login" });
+  // The workspace of the artifact counts, not the one that Ada publishes to by default.
+  await rbacQuery("INSERT INTO tenants (id, name) VALUES ('elsewhere', 'Elsewhere')");
+  await rbacQuery("INSERT INTO tenant_members (user_id, tenant_id) VALUES ($1, 'elsewhere')", [ada.id]);
+  await rbacQuery("UPDATE users SET tenant_id='elsewhere' WHERE id=$1", [ada.id]);
+  expect(await owner(eve.headers)).toMatchObject({ state: "ready", owner: "ada.login" });
   await leaves(eve);
+  await rbacQuery("INSERT INTO tenant_members (user_id, tenant_id) VALUES ($1, 'elsewhere')", [eve.id]);
   expect(await owner(eve.headers)).toMatchObject({ state: "ready", owner: null });
   await upsertUser({ authProvider: "test", providerSubject: mailbox(ada), email: ada.email, emailVerified: true, displayName: "Ada Lind", publicDisplayName: "Ada Lind" });
   expect(await owner()).toMatchObject({ state: "ready", owner: "Ada Lind" });
