@@ -1,6 +1,7 @@
 import type { Problem } from "../servers/check";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
+import type { Unread } from "../unread";
 
 export type Screen = "add" | "servers" | "sign-in";
 
@@ -10,8 +11,8 @@ export type Screen = "add" | "servers" | "sign-in";
  */
 export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "too-new" | "storage";
 
-/** An account in Settings, as far as the app knows without asking the server. `signedIn` is missing where nobody has an account. */
-export type Account = Entry & { signedIn?: boolean };
+/** An account, as far as the app knows. `signedIn` is missing where nobody has one, `expired` says that a sign-in ended without the person, and `unread` is missing until the server has said it. */
+export type Account = Entry & { signedIn?: boolean; expired?: boolean; unread?: Unread };
 
 /** Whether the page on the screen has its sidebar open. Null if it has none, or does not answer. */
 export type Sidebar = "open" | "closed" | null;

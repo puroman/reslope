@@ -127,9 +127,16 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .menu .under { padding-block: 4px; }
 .menu .under .what { padding-left: 12px; }
 /* Accounts can differ only at their end. */
-.menu .under .what span { white-space: normal; overflow-wrap: anywhere; }
-.what { display: flex; align-items: baseline; gap: 7px; }
-.what > *, .server > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .under .line span { white-space: normal; overflow-wrap: anywhere; }
+.line { display: flex; align-items: baseline; gap: 7px; }
+.news { display: flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font: var(--small); }
+.news:has(.alert), .menu .alert, .alert { color: var(--warning-foreground); }
+.marks { display: flex; flex: none; align-items: center; gap: 6px; }
+:is(.news, .marks):empty { display: none; }
+/* The colour of the dot on the bell is too light for the strip, so this has the one around it. */
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ring); }
+.news .dot { margin: 0 3px; }
+.line > *, .server > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what b, .server b { flex: none; max-width: 60%; font: var(--ui-strong); }
 .what small, .server small { color: var(--color-text-secondary); font: var(--small); line-height: 18px; }
 
