@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. It does not show your library yet, only its name. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It does not show your library yet, only its name. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
 
 From the repository root, with Bun 1.5:
 
@@ -114,7 +114,17 @@ The person approves the app in the system's browser, as [the page on signing in]
 
 - **The way back** is `dev.reslope.app:/signed-in`. It is no screen: [`+native-intent.ts`](src/app/+native-intent.ts) names the addresses that may open one from outside, and a new one belongs there. An attempt lives in memory, so after the app was closed the person starts again. The same goes for an approval in a browser tab that the person had left before.
 - **Secrets** are in the phone's secure store and nowhere else, through [`src/secrets.ts`](src/secrets.ts): one entry for the tokens and one for the session of each connection. They stay on this phone and can be read from its first unlock on. An iPhone keeps them when the app is deleted, so a new installation deletes them first.
-- **A request of an account** goes through `createArtifactClient({ baseUrl, fetch: requests.fetchFor(id) })`. It fails with `offline` also when the person has switched off http, so a screen looks at that first.
+- **A request of an account** goes through `createArtifactClient({ baseUrl, fetch: fetchFor(id) })`, with `fetchFor` from [`src/accounts.ts`](src/accounts.ts). It fails with `offline` also when the person has switched off http, so a screen looks at that first.
+
+## Several accounts
+
+A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) keeps the list and which one is on the screen, and `useData()` hands both to the screens.
+
+- **The page of a library has a key** made of its account. Switching throws the page away, so nothing of the earlier account stays and a late answer has nowhere to go. Whatever you load for a library belongs below that key and goes through `fetchFor(id)`.
+- **Another account on a server that is in the list** starts at the server's own choice of accounts, because the browser would take the one it knows. An account that is there already is opened, not added twice.
+- **A sign-in that has ended** keeps its library in the list, and its page asks the person to sign in again to exactly that account. The app learns it at the start, once a day, when a library is opened and from every request of `fetchFor`. It is the same on a new phone, which has the list but not the secrets. No answer, or secrets that cannot be read now, never count as ended.
+- **Signing out** takes the account off the phone, also without a connection. The one place that deletes what the phone has of an account is `forget` in [`src/accounts.ts`](src/accounts.ts): whatever a new screen keeps of one has to go there. If the server did not confirm the sign-out, the next page says that it may still list the phone. If the phone could not delete everything, the account stays in the list and the person can try again.
+- **A list that cannot be read** is not an empty one. The app says so in place of the first screen.
 
 ## How it fits the repository
 

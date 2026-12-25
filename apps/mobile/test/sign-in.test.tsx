@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createArtifactClient } from "@reslope/client";
 import { RequestError } from "@reslope/connections/requests";
-import { connections, currentLibrary, requests, signInTo } from "../src/connections.ts";
+import { accountsNow, loadAccounts, signInTo } from "../src/accounts.ts";
+import { connections, requests } from "../src/connections.ts";
 import { setAllowsHttp } from "../src/settings.ts";
 
 const baseUrl = "https://team.example.test/reslope";
@@ -46,6 +47,12 @@ const returns = (fields: Record<string, string> = { code: secret.code }) => asyn
   return { type: "success", url: `${to}?${new URLSearchParams({ state: url.searchParams.get("state")!, iss: baseUrl, ...fields })}` };
 };
 
+/** The library that the app would open with after a restart. */
+async function currentLibrary() {
+  await loadAccounts();
+  return accountsNow()!.current ?? null;
+}
+
 const real = phone.fetch;
 beforeEach(() => {
   [asked, instead, sessions, live] = [[], undefined, 0, undefined];
@@ -65,22 +72,22 @@ afterEach(async () => {
   }
   phone.fetch = real;
   setAllowsHttp(false);
+  await loadAccounts();
 });
 
 /** Signs in and gives the account's `fetch`. */
 async function signedIn() {
-  const result = await signInTo(team).open();
-  assert.ok(result.ok);
-  return requests.fetchFor(result.value.id);
+  assert.ok((await signInTo(team).open()).ok);
+  return requests.fetchFor(accountsNow()!.current!.id);
 }
 
 describe("signing in", () => {
   it("ends in the server's library, which the app then opens with", async () => {
     assert.equal(await currentLibrary(), null);
-    const result = await signInTo(team).open();
-    assert.ok(result.ok);
-    assert.deepEqual({ ...result.value, id: "" }, { id: "", name: "Team", insecure: false });
-    assert.deepEqual(await currentLibrary(), result.value);
+    assert.deepEqual(await signInTo(team).open(), { ok: true });
+    const shown = accountsNow()!.current!;
+    assert.deepEqual({ ...shown, id: "" }, { id: "", name: "Team", baseUrl, person: "Alex", email: person.email, insecure: false, expired: false });
+    assert.deepEqual(await currentLibrary(), shown);
     const [{ account }] = await connections.list();
     assert.deepEqual(account, { subject: person.id, email: person.email, displayName: person.displayName });
   });
@@ -138,13 +145,13 @@ describe("signing in", () => {
     assert.equal(asked.length, 0);
   });
 
-  it("starts over on a phone that has the list but not the secrets", async () => {
+  it("asks for a new sign-in on a phone that has the list but not the secrets", async () => {
     await signedIn();
     phone.secrets.clear();
-    assert.equal(await currentLibrary(), null);
-    await signedIn();
-    assert.equal((await connections.list()).length, 1);
-    assert.equal((await currentLibrary())!.name, "Team");
+    const { id, name, expired } = (await currentLibrary())!;
+    assert.deepEqual([name, expired], ["Team", true]);
+    assert.deepEqual(await signInTo(team, id).open(), { ok: true });
+    assert.deepEqual([(await connections.list()).length, (await currentLibrary())!.expired], [1, false]);
   });
 });
 

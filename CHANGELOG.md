@@ -5,6 +5,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ## Unreleased
 
 - **The unreleased phone app signs you in.** After you enter your server's address, you approve the app in the phone's browser. It does not show your library yet. ([details](apps/mobile/README.md#sign-in))
+- **The unreleased phone app takes several servers and accounts.** You switch between them in the menu at the top. Settings lists them, adds another one and has the switch for servers without encryption. Each account has a page to sign out, and a library asks you to sign in again when its sign-in has ended. ([details](apps/mobile/README.md#several-accounts))
 
 ## 0.3.5 (2026-12-25)
 
