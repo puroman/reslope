@@ -619,7 +619,9 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (actor === "designer") { await feedDelay(); return response.end(JSON.stringify(designFeed(url))); }
       if (actor !== "member" && actor !== "admin" && actor !== "guest") return response.writeHead(401).end("{}");
       const guest = actor === "guest";
-      const scope = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
+      const asked = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
+      // Like the server, which has no list for Recent.
+      const scope = asked === "recent" ? "owned" : asked;
       const sites = guest ? [] : scope === "public" ? publicSites : memberSites.filter(site => (
         scope === "feed" || (scope === "owned" && site.relationship === "owned") ||
         (scope === "collab" && site.relationship === "shared") || (scope === "pinned" && site.pinned)
