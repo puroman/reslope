@@ -7,19 +7,20 @@ import { oneLine, t } from "./i18n.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
 
 /** From src/lib/application/account/sharing-summary.ts, which leaves out what is beyond it. */
-const STATES = 100;
-const samePolicy = (a: FollowedPolicy, b: FollowedPolicy) => a.audience === b.audience && a.comments === b.comments;
-const policyText = ({ audience, comments }: FollowedPolicy, workspace?: string) =>
+export const STATES = 100;
+export const samePolicy = (a: FollowedPolicy, b: FollowedPolicy) => a.audience === b.audience && a.comments === b.comments;
+export const policyText = ({ audience, comments }: FollowedPolicy, workspace?: string) =>
   audienceText(audience) + (audience === "tenant" && workspace ? ` "${workspace}"` : "") + ", " + t(comments ? "comments on" : "comments off");
 const origins: Record<string, string> = { manual: "set by hand", folder: "follows the folder {name}", all: "follows your whole library", default: "follows your sharing defaults" };
-const originText = (source: string, name: string | null) => t(origins[source] ?? source, { name: `"${name}"` });
+export const originText = (source: string, name: string | null) => t(origins[source] ?? source, { name: `"${name}"` });
 
-/** What a preview means for each artifact. It is the same for the question, for --dry-run and for the answer. */
-export async function impact(c: ReslopeClient, preview: SharingPreview) {
+type States = Record<string, Pick<Awaited<ReturnType<ReslopeClient["sharingSummary"]>>["states"][string], "source" | "sourceName">>;
+/** What a preview means for each artifact. It is the same for the question, for --dry-run and for the answer. `known` is what each follows now, when the preview says so. */
+export async function impact(c: ReslopeClient, preview: SharingPreview, known?: States) {
   if (typeof preview.confirmation !== "string" || !Array.isArray(preview.items)) throw new CliError("Nothing was changed. The server did not say what this would change.");
-  // The preview does not say what an artifact follows now. Should that change before the confirmation, the server refuses it.
-  const { items } = preview, now: Awaited<ReturnType<ReslopeClient["sharingSummary"]>>["states"] = {};
-  for (let at = 0; at < items.length; at += STATES) Object.assign(now, (await c.sharingSummary(items.slice(at, at + STATES).map(({ slug }) => slug))).states);
+  // The preview of a folder does not say what an artifact follows now. Should that change before the confirmation, the server refuses it.
+  const { items } = preview, now: States = { ...known };
+  if (!known) for (let at = 0; at < items.length; at += STATES) Object.assign(now, (await c.sharingSummary(items.slice(at, at + STATES).map(({ slug }) => slug))).states);
   const rows = items.map(({ slug, title, tenantName, before, after, source, sourceName }) => {
     const from = now[slug], opened = opensFurther(before.audience, after.audience);
     const text = oneLine(`  ${slug} "${title}": ${policyText(before, tenantName)}${from ? ` (${originText(from.source, from.sourceName)})` : ""} -> ${policyText(after, tenantName)} (${
@@ -28,20 +29,22 @@ export async function impact(c: ReslopeClient, preview: SharingPreview) {
       before: { audience: ourWord(before.audience), comments: before.comments, source: from?.source ?? null, sourceName: from?.sourceName ?? null },
       after: { audience: ourWord(after.audience), comments: after.comments, source, sourceName } } };
   });
-  const artifacts = rows.map(row => row.artifact), byHand = rows.filter(row => row.byHand), others = rows.filter(row => !row.byHand);
+  const artifacts = rows.map(row => row.artifact), byHand = rows.filter(row => row.byHand);
+  // Whoever names each artifact replaces nothing by surprise. There, the ones that open come first.
+  const first = known ? rows.filter(row => row.artifact.openToMore) : byHand, others = rows.filter(row => !first.includes(row));
   const changing = artifacts.filter(row => row.changed).length, openToMore = artifacts.filter(row => row.openToMore).length;
   const group = (head: string, part: typeof rows) => part.length ? [t(head, { n: part.length }), ...part.map(row => row.text)] : [];
   return {
     details: { artifacts, changing, openToMore, setByHand: byHand.map(row => row.artifact.slug), unchanged: preview.unchanged, notIncluded: preview.excluded },
     lines: [t("Artifacts whose access or comments change: {n}. Open to more people than before: {more}.", { n: changing, more: openToMore }),
-      ...group("Set by hand before, which this replaces ({n}):", byHand), ...group(byHand.length ? "The others ({n}):" : "Artifacts ({n}):", others),
+      ...group(known ? "Open to more people ({n}):" : "Set by hand before, which this replaces ({n}):", first), ...group(first.length ? "The others ({n}):" : "Artifacts ({n}):", others),
       ...preview.unchanged ? [t("Staying as they are: {n}", { n: preview.unchanged })] : [],
       ...preview.excluded ? [t("Not included, for example because they belong to other people: {n}", { n: preview.excluded })] : [],
       ...openToMore ? [t("Signed-in people who can open an artifact can usually edit it too; reslope access SLUG --viewers view changes that.")] : []],
   };
 }
 
-interface Tools { say: (lines: string[]) => void; settle: <T extends object>(send: () => Promise<T>, need: keyof T, command: string) => Promise<T> }
+export interface Tools { say: (lines: string[]) => void; settle: <T extends object>(send: () => Promise<T>, need: keyof T, command: string) => Promise<T> }
 export const linkStops = () => t("Its link stops working for good. Sharing it again makes a new one.");
 export const linksStay = () => t("Independent links (access links) and people with access of their own stay as they are.");
 

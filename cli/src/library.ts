@@ -1,4 +1,5 @@
 /** `reslope folders` and `reslope pins`, and moving or deleting several artifacts at once. */
+import { severalCommands } from "./access-several.js";
 import { adminTools, count } from "./admin-shared.js";
 import { store, wrong } from "./admin-file.js";
 import type { Session } from "./cli.js";
@@ -201,6 +202,7 @@ export function filing(session: Session) {
     });
 
   sharingCommands(session, folders, shared);
+  severalCommands(session, shared);
 
   const pins = program.command("pins").description(t("Pin artifacts to the top of my library; only I see my pins")), pinned = next.bind(null, "pins list");
   pins.command("list").description(t("List my pinned artifacts, the last pinned first"))

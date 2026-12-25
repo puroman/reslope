@@ -168,9 +168,15 @@ export interface FollowedPolicy { audience: string; comments: boolean }
 interface Followed { source: string; sourceName: string | null }
 /** What a change does to the sharing of each artifact. `source` is what it follows afterwards. */
 export interface SharingPreview {
-  confirmation: string; items: ({ slug: string; title: string; tenantName: string; before: FollowedPolicy; after: FollowedPolicy } & Followed)[];
+  confirmation: string; items: ({ slug: string; title: string; tenantName?: string; before: FollowedPolicy; after: FollowedPolicy } & Followed)[];
   unchanged: number; excluded: number; applied?: boolean;
 }
+/** What a change does to each of several artifacts. `source` is what it follows now. */
+export interface AccessPreview {
+  confirmation: string; items: ({ slug: string; title: string; policy: FollowedPolicy; after: FollowedPolicy; changed: boolean } & Followed)[]; canSelectOrganization: boolean; applied?: boolean;
+}
+/** `policy` is what my new artifacts start with: my own choice, or if `inherited` the one of the workspace, `tenantPolicy`. */
+export interface SharingDefaults { policy: FollowedPolicy; tenantPolicy: FollowedPolicy; inherited: boolean }
 /** `scope` is the sharing that the preview starts from. */
 interface ScopePreview extends SharingPreview { scope: { enabled: boolean; revision: number } }
 /** How a folder, or without a `folderId` the whole library, is shared, and how many of its artifacts follow what. */
@@ -621,8 +627,17 @@ export class ReslopeClient {
   }
   /** What is shared, and what each of these artifacts of mine follows. At most 100. */
   sharingSummary(slugs: string[] = []) {
-    return this.get<{ states: Record<string, Followed>; sharedFolders: string[]; allShared: boolean }>("/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""));
+    return this.get<{ states: Record<string, Followed & { policy: FollowedPolicy }>; sharedFolders: string[]; allShared: boolean }>("/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""));
   }
+  /** Changes all of them or none, at most 12. Without the `confirmation` of a preview it only answers with that preview. */
+  changeAccess(slugs: string[], changes: { audience?: string; comments?: boolean; listInDiscover?: boolean }, confirmation?: string) {
+    return this.post<AccessPreview>("/api/v1/me/sharing/batch", { slugs, changes, confirmation });
+  }
+  /** The workspaces I am in, without disabled ones, and my default one, also if it is disabled. */
+  sharingWorkspaces() { return this.get<{ defaultTenant: { id: string } | null; tenants: { id: string; name: string }[] }>("/api/v1/me/sharing/preferences"); }
+  sharingDefaults(tenantId: string) { return this.get<SharingDefaults>("/api/v1/me/sharing/preferences", { tenantId }); }
+  /** Without a policy, the default of the workspace counts again. */
+  setSharingDefaults(tenantId: string, policy: FollowedPolicy | null) { return this.put<SharingDefaults>("/api/v1/me/sharing/preferences", { tenantId, policy }); }
   pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
   /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */
   pin(slug: string) { return this.request<{ pinned: boolean }>("PUT", "/api/v1/me/pins/" + enc(slug), { body: {}, retry: false }); }
