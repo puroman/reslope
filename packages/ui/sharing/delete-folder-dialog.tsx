@@ -44,7 +44,7 @@ export default function DeleteFolderDialog({ folderId, onClose, onDeleted }: { f
       {shown.preview.scope.enabled && <>
         <ImpactPreview preview={shown.preview} />
         <Banner icon={<TriangleAlert size={16} />} tone="warning">
-          {t("The folder link stops working for good.")} {t("Restoring defaults does not mean private. Some documents may remain accessible.")}
+          {t("The folder link stops working for good.")} {t("The artifacts do not become private: others may still open them.")}
         </Banner>
       </>}
     </>}

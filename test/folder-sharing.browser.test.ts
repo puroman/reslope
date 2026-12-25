@@ -46,7 +46,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     expect(await submitDisabled()).toBe(true);
     for (const { release } of previews) release();
     await ready("button[type=submit]");
-    expect(await text()).toMatch(/2 artifacts will follow these settings.*The folder link stops working for good\. Restoring defaults does not mean private\./s);
+    expect(await text()).toMatch(/2 artifacts will have this access.*The folder link stops working for good\. The artifacts do not become private/s);
     await page.click("summary");
     expect(await page.$$eval("tbody tr", rows => rows.map(row => row.textContent))).toEqual([
       expect.stringMatching(/Pricing and plans.*Members of this workspace.*Signed-in users/), expect.stringMatching(/Quarterly report/)]);
@@ -106,7 +106,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     api.changeElsewhere();
     await button("Move and update").click();
     await shows("Settings changed. Review the new preview.");
-    await shows("2 artifacts will follow these settings");
+    await shows("2 artifacts will have this access");
     await button("Move and update").click();
     await shows("closed, saved 1");
   });
