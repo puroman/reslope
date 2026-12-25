@@ -111,6 +111,8 @@ async function forget(id: string) {
     dropPins(id);
     dropRecents(id);
     await connections.remove(id);
+    // Whoever opened something meanwhile has written them again.
+    dropRecents(id);
   } catch (error) {
     allowCovers(id);
     throw error;

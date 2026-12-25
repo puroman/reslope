@@ -21,6 +21,9 @@ export interface Library {
   expired: boolean;
 }
 
+/** Half of an emoji: a long text is cut anywhere, and with one it cannot be part of an address. */
+export const half = /[\uD800-\uDFFF]/gu;
+
 /** What stands below a library's name in a list: whose it is, or its address if that is not enough. */
 export function tellApart(library: Library, all: Library[]) {
   const { id, name, person, email, baseUrl, insecure } = library;

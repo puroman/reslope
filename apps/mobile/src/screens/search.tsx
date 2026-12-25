@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useData, type Library } from "@/data";
+import { half, useData, type Library } from "@/data";
 import { t } from "@/i18n";
 import { ArtifactRow } from "@/parts/artifact-card";
 import { useScrollSpace } from "@/parts/header";
@@ -10,7 +10,7 @@ import { endsOf, RowGap } from "@/parts/rows";
 import { changesFor } from "@/pins";
 import { Rows, useCard } from "@/screens/artifacts";
 
-/** The server cuts a longer one there too. */
+/** The server cuts a longer one at the same place. */
 const longest = 200;
 /** A person who types does not wait for each letter. */
 const pause = 250;
@@ -21,8 +21,7 @@ export function useWord(first = "") {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const type = (next: string, now = false) => {
-    // By letters: half an emoji cannot be part of an address.
-    const asked = [...next.trim()].slice(0, longest).join("");
+    const asked = next.trim().slice(0, longest).replace(half, "");
     clearTimeout(timer.current);
     setText(next);
     if (now || !asked) setWord(asked);
@@ -36,11 +35,11 @@ export function useWord(first = "") {
 export const Search = ({ library, word, quiet, onWord }: { library: Library; word: string; quiet?: boolean; onWord: (word: string) => void }) =>
   word ? <Results library={library} word={word} quiet={quiet} /> : <Recent library={library} onWord={onWord} />;
 
-/** Each word has a list of its own, so nothing of one can come below another. The last one stays until the next one has an answer. */
+/** Each word has a list of its own, so nothing of one can come below another. The last one with an answer stays until the next one has one. */
 function Results({ library, word, quiet }: { library: Library; word: string; quiet?: boolean }) {
-  const [ready, setReady] = useState(word);
-  return [...new Set([ready, word])].map(each => (
-    <Pane key={each} shown={each === ready}>
+  const [ready, setReady] = useState<string>();
+  return [...new Set([ready ?? word, word])].map(each => (
+    <Pane key={each} shown={each === (ready ?? word)}>
       <Rows library={library} where={{ q: each }} quiet={quiet} empty={{ title: t("No results for “{word}”", { word: each }) }} onAnswer={() => setReady(each)} />
     </Pane>
   ));
@@ -52,7 +51,12 @@ function Recent({ library, onWord }: { library: Library; onWord: (word: string) 
   const { recents } = useData(), { top, bottom } = useScrollSpace();
   const [{ opened, words }] = useState(() => recents(library));
   const { card, pins } = useCard(library);
-  const changes = useMemo(() => changesFor(pins, false), [pins]), [, draw] = useReducer((times: number) => times + 1, 0);
+  const [changes] = useState(() => {
+    const later = changesFor(pins, false);
+    // The rows have in them what is confirmed by now.
+    later.asking()();
+    return later;
+  }), [, draw] = useReducer((times: number) => times + 1, 0);
   useEffect(() => pins.subscribe(draw), [pins]);
   return (
       <ScrollView className="flex-1" contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: top, paddingBottom: bottom + 24 }}>
