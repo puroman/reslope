@@ -6,8 +6,8 @@ import type { Connection } from "@reslope/connections";
 import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
-import type { Screen, Trouble } from "./app/calls";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
@@ -19,10 +19,11 @@ import { partition } from "./rules";
 import { secretFiles } from "./secrets";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
-import { createServers } from "./servers/list";
+import { createServers, type Entry } from "./servers/list";
 import { createSignInFlow, type Target } from "./sign-in/flow";
-import { fileStore } from "./store";
+import { fileStore, replaceFile } from "./store";
 import { createUnread, type Answer } from "./unread";
+import { fit, readPlace, smallest, type Place } from "./window-place";
 
 const t = translatorFor("en");
 const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
@@ -30,8 +31,9 @@ const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
 const strip = 36;
 const day = 86_400_000;
+const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
-const background = () => nativeTheme.shouldUseDarkColors ? "#000000" : "#fcfcfc";
+const background = (theme: Theme) => (theme === "system" ? nativeTheme.shouldUseDarkColors : theme === "dark") ? "#000000" : "#fcfcfc";
 
 // Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
@@ -42,7 +44,7 @@ async function start() {
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
   const cleanUp = await createCleanUp(join(data, "clean-up.json"));
   const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
-  const servers = await createServers(nameOf, fileStore(join(data, "servers.json")), secrets, removed);
+  const store = fileStore(join(data, "servers.json")), servers = await createServers(nameOf, store, secrets, removed);
   const signIn = createSignIn({ connections: servers.kept, platform });
   /** What the app itself asks for an account goes through its browser session, as what its page asks does. */
   const requests = createRequests({ connections: servers.kept, network: { send: (id, url, init) => fetchIn(partition({ id }, true))(url, init) }, signIn: {
@@ -66,7 +68,7 @@ async function start() {
   const waits = new Map<string, number>();
   /** The accounts that a server did not sign in any more when the app last asked. */
   const expired = new Set<string>();
-  let shown: WebContentsView | undefined, covered = false;
+  let shown: WebContentsView | undefined, covered = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
@@ -75,8 +77,15 @@ async function start() {
     return work;
   }
 
+  const placeFile = join(data, "window.json"), before = readPlace(placeFile), primary = screen.getPrimaryDisplay();
+  /** What the person has chosen on the page that was last on the screen. */
+  let { theme } = before;
+  /** Where the window is when it is not maximised. Linux can mix the two up while it changes, so a place counts only after a rest. */
+  let place = fit(before.bounds, [primary, ...screen.getAllDisplays().filter(({ id }) => id !== primary.id)].map(({ workArea }) => workArea));
+  let rest: NodeJS.Timeout | undefined;
   const window = new BaseWindow({
-    width: 1280, height: 860, minWidth: 480, minHeight: 360, title: "Reslope", backgroundColor: background(),
+    ...place,
+    minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
     ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 } }),
   });
   const ownView = createAppView(isolated, {
@@ -96,6 +105,11 @@ async function start() {
       // As with the button in the page: the next key is for the page.
       page.view.webContents.focus();
       await page.sidebar.toggle();
+    },
+    moveWindow: async (x, y, start) => {
+      if (window.isMaximized() || window.isFullScreen()) return;
+      if (start) movedFrom = window.getPosition();
+      window.setPosition(movedFrom[0] + x, movedFrom[1] + y);
     },
     check: async (address, allowInsecureHttp) => {
       const turn = ++checks;
@@ -125,9 +139,11 @@ async function start() {
     },
     retry: async () => {
       const id = (await servers.current())?.id;
-      if (!id) return;
-      views.get(id)?.reload();
+      const page = id && views.get(id);
+      if (page) return page.retry();
+      // One that has closed itself opens again.
       await update();
+      return true;
     },
     signIn: id => signInTo(id),
     addAccount: id => signInTo(id, true),
@@ -170,6 +186,7 @@ async function start() {
       return { ...attempt, finish: async returned => heed(options.baseUrl, await attempt.finish(returned)) };
     } },
     canKeep: secrets.available,
+    unsaved: store.unsaved,
     ask: async ({ baseUrl }) => secondsToWait(baseUrl) ? { can: "busy" } : askSignIn(baseUrl),
     listen: arrive => listen(returned, async address => {
       const right = await arrive(address);
@@ -206,7 +223,7 @@ async function start() {
       const session = await sessionOf(account.id);
       if (turn !== signIns) return;
       if (!session || session === "signed-out" || session === "expired") continue;
-      if (troubles.has(account.id)) views.get(account.id)?.reload();
+      if (session !== "ready" || troubles.has(account.id)) void views.get(account.id)?.retry();
       // An earlier sign-in that did not work out would stay on the screen.
       flow.stop();
       return settled(await servers.settle(account));
@@ -306,10 +323,11 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubles.get(shownId) ?? null;
-    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, signingIn: flow.state(), mac,
+    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(),
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
+  const onScreen = () => [...views.values()].find(({ view }) => view === shown);
   /** The app's own view says why there is no page to show. */
   const front = () => {
     const page = [...views].find(([id, { view }]) => view === shown && !troubles.has(id))?.[1].view;
@@ -328,6 +346,20 @@ async function start() {
     // Adding a view again moves it to the front. The page in it goes on.
     if (window.contentView.children.at(-1) !== front()) window.contentView.addChildView(front());
     front().webContents.focus();
+    refreshMenu();
+  }
+
+  /** The strip and the app's own screens look like the page on the screen, and keep that while there is none. */
+  function takeTheme() {
+    const next = onScreen()?.sidebar.theme();
+    if (!next || next === theme) return;
+    theme = next;
+    paint();
+  }
+  function paint() {
+    if (window.isDestroyed()) return;
+    window.setBackgroundColor(background(theme));
+    for (const { view } of views.values()) view.setBackgroundColor(background(theme));
   }
 
   /** Only the page on the screen is asked about its sidebar, and only while there is something to see. */
@@ -350,7 +382,12 @@ async function start() {
         signOut: () => endNow(id, "sign-out").noted,
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
         switchAccount: () => { if (server.view === front()) ownView.show("switch-account"); },
-        onSidebar: () => { if (views.get(id) === server && server.view === shown) void state().then(ownView.sendState); },
+        onSidebar: () => {
+          if (views.get(id) !== server || server.view !== shown) return;
+          takeTheme();
+          void state().then(ownView.sendState);
+        },
+        onAddress: () => { if (server.view === shown) refreshMenu(); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);
@@ -361,7 +398,7 @@ async function start() {
         },
       });
       const { view } = server;
-      view.setBackgroundColor(background());
+      view.setBackgroundColor(background(theme));
       view.webContents.on("before-input-event", shortcut);
       // A page that loads again after a crash takes the keyboard, even from behind.
       // Linux ignores a focus change made during the event, so it comes right after.
@@ -385,8 +422,9 @@ async function start() {
     }
     shown = current ? views.get(current.id)?.view : undefined;
     watchSidebar();
+    takeTheme();
     // On Linux the menu bar takes space from the window, so it comes first.
-    setMenu((await servers.entries()).map(entry => entry.title));
+    setMenu(await servers.entries());
     arrange();
     ownView.sendState(await state());
     // Also about the account that the person has just left, and may have read in.
@@ -480,44 +518,84 @@ async function start() {
   }
 
   // Handled before the page sees the key, so a page cannot take these keys for itself.
-  function shortcut(event: { preventDefault(): void }, { type, key, meta, control, alt, shift, isAutoRepeat }: Input) {
-    if (type !== "keyDown" || alt || shift || isAutoRepeat || meta !== mac || control === mac) return;
+  function shortcut(event: { preventDefault(): void }, { type, key, meta, control, alt, shift, isAutoRepeat }: Input, inOwnView = false) {
+    if (type !== "keyDown" || alt || isAutoRepeat) return;
+    if (key === "F6" && !meta && !control) {
+      event.preventDefault();
+      return nextPart(inOwnView);
+    }
+    if (shift || meta !== mac || control === mac) return;
     if (/^[1-9]$/.test(key)) go(Number(key));
     else if (key === ",") ownView.show("servers");
     else return;
     event.preventDefault();
   }
-  ownView.view.webContents.on("before-input-event", shortcut);
+  ownView.view.webContents.on("before-input-event", (event, input) => shortcut(event, input, true));
 
-  function setMenu(names: string[]) {
+  /** Takes the keyboard from the page to the strip, and back. */
+  function nextPart(inOwnView: boolean) {
+    const own = ownView.view.webContents, page = front().webContents;
+    if (inOwnView && page !== own) return page.focus();
+    own.focus();
+    ownView.show("next-part");
+  }
+
+  /** The items of the menu bar that are about the page, each with what says whether there is something to do. */
+  let pageItems: { id: string; can: () => boolean }[] = [];
+  function refreshMenu() {
+    const menu = Menu.getApplicationMenu();
+    for (const { id, can } of pageItems) {
+      const item = menu?.getMenuItemById(id);
+      if (item) item.enabled = can();
+    }
+  }
+
+  function setMenu(entries: Entry[]) {
     const open = (screen: Screen) => () => ownView.show(screen);
     const settings: MenuItemConstructorOptions = { label: t("Settings…"), accelerator: "CmdOrCtrl+,", registerAccelerator: false, click: open("servers") };
-    const page = (label: string, accelerator: string, act: (view: WebContentsView) => void): MenuItemConstructorOptions =>
-      ({ label, accelerator, enabled: !!shown, click: () => { if (shown) act(shown); } });
-    const zoom = (step: number) => ({ webContents }: WebContentsView) => webContents.setZoomLevel(step && webContents.getZoomLevel() + step);
+    /** Not while a menu or a screen of the app is above the page. "Reload page" also works while the app says what is wrong with the page. */
+    const inFront = () => front() === shown;
+    pageItems = [];
+    const page = (label: string, accelerator: string | undefined, act: (server: ServerView) => void, can = () => !!shown): MenuItemConstructorOptions => {
+      pageItems.push({ id: label, can });
+      return { id: label, label, accelerator, enabled: can(), click: () => {
+        const server = onScreen();
+        if (server && can()) act(server);
+      } };
+    };
+    const zoom = (step: number) => ({ view: { webContents } }: ServerView) => webContents.setZoomLevel(step && webContents.getZoomLevel() + step);
+    const history = () => inFront() ? shown?.webContents.navigationHistory : undefined;
+    const close: MenuItemConstructorOptions = { role: "close", label: t("Close window"), accelerator: "CmdOrCtrl+W" }, line: MenuItemConstructorOptions = { type: "separator" };
+    const add: MenuItemConstructorOptions = { label: t("Add server…"), click: open("add") };
+    const appMenu: MenuItemConstructorOptions = { role: "appMenu", submenu: [{ role: "about" }, line, settings, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, { role: "quit" }] };
+    const servers: MenuItemConstructorOptions = { label: t("Servers"), submenu: entries.map(({ title, current }, index) => ({
+      label: title, type: "checkbox", checked: current, click: () => go(index + 1), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
+    })) };
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      mac ? { role: "appMenu", submenu: [{ role: "about" }, { type: "separator" }, settings, { type: "separator" }, { role: "hide" },
-        { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }] }
-        : { role: "fileMenu", submenu: [settings, { type: "separator" }, { role: "quit" }] },
+      ...mac ? [appMenu] : [],
+      { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, { role: "quit" }] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", shownView => [...views.values()].find(({ view }) => view === shownView)?.reload()),
-        { type: "separator" },
-        page(t("Actual size"), "CmdOrCtrl+0", zoom(0)),
-        page(t("Zoom in"), "CmdOrCtrl+Plus", zoom(0.5)),
-        page(t("Zoom out"), "CmdOrCtrl+-", zoom(-0.5)),
-        { type: "separator" },
+        page(t("Reload page"), "CmdOrCtrl+R", server => server.reload(), () => !!shown && !covered),
+        page(t("Back"), mac ? "Cmd+[" : "Alt+Left", () => history()?.goBack(), () => !!history()?.canGoBack()),
+        page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", () => history()?.goForward(), () => !!history()?.canGoForward()),
+        line,
+        page(t("Open in browser"), undefined, server => {
+          const address = server.address();
+          if (address) void shell.openExternal(address);
+        }, () => inFront() && !!onScreen()?.address()),
+        line,
+        page(t("Actual size"), "CmdOrCtrl+0", zoom(0), inFront),
+        page(t("Zoom in"), "CmdOrCtrl+Plus", zoom(0.5), inFront),
+        page(t("Zoom out"), "CmdOrCtrl+-", zoom(-0.5), inFront),
+        line,
         { role: "togglefullscreen" },
-        page(t("Developer tools"), mac ? "Alt+Cmd+I" : "Ctrl+Shift+I", view => view.webContents.toggleDevTools()),
+        page(t("Developer tools"), mac ? "Alt+Cmd+I" : "Ctrl+Shift+I", ({ view }) => view.webContents.toggleDevTools()),
       ] },
-      { label: t("Servers"), submenu: [
-        ...names.map((label, index): MenuItemConstructorOptions => ({
-          label, click: () => go(index + 1), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
-        })),
-        { type: "separator" },
-        { label: t("Add server"), click: open("add") },
-      ] },
-      { role: "windowMenu" },
+      ...entries.length ? [servers] : [],
+      // Zoom works only on macOS. Elsewhere the frame of the window has a button for it.
+      mac ? { role: "windowMenu" } : { role: "windowMenu", submenu: [{ role: "minimize" }] },
+      { role: "help", submenu: [{ label: t("Documentation"), click: () => { void shell.openExternal(documentation); } }] },
     ]));
   }
 
@@ -530,12 +608,29 @@ async function start() {
     arrange();
   }, 200));
   nativeTheme.on("updated", () => {
-    if (window.isDestroyed()) return;
-    window.setBackgroundColor(background());
-    for (const { view } of views.values()) view.setBackgroundColor(background());
+    paint();
+    onScreen()?.sidebar.look();
   });
 
   window.contentView.addChildView(ownView.view);
+  if (before.maximized) window.maximize();
+  const takePlace = () => {
+    clearTimeout(rest);
+    if (window.isDestroyed() || window.isMaximized() || window.isFullScreen()) return;
+    const { x, y, width, height } = window.getNormalBounds();
+    place = { x, y, width, height };
+  };
+  const changed = () => {
+    clearTimeout(rest);
+    rest = setTimeout(takePlace, 500);
+  };
+  window.on("move", changed);
+  window.on("resize", changed);
+  window.on("close", () => {
+    takePlace();
+    const last: Place = { bounds: place, maximized: window.isMaximized(), theme };
+    leave("window", replaceFile(placeFile, JSON.stringify(last))).catch(() => {});
+  });
   window.on("resize", arrange);
   window.on("focus", () => void unread.look());
   powerMonitor.on("suspend", () => unread.sleep(true));
