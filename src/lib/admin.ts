@@ -19,7 +19,7 @@ import { getCleanup } from "@/lib/storage";
 import { personalTokenId, requirePower, tokenHas } from "@/lib/token-powers";
 import type { AdminAction, AdminLogEntry, Session, Site, User } from "@/lib/types";
 
-export type AdminActor = ({ kind: "token"; userId: null } | { kind: "user"; userId: string; email: string } | { kind: "system"; userId: null })
+export type AdminActor = ({ kind: "token"; userId: null } | { kind: "user"; userId: string } | { kind: "system"; userId: null })
   & { tokenId?: string | null };
 
 export const SYSTEM_ACTOR: AdminActor = { kind: "system", userId: null };
@@ -37,7 +37,7 @@ export async function resolveAdmin(request: Request, session?: Session | null): 
 export async function administrator(id: string): Promise<AdminActor | null> {
   const account = await getUser(id);
   if (!account?.email || account.disabledAt != null || !isAdminUser(account)) return null;
-  return { userId: account.id, email: account.email, kind: "user" };
+  return { userId: account.id, kind: "user" };
 }
 type AdminScope = "admin" | "artifacts";
 /** The administrator behind a personal token that was given this power. For the few places that name it: `resolveAdmin` also opens other people's artifacts. */
@@ -45,15 +45,16 @@ export async function tokenAdmin(session: Session | null, scope: AdminScope = "a
   const admin = session && await tokenHas(session, scope) ? await administrator(session.userId) : null;
   return admin && { ...admin, tokenId: personalTokenId(session) };
 }
-export async function requireAdmin(request: Request, scope: AdminScope = "admin"): Promise<AdminActor> {
+/** `held` finds the person behind a personal token that has the power, where more than an administrator of the server may use it. */
+export async function requireAdmin(request: Request, scope: AdminScope = "admin", held = (session: Session) => tokenAdmin(session, scope)): Promise<AdminActor> {
   const admin = await resolveAdmin(request);
   if (admin) return admin;
   const session = publishTokenFromRequest(request) ? await resolveSession(request) : null;
-  if (session) return requirePower(session, scope, () => tokenAdmin(session, scope));
+  if (session) return requirePower(session, scope, () => held(session));
   throw new AuthError("Administrator access required");
 }
-export async function requireAdminWrite(request: Request, scope?: AdminScope): Promise<AdminActor> {
-  const admin = await requireAdmin(request, scope);
+export async function requireAdminWrite(...asked: Parameters<typeof requireAdmin>): Promise<AdminActor> {
+  const [request] = asked, admin = await requireAdmin(...asked);
   if (admin.kind !== "user" || csrfSafe(request)) return admin;
   throw new AuthError("Cross-site request rejected");
 }
