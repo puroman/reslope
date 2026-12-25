@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { rename, rm, writeFile } from "node:fs/promises";
 import type { Command } from "commander";
+import { reads } from "./arguments.js";
 import { count, type AdminTools } from "./admin-shared.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, ReslopeClient } from "./client.js";
@@ -12,11 +13,11 @@ import { address, compare, fileOf, matchFile, parseFile, readServer, repeatedKey
 export const wrong = (problems: string[]) => new CliError(problems.join("\n"), EXIT.usage, { code: "invalid_file" });
 export const unusable = (key: string) => oneLine(t("{key}: a value is saved that the server cannot use, so the environment decides. In a file this is null.", { key }));
 
-/** The whole text goes beside the target first, so that nobody ever finds half a file under the name. */
-export async function store(file: string, text: string, force?: true) {
+/** All of it goes beside the target first, so that nobody ever finds half a file under the name. */
+export async function store(file: string, content: string | Uint8Array, force?: true) {
   const options = { mode: 0o600, flag: "wx" }, temp = file + "." + randomUUID();
   try {
-    await writeFile(temp, text, options);
+    await writeFile(temp, content, options);
     // An empty file holds a new name. Unlike a link, this works on every file system.
     if (!force) await writeFile(file, "", options).catch((error: NodeJS.ErrnoException) => {
       throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file, or replace it with --force.", { file }), EXIT.usage) : error;
@@ -61,7 +62,7 @@ export function administerFile(admin: Command, session: Session, { say, asAdmin 
   const { io, emit } = session;
   const contents = t("The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.");
 
-  admin.command("export").description(t("Write the settings, tag groups, workspaces and members of the server as YAML. Changes nothing"))
+  reads(admin.command("export")).description(t("Write the settings, tag groups, workspaces and members of the server as YAML. Changes nothing"))
     .option("--out <file>", t("write to this new file, which only you can read (default: standard output)"))
     .option("--force", t("replace the file if it exists"))
     .addHelpText("after", contents + " " + t("A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it."))
@@ -78,7 +79,7 @@ export function administerFile(admin: Command, session: Session, { say, asAdmin 
       });
     });
 
-  admin.command("diff").description(t("Compare a file of \"admin export\" with the server. Changes nothing"))
+  reads(admin.command("diff")).description(t("Compare a file of \"admin export\" with the server. Changes nothing"))
     .argument("<file>", t("YAML or JSON file, or - to read standard input"))
     .addHelpText("after", t("Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server.") + " " + contents)
     .action(async (name: string) => {

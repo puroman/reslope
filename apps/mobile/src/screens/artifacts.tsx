@@ -1,19 +1,18 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
-import { FlatList, PixelRatio, Platform, Text, useWindowDimensions, View } from "react-native";
-import { useData, type Artifact, type Folder, type Library } from "@/data";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { FlatList, Platform, Text, useWindowDimensions, View } from "react-native";
+import { useData, type Artifact, type Folder, type Library, type Where } from "@/data";
 import { t } from "@/i18n";
 import { ArtifactCard, ArtifactRow, PinnedCard } from "@/parts/artifact-card";
 import { Centered } from "@/parts/centered";
 import { coverQueue } from "@/parts/cover-queue";
-import { FolderGap, FolderRow } from "@/parts/folder-row";
-import { Line } from "@/parts/line";
-import { Message } from "@/parts/message";
+import { FolderRow } from "@/parts/folder-row";
+import { Pane } from "@/parts/pane";
+import { RowGap } from "@/parts/rows";
 import { Tabs } from "@/parts/tabs";
 import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
-import { List } from "@/screens/list";
+import { List, type ListProps } from "@/screens/list";
 
 const slugOf = ({ slug }: Artifact) => slug;
 const idOf = ({ id }: Folder) => id;
@@ -21,44 +20,35 @@ const idOf = ({ id }: Folder) => id;
 const gap = 14;
 const Gap = () => <View className="h-5.5" />;
 
-/** Leaves the message two lines at most. */
-function short(title: string) {
-  const letters = [...title], most = Math.floor(60 / PixelRatio.getFontScale());
-  return letters.length > most ? `${letters.slice(0, most - 1).join("").trimEnd()}…` : title;
-}
-
 /** The server's address as Settings shows it. */
 const hostOf = ({ baseUrl, insecure }: Library) => shortAddress({ baseUrl, allowInsecureHttp: insecure });
 
-/** What every list of artifacts gives to its cards: where they lead, what their menu does, and pictures for those on the screen. */
-function useCards(library: Library, folder?: string) {
-  const { openInBrowser, readArtifacts, setPinned, share } = useData();
-  const [pins] = useState(() => pinsOf(library.id)), [changes] = useState(() => changesFor(pins, folder === undefined));
-  const feed = useFeed((page, signal) => readArtifacts(library, page, signal, folder), slugOf, changes);
-  const [message, setMessage] = useState<{ text: string; key: number }>();
-  const [queue] = useState(coverQueue);
-  const [[lookAtList, lookAtShelf]] = useState(() => ["list", "shelf"].map(list => ({ viewableItems }: { viewableItems: { item: Artifact }[] }) => queue.look(list, viewableItems.map(({ item }) => item.slug))));
-  const onPress = useCallback(({ page }: Artifact) => openInBrowser(library.baseUrl, page), [openInBrowser, library.baseUrl]);
+/** What every list of artifacts gives to its cards: where they lead and what their menu does. With a `word` the person has found them. */
+export function useCard(library: Library, word?: string) {
+  const { openInBrowser, rememberOpened, rememberWord, setPinned, share } = useData();
+  const [pins] = useState(() => pinsOf(library.id)), [queue] = useState(coverQueue);
+  const onPress = useCallback((artifact: Artifact) => {
+    rememberOpened(library, artifact);
+    if (word) rememberWord(library, word);
+    openInBrowser(library.baseUrl, artifact.page);
+  }, [rememberOpened, rememberWord, openInBrowser, library, word]);
   const onShare = useCallback(({ title, page }: Artifact) => share(title, library.baseUrl + page), [share, library.baseUrl]);
   const onPin = useCallback((artifact: Artifact) => void pins.set(artifact, !artifact.pinned, on => setPinned(library, artifact, on)), [pins, setPinned, library]);
-  // Only the page on top says it: the one where the person pinned can be closed by then.
-  useFocusEffect(useCallback(() => {
-    const look = () => {
-      const failed = pins.takeFailed(), title = failed && short(failed.artifact.title);
-      if (title !== undefined) setMessage({ key: Date.now(), text: failed!.pinned ? t("Couldn’t pin “{title}”", { title }) : t("Couldn’t unpin “{title}”", { title }) });
-    };
-    look();
-    return pins.subscribe(look);
-  }, [pins]));
-  return {
-    feed, lookAtList, lookAtShelf, card: { library, queue, round: feed.round, onPress, onPin, onShare },
-    said: message && <Message key={message.key} text={message.text} onDone={() => setMessage(undefined)} />,
-  };
+  return { pins, card: { library, queue, onPress, onPin, onShare } };
+}
+
+/** The same with the list itself, and pictures first for those on the screen. */
+function useCards(library: Library, where: Where = {}) {
+  const { readArtifacts } = useData(), { pins, card } = useCard(library, where.q), { queue } = card;
+  const [changes] = useState(() => changesFor(pins, !where.folder && !where.q));
+  const feed = useFeed((page, signal) => readArtifacts(library, page, signal, where), slugOf, changes);
+  const [[lookAtList, lookAtShelf]] = useState(() => ["list", "shelf"].map(list => ({ viewableItems }: { viewableItems: { item: Artifact }[] }) => queue.look(list, viewableItems.map(({ item }) => item.slug))));
+  return { feed, lookAtList, lookAtShelf, card: { ...card, round: feed.round } };
 }
 
 /** The artifacts of a library, newest first, with the pinned ones on a shelf above them, and beside them the person's folders. */
-export function Artifacts({ library, onFolder }: { library: Library; onFolder: (folder: Folder) => void }) {
-  const { feed, lookAtList, lookAtShelf, card, said } = useCards(library), { pinned = [], items, next } = feed;
+export function Artifacts({ library, quiet, onFolder }: { library: Library; quiet?: boolean; onFolder: (folder: Folder) => void }) {
+  const { feed, lookAtList, lookAtShelf, card } = useCards(library), { pinned = [], items, next } = feed;
   const { twoColumns } = useData(), { width } = useWindowDimensions();
   // The last one of an odd number is as wide as the others.
   const half = twoColumns ? (width - 32 - gap) / 2 : undefined;
@@ -74,7 +64,7 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
       {!inside && tabs}
       <View className="flex-1">
         <Pane shown={!inFolders}>
-          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} quiet={Boolean(said)} keyExtractor={slugOf}
+          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} quiet={quiet} keyExtractor={slugOf}
             item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
             {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
             ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
@@ -87,28 +77,36 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
               </View>
             )} />
         </Pane>
-        {visited && <Pane shown={inFolders}><Folders library={library} tabs={inside} quiet={Boolean(said)} onFolder={onFolder} /></Pane>}
-        {said}
+        {visited && <Pane shown={inFolders}><Folders library={library} tabs={inside} quiet={quiet} onFolder={onFolder} /></Pane>}
       </View>
     </>
   );
 }
 
-/** One of the lists. The other one stays below, unseen, so that it is where the person left it. Without `collapsable` an iPhone
-    takes the list out and puts it back each time, which moves it by the height of the header. */
-const Pane = ({ shown, children }: { shown: boolean; children: ReactNode }) =>
-  <View collapsable={false} aria-hidden={!shown} pointerEvents={shown ? "auto" : "none"} className={`absolute inset-0 ${shown ? "" : "opacity-0"}`}>{children}</View>;
-
-function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: ReactNode; quiet: boolean; onFolder: (folder: Folder) => void }) {
+function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: ReactNode; quiet?: boolean; onFolder: (folder: Folder) => void }) {
   const { readFolders } = useData();
-  const feed = useFeed((_, signal) => readFolders(library, signal), idOf), last = feed.items.length - 1;
-  return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={FolderGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
-    item={folder => <FolderRow folder={folder} first={folder === feed.items[0]} last={folder === feed.items[last]} onPress={onFolder} />} />;
+  const feed = useFeed((_, signal) => readFolders(library, signal), idOf);
+  return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={RowGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
+    item={(folder, ends) => <FolderRow folder={folder} {...ends} onPress={onFolder} />} />;
+}
+
+interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet"> {
+  library: Library;
+  where: Where;
+  /** There is something to show: artifacts, or why there are none. */
+  onAnswer?: () => void;
+}
+
+/** The artifacts in a part of the library, as rows. */
+export function Rows({ library, where, quiet, empty, onAnswer }: RowsProps) {
+  const { feed, lookAtList, card } = useCards(library, where), answered = Boolean(feed.pinned ?? feed.problem);
+  // Only the first answer counts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (answered) onAnswer?.(); }, [answered]);
+  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} onViewableItemsChanged={lookAtList} empty={empty}
+    item={(artifact, ends) => <ArtifactRow artifact={artifact} {...ends} {...card} />} />;
 }
 
 /** The artifacts in one folder. */
-export function FolderArtifacts({ library, folder }: { library: Library; folder: string }) {
-  const { feed, lookAtList, card, said } = useCards(library, folder);
-  return <><List library={library} feed={feed} quiet={Boolean(said)} wide keyExtractor={slugOf} ItemSeparatorComponent={Line} onViewableItemsChanged={lookAtList} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }}
-    item={artifact => <ArtifactRow artifact={artifact} {...card} />} />{said}</>;
-}
+export const FolderArtifacts = ({ library, folder, quiet }: { library: Library; folder: string; quiet?: boolean }) =>
+  <Rows library={library} where={{ folder }} quiet={quiet} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }} />;

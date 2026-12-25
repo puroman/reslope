@@ -108,7 +108,6 @@ export interface ArtifactMetadata {
   status?: import("./artifact-status").ArtifactStatus;
   discussion?: ReaderDiscussion;
   dataLevel?: "admin" | "owner";
-  dataCopyAllowed?: boolean;
   liveSetup?: true;
   publicCard?: { description: string | null; imageKey: string | null };
   version: { id: string };
