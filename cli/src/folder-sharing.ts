@@ -1,6 +1,5 @@
 /** `reslope folders sharing`, `share` and `unshare`, and what every change to the sharing of a folder, of the library or by a move means. */
-import { Option, type Command } from "commander";
-import type { Save } from "./admin-shared.js";
+import { InvalidArgumentError, Option, type Command } from "commander";
 import { audienceHelp, audiences, audienceText, opensFurther, ourWord, serverWord, type Audience } from "./audience.js";
 import type { Session } from "./cli.js";
 import type { FollowedPolicy, ReslopeClient, ScopeSettings, SharingPreview } from "./client.js";
@@ -42,49 +41,39 @@ export async function impact(c: ReslopeClient, preview: SharingPreview) {
   };
 }
 
-interface Tools { say: (lines: string[]) => void; save: Save; look: (command: string) => { next: string; doubt: () => string } }
+interface Tools { say: (lines: string[]) => void; settle: <T extends object>(send: () => Promise<T>, need: keyof T, command: string) => Promise<T> }
 export const linkStops = () => t("Its link stops working for good. Sharing it again makes a new one.");
 export const linksStay = () => t("Independent links (access links) and people with access of their own stay as they are.");
 
-export function sharingTools({ next }: Session, { save, look }: Tools) {
-  /** Sends a confirmed change. After a lost answer, `done` reads whether everything is as asked. */
-  async function settle(send: () => Promise<SharingPreview>, done: () => Promise<boolean>, command: string, refused = "Nothing was changed. The sharing, the folder or one of the artifacts changed meanwhile, so look again.") {
-    try { await save(async () => { const saved = await send(); return saved.applied === true ? saved : undefined; }, look(command)); }
-    catch (error) {
-      // Only without a clear answer, save has made its own error.
-      if (error instanceof CliError) { if (!await done().catch(() => false)) throw error; }
-      else if (answer(error)?.status !== 409) throw error;
-      else throw new CliError(refused, EXIT.changed, { cause: error, next: command });
-    }
-  }
-  async function settings(c: ReslopeClient, target: string) {
-    const id = target === "all" ? null : target;
-    return c.sharingScope(id).catch(error => {
-      if (id === null || answer(error)?.status !== 404) throw error;
-      throw new CliError(t("You have no folder with the ID {id}.", { id }), EXIT.failed, { cause: error, code: "not_found", next: next("folders list") });
-    });
-  }
-  return { settle, settings };
+export const changedMeanwhile = "Nothing was changed. The sharing, the folder or one of the artifacts changed meanwhile, so look again.";
+/** Null is the whole library, and only the word itself gives it: the server would also take an empty ID for it. */
+function parseTarget(value: string) {
+  if (!value.trim()) throw new InvalidArgumentError(t("the folder ID is empty; for the whole library, write all"));
+  return value === "all" ? null : value;
 }
 
-export function sharingCommands(session: Session, folders: Command, tools: Tools) {
-  const { client, emit, next, confirmation } = session, { say } = tools, { settle, settings } = sharingTools(session, tools);
+export function sharingCommands(session: Session, folders: Command, { say, settle }: Tools) {
+  const { client, emit, next, confirmation } = session;
+  const settings = (c: ReslopeClient, id: string | null) => c.sharingScope(id).catch(error => {
+    if (id === null || answer(error)?.status !== 404) throw error;
+    throw new CliError(t("You have no folder with the ID {id}.", { id }), EXIT.failed, { cause: error, code: "not_found", next: next("folders list") });
+  });
   const targetHelp = t("folder ID from folders list, or all for the whole library"), sure = t("do it without asking"), preview = t("show what would change for each artifact, and change nothing");
   const asks = t("It always shows first which artifacts change, and how. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.");
   const name = ({ folderId, name }: ScopeSettings) => folderId === null ? t("your whole library") : t("the folder {folder}", { folder: `"${name}" (${folderId})` });
   const state = (scope: ScopeSettings, enabled: boolean, policy: FollowedPolicy) => ({ folderId: scope.folderId, folder: scope.folderId === null ? null : scope.name,
     shared: enabled, audience: enabled ? ourWord(policy.audience) : null, comments: enabled ? policy.comments : null });
   const link = (c: ReslopeClient, scope?: ScopeSettings) => scope?.enabled && scope.url ? c.absolute(scope.url) : null;
-  const linkLine = (url: string) => t("Link, which shows each person what they can open: {url}", { url });
+  const linkLine = (url: string) => t("Link: {url}", { url });
 
   function view(c: ReslopeClient, scope: ScopeSettings) {
     const { eligible, following, custom, folderId, excluded } = scope, inFolders = folderId === null ? scope.folders : scope.folders - following;
     return { ...state(scope, scope.enabled, scope.policy), link: link(c, scope), artifacts: eligible, following, setByHand: custom, followingFolder: inFolders,
       followingOther: eligible - following - custom - inFolders, notIncluded: excluded };
   }
-  folders.command("sharing").description(t("Show whether a folder or the whole library is shared, with whom, its link, and how many artifacts follow it")).argument("<target>", targetHelp)
-    .action(async (target: string) => {
-      const c = client(), scope = await settings(c, target), shown = view(c, scope);
+  folders.command("sharing").description(t("Show whether a folder or the whole library is shared, with whom, its link, and how many artifacts follow it")).argument("<target>", targetHelp, parseTarget)
+    .action(async (id: string | null) => {
+      const c = client(), scope = await settings(c, id), shown = view(c, scope);
       emit(shown, () => say([t(scope.enabled ? "Shared: {name}" : "Not shared: {name}", { name: name(scope) }),
         ...scope.enabled ? [t("Who can open what follows it: {policy}", { policy: policyText(scope.policy) })] : [], ...shown.link ? [linkLine(shown.link)] : [],
         t("Artifacts: {n}", { n: shown.artifacts }), t("  follow it: {n}", { n: shown.following }), t("  set by hand: {n}", { n: shown.setByHand }),
@@ -95,41 +84,46 @@ export function sharingCommands(session: Session, folders: Command, tools: Tools
 
   interface Flags { audience?: Audience; comments?: "on" | "off"; dryRun?: true; yes?: true }
   /** Without a policy it stops the sharing. */
-  async function change(c: ReslopeClient, target: string, before: ScopeSettings, policy: FollowedPolicy | undefined, { dryRun }: Flags, confirm: (question: string[]) => Promise<void>) {
-    const enabled = policy !== undefined, send = (confirmation?: string) => c.changeSharingScope(before.folderId, { enabled, policy, confirmation }), found = await send();
-    const { lines, details } = await impact(c, found), command = next("folders sharing", target);
+  async function change(c: ReslopeClient, id: string | null, before: ScopeSettings, policy: FollowedPolicy | undefined, { dryRun }: Flags, confirm: (question: string[]) => Promise<void>) {
+    const enabled = policy !== undefined, send = (confirmation?: string) => c.changeSharingScope(id, { enabled, policy, confirmation }), found = await send();
+    const command = next("folders sharing", id ?? "all"), { scope } = found;
+    // Somebody else started or stopped it since it was read, so this would be another change than the one that was asked for.
+    if (scope?.enabled !== before.enabled || scope.revision !== before.revision) throw new CliError(changedMeanwhile, EXIT.changed, { next: command });
+    const { lines, details } = await impact(c, found);
     const title = t(!policy ? "Stop sharing {name}" : before.enabled ? "Change the sharing of {name}: {policy}" : "Share {name}: {policy}", { name: name(before), policy: policy ? policyText(policy) : "" });
-    const effects = [...!policy ? [linkStops()] : [t(before.folderId === null ? "New artifacts follow it too, unless they are in a shared folder." : "New artifacts that you put into the folder follow it too.")], linksStay()];
+    const effects = [...!policy ? [linkStops()] : [
+      t("The link shows each person everything in it that they can open, also artifacts that are open to more people by themselves or through a folder."),
+      t(id === null ? "New artifacts follow it too, unless they are in a shared folder." : "New artifacts that you put into the folder follow it too.")], linksStay()];
     let after: ScopeSettings | undefined = before;
     if (!dryRun) {
       await confirm([title + "?", ...lines, ...effects]);
-      await settle(() => send(found.confirmation), async () => { const now = await settings(c, target); return now.enabled === enabled && (!policy || samePolicy(now.policy, policy)); }, command);
-      after = policy && await settings(c, target).catch(() => undefined);
+      await settle(() => send(found.confirmation), "applied", command);
+      if (policy) after = await settings(c, id).then(now => samePolicy(now.policy, policy) ? now : undefined, () => undefined);
     }
-    const url = policy ? link(c, after) : null, unread = policy && !dryRun && !url ? t("The sharing is saved, but its link could not be read: {command}", { command }) : undefined;
+    const url = policy ? link(c, after) : null, unread = policy && !dryRun && !url ? t("The sharing was saved, but its link could not be read, or somebody changed it since: {command}", { command }) : undefined;
     emit({ ...state(before, enabled, policy ?? before.policy), link: url, changed: true, dryRun, before: { ...state(before, before.enabled, before.policy), link: link(c, before) }, ...details, effects, notChecked: unread },
       () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], title, ...lines, ...effects, ...url ? [linkLine(url)] : [], ...unread ? [unread] : []]));
   }
-  folders.command("share").description(t("Share a folder or the whole library with one link, or change who can open it. What is in it follows, also what you add later")).argument("<target>", targetHelp)
+  folders.command("share").description(t("Share a folder or the whole library with one link, or change who can open it. What is in it follows, also what you add later")).argument("<target>", targetHelp, parseTarget)
     .addOption(new Option("--audience <who>", t("who can open what is in it; needed to start sharing")).choices(audiences))
     .addOption(new Option("--comments <state>", t("whether readers may comment; left out, it stays as it was, and is on at first")).choices(["on", "off"]))
     .option("--dry-run", preview).option("--yes", sure)
     .addHelpText("after", "\n" + t("Audiences:") + "\n" + audienceHelp() + "\n\n" + t("Starting to share also replaces access that you set by hand, for example private. Later changes leave alone what you set by hand since. A shared folder counts before the shared library.") + " " + asks)
-    .action(async (target: string, flags: Flags) => {
-      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), before = await settings(c, target);
+    .action(async (id: string | null, flags: Flags) => {
+      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), before = await settings(c, id);
       if (!before.enabled && !flags.audience) usage(t("This is not shared now, so say with whom: --audience {audiences}", { audiences: audiences.join(", ") }));
       const policy = { audience: flags.audience ? serverWord(flags.audience) : before.policy.audience, comments: flags.comments ? flags.comments === "on" : before.policy.comments };
       if (policy.audience === "tenant" && !before.canSelectOrganization) usage("Your account is in no workspace of an organization, so team is not possible. Choose another --audience, for example login for every signed-in person");
       if (before.enabled && samePolicy(before.policy, policy)) return emit({ ...view(c, before), changed: false }, ({ link }) =>
         say([t("Nothing changed. Shared already: {name}, {policy}", { name: name(before), policy: policyText(policy) }), ...link ? [linkLine(link)] : []]));
-      await change(c, target, before, policy, flags, confirm);
+      await change(c, id, before, policy, flags, confirm);
     });
-  folders.command("unshare").description(t("Stop sharing a folder or the whole library. Its link never works again")).argument("<target>", targetHelp)
+  folders.command("unshare").description(t("Stop sharing a folder or the whole library. Its link never works again")).argument("<target>", targetHelp, parseTarget)
     .option("--dry-run", preview).option("--yes", sure)
-    .addHelpText("after", t("What followed it then follows its shared folder, your shared library or your sharing defaults. That can be more open than before, and is not always private.") + " " + asks)
-    .action(async (target: string, flags: Flags) => {
-      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), before = await settings(c, target);
+    .addHelpText("after", t("What followed it then follows its shared folder, your shared library or your sharing defaults. That can be more open than before, and is not always private. What you set by hand stays as it is.") + " " + asks)
+    .action(async (id: string | null, flags: Flags) => {
+      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), before = await settings(c, id);
       if (!before.enabled) return emit({ ...view(c, before), changed: false }, () => say([t("Nothing changed. Not shared: {name}", { name: name(before) })]));
-      await change(c, target, before, undefined, flags, confirm);
+      await change(c, id, before, undefined, flags, confirm);
     });
 }

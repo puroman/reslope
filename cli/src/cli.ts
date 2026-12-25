@@ -528,7 +528,9 @@ function publishing(s: Session) {
     .argument("<slug>").argument("[state]", states).action(setAccess);
   program.command("access").description(t("Inspect or change who can open an artifact's main link; manage independent links with access links"))
     .argument("<slug>").argument("[state]", states)
-    .option("--viewers <choice>", t("whether signed-in people who can open it may edit: edit, view or inherit (the default)")).action(setAccess);
+    .option("--viewers <choice>", t("whether signed-in people who can open it may edit: edit, view or inherit (the default)"))
+    .addHelpText("after", t("For an artifact outside the workspace of an organization, team means every signed-in person except guests. folders share calls these people login, and refuses team for an account without an organization."))
+    .action(setAccess);
   async function setAccess(slug: string, state?: AccessLevel, { viewers }: { viewers?: ViewerAccess } = {}) {
       if (state && !accessLevels.includes(state)) usage("state must be private, team, unlisted or public");
       if (viewers && !["edit", "view", "inherit"].includes(viewers)) usage("--viewers must be edit, view or inherit");
@@ -979,7 +981,7 @@ function library(s: Session) {
     .option("--folder <id>", t("folder ID from folders list, or none to unfile"))
     .option("--confirm", t("with --folder alone: move also if that changes how an artifact is shared"))
     .option("--dry-run", t("with --folder alone: show what the move would change, and change nothing"))
-    .addHelpText("after", t("Several artifacts move together or not at all. Moving into or out of a shared folder changes who can open an artifact: then the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding."))
+    .addHelpText("after", t("Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding."))
     .action(async (names: string[], flags: Settings) => {
       const { title, description, tags, folder, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags].every(value => value === undefined);
       if ([title, description, tags, folder].every(value => value === undefined)) usage("Give at least one of --title, --description, --tags or --folder");

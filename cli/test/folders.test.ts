@@ -99,9 +99,9 @@ it("folders delete stops the sharing of a shared folder in the same step, after 
   expect(sent(server)).toEqual(["POST me/sharing/scopes", "POST me/sharing/scopes"]);
   expect([names(server), filed(server), server.state.followed.get(a)?.audience, server.state.followed.get(b)?.audience, server.state.scopes.get("fld_a")?.enabled]).toEqual([[], {}, "private", "public", false]);
   again();
-  expect(await second(server, () => { throw new TypeError("socket closed"); }, true)("folders", "delete", "fld_a", "--yes", "--json")).toMatchObject({ code: 0, value: { deleted: true } });
-  again();
-  expect(await second(server, () => { throw new TypeError("socket closed"); })("folders", "delete", "fld_a", "--yes", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved") } });
+  // Done by the server, but nobody has said so.
+  expect(await second(server, () => { throw new TypeError("socket closed"); }, true)("folders", "delete", "fld_a", "--yes", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved"), next: expect.stringMatching(/ folders list$/) } });
+  expect(names(server)).toEqual([]);
   // Shared only after the command has looked: the server refuses the plain deletion.
   file(server, { fld_b: "Board" });
   expect(await ann(server, { intercept: method => { if (method === "DELETE") share(server, "fld_b"); } })("folders", "delete", "fld_b", "--yes", "--json")).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(/^Nothing was deleted/) } });
@@ -291,10 +291,16 @@ it("set tells a change meanwhile from a lost answer", async ({ server }) => {
   file(server, { fld_a: "Atlases" });
   expect(await second(server, () => { server.state.sites.get(slugs[0])!.title = "New"; })("set", ...slugs, "--folder", "fld_a", "--json")).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(/^Nothing was moved/) } });
   expect(filed(server)).toEqual({});
-  for (const reply of [() => { throw new TypeError("socket closed"); }, () => Response.json({})])
-    expect(await second(server, reply)("set", ...slugs, "--folder", "fld_a", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved"), next: expect.stringMatching(/ folders export$/) } });
-  // The server did it: reading again proves it.
-  expect(await second(server, () => { throw new TypeError("socket closed"); }, true)("set", ...slugs, "--folder", "fld_a", "--json")).toMatchObject({ code: 0, value: { moved: slugs, changed: true } });
+  for (const [reply, after] of [[() => Response.json({})], [() => { throw new TypeError("socket closed"); }, true]] as const)
+    expect(await second(server, reply, after)("set", ...slugs, "--folder", "fld_a", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved"), next: expect.stringMatching(/ folders export$/) } });
+  expect(filed(server)).toEqual(Object.fromEntries(slugs.map(slug => [slug, "fld_a"])));
+});
+
+it("set and move refuse an empty folder ID, which the server takes for none", async ({ server }) => {
+  const [a, b] = await publish(server, ["A", "B"]);
+  for (const id of ["", "  "]) for (const args of [["set", a], ["set", a, b], ["set", a, "--confirm"], ["set", a, "--title", "New"], ["move", a]])
+    expect(await ann(server)(args[0], ...args.slice(1), "--folder", id, "--json"), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
+  expect(server.state.requests).toEqual([]);
 });
 
 it("delete asks before it deletes several, and not for one", async ({ server }) => {

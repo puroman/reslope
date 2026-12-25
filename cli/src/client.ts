@@ -170,9 +170,11 @@ export interface SharingPreview {
   confirmation: string; items: ({ slug: string; title: string; tenantName: string; before: FollowedPolicy; after: FollowedPolicy } & Followed)[];
   unchanged: number; excluded: number; applied?: boolean;
 }
+/** `scope` is the sharing that the preview starts from. */
+interface ScopePreview extends SharingPreview { scope: { enabled: boolean; revision: number } }
 /** How a folder, or without a `folderId` the whole library, is shared, and how many of its artifacts follow what. */
 export interface ScopeSettings {
-  enabled: boolean; policy: FollowedPolicy; url: string | null; name: string; folderId: string | null; canSelectOrganization: boolean;
+  enabled: boolean; revision: number; policy: FollowedPolicy; url: string | null; name: string; folderId: string | null; canSelectOrganization: boolean;
   eligible: number; following: number; custom: number; folders: number; excluded: number;
 }
 /** For the shared data of one artifact. */
@@ -601,7 +603,7 @@ export class ReslopeClient {
   sharingScope(folderId: string | null) { return this.get<ScopeSettings>("/api/v1/me/sharing/scopes", { folderId: folderId ?? undefined }); }
   /** Without the `confirmation` of a preview it only answers with that preview. */
   changeSharingScope(folderId: string | null, change: { enabled: boolean; policy?: FollowedPolicy; deleteFolder?: true; confirmation?: string }) {
-    return this.post<SharingPreview>("/api/v1/me/sharing/scopes", { folderId, ...change });
+    return this.post<ScopePreview>("/api/v1/me/sharing/scopes", { folderId, ...change });
   }
   /** What is shared, and what each of these artifacts of mine follows. At most 100. */
   sharingSummary(slugs: string[] = []) {

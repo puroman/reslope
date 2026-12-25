@@ -885,19 +885,19 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // This person has no sharing defaults of their own, so what follows nothing is private.
     const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
     for (const title of ["Shared tide one", "Shared tide two"]) slugs.push((await mine("publish", page, "--title", title)).slug);
-    const [first, second] = slugs, seen = () => Promise.all(slugs.map(async slug => (await get("team", "/api/v1/artifacts/" + slug)).status === 200));
+    const [first, second] = slugs, seen = (account: FeedAccount = "team") => Promise.all(slugs.map(async slug => (await get(account, "/api/v1/artifacts/" + slug)).status));
     const { folder: { id } } = await mine("folders", "create", "Shared tides");
     await mine("access", second, "private");
     await mine("set", first, second, "--folder", id);
-    expect(await seen()).toEqual([false, false]);
+    expect(await seen()).toEqual([404, 404]);
     expect(await mine("folders", "sharing", id)).toMatchObject({ shared: false, link: null, artifacts: 2, setByHand: 1, followingOther: 1, notIncluded: 0 });
     expect(await reslope("collaborator", "folders", "share", id, "--audience", "login")).toMatchObject({ code: 2, value: undefined });
 
     expect(await mine("folders", "share", id, "--audience", "login", "--dry-run")).toMatchObject({ dryRun: true, changing: 2, openToMore: 2, setByHand: [second], link: null });
-    expect(await seen()).toEqual([false, false]);
+    expect(await seen()).toEqual([404, 404]);
     const shared = await mine("folders", "share", id, "--audience", "login", "--yes");
     expect(shared).toMatchObject({ changed: true, audience: "login", changing: 2, openToMore: 2, before: { shared: false } });
-    expect(await seen()).toEqual([true, true]);
+    expect(await seen()).toEqual([200, 200]);
     const collection = async () => (await get("team", "/api/v1/collections/" + new URL(shared.link).pathname.split("/").at(-1))).json();
     expect(await collection()).toMatchObject({ state: "ready", name: "Shared tides", items: expect.arrayContaining(slugs.map(slug => expect.objectContaining({ slug }))) });
     expect(await mine("folders", "share", id, "--audience", "login", "--yes")).toMatchObject({ changed: false, link: shared.link });
@@ -907,24 +907,25 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const names of [[first], slugs]) expect(await reslope("collaborator", "set", ...names, "--folder", "none")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
     expect(await mine("set", first, "--folder", "none", "--confirm")).toMatchObject({ slug: first, moved: [first], changed: true,
       sharing: { openToMore: 0, artifacts: [{ slug: first, before: { audience: "login", source: "folder", sourceName: "Shared tides" }, after: { audience: "private", source: "default" } }] } });
-    expect(await seen()).toEqual([false, true]);
+    expect(await seen()).toEqual([404, 200]);
     expect(await mine("set", first, "--folder", id, "--confirm")).toMatchObject({ moved: [first], sharing: { openToMore: 1, artifacts: [{ after: { audience: "login", source: "folder" } }] } });
-    expect(await seen()).toEqual([true, true]);
+    expect(await seen()).toEqual([200, 200]);
 
     // Set by hand since, it stays when the sharing changes.
     await mine("access", first, "private");
     expect(await mine("folders", "share", id, "--comments", "off", "--yes")).toMatchObject({ audience: "login", comments: false, link: shared.link, unchanged: 1, artifacts: [{ slug: second }] });
-    expect(await seen()).toEqual([false, true]);
+    expect(await seen()).toEqual([404, 200]);
     expect(await mine("folders", "unshare", id, "--yes")).toMatchObject({ changed: true, shared: false, link: null, artifacts: [{ slug: second, after: { audience: "private", source: "default" } }] });
-    expect(await seen()).toEqual([false, false]);
+    expect(await seen()).toEqual([404, 404]);
     expect((await collection()).state).toBe("unavailable");
 
     const again = await mine("folders", "share", id, "--audience", "team", "--yes");
     expect(again.link).not.toBe(shared.link);
-    expect(await seen()).toEqual([true, true]);
+    expect(await seen()).toEqual([200, 200]);
     expect(await mine("folders", "delete", id, "--yes")).toMatchObject({ deleted: true, shared: true, unfiled: [first, second].sort() });
     expect((await mine("folders", "list")).folders).not.toContainEqual(expect.objectContaining({ id }));
-    expect(await seen()).toEqual([false, false]);
+    expect(await seen()).toEqual([404, 404]);
+    expect(await seen("collaborator")).toEqual([200, 200]);
     expect(await reslope(operator, "folders", "sharing", "all")).toMatchObject({ code: 1, value: undefined });
   });
 

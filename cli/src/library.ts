@@ -3,7 +3,7 @@ import { adminTools, count } from "./admin-shared.js";
 import { store, wrong } from "./admin-file.js";
 import type { Session } from "./cli.js";
 import type { Folder, FolderState, ReslopeClient } from "./client.js";
-import { impact, linkStops, linksStay, sharingCommands, sharingTools } from "./folder-sharing.js";
+import { changedMeanwhile, impact, linkStops, linksStay, sharingCommands } from "./folder-sharing.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 
@@ -28,6 +28,11 @@ function tools(session: Session) {
   const { next } = session, { say, save } = adminTools(session);
   /** For a change without a clear answer. `command` only reads. */
   const look = (command: string) => ({ next: command, doubt: () => t("The server did not confirm the change, so it may have been saved. Look before you repeat it: {command}", { command }) });
+  /** Sends a confirmed change. The server refuses it with 409 when it would not do any more what was shown. */
+  const settle = <T extends object>(send: () => Promise<T>, need: keyof T, command: string, refused = changedMeanwhile) => save(send, { need: [need], ...look(command) }).catch(error => {
+    if (answer(error)?.status !== 409) throw error;
+    throw new CliError(refused, EXIT.changed, { cause: error, next: command });
+  });
   function find(folders: Folder[], id: string) {
     const folder = folders.find(row => row.id === id);
     if (folder) return folder;
@@ -53,7 +58,7 @@ function tools(session: Session) {
   /** False only when it is certain that nothing changed. */
   const changed = ({ done, unclear }: { done: string[]; unclear: string[] }) => done.length > 0 || (unclear.length ? null : false);
   const line = (head: string, slugs: string[]) => slugs.length ? [t(head, { slugs: list(slugs) })] : [];
-  return { say, save, look, find, inTurn, changed, line };
+  return { say, save, look, settle, find, inTurn, changed, line };
 }
 
 /** Checks everything that the server would leave out without a word. */
@@ -83,7 +88,7 @@ function parseFolders(text: string) {
 }
 
 export function filing(session: Session) {
-  const { program, io, client, emit, json, source, next, confirmation } = session, shared = tools(session), { say, save, look, find, inTurn, changed, line } = shared, { settle } = sharingTools(session, shared);
+  const { program, io, client, emit, json, source, next, confirmation } = session, shared = tools(session), { say, save, look, settle, find, inTurn, changed, line } = shared;
   const listing = next.bind(null, "folders list"), sure = t("do it without asking");
   const folders = program.command("folders").description(t("Organize the connected personal account's library; operator credentials have no personal folders"));
   const taken = (folder: Folder) => new CliError(t("You already have a folder with this name: {folder}. Nothing was changed.", { folder: folderText(folder) }), EXIT.failed, { code: "folder_exists" });
@@ -143,11 +148,8 @@ export function filing(session: Session) {
         if (now.folders.find(row => row.id === id)?.name !== folder.name || String(inside(now)) !== String(unfiled))
           throw new CliError("Nothing was deleted. The folder, or what is in it, is not as you saw it any more.", EXIT.changed, { next: listing() });
       }
-      if (preview) await settle(() => stop(preview.confirmation), async () => !(await c.listFolders()).folders.some(row => row.id === id), listing());
-      else await save(() => c.deleteFolder(id), { need: ["deleted"], ...look(listing()) }).catch(error => {
-        if (answer(error)?.status !== 409) throw error;
-        throw new CliError("Nothing was deleted. The folder was shared meanwhile, so look again.", EXIT.changed, { cause: error, next: listing() });
-      });
+      if (preview) await settle(() => stop(preview.confirmation), "applied", listing());
+      else await settle(() => c.deleteFolder(id), "deleted", listing(), "Nothing was deleted. The folder was shared meanwhile, so look again.");
       report(true);
     });
 
@@ -239,13 +241,12 @@ export function filing(session: Session) {
     });
     const { lines, details } = await impact(c, preview), sharing = details.artifacts.length > 0;
     const state = await c.listFolders(), folder = folderId === null ? null : find(state.folders, folderId), place = { folder: folder ? folderText(folder) : "" };
-    const isThere = ({ assign }: FolderState) => (slug: string) => (Object.hasOwn(assign, slug) ? assign[slug] : null) === folderId;
-    const alreadyThere = slugs.filter(isThere(state)), moved = slugs.filter(slug => !alreadyThere.includes(slug));
+    const alreadyThere = slugs.filter(slug => (Object.hasOwn(state.assign, slug) ? state.assign[slug] : null) === folderId), moved = slugs.filter(slug => !alreadyThere.includes(slug));
     if (sharing && !dryRun && !confirm) {
       if (json() || !io.ask) throw new CliError([t("Nothing was moved, because it would change how these artifacts are shared. To move them all the same, add --confirm."), ...lines].join("\n"), EXIT.usage, { code: "sharing_would_change" });
       await confirmation()([t(folder ? "Move to {folder}: {slugs}?" : "Move out of their folders: {slugs}?", { ...place, slugs: list(moved) }), ...lines, linksStay()]);
     }
-    if (moved.length && !dryRun) await settle(() => c.moveArtifacts(slugs, folderId, preview.confirmation), async () => slugs.every(isThere(await c.listFolders())), next("folders export"),
+    if (moved.length && !dryRun) await settle(() => c.moveArtifacts(slugs, folderId, preview.confirmation), "applied", next("folders export"),
       "Nothing was moved. One of the artifacts, its folder or its sharing changed meanwhile.");
     emit({ slug: slugs.length === 1 ? slugs[0] : undefined, folderId, folder: folder?.name ?? null, moved, alreadyThere, ownedByOthers: preview.excluded, changed: moved.length > 0, dryRun, ...sharing && { sharing: details } }, () => say([
       ...dryRun ? [t("Nothing was changed. This would happen:")] : [],
