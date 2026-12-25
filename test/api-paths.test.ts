@@ -3,6 +3,7 @@ import { currentApiPath, previousApiPath } from "@reslope/contracts/api-paths";
 import { expect, it } from "vitest";
 import { routes } from "../apps/api/src/http/listener";
 import { ReslopeClient } from "../cli/src/client";
+import { listedAddresses } from "./fixtures/api-contract";
 
 const text = (path: string) => readFile(new URL("../" + path, import.meta.url), "utf8");
 const served = (basePath = "") => routes(basePath, new AbortController().signal);
@@ -52,9 +53,8 @@ it("moves every served address except the ones that were already under /api/v1",
   ]);
 });
 
-it("lists every served address in docs/API.md, as public, fixed or internal", async () => {
-  const listed = [...(await text("docs/API.md")).matchAll(/^(?:\| |- )`([A-Z, ]+) (\/\S+)`/gm)]
-    .flatMap(([, verbs, path]) => verbs.split(", ").map(verb => verb + " " + path));
+it("lists every served address in docs/API.md, as public, fixed or internal", () => {
+  const listed = listedAddresses();
   const real = addresses().map(({ method, path }) => method + " " + path.replace(/:(\w+)(?:\{[^}]*\})?/g, "<$1>"));
   expect([...listed].sort()).toEqual([...new Set(real)].sort());
 });
