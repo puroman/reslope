@@ -88,7 +88,7 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
     if (/^\.*$/.test(slug)) usage("Name the artifact by its slug");
     // Asked without a token, and before the reason leaves this computer.
     const ready = () => current.ready ??= make(base(), null).features().catch(error => { throw new NotSent(t("Nothing was sent, because the server did not say what it can do: {reason}", { reason: describe(error).message })); }).then(features => {
-      if (!features.includes("admin-sharing")) throw new CliError(t("{base} does not let administrators change from the command line who can open an artifact: its version is too old.", { base: base() }), EXIT.failed, { code: "not_supported" });
+      if (!features.includes("admin-sharing")) throw new CliError(t("{base} does not let administrators change from the command line who can open an artifact: its version is too old, or its rules do not allow it.", { base: base() }), EXIT.failed, { code: "not_supported" });
     });
     current = { c: c.administering(slug, reason, ready), slug };
     try { await work(slug, ...args.slice(1, -2), flags); } catch (error) { throw await explained(error); }

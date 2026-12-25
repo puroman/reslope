@@ -24,7 +24,7 @@ export function downloading(artifacts: Command, { make, base, emit, next }: Sess
       const there = out ?? (await readdir(".")).find(file => ending(file) && file.toLowerCase() === (own + ending(file)).toLowerCase()) ?? own + ".zip", place = await placeFor(there);
       // Asked without a token, and before the reason leaves this computer.
       if (!(await make(base(), null).features()).includes("admin-download"))
-        throw new CliError(t("{base} does not let administrators download artifacts from the command line: its version is too old.", { base: base() }), EXIT.failed, { code: "not_supported" });
+        throw new CliError(t("{base} does not let administrators download artifacts from the command line: its version is too old, or its rules do not allow it.", { base: base() }), EXIT.failed, { code: "not_supported" });
       const { bytes, versionId, name: originalName = null } = await asAdmin(c => save(async () => {
         const sent = await c.downloadAsAdmin(slug, reason, asked);
         // Such as the page of a gateway.
