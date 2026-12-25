@@ -59,7 +59,7 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
       [...out !== undefined && !failure ? [t("The passcode is in {file}", { file: out })] : [], ...showPasscode ? [t("Passcode: {passcode}", { passcode })] : []]);
     if (!failure) return;
     const command = next("access passcode --out=passcode.txt", slug);
-    throw new CliError(t("The change is saved, but the passcode could not be written: {reason}\nRead it with: {command}", { reason: failure.message, command }) + (admin ? "\n" + t("It asks first, and without a terminal it needs --yes. If somebody has changed who can open the artifact meanwhile, it sets the passcode again.") : ""), EXIT.partly, { next: command });
+    throw new CliError(t("The change is saved, but the passcode could not be written: {reason}\nRead it with: {command}", { reason: failure.message, command }) + (admin ? "\n" + t("Without a terminal it needs --yes. If somebody has changed who can open the artifact meanwhile, it asks, and changes that back to a passcode.") : ""), EXIT.partly, { next: command });
   }
 
   async function change(c: ReslopeClient, slug: string, { link, title }: Awaited<ReturnType<typeof look>>, { action, after: planned, head, effects, expectedFollow, details }: Plan, flags: MainLinkFlags, confirm: (question: string[]) => Promise<void>) {

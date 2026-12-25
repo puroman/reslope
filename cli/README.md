@@ -1162,18 +1162,18 @@ and exit codes, for one artifact at a time.
 - **The reason is required** each time, 1 to 500 characters. The server records it with every request about the artifact before it
   answers, also when you only look, use `--dry-run` or are refused. The artifact's owner sees what was done and the reason, but not who
   it was. Nothing is recorded for an artifact that is deleted or not there, or whose workspace is disabled.
-- **Most commands make several records:** `show` asks for the main link, the people and the links, and a change first reads what is
-  there. Only `links list`, `links revoke` and `links create` without `--to` make one. `show` gives 50 people at once and then the command
-  for the next ones.
+- **Many commands make several records:** `show` makes three, for the main link, the people and the links, and a change usually first
+  reads what is there. `show` gives 50 people at once and then the command for the next ones.
 - **A preview** shows what the command would ask for. The server can still refuse it, for example when the owner is a guest.
 - **Passcodes:** `show` only says that there is one. `set --audience passcode` with `--out FILE` or `--show-passcode` sets it, or reads the
   one it has.
 - **Viewers:** `--viewers edit`, `view` or `inherit` says whether signed-in people whom the main link lets in may edit. Give it on its own.
-- **New links:** say who can open one, with `--policy` or `--to`. Only the everyday command makes a public link without being told.
+- **Independent links:** `links create`, `update` and `revoke` ask nothing, like the everyday ones. `links update` has `--dry-run`. Say who
+  can open a new link, with `--policy` or `--to`: only the everyday command makes a public link without being told.
 - **Roles** are for members of the artifact's workspace, for the whole workspace or for everyone. An artifact without an owner has none:
   `admin artifacts set-owner` gives it one first.
-- **While it is taken down,** only the operator token can change this or see who has a role. With a personal sign-in, `show` gives
-  `"takenDown": true` and `null` for `roles` and `roleCount`. `admin artifacts restore` ends that.
+- **While it is taken down,** only the operator token can change this or see who has a role. With a personal sign-in, `show` then gives
+  `null` for `roles` and `roleCount`, if the artifact has an owner. `admin artifacts restore` ends that.
 - **Not here:** what a role allows, since when somebody has it, `follow` and `stop`. `links update --version-id` with `--dry-run` cannot
   check whether the artifact has that version.
 - **After a lost connection** nothing is repeated, and the message says that the request may be recorded already.

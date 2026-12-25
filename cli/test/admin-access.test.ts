@@ -145,9 +145,11 @@ it("changes whether viewers may edit, on its own", async ({ server }) => {
   const preview = await access("set", slug, "--viewers", "view", "--dry-run");
   expect(preview.out).toMatch(/edit -> view/);
   expect(asked(server, slug)).toEqual(["GET main-sharing"]);
-  expect((await access("set", slug, "--viewers", "view", "--yes", "--json")).value).toEqual({ slug, title: "Tide", changed: true, before: { choice: "inherit", effective: "edit" }, after: { choice: "view", effective: "view" } });
+  expect((await access("set", slug, "--viewers", "view", "--yes", "--json")).value).toEqual({ slug, title: "Tide", changed: true, before: { choice: "inherit", effective: "edit" }, after: { choice: "view", effective: "view" }, effects: ["The main link is for: private."] });
   expect(asked(server, slug)).toEqual(["GET main-sharing", "PUT sharing"]);
   expect((await access("set", slug, "--viewers", "view", "--yes", "--json")).value).toMatchObject({ changed: false });
+  // The default is not known here, and it can be the wider one.
+  expect((await access("set", slug, "--viewers", "inherit", "--dry-run")).out).toMatch(/The main link is for: private\.\nThat default can let them edit\./);
   expect((await access("set", slug, "--viewers", "inherit", "--yes", "--json")).value).toMatchObject({ after: { choice: "inherit", effective: "edit" } });
 });
 
@@ -266,10 +268,31 @@ it("sends the reason once, also when its own server redirects, and never calls a
 it("says that a page is empty, and refuses a cursor before anything is recorded", async ({ server }) => {
   const { slug } = await bobs(server), access = operator(server);
   await access("grant", slug, "--to", CARA, "--role", "viewer", "--yes");
-  expect((await access("show", slug, "--cursor", "50")).out).toMatch(/Nobody is on this page\. 1 have a role in all\./);
+  expect((await access("show", slug, "--cursor", "50")).out).toMatch(/Nobody is on this page\. Roles in all: 1\./);
   server.state.requests = [];
   expect((await access("show", slug, "--cursor", "1000000")).code).toBe(2);
   expect(server.state.requests).toEqual([]);
+});
+
+it("keeps the notice about the record when a gateway gives no reason", async ({ server }) => {
+  const { slug } = await bobs(server);
+  for (const [method, words, ...args] of [["PUT", "set", "--audience", "login", "--yes"], ["PUT", "set", "--viewers", "view", "--yes"], ["POST", "grant", "--to", CARA, "--role", "viewer", "--yes"], ["POST", "links create", "--policy", "public"]])
+    for (const status of [307, 408, 504]) {
+      const access = operator(server, { intercept: sent => { if (sent === method) return new Response(null, { status }); } });
+      expect(await access(words, slug, ...args, "--json"), words + status).toMatchObject({ code: 1, error: { message: expect.stringMatching(/may have recorded this with your reason already\.\n.*may have been saved/) } });
+    }
+});
+
+it("sends no reason to an address from before 0.3, also when the lists come from there", async () => {
+  const sent: string[] = [], send = (async (input: string, init: RequestInit) => {
+    const { pathname } = new URL(input);
+    sent.push(pathname + (new Headers(init.headers).has("x-management-reason") ? " with the reason" : ""));
+    return pathname === "/api/v1/admin/artifacts" ? new Response("", { status: 404 }) : Response.json({ sites: [], total: 0, shares: [] });
+  }) as typeof fetch;
+  const c = new ReslopeClient({ baseUrl: "https://shelf.example.test", token: "x", fetch: send }).administering("tide", REASON, async () => {});
+  await c.adminArtifacts({ limit: 1, offset: 0 });
+  await c.listShares("tide");
+  expect(sent).toEqual(["/api/v1/admin/artifacts", "/api/admin/sites", "/api/v1/admin/artifacts/tide/shares with the reason"]);
 });
 
 it("sends no reason to a server without the feature", async ({ server }) => {
@@ -277,6 +300,14 @@ it("sends no reason to a server without the feature", async ({ server }) => {
   server.state.features = server.state.features.filter(name => name !== "admin-sharing");
   for (const args of [["show"], ["set", "--audience", "login", "--yes"], ["grant", "--to", CARA, "--role", "viewer", "--yes"], ["links list"], ["links create", "--policy", "public"]])
     expect(await access(args[0], slug, ...args.slice(1)), args[0]).toMatchObject({ code: 1, value: undefined, error: { code: "not_supported" } });
+  expect(server.state.reasons).toEqual([]);
+  // Nothing left this computer, so nothing may read as if it had.
+  const lost = operator(server, { intercept: (_, url) => { if (url.pathname.endsWith("/instance")) return new Response(null, { status: 504 }); } });
+  for (const args of [["links create", "--policy", "public"], ["links revoke", "share_1"]]) {
+    const { code, error } = await lost(args[0], slug, ...args.slice(1), "--json");
+    expect({ code, error }, args[0]).toMatchObject({ code: 1, error: { message: expect.stringMatching(/^Nothing was sent[^]*504/) } });
+    expect(error.message).not.toMatch(/may have been/);
+  }
   expect(server.state.reasons).toEqual([]);
 });
 
@@ -355,7 +386,8 @@ it("does not hold up the operator token while it is taken down", async ({ server
 it("reaches nothing else of the artifact", async ({ server }) => {
   const { slug } = await bobs(server), c = new ReslopeClient({ baseUrl: server.url, token: server.state.operatorToken }).administering(slug, REASON, async () => {});
   const others: (() => Promise<unknown>)[] = [() => c.getSite(slug), () => c.permissions(slug), () => c.siteTitle(slug), () => c.listVersions(slug), () => c.roles(slug, "user"), () => c.candidates(slug, "x"), () => c.workspaceOf(slug), () => c.effective(slug), () => c.changeAccess([slug], {}),
-    () => c.sharingSummary([slug]), () => c.adminActivity(slug), () => c.listShares("another"), () => c.revokeShare(slug, ".."), () => c.setArtifactState(slug, { takenDown: false })];
+    () => c.sharingSummary([slug]), () => c.adminActivity(slug), () => c.listShares("another"), () => c.revokeShare(slug, ".."), () => c.setArtifactState(slug, { takenDown: false }),
+    () => c.setContext({ passcode: "x" }).unlock({ slug }), () => c.mcpFetch(server.url + "/mcp"), () => c.revokeShare(slug, "."), () => c.revokeShare(slug, "")];
   for (const [index, work] of others.entries()) await expect((async () => work())(), String(index)).rejects.toThrow("nothing was sent");
   expect(server.state.requests).toEqual([]);
 });
