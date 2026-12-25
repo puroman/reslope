@@ -86,7 +86,7 @@ const checkName = (value: string) => {
 };
 const refuse = (message: string, code: string, exit: number = EXIT.failed): never => { throw new CliError(message, exit, { code }); };
 
-export function administerWorkspaces(session: Session, { say, asAdmin, save, reports }: AdminTools,
+export function administerWorkspaces(session: Session, { say, asAdmin, refusal, save, reports }: AdminTools,
   { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
   const { program, io, client, emit, next, repair, confirmation } = session;
   const spaces = reports("workspace", { view: workspaceView, line: workspaceLine, name: workspaceName });
@@ -99,11 +99,8 @@ export function administerWorkspaces(session: Session, { say, asAdmin, save, rep
     const rows = await all(c);
     if (!rows.some(row => row.role === "platform-admin")) try { await c.adminLog(undefined, 1); }
     catch (error) {
-      const { status, code } = answer(error) ?? {};
-      // The server can stop accepting the token after it sent the list.
-      if (![401, 403].includes(status ?? 0) || status === 401 && (code ?? await c.refusal())) throw error;
-      throw new CliError("From the command line, only the operator token manages workspaces: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Administrators of a workspace manage it in the browser.",
-        EXIT.failed, { code: "administrator_required", denied: false, next: null });
+      if (![401, 403].includes(answer(error)?.status ?? 0)) throw error;
+      throw await refusal(c, error, "From the command line, only the operator token manages workspaces: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Administrators of a workspace manage it in the browser.");
     }
     await work(c, rows);
   });

@@ -362,12 +362,16 @@ it("passes on a refusal, and says who may when the token is a person's", async (
   expect(writes(server)).toEqual([]);
 });
 
-it("a token that the server rejects after the list needs a sign-in, not an administrator", async ({ server }) => {
+it("a token that the server rejects after the list needs a sign-in, and one that it accepts an administrator", async ({ server }) => {
   design(server);
-  const token = server.token("ann@example.com"), refusal = { error: "Administrator access required" };
-  for (const code of ["token_expired", undefined]) {
-    const intercept = (_: string, url: URL) => url.pathname.endsWith("/admin/log") ? Response.json({ ...refusal, code }, { status: 401 })
-      : url.pathname.endsWith("/auth/me") ? Response.json({ user: null, operator: false }) : undefined;
-    expect(await workspace(server, { token, intercept })("show", "design", "--json")).toMatchObject({ code: 3, value: undefined, error: { code: code ?? "token_unknown" } });
+  const token = server.token("ann@example.com"), rejected = { user: null, operator: false }, accepted = { user: { id: "usr_1" }, operator: false };
+  for (const [status, code, me, expected, asked] of [[401, undefined, rejected, "token_unknown", 1], [403, undefined, rejected, "token_unknown", 1], [401, "token_expired", rejected, "token_expired", 0], [403, "token_revoked", rejected, "token_revoked", 0],
+    [401, undefined, accepted, undefined, 1], [403, undefined, accepted, undefined, 1], [403, "forbidden", rejected, "token_unknown", 1]] as const) {
+    let times = 0;
+    // The server answers the question about the token only once.
+    const intercept = (_: string, url: URL) => url.pathname.endsWith("/admin/log") ? Response.json({ error: "Administrator access required", code }, { status })
+      : url.pathname.endsWith("/auth/me") ? times++ ? Response.json({ error: "Busy" }, { status: 503 }) : Response.json(me) : undefined;
+    expect(await workspace(server, { token, intercept })("show", "design", "--json"), `${status} ${code}`).toMatchObject({ code: expected ? 3 : 1, value: undefined, error: { code: expected ?? "administrator_required" } });
+    expect(times, `${status} ${code}`).toBe(asked);
   }
 });
