@@ -37,7 +37,7 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
         </MenuRadioGroup>
       </Menu> : <b className="flex items-center gap-1.5 font-medium"><Icon size={16} aria-hidden="true" />{name}</b>}
     </div>
-    <p className={hint}>{audience === "private" && listsEveryone(panel) ? t("Anyone can still open it, because the list of people includes everyone.") : words.hint(audience)}{listed && <> {t("The public list shows it too.")}</>}</p>
+    <p className={hint}>{audience !== "anyone" && listsEveryone(panel) ? t("Anyone can still open it, because the list of people includes everyone.") : words.hint(audience)}{listed && <> {t("The public list shows it too.")}</>}</p>
     {link && <>
       {followsScope(link) && <p className={hint}>{t(link.source === "folder" ? "This access comes from the folder “{name}”. A change here applies to this artifact only."
         : "This access comes from the shared library. A change here applies to this artifact only.", { name: link.sourceName ?? "" })}</p>}

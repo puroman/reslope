@@ -27,10 +27,11 @@ export function question(ask: Ask, { panel, link }: { panel: Sharing["panel"]; l
     const to = accessAudience(policy);
     return [
       t("Now: {before}. After: {after}.", { before: audience.label(from), after: audience.label(to) }),
-      !open && !(to === "private" && losesAccess(from, to)) && audience.hint(to),
-      losesAccess(from, to) && t(open ? "Anyone can still open it, because the list of people includes everyone."
-        : to === "private" ? "Everyone who uses the link loses access, except people and groups on the list."
+      !(open && to !== "anyone") && !(to === "private" && losesAccess(from, to)) && audience.hint(to),
+      open && to !== "anyone" ? t("Anyone can still open it, because the list of people includes everyone.")
+        : losesAccess(from, to) && t(to === "private" ? "Everyone who uses the link loses access, except people and groups on the list."
           : "Everyone else who uses the link loses access, except people and groups on the list."),
+      open === undefined && to !== "anyone" && t("If the list of people includes everyone, anyone can still open it."),
       link.policy.audience === "public" && policy.audience !== "public" && t("It leaves the public list."),
       link.policy.audience !== "public" && policy.audience === "public" && t("It also appears in the public list."),
       editsByLink(from, link) && !editsByLink(to, link) && shut,
