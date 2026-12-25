@@ -126,3 +126,9 @@ bun run --cwd apps/desktop test:electron
 `test:electron` starts the app several times and opens a real window each time. It takes a few minutes. In `electron.test.mts` the servers have only an API, and it fails when the app asks one for anything else. A hostile page tries to get out, as an upload in the reader and as if it were the interface itself. Then the test adds servers, switches between them, removes one, ends the processes of pages and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. One test there needs Openbox, a window manager.
 
 `sign-in.test.mts` signs in to a real server from this checkout, with the API's test identity provider. It needs Docker for PostgreSQL 18, or the address of one in `RESLOPE_TRANSPORT_TEST_DATABASE_URL`. The tests never use your keychain: on Linux they use Chromium's password store for tests, and elsewhere a key of their own takes its place.
+
+## The keeper of the database
+
+The app will run its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
+
+`keeper/keeper.c` says how. Nothing uses it yet. `bun run --cwd apps/desktop keeper` builds it and ends each program in every way, on macOS or Linux. It needs a C compiler and the archive from `bun run --cwd apps/desktop postgres`.
