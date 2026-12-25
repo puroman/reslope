@@ -6,9 +6,9 @@ export type Screen = "add" | "servers" | "sign-in";
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
- * the server ended the sign-in, or it cannot be used right now.
+ * the server ended the sign-in, or it cannot be used right now. `too-new` is a server that needs a newer app.
  */
-export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "storage";
+export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "too-new" | "storage";
 
 /** An account in Settings, as far as the app knows without asking the server. `signedIn` is missing where nobody has an account. */
 export type Account = Entry & { signedIn?: boolean };

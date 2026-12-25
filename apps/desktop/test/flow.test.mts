@@ -184,6 +184,7 @@ it("adds another account only if it is not there yet, and lets the person choose
 it("does not open the browser when the sign-in could not work", async () => {
   for (const [more, step] of [
     [{ canKeep: () => false }, "storage"], [{ ask: async () => ({ can: "too-old" as const }) }, "too-old"], [{ ask: async () => ({ can: "off" as const }) }, "off"],
+    [{ ask: async () => ({ can: "too-new" as const }) }, "too-new"],
     [{ ask: async () => { throw new Error("no answer"); } }, "offline"], [{ ask: async () => ({ can: "busy" as const }) }, "busy"],
   ] as [Partial<Host>, string][]) {
     const { flow, seen } = setup(undefined, more);

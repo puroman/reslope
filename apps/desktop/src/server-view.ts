@@ -10,8 +10,8 @@ interface Host {
   onTrouble(trouble: Trouble | null): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
-  /** Whether the server answers. */
-  reached(): Promise<boolean>;
+  /** Whether the server answers, and is neither too old nor too new. */
+  reached(): Promise<SessionState>;
   /** Makes sure that the person of this connection is signed in. Null if it has no person. */
   session(): Promise<SessionState | null>;
   /** The id of this connection's person. */
@@ -148,7 +148,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (trouble) set("loading");
     arrived = drawn = answered = false;
     void check().then(async result => {
-      const next = result ?? (await reached() ? "ready" : "down");
+      const next = result ?? await reached();
       if (mine === turn && !contents.isDestroyed()) settle(next);
     });
   });

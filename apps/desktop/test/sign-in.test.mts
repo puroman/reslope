@@ -583,6 +583,97 @@ it("signs out while the server cannot be reached, and asks it nothing about that
   assert.deepEqual(asked(), before);
 });
 
+/** Lets the server say something else about itself, and take back addresses that it does not know then. */
+const pretend = (instance: object, ...unknown: string[]) => server.answerInstead((path, response) => {
+  if (path !== "/api/v1/instance" && !unknown.includes(path)) return false;
+  return !!response.writeHead(unknown.includes(path) ? 404 : 200, { "content-type": "application/json" }).end(JSON.stringify({ displayName: "Reslope", signInEnabled: true, ...instance }));
+});
+const tooOld = "The server has to be on version 0.3.1 or newer. Ask the person who runs it to update it. Until then, use it in your browser.";
+const tooNew = "Update the app. Until then, use the server in your browser.";
+
+it("signs in to a server that reports itself as release 0.3.1 does, and shows its library without a warning", async () => {
+  await startFresh();
+  // It names the version of its API, and neither its release nor its features.
+  pretend({ apiVersions: ["1"] });
+  try {
+    await signIn();
+    assert.equal(await shows(".row"), `O owner@team.example.test ${host()}`);
+    await press("Open Reslope");
+    await showsPage(1, "Owned 13");
+    assert.equal(await personIn(1), "owner@team.example.test");
+    assert.equal(await shows("h1"), null);
+    assert.ok(ofApp("/api/v1/auth/app-session").some(({ method, status }) => method === "GET" && status === 405), "The app did not find out what the server can do");
+  } finally { server.answerInstead(null); }
+});
+
+it("says which side is too old when a person opens a server or signs in to it, and opens no browser", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  const session = ["/api/v1/auth/me", "/api/v1/auth/app-session"], count = opened.length;
+  for (const [instance, title, text] of [
+    [{ release: "0.2.4" }, "This server runs an older Reslope", tooOld],
+    [{ apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }, "This app is too old for this server", tooNew],
+  ] as const) {
+    await quiet();
+    pretend(instance, ...session);
+    try {
+      await ask("run", 1, "void location.reload()");
+      await eventually(() => shows("h1"), title);
+      assert.equal(await shows(".card > p"), text);
+    } finally { server.answerInstead(null); }
+    await press("Try again");
+    await eventually(() => shows("h1"), null);
+    await showsPage(1, "Owned 13");
+  }
+  await pressSignOut();
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  for (const [instance, title, text] of [
+    [{ release: "0.2.4" }, "This server runs Reslope 0.2.4", tooOld],
+    [{ apiVersions: ["2"], features: ["app-session"] }, "This app is too old for this server", tooNew],
+    [{ apiVersions: ["1"], features: ["app-session"], signInEnabled: false }, "Sign-in isn’t set up on this server",
+      "Ask the person who runs the server to set up sign-in."],
+  ] as const) {
+    pretend(instance, "/api/v1/auth/app-session");
+    try {
+      await press("Sign in");
+      await eventually(() => shows("h1"), title);
+      assert.equal(await shows(".card > p"), text);
+      await press("Back");
+      await eventually(() => shows("h1"), "Signed out of Reslope");
+    } finally { server.answerInstead(null); }
+  }
+  assert.equal(opened.length, count);
+});
+
+it("does not call a server too old while a proxy answers 404 in its place", async () => {
+  await startFresh();
+  const owner = server.browser("owner"), token = "/oauth/token";
+  await enterAddress();
+  const back = await owner.approve(await browserOpens());
+  let refused = 0;
+  server.answerInstead((path, response) => path === token && !refused++ && !!response.writeHead(404).end("Not found"));
+  try {
+    await fetch(back);
+    await eventually(() => shows("h1"), `No answer from ${host()}`);
+    await press("Try again");
+    await fetch(await owner.approve(await browserOpens(1)));
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+  } finally { server.answerInstead(null); }
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await quiet();
+  server.answerInstead((_path, response) => !!response.writeHead(404).end("Not found"));
+  try {
+    await ask("run", 1, "void location.reload()");
+    await eventually(() => shows("h1"), "This server can’t be reached.");
+  } finally { server.answerInstead(null); }
+  await press("Try again");
+  await eventually(() => shows("h1"), null);
+  await showsPage(1, "Owned 13");
+});
+
 it("says that the person signed out only if they did, also after a sign-in that did not work out", async () => {
   await startFresh();
   const owner = await signIn(), session = "/api/v1/auth/app-session", expired = "Sign in to Reslope again", signedOut = "Signed out of Reslope";
@@ -755,7 +846,7 @@ it("leaves nothing of a sign-in that was cancelled while its session opens", asy
 
 it("does not go to a server whose sign-in was cancelled before its session opened", async () => {
   const other = createServer((_request, response) => response.writeHead(200, { "content-type": "application/json" })
-    .end(JSON.stringify({ displayName: "Other", signInEnabled: false, apiVersions: ["1"] })));
+    .end(JSON.stringify({ displayName: "Other", signInEnabled: false, apiVersions: ["1"], features: ["app-session"] })));
   const otherAddress = await listen(other), session = "/api/v1/auth/app-session";
   const shown = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).currentId;
   try {
@@ -1231,6 +1322,39 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
   }
   await press("Try again");
   await eventually(() => shows("h1"), "Sign in to Reslope again");
+});
+
+it("keeps a new account when an earlier attempt to sign in again gives up while its session opens", async () => {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator"), session = "/api/v1/auth/app-session";
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await owner.signIn();
+  await other.signIn();
+  const theirs = (await other.connections()).length;
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  await fetch(await owner.approve(await addAccount()));
+  await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
+  const count = opened.length, before = ofApp(session).length, held: ServerResponse[] = [];
+  // The first request waits until the test ends it, and the next one gets its answer late.
+  server.answerInstead((path, response) => path === session && !held.length && !!held.push(response));
+  server.delay(session, 3000);
+  try {
+    await press("Sign in again");
+    await eventually(() => held.length, 1);
+    await press("Try another account");
+    await fetch(await other.approve(await browserOpens(count, "Add another account on Reslope")));
+    await eventually(() => ofApp(session).length, before + 2);
+    held[0].writeHead(500).end();
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+    assert.match(await shows(), new RegExp(emails[1]));
+  } finally {
+    server.answerInstead(null);
+    server.delay(null);
+  }
+  await eventually(kept, 2);
+  assert.deepEqual(listed().map(({ account }) => account.email), emails);
+  assert.equal((await other.connections()).length, theirs + 1);
 });
 
 it("leaves the first account as it is when adding another one does not work out", async () => {
