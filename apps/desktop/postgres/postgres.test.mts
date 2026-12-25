@@ -1,12 +1,11 @@
 /** Checks what build.sh has made for this computer: `bun run --cwd apps/desktop postgres` builds it and runs this. */
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { userInfo } from "node:os";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { after, it } from "node:test";
 import { SQL } from "bun";
+import { startPostgres } from "./start.mts";
 
 const out = join(import.meta.dirname, "out"), mac = process.platform === "darwin";
 const [archive, ...others] = readdirSync(out).filter(name => name.endsWith(`-${process.platform}-${process.arch}.tar.xz`));
@@ -64,29 +63,17 @@ it("uses nothing but the system's own library, also on older systems", () => {
 });
 
 it("makes a database, answers on its socket only, and stops", async () => {
-  const data = join(place, "data"), sockets = join(temporary, "s"), { username } = userInfo();
-  mkdirSync(sockets);
-  chmodSync(sockets, 0o700);
-  const env = { PATH: "/usr/bin:/bin" };
-  execFileSync(join(folder, "bin/initdb"), ["-D", data, "-U", username, "--auth=peer", "--encoding=UTF8", "--locale-provider=builtin", "--locale=C.UTF-8"], { env });
-  const server = spawn(join(folder, "bin/postgres"), ["-D", data, "-k", sockets, "-c", "listen_addresses="], { env, stdio: ["ignore", "ignore", "pipe"] });
-  let said = "";
-  server.stderr.on("data", text => { said += text; });
-  const ended = once(server, "exit");
+  const data = join(place, "data"), server = await startPostgres(folder, data, join(temporary, "s"));
   try {
-    for (const end = Date.now() + 20_000; !said.includes("ready to accept connections"); await Bun.sleep(50)) assert.ok(server.exitCode === null && Date.now() < end, said);
-    const sql = new SQL(`postgres://${encodeURIComponent(username)}@localhost/postgres?host=${encodeURIComponent(sockets)}`, { max: 1 });
+    const sql = new SQL(server.url, { max: 1 });
     // PL/pgSQL, the stemming of a language and the time zones are in files of their own.
     await sql.unsafe("create function twice(n int) returns int language plpgsql as 'begin return n * 2; end'");
     const [row] = await sql.unsafe(`select twice(21), to_tsvector('english', 'running')::text as word, (timestamptz '2026-07-01 12:00Z' at time zone 'Europe/Berlin')::text as berlin,
       current_setting('data_checksums') as checksums, current_setting('server_version') as version, inet_server_port() as port, (select datlocale from pg_database where datname = 'postgres') as locale`);
     assert.deepEqual({ ...row }, { twice: 42, word: "'run':1", berlin: "2026-07-01 14:00:00", checksums: "on", version: archive.split("-")[1], port: null, locale: "C.UTF-8" });
     await sql.close();
-    assert.doesNotMatch(said, /listening on IP/);
-  } finally {
-    // "Fast": ends the connections and writes everything.
-    server.kill("SIGINT");
-  }
-  assert.deepEqual(await ended, [0, null], said);
+    assert.doesNotMatch(server.said(), /listening on IP/);
+  } finally { await server.stop(); }
+  assert.deepEqual(await server.stop(), [0, null], server.said());
   assert.ok(!existsSync(join(data, "postmaster.pid")));
 });

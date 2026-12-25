@@ -145,6 +145,29 @@ The result needs macOS 12, or a Linux with glibc 2.34, such as RHEL 9, Debian 12
 
 When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. For a release, `gh workflow run desktop-postgres.yml` on `main` makes all three.
 
+## The folder for a library on this computer
+
+This puts everything that such a library needs into `parts/dist/local`, for the computer you are on, and then starts the server from a copy of it:
+
+```sh
+bun run --cwd apps/desktop parts
+```
+
+| In the folder | Where its version is kept |
+| --- | --- |
+| `bin/bun`, which runs the server | `packageManager` in the root `package.json` |
+| `bin/reader`, which opens uploaded archives | `parts/reader.sh`, for libarchive |
+| `bin/keeper`, which runs PostgreSQL | `keeper/keeper.c`, part of this repository |
+| `postgres/` | `postgres/build.sh` |
+| `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
+| `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |
+
+The app will carry the folder beside its archive. Nothing uses it yet. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
+
+The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
+
+`parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until its notices are there: `parts/licenses/bun-<version>.md` is `LICENSE.md` from Bun's repository.
+
 ## The keeper of the database
 
 The app will run its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
