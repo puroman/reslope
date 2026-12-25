@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf } from "../src/rules.ts";
+import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -84,6 +84,15 @@ it("names the account in every request to /api/v1 but the documented few", () =>
     assert.equal(isSignOut("POST", hosted + base + "/api/v1/auth/logout", server), true);
     assert.equal(isSignOut("GET", hosted + base + "/api/v1/auth/logout", server), false);
   }
+});
+
+it("makes sure of the session for everything that the interface asks for a person", () => {
+  const server = { origin: hosted, base: "/tools" }, wants = (call: string) => {
+    const [method, path] = call.split(" ");
+    return wantsSession(method, hosted + "/tools" + path, server);
+  };
+  for (const call of ["POST /api/v1/uploads", "DELETE /api/v1/artifacts/one", "GET /api/v1/auth/me", "GET /api/v1/feed?page=2"]) assert.equal(wants(call), true, call);
+  for (const call of ["POST /api/v1/auth/logout", "POST /api/v1/auth/app-session", "GET /api/v1/instance", "GET /api/preview/one/"]) assert.equal(wants(call), false, call);
 });
 
 describe("The server itself", () => {
