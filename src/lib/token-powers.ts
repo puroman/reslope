@@ -1,4 +1,5 @@
 import { getPublishToken } from "@/lib/db-accounts";
+import { SCOPE_WRITE } from "@/lib/delegation/scopes";
 import { scopeList, type TokenScope } from "@/lib/delegation/token-scopes";
 import { publishTokenFromRequest } from "@/lib/publish-token";
 import { resolveSession } from "@/lib/session";
@@ -31,6 +32,11 @@ export async function requirePower<T>(caller: Caller, scope: TokenScope, role: (
 export async function powerSession(request: Request, scope: TokenScope): Promise<Session | null> {
   const session = publishTokenFromRequest(request) ? await resolveSession(request) : null;
   return session && requirePower(session, scope, async () => session);
+}
+
+/** An app that may only read a person's artifacts has no reason to look up their colleagues. One that shares them has. */
+export function requirePeopleScope(session: Pick<Session, "scopes"> | null) {
+  if (session?.scopes && !session.scopes.includes(SCOPE_WRITE)) throw new InsufficientScopeError(SCOPE_WRITE, session.scopes);
 }
 
 /** Who made a change, for the log. */
