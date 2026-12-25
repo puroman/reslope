@@ -16,7 +16,7 @@ export function FeedResults({ view, items, actions, removeRecent }: {
 }) {
   const { t } = useUi();
   const ready = useSyncExternalStore(subscribeNever, () => true, () => false);
-  const remove = t("Remove from view history");
+  const remove = t("Remove from history");
   return <div id="feed-results" className="lib-results" data-ready={ready || undefined}>
     <div className={view === "grid" ? gridClass : listClass}>{items.map(item => {
       const { id: slug, history } = item;

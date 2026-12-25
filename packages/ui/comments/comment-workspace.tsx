@@ -175,7 +175,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     } });
   const { access, rows, total, selected, loading, busy } = state;
   const { composer, writing } = useComposer({ comments: endpoint, source, shareToken, viewerId: viewerUserId, scope,
-    refused: () => setNotice(t("Draft could not be saved on this device. Keep this page open.")) });
+    refused: () => setNotice(t("Your draft is not saved on this device. Leave this page open.")) });
   const { target } = writing;
   const written = target !== null && hasContent({ body: writing.text.body, attachments: writing.text.images });
   const error = state.problem ? explain(state.problem.cause, written, state.problem.from === "read") : "";
@@ -444,7 +444,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const openLinked = useEffectEvent((detail: CommentThreadDetail) => {
     if (!opensHere(detail.space, scope, overviewAllowed)) {
       setOpen(true);
-      setNotice(t("This comment belongs to another version or discussion. Open its original review link."));
+      setNotice(t("This comment belongs to another version or link. Open the link it was written on."));
       return;
     }
     handledInitial.current = detail.thread.id;
@@ -590,7 +590,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     });
   }
   async function like() {
-    const failed = t("Could not update your like. Try again.");
+    const failed = t("Could not confirm your like. Try again.");
     try {
       const loved = await pressLike();
       if (notice.text === failed) setNotice("");
@@ -831,7 +831,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         }}>{t("Whole page")}</Button>
         <Button variant="ghost" size="sm" iconOnly aria-label={t("Cancel")} onClick={cancel}><X /></Button>
       </div> : props.historical && <div className={cn("comment-selection comment-history-banner", bannerClass)} role="status">
-        {t("Viewing the original version")}
+        {t("This is the version of the comment")}
         <Button variant="secondary" size="sm" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
       </div>}</Exit>
       <Exit hidden={!visible}>{panel && <ActivityPanel typing={typing} thread={inside ? selected.thread.id : null} close={closePanel}>

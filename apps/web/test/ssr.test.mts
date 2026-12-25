@@ -464,7 +464,7 @@ test("anonymous authorization uses the gateway address for API rate limits", asy
   };
   const consent = await fetch(web + "/oauth/authorize?client_id=fixture", { headers });
   assert.equal(consent.status, 200);
-  assert.match(await consent.text(), /Sign in to connect an application/);
+  assert.match(await consent.text(), /Sign in to connect an app\b/);
   const authorization = api.requests.find(request => request.path === basePath + "/api/v1/oauth/authorize");
   assert.equal(authorization!.realIp, headers["x-real-ip"]);
   assert.equal(authorization!.forwardedFor, headers["x-forwarded-for"]);
@@ -499,11 +499,11 @@ test("authorization failure titles and descriptions fall back to English in SSR"
     ["Invalid authorization request", "client_id must appear only once"],
     ["Invalid authorization request", "state is too long"],
     ["Unknown application", "This server does not know the application that sent you here (its client_id is not registered)."],
-    ["Unknown application", "Clients from client.example.test are not allowed on this server"],
-    ["Unknown application", "The client metadata document could not be fetched (HTTP 503)"],
+    ["Unknown application", "This server does not accept apps from client.example.test"],
+    ["Unknown application", "Could not load the description of the app (HTTP 503)"],
     ["Unknown application", "The client metadata document is not usable: its client_id does not match the document address"],
-    ["Invalid redirect address", "Fixture <client> asked to be sent back to an address it did not register. Nothing was sent to it."],
-    ["Invalid redirect address", "Fixture terminal asked to be sent back to an address this server does not allow. Nothing was sent to it."],
+    ["Invalid redirect address", "Fixture <client> wants the answer at an address that it did not register. It received nothing."],
+    ["Invalid redirect address", "Fixture terminal wants the answer at an address that this server does not allow. It received nothing."],
     ["Sign in in the browser", "Authorizing an application needs a browser sign-in; a session carried by a token cannot approve it."],
   ];
   await Promise.all(cases.map(async ([fixture_title, fixture_message]) => {
@@ -636,7 +636,7 @@ for (const basePath of ["", "/team/artifacts"]) {
       assert.equal(gone.status, status);
       const html = await gone.text();
       assert.match(html, /For a \/v\/token share/);
-      assert.match(html, /<h1[^>]*>This link is no longer valid<\/h1>/);
+      assert.match(html, /<h1[^>]*>This link no longer works<\/h1>/);
       assert.match(html, /<meta property="og:title" content="Sample Workspace"/);
       assert.doesNotMatch(html, /Public field guide|<iframe/);
     }

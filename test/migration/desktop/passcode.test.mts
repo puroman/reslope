@@ -68,7 +68,7 @@ test("Passcode forms and approvals work under the desktop app's page policy", as
 
     await t.test(`the ${name} passcode form says that the server does not answer`, async () => {
       for (const status of [503, undefined]) {
-        await answering(status, async () => { await enter("wrong"); await says("The service is temporarily unavailable."); });
+        await answering(status, async () => { await enter("wrong"); await says("The server cannot answer right now."); });
         await tab.reload();
       }
     });
