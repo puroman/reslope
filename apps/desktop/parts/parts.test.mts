@@ -34,11 +34,11 @@ it("holds what the list says, with all licences", () => {
   assert.deepEqual(check(folder, root), []);
   const licences = readFileSync(join(folder, "LICENSES.txt"), "utf8");
   for (const part of ["MIT License", "Bun statically links JavaScriptCore", "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 2.1", "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 3",
-    "GNU GENERAL PUBLIC LICENSE\n                       Version 3", "libvips", "PostgreSQL Global Development Group", "Unicode, Inc.", "SIL OPEN FONT LICENSE", "PDF.js: wasm/LICENSE_OPENJPEG", "hono@", "sharp@", "pdfjs-dist@", "react@",
+    "GNU GENERAL PUBLIC LICENSE\n                       Version 3", "libvips", "PostgreSQL Global Development Group", "Unicode, Inc.", "SIL OPEN FONT LICENSE", "PDF.js: wasm/LICENSE_OPENJPEG", "hono@", "graphql@", "emoji-regex@", "emoji-picker-react@", "sharp@", "pdfjs-dist@", "react@",
     ...process.platform === "linux" ? ["libarchive", "Jean-loup Gailly", "Julian R Seward", "liblzma"] : []]) assert.ok(licences.includes(part), part);
 });
 
-it("notices a file too many, a lost one, a grown one, another processor and a library from elsewhere", () => {
+it("notices a hidden or a renamed file, one too many, a lost one, a grown one, another processor and a library from elsewhere", () => {
   const reader = join(folder, "bin/reader"), extra = join(folder, "server/extra.txt"), kept = join(temporary, "reader");
   const faults = (change: () => void) => {
     renameSync(reader, kept);
@@ -47,6 +47,13 @@ it("notices a file too many, a lost one, a grown one, another processor and a li
   };
   assert.deepEqual(faults(() => {}), []);
   assert.deepEqual(faults(() => writeFileSync(extra, "")), ["server/extra.txt: not in the list"]);
+  const hidden = join(folder, "server/app/client/.env"), guide = join(folder, "server/src/content/agent-guide.md"), renamed = join(folder, "server/src/content/guide.md");
+  writeFileSync(hidden, "");
+  assert.deepEqual(check(folder, root), ["server/app/client/.env: a hidden file"]);
+  rmSync(hidden);
+  renameSync(guide, renamed);
+  assert.deepEqual(check(folder, root), ["server/src/content/guide.md: not in the list", "server/src/content/agent-guide.md: 0 files, not 1"]);
+  renameSync(renamed, guide);
   assert.deepEqual(faults(() => rmSync(reader)), ["bin/reader: 0 files, not 1"]);
   assert.match(faults(() => appendFileSync(reader, Buffer.alloc(1_600_000))).join(), /^bin\/reader: \d+ kB, more than 1500/);
   assert.deepEqual(faults(() => writeFileSync(reader, "made in " + root + "/")), ["bin/reader: has the path of the checkout in it"]);
