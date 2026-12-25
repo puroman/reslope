@@ -1619,6 +1619,23 @@ it("opens and closes the sidebar from the strip on every screen that has one, an
   await eventually(button, "off");
 });
 
+it("shows its strip in the theme that the person chooses in Settings of the interface", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await ask("run", 1, `void location.assign("/account")`);
+  await showsPage(1, "Appearance");
+  const strip = () => ask("run", 0, "getComputedStyle(document.documentElement).colorScheme");
+  const choose = (name: string) => ask("run", 1, `document.querySelector("#appearance [role=radio][aria-label=${name}]").click()`);
+  await eventually(strip, "light");
+  for (const [name, system, look] of [["Dark", "light", "dark"], ["Light", "light", "light"], ["System", "dark", "dark"]]) {
+    await choose(name);
+    await ask("theme", system);
+    await eventually(strip, look);
+  }
+});
+
 it("does not let a page in a frame switch the account, even one that may leave its frame", async () => {
   await startFresh();
   await signIn();

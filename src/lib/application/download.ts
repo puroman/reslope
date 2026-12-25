@@ -5,7 +5,7 @@ import { ARCHIVE_TYPES } from "@/lib/reading/download";
 import { exportSiteZip } from "@/lib/sites";
 import { getDownloads } from "@/lib/storage";
 import { GET as exportVersion } from "./export";
-import { openExport, originalArchive, siteMissing, zippedVersion } from "./source-export";
+import { openExport, sentVersion, siteMissing } from "./source-export";
 
 /** Sends a version the way it was uploaded: the original archive, or a zip of its files. */
 export async function GET(request: Request, context: { params: Promise<{ slug: string }> }): Promise<Response> {
@@ -33,7 +33,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
         });
     }
     const response = url ? Response.json({ url, expiresIn: 300 }, { headers: { "cache-control": "private, no-store", "x-artifact-version": version.id } })
-      : original ? originalArchive(site, version, original) : await zippedVersion(site, version);
+      : await sentVersion(site, version);
     if (response.ok) await audit();
     return response;
   } catch (error) {

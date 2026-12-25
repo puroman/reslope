@@ -9,7 +9,7 @@ import { useAudienceText } from "./audience-text";
 import { disclosure, hint, opaque } from "./classes";
 import { copyText } from "./copy-text";
 import { accessAudience, canStopSharing, followsScope, listsEveryone, type AccessAudience, type Sharing } from "./share-model";
-import { editsByLink, type Ask } from "./share-question";
+import { editsByLink, liftedByLink, type Ask } from "./share-question";
 
 const icons = { private: Lock, tenant: Users, login: UserCheck, passcode: KeyRound, anyone: Link2 };
 const setting = "flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1";
@@ -20,6 +20,7 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
   const audience = accessAudience(link?.policy ?? panel), Icon = icons[audience], name = words.label(audience);
   const options = accessAudiences(link?.organization?.canSelect || audience === "tenant", true);
   const everyone = audience === "anyone" ? false : listsEveryone(panel);
+  const lifted = liftedByLink(panel, link);
   const listed = (link?.policy ?? panel).audience === "public";
   async function copyPasscode(passcode: string) {
     toast.add(await copyText(passcode) ? { title: t("Passcode copied"), type: "success" } : { title: t("Copy failed. Select the passcode to copy it manually.") });
@@ -57,6 +58,8 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
           options={[{ value: "view", label: t("View") }, { value: "edit", label: t("Edit") }]} onValueChange={to => onAsk({ kind: "viewers", to: to as "view" | "edit" })} />
       </div>}
       {audience === "anyone" && editsByLink(audience, link) && <p className={hint}>{t("It can be edited by {people}.", { people: words.editors(audience) })}</p>}
+      {lifted.length > 0 && <p className={hint}>{t(lifted.length === 1 ? "{name} can also edit, because the link lets them."
+        : "{name} and others on the list can also edit, because the link lets them.", { name: words.subject(lifted[0]) })}</p>}
       {!link.policy.comments && <p className={hint}>{t("Comments are off.")}</p>}
       {link.links > 0 && <p className={cn(hint, "flex items-center gap-1.5")}><Link2 size={14} aria-hidden="true" className="flex-none" />{countText(t, link.links, "{n} separate link also opens this artifact.", "{n} separate links also open this artifact.")}{canStopSharing(link) && ` ${t(link.links === 1 ? "“Stop all sharing” ends it too." : "“Stop all sharing” ends them too.")}`}</p>}
       {link.follow && link.source === "manual" && <details>
