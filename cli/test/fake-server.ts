@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, LinkPerson, LiveNextSteps, ShareLink, SiteKind, TagGroup, Workspace } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, LinkPerson, LiveNextSteps, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
@@ -127,7 +127,11 @@ export class Library {
   /** What an administrator works with. Only the operator token may. */
   operatorToken = "operator-of-this-server";
   accounts: Account[] = [];
-  workspaces: Workspace[] = [{ id: "anonymous", name: "Anonymous", disabledAt: null }, { id: "init", name: "Shared", disabledAt: null }];
+  workspaces: (Pick<Workspace, "id" | "name" | "disabledAt"> & { slug?: string })[] = [{ id: "anonymous", name: "Anonymous", disabledAt: null }, { id: "init", name: "Shared", disabledAt: null }];
+  /** Who administers a workspace, as "workspace user". Whoever is in it is in the memberships of the account. */
+  workspaceAdmins = new Set<string>();
+  /** The permission log of the workspaces, newest first. */
+  records: (WorkspaceDetails["audit"][number] & { tenant: string })[] = [];
   adminLog: AdminLogRow[] = [];
   runtime = { lines: ["files: local disk"], warnings: [] as string[], errors: [] as string[] };
   /** A setting with a saved value has a time. Without one the environment counts. */
@@ -418,6 +422,11 @@ export class Library {
     const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
     const live = [...this.sites.values()].filter(page => !page.deleted);
     const row = (account: Account) => ({ isAdmin: false, siteCount: 0, byteTotal: 0, ...account });
+    if (area === "tenants") {
+      const slug = query.get("slug")!.trim().toLowerCase();
+      if (["init", "anonymous"].includes(slug) || !/^[a-z][a-z0-9-]{1,62}$/.test(slug)) fail(400, "Choose an unreserved slug of 2 to 63 letters, digits or hyphens beginning with a letter");
+      return json({ slug, available: !this.workspaces.some(row => (row.slug ?? row.id) === slug) });
+    }
     if (request.method === "GET") switch (area) {
       case "overview": return json({ runtime: this.runtime, recent: this.adminLog.slice(0, 20), overview: { users: this.accounts.length, disabledUsers: this.accounts.filter(row => row.disabledAt).length,
         sites: live.length, anonymousSites: live.filter(page => !page.owner).length, takenDownSites: 0, deletedSites: this.sites.size - live.length, byteTotal: 2048 } });
@@ -469,6 +478,76 @@ export class Library {
     Object.assign(account, input.disabled ? { disabledAt: Date.now(), disabledReason: input.reason } : { disabledAt: null, disabledReason: null });
     this.record(input.disabled ? "user.disable" : "user.enable", account.id, input.reason ?? null);
     return json({ user: account });
+  }
+
+  /** Puts an account into a workspace. */
+  join(account: Account, id: string, admin = false) {
+    account.memberships = [...account.memberships.filter(row => row.id !== id), { id, name: this.workspaces.find(row => row.id === id)!.name }];
+    if (admin) this.workspaceAdmins.add(id + " " + account.id);
+    return account;
+  }
+  leave(account: Account, id: string) {
+    account.memberships = account.memberships.filter(row => row.id !== id);
+    this.workspaceAdmins.delete(id + " " + account.id);
+  }
+  private note(tenant: string, action: string, target_id: string, reason: string) {
+    this.records.unshift({ tenant, actor_id: null, action, target_id, reason, created_at: Date.now() });
+  }
+  private membersOf(tenant: string): WorkspaceMember[] {
+    return this.accounts.filter(row => row.memberships.some(({ id }) => id === tenant)).map(row => ({ user_id: row.id, role: this.workspaceAdmins.has(tenant + " " + row.id) ? "admin" : "member",
+      display_name: row.displayName, email: row.email, disabled_at: row.disabledAt, is_default: row.tenantId === tenant,
+      site_count: [...this.sites.values()].map(page => this.adminRow(page)).filter(page => page.ownerId === row.id && page.tenantId === tenant && page.deletedAt === null).length }));
+  }
+  /** The workspaces. A token of a person sees its own, and manages none, whatever its role. */
+  private async tenants(request: Request, identity?: Identity, id?: string, item?: string) {
+    const operator = request.headers.get("authorization") === "Bearer " + this.operatorToken, write = request.method !== "GET";
+    const sites = [...this.sites.values()].map(page => this.adminRow(page));
+    if (!id && !write) {
+      const rows = this.workspaces.map(row => ({ slug: row.id, ...row }));
+      if (operator) return json({ tenants: rows.map(row => ({ ...row, role: "platform-admin", defaultUserCount: this.accounts.filter(({ tenantId }) => tenantId === row.id).length,
+        siteCount: sites.filter(page => page.tenantId === row.id && page.deletedAt === null).length })) });
+      if (!identity) fail(401, "Sign in to list workspaces");
+      return json({ tenants: rows.flatMap(row => this.membersOf(row.id).filter(({ email }) => email === identity.email).map(({ role }) => ({ ...row, role }))) });
+    }
+    if (!id) {
+      if (!operator) fail(401, "Administrator access required");
+      const { slug, name, adminUserId } = await request.json(), manager = this.accounts.find(row => row.id === adminUserId);
+      if (!manager || manager.disabledAt !== null) fail(400, "Select an active account to administer this workspace");
+      if (this.workspaces.some(row => (row.slug ?? row.id) === slug)) fail(409, "A workspace already uses that slug");
+      const created = { id: this.key("tenant_"), slug, name, disabledAt: null };
+      this.workspaces.push(created);
+      this.join(manager, created.id, true);
+      return json({ id: created.id, slug }, 201);
+    }
+    if (!operator) fail(403, "Tenant administrator access required");
+    const tenant = this.workspaces.find(row => row.id === id);
+    if (!tenant) fail(404, "Tenant not found");
+    if (id === "anonymous") fail(403, "The anonymous tenant has no editable membership");
+    if (!write) return json(item ? { members: this.membersOf(id) } : { audit: this.records.filter(row => row.tenant === id).slice(0, 200).map(({ tenant: _, ...row }) => row),
+      sites: sites.filter(page => page.tenantId === id).slice(0, 200).map(page => ({ id: page.id, slug: page.slug, title: page.title, owner_id: page.ownerId, deleted_at: page.deletedAt, taken_down_at: page.takenDownAt })) });
+    const input = await request.json();
+    if (!item) {
+      if (input.disabled && id === "init") fail(400, "Built-in workspaces must remain enabled");
+      if (input.name !== undefined) tenant.name = input.name;
+      if (input.disabled !== undefined) tenant.disabledAt = input.disabled ? Date.now() : null;
+      this.note(id, "tenant.update", id, JSON.stringify(input));
+      return json({ ok: true });
+    }
+    const { email, role } = input, add = email !== undefined;
+    const account = this.accounts.find(row => add ? row.emailVerified && row.email?.toLowerCase() === email.toLowerCase() : row.id === input.userId);
+    if (add && !account) fail(404, "No verified account matches that address", { code: "user_not_found" });
+    if (tenant.disabledAt !== null) fail(403, "Active tenant and account required");
+    const members = this.membersOf(id), member = members.find(row => row.user_id === account?.id);
+    if (add && member) fail(409, "This account is already a member. Change its role in the member list");
+    if (!add && !member) fail(404, "This account is no longer a member. Add it again first");
+    if (role && account!.disabledAt !== null) fail(403, "Active tenant and account required");
+    if (member?.role === "admin" && role !== "admin" && account!.disabledAt === null && members.filter(row => row.role === "admin" && row.disabled_at === null).length < 2) fail(403, "Cannot remove the last active tenant administrator");
+    if (role === null && member!.is_default) fail(403, "Change the default publishing workspace before removing this member");
+    if (role === null && member!.site_count) fail(403, "Transfer owned sites before removing this member");
+    this.leave(account!, id);
+    if (role) this.join(account!, id, role === "admin");
+    this.note(id, "tenant.member.change", account!.id, role ?? "removed");
+    return json({ ok: true });
   }
 
   private administerServer(area: string, input: { values: Record<string, string | number | null>; name: string; label?: string; revision: string; task: string; dryRun?: boolean }) {
@@ -586,7 +665,7 @@ export class Library {
     }
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
     if (area === "admin") return this.administer(request, url, id, action, tail[0]);
-    if (area === "tenants" && request.method === "GET") return json({ tenants: this.workspaces });
+    if (area === "tenants") return this.tenants(request, identity, id, action);
     if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
     return fail(404, "not found");
   }
