@@ -116,16 +116,16 @@ editor | Choose who may comment: signed-in readers or members | GET /api/v1/arti
 editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | -
 editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | -
 owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | -
-editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | gap | -
-editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | gap | -
-editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | gap | -
-owner | Appoint an artifact administrator | POST /api/v1/authorization/bindings | gap | -
-editor | Change a role | PATCH /api/v1/authorization/bindings/{id} | gap | -
-editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | gap | -
-editor | List the roles I can give | GET /api/v1/authorization/roles | gap | -
-editor | List what I can manage | GET /api/v1/authorization/resources | gap | -
+editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | access people | -
+editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | access grant --to --role --yes --dry-run | -
+editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | access grant --to --role | -
+owner | Appoint an artifact administrator | POST /api/v1/authorization/bindings | access grant --role | -
+editor | Change a role | PATCH /api/v1/authorization/bindings/{id} | access grant --role | -
+editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | access revoke --from --yes --dry-run | -
+editor | List the roles I can give | GET /api/v1/authorization/roles | access roles | -
+editor | List what I can manage | GET /api/v1/authorization/resources | access managed | -
 workspace admin | Manage someone else's artifact with a reason | GET /api/v1/artifacts/{slug}/sharing | gap | -
-signed-in person | Look up a person by name or address | GET /api/v1/users/search | gap | -
+signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | -
 editor | List separate links | GET /api/v1/artifacts/{slug}/shares | access links list | reslope_get_artifact
 editor | Create a separate link (audience, mode, expiry, version, label) | POST /api/v1/artifacts/{slug}/shares | access links create | reslope_share
 editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links create --to | -
@@ -138,7 +138,7 @@ editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{
 editor | Add or remove people on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId}, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | access links update --add --remove | -
 editor | Revoke a link | DELETE /api/v1/artifacts/{slug}/shares/{shareId} | access links revoke | reslope_revoke_share
 editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | -
-editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | gap | -
+editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | audit | -
 
 ## Folders, pins, sharing defaults
 signed-in person | List folders | GET /api/v1/me/folders | folders list | reslope_folders

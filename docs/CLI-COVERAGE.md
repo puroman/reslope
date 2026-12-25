@@ -10,13 +10,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publishing and editing | 27 | 0 | 5 |
 | Finding and reading | 19 | 3 | 9 |
 | Versions and status | 4 | 0 | 2 |
-| Access to one artifact | 23 | 0 | 11 |
+| Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 12 | 0 | 13 |
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 165 | 10 | 53 |
+| **All** | 175 | 10 | 43 |
 
 ## Signing in and accounts
 
@@ -142,16 +142,16 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See where the current access comes from | editor | `reslope access show` |  |
 | Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` |  |
 | Stop all sharing at once | owner | `reslope access stop --yes --dry-run` |  |
-| See who has access | editor | Not yet |  |
-| Give a person a role | editor | Not yet |  |
-| Give the workspace or everyone a role | editor | Not yet |  |
-| Appoint an artifact administrator | owner | Not yet |  |
-| Change a role | editor | Not yet |  |
-| Remove a role | editor | Not yet |  |
-| List the roles I can give | editor | Not yet |  |
-| List what I can manage | editor | Not yet |  |
+| See who has access | editor | `reslope access people` |  |
+| Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` |  |
+| Give the workspace or everyone a role | editor | `reslope access grant --to --role` |  |
+| Appoint an artifact administrator | owner | `reslope access grant --role` |  |
+| Change a role | editor | `reslope access grant --role` |  |
+| Remove a role | editor | `reslope access revoke --from --yes --dry-run` |  |
+| List the roles I can give | editor | `reslope access roles` |  |
+| List what I can manage | editor | `reslope access managed` |  |
 | Manage someone else's artifact with a reason | workspace admin | Not yet |  |
-| Look up a person by name or address | signed-in person | Not yet |  |
+| Look up a person by name or address | signed-in person | `reslope people search` |  |
 | List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
 | Invite people when creating a link | editor | `reslope access links create --to` |  |
@@ -164,7 +164,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Add or remove people on a link | editor | `reslope access links update --add --remove` |  |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
 | See who opened an artifact, and how often | editor | `reslope views` |  |
-| See what administrators did to an artifact | editor | Not yet |  |
+| See what administrators did to an artifact | editor | `reslope audit` |  |
 
 ## Folders, pins, sharing defaults
 
