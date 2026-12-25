@@ -12,7 +12,8 @@
     "build:android": "expo prebuild --platform android && cd android && ./gradlew :app:assembleDebug",
     "bundle": "expo export --platform ios --platform android --output-dir dist",
     "shots": "bun scripts/shots.mjs",
-    "hostile": "bun scripts/hostile.mjs"
+    "hostile": "bun scripts/hostile.mjs",
+    "licenses": "bun scripts/licenses.mjs"
   },
   "dependencies": {
     "@expo/material-symbols": "0.1.1",

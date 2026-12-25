@@ -1016,11 +1016,16 @@ reslope logout --powers                    # ends them; you stay signed in
 | --- | --- | --- |
 | `admin` | Every command of `admin` and `workspace`. That includes [downloading anybody's artifact](#download-anybodys-artifact) and [changing who can open it](#change-who-can-open-anybodys-artifact), for a reason that is recorded | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `rename`, `defaults`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
+| `artifacts` | [`admin artifacts access`](#change-who-can-open-anybodys-artifact) for the artifacts in the workspaces you administer, for a reason that is recorded. For an administrator of the server it reaches every artifact on it and also [downloads](#download-anybodys-artifact) each one, and `admin` includes it | An administrator of a workspace or of the server |
 | `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
   browser opens. The new token then replaces the old one. To leave a power out, run `logout --powers` first.
+- **`workspaces` does not include `artifacts`.** Ask for both with `--allow workspaces,artifacts`. That needs a server with the feature
+  `workspace-admin-sharing`. An older one gives `artifacts` only together with `admin`, and the command says so before it opens anything.
+- **A power that the server would not give again** is never dropped silently: `--allow` names it and asks for nothing. `logout --powers`
+  ends your powers, and then you can go on without it.
 - **Acting on anybody's artifact came later.** A sign-in with `admin` that was approved before, or while the server was too old,
   does everything else. `admin artifacts export` and `access` then exit with 3, and `login --allow admin` adds them: `whoami` shows
   them as `artifacts`.
@@ -1161,15 +1166,17 @@ reslope admin artifacts access links update SLUG LINK_ID --expires 7 --reason "L
 reslope admin artifacts access links revoke SLUG LINK_ID --reason "Leaked link"
 ```
 
-Only an administrator of the server can do this. The commands work like the everyday `reslope access`, with the same previews, questions
-and exit codes, for one artifact at a time.
+An administrator of the server can do this for every artifact, and an administrator of a workspace, after `reslope login --allow artifacts`,
+for the artifacts in it. The commands work like the everyday `reslope access`, with the same previews, questions and exit codes, for one
+artifact at a time.
 
 - **The reason is required** each time, 1 to 500 characters. The server records it with every request about the artifact before it
   answers, also when you only look, use `--dry-run` or are refused. The artifact's owner sees what was done and the reason, but not who
-  it was. Nothing is recorded for an artifact that is deleted or not there, or whose workspace is disabled.
+  it was. Nothing is recorded for an artifact that you do not administer, that is deleted or not there, or whose workspace is disabled.
 - **Many commands make several records:** `show` makes three, for the main link, the people and the links, and a change usually first
   reads what is there. `show` gives 50 people at once and then the command for the next ones.
-- **A preview** shows what the command would ask for. The server can still refuse it, for example when the owner is a guest.
+- **A preview** shows what the command would ask for. The server can still refuse it, for example when the owner is a guest. With
+  a user ID, an administrator of a workspace gets `notChecked`: only the change itself shows whether that is a member.
 - **Passcodes:** `show` only says that there is one. `set --audience passcode` with `--out FILE` or `--show-passcode` sets it, or reads the
   one it has.
 - **Viewers:** `--viewers edit`, `view` or `inherit` says whether signed-in people whom the main link lets in may edit. Give it on its own.
@@ -1177,6 +1184,9 @@ and exit codes, for one artifact at a time.
   can open a new link, with `--policy` or `--to`: only the everyday command makes a public link without being told.
 - **Roles** are for members of the artifact's workspace, for the whole workspace or for everyone. An artifact without an owner has none:
   `admin artifacts set-owner` gives it one first.
+- **As an administrator of a workspace** you name the artifact by its slug. An artifact in another workspace, a deleted one and one that
+  never existed all give the same `not_found`. `--to` takes a user ID, or the confirmed address of a member of a workspace that you
+  belong to. `admin artifacts set-owner` and `restore` need an administrator of the server.
 - **While it is taken down,** only the operator token can change this or see who has a role. With a personal sign-in, `show` then gives
   `null` for `roles` and `roleCount`, if the artifact has an owner. `admin artifacts restore` ends that.
 - **Not here:** what a role allows, since when somebody has it, `follow` and `stop`. `links update --version-id` with `--dry-run` cannot
