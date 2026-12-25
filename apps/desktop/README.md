@@ -183,6 +183,8 @@ It is in `package/dist/app`: Electron, the app in one archive, the folder above 
 
 `fuses` in the same file says what Electron allows in the packed app. It cannot run as Node, and takes no `NODE_OPTIONS` and no debugger for its main process. It does not start with Chromium's switches for remote debugging, which no fuse covers, because another program could read every session through them. It loads its code only from the archive, and on macOS only if that has not changed. Cookies that an older app wrote without encryption stay valid. An app from the source cannot read encrypted ones, and opens new sessions with its sign-ins.
 
+On Linux without a keyring, Chromium encrypts the cookies with a key that is the same everywhere, so they are not protected there. On macOS, an app that you packed yourself can ask for the keychain again after each build, because its signature is a new one.
+
 `package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. As long as the signature names no developer, all of them may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together.
 
 The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
