@@ -856,7 +856,7 @@ it("starts no sign-in to a server that was removed meanwhile", async () => {
 
 it("waits as long as a server asks that is too busy to finish the sign-in", async () => {
   await startFresh();
-  const owner = server.browser("owner"), token = "/oauth/token", before = ofApp(token).length;
+  const owner = server.browser("owner"), token = "/oauth/token", asked = ofApp(token).length;
   server.answerInstead((path, response) => path === token && !!response.writeHead(429, { "retry-after": "120" }).end("{}"));
   try {
     await enterAddress();
@@ -864,7 +864,22 @@ it("waits as long as a server asks that is too busy to finish the sign-in", asyn
     await eventually(() => shows("h1"), "Reslope is busy");
     assert.match(await shows(), /You can try again in (2:00|1:5\d)\./);
     assert.equal(await shows("main button:disabled"), "Try again");
-    assert.deepEqual([opened.length, ofApp(token).length], [1, before + 1]);
+    assert.deepEqual([opened.length, ofApp(token).length], [1, asked + 1]);
+    const time = async () => (await shows())!.match(/You can try again (.*?)\./)![1], chosen = () => ask("run", 0, "document.activeElement === window.chosen");
+    // The countdown leaves the button alone that the person has chosen.
+    await ask("run", 0, `(window.chosen = [...document.querySelectorAll("main .btn")].find(({ innerText }) => innerText === "Cancel")).focus()`);
+    const before = await time();
+    await pause(2500);
+    assert.notEqual(await time(), before);
+    assert.equal(await chosen(), true);
+    const state = await ask("run", 0, "reslope.state()");
+    for (const [seconds, text] of [[7200, "in 2 h"], [5000, "in 1 h 24 min"], [3599, "in 59:59"], [-1, "now"], [100, "in 1:40"]] as const) {
+      await ask("sendState", { ...state, busyUntil: Date.now() + seconds * 1000 });
+      await eventually(time, text);
+    }
+    assert.equal(await chosen(), true);
+    await ask("enter", 0);
+    await eventually(() => shows("h1"), "Welcome to Reslope");
   } finally { server.answerInstead(null); }
 });
 
@@ -897,11 +912,45 @@ it("says that it is signed in only when the session opened, and waits as long as
   } finally { server.answerInstead(null); }
   // The button has the focus as soon as the time is over.
   await eventually(() => shows(":focus"), "Try again");
+  assert.match(await shows(), /You can try again now\./);
   await press("Try again");
   address = await browserOpens(before[1] + 1);
   await fetch(await owner.approve(address));
   await eventually(() => shows("h1"), "Signed in to Reslope");
   assert.equal(count(session), before[0] + 2);
+});
+
+it("sends nothing any more that waited for the session when the person signed out or removed the server", async () => {
+  const session = "/api/v1/auth/app-session", path = "/api/v1/uploads";
+  for (const ending of ["removal", "sign-out"]) {
+    await startFresh();
+    await signIn();
+    await press("Open Reslope");
+    await showsPage(1, "Owned 13");
+    await quiet();
+    const before = server.calls.length, held: ServerResponse[] = [];
+    server.answerInstead((asked, response) => asked === session && !!held.push(response));
+    try {
+      await ask("loseCookies", 1);
+      await ask("run", 1, `void (window.sent = fetch("${path}", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: "{}" }).then(({ status }) => status, () => "stopped"))`);
+      await eventually(() => held.length, 1);
+      if (ending === "sign-out") {
+        await pressSignOut();
+        await eventually(() => shows("h1"), "Signed out of Reslope");
+      } else {
+        await ask("key", 1, ",", [process.platform === "darwin" ? "meta" : "control"]);
+        await press("Remove Reslope");
+        await press("Remove");
+        await eventually(leftToDo, true);
+      }
+      server.answerInstead(null);
+      for (const response of held) response.destroy();
+      if (ending === "sign-out") assert.equal(await ask("run", 1, "window.sent"), "stopped");
+      await eventually(kept, 0);
+      await pause(500);
+      assert.deepEqual(server.calls.slice(before).filter(call => call.path === path), [], ending);
+    } finally { server.answerInstead(null); }
+  }
 });
 
 it("does not sign in where the sign-in would be stored as plain text", async () => {

@@ -122,6 +122,33 @@ it("undoes a sign-in that was cancelled while its session opens", async () => {
   }
 });
 
+it("goes on waiting for the browser after a return that is wrong although it has the right secret", async () => {
+  const wrong = { ok: false, reason: "invalid-return" } as const, { flow, seen, arrive } = setup(wrong);
+  await flow.begin(target);
+  assert.equal((await arrive())?.[0], 404);
+  assert.deepEqual([flow.state()?.step, seen.steps.includes("finishing"), flow.browser()], ["waiting", true, seen.opened[0]]);
+  // A return that leads to itself, and one that leads nowhere.
+  for (const query of ["?return_to=%23", "?return_to=http://["]) assert.deepEqual(await arrive(query), [404, ""], query);
+  assert.equal(flow.state()?.step, "waiting");
+  flow.stop();
+
+  // The browser comes twice, and only the first return counts.
+  const results: Finish[] = [{ ok: true, value: { connection, added: true } }, wrong];
+  let last: Promise<unknown> = Promise.resolve();
+  const twice = setup(undefined, { signIn: { start: async options => {
+    twice.seen.starts.push(options);
+    return { address: "https://team.example.test/oauth/authorize?state=right", cancel() {}, finish() {
+      const result = last.then(settled).then(() => results.shift()!);
+      last = result;
+      return result;
+    } };
+  } } });
+  await twice.flow.begin(target);
+  assert.deepEqual((await Promise.all([twice.arrive(), twice.arrive()])).map(answer => answer?.[0]).sort(), [200, 404]);
+  await settled();
+  assert.deepEqual([twice.flow.state()?.step, twice.seen.steps.slice(twice.seen.steps.indexOf("finishing")).includes("waiting")], ["done", false]);
+});
+
 it("does not open the browser when the sign-in could not work", async () => {
   for (const [more, step] of [
     [{ canKeep: () => false }, "storage"], [{ ask: async () => ({ can: "too-old" as const }) }, "too-old"], [{ ask: async () => ({ can: "off" as const }) }, "off"],

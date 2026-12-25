@@ -52,10 +52,10 @@ function ended(failure: Failure): Partial<SigningIn> {
   return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
 }
 
-/** The secret that comes back with the browser. */
-function stateIn(address: string): string | null {
-  const url = new URL(address), next = url.searchParams.get("return_to");
-  return next ? stateIn(new URL(next, url).href) : url.searchParams.get("state");
+/** The secret that comes back with the browser. While the person chooses an account, it is in the address that follows. */
+function stateIn(address: string) {
+  const next = new URL(address).searchParams.get("return_to");
+  return (next ? URL.parse(next, address) : new URL(address))?.searchParams.get("state");
 }
 
 /** Takes a person through the browser and back, for one server at a time. */
@@ -82,13 +82,18 @@ export function createSignInFlow(host: Host) {
     const server = await host.ask(target).catch(() => null);
     if (server?.can !== "ready") return set({ step: server?.can ?? "offline", release: server?.release });
 
-    let attempt: Attempt | null = null;
+    let attempt: Attempt | null = null, accepted = false;
     const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
     async function take(returned: string, answer: (right: boolean) => void) {
       // Other programs on this computer can call too.
       if (attempt && stateIn(returned) === stateIn(attempt.address)) set({ step: "finishing" });
       const result = await attempt?.finish(returned);
-      if (!result || !result.ok && result.reason === "invalid-return") return answer(false);
+      if (!result || !result.ok && result.reason === "invalid-return") {
+        // It had the right secret and was wrong all the same, so the browser can still come.
+        if (!accepted && mine.state.step === "finishing") set({ step: "waiting" });
+        return answer(false);
+      }
+      accepted = true;
       mine.close();
       // The browser gets its answer without waiting for the rest.
       answer(true);
