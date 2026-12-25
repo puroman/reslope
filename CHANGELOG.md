@@ -4,6 +4,14 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Changed
+
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
+
+## 0.3.6 (2026-12-25)
+
+The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.
+
 ### Breaking changes
 
 - **Changing several artifacts at once in the library is gone.** In a terminal, `reslope access set`, `reslope set --folder` and `reslope delete` take several artifacts.
@@ -60,7 +68,6 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The menu under your picture is short.** It has Settings, Switch account and Sign out, and Administration for administrators. On a server without accounts, Settings is in the sidebar.
 - **Connecting an agent takes one page.** Copy the prompt or the server address. The full guide has the rest, with the commands that install the skill at its end.
 - **Signing in is one button.** The page before it has only that, the guest sign-in if your server allows it, and the way to connect an agent.
-- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
 
 ### Fixed
 
