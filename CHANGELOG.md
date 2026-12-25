@@ -20,6 +20,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
 - **A folder packed again for a shell upload no longer brings back deleted files.** The command that an agent gets for a ZIP file added to an archive of the same name, so files deleted since the last time were published again. If you kept the old command, delete the archive before you pack. ([#247](https://github.com/puroman/reslope/issues/247))
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
+- **`reslope publish` and `update` with `--visibility` can be repeated after their upload was cancelled or has expired.** The command sends the files again if nothing was published, returns the artifact if it was, and stops when the server cannot tell. Before, every repetition ended with 404. ([#265](https://github.com/puroman/reslope/issues/265))
 
 ### Removed
 

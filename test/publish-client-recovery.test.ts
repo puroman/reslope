@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { GET as download } from "@/lib/application/download";
 import { GET as identity } from "@/lib/application/identity";
 import { GET as operation } from "@/lib/application/operation-status";
+import { POST as publication } from "@/lib/application/publication";
 import { GET as siteInfo } from "@/lib/application/site";
 import { POST as inline } from "@/lib/application/site-collection";
 import { PUT as chunk } from "@/lib/application/upload-chunk";
@@ -43,7 +44,7 @@ async function endpoint(profile: Profile = "current") {
 
   const transfers: string[] = [];
   const requests: string[] = [];
-  const faults = { interruptFile: 0, loseReply: false, gateway: false };
+  const faults = { interruptFile: 0, loseReply: false, loseRequest: false, gateway: false };
   let versionId = "";
   async function capabilities(request: Request) {
     const response = await identity(request);
@@ -68,6 +69,12 @@ async function endpoint(profile: Profile = "current") {
         const body = await request.arrayBuffer();
         if (faults.gateway) return new Response("proxy error", { status: 413 });
         return inline(new Request(request.url, { method: request.method, headers: request.headers, body }));
+      }
+      case "publications": {
+        if (faults.loseRequest) throw new TypeError("publication request lost");
+        const response = await publication(request);
+        if (faults.loseReply) throw new TypeError("publication reply lost");
+        return response;
       }
       case "uploads": break;
       default: throw new Error("Unexpected CLI request " + request.url);
@@ -121,7 +128,7 @@ async function endpoint(profile: Profile = "current") {
       await writeFile(path, bytes);
       return publishPath(client(), path, { share: false });
     },
-    publish: (options: { title?: string; operationKey?: string } = {}) => publishPath(client(), album, { share: false, ...options }),
+    publish: (options: { title?: string; operationKey?: string; visibility?: "team" } = {}) => publishPath(client(), album, { share: false, ...options }),
   };
 }
 
@@ -204,6 +211,37 @@ describe("Continuing a transfer with a new CLI client", () => {
     const sent = [...desk.transfers];
     await rbacQuery("DELETE FROM package_jobs WHERE version_id=$1", [desk.versionId]);
     expect((await desk.publish(options)).site.slug).toBe(JSON.parse(String(done.result)).slug);
+    expect(desk.transfers).toEqual(sent);
+  });
+
+  it.each(["cancelled", "expired"])("publishes once with the access asked for after its upload was %s", async end => {
+    const desk = await endpoint();
+    await desk.gallery();
+    const options = { operationKey: "harbour-" + end, visibility: "team" } as const;
+    desk.faults.loseRequest = true;
+    await expect(desk.publish(options)).rejects.toThrow("publication request lost");
+    desk.faults.loseRequest = false;
+    const original = desk.versionId;
+    if (end === "cancelled") expect(await discardUploadSession(original)).toBe(true);
+    else await rbacQuery("UPDATE upload_sessions SET created_at=1 WHERE version_id=$1", [original]);
+    const { site } = await desk.publish(options);
+    expect(site).toMatchObject({ access: "team" });
+    expect(site.versionId).not.toBe(original);
+    expect((await desk.publish(options)).site).toMatchObject({ slug: site.slug, versionId: site.versionId, access: "team" });
+    expect(desk.transfers.filter(name => name === "index.html")).toHaveLength(2);
+  });
+
+  it("gets the answer to a publication with access after its upload has expired", async () => {
+    const desk = await endpoint();
+    await desk.gallery();
+    const options = { operationKey: "harbour-reply", visibility: "team" } as const;
+    desk.faults.loseReply = true;
+    await expect(desk.publish(options)).rejects.toThrow("publication reply lost");
+    desk.faults.loseReply = false;
+    expect(await runNextPackageJob()).toBe(true);
+    await rbacQuery("DELETE FROM package_jobs WHERE version_id=$1", [desk.versionId]);
+    const sent = [...desk.transfers];
+    expect((await desk.publish(options)).site).toMatchObject({ versionId: desk.versionId, access: "team" });
     expect(desk.transfers).toEqual(sent);
   });
 
