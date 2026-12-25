@@ -119,6 +119,18 @@ export interface SiteViews {
   summary: { windowMs: number; opens: number; uniqueViewers: number; lastViewedAt: number | null };
 }
 
+export type LinkMode = "view" | "comment" | "edit";
+/** `pending`: nobody with this address has an account yet. The invitation counts once they sign in with it. */
+export interface LinkPerson { userId: string | null; email: string | null; displayName: string | null; pending?: boolean }
+/** An independent link as its managers see it. The address in `url` is a secret. */
+export interface ShareLink {
+  id: string; label: string | null; policy: SharePolicy; mode: LinkMode; versionId: string | null; expiresAt: number | null;
+  status: "live" | "expired" | "revoked"; hasPasscode: boolean; createdAt: number; revision: number; grants: LinkPerson[]; url?: string | null;
+}
+export interface LinkChange {
+  label?: string | null; policy?: SharePolicy; mode?: LinkMode; versionId?: string | null; expiresInDays?: number | null; passcode?: string;
+}
+
 export interface ShareResult {
   share: { id: string; policy: SharePolicy; label?: string | null; expiresAt?: number | null };
   token: string;
@@ -209,6 +221,8 @@ export class ReslopeClient {
   private readonly operation = new AsyncLocalStorage<string>();
   private identity?: Promise<Me>;
   private cookie?: string;
+  /** The passcode this client sent last. */
+  private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
   private context: Pick<ClientOptions, "tenantId" | "shareToken">;
@@ -230,7 +244,7 @@ export class ReslopeClient {
   }
   withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
   redact(text: string) {
-    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1]])
+    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1], this.passcode])
       if (secret) text = text.replaceAll(secret, "[redacted]");
     return text;
   }
@@ -550,9 +564,18 @@ export class ReslopeClient {
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
   setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
   revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
-  listShares(slug: string) { return this.get<{ shares: ShareResult["share"][] }>(site(slug) + "/shares"); }
+  listShares(slug: string) { return this.get<{ shares: ShareLink[] }>(site(slug) + "/shares"); }
+  /** Refused with 409 if the link is no longer at this revision. */
+  updateShare(slug: string, id: string, change: LinkChange, expectedRevision: number) {
+    this.passcode = change.passcode;
+    return this.request<{ share: ShareLink }>("PATCH", site(slug) + "/shares/" + enc(id), { body: { ...change, expectedRevision } });
+  }
+  invite(slug: string, id: string, email: string) { return this.post<{ grant: LinkPerson }>(site(slug) + "/shares/" + enc(id) + "/grants", { email }); }
+  uninvite(slug: string, id: string, email: string) {
+    return this.request<{ grants: LinkPerson[] }>("DELETE", site(slug) + "/shares/" + enc(id) + "/grants", { query: { email } });
+  }
   createShare(slug: string, body: {
-    source?: "publish" | "manual"; mode?: "view" | "comment" | "edit"; versionId?: string;
+    source?: "publish" | "manual"; mode?: LinkMode; versionId?: string;
     policy: SharePolicy; label?: string; expiresInDays?: number; passcode?: string;
   }) { return this.post<ShareResult>(site(slug) + "/shares", body); }
 
