@@ -188,7 +188,7 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
   { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
   const { program, io, client, emit, next, repair, confirmation } = session, { say, asAdmin, save, reports } = shared;
   const spaces = reports("workspace", { view: workspaceView, line: workspaceLine, name: workspaceName });
-  const people = reports("member", { view: memberView, line: memberLine, name: memberName }), invited = reports<Invited>("member", { view: invitedView, line: ({ email, userId }) => userId === null ? email! : `${email} (${userId})`, name: ({ email }) => email! });
+  const people = reports("member", { view: memberView, line: memberLine, name: memberName }), invited = reports<Invited>("member", { view: invitedView, line: ({ email }) => email!, name: ({ email, userId }) => userId === null ? email! : `${email} (${userId})` });
   const workspace = program.command("workspace").description(t("List workspaces, create, rename, disable and enable them, and manage their members. All but the list needs extra powers (reslope login --allow) or the operator token of the server"))
     .addHelpText("after", t("show, rename, defaults and members work with --allow workspaces in the workspaces you administer. create, disable and enable need --allow admin."));
 
