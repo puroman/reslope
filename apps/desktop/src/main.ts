@@ -78,6 +78,8 @@ async function start() {
   const waits = new Map<string, number>();
   /** The accounts that a server did not sign in any more when the app last asked. */
   const expired = new Set<string>();
+  /** On macOS the app goes on without its window, which is only hidden. Electron's isVisible() is also false for a window behind another one. */
+  let hidden = false, quitting = false;
   let shown: WebContentsView | undefined, onHere = false, hereAnswers = false, covered = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
@@ -328,6 +330,9 @@ async function start() {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.show();
+    if (hidden) front().webContents.focus();
+    hidden = false;
+    refreshMenu();
     app.focus({ steal: true });
   }
 
@@ -571,6 +576,7 @@ async function start() {
   }
 
   function go(place: number) {
+    if (hidden) toFront();
     void servers.openAt(place).then(connection => {
       if (!connection) return;
       // First, so that it cannot close a menu that is opened after the switch.
@@ -613,12 +619,16 @@ async function start() {
   }
 
   function setMenu(entries: Entry[]) {
-    const open = (screen: Screen) => () => ownView.show(screen);
+    const open = (screen: Screen) => () => {
+      if (hidden) toFront();
+      ownView.show(screen);
+    };
     const settings: MenuItemConstructorOptions = { label: t("Settings…"), accelerator: "CmdOrCtrl+,", registerAccelerator: false, click: open("servers") };
     /** Not while a menu or a screen of the app is above the page. "Reload page" also works while the app says what is wrong with the page. */
     const inFront = () => front() === shown;
     pageItems = [];
-    const page = (label: string, accelerator: string | undefined, act: (server: ServerView) => void, can = () => !!shown): MenuItemConstructorOptions => {
+    const page = (label: string, accelerator: string | undefined, act: (server: ServerView) => void, able = () => !!shown): MenuItemConstructorOptions => {
+      const can = () => !hidden && able();
       pageItems.push({ id: label, can });
       return { id: label, label, accelerator, enabled: can(), click: () => {
         const server = onScreen();
@@ -689,10 +699,19 @@ async function start() {
   };
   window.on("move", changed);
   window.on("resize", changed);
-  window.on("close", () => {
+  app.on("before-quit", () => { quitting = true; });
+  window.on("close", event => {
     takePlace();
     const last: Place = { bounds: place, maximized: window.isMaximized(), theme, ...onHere && { here: true } };
     leave("window", replaceFile(placeFile, JSON.stringify(last))).catch(() => {});
+    if (!mac || quitting) return;
+    event.preventDefault();
+    hidden = true;
+    refreshMenu();
+    if (!window.isFullScreen()) return window.hide();
+    // macOS would leave an empty screen behind.
+    window.once("leave-full-screen", () => { if (hidden) window.hide(); });
+    window.setFullScreen(false);
   });
   window.on("resize", arrange);
   window.on("focus", () => void unread.look());
@@ -702,8 +721,11 @@ async function start() {
   window.on("restore", () => front().webContents.focus());
   // Without a window this app is about to end, and a new one starts then.
   app.on("second-instance", () => window.isDestroyed() ? app.relaunch() : toFront());
-  // The Dock on macOS.
-  app.on("activate", () => { if (window.isDestroyed()) app.relaunch(); });
+  // A click in the Dock, or the app opened again. macOS itself brings a window back that is not hidden.
+  app.on("activate", () => {
+    if (window.isDestroyed()) app.relaunch();
+    else if (hidden) toFront();
+  });
   // The window is closed by now. What does not end in this time ends at the next start.
   let finished = false;
   app.on("will-quit", event => {

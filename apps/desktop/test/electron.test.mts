@@ -1643,7 +1643,7 @@ it("has the items of the prototype in the menu bar, and goes back and forward on
   assert.equal(opened.length, count + 2);
 });
 
-it("closes the window from the menu bar", async () => {
+it("quits when the window is closed, except on macOS", { skip: process.platform === "darwin" }, async () => {
   await startWithServers();
   const ended = once(app, "exit");
   await ask("shut").catch(() => {});
