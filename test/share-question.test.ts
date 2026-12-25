@@ -129,12 +129,12 @@ it("names those on the list whom the link lets edit although their own row does 
     ({ ...binding(PEOPLE[1], roleId), access: { inheritedRole, opensMainLink } });
   const lifted = (name: SharingPolicy["audience"], effective: "edit" | "view", ...bindings: SharePanelData["bindings"]) =>
     liftedByLink(panelWith({ bindings }), link(name, { viewerAccess: viewers(effective) })).length;
-  for (const name of ["tenant", "login", "anyone", "public"] as const) {
+  for (const name of ["tenant", "login"] as const) {
     expect(lifted(name, "edit", row("viewer"), row("commenter"), row("viewer", true, "viewer"))).toBe(3);
     expect(lifted(name, "view", row("viewer"))).toBe(0);
   }
-  // A passcode never lets anyone edit, and a closed link admits nobody.
-  for (const name of ["passcode", "private"] as const) expect(lifted(name, "edit", row("viewer"))).toBe(0);
+  // A passcode never lets anyone edit, a closed link admits nobody, and an open one also admits accounts that may not edit.
+  for (const name of ["passcode", "private", "anyone", "public"] as const) expect(lifted(name, "edit", row("viewer"))).toBe(0);
   // Someone outside the workspace, whom its link does not admit, and those who may edit anyway.
   expect(lifted("tenant", "edit", row("viewer", false), row("editor"), row("viewer", true, "tenant-admin"))).toBe(0);
   // A group is not a person.

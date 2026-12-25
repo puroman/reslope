@@ -12,9 +12,13 @@ type Words = Pick<ReturnType<typeof useUi>, "t" | "locale"> & { audience: Return
 export function editsByLink(audience: AccessAudience, { viewerAccess }: Pick<LinkState, "viewerAccess">) {
   return viewerAccess?.effective === "edit" && audience !== "private" && audience !== "passcode";
 }
-/** People on the list who may edit only because the link lets them. The server says for each of them whether it admits them. */
+/**
+ * People on the list who may edit only because the link lets them. The server says for each of them whether it admits them.
+ * Not for an open link: it admits everybody, also accounts that may not edit, and Share says there who can edit.
+ */
 export function liftedByLink({ bindings }: Pick<Sharing["panel"], "bindings">, link: LinkState | null) {
-  if (!link || !editsByLink(accessAudience(link.policy), link)) return [];
+  const audience = link && accessAudience(link.policy);
+  if (!link || !audience || audience === "anyone" || !editsByLink(audience, link)) return [];
   const below = (role?: string | null) => !role || role === "viewer" || role === "commenter";
   return bindings.filter(({ person, roleId, access }) => person && access?.opensMainLink && below(roleId) && below(access.inheritedRole));
 }
