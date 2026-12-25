@@ -256,6 +256,8 @@ before(async () => {
   reads.clear();
   await openHostile();
   assert.equal(await ask("address", 1), pagesAddress() + "/s/hostile");
+  // The first start on a computer can take long to draw anything.
+  await drawn(1, "run", 45_000);
   await ask("run", 1, `(${addLinks})("window"); (${watchMouse})("window"); void (${hostile})(${JSON.stringify(neighbourAddress)})`);
   for (const end = Date.now() + 45_000; reports.size < 2; await new Promise(done => setTimeout(done, 100))) {
     assert.equal(app.exitCode, null, "The app stopped early");
@@ -322,19 +324,14 @@ it("opens one outside link in the system browser per click, and none without a c
     ["frame click 1 blank", "/frame/blank", left + 100, top + 225], ["frame click 2 same", "/frame/extra", left + 300, top + 225],
   ];
   const expected: string[] = [];
+  await drawn(1, "runInUpload");
   for (const [seen, address, x, y] of clicks) {
     const log = () => `${seen}:\n${notes.join("\n")}`;
     const arrives = () => notes.some(text => text.includes("page " + seen));
-    // A page may miss a click while it is still starting, so repeat one that it never saw. One that it saw must open the link.
     // Pages number their clicks. If the report of one is lost, the next has the wrong number and the test fails.
-    let tries = 0;
-    for (; tries < 5 && !arrives(); tries++) {
-      note(`test click ${x},${y}`);
-      await ask("click", 1, x, y);
-      await until(arrives, 2000);
-    }
-    if (tries > 1) console.log(`Sent ${tries} times. ${log()}`);
-    assert.ok(arrives(), "The page never saw the click. " + log());
+    note(`test click ${x},${y}`);
+    await ask("click", 1, x, y);
+    assert.ok(await until(arrives, 5000), "The page never saw the click. " + log());
     expected.push(address);
     await until(() => opened.length >= expected.length, 2000);
     await pause(300);
@@ -345,7 +342,7 @@ it("opens one outside link in the system browser per click, and none without a c
 /** What the app's own view shows: its strip, then its screen or menu. */
 const shows = (selector = "body") => ask("run", 0, `document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s+/g, " ").trim() ?? null`);
 /** Chromium drops clicks and keys until a page has drawn something. */
-const drawn = (view: number) => eventually(() => ask("run", view, `performance.getEntriesByType("paint").length > 0`), true);
+const drawn = (view: number, action = "run", ms?: number) => eventually(() => ask(action, view, `performance.getEntriesByType("paint").length > 0`), true, ms);
 async function pointOf(selector: string, text = "") {
   const find = () => ask("run", 0, `(() => {
     const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(text)}));
