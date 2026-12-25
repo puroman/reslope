@@ -1,3 +1,4 @@
+import type { PreviewAddress } from "@reslope/contracts/browser";
 import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
@@ -30,7 +31,7 @@ interface Props {
 /** What an artifact can use of the server while the app shows it, by the server's names. */
 const able: string[] = [];
 /** Without a list there is nothing special about it. A name that the app does not know is something it cannot do. */
-const opensHere = ({ uses = [] }: { uses?: string[] }) => uses.every(name => able.includes(name));
+const opensHere = ({ uses = [] }: PreviewAddress) => uses.every(name => able.includes(name));
 
 /** One artifact on the whole screen, with nothing of the app around it. */
 export function ArtifactPage({ library, slug, title, version, onBack, onAway }: Props) {

@@ -96,9 +96,6 @@ export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?:
 /** Why an artifact does not open. `missing`: it is gone, or this person may not see it. `unreachable`: there was no answer. */
 export type Unopened = "missing" | "unreachable" | "problem";
 
-/** What the artifact uses of the server beside its own files, by the server's names. Goes once `PreviewAddress` has it. */
-interface Uses { uses?: string[] }
-
 /** A folder in which this person has put artifacts. Everybody has their own. */
 export interface Folder {
   id: string;
@@ -156,7 +153,7 @@ export interface Data {
   /** Asks where the web view can load an artifact from: the newest version, or that one. With the `binding` of an earlier answer the
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
-  previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress & Uses } | { ok: false; reason: Unopened }>;
+  previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
   /** Opens a page in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */

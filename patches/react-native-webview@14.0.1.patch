@@ -97,14 +97,15 @@ index 0000000000000000000000000000000000000000..c6c301f06ec1ef760b848d4be39fa1d9
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt b/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..fdffc045dd7a621c67fbd6758b44bfce54a2e711
+index 0000000000000000000000000000000000000000..efac0d22615af9165c366df6996d8ee5cacbb53f
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,92 @@
 +package com.reactnativecommunity.webview
 +
 +import android.graphics.Bitmap
 +import android.graphics.Rect
++import android.os.Build
 +import android.os.Handler
 +import android.os.Looper
 +import android.view.PixelCopy
@@ -120,11 +121,25 @@ index 0000000000000000000000000000000000000000..fdffc045dd7a621c67fbd6758b44bfce
 +  private val main = Handler(Looper.getMainLooper())
 +  private var seen = false
 +  private var waiting = false
++  private var drawn = false
 +  private var told = listOf<String>()
 +
 +  init { web.addOnAttachStateChangeListener(this) }
-+  override fun onViewAttachedToWindow(view: View) = web.viewTreeObserver.addOnDrawListener(this)
-+  override fun onViewDetachedFromWindow(view: View) = web.viewTreeObserver.removeOnDrawListener(this)
++  override fun onViewAttachedToWindow(view: View) {
++    waiting = false
++    web.viewTreeObserver.addOnDrawListener(this)
++  }
++  override fun onViewDetachedFromWindow(view: View) {
++    web.viewTreeObserver.removeOnDrawListener(this)
++    veil(true)
++  }
++
++  private val window get() = web.themedReactContext.currentActivity?.window
++
++  /** The system lays one behind its three buttons, which would hide the page's color there. The app's own pages need it. */
++  private fun veil(on: Boolean) {
++    if (Build.VERSION.SDK_INT >= 29) window?.run { if (isNavigationBarContrastEnforced != on) isNavigationBarContrastEnforced = on }
++  }
 +
 +  fun pageIsSeen() {
 +    if (!seen) tell(listOf("", ""))
@@ -132,23 +147,29 @@ index 0000000000000000000000000000000000000000..fdffc045dd7a621c67fbd6758b44bfce
 +  }
 +
 +  override fun onDraw() {
++    drawn = true
 +    if (!seen || waiting) return
 +    waiting = true
++    drawn = false
 +    main.postDelayed({ look() }, 100)
 +  }
 +
 +  private fun look() {
++    if (!web.isAttachedToWindow) return
++    veil(false)
 +    val at = IntArray(2).also(web::getLocationInWindow)
 +    row(at, 0) { top -> row(at, web.height - 1) { bottom ->
 +      waiting = false
 +      val colors = listOfNotNull(top, bottom)
 +      if (colors.size == 2 && colors != told) tell(colors)
++      // Something came after what this look has seen, or just before and is not on the screen yet.
++      if (drawn) onDraw()
 +    } }
 +  }
 +
 +  /** The color that most of one line of the page has, or null if it is not on the screen now. */
 +  private fun row(at: IntArray, y: Int, then: (String?) -> Unit) {
-+    val window = web.themedReactContext.currentActivity?.window
++    val window = window
 +    if (window == null || !web.isAttachedToWindow || !web.isShown || web.width == 0) return then(null)
 +    val line = Bitmap.createBitmap(32, 1, Bitmap.Config.ARGB_8888)
 +    runCatching {
@@ -387,7 +408,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..f8d1475afaef80cedd5d853f967e3c5f
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e0eb90919 100644
+index 38904266dc37b006274104f4680778ffbfece369..4a7d72f3849d952fd6e9466c75cd3155089339a9 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -145,6 +145,12 @@ @implementation RNCWebViewImpl
@@ -455,7 +476,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000 /* __IPHONE_13_0 */
      if (@available(iOS 13.0, *)) {
-@@ -627,6 +632,11 @@ - (void)destroyWebView
+@@ -627,11 +632,19 @@ - (void)destroyWebView
  - (void)removeFromSuperview
  #endif
  {
@@ -467,7 +488,15 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
    if (_webView) {
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
-@@ -808,11 +818,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
+     [_webView removeObserver:self forKeyPath:@"estimatedProgress"];
+     [_webView removeFromSuperview];
++    // The page can live on for a while, and must not speak through the next one's view.
++    _webView.UIDelegate = nil;
++    _webView.navigationDelegate = nil;
+     if (@available(iOS 15.0, macOS 12.0, *)) {
+         [_webView pauseAllMediaPlaybackWithCompletionHandler:nil];
+     } else if (@available(iOS 14.5, macOS 11.3, *)) {
+@@ -808,11 +821,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
  - (void)setSource:(NSDictionary *)source
  {
    if (![_source isEqualToDictionary:source]) {
@@ -480,7 +509,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
    }
  }
  
-@@ -1060,6 +1066,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
+@@ -1060,6 +1069,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
  // UIScrollViewDelegate method
  - (void)scrollViewDidScroll:(UIScrollView *)scrollView
  {
@@ -488,7 +517,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,14 +1217,24 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1210,14 +1220,24 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -515,7 +544,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1252,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1255,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -532,7 +561,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1280,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1283,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -554,7 +583,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1358,61 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1361,63 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -576,10 +605,12 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
 +  WKSnapshotConfiguration *strip = [WKSnapshotConfiguration new];
 +  strip.rect = CGRectMake(0, 0, page.bounds.size.width, MAX(page.safeAreaInsets.top, 20));
 +  strip.snapshotWidth = @16;
++  // A page that waits for a dialog's answer gives no picture until then, and must not be kept for it.
 +  __weak typeof(self) weakSelf = self;
++  __weak WKWebView *weakPage = page;
 +  [page takeSnapshotWithConfiguration:strip completionHandler:^(UIImage *picture, NSError *error) {
 +    typeof(self) me = weakSelf;
-+    if (!me || me->_webView != page) return;
++    if (!me || !weakPage || me->_webView != weakPage) return;
 +    me->_looking = NO;
 +    [NSObject cancelPreviousPerformRequestsWithTarget:me selector:@selector(lookAtEdge) object:nil];
 +    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:1];
@@ -616,7 +647,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1440,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1445,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -633,7 +664,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1478,7 +1566,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1478,7 +1571,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -644,7 +675,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4d47529e9fcdbd95d273e1a340e00a7e
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1844,6 +1934,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1844,6 +1939,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
  
  - (void)resetupScripts:(WKWebViewConfiguration *)wkWebViewConfig {
    [wkWebViewConfig.userContentController removeAllUserScripts];
