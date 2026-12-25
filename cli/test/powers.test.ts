@@ -4,6 +4,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import { keepPowers, signedIn } from "../src/accounts.js";
 import { run } from "../src/cli.js";
 import { ReslopeClient } from "../src/client.js";
+import { approval } from "../src/login.js";
 import { parsePowers, programName } from "../src/powers.js";
 import { startFakeServer, type FakeServer } from "./fake-server.js";
 import { it as base, put } from "./workspace.js";
@@ -71,7 +72,7 @@ it("keeps the powers in a second private file, and only the commands that need t
   expect(opened).toHaveLength(1);
   const [file] = powerFiles(dir), [power] = alive(server);
   expect(statSync(join(credentials(dir), file)).mode & 0o777).toBe(0o600);
-  expect(stored(dir)).toEqual({ baseUrl: server.url, token: power, scopes: ["admin"], expiresAt: answer.powers.expiresAt });
+  expect(stored(dir)).toEqual({ baseUrl: server.url, userId: "account_" + ANN, token: power, scopes: ["admin"], expiresAt: answer.powers.expiresAt });
   expect(readFileSync(join(dir, "profile/connections.json"), "utf8")).toBe(list);
   expect(JSON.parse(readFileSync(join(credentials(dir), file.replace(".powers", "")), "utf8")).tokens.accessToken).toBe(token);
   const [{ name: program, scopes }] = [...server.state.grants.values()];
@@ -161,9 +162,11 @@ it("asking again adds to the powers, says so before the browser opens, and ends 
 });
 
 it("workspaces opens the commands for one's own workspaces, and names the power that the others need", async ({ dir, server }) => {
-  const { name } = await signIn(server), { cli, done } = terminal(server), bob = server.state.accounts[1];
+  const { token, name } = await signIn(server), { cli, done } = terminal(server), bob = server.state.accounts[1];
   await done("login", "--allow", "workspaces");
   expect((await done("workspace", "list")).workspaces.map((row: { id: string }) => row.id)).toEqual(["init", "tenant_1"]);
+  // The list does not need this power, so it goes with the everyday sign-in.
+  expect(sentAs(server, "/api/v1/tenants")).toBe(token);
   expect((await done("workspace", "show", "design")).workspace).toMatchObject({ id: "tenant_1", role: "admin" });
   expect(await done("workspace", "rename", "design", "Brand")).toMatchObject({ changed: true });
   expect((await done("workspace", "members", "list", "design")).members).toHaveLength(2);
@@ -174,9 +177,48 @@ it("workspaces opens the commands for one's own workspaces, and names the power 
   for (const args of [["create", "sales", "Sales", "--admin", ANN], ["disable", "design", "--yes"], ["enable", "design"], ["members", "add", "design", BOB]])
     expect(await cli("workspace", ...args, "--json"), args.join(" ")).toMatchObject({ code: 3, error: { code: "insufficient_scope", next: `reslope --account=${name} login --allow admin` } });
   expect(await cli("admin", "status", "--json")).toMatchObject({ code: 3, error: { next: `reslope --account=${name} login --allow admin` } });
-  expect(server.state.requests.slice(before).filter(row => row.method !== "GET")).toEqual([]);
+  expect(server.state.requests.slice(before)).toEqual([]);
   // A member, but not an administrator.
   expect(await cli("workspace", "show", "init", "--json")).toMatchObject({ code: 1, error: { code: "role_required", message: expect.stringContaining("administrator of the workspace") } });
+  expect(await cli("workspace", "show", "nowhere", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
+  expect(sentAs(server, "/api/v1/admin/log")).toBeUndefined();
+  server.state.tokens.get(stored(dir).token)!.ended = "token_revoked";
+  expect((await done("workspace", "list")).workspaces).toHaveLength(2);
+});
+
+it("names the smaller power to somebody who administers only the workspace now", async ({ dir, server }) => {
+  const { name } = await signIn(server), { cli, done } = terminal(server);
+  await done("login", "--allow", "admin");
+  server.state.administrators.clear();
+  for (const args of [["show", "design"], ["rename", "design", "Brand"], ["members", "list", "design"], ["members", "remove", "design", BOB, "--yes"]])
+    expect(await cli("workspace", ...args, "--json"), args.join(" ")).toMatchObject({ code: 3, error: { code: "insufficient_scope", next: `reslope --account=${name} login --allow workspaces` } });
+  expect(await cli("workspace", "disable", "design", "--yes", "--json")).toMatchObject({ code: 1, error: { code: "role_required" } });
+  await done("login", "--allow", "workspaces");
+  await done("workspace", "show", "design");
+});
+
+it("asks about the token when a refusal has no code, and forgets one that ended while the command ran", async ({ dir, server }) => {
+  const { name } = await signIn(server), { done } = terminal(server), args = ["workspace", "show", "design", "--json"];
+  await done("login", "--allow", "workspaces");
+  const { cli } = terminal(server, async (input, init) => {
+    const reply = await fetch(input, init);
+    if (input.endsWith("/api/v1/tenants")) server.state.tokens.get(stored(dir).token)!.ended = "token_revoked";
+    return reply;
+  });
+  expect(await cli(...args)).toMatchObject({ code: 3, error: { code: "token_revoked", message: expect.stringMatching(/^error 403/), next: `reslope --account=${name} login --allow workspaces` } });
+  expect(powerFiles(dir)).toEqual([]);
+
+  // The token is good, and the server refuses the change itself.
+  await done("login", "--allow", "workspaces");
+  const last = terminal(server, async (input, init) => init.method === "PUT" ? Response.json({ error: "Cannot remove the last active tenant administrator" }, { status: 403 }) : fetch(input, init));
+  const refused = await last.cli("workspace", "members", "set", "design", BOB, "--role", "admin", "--json");
+  expect(refused).toMatchObject({ code: 1, error: { code: "forbidden", message: "error 403: Cannot remove the last active tenant administrator" } });
+  expect(powerFiles(dir)).toHaveLength(1);
+
+  // A server from before the powers.
+  server.state.features = [];
+  vi.stubEnv("RESLOPE_TOKEN", server.token(ANN));
+  expect(await terminal(server).cli(...args)).toMatchObject({ code: 1, error: { code: "administrator_required" } });
 });
 
 it("says without a request which power is missing, and forgets one that the server ended", async ({ dir, server }) => {
@@ -189,7 +231,7 @@ it("says without a request which power is missing, and forgets one that the serv
   for (const ended of ["token_expired", "token_revoked"] as const) for (const command of [["admin", "status"], ["workspace", "list"]]) {
     await done("login", "--allow", "admin");
     server.state.tokens.get(stored(dir).token)!.ended = ended;
-    expect(await cli(...command, "--json"), command.join(" ")).toMatchObject({ code: 3, error: { code: ended, next: expect.stringMatching(/ login --allow (admin|workspaces)$/) } });
+    expect(await cli(...command, "--json"), command.join(" ")).toMatchObject({ code: 3, error: { code: ended, next: next("admin") } });
     expect(powerFiles(dir)).toEqual([]);
   }
   await done("login", "--allow", "admin");
@@ -291,14 +333,17 @@ it("logout --powers ends only the powers, and logout both", async ({ dir, server
 });
 
 it("logout forgets the tokens here when the server cannot end them, and says until when they work", async ({ dir, server }) => {
-  const failures: [string, Send | undefined][] = [["old", undefined], ["down", async () => { throw new TypeError("connection refused"); }], ["busy", async () => new Response("<h1>503</h1>", { status: 503 })],
-    // Something in front of the server says no. That does not end a token.
-    ["proxy", async () => new Response("Sign in", { status: 401 })]];
+  /** Something in front of the server answers, or nothing does. Neither ends a token. */
+  const instead = (method: string, answer: () => Response): Send => async (input, init) => init.method === method ? answer() : fetch(input, init);
+  const lost = () => { throw new TypeError("connection lost"); };
+  const failures: [string, Send?][] = [["old"], ["words", instead("GET", () => Response.json({ features: "token-sign-out" }))]];
+  for (const method of ["GET", "DELETE"]) failures.push([method + " lost", instead(method, lost)], [method + " empty", instead(method, () => new Response(null, { status: 204 }))], [method + " {}", instead(method, () => Response.json({}))],
+    ...[401, 404, 503].map((status): [string, Send] => [`${method} ${status}`, instead(method, () => new Response("<h1>No</h1>", { status }))]));
   for (const [name, send] of failures) {
     server.state.features = ["token-scopes", "token-sign-out"];
     await signIn(server);
     await terminal(server).done("login", "--allow", "admin");
-    server.state.features = ["token-scopes"];
+    if (!send) server.state.features = ["token-scopes"];
     const result = await terminal(server, send).cli("logout", "--json");
     expect(result, name).toMatchObject({ code: 0, value: { signedIn: false, endedOnServer: false } });
     expect(result.err, name).toMatch(/extra powers is forgotten here.*still works there until \d{4}-.*\nThe token is forgotten here.*\/account\?tab=tokens/);
@@ -329,15 +374,97 @@ it("goes on after a lost answer, and says so when that one held the token", asyn
   expect((await losing(...Array(50).keys()).cli("login", "--allow", "admin")).code).toBe(1);
 });
 
+it("does not call it a timeout when the last answer before the end got lost, and waits 30 seconds for one", async ({ server }) => {
+  const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+  onTestFinished(() => limits.mockRestore());
+  const wait = async (late: boolean) => {
+    const c = new ReslopeClient({ baseUrl: server.url, fetch: (async (input: string, init: RequestInit) => {
+      const reply = await fetch(input, { ...init, signal: undefined });
+      if (late && input.endsWith("/device/poll")) init.signal!.throwIfAborted();
+      return reply;
+    }) as typeof fetch });
+    return approval(c, await c.deviceStart(), { timeoutSeconds: 0 });
+  };
+  await expect(wait(true)).rejects.toThrow(/got lost.*a token may exist.*account\?tab=tokens/);
+  expect(limits).toHaveBeenCalledWith(30_000);
+  server.state.approveAfterPolls = 9;
+  await expect(wait(false)).rejects.toThrow(/^Timed out/);
+});
+
+it("plain login keeps the powers of the same person, and ends those of anybody else", async ({ dir, server }) => {
+  const { name } = await signIn(server), { cli, done } = terminal(server), list = () => JSON.parse(readFileSync(join(dir, "profile/connections.json"), "utf8")).connections;
+  const { powers } = await done("login", "--allow", "admin"), [power] = alive(server);
+  expect(await done("login")).toMatchObject({ connection: name });
+  expect((await done("accounts")).accounts).toMatchObject([{ name, powers }]);
+
+  // The server does not say who signed in, only the same address.
+  const unsure = terminal(server, async (input, init) => input.endsWith("/auth/me") ? new Response("busy", { status: 503 }) : fetch(input, init));
+  expect(await unsure.cli("login", "--json")).toMatchObject({ code: 0, value: { connection: name }, err: expect.stringContaining("extra powers of this connection are removed") });
+  expect([alive(server), powerFiles(dir), list()[0].account]).toEqual([[], [], { email: ANN }]);
+  expect(server.state.tokens.get(power)!.ended).toBe("token_revoked");
+  // The next one brings the ID.
+  await done("login");
+  expect(list().map((row: { account: object }) => row.account)).toEqual([{ subject: "account_" + ANN, email: ANN }]);
+
+  // Powers of somebody else beside this sign-in are not used, but logout ends them.
+  await done("login", "--allow", "admin");
+  writeFileSync(join(credentials(dir), powerFiles(dir)[0]), JSON.stringify({ ...stored(dir), userId: "account_" + BOB }));
+  expect(await cli("admin", "status", "--json")).toMatchObject({ code: 3, error: { code: "insufficient_scope" } });
+  expect(await done("logout")).toEqual({ signedIn: false, endedOnServer: true });
+  expect(alive(server)).toEqual([]);
+});
+
+it("ends powers that are over only by the clock of this machine", async ({ dir, server }) => {
+  await signIn(server);
+  const { done } = terminal(server), late = async () => {
+    await done("login", "--allow", "admin");
+    writeFileSync(join(credentials(dir), powerFiles(dir)[0]), JSON.stringify({ ...stored(dir), expiresAt: Date.now() - 1 }));
+  };
+  await late();
+  expect(await done("logout", "--powers")).toEqual({ powers: null, endedOnServer: true });
+  expect(alive(server)).toEqual([]);
+  await late();
+  await done("login", "--allow", "admin");
+  expect(alive(server)).toEqual([stored(dir).token]);
+  await late();
+  await done("logout");
+  expect(alive(server)).toEqual([]);
+});
+
+it("ends what is forgotten here also when another file cannot be written", async ({ dir, server }) => {
+  const folder = join(dir, "profile/tokens"), offline: Send = async () => { throw new TypeError("connection lost"); };
+  for (const command of [["logout"], ["accounts", "remove", ANN]]) for (const send of [undefined, offline]) {
+    const { token } = await signIn(server), { cli, done } = terminal(server, send);
+    await terminal(server).done("login", "--allow", "admin");
+    const [power] = alive(server).slice(-1);
+    chmodSync(folder, 0o500);
+    if (!send && command[0] === "logout") {
+      // The powers are in none of the other files.
+      expect(await done("logout", "--powers")).toEqual({ powers: null, endedOnServer: true });
+      await done("login", "--allow", "admin");
+    }
+    const result = await cli(...command).finally(() => chmodSync(folder, 0o700));
+    expect(result.code, result.err).toBe(1);
+    expect(powerFiles(dir)).toEqual([]);
+    if (send) expect(result.err).toMatch(/still works there until \d{4}-[^]*still works there until you end it/);
+    else expect([token, power].map(key => server.state.tokens.get(key)!.ended)).toEqual(["token_revoked", "token_revoked"]);
+  }
+});
+
+it("finds the connection however the address is written", async ({ server }) => {
+  await signIn(server);
+  expect(await terminal(server).done("--base", server.url.replace("http:", "HTTP:") + "/", "login", "--allow", "admin")).toMatchObject({ baseUrl: server.url, powers: { scopes: ["admin"] } });
+});
+
 it("two processes at once leave one working token, and one that is refused does not remove a newer one", async ({ dir, server }) => {
-  const { name } = await signIn(server), { cli, done } = terminal(server);
+  const { token, name } = await signIn(server), { cli, done } = terminal(server);
   await Promise.all([done("login", "--allow", "admin"), done("login", "--allow", "admin"), done("login", "--allow", "admin")]);
   expect(alive(server)).toEqual([stored(dir).token]);
 
   const id = powerFiles(dir)[0].replace(".powers", ""), old = stored(dir).token, fresh = server.state.empowered(["admin"], ANN);
   server.state.tokens.get(old)!.ended = "token_revoked";
   const late = terminal(server, async (input, init) => {
-    if (input.endsWith("/admin/overview")) await keepPowers(id, server.url, { token: fresh, scopes: ["admin"], expiresAt: Date.now() + 1000_000 });
+    if (input.endsWith("/admin/overview")) await keepPowers(id, { baseUrl: server.url, token, userId: "account_" + ANN }, { token: fresh, scopes: ["admin"], expiresAt: Date.now() + 1000_000 });
     return fetch(input, init);
   });
   expect(await late.cli("admin", "status", "--json")).toMatchObject({ code: 3 });

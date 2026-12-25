@@ -20,7 +20,7 @@ import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTa
   type Changes, type Link } from "./link.js";
 import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
-import { allowPowers, empower, endTokens, parsePowers, powerList, powersLine, type Power } from "./powers.js";
+import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { uploading } from "./uploads.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
@@ -154,11 +154,11 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   let used: ReslopeClient | undefined, visiting = false;
   /** Help or version, held back for --json. */
   let printed = "";
-  /** `group` is the first word of the command. */
-  async function choose({ group = "", ...request }: { folder?: string; stored?: boolean; group?: string } = {}) {
+  /** `command` is its words. */
+  async function choose({ command = "", ...request }: { folder?: string; stored?: boolean; command?: string } = {}) {
     selection = unselected = undefined;
     // Kept for base(), so that a command reports wrong usage first.
-    try { selection = empower(group, await select({ ...request, account: program.opts().account, base: program.opts().base })); }
+    try { selection = empower(command, await select({ ...request, account: program.opts().account, base: program.opts().base })); }
     catch (error) { unselected = error; }
   }
   program.hook("preAction", async (_, action) => {
@@ -172,9 +172,9 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     }
     await takeOver();
     const name = action.name();
-    let group = action;
-    while (group.parent && group.parent !== program) group = group.parent;
-    if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", group: group.name() });
+    const words = [name];
+    for (let group = action.parent; group && group !== program; group = group.parent) words.unshift(group.name());
+    if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", command: words.join(" ") });
   });
   const json = () => !!program.opts().json;
   /** Also when the arguments could not be read to the end. */
@@ -357,7 +357,8 @@ function identity(session: Session) {
       const { account, base: flag } = program.opts();
       const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await ask(c);
       const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
-      const { email, connection } = await loginWait(c, start, { onPoll: () => err("."), identify });
+      const { result: { email, connection }, gone } = await ending(session, gone => loginWait(c, start, { onPoll: () => err("."), identify, gone }));
+      if (gone.length) err("The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
       emit({ signedIn: true, email, baseUrl: c.baseUrl, connection }, () => {
         out(t("Current connection: {name}", { name: oneLine(connection) }));
         out(`Signed in as ${oneLine(email ?? "(unknown email)")} on ${c.baseUrl}. Token stored.`);
@@ -368,8 +369,7 @@ function identity(session: Session) {
     .addHelpText("after", t("If the server cannot be reached or is too old, the tokens are only forgotten here. Then endedOnServer is false, and the exit code is still 0. A token in RESLOPE_TOKEN stays as it is."))
     .action(async ({ powers }: { powers?: true }) => {
       const url = base(), { connection } = chosen().selection!;
-      const tokens = await signOut(url, connection?.id, powers), removed = !!tokens && (!powers || tokens.length > 0);
-      const endedOnServer = tokens && tokens.length ? await endTokens(session, tokens) : undefined;
+      const { result, gone, endedOnServer } = await ending(session, gone => signOut(gone, url, connection?.id, powers)), removed = result && (!powers || gone.length > 0);
       emit({ ...powers ? { powers: null } : { signedIn: false }, endedOnServer, ...!removed && { removed } }, () =>
         out(powers ? removed ? "Extra powers removed." : "No extra powers are stored for this connection." : removed ? "Token removed." : "No token is stored for this address."));
     });
@@ -438,8 +438,8 @@ function connections(session: Session) {
       out(oneLine(t("Current connection: {name}", { name: row.name }) + "  " + row.baseUrl))));
   group.command("remove").description(t("Remove a connection, and end its tokens on the server")).argument("<name>")
     .action(async (name: string) => {
-      const { forgotten, ...removed } = await removeAccount(name);
-      emit({ ...removed, endedOnServer: forgotten.length ? await endTokens(session, forgotten) : undefined }, result => {
+      const { result: removed, endedOnServer } = await ending(session, gone => removeAccount(name, gone));
+      emit({ ...removed, endedOnServer }, result => {
         out(t("Removed {name}.", { name: oneLine(result.removed) }));
         if (result.current) out(t("Current connection: {name}", { name: oneLine(result.current) }));
       });

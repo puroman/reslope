@@ -370,7 +370,7 @@ it("a token that the server rejects after the list needs a sign-in, and one that
     [401, "administrator_required", accepted, undefined, 1], [401, "administrator_required", rejected, "token_unknown", 1]] as const) {
     let times = 0;
     // The server answers the question about the token only once.
-    const intercept = (_: string, url: URL) => url.pathname.endsWith("/admin/log") ? Response.json({ error: "Administrator access required", code }, { status })
+    const intercept = (_: string, url: URL) => url.pathname.endsWith("/tenants/tenant_1") ? Response.json({ error: "Administrator access required", code }, { status })
       : url.pathname.endsWith("/auth/me") ? times++ ? Response.json({ error: "Busy" }, { status: 503 }) : Response.json(me) : undefined;
     expect(await workspace(server, { token, intercept })("show", "design", "--json"), `${status} ${code}`).toMatchObject({ code: expected ? 3 : 1, value: undefined, error: { code: expected ?? "administrator_required" } });
     expect(times, `${status} ${code}`).toBe(asked);

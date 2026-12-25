@@ -65,9 +65,11 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
 
   /** Why a command that needs this power was refused. With RESLOPE_TOKEN set, a new sign-in would not be used, so there is no `next`. */
   async function refusal(c: ReslopeClient, error: unknown, power: Power) {
-    const { code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope;
+    const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope;
     if (code === "role_required") return new CliError([describe(error).message, t(giver[scope === "workspaces" ? scope : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
-    const scoped = code === "insufficient_scope", refused = code?.startsWith("token_") ? code : scoped ? undefined : await c.refusal();
+    const scoped = code === "insufficient_scope", { refused, able } = code?.startsWith("token_") ? { refused: code } : scoped ? {} : await c.standing();
+    // Not the token but the change was refused, like removing the last administrator. Or nobody can tell.
+    if (status === 403 && !scoped && (able || refused === undefined)) return error;
     // There may be new ones by now, and a folder that cannot be written must not hide the refusal.
     if (refused && connection) await dropPowers(connection.id, token!).catch(() => {});
     const allow = next("login --allow " + power), lines = [scoped ? t("This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who[power], { command: allow })];
@@ -78,16 +80,16 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
   /** Runs a command that needs a power. The token is the one with extra powers, or RESLOPE_TOKEN; the everyday sign-in is never sent. Only the server decides who may. */
   async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Power = "admin") {
     const c = client(false, false), { selection } = chosen();
-    if (!process.env.RESLOPE_TOKEN && !selection!.empowered) {
+    if (!process.env.RESLOPE_TOKEN && !(selection!.empowered && [power, "admin"].some(name => selection!.powers!.scopes.includes(name)))) {
       const allow = next("login --allow " + power), signedIn = c.authenticated;
       throw new CliError([t(signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), t(who[power], { command: allow })].join("\n"),
         EXIT.signIn, { code: signedIn ? "insufficient_scope" : "sign_in_required", next: signedIn ? allow : login() });
     }
     try { return await work(c); }
     catch (error) {
-      const { status, code, body } = answer(error) ?? {}, powerless = status === 403 && (code === "insufficient_scope" || code === "role_required");
+      const { status, body } = answer(error) ?? {};
       // A command that knows how it ended has said so.
-      if (status !== 401 && !powerless || error instanceof CliError && error.exitCode !== undefined) throw error;
+      if (status !== 401 && status !== 403 || error instanceof CliError && error.exitCode !== undefined) throw error;
       const { scope } = (body ?? {}) as { scope?: Power };
       throw await refusal(c, error, scope && Object.hasOwn(who, scope) ? scope : power);
     }
@@ -134,7 +136,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
       },
     };
   }
-  return { say, asAdmin, refusal, save, reports };
+  return { say, asAdmin, save, reports };
 }
 export type AdminTools = ReturnType<typeof adminTools>;
 export type Save = AdminTools["save"];
