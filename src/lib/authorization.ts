@@ -3,7 +3,7 @@ import { assignable } from "@/lib/access/membership";
 import { administrator, resolveAdmin, tokenAdmin } from "@/lib/admin";
 import { assertPresentedBearerAlive, AuthError, EditForbiddenError } from "@/lib/auth";
 import { assertSessionCurrent, currentSite } from "@/lib/authorized-commit";
-import { describePermissions, requirePermission, requireVisiblePermission } from "@/lib/authz";
+import { describePermissions, requirePermission } from "@/lib/authz";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { BadRequestError } from "@/lib/errors";
 import { assertNoGuestGrant, isGuestUser } from "@/lib/guest";
@@ -53,7 +53,13 @@ async function authorize(request: Request, target: Resource, write?: { session: 
   }
   const site = await liveSite(target.id);
   const permission = write?.admin ? "site.admins.manage" : "site.members.manage";
-  await requireVisiblePermission(request, site, permission, MISSING, session, !write);
+  try {
+    await requirePermission(request, site, permission, session, !write);
+  } catch (error) {
+    // Also when it was taken down: only its own address tells everybody that.
+    if (error instanceof EditForbiddenError && !await canReadSite(request, site, session, false)) reject(404);
+    throw error;
+  }
   return { session, tenantId: site.tenantId, site };
 }
 
