@@ -15,28 +15,33 @@ interface HeaderProps {
   menu?: Omit<MenuProps, "maxWidth">;
   /** A button to close the page, in place of the way back. */
   onCancel?: () => void;
+  /** Something else has its place now. */
+  hidden?: boolean;
   buttons?: { icon: IconName; label: string; onPress: () => void }[];
 }
 
 /** The navigator's own header with the way back, a title and buttons on the right. On an iPhone the page scrolls under
     it. A screen without this has no header. */
-export function Header({ title, menu, onCancel, buttons = [] }: HeaderProps) {
+export function Header({ title, menu, onCancel, hidden, buttons = [] }: HeaderProps) {
   const { width } = useWindowDimensions();
   // The header does not hold its left side back, so a long name would lie under the buttons.
   const maxWidth = width - 120 - 56 * buttons.length;
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title, ...(menu && { headerTitle: "", headerLeft: () => <Menu {...menu} maxWidth={maxWidth} /> }) }} />
+      <Stack.Screen options={{ headerShown: !hidden, title, ...(menu && { headerTitle: "", headerLeft: () => <Menu {...menu} maxWidth={maxWidth} /> }) }} />
       {onCancel && (
         <Stack.Toolbar placement="left">
           <Stack.Toolbar.Button icon={icons.close as ButtonIcon} accessibilityLabel={t("Cancel")} onPress={onCancel} />
         </Stack.Toolbar>
       )}
-      <Stack.Toolbar placement="right">
-        {buttons.map(({ icon, label, onPress }) => (
-          <Stack.Toolbar.Button key={icon} icon={icons[icon] as ButtonIcon} accessibilityLabel={label} onPress={onPress} />
-        ))}
-      </Stack.Toolbar>
+      {/* A toolbar brings a hidden header back. */}
+      {!hidden && (
+        <Stack.Toolbar placement="right">
+          {buttons.map(({ icon, label, onPress }) => (
+            <Stack.Toolbar.Button key={icon} icon={icons[icon] as ButtonIcon} accessibilityLabel={label} onPress={onPress} />
+          ))}
+        </Stack.Toolbar>
+      )}
     </>
   );
 }
@@ -46,4 +51,10 @@ export function useTopSpace() {
   const { top } = useSafeAreaInsets(), header = useHeaderHeight();
   if (Platform.OS === "android") return header > 0 ? 0 : top;
   return Math.max(top, header);
+}
+
+/** The same for a page that scrolls, with its bottom. An iPhone keeps that space free itself, with `contentInsetAdjustmentBehavior`. */
+export function useScrollSpace() {
+  const { bottom } = useSafeAreaInsets(), top = useTopSpace();
+  return Platform.OS === "ios" ? { top: 0, bottom: 0 } : { top, bottom };
 }

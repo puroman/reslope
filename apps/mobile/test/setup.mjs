@@ -2,7 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
-import { cloneElement, createElement, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -36,7 +36,13 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...pr
   });
   return createElement(web.Pressable, props);
 };
-mock.module("react-native", () => ({ ...web, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
+/** Android's way back: each function that waits for it, the last one first in line. */
+globalThis.wayBack = [];
+const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
+/** What waits for the keyboard, by the name of the event. */
+globalThis.keyboard = {};
+const Keyboard = { ...web.Keyboard, addListener: (name, told) => { keyboard[name] = told; return { remove: () => { delete keyboard[name]; } }; } };
+mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -95,11 +101,19 @@ mock.module("expo-file-system", () => ({
     }
   },
 }));
-mock.module("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+const insets = createContext({ top: 0, right: 0, bottom: 0, left: 0 });
+mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: insets, useSafeAreaInsets: () => useContext(insets) }));
 const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>
   createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel, ...Object.assign({}, ...modifiers) }, children ?? label);
 const box = ({ children }) => createElement("div", null, children);
-const Toolbar = Object.assign(box, { Button: button });
+const Toolbar = Object.assign(box, { Button: button, SearchBarSlot: () => null });
+/** The iPhone's search field: what it was given last, and what the app told it. */
+globalThis.searchBar = { told: [] };
+const SearchBar = props => {
+  Object.assign(searchBar, props);
+  useImperativeHandle(props.ref, () => ({ focus: () => searchBar.told.push("focus"), blur: () => searchBar.told.push("blur"), setText: text => searchBar.told.push(text) }));
+  return null;
+};
 // The parts of the router that a screen under test uses. A test puts the route's parameters into the page's address.
 /** The menus of the cards on the screen, by what a screen reader says of the card: the function of each item. */
 globalThis.cardMenus = {};
@@ -116,7 +130,7 @@ const CardLink = ({ children, ...props }) => {
 const Link = Object.assign(props => createElement(props.asChild ? CardLink : TextLink, props), { Trigger: () => null, Menu: () => null, MenuAction: () => null });
 mock.module("expo-router", () => ({
   Link,
-  Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), Toolbar },
+  Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), SearchBar, Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
