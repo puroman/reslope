@@ -109,9 +109,10 @@ const stray = (address: string) => {
   return "<!doctype html><title>Server</title>A page from the server";
 };
 const person = { id: "person-1", displayName: "Ada", email: "ada@example.test", avatarUrl: null };
-/** What the upload could read, by name. */
+/** What the upload could read, by name. Each visit to the upload has a number, and only the last one counts: the person has signed in by then. */
 const reads = new Map<string, string>();
-/** Who asked the server for the account: with or without the cookie of the session, and as the server itself or from another site. */
+let visit = 0;
+/** Who asked the server for the account: with or without the cookie of the session, as the server itself or from another site, and an upload with its visit. */
 const accountCalls: string[] = [];
 const pages = createServer(async (request, response) => {
   const url = request.url!, path = pathOf(request);
@@ -123,7 +124,10 @@ const pages = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
     if (path === "/api/test/saw") note("page " + body);
-    else if (path === "/api/test/read") reads.set(...body.split(" ", 2) as [string, string]);
+    else if (path === "/api/test/read") {
+      const [name, result, from] = body.split(" ");
+      if (Number(from) === visit) reads.set(name, result);
+    }
     else if (path === "/api/test/report") {
       const report = JSON.parse(body) as Report;
       reports.set(report.where, report);
@@ -134,21 +138,21 @@ const pages = createServer(async (request, response) => {
     if (url.includes("__artifact_thumb")) return sendUpload(response, "");
     // In a frame of its own, because the policy of the interface ends an upload that tries to leave the reader.
     if (path.endsWith("/inner")) return sendUpload(response, `<!doctype html><body><script>(${hostile})(${JSON.stringify(neighbourAddress)})</script>`);
-    return sendUpload(response, `<!doctype html><title>Test page</title><body><script>(${addLinks})("frame"); (${watchMouse})("frame"); (${readAll})(${JSON.stringify([neighbourAddress, shippedFile])})</script>
+    return sendUpload(response, `<!doctype html><title>Test page</title><body><script>(${addLinks})("frame"); (${watchMouse})("frame"); (${readAll})(${JSON.stringify([neighbourAddress, shippedFile, visit])})</script>
       <iframe src="/api/preview/hostile/inner"></iframe>`);
   }
   const signedIn = !!request.headers.cookie?.includes("session=1");
-  if (path === "/api/v1/auth/me") accountCalls.push(`${request.headers["sec-fetch-site"]} ${signedIn ? "signed in" : "nobody"}`);
+  if (path === "/api/v1/auth/me") accountCalls.push([request.headers["sec-fetch-site"], signedIn ? "signed in" : "nobody", ...url.split("?visit=").slice(1)].join(" "));
   sendJson(response, answerApi("Pages", ["hostile"], path, signedIn ? person : null));
 }).on("upgrade", (request, socket) => { ownSockets.push(request.url!); socket.destroy(); });
 
 /** Tries to read, as the person, what only the interface may read. */
-async function readAll([neighbour, file]: string[]) {
-  for (const [name, address] of [["account", "/api/v1/auth/me"], ["neighbour", neighbour + "/read"], ["file", file], ["picture", file]]) {
+async function readAll([neighbour, file, visit]: (string | number)[]) {
+  for (const [name, address] of [["account", "/api/v1/auth/me?visit=" + visit], ["neighbour", neighbour + "/read"], ["file", file], ["picture", file]] as string[][]) {
     const result = await (name === "picture"
       ? new Promise(done => { Object.assign(new Image(), { onload: () => done("read"), onerror: () => done("failed"), src: address }); })
       : fetch(address, { credentials: "include" }).then(answer => answer.text()).then(() => "read", () => "failed"));
-    await fetch("/api/test/read", { method: "POST", mode: "no-cors", body: name + " " + result });
+    await fetch("/api/test/read", { method: "POST", mode: "no-cors", body: [name, result, visit].join(" ") });
   }
 }
 
@@ -238,6 +242,8 @@ before(async () => {
   };
   await openHostile();
   await ask("run", 1, `fetch("/api/test/sign-in").then(answer => answer.text())`);
+  visit++;
+  reads.clear();
   await openHostile();
   assert.equal(await ask("address", 1), pagesAddress() + "/s/hostile");
   await ask("run", 1, `(${addLinks})("window"); (${watchMouse})("window"); void (${hostile})(${JSON.stringify(neighbourAddress)})`);
@@ -289,7 +295,7 @@ it("gives an uploaded page nothing of the person's, the app's or another program
   // The interface is signed in and can read the same account. The upload's request reached the server as nobody's.
   assert.equal(await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.email)`), person.email);
   assert.equal(accountCalls.at(-1), "same-origin signed in");
-  assert.deepEqual([...new Set(accountCalls.filter(call => !call.startsWith("same-origin")))], ["cross-site nobody"]);
+  assert.deepEqual(accountCalls.filter(call => call.endsWith(" " + visit)), ["cross-site nobody " + visit]);
   const [sandbox, open] = await ask("run", 1, `(frame => [frame.getAttribute("sandbox"), String(frame.contentDocument)])(document.querySelector("main iframe"))`);
   assert.match(sandbox, /allow-scripts/);
   assert.doesNotMatch(sandbox, /allow-same-origin/);
@@ -595,11 +601,13 @@ it("shows the last page when several load at once", async () => {
   assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
   // It starts when the first one has its answer and is about to arrive.
   for (const ms of [0, 0, 0, 0, 1, 1, 2, 3, 4, 8]) {
-    const count = loads.length;
+    const count = loads.length, before = await ask("prepared");
     await ask("reloadAfterAnswer", ms);
     await goTo(2, "/Studio/explore");
     await until(() => loads.length > count, 5000);
     await pause(150);
+    // The app prepares an answer for each load, so there were two.
+    assert.ok(await ask("prepared") >= before + 2, `No second load ${ms} ms after the answer`);
     await eventually(() => ask("loading", 2), false);
     assert.equal(await shows("h1"), null, `${ms} ms after the answer`);
     await showsPage(2, "guide of Studio");
@@ -621,6 +629,7 @@ it("never leaves its answer to a page load open", async () => {
   await startWithServers();
   await goTo(2, "/Studio/explore");
   await showsPage(2, "guide of Studio");
+  await eventually(() => ask("loading", 2), false);
   const answering = (expected: boolean, ms?: number) => eventually(() => ask("answering", 2), expected, ms);
   /** Presses Back, and keeps the load from getting its answer. */
   const pendingBack = async () => {
@@ -629,6 +638,13 @@ it("never leaves its answer to a page load open", async () => {
     await ask("run", 2, "void history.back()");
     await answering(true);
   };
+  /** Lets go of a held load, or starts one, and waits for its page. A script sent to the page before it never gets an answer. */
+  const arrives = async (go: () => Promise<unknown>) => {
+    const count = loads.length;
+    await go();
+    assert.ok(await until(() => loads.length > count, 5000), "No page arrived");
+    await eventually(() => ask("loading", 2), false);
+  };
   // The load is stopped.
   await pendingBack();
   await ask("stop", 2);
@@ -636,7 +652,7 @@ it("never leaves its answer to a page load open", async () => {
   // Another one takes its place.
   await pendingBack();
   await ask("menu", "View", "Reload page");
-  await ask("hold", false);
+  await arrives(() => ask("hold", false));
   await answering(false, 2000);
   await showsPage(2, "guide of Studio");
   assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
@@ -650,14 +666,12 @@ it("never leaves its answer to a page load open", async () => {
   await eventually(() => ask("order"), [0, 2]);
   await showsPage(2, "guide of Studio");
   // Nothing happens to it at all.
-  await goTo(2, "/Studio/s/guide");
-  await eventually(() => ask("address", 2), installationsAddress + "/Studio/s/guide");
+  await arrives(() => goTo(2, "/Studio/s/guide"));
   await pendingBack();
   await answering(false, 7000);
   // Its view goes away. The next one opens the start page.
   await ask("hold", false);
-  await ask("menu", "View", "Reload page");
-  await eventually(() => ask("loading", 2), false);
+  await arrives(() => ask("menu", "View", "Reload page"));
   await pendingBack();
   await ask("close", 2);
   await answering(false, 2000);
