@@ -1,6 +1,6 @@
 import { shortAddress } from "@reslope/connections/check";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
 import { Alert } from "@/parts/alert";
@@ -13,6 +13,7 @@ export function Account({ library: { id, name, person, email, baseUrl, insecure 
   const { serverRelease, openInBrowser, signOut } = useData();
   const [release, setRelease] = useState("…");
   const [step, setStep] = useState<"asking" | "leaving" | "failed">();
+  const { width } = useWindowDimensions();
   /** Whoever has left the page is not taken to another one. */
   const here = useRef(true);
 
@@ -34,7 +35,8 @@ export function Account({ library: { id, name, person, email, baseUrl, insecure 
     <>
       <Header title={name} />
       <GroupedPage top={(
-        <View className="items-center">
+        // A system list gives a view as much room as it asks for, so a long name would run off the screen.
+        <View className="items-center" style={{ maxWidth: width - 40 }}>
           <View className="mb-3 size-16 items-center justify-center rounded-full bg-avatar-2" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             <Text allowFontScaling={false} className="text-2xl font-medium text-on-avatar">{[...person][0]?.toUpperCase()}</Text>
           </View>
