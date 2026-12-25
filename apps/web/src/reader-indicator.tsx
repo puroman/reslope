@@ -34,7 +34,7 @@ export const spotHeight = (spot?: Spot) => spot && `${spot.height * 100}dvh`;
 export const spotClass = cn("fixed z-(--layer-popover) bottom-(--spot-bottom) [--spot-size:var(--dot-hit)] data-[side=right]:right-(--spot-right)",
   "data-side:bottom-[clamp(var(--spot-bottom),calc(100dvh-var(--spot)-var(--dot-hit)/2),calc(100dvh-var(--spot-size)-max(var(--space-2),env(safe-area-inset-top))))]",
   "sm:in-data-reader-data:data-[side=right]:right-[calc(var(--reader-data-width)+var(--spot-right))] max-sm:in-data-reader-data:hidden",
-  "in-[.fs-viewer:has(.comment-workspace[data-panel=open])]:invisible",
+  "in-[.fs-viewer:has(.comment-workspace[data-panel=open],.comment-workspace[data-thread]_.comment-composer-sheet)]:invisible",
   "bg-(--glass-strong) text-foreground shadow-(--shadow-md) outline-1 outline-transparent [backdrop-filter:var(--blur)] ring-1 ring-foreground/10",
   "transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) starting:scale-94 starting:opacity-0");
 const buttonClass = cn("reader-toggle reader-indicator group/dot flex h-(--dot-hit) min-w-(--dot-hit) cursor-grab touch-none items-center justify-center gap-2 rounded-full text-sm/5 font-medium whitespace-nowrap hover:bg-card",

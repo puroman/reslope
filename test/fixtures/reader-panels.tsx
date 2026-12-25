@@ -15,8 +15,8 @@ const slug = "report", note = (message: string) => { document.body.dataset.note 
 
 function Versions({ selected }: { selected: string }) {
   const { Link } = useUi();
-  return <VersionHistory slug={slug} list={useVersions(slug, true)} selected={selected} href={({ id }) => `/history?version=${id}`} Link={Link}
-    onUpload={() => note("upload")} mayRestore={() => true} onRestored={(from, to) => note(`${from} is back as ${to}`)} />;
+  return <VersionHistory slug={slug} list={useVersions(slug, selected, true)} selected={selected} href={({ id }) => `/history?version=${id}`} Link={Link}
+    onUpload={() => note("upload")} mayRestore={() => true} onRestored={from => note(`${from} is restored`)} />;
 }
 
 function Panels() {

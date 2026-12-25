@@ -188,7 +188,7 @@ for (const mount of mounts) {
     await closed(page);
     assert.ok(await page.$(row));
     await action("Delete");
-    await named(page, alert, "Delete site", "button").click();
+    await named(page, alert, "Delete", "button").click();
     await page.waitForFunction(row => !document.querySelector(row), {}, row);
     t.diagnostic("Original " + slug + " at " + versionId + "; updated " + next.searchParams.get("version") + ".");
     await page.close();

@@ -1,6 +1,8 @@
 import { useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Banner, Button, Dialog, Input } from "../design";
 import { useUi } from "../runtime";
+import { usePhone } from "../use-phone";
 import { call } from "./site-data";
 
 /** Gives the artifact another title. */
@@ -8,6 +10,7 @@ export default function RenameDialog({ slug, title, onSaved, onClose, finalFocus
   slug: string; title: string; onSaved: () => void; onClose: () => void;
 } & Pick<ComponentProps<typeof Dialog>, "finalFocus">) {
   const { t, request } = useUi();
+  const size = usePhone() ? "lg" : "md";
   const form = useId(), field = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(title);
   const [open, setOpen] = useState(true);
@@ -25,16 +28,18 @@ export default function RenameDialog({ slug, title, onSaved, onClose, finalFocus
         onSaved();
       }
       setOpen(false);
-    } catch (failure) { setProblem((failure as Error).message); }
-    setBusy(false);
+    } catch (failure) {
+      flushSync(() => { setProblem((failure as Error).message); setBusy(false); });
+      field.current?.focus();
+    }
   }
-  return <Dialog title={t("Rename")} open={open} onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(); }} initialFocus={field} finalFocus={finalFocus}
+  return <Dialog title={t("Rename")} open={open} closeDisabled={busy} onOpenChange={next => { if (!busy) setOpen(next); }} onOpenChangeComplete={shown => { if (!shown) onClose(); }} initialFocus={field} finalFocus={finalFocus}
     footer={<>
-      <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>
-      <Button form={form} type="submit" variant="primary" disabled={busy || !value.trim()}>{t("Save")}</Button>
+      <Button size={size} disabled={busy} onClick={() => setOpen(false)}>{t("Cancel")}</Button>
+      <Button size={size} form={form} type="submit" variant="primary" disabled={busy || !value.trim()}>{t("Save")}</Button>
     </>}>
     <form id={form} className="grid gap-3" onSubmit={event => void save(event)}>
-      <Input ref={field} className="reader-title-input" value={value} maxLength={120} aria-label={t("Title")} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
+      <Input ref={field} className="reader-title-input" value={value} disabled={busy} maxLength={120} aria-label={t("Title")} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
       {problem && <Banner tone="danger" announce="assertive">{problem}</Banner>}
     </form>
   </Dialog>;

@@ -53,7 +53,7 @@ for (const mount of ["", "/migration"]) {
     await openPage(owner, reader + "?version=" + fixture.first);
     await versions();
     const [restored] = await Promise.all([owner.waitForResponse(r => r.url().endsWith("/rollback") && r.request().method() === "POST"),
-      owner.locator('::-p-aria([name="Restore this version"][role="button"])').click()]);
+      owner.locator('::-p-aria([name="Restore version 1"][role="button"])').click()]);
     assert.equal(restored.status(), 200);
     await owner.waitForFunction(path => location.pathname + location.search === path, {}, new URL(reader).pathname);
     status = await owner.evaluate(url => fetch(url).then(r => r.json()), official);

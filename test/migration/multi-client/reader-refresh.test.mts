@@ -40,7 +40,7 @@ for (const mount of ["", "/migration"]) {
     await shows(owner, "First");
     await owner.waitForNetworkIdle({ idleTime: 400, concurrency: 1 });
     const rolledBack = loads(owner);
-    await owner.locator(".version-list ::-p-text(Restore this version)").click();
+    await owner.locator(".version-list ::-p-text(Restore version)").click();
     await owner.waitForFunction(() => !location.search);
     await owner.waitForFunction(id => (document.querySelector("[data-artifact-version]") as HTMLElement).dataset.artifactVersion !== id, {}, first);
     await shows(owner, "First");

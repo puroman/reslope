@@ -34,7 +34,7 @@ for (const mount of ["", "/migration"]) {
     } finally { await visitor.close(); }
     await openReaderMore(page);
     assert.deepEqual(await page.$$eval(`${readerMenu} [role=menuitem]`, items => items.map(item => item.textContent)),
-      ["Versions", "Pin", "Download", "Rename", "Delete", "Connections", "View history"]);
+      ["Versions", "Pin", "Download", "Rename", "Delete", "Connections", "Who opened it"]);
     await page.locator(readerItem("Delete")).click();
     const deletion = '[role="alertdialog"]';
     await page.locator(deletion + ' ::-p-aria([name="Cancel"][role="button"])').click();
@@ -42,7 +42,7 @@ for (const mount of ["", "/migration"]) {
     assert.equal(page.url(), original);
     await openReaderMore(page);
     await page.locator(readerItem("Delete")).click();
-    await page.locator(deletion + ' ::-p-aria([name="Delete site"][role="button"])').click();
+    await page.locator(deletion + ' ::-p-aria([name="Delete"][role="button"])').click();
     await page.waitForFunction(path => location.pathname.replace(/\/$/, "") === path, {}, mount);
     assert.equal((await page.goto(original))!.status(), 404);
   });

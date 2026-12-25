@@ -111,11 +111,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect(await text("main button")).toEqual(["Upload new version"]);
     await openHistory("?version=id3");
     expect((await text("main p")).at(-1)).toBe("This adds version 8. The other versions stay.");
-    await press("Restore this version");
+    await press("Restore version 3");
     await page.waitForSelector(alert);
     expect(await text(alert)).toEqual(["The artifact changed"]);
-    await press("Restore this version");
-    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("3 is back as 8");
+    await press("Restore version 3");
+    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("3 is restored");
     expect(bodies).toEqual([{ versionId: "id3" }, { versionId: "id3" }]);
   });
 
@@ -145,6 +145,26 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     await page.keyboard.press("Enter");
     await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe(" closed");
     expect(asked).toEqual(["PATCH ", "PATCH "]);
+  });
+
+  it("keeps the dialog and the title as they are while a new title is being saved", async () => {
+    const slow = hold();
+    answers["PATCH "] = { status: 503, body: { error: "Try later" }, wait: slow.wait };
+    await open("title");
+    await page.waitForSelector(".reader-title-input:focus");
+    await page.keyboard.type("Annual report");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".reader-title-input:disabled");
+    expect(await page.$$eval('[role="dialog"] button', buttons => buttons.map(button => button.disabled))).toEqual([true, true, true]);
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    await settle();
+    slow.release();
+    await page.waitForSelector(alert);
+    expect([await text(alert), await page.evaluate(() => document.body.dataset.note)]).toEqual([["Try later"], undefined]);
+    await page.waitForSelector(".reader-title-input:focus");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe(" closed");
   });
 
   it("removes the history when access ends", async () => {
