@@ -31,6 +31,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       RESLOPE_PUBLIC_URL: "http://cli.example.test", RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: join(dir, "data"),
       RESLOPE_CREATE_POLICY: "open", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
       RESLOPE_SIGN_IN_POLICY: "open", RESLOPE_RATE_LIMIT: "off", RESLOPE_PUBLISH_API_TOKEN: operator.token,
+      RESLOPE_ADMIN_EMAILS: "boss@team.example.test",
     });
     ({ actors } = await seedFeedFixture(database.pool));
     vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile"));
@@ -363,7 +364,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // Nobody but the operator, and a preview changes nothing.
     const disable = ["admin", "users", "disable", address, "--reason", "Left the company"];
     for (const args of [["admin", "status"], ["admin", "users", "list"], [...disable, "--yes"]])
-      expect(await reslope("owner", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+      expect(await reslope("owner", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, ...disable)).toMatchObject({ code: 2, value: undefined });
     expect(await done(operator, ...disable, "--dry-run")).toMatchObject({ dryRun: true, changed: true });
     expect(await done(old, "whoami")).toMatchObject({ tokenStatus: "ok", email: person.email });
@@ -426,7 +427,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // Nobody but the operator, and a preview changes nothing.
     const takeDown = ["take-down", slug, "--reason", "Client data"], remove = ["delete", slug, "--reason", "Never needed"];
     for (const args of [["list"], [...takeDown, "--yes"], ["restore", slug], [...remove, "--yes"], ["undelete", slug], ["set-owner", slug, "member@team.example.test", "--yes"]])
-      expect(await reslope("owner", "admin", "artifacts", ...args), args[0]).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+      expect(await reslope("owner", "admin", "artifacts", ...args), args[0]).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, "admin", "artifacts", ...takeDown)).toMatchObject({ code: 2, value: undefined });
     for (const args of [takeDown, remove]) expect(await artifacts(...args, "--dry-run")).toMatchObject({ dryRun: true, changed: true });
     expect(await readers()).toEqual(everybody);
@@ -526,7 +527,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
     // Nobody but the operator, and a preview or a value that is refused changes nothing.
     const set = ["config", "set", "createPolicy=login", "auditRetentionDays=400"];
-    for (const args of [["config", "get"], [...set, "--yes"], ["config", "unset", "createPolicy", "--yes"]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    for (const args of [["config", "get"], [...set, "--yes"], ["config", "unset", "createPolicy", "--yes"]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, "admin", ...set)).toMatchObject({ code: 2, value: undefined });
     const preview = await admin(...set, "--dry-run");
     for (const bad of ["auditRetentionDays=9999", "signInDomains=not a host!"]) expect(await reslope(operator, "admin", "config", "set", "createPolicy=login", bad, "--yes")).toMatchObject({ code: 1, value: undefined });
@@ -668,7 +669,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const args of [["show", id], ["members", "list", id], ["members", "add", id, team.id], ["rename", id, "Mine"], ["disable", id, "--yes"]])
       for (const account of ["collaborator", "team"] as const) {
         const refusal = await reslope(account, "workspace", ...args);
-        expect(refusal, args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+        expect(refusal, args.join(" ")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
         expect(refusal.err).not.toMatch(/tenant administrator/i);
       }
     expect((await done("collaborator", "workspace", "list")).workspaces).toContainEqual(expect.objectContaining({ id, role: "admin", artifactCount: null }));
@@ -811,7 +812,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await admin("config", "set", "auditRetentionDays=400", "signInDomains=b.example.test,a.example.test", "--yes");
 
     const { revision } = await admin("export", "--out", file), content = await admin("export");
-    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(content).toMatchObject({ version: 1, server: server!.base, revision, settings: { createPolicy: null, auditRetentionDays: 400, signInDomains: ["a.example.test", "b.example.test"] } });
     expect(content.workspaces.map((row: { id: string }) => row.id)).toEqual(expect.arrayContaining(["init", id]));
     const text = readFileSync(file, "utf8"), index = content.workspaces.findIndex((row: { id: string }) => row.id === id), members = content.workspaces[index].members;
@@ -859,7 +860,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(preview).toMatchObject({ changed: true, dryRun: true, done: [], failed: null, revision: content.revision });
     expect((await admin("export")).revision).toBe(content.revision);
     expect(await reslope(operator, "admin", "apply", file)).toMatchObject({ code: 2, value: undefined });
-    expect(await reslope("owner", "admin", "apply", file, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    expect(await reslope("owner", "admin", "apply", file, "--yes")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     const applied = await admin("apply", file, "--yes"), steps = (rows: { step: string }[]) => rows.map(({ step }) => step);
     expect(applied).toMatchObject({ changed: true, failed: null, notDone: [], differences: [] });
     expect(steps(applied.done)).toEqual(["settings", "tagGroup", "workspace.rename", "member.role", "member.add", "member.role", "workspace.create", "member.add", "workspace.disable"]);
@@ -883,6 +884,88 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     write({ version: 1, workspaces: [{ id, members: [{ id: actors.guest.id, role: "member" }] }] });
     const refused = await reslope(operator, "admin", "apply", file, "--yes");
     expect(refused).toMatchObject({ code: 1, value: { changed: false, failed: { code: "guest_account", maybeSaved: false } }, err: expect.stringContaining("is a guest account") });
+  });
+
+  it("folders, pins and several artifacts at once", async () => {
+    const mine = (...args: string[]) => done("owner", ...args), [first, second] = [await publish(), await publish()], file = join(dir, "folders.json");
+    const { folder } = await mine("folders", "create", "Tide tables"), before = await mine("folders", "list");
+    expect(before.folders).toContainEqual({ ...folder, artifactCount: 0, shared: false });
+    expect(await reslope("owner", "folders", "create", "TIDE tables")).toMatchObject({ code: 1, err: expect.stringContaining(folder.id) });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ folder: "Tide tables", moved: [first, second], ownedByOthers: 0, changed: true });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ moved: [], changed: false });
+    const after = await mine("folders", "list");
+    expect(after.folders).toContainEqual({ ...folder, artifactCount: 2, shared: false });
+    expect(after.unfiled).toBe(before.unfiled - 2);
+    expect(await reslope("owner", "set", first, "nowhere", "--folder", "none")).toMatchObject({ code: 1, err: expect.stringContaining("Not in your library: nowhere") });
+
+    expect(await mine("folders", "rename", folder.id, "Tides")).toMatchObject({ changed: true });
+    await mine("folders", "export", "--out", file);
+    expect(await mine("folders", "delete", folder.id, "--yes")).toMatchObject({ deleted: true, unfiled: [first, second].sort() });
+    expect((await mine("folders", "export")).assign).not.toHaveProperty(first);
+    expect(await mine("folders", "import", file, "--dry-run")).toMatchObject({ created: ["Tides"], notFiled: [] });
+    expect(await mine("folders", "import", file)).toMatchObject({ changed: true, created: ["Tides"], notFiled: [], notCreated: [] });
+    const { folders, assign } = await mine("folders", "export"), id = folders.find((row: { name: string }) => row.name === "Tides").id;
+    expect([id === folder.id, assign[first], assign[second]]).toEqual([false, id, id]);
+
+    expect(await mine("pins", "add", first, second)).toMatchObject({ pinned: [first, second], pinnedBefore: [], changed: true });
+    // The fixture has pinned others before.
+    expect((await mine("pins", "list")).pins.slice(0, 2)).toEqual([{ slug: second, title: expect.stringContaining("Tide") }, { slug: first, title: expect.stringContaining("Tide") }]);
+    expect(await mine("pins", "remove", first, "nowhere")).toMatchObject({ removed: [first], wasNotPinned: ["nowhere"], changed: true });
+
+    expect(await reslope("team", "delete", first, second, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_deletable") });
+    expect(await reslope("owner", "delete", first, "nowhere", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Nothing was deleted") });
+    expect(await mine("delete", first, second, "--yes")).toMatchObject({ deleted: [first, second], unclear: [], notDeleted: [], changed: true });
+    for (const slug of [first, second]) expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(404);
+    expect(await done(operator, "admin", "artifacts", "undelete", first)).toMatchObject({ changed: true });
+    expect(await reslope(operator, "folders", "list")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("shares a folder, moves an artifact out and in, and stops the sharing", async () => {
+    // This person has no sharing defaults of their own, so what follows nothing is private.
+    const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
+    for (const title of ["Shared tide one", "Shared tide two"]) slugs.push((await mine("publish", page, "--title", title)).slug);
+    const [first, second] = slugs, seen = (account: FeedAccount = "team") => Promise.all(slugs.map(async slug => (await get(account, "/api/v1/artifacts/" + slug)).status));
+    const { folder: { id } } = await mine("folders", "create", "Shared tides");
+    await mine("access", second, "private");
+    await mine("set", first, second, "--folder", id);
+    expect(await seen()).toEqual([404, 404]);
+    expect(await mine("folders", "sharing", id)).toMatchObject({ shared: false, link: null, artifacts: 2, setByHand: 1, followingOther: 1, notIncluded: 0 });
+    expect(await reslope("collaborator", "folders", "share", id, "--audience", "login")).toMatchObject({ code: 2, value: undefined });
+
+    expect(await mine("folders", "share", id, "--audience", "login", "--dry-run")).toMatchObject({ dryRun: true, changing: 2, openToMore: 2, setByHand: [second], link: null });
+    expect(await seen()).toEqual([404, 404]);
+    const shared = await mine("folders", "share", id, "--audience", "login", "--yes");
+    expect(shared).toMatchObject({ changed: true, audience: "login", changing: 2, openToMore: 2, before: { shared: false } });
+    expect(await seen()).toEqual([200, 200]);
+    const collection = async () => (await get("team", "/api/v1/collections/" + new URL(shared.link).pathname.split("/").at(-1))).json();
+    expect(await collection()).toMatchObject({ state: "ready", name: "Shared tides", items: expect.arrayContaining(slugs.map(slug => expect.objectContaining({ slug }))) });
+    expect(await mine("folders", "share", id, "--audience", "login", "--yes")).toMatchObject({ changed: false, link: shared.link });
+    expect((await mine("folders", "list")).folders).toContainEqual(expect.objectContaining({ id, shared: true }));
+    expect(await mine("folders", "sharing", id)).toMatchObject({ shared: true, following: 2, setByHand: 0, followingFolder: 0, followingOther: 0 });
+
+    for (const names of [[first], slugs]) expect(await reslope("collaborator", "set", ...names, "--folder", "none")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
+    expect(await mine("set", first, "--folder", "none", "--confirm")).toMatchObject({ slug: first, moved: [first], changed: true,
+      sharing: { openToMore: 0, artifacts: [{ slug: first, before: { audience: "login", source: "folder", sourceName: "Shared tides" }, after: { audience: "private", source: "default" } }] } });
+    expect(await seen()).toEqual([404, 200]);
+    expect(await mine("set", first, "--folder", id, "--confirm")).toMatchObject({ moved: [first], sharing: { openToMore: 1, artifacts: [{ after: { audience: "login", source: "folder" } }] } });
+    expect(await seen()).toEqual([200, 200]);
+
+    // Set by hand since, it stays when the sharing changes.
+    await mine("access", first, "private");
+    expect(await mine("folders", "share", id, "--comments", "off", "--yes")).toMatchObject({ audience: "login", comments: false, link: shared.link, unchanged: 1, artifacts: [{ slug: second }] });
+    expect(await seen()).toEqual([404, 200]);
+    expect(await mine("folders", "unshare", id, "--yes")).toMatchObject({ changed: true, shared: false, link: null, artifacts: [{ slug: second, after: { audience: "private", source: "default" } }] });
+    expect(await seen()).toEqual([404, 404]);
+    expect((await collection()).state).toBe("unavailable");
+
+    const again = await mine("folders", "share", id, "--audience", "team", "--yes");
+    expect(again.link).not.toBe(shared.link);
+    expect(await seen()).toEqual([200, 200]);
+    expect(await mine("folders", "delete", id, "--yes")).toMatchObject({ deleted: true, shared: true, unfiled: [first, second].sort() });
+    expect((await mine("folders", "list")).folders).not.toContainEqual(expect.objectContaining({ id }));
+    expect(await seen()).toEqual([404, 404]);
+    expect(await seen("collaborator")).toEqual([200, 200]);
+    expect(await reslope(operator, "folders", "sharing", "all")).toMatchObject({ code: 1, value: undefined });
   });
 
   it("admin apply --prune removes the member and the tag group that were deleted from the file", async () => {
@@ -919,4 +1002,95 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await admin("diff", file)).toMatchObject({ same: true, differences: [], onlyOnServer: [], revision: applied.revision });
     expect(await admin("apply", file, "--prune", "--yes")).toMatchObject({ changed: false, done: [], peopleRemoved: 0 });
   });
+
+  /** A person with a terminal of their own, who approves in a browser. */
+  async function terminalOf(name: string) {
+    const boss = { id: "usr_cli_" + name, email: name + "@team.example.test" }, secret = randomBytes(24).toString("base64url"), now = Date.now();
+    await database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at)
+      SELECT $1, tenant_id, 'oidc', $1, $2, true, $4, 1, 1 FROM users WHERE id=$3`, [boss.id, boss.email, actors.owner.id, name]);
+    await database!.pool.query("INSERT INTO tenant_members (tenant_id, user_id) SELECT tenant_id, id FROM users WHERE id=$1", [boss.id]);
+    await database!.pool.query("INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ($1, $2, $3, $3, $4, $4)",
+      [createHash("sha256").update(secret).digest("hex"), boss.id, now, now + 3_600_000]);
+    vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, name));
+    vi.stubEnv("RESLOPE_TOKEN", undefined);
+    /** The person opens the link in a browser, sees the powers and allows them. */
+    const approve = async (url: string) => {
+      const send = (scopes?: string[]) => fetch(server!.base + "/api/v1/device/approve", { method: "POST",
+        headers: { cookie: "reslope_session=" + secret, origin: "http://cli.example.test", "content-type": "application/json" }, body: JSON.stringify({ user_code: new URL(url).searchParams.get("code"), scopes }) });
+      let answer = await send();
+      if (answer.status === 409) {
+        const shown = await answer.json();
+        expect(shown).toMatchObject({ code: "confirm_scopes", name: expect.stringMatching(/^reslope on /) });
+        answer = await send(shown.scopes);
+      }
+      expect(answer.status, await answer.clone().text()).toBe(200);
+    };
+    const cli = async (...args: string[]) => {
+      const out: string[] = [], err: string[] = [];
+      const code = await run([...args, "--json"], { out: line => out.push(line), err: line => err.push(line), stdin: async () => "", openUrl: approve });
+      return { code, value: out.length ? JSON.parse(out.join("\n")) : undefined, err: err.join("\n") };
+    };
+    const ok = async (...args: string[]) => {
+      const { code, value, err } = await cli(...args);
+      expect(code, `${args.join(" ")}: ${err}`).toBe(0);
+      return value;
+    };
+    return { boss, now, cli, ok };
+  }
+
+  it("login --allow lets a person administer under their own name, until logout --powers", async () => {
+    const { boss, now, cli, ok } = await terminalOf("boss");
+    try {
+      expect(await cli("login", "--allow", "admin")).toMatchObject({ code: 3 });
+      await ok("login");
+      expect(await cli("admin", "status")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow admin") });
+      const { powers } = await ok("login", "--allow", "admin");
+      expect(powers).toEqual({ scopes: ["admin"], expiresAt: expect.toSatisfy(at => at > now + 29 * 86_400_000) });
+      expect(await ok("whoami")).toMatchObject({ email: boss.email, powers });
+
+      await ok("admin", "status");
+      expect(await ok("admin", "config", "set", "notificationRetentionDays=60", "--yes")).toMatchObject({ changed: true });
+      await ok("admin", "config", "unset", "notificationRetentionDays", "--yes");
+      expect((await ok("workspace", "create", "bosses", "Bosses", "--admin", boss.email)).workspace).toMatchObject({ slug: "bosses" });
+      const { entries } = await ok("admin", "log", "--limit", "20");
+      expect(entries).toContainEqual(expect.objectContaining({ action: "settings.update", actorKind: "user", actorUserId: boss.id }));
+
+      // Asked again for less, the connection keeps what it has. The token before it does not work any more.
+      const live = async () => (await database!.pool.query("SELECT scopes FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL AND scopes IS NOT NULL", [boss.id])).rows.map((row: { scopes: string }) => row.scopes);
+      expect((await ok("login", "--allow", "workspaces")).powers.scopes).toEqual(["admin", "workspaces"]);
+      expect(await live()).toEqual(["workspaces admin"]);
+      expect(await ok("logout", "--powers")).toEqual({ powers: null, endedOnServer: true });
+      expect(await live()).toEqual([]);
+      expect(await cli("admin", "status")).toMatchObject({ code: 3, value: undefined });
+
+      // With the smaller power, a workspace of one's own is open and the server is not.
+      await ok("login", "--allow", "workspaces");
+      expect(await ok("workspace", "rename", "bosses", "The bosses")).toMatchObject({ changed: true });
+      expect((await ok("workspace", "members", "list", "bosses")).members).toMatchObject([{ userId: boss.id, role: "admin" }]);
+      expect(await cli("workspace", "disable", "bosses", "--yes")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow admin") });
+      expect(await cli("workspace", "show", "init")).toMatchObject({ code: 1 });
+      expect((await ok("publish", page, "--title", "Tide of the boss")).slug).toEqual(expect.any(String));
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+      expect((await database!.pool.query("SELECT 1 FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL", [boss.id])).rows).toEqual([]);
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("login --allow workspaces opens the workspace that a person administers, and no other", async () => {
+    const { boss: lead, cli, ok } = await terminalOf("lead");
+    try {
+      await done(operator, "workspace", "create", "crew", "Crew", "--admin", lead.email);
+      await done(operator, "workspace", "create", "others", "Others", "--admin", actors.owner.id);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login");
+      await ok("login", "--allow", "workspaces");
+      expect((await ok("workspace", "show", "crew")).workspace).toMatchObject({ slug: "crew", role: "admin" });
+      expect(await ok("workspace", "rename", "crew", "The crew")).toMatchObject({ changed: true });
+      const { workspaces } = await ok("workspace", "list"), other = workspaces.find((row: { role: string }) => row.role === "member");
+      expect(workspaces).toContainEqual(expect.objectContaining({ slug: "crew", name: "The crew" }));
+      // One they are only a member of, and one they do not see.
+      expect(await cli("workspace", "show", other.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
+      for (const args of [["show", "others"], ["rename", "others", "Mine"]]) expect(await cli("workspace", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
 });

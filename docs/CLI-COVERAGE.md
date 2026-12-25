@@ -6,17 +6,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 7 | 4 | 7 |
+| Signing in and accounts | 10 | 4 | 6 |
 | Publishing and editing | 21 | 0 | 11 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 16 | 0 | 18 |
-| Folders, pins, sharing defaults | 2 | 0 | 19 |
+| Folders, pins, sharing defaults | 16 | 0 | 5 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 107 | 10 | 109 |
+| **All** | 124 | 10 | 94 |
 
 ## Signing in and accounts
 
@@ -24,7 +24,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | Sign in on this machine (a person approves in the browser) | anyone | `reslope login` |  |
 | Sign out, forget the stored token | anyone | `reslope logout` |  |
-| End this sign-in on the server too | signed-in person | Not yet |  |
+| End this sign-in on the server too | signed-in person | `reslope logout` |  |
+| Add powers to a sign-in for 30 days, to administer from the command line | signed-in person | `reslope login --allow` |  |
+| End only these powers | signed-in person | `reslope logout --powers` |  |
 | See who is signed in | anyone | `reslope whoami` | `reslope_connection` |
 | See my upload and data limits | signed-in person | `reslope whoami` | `reslope_connection` |
 | List connections on this machine | anyone | `reslope accounts list` |  |
@@ -170,25 +172,25 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List folders | signed-in person | `reslope folders list` | `reslope_folders` |
 | Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
-| Create a folder | signed-in person | Not yet |  |
-| Rename a folder | signed-in person | Not yet |  |
-| Delete a folder | signed-in person | Not yet |  |
-| Restore folders from a file | signed-in person | Not yet |  |
-| Save folders and what is in them to a file | signed-in person | Not yet |  |
-| List pinned artifacts | signed-in person | Not yet |  |
-| Pin or unpin | signed-in person | Not yet |  |
+| Create a folder | signed-in person | `reslope folders create` |  |
+| Rename a folder | signed-in person | `reslope folders rename` |  |
+| Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
+| Restore folders from a file | signed-in person | `reslope folders import --dry-run` |  |
+| Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
+| List pinned artifacts | signed-in person | `reslope pins list` |  |
+| Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` |  |
 | See my sharing defaults and where they come from | signed-in person | Not yet |  |
 | Set or clear my default audience and comments | signed-in person | Not yet |  |
-| See which folders are shared | signed-in person | Not yet |  |
-| See how a folder or the library is shared, and its link | signed-in person | Not yet |  |
-| Share a folder or the library, with a preview first | signed-in person | Not yet |  |
-| Stop sharing a folder or the library | signed-in person | Not yet |  |
-| Delete a shared folder | signed-in person | Not yet |  |
-| Move artifacts when sharing changes with the move | signed-in person | Not yet |  |
+| See which folders are shared | signed-in person | `reslope folders list` |  |
+| See how a folder or the library is shared, and its link | signed-in person | `reslope folders sharing` |  |
+| Share a folder or the library, with a preview first | signed-in person | `reslope folders share --audience --comments --yes --dry-run` |  |
+| Stop sharing a folder or the library | signed-in person | `reslope folders unshare --yes --dry-run` |  |
+| Delete a shared folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
+| Move artifacts when sharing changes with the move | signed-in person | `reslope set --folder --confirm --dry-run` |  |
 | Change access or comments of several artifacts at once | signed-in person | Not yet |  |
 | See how several artifacts are shared, in one call | signed-in person | Not yet |  |
 | Show or hide several artifacts in Discover | signed-in person | Not yet |  |
-| Move or delete several artifacts at once | signed-in person | Not yet |  |
+| Move or delete several artifacts at once | signed-in person | `reslope set SLUG... --folder`, `reslope delete SLUG... --yes --dry-run` |  |
 
 ## Comments, likes, notifications
 

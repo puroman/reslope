@@ -186,14 +186,19 @@ it("refuses an ancestor swapped for a link after walking a package", async () =>
   await expect(zipFiles(tree.files)).rejects.toThrow();
 });
 
-it("retains authentication across a redirect within one origin", async () => {
+it("retains authentication across a redirect within one server, and sends nothing to another on the same host", async () => {
+  const seen: string[] = [];
+  let location = "/a/canonical/me";
   const source = await listen((req, res) => {
-    if (req.url === "/api/v1/auth/me") res.writeHead(307, { location: "/canonical/me" }).end();
+    seen.push(req.url!);
+    if (req.url === "/a/api/v1/auth/me") res.writeHead(307, { location }).end();
     else res.end(JSON.stringify({ operator: req.headers.authorization === "Bearer fixture" }));
   });
   try {
-    const c = new ReslopeClient({ baseUrl: source.url, token: "fixture" });
+    const c = new ReslopeClient({ baseUrl: source.url + "/a", token: "fixture" });
     await expect(c.me()).resolves.toEqual({ operator: true });
+    for (location of ["/b/me", "/ab", "/a/../b", "/a/%2e%2e/b", source.url.replace("//", "//user@") + "/a/canonical/me"]) await expect(c.me(), location).rejects.toThrow("307");
+    expect(new Set(seen)).toEqual(new Set(["/a/api/v1/auth/me", "/a/canonical/me"]));
   } finally { source.close(); }
 });
 

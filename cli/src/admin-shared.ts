@@ -1,12 +1,22 @@
 /** What the groups of `reslope admin` share: who may, whole lists, careful writes and the same reports. */
 import { InvalidArgumentError } from "commander";
+import { dropPowers } from "./accounts.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
+import type { Power } from "./powers.js";
 
-const who = "From the command line, the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
+/** Who may, by the power that a command needs. */
+const who: Record<Power, string> = {
+  "admin": "An administrator of the server can use {command}: a person approves it in the browser, and it lasts 30 days. The other way is the operator token: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN.",
+  "workspaces": "An administrator of the workspace can use {command}: a person approves it in the browser, and it lasts 30 days. The other way is the operator token: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN.",
+  "sign-ins": "A person can allow it with {command} in the browser.",
+};
+/** Who can give the role that is missing. */
+const giver = { "admin": "This account does not administer the server. Whoever runs the server can add its verified address to RESLOPE_ADMIN_EMAILS.",
+  "workspaces": "This account does not administer the workspace. An administrator of the workspace or of the server can give it that role." };
 /** The most rows the server sends at once, and the most characters it searches for. */
 export const PAGE = 200;
 export const searchText = (text: string | null) => text?.slice(0, PAGE) ?? "";
@@ -50,31 +60,44 @@ export async function everyRow<T extends { id: string }>(read: (page: { limit: n
 export interface Listing<T> extends Part<T> { cursor: number; limit: number; command: string; flags: string[]; found: string; none: string }
 export interface Report<T> { title: string; before: T; after: T; effects: string[]; dryRun?: true; unchecked?: string; more?: object }
 
-export function adminTools({ io, client, emit, json, next }: Session) {
+export function adminTools({ io, client, chosen, emit, json, next, login }: Session) {
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
 
-  /** Why the server refused. Only a code that starts with token_ says that it rejects the token; otherwise this asks it once. `hint` is for a token that it accepts. */
-  async function refusal(c: ReslopeClient, error: unknown, hint?: string) {
-    const { code } = answer(error)!, refused = code?.startsWith("token_") ? code : await c.refusal();
-    const lines = !refused && hint ? [t(hint)] : [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
-    return new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
+  /** Why a command that needs this power was refused. With RESLOPE_TOKEN set, a new sign-in would not be used, so there is no `next`. */
+  async function refusal(c: ReslopeClient, error: unknown, power: Power) {
+    const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope;
+    if (code === "role_required") return new CliError([describe(error).message, t(giver[scope === "workspaces" ? scope : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
+    const scoped = code === "insufficient_scope", { refused, able } = code?.startsWith("token_") ? { refused: code } : scoped ? {} : await c.standing();
+    // Not the token but the change was refused, like removing the last administrator. Or nobody can tell.
+    if (status === 403 && !scoped && (able || refused === undefined)) return error;
+    // There may be new ones by now, and a folder that cannot be written must not hide the refusal.
+    if (refused && connection) await dropPowers(connection.id, token!).catch(() => {});
+    const allow = next("login --allow " + power), lines = [scoped ? t("This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who[power], { command: allow })];
+    if (process.env.RESLOPE_TOKEN && (scoped || refused)) lines.push(t("RESLOPE_TOKEN goes first: replace it, or unset it to use a sign-in."));
+    return new CliError(lines.join("\n"), refused || scoped ? EXIT.signIn : EXIT.failed,
+      { cause: error, code: refused ?? (scoped ? code : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
   }
-  /** Only the server decides who may. Signing in does not help, so a refusal does not advise it. */
-  async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>) {
-    const c = client(false, false);
-    if (!c.authenticated) throw new CliError(who, EXIT.signIn, { next: null });
+  /** Runs a command that needs a power. The token is the one with extra powers, or RESLOPE_TOKEN; the everyday sign-in is never sent. Only the server decides who may. */
+  async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Power = "admin") {
+    const c = client(false, false), { selection } = chosen();
+    if (!process.env.RESLOPE_TOKEN && !(selection!.empowered && [power, "admin"].some(name => selection!.powers!.scopes.includes(name)))) {
+      const allow = next("login --allow " + power), signedIn = c.authenticated;
+      throw new CliError([t(signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), t(who[power], { command: allow })].join("\n"),
+        EXIT.signIn, { code: signedIn ? "insufficient_scope" : "sign_in_required", next: signedIn ? allow : login() });
+    }
     try { return await work(c); }
     catch (error) {
-      const { status, code } = answer(error) ?? {}, powerless = status === 403 && (code === "insufficient_scope" || code === "role_required");
+      const { status, body } = answer(error) ?? {};
       // A command that knows how it ended has said so.
-      if (status !== 401 && !powerless || error instanceof CliError && error.exitCode !== undefined) throw error;
-      throw await refusal(c, error);
+      if (status !== 401 && status !== 403 || error instanceof CliError && error.exitCode !== undefined) throw error;
+      const { scope } = (body ?? {}) as { scope?: Power };
+      throw await refusal(c, error, scope && Object.hasOwn(who, scope) ? scope : power);
     }
   }
 
   /** Sends a change. Without a clear answer nobody knows whether it was saved, and `doubt` says what to do then. */
-  async function save<T extends object>(send: () => Promise<T | undefined>, { need = [], doubt = () => t("The server did not confirm the change, so it may have been saved. You can repeat the command: what is already so stays as it is.") }:
-    { need?: (keyof T)[]; doubt?: () => string | Promise<string> } = {}) {
+  async function save<T extends object>(send: () => Promise<T | undefined>, { need = [], doubt = () => t("The server did not confirm the change, so it may have been saved. You can repeat the command: what is already so stays as it is."), next }:
+    { need?: (keyof T)[]; doubt?: () => string | Promise<string>; next?: string } = {}) {
     try {
       const saved = await send();
       if (!saved || !Object.keys(saved).length || need.some(key => saved[key] == null)) throw new Error(t("The server sent an empty or incomplete answer."));
@@ -84,7 +107,7 @@ export function adminTools({ io, client, emit, json, next }: Session) {
       const { status, explained } = answer(error) ?? {};
       if (status !== undefined && status < 500 && status !== 408) throw error;
       // Without a message from the server, the client would speak of an upload to resume.
-      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error });
+      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
     }
   }
 
@@ -113,7 +136,7 @@ export function adminTools({ io, client, emit, json, next }: Session) {
       },
     };
   }
-  return { say, asAdmin, refusal, save, reports };
+  return { say, asAdmin, save, reports };
 }
 export type AdminTools = ReturnType<typeof adminTools>;
 export type Save = AdminTools["save"];
