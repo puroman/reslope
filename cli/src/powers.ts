@@ -13,7 +13,7 @@ import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
   "admin": "the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded",
-  "workspaces": "the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove",
+  "workspaces": "the workspaces you administer: reslope workspace show, rename, defaults and members",
   "sign-ins": "your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect",
   "artifacts": "who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you download each one with reslope admin artifacts export, and admin includes it",
 };
@@ -28,7 +28,7 @@ export const powerList = () => names.map(name => `${name} (${t(POWERS[name])})`)
 export const covers = (scopes: string[], need: Need) => scopes.includes(need === "download" ? "artifacts" : need) || need === "workspaces" && scopes.includes("admin");
 /** The one place that says which commands use extra powers: a command or its group, and the power that it needs. */
 const USES: Record<string, Need> = { "admin": "admin", "admin artifacts export": "download", "admin artifacts access": "artifacts", "workspace": "workspaces", "workspace list": "admin",
-  "workspace create": "admin", "workspace disable": "admin", "workspace enable": "admin", "workspace members add": "admin",
+  "workspace create": "admin", "workspace disable": "admin", "workspace enable": "admin",
   "tokens list": "sign-ins", "tokens revoke": "sign-ins", "apps": "sign-ins", "connectors disconnect": "sign-ins" };
 /** The power that a command uses, named by its words. The nearest group counts. */
 export const powerFor = (command: string): Need | undefined => USES[command] ?? (command.includes(" ") ? powerFor(command.slice(0, command.lastIndexOf(" "))) : undefined);

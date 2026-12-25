@@ -446,7 +446,7 @@ Options:
   --dry-run   show what would change, and change nothing
   --yes       do it without asking
   -h, --help  display help for command
-The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here. Administrators of the workspace or of the server can do it on the website. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
+The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each
@@ -2177,7 +2177,7 @@ Options:
   --allow <powers>  add powers for 30 days to the sign-in you have, with commas
                     or repeated: admin, workspaces, sign-ins, artifacts
   -h, --help        display help for command
---allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you download each one with reslope admin artifacts export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, rename, defaults and members); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you download each one with reslope admin artifacts export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
   "reslope logout": "Usage: reslope logout [options]
 
 Forget the stored tokens for this server, and end them there
@@ -2969,7 +2969,7 @@ Commands:
   members                              List the members of a workspace, add and
                                        remove them, and change their role
   help [command]                       display help for command
-show, rename, defaults, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin.",
+show, rename, defaults and members work with --allow workspaces in the workspaces you administer. create, disable and enable need --allow admin.",
   "reslope workspace create": "Usage: reslope workspace create [options] <slug> <name>
 
 Create a workspace with its first administrator. Its slug and ID can never be
@@ -3016,8 +3016,9 @@ Options:
                       "private", "team", "login", "unlisted", "public")
   --comments <state>  whether readers may comment; left out, it stays as it is
                       (choices: "on", "off")
-  --viewers <right>   whether viewers may edit, and read the source; also
-                      changes existing artifacts (choices: "view", "edit")
+  --viewers <right>   whether viewers may edit, and read the source, or inherit
+                      to follow the server; also changes existing artifacts
+                      (choices: "view", "edit", "inherit")
   --dry-run           show what would change, and change nothing
   --yes               do it without asking
   -h, --help          display help for command
@@ -3031,7 +3032,7 @@ Audiences:
 
 With --viewers edit, viewers may change the content and read its source. This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner. Whoever can open an artifact can download it, with either setting.
 
-It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost.",
+It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and whenever viewers may edit after it; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost.",
   "reslope workspace defaults show": "Usage: reslope workspace defaults show [options] <workspace>
 
 Show the access that new artifacts in a workspace start with, and whether
@@ -3100,7 +3101,7 @@ Options:
                  "member", "admin")
   --dry-run      show what would happen, and send no change
   -h, --help     display help for command
-Without --role they become a member. The person must have signed in once with a verified address. If several accounts have it, name one by its user ID; a server without the feature exact-account (reslope server info) then adds none of them. Guests cannot be added. Their default workspace stays as it is.",
+Without --role they become a member. The person must have signed in once with a verified address. If several accounts have it, name one by its user ID; a server without the feature exact-account (reslope server info) then adds none of them. If you administer only the workspace, give the address: the server takes the account that has confirmed it, the oldest if there are several. Guests cannot be added. Their default workspace stays as it is.",
   "reslope workspace members list": "Usage: reslope workspace members list [options] <workspace>
 
 List members with their role, number of artifacts, default workspace, and what

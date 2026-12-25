@@ -1886,6 +1886,12 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await ok("workspace", "rename", "crew", "The crew")).toMatchObject({ changed: true });
       const { workspaces } = await ok("workspace", "list"), other = workspaces.find((row: { role: string }) => row.role === "member");
       expect(workspaces).toContainEqual(expect.objectContaining({ slug: "crew", name: "The crew" }));
+      // They add somebody by the address, as the server has it.
+      const { team } = actors, address = "member@team.example.test";
+      expect(await cli("workspace", "members", "add", "crew", team.id)).toMatchObject({ code: 2, value: undefined });
+      expect(await cli("workspace", "members", "add", "crew", "nobody@elsewhere.example")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
+      expect(await ok("workspace", "members", "add", "crew", address.toUpperCase())).toMatchObject({ changed: true, member: { userId: team.id, role: "member" } });
+      expect(await ok("workspace", "members", "add", "crew", address)).toMatchObject({ changed: false, member: { userId: team.id } });
       // One they are only a member of, and one they do not see.
       expect(await cli("workspace", "show", other.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
       for (const args of [["show", "others"], ["rename", "others", "Mine"]]) expect(await cli("workspace", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
@@ -1981,6 +1987,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await mine("set", id, "--viewers", "edit", "--comments", "off", "--yes")).toMatchObject({ changed: true, comments: false, viewers: "edit", before: { comments: true, viewers: "view" } });
       expect(await reader(fresh)).toBe("edits");
       expect(await mine("show", id)).toMatchObject({ audience: "team", comments: false, inherited: false, viewers: "edit", viewersInherited: false });
+      expect(await mine("set", id, "--viewers", "inherit", "--yes")).toMatchObject({ changed: true, viewers: "edit", viewersInherited: true });
+      expect(await mine("show", id)).toMatchObject({ viewers: "edit", viewersInherited: true });
       // What closes goes first: nothing is open to more people while viewers may still edit.
       const calls = vi.spyOn(globalThis, "fetch");
       try {

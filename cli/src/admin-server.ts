@@ -230,7 +230,7 @@ const tasks: Record<string, Task> = {
     failed: ({ errors }) => n(errors),
   },
 };
-/** As in packages/ui/admin/system.tsx. One request reads for about 25 seconds. */
+/** One request reads for about 25 seconds. */
 const PASSES = 40;
 
 function maintenance(admin: Command, { emit, confirmation }: Session, { asAdmin, save, say }: AdminTools) {
