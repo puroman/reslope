@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const at = path => join(import.meta.dirname, path);
 const icons = ["arrow-left", "check", "chevron-right", "chevrons-up-down", "circle-alert", "circle-arrow-up", "circle-x", "cloud-off", "globe",
-  "key-round", "loader-circle", "lock-open", "log-out", "plus", "server", "settings", "trash", "user-plus", "user-round-check", "users"];
+  "key-round", "loader-circle", "lock-open", "log-out", "panel-left", "plus", "server", "settings", "trash", "user-plus", "user-round-check", "users"];
 
 /** Bundles the main process, which Electron runs with its own Node.js, and the app's own view with its preload script. Adds the web interface. */
 export async function build() {
