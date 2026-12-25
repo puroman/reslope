@@ -9,7 +9,6 @@ export const fieldset = cn(stack, "m-0 border-0 p-0");
 
 export const small = cn(smallText, "text-(--color-text-secondary)");
 export const hint = cn(small, "m-0");
-export const successText = cn(smallText, "m-0 text-success");
 
 /** Over the text of a dialog, a menu is not see-through. */
 export const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
