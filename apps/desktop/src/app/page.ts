@@ -169,7 +169,7 @@ function addScreen() {
 }
 
 /** What a sign-in that did not work, or a session that cannot be used, looks like. `declined` and `expired` are one screen in the prototype. */
-function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, isNew, another, there }: Omit<SigningIn, "step">): Child[] {
+function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, isNew, there }: Omit<SigningIn, "step">): Child[] {
   const say = (drawing: string, tone: string, title: string, text: string) => [glyph(drawing, tone), h("h1", {}, title), h("p", {}, text)];
   const added = isNew ? " " + t("Nothing was added.") : "";
   switch (step) {
@@ -188,9 +188,7 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
       ? t("The app keeps it only in a password store, such as GNOME Keyring or KWallet. This computer offers “{keychain}”, or the store is locked.", { keychain: state.keychain })
       : t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now."));
-    case "off": return say("circle-alert", "warn", t("Sign-in isn’t set up on this server"),
-      // The library is open without an account, so there it is only the second account that cannot be had.
-      (another ? "" : t("The app can’t open this library until it is.") + " ") + t("Ask the person who runs the server to set up sign-in."));
+    case "off": return say("circle-alert", "warn", t("Sign-in isn’t set up on this server"), t("Ask the person who runs the server to set up sign-in."));
   }
 }
 

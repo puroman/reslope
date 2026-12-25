@@ -22,7 +22,7 @@ export interface Platform {
 
 /** What went wrong, as facts for a screen. Never text from the server. */
 export type Failure = { ok: false } & (
-  /** No answer, a server error or a timeout. Nothing was lost: try again. */
+  /** No answer, a server error, a timeout, or a proxy without its server. Nothing was lost: try again. */
   | { reason: "offline" }
   /** Too many requests. Wait this many seconds. */
   | { reason: "busy"; retryAfter: number }
@@ -151,14 +151,21 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     body: new URLSearchParams({ client_id: clientId, ...fields }).toString(),
   });
 
-  async function tooOld(baseUrl: string): Promise<Failure> {
-    const release = (await ask(platform.send, baseUrl, "/api/v1/instance", { credentials: "omit" }))?.body?.release;
+  const instanceOf = (baseUrl: string) => ask(platform.send, baseUrl, "/api/v1/instance", { credentials: "omit" });
+
+  function tooOld(instance: Answer | null): Failure {
+    const release = instance?.body?.release;
     return { ok: false, reason: "too-old", ...(/^\d+\.\d+\.\d+[\w.+-]{0,40}$/.test(release) && { release }) };
   }
 
   async function refusal(baseUrl: string, answer: Answer | null): Promise<Failure> {
     if (answer?.status === 429) return { ok: false, reason: "busy", retryAfter: answer.retryAfter };
-    return answer?.status === 404 ? tooOld(baseUrl) : failed("offline");
+    if (answer?.status !== 404) return failed("offline");
+    // A proxy says the same while the server behind it is away. Only the server itself can say that it lacks something.
+    const instance = await instanceOf(baseUrl), { displayName, signInEnabled, apiVersions, features } = instance?.body ?? {};
+    const lists = (list: unknown, name: string) => Array.isArray(list) && list.includes(name);
+    const valid = instance?.status === 200 && typeof displayName === "string" && typeof signInEnabled === "boolean";
+    return valid && !(lists(apiVersions, "1") && lists(features, "app-session")) ? tooOld(instance) : failed("offline");
   }
 
   /** `refused` is what the server's `invalid_grant` means for this request. */
@@ -171,7 +178,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     }
     if (answer?.status === 400 && error === "invalid_grant") return failed(refused);
     // A server from before 0.3.1 does not know the app.
-    if (answer?.status === 401 && error === "invalid_client") return tooOld(baseUrl);
+    if (answer?.status === 401 && error === "invalid_client") return tooOld(await instanceOf(baseUrl));
     return refusal(baseUrl, answer);
   }
 
@@ -272,7 +279,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       }
       if (error === "access_denied") return failed("declined");
       // The server does not accept what every server since 0.3.1 accepts.
-      if (error || !code) return tooOld(baseUrl);
+      if (error || !code) return tooOld(await instanceOf(baseUrl));
       const issued = await exchange(baseUrl,
         { grant_type: "authorization_code", redirect_uri: redirectUri, code, code_verifier: proof.verifier }, "expired");
       if (!issued.ok) return issued;

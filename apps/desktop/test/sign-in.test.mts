@@ -616,6 +616,7 @@ it("says which side is too old when a person opens a server or signs in to it, a
     [{ release: "0.2.4" }, "This server runs an older Reslope", tooOld],
     [{ apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }, "This app is too old for this server", tooNew],
   ] as const) {
+    await quiet();
     pretend(instance, ...session);
     try {
       await ask("run", 1, "void location.reload()");
@@ -632,7 +633,7 @@ it("says which side is too old when a person opens a server or signs in to it, a
     [{ release: "0.2.4" }, "This server runs Reslope 0.2.4", tooOld],
     [{ apiVersions: ["2"], features: ["app-session"] }, "This app is too old for this server", tooNew],
     [{ apiVersions: ["1"], features: ["app-session"], signInEnabled: false }, "Sign-in isn’t set up on this server",
-      "The app can’t open this library until it is. Ask the person who runs the server to set up sign-in."],
+      "Ask the person who runs the server to set up sign-in."],
   ] as const) {
     pretend(instance, "/api/v1/auth/app-session");
     try {
@@ -644,6 +645,33 @@ it("says which side is too old when a person opens a server or signs in to it, a
     } finally { server.answerInstead(null); }
   }
   assert.equal(opened.length, count);
+});
+
+it("does not call a server too old while a proxy answers 404 in its place", async () => {
+  await startFresh();
+  const owner = server.browser("owner"), token = "/oauth/token";
+  await enterAddress();
+  const back = await owner.approve(await browserOpens());
+  let refused = 0;
+  server.answerInstead((path, response) => path === token && !refused++ && !!response.writeHead(404).end("Not found"));
+  try {
+    await fetch(back);
+    await eventually(() => shows("h1"), `No answer from ${host()}`);
+    await press("Try again");
+    await fetch(await owner.approve(await browserOpens(1)));
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+  } finally { server.answerInstead(null); }
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await quiet();
+  server.answerInstead((_path, response) => !!response.writeHead(404).end("Not found"));
+  try {
+    await ask("run", 1, "void location.reload()");
+    await eventually(() => shows("h1"), "This server can’t be reached.");
+  } finally { server.answerInstead(null); }
+  await press("Try again");
+  await eventually(() => shows("h1"), null);
+  await showsPage(1, "Owned 13");
 });
 
 it("says that the person signed out only if they did, also after a sign-in that did not work out", async () => {
