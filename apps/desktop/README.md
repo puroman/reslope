@@ -171,7 +171,7 @@ The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libs
 
 ## Packing the app
 
-After `parts`, this makes the app as people will install it, for the computer you are on, and tries it:
+This makes the app as people will install it, for the computer you are on, and tries it. It makes the parts first, so that none of them is an old one:
 
 ```sh
 bun run --cwd apps/desktop package
