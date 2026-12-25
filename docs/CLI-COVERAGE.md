@@ -10,13 +10,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publishing and editing | 21 | 0 | 11 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
-| Access to one artifact | 16 | 0 | 18 |
-| Folders, pins, sharing defaults | 16 | 0 | 5 |
+| Access to one artifact | 18 | 0 | 16 |
+| Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 124 | 10 | 94 |
+| **All** | 131 | 10 | 87 |
 
 ## Signing in and accounts
 
@@ -133,13 +133,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
 | Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
-| Open to every signed-in person, not only the workspace | editor | Not yet |  |
+| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` |  |
 | Protect the main link with a passcode | editor | Not yet |  |
 | Read the main passcode again | editor | Not yet |  |
 | Replace the main passcode | editor | Not yet |  |
 | Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
 | Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
-| See where the current access comes from | editor | Not yet |  |
+| See where the current access comes from | editor | `reslope access show` |  |
 | Follow the folder or default sharing again | editor | Not yet |  |
 | Stop all sharing at once | owner | Not yet |  |
 | See who has access | editor | Not yet |  |
@@ -179,17 +179,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
 | List pinned artifacts | signed-in person | `reslope pins list` |  |
 | Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` |  |
-| See my sharing defaults and where they come from | signed-in person | Not yet |  |
-| Set or clear my default audience and comments | signed-in person | Not yet |  |
+| See my sharing defaults and where they come from | signed-in person | `reslope defaults show` |  |
+| Set or clear my default audience and comments | signed-in person | `reslope defaults set --audience --comments --yes --dry-run`, `reslope defaults clear` |  |
 | See which folders are shared | signed-in person | `reslope folders list` |  |
 | See how a folder or the library is shared, and its link | signed-in person | `reslope folders sharing` |  |
 | Share a folder or the library, with a preview first | signed-in person | `reslope folders share --audience --comments --yes --dry-run` |  |
 | Stop sharing a folder or the library | signed-in person | `reslope folders unshare --yes --dry-run` |  |
 | Delete a shared folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
 | Move artifacts when sharing changes with the move | signed-in person | `reslope set --folder --confirm --dry-run` |  |
-| Change access or comments of several artifacts at once | signed-in person | Not yet |  |
-| See how several artifacts are shared, in one call | signed-in person | Not yet |  |
-| Show or hide several artifacts in Discover | signed-in person | Not yet |  |
+| Change access or comments of several artifacts at once | signed-in person | `reslope access set --audience --comments --yes --dry-run` |  |
+| See how several artifacts are shared, in one call | signed-in person | `reslope access show` |  |
+| Show or hide several artifacts in Discover | signed-in person | `reslope access set --discover --no-discover` |  |
 | Move or delete several artifacts at once | signed-in person | `reslope set SLUG... --folder`, `reslope delete SLUG... --yes --dry-run` |  |
 
 ## Comments, likes, notifications

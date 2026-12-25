@@ -35,8 +35,8 @@ Commands:
                                    preview.png or static preview.html, or set it
                                    with reslope preview after publishing.
   access [options] <slug> [state]  Inspect or change who can open an artifact's
-                                   main link; manage independent links with
-                                   access links
+                                   main link; change several with access set;
+                                   manage independent links with access links
   update [options] <slug> [path]   Replace an artifact's contents, edit its
                                    capabilities, or rename it
   push [options] [dir]             Publish a folder. The first push creates an
@@ -73,6 +73,8 @@ Commands:
   folders                          Organize the connected personal account's
                                    library; operator credentials have no
                                    personal folders
+  defaults                         The access that my new artifacts start with,
+                                   in each workspace
   pins                             Pin artifacts to the top of my library; only
                                    I see my pins
   grep [options] <pattern> <slug>  Find literal text inside one remote artifact
@@ -141,24 +143,28 @@ Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
   "reslope access": "Usage: reslope access [options] [command] <slug> [state]
 
-Inspect or change who can open an artifact's main link; manage independent links
-with access links
+Inspect or change who can open an artifact's main link; change several with
+access set; manage independent links with access links
 
 Arguments:
   slug
-  state               private | team (your organization / company sign-in) |
-                      unlisted (link access, not discoverable) | public
-                      (discoverable)
+  state                    private | team (your organization / company sign-in)
+                           | unlisted (link access, not discoverable) | public
+                           (discoverable)
 
 Options:
-  --viewers <choice>  whether signed-in people who can open it may edit: edit,
-                      view or inherit (the default)
-  -h, --help          display help for command
+  --viewers <choice>       whether signed-in people who can open it may edit:
+                           edit, view or inherit (the default)
+  -h, --help               display help for command
 
 Commands:
-  links               Advanced: independent links with their own access and
-                      isolated discussion
-For an artifact outside the workspace of an organization, team means every signed-in person except guests. folders share calls these people login, and refuses team for an account without an organization.",
+  set [options] <slug...>  Change who can open several artifacts, or their
+                           comments, together or not at all
+  show <slug...>           Show who can open my artifacts, whether readers may
+                           comment, and where that comes from
+  links                    Advanced: independent links with their own access and
+                           isolated discussion
+For an artifact outside the workspace of an organization, team means every signed-in person except guests. access set and folders share call these people login, and refuse team without an organization.",
   "reslope access links": "Usage: reslope access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
@@ -231,6 +237,45 @@ Options:
   --dry-run              show the link before and after, and send nothing
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
+  "reslope access set": "Usage: reslope access set [options] <slug...>
+
+Change who can open several artifacts, or their comments, together or not at all
+
+Arguments:
+  slug                artifact identifiers, up to 12
+
+Options:
+  --audience <who>    who can open it; left out, it stays as it is (choices:
+                      "private", "team", "login", "unlisted", "public")
+  --comments <state>  whether readers may comment; left out, it stays as it is
+                      (choices: "on", "off")
+  --dry-run           show what would change, and change nothing
+  --yes               do it without asking
+  --discover          with --audience unlisted: list them in Discover too, which
+                      is the same as public
+  --no-discover       with --audience unlisted: not in Discover, as without this
+                      option
+  -h, --help          display help for command
+
+Audiences:
+  private   only you, and people whom you gave access
+  team      members of the workspace of each artifact, except guests
+  login     every signed-in person on this server, except guests
+  unlisted  anyone who has the link, without signing in
+  public    everybody, and it is listed in Discover
+
+It always shows first how each artifact changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An artifact that changes counts as set by hand from then on, so it no longer follows its folder, your library or your defaults. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
+  "reslope access show": "Usage: reslope access show [options] <slug...>
+
+Show who can open my artifacts, whether readers may comment, and where that
+comes from
+
+Arguments:
+  slug        identifiers of my own artifacts, up to 100
+
+Options:
+  -h, --help  display help for command
+It comes from your own choice (manual), a shared folder (folder), your shared library (all) or the sharing defaults (default). What came from the defaults stays when the defaults change. Exit code 5: some are not there or not your own; each is named. For an artifact of somebody else, use access SLUG.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each
@@ -892,6 +937,61 @@ Options:
   --as <level>       narrow your data access (choices: "view", "interact",
                      "admin")
   -h, --help         display help for command",
+  "reslope defaults": "Usage: reslope defaults [options] [command]
+
+The access that my new artifacts start with, in each workspace
+
+Options:
+  -h, --help       display help for command
+
+Commands:
+  show [options]   Show the access that my new artifacts start with, and the
+                   default of the workspace
+  set [options]    Choose the access that my new artifacts start with
+  clear [options]  Give up my own choice, so that the default of the workspace
+                   counts again
+  help [command]   display help for command",
+  "reslope defaults clear": "Usage: reslope defaults clear [options]
+
+Give up my own choice, so that the default of the workspace counts again
+
+Options:
+  --workspace <id>  workspace ID (default: your default workspace)
+  --dry-run         show what would change, and change nothing
+  --yes             do it without asking
+  -h, --help        display help for command
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+  "reslope defaults set": "Usage: reslope defaults set [options]
+
+Choose the access that my new artifacts start with
+
+Options:
+  --audience <who>    who can open it; left out, it stays as it is (choices:
+                      "private", "team", "login", "unlisted", "public")
+  --comments <state>  whether readers may comment; left out, it stays as it is
+                      (choices: "on", "off")
+  --workspace <id>    workspace ID (default: your default workspace)
+  --dry-run           show what would change, and change nothing
+  --yes               do it without asking
+  -h, --help          display help for command
+
+Audiences:
+  private   only you, and people whom you gave access
+  team      members of the workspace of each artifact, except guests
+  login     every signed-in person on this server, except guests
+  unlisted  anyone who has the link, without signing in
+  public    everybody, and it is listed in Discover
+
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+  "reslope defaults show": "Usage: reslope defaults show [options]
+
+Show the access that my new artifacts start with, and the default of the
+workspace
+
+Options:
+  --workspace <id>  workspace ID (default: your default workspace)
+  -h, --help        display help for command
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing.",
   "reslope delete": "Usage: reslope delete [options] <slug...>
 
 Delete artifacts you own. Several are shown first, and need a yes

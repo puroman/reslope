@@ -968,6 +968,49 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await reslope(operator, "folders", "sharing", "all")).toMatchObject({ code: 1, value: undefined });
   });
 
+  it("opens and closes several artifacts at once, and a changed default leaves existing ones alone", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), publish = async (title: string): Promise<string> => (await mine("publish", page, "--title", title)).slug;
+    const first = await publish("Several tides one"), second = await publish("Several tides two"), foreign = (await done("owner", "publish", page, "--title", "Several tides foreign")).slug;
+    const seen = (slugs = [first, second], account: FeedAccount = "team") => Promise.all(slugs.map(async slug => (await get(account, "/api/v1/artifacts/" + slug)).status));
+    const shown = async (...slugs: string[]) => (await mine("access", "show", ...slugs)).artifacts.map((row: { audience: string; source: string }) => [row.audience, row.source]);
+    expect(await shown(first, second)).toEqual([["private", "default"], ["private", "default"]]);
+    expect(await mine("access", "set", first, second, "--audience", "login", "--dry-run")).toMatchObject({ dryRun: true, changing: 2, openToMore: 2 });
+    expect(await seen()).toEqual([404, 404]);
+    const opened = await mine("access", "set", first, second, "--audience", "login", "--yes");
+    expect([opened.changed, opened.stopFollowing.sort()]).toEqual([true, [first, second].sort()]);
+    expect(await seen()).toEqual([200, 200]);
+    expect(await mine("access", "set", first, second, "--audience", "login", "--yes")).toMatchObject({ changed: false });
+    // One that is somebody else's stops all of them, and is named.
+    expect(await reslope("collaborator", "access", "set", first, foreign, "nowhere", "--audience", "private", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringMatching(new RegExp(foreign + ": .*nowhere: it is not there")) });
+    expect(await seen()).toEqual([200, 200]);
+    expect(await reslope("collaborator", "access", "show", first, foreign)).toMatchObject({ code: 5, value: { artifacts: [{ slug: first, audience: "login", source: "manual" }], notFound: [foreign] } });
+    await mine("access", "set", first, "--audience", "public", "--yes");
+    expect(await shown(first, second)).toEqual([["public", "manual"], ["login", "manual"]]);
+    expect(await mine("access", "set", first, second, "--audience", "unlisted", "--yes")).toMatchObject({ changing: 2, openToMore: 1 });
+    expect(await shown(first, second)).toEqual([["unlisted", "manual"], ["unlisted", "manual"]]);
+    await mine("access", "set", first, second, "--audience", "private", "--comments", "off", "--yes");
+    expect(await seen()).toEqual([404, 404]);
+    expect(await seen([first, second], "collaborator")).toEqual([200, 200]);
+
+    const old = await publish("Several tides three");
+    expect(await mine("defaults", "show")).toMatchObject({ audience: "private", inherited: true });
+    expect(await reslope("collaborator", "defaults", "set", "--audience", "login")).toMatchObject({ code: 2, value: undefined });
+    expect(await mine("defaults", "set", "--audience", "login", "--yes")).toMatchObject({ changed: true, audience: "login", inherited: false, openToMore: true });
+    const fresh = await publish("Several tides four");
+    expect(await shown(old, fresh)).toEqual([["private", "default"], ["login", "default"]]);
+    expect(await seen([old, fresh])).toEqual([404, 200]);
+    // Only leaving a shared folder gives the older one the new default.
+    const { folder: { id } } = await mine("folders", "create", "Several tides");
+    await mine("set", old, "--folder", id);
+    await mine("folders", "share", id, "--audience", "private", "--yes");
+    expect(await seen([old])).toEqual([404]);
+    await mine("folders", "delete", id, "--yes");
+    expect(await seen([old])).toEqual([200]);
+    expect(await mine("defaults", "clear")).toMatchObject({ changed: true, audience: "private", inherited: true, openToMore: false });
+    expect(await seen([old, fresh])).toEqual([200, 200]);
+    expect(await reslope(operator, "defaults", "show")).toMatchObject({ code: 1, value: undefined });
+  });
+
   it("admin apply --prune removes the member and the tag group that were deleted from the file", async () => {
     const { collaborator, team, owner } = actors, file = join(dir, "prune.yaml"), write = (content: unknown) => writeFileSync(file, JSON.stringify(content));
     const { workspace: { id } } = await workspace("create", "orchard", "Orchard", "--admin", collaborator.id);

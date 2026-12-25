@@ -172,10 +172,13 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
         if (unwrapped !== value) cmd.setOptionValue(name, unwrapped);
       }
     }
-    await takeOver();
     const name = action.name();
     const words = [name];
     for (let group = action.parent; group && group !== program; group = group.parent) words.unshift(group.name());
+    // The parser gives an option of a group to the group, wherever it stands, and no command in the group reads it there.
+    for (let group = action.parent; group && group !== program; group = group.parent) for (const option of group.options) if (group.getOptionValue(option.attributeName()) !== undefined)
+      usage(t("{flag} does nothing with {command}, so nothing was sent. It is for one artifact: reslope {group} SLUG {flag} VALUE, for example --viewers view", { flag: option.long!, command: words.join(" "), group: group.name() }));
+    await takeOver();
     if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", command: words.join(" ") });
   });
   const json = () => !!program.opts().json;
@@ -563,10 +566,10 @@ function publishing(s: Session) {
   const states = t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)");
   program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
     .argument("<slug>").argument("[state]", states).action(setAccess);
-  program.command("access").description(t("Inspect or change who can open an artifact's main link; manage independent links with access links"))
+  program.command("access").description(t("Inspect or change who can open an artifact's main link; change several with access set; manage independent links with access links"))
     .argument("<slug>").argument("[state]", states)
     .option("--viewers <choice>", t("whether signed-in people who can open it may edit: edit, view or inherit (the default)"))
-    .addHelpText("after", t("For an artifact outside the workspace of an organization, team means every signed-in person except guests. folders share calls these people login, and refuses team for an account without an organization."))
+    .addHelpText("after", t("For an artifact outside the workspace of an organization, team means every signed-in person except guests. access set and folders share call these people login, and refuse team without an organization."))
     .action(setAccess);
   async function setAccess(slug: string, state?: AccessLevel, { viewers }: { viewers?: ViewerAccess } = {}) {
       if (state && !accessLevels.includes(state)) usage("state must be private, team, unlisted or public");

@@ -39,11 +39,9 @@ Wait for a new version, or for a change of the data | versions wait SLUG
 What may I do with this artifact, and why | access explain SLUG
 See who made each version | versions list (author column)
 Compare two versions | versions diff SLUG A B
-Open to every signed-in person, not only the workspace | access set SLUG login
-Protect the main link with a passcode | access set SLUG passcode
+Protect the main link with a passcode | access set SLUG --passcode
 Read the main passcode again | access passcode SLUG --out FILE
 Replace the main passcode | access passcode SLUG --reset
-See where the current access comes from | access show SLUG
 Follow the folder or default sharing again | access follow SLUG
 Stop all sharing at once | access stop SLUG
 See who has access | access people SLUG
@@ -57,11 +55,6 @@ List what I can manage | access managed
 Manage someone else's artifact with a reason | --reason TEXT
 Look up a person by name or address | people search TEXT
 See what administrators did to an artifact | audit SLUG
-See my sharing defaults and where they come from | defaults show
-Set or clear my default audience and comments | defaults set
-Change access or comments of several artifacts at once | access set SLUG... AUDIENCE --dry-run
-See how several artifacts are shared, in one call | access show SLUG...
-Show or hide several artifacts in Discover | access set SLUG... --discover
 Search comments, or only those I took part in | comments list --query --participated
 Filter comments: unread, mentions me, answered, by author, over all links | comments list --unread --mentioned --answered --author
 Count comments, by place, author and version | comments summary SLUG
