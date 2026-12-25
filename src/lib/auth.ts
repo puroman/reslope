@@ -32,6 +32,15 @@ export async function assertCanCreate(request: Request) {
   if (!await resolveSession(request)) throw new AuthError("Sign in to create a site");
 }
 
+/** An ended token is an error at every address, not only where somebody has to be signed in. */
+export async function assertTokenNotEnded(request: Request) {
+  const personal = publishTokenFromRequest(request);
+  if (!personal) return;
+  const { getPublishToken } = await import("@/lib/db-accounts");
+  const row = await getPublishToken(sha256hex(personal));
+  if (row?.expiresAt != null && row.revokedAt == null && row.expiresAt <= Date.now()) rejectBearer(true, "expired");
+}
+
 export async function assertPresentedBearerAlive(request: Request, session: Session | null) {
   if (session) return;
   const access = oauthAccessTokenFromRequest(request);

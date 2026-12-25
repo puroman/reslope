@@ -2,6 +2,7 @@ import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
 import { assertPresentedBearerAlive, AuthError, EditForbiddenError, InsufficientScopeError } from "@/lib/auth";
 import { sha256hex } from "@/lib/crypto";
 import * as accounts from "@/lib/db-accounts";
+import { scopeList } from "@/lib/delegation/token-scopes";
 import { createPublishTokenSecret } from "@/lib/publish-token";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
@@ -13,7 +14,8 @@ const create = personalTokens(accounts, createPublishTokenSecret, sha256hex, () 
 export async function GET(request: Request) {
   try {
     const rows = await accounts.listPublishTokens(await browserAccount(request));
-    const tokens = rows.map(({ name, createdAt, lastUsedAt, id }) => ({ id, name, createdAt, lastUsedAt }));
+    const tokens = rows.map(({ name, createdAt, lastUsedAt, id, scopes, expiresAt }) =>
+      ({ id, name, createdAt, lastUsedAt, scopes: scopeList(scopes), expiresAt }));
     return json({ tokens });
   } catch (error) { return errorResponse(error); }
 }
