@@ -62,8 +62,8 @@ export function Shell() {
   const listing = "presentation" in data ? data.presentation : undefined;
   const landing = data.page === "home" && data.instance?.signInEnabled && !listing && !recent;
   const errors = {
-    "not-found": { title: t("Page not found"), description: t("Check the address or return to the home page.") },
-    forbidden: { title: t("Access denied"), description: t("You do not have access to this page.") },
+    "not-found": { title: t("Page not found"), description: t("Check the address, or go to your library.") },
+    forbidden: { title: t("Access denied"), description: t("Your account cannot open this page.") },
     gone: { title: t("Artifact unavailable"), description: t("This artifact is no longer available.") },
     unavailable: { title: t("Could not load this page"), description: undefined },
   };

@@ -117,7 +117,7 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
           title={preview ? t("Back to editing") : t("Preview comment style")} onClick={composer.togglePreview}><Eye /></Button>
       </ImageUploads>}
       <div className="comment-compose-footer ms-auto flex items-center gap-2">
-        {written && <span className={cn("text-muted-foreground max-sm:hidden", microText)} title={t("Draft saved in this tab")}>{saved && t("Draft saved")}</span>}
+        {written && <span className={cn("text-muted-foreground max-sm:hidden", microText)} title={t("Draft kept in this tab")}>{saved && t("Draft saved")}</span>}
         {written && kind !== "edit" && <Button variant="ghost" size="xs" className={cn(draftButton, microText, "sm:text-2xs/4")} disabled={busy} onClick={onDiscard}>{t("Discard draft")}</Button>}
         {kind === "edit" ? <>
           <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>{t("Cancel")}</Button>
@@ -133,7 +133,7 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
       <p className="m-0">{t("Latest saved comment:")}</p>
       <blockquote className="m-0 max-h-30 overflow-auto wrap-anywhere whitespace-pre-wrap">{conflict.content.state === "visible" ? conflict.content.body : t("This comment was deleted.")}</blockquote>
       {conflict.content.state === "visible" && <Button type="button" variant="secondary" size="sm" onClick={onAcceptConflict}>
-        {t("Keep my draft and use this revision")}
+        {t("Go on with my text")}
       </Button>}
     </div>}
   </form>;

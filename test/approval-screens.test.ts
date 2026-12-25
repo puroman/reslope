@@ -62,7 +62,7 @@ it("preserves an authorization query exactly and omits disabled guest sign-in", 
 });
 
 it("shows an invalid request as text and only links home", async () => {
-  const message = "<Example> asked to be sent back to an address it did not register. Nothing was sent to it.";
+  const message = "<Example> wants the answer at an address that it did not register. It received nothing.";
   await show(h(AuthorizationPage, { basename, t, result: { kind: "invalid", title: "Invalid request", message } }));
   expect(host.textContent).toContain(message);
   expect(host.querySelector("form, example")).toBeNull();

@@ -78,6 +78,22 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await shot("mobile-disconnected");
 });
 
+test("keeps the buttons of the bar 44px apart under a finger", { timeout: 30_000 }, async t => {
+  const api = await startFixtureApi(t);
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${api.apiUrl}/?scope=owned&q=a`);
+  await page.waitForSelector(".notification-bell");
+  await page.waitForSelector('.app-head [aria-label="Clear filters"]');
+  const middles = await page.$$eval(".app-head button, .app-head .account-trigger", nodes => nodes.filter(node => node.checkVisibility())
+    .map(node => { const { left, right } = node.getBoundingClientRect(); return (left + right) / 2; }).filter((middle, index, all) => all.indexOf(middle) === index).slice(1));
+  assert.ok(middles.length >= 4, `${middles}`);
+  middles.slice(1).forEach((middle, index) => assert.ok(middle - middles[index]! >= 44, `${middles}`));
+});
+
 test("keeps the file chosen for upload when the bar becomes narrow", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
@@ -639,7 +655,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.goto(api.apiUrl + "/s/public-a");
     await page.locator(".reader-indicator").click();
     const trigger = ".reader-share";
-    const search = 'input[aria-label="Add people by name or email"]';
+    const search = 'input[aria-label="Add a person by name or email"]';
     const audience = ".unified-audience button";
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
     const status = (text: string) => page.waitForFunction(value => [...document.querySelectorAll('[role="status"], .ds-toast-title')].some(el => el.textContent.trim() === value), {}, text);
@@ -664,7 +680,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     const position = await page.$eval(".unified-share", el => el.getBoundingClientRect().top);
     await page.type(search, "ana");
     await button("Add Ana Ruiz").click();
-    await status("Ana Ruiz can view. Link access unchanged.");
+    await status("Ana Ruiz can now view. The link stays as it is.");
     if (width === 1440) assert.equal(await page.$eval(".unified-share", el => el.getBoundingClientRect().top), position);
     assert.equal(await page.$eval(search, input => input.value), "");
     await level("Members of this workspace");
@@ -718,14 +734,14 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Show artifact actions");
   await page.locator(".reader-share").click();
   await page.waitForSelector('.unified-member');
-  assert.match(await page.$eval(".unified-members", el => el.textContent), /Workspace admin · full access · direct: view/);
+  assert.match(await page.$eval(".unified-members", el => el.textContent), /Manages the workspace · full access · direct: view/);
 
   const search = '.unified-search input';
   await page.type(search, "ana");
   await page.waitForSelector('.unified-result');
   api.refuseNextShareWrite();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Could not change access"));
+  await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Could not update"));
   assert.equal(await page.$eval(search, el => el.value), "ana");
   await item("Try again", "button").click();
   await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]');
@@ -740,9 +756,9 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Access for Ana Ruiz");
   await item("Remove", "menuitem").click();
   await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]', { hidden: true });
-  await page.waitForFunction(() => document.querySelector(".unified-share-toasts")?.textContent.includes("They can still view through the link."));
+  await page.waitForFunction(() => document.querySelector(".unified-share-toasts")?.textContent.includes("The link still lets them view."));
   await page.locator('::-p-aria(Undo[role="button"])').filter(button =>
-    button.closest(".ds-toast")!.textContent.includes("Removed access for Ana Ruiz.")).click();
+    button.closest(".ds-toast")!.textContent.includes("Ana Ruiz is removed.")).click();
   await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]');
   assert.deepEqual(api.shareWrites.map(write => write.method), ["POST", "POST", "PATCH", "DELETE", "POST"]);
   assert.equal(api.shareWrites.at(-1).input.roleId, "commenter");
@@ -762,7 +778,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Show artifact actions");
   await page.locator(".reader-share").click();
   await page.waitForSelector(".unified-share .ds-banner a[href*='/api/auth/login']");
-  assert.match(await page.$eval(".unified-share", el => el.textContent), /Sign in to add people or change link access/);
+  assert.match(await page.$eval(".unified-share", el => el.textContent), /Sign in to change who has access/);
   assert.doesNotMatch(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim/);
 });
 

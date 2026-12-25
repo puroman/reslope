@@ -87,10 +87,10 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
       wrong: t("Incorrect passcode. Try again."),
       empty: t("Enter the passcode."),
       slow: t("Too many attempts. Try again later."),
-      unavailable: t("The service is temporarily unavailable."),
+      unavailable: t("The server cannot answer right now."),
     };
     return <FocusCard title={t("Enter the passcode")}
-      description={t("The person who shared this link protected it with a passcode.")}>
+      description={t("You need a passcode to open this link.")}>
       <form method="post" className={focusStack} action={mountedPath(basename, `/api/v1/shares/${encodeURIComponent(token)}/unlock${versionQuery}`)} onSubmit={onSubmit}>
         <Field label={t("Passcode")}>
           <Input name="passcode" autoComplete="off" spellCheck={false} required maxLength={64}
@@ -105,7 +105,7 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
     return <FocusCard title={t("Sign in to view")} glyph={<LockKeyhole size={20} />}
       description={t("Sign in with your account to open this artifact.")}>
       {instance?.signInEnabled ? <div className={focusStack}><SignInBack t={t} /></div>
-        : <p className="m-0">{t("This deployment has no sign-in configured yet. Ask the person who shared it for a different link.")}</p>}
+        : <p className="m-0">{t("Nobody can sign in on this server yet. Ask the person who shared it for another link.")}</p>}
     </FocusCard>;
   }
   if (share.kind === "gone") return <LinkGone t={t} />;
@@ -116,7 +116,7 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
 }
 
 export function LinkGone({ t }: { t: Translator }) {
-  return <FocusCard title={t("This link is no longer valid")} description={t("Ask the person who shared it for a new link.")} glyph={<FileX size={20} />}>
+  return <FocusCard title={t("This link no longer works")} description={t("Ask the person who shared it for a new link.")} glyph={<FileX size={20} />}>
     <ForgetUnavailableVisit />
     <HomeLink t={t} />
   </FocusCard>;

@@ -41,7 +41,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Authorization console in the browser",
     await page.select(".authorization-resource", "s1");
     expect(await page.$eval(".authorization-reason button", node => (node as HTMLButtonElement).disabled)).toBe(true);
     await manage();
-    expect(await rows()).toEqual([["Ben ColeIndividual member", "Editor"], ["Sample WorkspaceAll members of this workspace", "Viewer"]]);
+    expect(await rows()).toEqual([["Ben ColeIndividual member", "Editor"], ["Sample WorkspaceEveryone in this workspace", "Viewer"]]);
     expect(api.calls.filter(call => !call.path.endsWith("/resources")).every(call => call.reason === "Quarterly review")).toBe(true);
     await page.select(".authorization-type", "tenant");
     await page.waitForSelector(".authorization-panel", { hidden: true });
