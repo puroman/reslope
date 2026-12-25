@@ -43,7 +43,7 @@ async function start() {
   const entries = (slug: string) => rbacQuery("SELECT l.actor_user_id, l.token_id, l.action, l.reason FROM admin_log l JOIN sites s ON s.id=l.target_id WHERE s.slug=$1", [slug]);
   return { ada, ben, eve, mine, away, id, sent, entries, browser: { ...ada.headers, origin: home, ...why } as Headers };
 }
-const calls = [["GET", "/download"], ["GET", "/sharing"], ["GET", "/sharing?panel=1"], ["GET", "/main-sharing"], ["GET", "/shares"], ["GET", "/bindings"],
+const calls = [["GET", "/sharing"], ["GET", "/sharing?panel=1"], ["GET", "/main-sharing"], ["GET", "/shares"], ["GET", "/bindings"],
   ["PUT", "/sharing", { visibility: "team" }], ["POST", "/shares", { policy: "login" }], ["POST", "/bindings", { subject: { type: "everyone" }, roleId: "viewer" }]] as const;
 /** Whatever these addresses could have changed. */
 const state = () => Promise.all(["SELECT id, visibility FROM sites ORDER BY id", "SELECT id, role_id, revision FROM role_bindings WHERE resource_site_id IS NOT NULL ORDER BY id",
@@ -51,16 +51,16 @@ const state = () => Promise.all(["SELECT id, visibility FROM sites ORDER BY id",
 
 it("gives an administrator of the workspace what the browser gives them, with a record", async () => {
   const { ada, mine, id, sent, entries, browser } = await start(), everyday = "/api/v1/artifacts/" + mine.slug;
-  for (const path of ["/download", "/sharing", "/sharing?panel=1", "/main-sharing", "/shares"]) {
+  for (const path of ["/sharing", "/sharing?panel=1", "/main-sharing", "/shares"]) {
     const [web, power] = [await send("GET", everyday + path, browser), await send("GET", admin(mine.slug) + path, sent)];
     expect([path, power.status]).toEqual([path, 200]);
     expect(web.status, path).toBe(200);
     // The panel tells a browser that it has to send a reason.
-    if (path !== "/download") expect({ ...power.json, requiresManagementReason: 0 }, path).toEqual({ ...web.json, requiresManagementReason: 0 });
+    expect({ ...power.json, requiresManagementReason: 0 }, path).toEqual({ ...web.json, requiresManagementReason: 0 });
   }
   for (const [method, path, ...data] of calls) expect((await send(method, admin(mine.slug) + path, sent, ...data)).status, method + path).toBeLessThan(300);
   const saved = await entries(mine.slug);
-  expect(saved).toHaveLength(14);
+  expect(saved).toHaveLength(12);
   for (const entry of saved) expect(entry).toMatchObject({ actor_user_id: ada.id, token_id: id, reason: "Ada left the company" });
 });
 
@@ -87,6 +87,12 @@ it("answers for an artifact of another workspace as for one that does not exist"
   await rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug=$2", [String(owner), away.slug]);
   expect(await state()).toEqual(before);
   expect(await entries(away.slug)).toEqual([]);
+});
+
+it("keeps the download for administrators of the server", async () => {
+  const { mine, away, sent, entries } = await start();
+  for (const slug of [mine.slug, away.slug, "nothing"]) expect(brief(await send("GET", admin(slug) + "/download", sent))).toEqual([403, "role_required"]);
+  expect(await entries(mine.slug)).toEqual([]);
 });
 
 it("needs the power and the role, also when the role ends during the request", async () => {
@@ -134,5 +140,4 @@ it("leaves the access alone while the artifact is taken down, as in the browser"
   await rbacQuery("UPDATE sites SET taken_down_at=1 WHERE slug=$1", [mine.slug]);
   const [power, web] = [await send("PUT", admin(mine.slug) + "/sharing", sent, ...change), await send("PUT", `/api/v1/artifacts/${mine.slug}/sharing`, browser, ...change)];
   expect([power.status, power.text]).toEqual([403, web.text]);
-  expect((await send("GET", admin(mine.slug) + "/download", sent)).status).toBe(200);
 });
