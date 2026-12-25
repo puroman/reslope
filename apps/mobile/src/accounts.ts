@@ -177,6 +177,8 @@ export function signInTo({ baseUrl, allowInsecureHttp, name }: Found, again?: st
       const signedIn = library(added ? { ...connection, label: name } : connection);
       // What the phone has kept, not what the screen shows.
       const rows = await connections.list().catch(() => [connection]);
+      // The person has signed it out meanwhile.
+      if (!rows.some(({ id }) => id === signedIn.id)) return { ok: false, reason: "signed-out" };
       const { libraries = [], current } = accounts ?? {};
       const all = [...libraries.filter(({ id }) => !rows.some(row => row.id === id)), ...rows.map(row => row.id === signedIn.id ? signedIn : find(row.id) ?? library(row))];
       if (cancelled && current) show({ ...accounts, libraries: all, current: current.id === signedIn.id ? signedIn : current });

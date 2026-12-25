@@ -304,6 +304,19 @@ describe("signing out", () => {
     assert.deepEqual([secretsOf(id), await connections.list(), listed(), revoked().length], [[], [], [], 2]);
   });
 
+  for (const [why, again] of [["a sign-in again", true], ["adding the same account", false]] as const) {
+    it(`does not bring the account back with ${why} that has just been saved`, async () => {
+      const id = await add(team, "alex"), { list, replaceTokens } = connections;
+      // The new tokens are saved, and the account is off the phone before the app has read the list.
+      connections.replaceTokens = async (...all) => {
+        connections.list = async () => { connections.list = list; await signOut(id); return list(); };
+        return replaceTokens(...all);
+      };
+      try { assert.deepEqual(await signInTo(team, again ? id : undefined).open(), { ok: false, reason: "signed-out" }); } finally { Object.assign(connections, { list, replaceTokens }); }
+      assert.deepEqual([listed(), accountsNow()!.current, accountsNow()!.left?.name], [[], undefined, "Team"]);
+    });
+  }
+
   it("does not ask for a new sign-in while it goes on", async () => {
     const id = await add(team, "alex");
     await settled();
@@ -380,6 +393,20 @@ describe("a sign-in that has ended", () => {
     await settled();
     assert.deepEqual(expired(), [true, true]);
   });
+
+  for (const [why, body, type] of [["an error of the server", "{}", "application/json"], ["an error page", "<h1>Bad gateway</h1>", "text/html"], ["locked secrets", "", ""]]) {
+    it(`does not follow from ${why}`, async () => {
+      const id = await add(team, "alex");
+      await settled();
+      age(id);
+      if (body) phone.fetch = async () => new Response(body, { status: 500, headers: { "content-type": type } });
+      else phone.locked = true;
+      await loadAccounts();
+      await fetchFor(id)(`${team.baseUrl}/api/v1/feed`).catch(() => {});
+      await settled();
+      assert.deepEqual(expired(), [false]);
+    });
+  }
 
   it("is over after signing in again to exactly that account, which stays where it was", async () => {
     const alex = await add(team, "alex"), sam = await add(team, "sam");
@@ -627,6 +654,15 @@ describe("the pages", () => {
     assert.doesNotMatch(text(), /Sign in again/);
     await act(async () => setAllowsHttp(true));
     assert.match(text(), /Sign in to Depot again/);
+  });
+
+  it("asks for a newer app in place of the first screen if one has written the list", async () => {
+    const name = "documents/servers.json", before = phone.files.get(name)!;
+    phone.files.set(name, JSON.stringify({ version: 2, connections: [] }));
+    try { await loadAccounts(); } finally { phone.files.set(name, before); }
+    await draw("/");
+    assert.match(text(), /Update Reslope.*Nothing is lost/);
+    assert.deepEqual(phone.went, []);
   });
 
   it("offers to read the list again in place of the first screen", async () => {
