@@ -438,6 +438,18 @@ it("says that a personal sign-in cannot act while it is taken down, and what is 
   expect((await cli("whoami")).code).toBe(0);
 });
 
+it("never says that nobody has a role when it is taken down between two looks", async ({ server }) => {
+  const { slug } = await bobs(server);
+  server.state.mainLinks.set(slug, { revision: 0, roles: [{ id: "b1", subject_type: "user", role: "editor", user: CARA_ID }] } as never);
+  const send = (async (input: string, init: RequestInit) => {
+    if (new URL(input).searchParams.has("panel")) server.state.takenDown.add(slug);
+    try { return await fetch(input, init); } finally { server.state.takenDown.delete(slug); }
+  }) as typeof fetch, { access } = await ann(server, ["admin", "artifacts"], server.url, send);
+  // It is back right after, so only the answer about the people shows it.
+  expect((await access("show", slug)).value).toMatchObject({ owner: { id: "account_" + BOB }, roles: null, roleCount: null });
+  expect(await access("show", slug, "--cursor", "2")).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringContaining("so look again") } });
+});
+
 it("does not hold up the operator token while it is taken down", async ({ server }) => {
   const { slug, page } = await bobs(server), access = operator(server);
   server.state.takenDown.add(slug);
