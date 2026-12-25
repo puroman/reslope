@@ -506,7 +506,7 @@ it("gives an artifact only to the named account when several have verified the a
   const { admin, recipient, site, owner } = await recovery();
   const twin = await upsertUser({ authProvider: "test", providerSubject: createId("sub"), email: recipient.email, emailVerified: true });
   const give = (userId: unknown) => endpoints(site.slug).assign(recipient.email, admin.headers, userId);
-  for (const [id, status] of [[admin.id, 404], ["usr_unknown", 404], [7, 400]] as const) expect((await give(id)).status).toBe(status);
+  for (const [id, status] of [[admin.id, 404], ["usr_unknown", 404], [7, 400], [null, 400]] as const) expect((await give(id)).status).toBe(status);
   expect(await owner()).toBeNull();
   const given = await give(twin.id);
   expect(given.status).toBe(200);

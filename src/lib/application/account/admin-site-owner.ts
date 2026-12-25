@@ -10,7 +10,7 @@ import { ANONYMOUS_TENANT, INIT_TENANT } from "../../rbac";
 import { memberRole } from "../../rbac-access";
 import { claimSiteRecorded } from "../../sites";
 
-const recipient = z.object({ email: z.string().trim().email().max(254), userId: z.string().nullish() });
+const recipient = z.object({ email: z.string().trim().email().max(254), userId: z.string().optional() });
 const missing = (resource: "site" | "user") => json(resource === "site" ? { error: "site not found" }
   : { error: "An active account with this verified email must sign in first", code: "user_not_found" }, 404);
 const conflict = (error: string) => json({ error, code: "already_owned" }, 409);
