@@ -21,7 +21,7 @@ export function siteRequests() {
   browserAccounts({ oidc: true });
   beforeEach(() => {
     __resetRateLimitForTests();
-    vi.stubEnv("RESLOPE_DATA_DIR", resolve(".data/test"));
+    vi.stubEnv("RESLOPE_DATA_DIR", resolve(process.env.RESLOPE_DATA_DIR!));
   });
 }
 

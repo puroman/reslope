@@ -21,7 +21,7 @@ anyone | Remove a connection | - | accounts remove | -
 anyone | See the server's name, version, sign-in options | GET /api/v1/instance | server info | -
 signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | -
 signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | -
-signed-in person | Create a named personal token for another program | POST /api/v1/me/tokens, POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
+signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
 signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | apps list | -
 signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | apps disconnect --yes --dry-run | -
 signed-in person | Approve a new device or command line | POST /api/v1/device/approve | exception E1 | -
@@ -187,7 +187,7 @@ reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comm
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | -
 reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | -
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
-signed-in person | Read my notifications | GET /api/v1/notifications, GET /api/v1/notifications/{id} | notifications list --unread --limit --cursor | -
+signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | -
 signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -
 
 ## Shared data and live connectors
@@ -214,6 +214,7 @@ owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/a
 ## Workspaces
 member | List my workspaces | GET /api/v1/tenants | workspace list | -
 workspace admin | See a workspace: artifacts, latest records | GET /api/v1/tenants/{tenantId} | workspace show | -
+workspace admin | Find an artifact in the workspace | GET /api/v1/tenants/{tenantId}/artifacts | gap | -
 workspace admin | Rename a workspace | PATCH /api/v1/tenants/{tenantId} | workspace rename, admin apply | -
 workspace admin | List members and what blocks their removal | GET /api/v1/tenants/{tenantId}/members | workspace members list, admin export, admin diff | -
 workspace admin | Add a member | PUT /api/v1/tenants/{tenantId}/members | workspace members add, admin apply | -
@@ -240,6 +241,7 @@ server admin | Delete any artifact, with a reason | DELETE /api/v1/admin/artifac
 server admin | Recover a deleted artifact | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts undelete | -
 server admin | Give an ownerless artifact an owner | POST /api/v1/admin/artifacts/{slug}/owner | admin artifacts set-owner | -
 server admin | Download any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/download | admin artifacts export --reason --version-id --out | -
+server admin | List the versions of any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/versions | gap | -
 server admin | See and change who can open any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/sharing, PUT /api/v1/admin/artifacts/{slug}/sharing, GET /api/v1/admin/artifacts/{slug}/main-sharing, PUT /api/v1/admin/artifacts/{slug}/main-sharing, GET /api/v1/admin/artifacts/{slug}/shares, POST /api/v1/admin/artifacts/{slug}/shares, PATCH /api/v1/admin/artifacts/{slug}/shares/{shareId}, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}, POST /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, GET /api/v1/admin/artifacts/{slug}/bindings, POST /api/v1/admin/artifacts/{slug}/bindings, PATCH /api/v1/admin/artifacts/{slug}/bindings/{id}, DELETE /api/v1/admin/artifacts/{slug}/bindings/{id} | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
 server admin | Read the live settings and where each value comes from | GET /api/v1/admin/settings | admin config get, admin export, admin diff | -
 server admin | Change live settings, or return one to the environment value | PUT /api/v1/admin/settings, setting createPolicy, setting anonymousSites, setting defaultVisibility, setting defaultViewerAccess, setting defaultComments, setting anonSiteTtlDays, setting notificationRetentionDays, setting auditRetentionDays, setting quotaSitesPerUser, setting quotaBytesPerUser, setting quotaSitesPerAnon, setting quotaBytesPerAnon, setting oauthClientHosts, setting oauthDcr, setting oauthAppSchemes, setting signInPolicy, setting signInDomains, setting signInEmails | admin config set, admin config unset, admin apply | -
@@ -259,7 +261,7 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 ## Not abilities
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
-- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
+- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /vendor/pdfjs/* | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -
