@@ -60,7 +60,7 @@ it("reserves the avatar during a check unless home can already offer sign-in", a
   expect(host.querySelector("a")).toBeNull();
   const refreshAuth = vi.fn();
   await menu({ account: { ...guest, error: true }, refreshAuth });
-  await click("Try again");
+  await click("Check account again");
   expect(refreshAuth).toHaveBeenCalledOnce();
   await menu({ configured: false, account: { ...guest, oidcEnabled: false } });
   expect(host.querySelector("a,button")).toBeNull();
