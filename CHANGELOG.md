@@ -22,7 +22,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
-- **The desktop app contacts only your servers.** On Linux and Windows it looked up a Google server at every start, for spell-check dictionaries. ([#208](https://github.com/puroman/reslope/issues/208))
+- **The desktop app contacts only your servers.** On Linux and Windows it looked up a Google server at every start, for spell-check dictionaries. There is no spell checking on these two for now. ([#208](https://github.com/puroman/reslope/issues/208))
 - **The desktop app shows “Loading…” until a slow server answers.** Before, the page stayed blank. ([#209](https://github.com/puroman/reslope/issues/209))
 - **Back and Forward in quick succession no longer leave the desktop app's page empty or with an error.** ([#210](https://github.com/puroman/reslope/issues/210))
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
