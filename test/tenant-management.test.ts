@@ -382,6 +382,15 @@ it("the server's log leaves an administrator's own workspace to its record", asy
     expect(await entries(workspaceId)).toMatchObject([{ action: "tenant.create" }]);
     expect(await entries(id)).toEqual([]);
   }
+  await done(await personalToken(both.id, "workspaces"), "PATCH", "tenants/" + other, { name: "Loft" });
+  expect(await entries(other)).toHaveLength(1);
+  // These use the power over the server, whoever holds them.
+  await done(await personalToken(both.id, "admin"), "PATCH", "tenants/" + other, { name: "Barn" });
+  await done({ ...both.headers, ...operator }, "PATCH", "tenants/" + other, { name: "Shed" });
+  expect(await entries(other)).toEqual(expect.arrayContaining([
+    { action: "tenant.update", targetKind: "tenant", reason: "renamed from Loft to Barn", actorUserId: both.id },
+    { action: "tenant.update", targetKind: "tenant", reason: "renamed from Barn to Shed", actorUserId: null },
+  ]));
   // Only an administrator of the server may do this.
   await done(both.headers, "PATCH", "tenants/" + other, { disabled: true });
   expect(await entries(other)).toContainEqual({ action: "tenant.update", targetKind: "tenant", reason: "disabled", actorUserId: both.id });
