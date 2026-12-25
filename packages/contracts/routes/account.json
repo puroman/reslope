@@ -3250,15 +3250,24 @@
         "summary": "Update an account folder",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an account folder."
+            "description": "Folder renamed."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3270,7 +3279,10 @@
             "description": "The resource was not found for this caller."
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "A nonempty folder name is required."
+          },
+          "429": {
+            "description": "Too many requests."
           }
         },
         "parameters": [
@@ -3282,22 +3294,32 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "description": "Use your browser session, a personal token or an app token with artifacts:write."
       },
       "delete": {
         "operationId": "deleteFolder",
         "summary": "Delete an account folder",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an account folder."
+            "description": "Folder deleted. Its artifacts are now unfiled."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3307,6 +3329,12 @@
           },
           "404": {
             "description": "The resource was not found for this caller."
+          },
+          "409": {
+            "description": "Review sharing before deleting a shared folder."
+          },
+          "429": {
+            "description": "Too many requests."
           }
         },
         "parameters": [
@@ -3318,7 +3346,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "description": "Use your browser session, a personal token or an app token with artifacts:write."
       }
     },
     "/api/v1/me/folders/import": {
@@ -3327,15 +3356,24 @@
         "summary": "Create imported folder state",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for imported folder state."
+            "description": "Folders and assignments after import, with counts for this request. Invalid JSON counts as an empty import."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3343,10 +3381,11 @@
           "403": {
             "description": "The caller lacks the necessary permission or scope."
           },
-          "400": {
-            "description": "The request was not accepted."
+          "429": {
+            "description": "Too many requests."
           }
-        }
+        },
+        "description": "Use your browser session, a personal token or an app token with artifacts:write."
       }
     },
     "/api/v1/me/pins": {
