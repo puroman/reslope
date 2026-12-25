@@ -16,6 +16,7 @@ export interface PackageJob {
   versionId: string; status: "queued" | "processing" | "failed" | "completed";
   stage: string; processedFiles: number; totalFiles: number | null; retryable: boolean;
   error?: string; result?: VersionResult;
+  title?: string; targetSlug?: string | null; attempts?: number; expiresAt?: number;
 }
 export type SiteKind = "single" | "folder" | "document";
 export type SharePolicy = "public" | "login" | "people" | "email" | "passcode";
@@ -156,7 +157,9 @@ export type DevicePoll =
   | { status: "approved"; token: string; user: { email?: string; id?: string } };
 
 export interface Folder { id: string; name: string; createdAt: number }
-export interface Me { operator?: boolean; uploadLimits?: UploadLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+/** For the shared data of one artifact. */
+export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
+export interface Me { operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -239,8 +242,13 @@ type Options = {
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
   files: { relpath: string; bytes: number; sha256?: string }[]; expiresAt: number;
-  partialFiles?: { path: string; sealed?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
+  partialFiles?: { path: string; sealed?: boolean; finalized?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
 };
+/** An upload that nobody has submitted yet. */
+export type OpenUpload = UploadStatus & { status: "uploading" };
+/** The ticket is a credential for this one upload. */
+export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
+type PackageFailure = (job: PackageJob) => Error;
 const enc = encodeURIComponent;
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
@@ -492,23 +500,46 @@ export class ReslopeClient {
   commitUpload(id: string, title?: string, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
     return this.post<VersionResult & { editToken?: string }>(session(id) + "/commit", { title: title || undefined, official, capabilities, draft }, version(expected));
   }
-  packageStatus(id: string) { return this.get<PackageJob | { status: "uploading" }>(session(id)); }
+  packageStatus(id: string) { return this.get<PackageJob | OpenUpload>(session(id)); }
+  uploadJobs() { return this.get<{ jobs: PackageJob[] }>("/api/v1/uploads/jobs"); }
+  cancelUpload(id: string) { return this.request<{ cancelled?: boolean }>("DELETE", session(id)); }
+  uploadTicket(id: string) { return this.post<Partial<UploadTicket>>(session(id) + "/handoff"); }
+  /** Where the ticket is used: always on the server this client talks to. */
+  ticketAddress(id: string) {
+    const path = session(id) + "/handoff";
+    return this.baseUrl + (this.before03 ? previousApiPath(path) : path);
+  }
+  /** What the server can do beyond 0.3.0, by name. */
+  async features(): Promise<string[]> {
+    try {
+      const { features } = await this.get<{ features?: unknown }>("/api/v1/instance");
+      return Array.isArray(features) ? features : [];
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return [];
+      throw error;
+    }
+  }
   retryPackage(id: string) { return this.post<PackageJob>(session(id) + "/retry"); }
-  async waitForPackage(id: string, say?: (line: string) => void): Promise<VersionResult> {
+  /** Waits until the server is done with a package, whatever came of it. */
+  async settledPackage(id: string, say?: (line: string) => void): Promise<PackageJob | OpenUpload> {
     let last: string | undefined;
     for (;;) {
       const job = await this.packageStatus(id);
-      if (job.status === "uploading") throw new Error(t("Package has not been submitted for processing"));
+      if (job.status === "uploading") return job;
       const line = job.totalFiles == null ? job.stage : job.stage + " " + job.processedFiles + "/" + job.totalFiles;
       if (line !== last) say?.(line);
       last = line;
-      if (job.status === "completed" && job.result) return job.result;
-      if (job.status === "failed") {
-        const action = job.retryable ? t("Run the same publish/update command to retry without uploading again.") : t("Correct the package and upload again.");
-        throw new (job.retryable ? Error : PackageError)(this.redact(t("{reason}. Upload ID: {id}. {action}", { reason: job.error || t("Package processing failed"), id, action })));
-      }
-      await delay(2000);
+      if (job.status === "failed" || job.status === "completed" && job.result) return job;
+      await (this.options.sleep ?? delay)(2000);
     }
+  }
+  async waitForPackage(id: string, say?: (line: string) => void, failure?: PackageFailure): Promise<VersionResult> {
+    const job = await this.settledPackage(id, say);
+    if (job.status === "uploading") throw new Error(t("Package has not been submitted for processing"));
+    if (job.status === "completed") return job.result!;
+    if (failure) throw failure(job);
+    const action = job.retryable ? t("Run the same publish/update command to retry without uploading again.") : t("Correct the package and upload again.");
+    throw new (job.retryable ? Error : PackageError)(this.redact(t("{reason}. Upload ID: {id}. {action}", { reason: job.error || t("Package processing failed"), id, action })));
   }
   async commitPackage(id: string, title?: string, expected?: string, official?: boolean, say?: (line: string) => void, capabilities?: CapabilityDeclaration, draft?: boolean) {
     const job = await this.post<PackageJob>(session(id) + "/commit", { title, official, capabilities, draft }, { async: "1", ...version(expected) });
@@ -517,11 +548,17 @@ export class ReslopeClient {
   }
   async completePublication(input: PublicationSource & {
     slug?: string; expected_version?: string; title?: string; official?: boolean; draft?: boolean;
-    description?: string; capabilities?: CapabilityDeclaration; visibility: AccessLevel;
-  }, say?: (line: string) => void) {
-    const result = await this.post<VersionResult | PackageJob>("/api/v1/publications", input);
-    if (!("status" in result)) return result;
-    return result.status === "completed" && result.result ? result.result : this.waitForPackage(result.versionId, say);
+    description?: string; capabilities?: CapabilityDeclaration; visibility?: AccessLevel;
+  }, say?: (line: string) => void, failure?: PackageFailure) {
+    const answered = await this.post<Partial<VersionResult> & { status?: string; result?: VersionResult } | null>("/api/v1/publications", input);
+    let result: Partial<VersionResult> | null | undefined = answered;
+    if (answered?.status) {
+      const { status, versionId: id } = answered, asked = "upload_id" in input ? input.upload_id : id;
+      result = !id || id !== asked ? null : status === "completed" && answered.result ? answered.result : await this.waitForPackage(id, say, failure);
+    }
+    // Anything else, such as the empty answer of a proxy, says nothing about what was published.
+    if (!result?.slug || !result.versionId) throw new Error(t("The server did not confirm the publication"));
+    return result as VersionResult;
   }
 
   getSite(slug: string) { return this.get<SiteInfo>(site(slug)); }

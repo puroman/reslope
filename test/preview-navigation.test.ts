@@ -2,7 +2,6 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 // @ts-expect-error jsdom ships no types
 import { JSDOM } from "jsdom";
 import { externalDestination, platformDestination } from "@reslope/contracts/preview-navigation";
-import { shareDiscussionUrl } from "@reslope/ui/sharing/share-model";
 import { navigationScript } from "@/lib/viewing/navigation";
 
 const host = "https://hub.example";
@@ -253,7 +252,8 @@ describe.each(["", mounted])("Opening a discussion under mount %j", mount => {
   });
 
   it.each(["/v/share_1", "/s/report_1?version=ver_1#comment=thread_1"])("keeps generated fields for %s", path => {
-    const address = new URL(shareDiscussionUrl(host + mount + path));
+    const address = new URL(host + mount + path);
+    address.searchParams.set("comments", "1");
     check(address.href, address.pathname.slice(mount.length) + address.search + address.hash);
   });
 });

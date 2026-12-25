@@ -9,7 +9,7 @@ import { useUi } from "../runtime";
 import { disclosure, errorText, fieldset, hint, list, radio, small, stack } from "./classes";
 import { useAudienceText } from "./audience-text";
 import Confirmation from "./bulk-confirmation";
-import { accessAudience } from "./main-sharing-model";
+import { accessAudience } from "./share-model";
 import Dialog from "./sharing-dialog";
 import { refusedWith } from "./sharing-request";
 

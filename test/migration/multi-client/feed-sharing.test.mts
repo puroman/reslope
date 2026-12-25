@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { openPage, openReaderMore, readerItem, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { FeedAccount } from "../../../apps/api/test/feed-fixture.mts";
-import type { Page } from "puppeteer-core";
+import type { ElementHandle, Page } from "puppeteer-core";
 
-const audience = ".unified-audience select:not(:disabled)";
+const audience = ".unified-audience button";
 
 async function openMenu(page: Page, title: string) {
   const trigger = `button[aria-label="Actions for ${title}"]`;
@@ -74,10 +74,12 @@ for (const mount of ["", "/migration"]) {
     assert.ok((await openMenu(page, "Owned 13")).includes("Share"));
     await choose(page, "Share");
     await page.waitForSelector(audience);
-    await page.select(audience, "anyone");
-    await page.locator(".unified-pending-actions button:last-child:not(:disabled)").click();
+    await page.locator(audience).click();
+    const anyone = await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find(item => item.textContent!.startsWith("Anyone with the link")));
+    await (anyone as ElementHandle<HTMLElement>).click();
+    await page.locator('.unified-share ::-p-aria([name="Change access"][role="button"])').click();
     await page.waitForSelector(row, { hidden: true });
-    assert.equal(await page.$eval(audience, field => field.value), "anyone");
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent === "Anyone with the link", {}, audience);
     await page.browserContext().overridePermissions(new URL(publicUrl).origin, ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]);
     await page.locator(".unified-share .sharing-copy-button:not(:disabled)").click();
     await page.waitForFunction(async wanted => await navigator.clipboard.readText() === wanted, {}, publicUrl + "/s/fixture-owned-13");

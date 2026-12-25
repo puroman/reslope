@@ -4,24 +4,18 @@
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
 End this sign-in on the server too | logout (on the server too)
-See my upload and data limits | whoami (limits)
 See the server's name, version, sign-in options | server info
 List my personal tokens, with last use | tokens list
 Revoke a personal token | tokens revoke ID
 Create a named personal token for another program | tokens create NAME (approved like login)
 List connected apps and what they may do | apps list
 Disconnect an app | apps disconnect ID
+List my open uploads | uploads list (also uploads that are still open, issue 264)
 Publish with tags and a card in the same call | publish --tags --card
 Publish straight into a folder | publish --folder
 Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
 List and edit what I published without an account | find --anonymous, edit (without an account)
 Edit on top of an earlier version | edit --from-version
-Look up the result of an operation key | uploads operation KEY
-List my uploads and their failures | uploads list
-See one upload | uploads status ID
-Retry a failed upload without sending it again | uploads retry ID
-Cancel an unfinished upload | uploads cancel ID
-Hand an upload to another machine (one-time ticket) | uploads handoff ID
 Copy a chosen version, or copy including its shared data | fork --version-id --with-data
 See whether data can be copied, and how much | fork --check
 Allow or forbid copying the data | set --data-copy on or off
