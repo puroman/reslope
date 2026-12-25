@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -183,6 +183,7 @@ const installations = createServer((request, response) => {
   }
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
+  if (place === "broken") return response.writeHead(503).end();
   if (place === "web") return response.end("<!doctype html>");
   if (ages.has(place)) return sendJson(response, { displayName: place, signInEnabled: !open.has(place), ...ages.get(place) });
   // Release 0.3.0 cannot sign in an app, and does not say which release it is.
@@ -482,6 +483,13 @@ it("explains why an address cannot be added", async () => {
     if (/too old/.test(title)) assert.equal(await shows(".msg span"), newText);
   }
   assert.equal(arrived.length, before, "The app followed a redirect");
+  await type(installationsAddress + "/broken");
+  await click(".btn.primary");
+  await eventually(() => shows(".msg b"), installationsAddress.replace("http://", "") + "/broken answers with error 503");
+  // Nothing to check. The next key is for the address, although the mouse was on the button.
+  await type(" ");
+  await click(".btn.primary");
+  await eventually(() => ask("run", 0, "document.activeElement.id"), "address");
   // Without any sign-in, release 0.3.0 is just as old.
   open.add("before");
   await type(installationsAddress + "/before");
@@ -1110,13 +1118,36 @@ it("keeps the app's own view on its own files", async () => {
   assert.equal(arrived.length, before);
 });
 
+it("keeps the button in view when an address isn’t encrypted, and says when a server cannot be saved", async () => {
+  await startWithServers();
+  await makeSmall();
+  await addServer("http://192.0.2.1");
+  await eventually(() => shows(".msg b"), "This address isn’t encrypted");
+  assert.deepEqual(await outOfReach("#allow, .acts .btn"), []);
+  await click(".btn.ghost", "Cancel");
+
+  const blocked = join(profile, "servers.json.next");
+  mkdirSync(join(blocked, "in the way"), { recursive: true });
+  await addOpen("Brief");
+  await eventually(() => shows(".msg b"), "The server couldn’t be saved");
+  rmSync(blocked, { recursive: true });
+  await click(".btn.primary", "Try again");
+  await eventually(readList, ["Team", "Studio", "Brief"]);
+});
+
 it("removes a server and what the app stored for it", async () => {
   await startWithServers();
   await ask("run", 1, `void (document.cookie = "left=1")`);
   await eventually(() => ask("cookies", 1), 1);
   await ask("key", 2, ",", [modifier]);
   await click("[aria-label='Remove Team']");
+  // A click beside the dialog closes it, and one on its text does not.
+  await click(".dialog h2");
   assert.match(await shows(".dialog"), /^Remove Team\?/);
+  await ask("click", 0, 20, 200);
+  await eventually(() => shows(".dialog"), null);
+  assert.equal(await focus(), "Remove Team");
+  await click("[aria-label='Remove Team']");
   await click(".btn.danger", "Remove");
   await eventually(() => ask("closed", 1), true);
   // Each time after the page's process has ended, and again for the cookie that came late.
@@ -1273,8 +1304,12 @@ it("tells several accounts on one server apart, also with long names in the smal
   await eventually(() => text(".switch > :is(b, span)"), ["Team", host + "/Team", "ben@example.test"]);
 
   // In Settings each server stands once, with all of its accounts.
+  await ask("key", 0, "7", [modifier]);
+  await eventually(() => text(".switch b"), [long]);
   await ask("key", 0, ",", [modifier]);
   await eventually(() => text("section h3"), ["Team", "Studio", "Team", long, "Quiet"]);
+  assert.deepEqual(await ask("run", 0, `(name => [name.innerText, name.scrollWidth > name.clientWidth, getComputedStyle(name).textOverflow])(document.querySelector(".back > span"))`), ["Back to " + long, true, "ellipsis"]);
+  assert.deepEqual([await spoiled(), await outOfReach(".back")], [[], []]);
   assert.deepEqual(await text(".row b"), ["ann@example.test", "ben@example.test", "No account", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
   assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".page, .page *")].filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth).map(({ className, tagName }) => tagName + "." + className)`), []);
   const labels = await ask("run", 0, `[...document.querySelectorAll("section button")].map(({ ariaLabel }) => ariaLabel)`) as string[];
@@ -1532,6 +1567,21 @@ it("keeps the list for the next start, and explains a server that is gone", asyn
   await stop();
   await startAgain();
   await eventually(() => shows("h1").catch(() => null), "This server can’t be reached.");
+  // Two tries in vain. The screen stays, and says each time that the app tries and that it did not help.
+  await ask("run", 0, `{
+    const seen = window.seen = [];
+    new MutationObserver(() => {
+      const now = ["h1", "main .primary", ".toast"].map(part => document.querySelector(part)?.innerText ?? "").join("|");
+      if (now !== seen.at(-1)) seen.push(now);
+    }).observe(document.body, { childList: true, subtree: true });
+  }`);
+  const gone = "This server can’t be reached.", vain = "Studio still can’t be reached", seen = () => ask("run", 0, "seen");
+  await click(".btn.primary", "Try again");
+  await eventually(seen, [`${gone}|Checking…|`, `${gone}|Try again|${vain}`]);
+  assert.equal(await focus(), "Try again");
+  await click(".btn.primary", "Try again");
+  await eventually(async () => (await seen()).slice(2), [`${gone}|Checking…|`, `${gone}|Try again|${vain}`]);
+  await eventually(() => shows(".toast"), null);
   await once(installations.listen(port, "127.0.0.1"), "listening");
   await click(".btn.primary", "Try again");
   await eventually(() => ask("order"), [0, 1]);
@@ -1553,6 +1603,11 @@ it("starts with an empty list when the file is damaged, and keeps the file", asy
   assert.equal(kept.length, 1);
   assert.match(kept[0], /^servers\.json\.damaged-/);
   assert.equal(readFileSync(join(profile, kept[0]), "utf8"), damaged);
+  assert.equal(await shows(".msg"), "Your list of servers was damaged, so the app set it aside and started a new one.");
+  await stop();
+  await startAgain();
+  await eventually(() => shows("h1").catch(() => null), "Welcome to Reslope");
+  assert.equal(await shows(".msg"), null);
 });
 
 it("says when the list comes from a newer version of the app, and leaves it alone", async () => {

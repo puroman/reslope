@@ -42,7 +42,7 @@ async function start() {
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
   const cleanUp = await createCleanUp(join(data, "clean-up.json"));
   const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
-  const servers = await createServers(nameOf, fileStore(join(data, "servers.json")), secrets, removed);
+  const store = fileStore(join(data, "servers.json")), servers = await createServers(nameOf, store, secrets, removed);
   const signIn = createSignIn({ connections: servers.kept, platform });
   /** What the app itself asks for an account goes through its browser session, as what its page asks does. */
   const requests = createRequests({ connections: servers.kept, network: { send: (id, url, init) => fetchIn(partition({ id }, true))(url, init) }, signIn: {
@@ -125,9 +125,11 @@ async function start() {
     },
     retry: async () => {
       const id = (await servers.current())?.id;
-      if (!id) return;
-      views.get(id)?.reload();
+      const page = id && views.get(id);
+      if (page) return page.retry();
+      // One that has closed itself opens again.
       await update();
+      return true;
     },
     signIn: id => signInTo(id),
     addAccount: id => signInTo(id, true),
@@ -206,7 +208,7 @@ async function start() {
       const session = await sessionOf(account.id);
       if (turn !== signIns) return;
       if (!session || session === "signed-out" || session === "expired") continue;
-      if (troubles.has(account.id)) views.get(account.id)?.reload();
+      if (session !== "ready" || troubles.has(account.id)) void views.get(account.id)?.retry();
       // An earlier sign-in that did not work out would stay on the screen.
       flow.stop();
       return settled(await servers.settle(account));
@@ -306,7 +308,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubles.get(shownId) ?? null;
-    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, signingIn: flow.state(), mac,
+    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, signingIn: flow.state(), mac, list: store.fault(),
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
