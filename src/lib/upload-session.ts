@@ -64,9 +64,18 @@ export const {
   isPublished: async id => Boolean(await getVersion(id)),
   swapReceipts: (id, before, after) => compareUploadSessionFiles(id, before, after),
   // The transaction waits for a commit that is still in flight.
-  forgetIfFree: async id => (await rbacTransaction(q => q(`DELETE FROM upload_sessions
-    WHERE version_id=$1 AND (package_lease IS NULL OR package_lease_until<$2 OR package_lease=$3) RETURNING version_id`,
-  [id, Date.now(), leaseOn(id)]))).length > 0,
+  forgetIfFree: id => rbacTransaction(async q => {
+    const now = Date.now(), [upload] = await q(`DELETE FROM upload_sessions
+      WHERE version_id=$1 AND (package_lease IS NULL OR package_lease_until<$2 OR package_lease=$3) RETURNING owner_key`, [id, now, leaseOn(id)]);
+    // If nothing is left under this ID, a repeated opening has to start a new upload. Only an opening saves this exact answer.
+    // The parts of a file have no key. The time only keeps the search short.
+    if (upload && !String(upload.owner_key).startsWith("mcp-parts:")) {
+      await q(`DELETE FROM publish_operations WHERE expires_at>=$3 AND owner_key=$1 AND state='completed' AND http_status=201 AND result=$2
+        AND NOT EXISTS (SELECT 1 FROM versions WHERE id=$4) AND NOT EXISTS (SELECT 1 FROM package_jobs WHERE version_id=$4)`,
+      [String(upload.owner_key), JSON.stringify({ versionId: id }), now, id]);
+    }
+    return !!upload;
+  }),
   forget: id => deleteUploadSession(id),
   removeFiles: upload => getPublisher().removeVersion(upload.siteId, upload.versionId),
 });

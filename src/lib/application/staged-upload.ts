@@ -149,10 +149,6 @@ export async function cancelUpload(request: Request, id: string) {
       await assertIdle();
       if (operation) await q("DELETE FROM publish_operations WHERE id=$1 AND lease=$2 AND state='running' AND owner_key=$3",
         [operation.id, operation.lease, key]);
-      // Only an upload opening saves this exact answer. A published version also has a slug. The time only keeps the search short.
-      await q(`DELETE FROM publish_operations WHERE expires_at>=$3
-        AND owner_key=$1 AND state='completed' AND http_status=201 AND result=$2`,
-      [key, JSON.stringify({ versionId: id }), Date.now()]);
     });
     if (!await discardUploadSession(id)) throw uploadBusy();
     return { cancelled: true };
