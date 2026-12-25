@@ -6,6 +6,7 @@ import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { useScrollSpace, useTopSpace } from "@/parts/header";
 import { Message } from "@/parts/message";
+import { endsOf, type Ends } from "@/parts/rows";
 import type { useFeed } from "@/screens/feed";
 import { useColors } from "@/theme";
 
@@ -18,7 +19,7 @@ export interface ListProps<T> extends Pick<FlatListProps<T>, "keyExtractor" | "I
   tabs?: ReactNode;
   /** Between the tabs and the first item. */
   shelf?: ReactNode;
-  item: (item: T) => ReactElement;
+  item: (item: T, ends: Ends) => ReactElement;
   /** The page of a list that has nothing in it: two short lines, or a page of its own that takes the pull to refresh. */
   empty: { title: string; text?: string } | ((pull: Pull) => ReactElement);
   /** The page says something at this moment, so the list's own short message waits. */
@@ -57,7 +58,7 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, qui
         <FlatList
           {...list}
           data={items}
-          renderItem={each => item(each.item)}
+          renderItem={each => item(each.item, endsOf(each.index, items.length, next !== undefined))}
           ListHeaderComponent={<>{tabs && <View className={`mb-4 ${side}`}>{tabs}</View>}{shelf}{nothing && typeof empty === "object" && (
             <View className="mt-24 items-center px-7">
               <Text accessibilityRole="header" className="text-center text-[17px]/[23px] font-semibold text-foreground">{empty.title}</Text>

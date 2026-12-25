@@ -21,7 +21,7 @@ globalThis.lists = {};
 const FlatList = props => {
   const { data, renderItem, keyExtractor, ListHeaderComponent, ListFooterComponent } = props;
   lists[props.horizontal ? "shelf" : "list"] = props;
-  return createElement("div", null, ListHeaderComponent, data.map(item => createElement("article", { key: keyExtractor(item) }, renderItem({ item }))), ListFooterComponent);
+  return createElement("div", null, ListHeaderComponent, data.map((item, index) => createElement("article", { key: keyExtractor(item) }, renderItem({ item, index }))), ListFooterComponent);
 };
 const Image = ({ source, onError }) => createElement("img", { src: source.uri, onError });
 /** What a screen reader can do with a card, by what it says of the card: the names on offer, and a way to choose one.
@@ -34,7 +34,7 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...pr
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
     return () => { if (cardActions[name] === mine) delete cardActions[name]; };
   });
-  return createElement(web.Pressable, props);
+  return createElement(web.Pressable, { ...props, dataSet: { class: props.className } });
 };
 /** Android's way back: each function that waits for it, the last one first in line. */
 globalThis.wayBack = [];

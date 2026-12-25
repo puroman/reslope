@@ -6,9 +6,9 @@ import { t } from "@/i18n";
 import { ArtifactCard, ArtifactRow, PinnedCard } from "@/parts/artifact-card";
 import { Centered } from "@/parts/centered";
 import { coverQueue } from "@/parts/cover-queue";
-import { FolderGap, FolderRow } from "@/parts/folder-row";
-import { Line } from "@/parts/line";
+import { FolderRow } from "@/parts/folder-row";
 import { Pane } from "@/parts/pane";
+import { RowGap } from "@/parts/rows";
 import { Tabs } from "@/parts/tabs";
 import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
@@ -85,9 +85,9 @@ export function Artifacts({ library, quiet, onFolder }: { library: Library; quie
 
 function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: ReactNode; quiet?: boolean; onFolder: (folder: Folder) => void }) {
   const { readFolders } = useData();
-  const feed = useFeed((_, signal) => readFolders(library, signal), idOf), last = feed.items.length - 1;
-  return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={FolderGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
-    item={folder => <FolderRow folder={folder} first={folder === feed.items[0]} last={folder === feed.items[last]} onPress={onFolder} />} />;
+  const feed = useFeed((_, signal) => readFolders(library, signal), idOf);
+  return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={RowGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
+    item={(folder, ends) => <FolderRow folder={folder} {...ends} onPress={onFolder} />} />;
 }
 
 interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet"> {
@@ -103,8 +103,8 @@ export function Rows({ library, where, quiet, empty, onAnswer }: RowsProps) {
   // Only the first answer counts.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (answered) onAnswer?.(); }, [answered]);
-  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={Line} onViewableItemsChanged={lookAtList} empty={empty}
-    item={artifact => <ArtifactRow artifact={artifact} {...card} />} />;
+  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} onViewableItemsChanged={lookAtList} empty={empty}
+    item={(artifact, ends) => <ArtifactRow artifact={artifact} {...ends} {...card} />} />;
 }
 
 /** The artifacts in one folder. */
