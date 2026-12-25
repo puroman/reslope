@@ -8,7 +8,6 @@ it("keeps the feed card's ⋯ visible and tappable on phones", () => {
   const actions = html.match(/class="(ds-card-actions [^"]*)"/)![1].replaceAll("&gt;", ">").replaceAll("&amp;", "&").split(" ");
   expect(actions.filter(name => name.endsWith(":opacity-0"))).toEqual([
     "[@media(hover:hover)_and_(pointer:fine)]:[&>:not([data-persist],[data-popup-open])]:opacity-0"]);
-  expect(actions.filter(name => name.includes(":hidden"))).toEqual([
-    "[@media(hover:none)]:[&>:not([data-persist],[data-touch],[data-popup-open])]:hidden"]);
+  expect(actions.filter(name => name.includes(":hidden"))).toEqual([]);
   expect(renderToStaticMarkup(createElement(Button, { iconOnly: true, "aria-label": "More" }))).toContain("pointer-coarse:before:min-h-11");
 });

@@ -1,13 +1,12 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Info, Link2, PanelLeft, Search, ShieldCheck } from "lucide-react";
+import { PanelLeft, Plug } from "lucide-react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { cn } from "@reslope/ui/cn";
 import { Button, Count, NavItem, Tile, Tooltip } from "@reslope/ui/design";
-import { ThemeToggle } from "@reslope/ui/theme";
 import { useUi } from "@reslope/ui/runtime";
 import NotificationBell from "@reslope/ui/notifications";
-import type { useFeedRail } from "@reslope/ui/feed/rail-header";
+import { useShortcut, type useFeedRail } from "@reslope/ui/feed/rail-header";
 import { bellSize, WorkspaceAccountButton } from "./workspace-layout";
 
 type Rail = ReturnType<typeof useFeedRail>;
@@ -16,16 +15,15 @@ type Shell = {
   account: BrowserAccount & { loading?: boolean; error?: boolean };
   hasSessionHint?: boolean;
   refreshAuth?: () => void;
-  searchable: boolean;
 };
 const ShellContext = createContext<Shell | null>(null);
-const RAIL_INIT_SCRIPT = `(function(){try{var h=document.documentElement;if(localStorage.getItem("reslope:rail-collapsed")==="1")h.setAttribute("data-rail-pref","closed");var v=localStorage.getItem("reslope:view");if((v==="feed"||v==="list")&&!matchMedia("(max-width: 720px)").matches)h.setAttribute("data-view-pref",v)}catch(e){}})()`;
+const RAIL_INIT_SCRIPT = `(function(){try{var h=document.documentElement;if(localStorage.getItem("reslope:rail-collapsed")==="1")h.setAttribute("data-rail-pref","closed");var v=localStorage.getItem("reslope:view");if(v==="list")h.setAttribute("data-view-pref",v)}catch(e){}})()`;
 /* The sidebar sits on the muted surface and the page in one inset panel.
    Up to 1024px the sidebar is a drawer over the panel, which then fills the screen. */
 const shellClass = cn(
   "app-shell group/shell grid h-dvh grid-cols-[244px_minmax(0,1fr)] bg-muted text-foreground",
   "rail-closed:grid-cols-[0_minmax(0,1fr)] max-lg:grid-cols-[0_minmax(0,1fr)]",
-  /* A remembered feed or list view is not known to the server, so its first grid stays hidden. */
+  /* A remembered list view is not known to the server, so its first grid stays hidden. */
   "[html[data-view-pref]_&_.lib-results:not([data-ready])]:invisible",
 );
 const sideClass = cn(
@@ -35,11 +33,10 @@ const sideClass = cn(
   "max-lg:group-not-data-drawer/shell:invisible max-lg:group-not-data-drawer/shell:-translate-x-full",
 );
 const panelClass = cn(
-  "app-panel relative col-start-2 my-2 me-2 grid min-h-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden",
+  "app-panel relative col-start-2 my-2 me-2 flex min-h-0 min-w-0 flex-col overflow-hidden",
   "rounded-xl border border-border bg-background shadow-(--shadow-xs) focus-visible:outline-none lg:rail-closed:ms-2",
   "max-lg:m-0 max-lg:rounded-none max-lg:border-0 max-lg:shadow-none",
-  "[&>.app-toolbar]:col-span-full [&>.app-toolbar]:row-start-2 [&>.app-scroll]:col-span-full [&>.app-scroll]:row-start-3",
-  "motion-safe:[&>:is(.app-head,.app-toolbar,.app-scroll)]:animate-fade-in",
+  "motion-safe:[&>:is(.app-head,.app-scroll)]:animate-fade-in",
 );
 function useShell() {
   const shell = useContext(ShellContext);
@@ -47,13 +44,13 @@ function useShell() {
   return shell;
 }
 
-export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchable, side, children }: Shell & {
+export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, children }: Shell & {
   side: ReactNode;
   children: ReactNode;
 }) {
   const { t, path, siteName } = useUi();
   useEffect(() => { for (const mark of ["data-rail-pref", "data-view-pref"]) document.documentElement.removeAttribute(mark); }, []);
-  return <ShellContext.Provider value={{ rail, account, hasSessionHint, refreshAuth, searchable }}>
+  return <ShellContext.Provider value={{ rail, account, hasSessionHint, refreshAuth }}>
     {/* Before first paint, apply the remembered rail state so a collapsed rail never opens and then closes. The desktop app has no HTML to correct. */}
     {!import.meta.env.VITE_DESKTOP && <script dangerouslySetInnerHTML={{ __html: RAIL_INIT_SCRIPT }} />}
     <div className={shellClass} data-rail={rail.railCollapsed ? "closed" : "open"} data-drawer={rail.mobileRailOpen || undefined} suppressHydrationWarning>
@@ -62,14 +59,12 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
         <div className="mb-2 flex items-center gap-1">
           <Link className="app-brand flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-base font-medium text-foreground no-underline hover:bg-accent sm:h-8 sm:text-sm"
             to="/" aria-label={t("{siteName} home", { siteName })} onClick={() => rail.setMobileRailOpen(false)}>
-            <Tile /><span className="truncate">{siteName}</span>
+            <Tile /><bdi className="truncate">{siteName}</bdi>
           </Link>
         </div>
         {side}
         <nav className="app-side-foot mt-auto grid gap-0.5 pt-4" aria-label={t("Navigation")}>
-          <NavItem href={path("/for-agents")} icon={<Link2 />}>{t("Setup")}</NavItem>
-          {account.isAdmin && <NavItem href={path("/admin")} icon={<ShieldCheck />}>{t("Admin")}</NavItem>}
-          <NavItem href={path("/for-agents")} icon={<Info />}>{t("Help & docs")}</NavItem>
+          <NavItem href={path("/for-agents")} icon={<Plug />}>{t("Connect an agent")}</NavItem>
         </nav>
       </aside>
       <main className={panelClass} id="main" tabIndex={-1}>
@@ -80,9 +75,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
 }
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth">) {
-  return <div className="app-account group/account col-start-2 flex flex-none items-center gap-1">
-    {/* On a phone the account menu has the theme. */}
-    <div className="contents max-sm:group-has-[.is-loading,.avatar]/account:hidden"><ThemeToggle /></div>
+  return <div className="app-account flex flex-none items-center gap-1">
     {/* The bell arrives with the account: hold its place so the head never shifts. */}
     <span className={cn("inline-flex data-reserved:min-w-7", bellSize)} data-reserved={account.loading || undefined}>
       <NotificationBell key={account.user?.id} signedIn={Boolean(account.user)} />
@@ -91,36 +84,25 @@ export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Sh
   </div>;
 }
 
-export function AppHead({ title, crumb, count, actions }: {
-  title: ReactNode;
-  crumb?: string;
-  count?: ReactNode;
-  actions?: ReactNode;
-}) {
+export function AppHead({ title, count, menu, actions }: { title: ReactNode; count: ReactNode; menu?: ReactNode; actions: ReactNode }) {
   const { t } = useUi();
-  const { rail, searchable, ...account } = useShell();
-  const label = t("Toggle filters");
-  return <header className="app-head relative z-(--layer-header) col-span-full row-start-1 grid min-h-11 grid-cols-subgrid items-center gap-x-2 border-b border-border bg-(--glass) px-3 [backdrop-filter:var(--blur)] sm:ps-4">
-    <div className="flex min-w-0 items-center gap-2">
-      <Tooltip label={label} shortcut="⌘\">
-        <Button variant="ghost" size="sm" iconOnly aria-label={label} aria-expanded={rail.expanded} aria-controls="feed-filters"
-          pressed={rail.narrow ? undefined : rail.expanded} onClick={rail.toggleRail}><PanelLeft aria-hidden="true" /></Button>
-      </Tooltip>
-      <div className="app-title flex min-w-0 items-center gap-1.5 text-base font-medium max-sm:overflow-hidden sm:text-sm">
-        {crumb && <><span className="font-normal whitespace-nowrap text-muted-foreground max-sm:hidden">{crumb}</span><span className="text-(--color-text-disabled) max-sm:hidden" aria-hidden="true">/</span></>}
-        <h1 className="app-heading m-0 truncate text-base font-medium focus-visible:outline-none sm:text-sm" tabIndex={-1}>{title}</h1>
-        {count}
-      </div>
-      <span className="flex-1" />
-      {searchable && rail.narrow && <Button variant="ghost" size="sm" iconOnly aria-label={t("Search site titles")} onClick={rail.openSearch}>
-        <Search aria-hidden="true" />
-      </Button>}
-      {actions}
-    </div>
+  const { rail, ...account } = useShell();
+  const label = t("Toggle sidebar");
+  return <header className="app-head relative z-(--layer-header) flex min-h-13 flex-none items-center gap-1 px-3 max-sm:min-h-14 max-sm:px-2">
+    <Tooltip label={label} shortcut={useShortcut("\\")}>
+      <Button variant="ghost" size="sm" iconOnly aria-label={label} aria-expanded={rail.expanded} aria-controls="feed-filters" onClick={rail.toggleRail}>
+        <PanelLeft aria-hidden="true" />
+      </Button>
+    </Tooltip>
+    <h1 className="app-heading m-0 ms-1.5 truncate text-[17px]/6 font-semibold focus-visible:outline-none sm:text-base" tabIndex={-1}>{title}</h1>
+    {count}
+    {menu}
+    <span className="flex-1" />
+    {actions}
     <AccountCluster {...account} />
   </header>;
 }
 
 export function ResultCount({ children, ...props }: { children: ReactNode; "data-feed-scope"?: string; "data-result-count"?: number }) {
-  return <Count {...props} aria-live="polite">{children}</Count>;
+  return <span className="ms-1 max-sm:hidden"><Count {...props} aria-live="polite">{children}</Count></span>;
 }

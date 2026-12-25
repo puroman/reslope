@@ -9,7 +9,7 @@ export function SearchField({ shortcut, className, ...props }: Omit<ComponentPro
 }) {
   return <div className="ds-search relative flex items-center">
     <Search className="pointer-events-none absolute start-2 text-muted-foreground" aria-hidden="true" />
-    <Input {...props} type="search" className={cn("bg-card ps-8 dark:bg-card", shortcut != null && "pe-10", className)} />
+    <Input {...props} type="search" className={cn("bg-card ps-8 dark:bg-card", shortcut != null && "pe-14", className)} />
     {shortcut != null && <Kbd aria-hidden="true" className="pointer-events-none absolute end-2 pointer-coarse:hidden">{shortcut}</Kbd>}
   </div>;
 }
