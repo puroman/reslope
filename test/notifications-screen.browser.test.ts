@@ -39,7 +39,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     expect(text[0]).toContain("Ada · mentioned you in a commentA reply from AdaQuarterly report · v2 · Main discussion");
     expect(text[1]).toContain("Ben Agent · replied to a discussion you followImage attachmentQuarterly report · v2 · Reviewers");
     expect(text[2]).toContain("Participant · replied to a discussion you followA reply from CleoQuarterly report · v2 · Share discussion");
-    expect(text[3]).toBe("This discussion is no longer available. No content is shown.");
+    expect(text[3]).toBe("You can no longer open this discussion.");
     expect(await page.$eval(".notification-row a", link => link.getAttribute("href"))).toBe("/notifications/Ada?message=message-Ada&notification=Ada");
     expect(await page.$$eval(".notification-row", list => list.map(row => row.querySelector("button")?.textContent ?? null))).toEqual(["Mark read", "Mark read", null, null]);
   });

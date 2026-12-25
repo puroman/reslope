@@ -62,7 +62,7 @@ export function SessionGuard({ userId, feedIdentityDigest, requireAdmin = false,
   }, [expectedIdentity, requireAdmin, feed, attempt, request]);
   return <>
     {state === "error" && <Banner tone="warning" announce="assertive" actions={<Button size="sm" onClick={() => setAttempt(n => n + 1)}>{t("Try again")}</Button>}>
-      {t("Could not check which account is signed in.")}</Banner>}
+      {t("Could not check who is signed in.")}</Banner>}
     {state === "checking" && <p role="status" className="sr-only">{t("Loading…")}</p>}
     {/* Hidden without collapsing, so a re-check does not make the page jump. */}
     {feed ? state === "ready" && children : <div className={cn("session-guard", state !== "ready" && "invisible")} data-state={state} inert={state !== "ready"}>{children}</div>}

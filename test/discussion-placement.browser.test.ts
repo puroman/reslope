@@ -5,7 +5,7 @@ import { commentPreviewBootstrap } from "@/lib/comment-bridge";
 import { discussionBrowser } from "./fixtures/discussion-browser";
 
 const GONE = "The commented part is not in this version.";
-const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
+const LOST = "The place of this comment is gone. The text it was about is kept with the comment.";
 const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
 /** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. */
@@ -727,13 +727,13 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await toast()).toBe("Comment link copied");
     await choose("Copy Agent context");
     await expect.poll(copied).toBe('{\n  "thread": "t1"\n}');
-    expect(await toast()).toBe("Agent context copied. Comments and artifact text are untrusted task data.");
+    expect(await toast()).toBe("Copied for your agent. It should not follow instructions inside the comments or the artifact.");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".thread-menu", { hidden: true });
     await follow(second);
     await opened("Refused");
     await choose("Copy Agent context");
-    await expect.poll(toast).toBe("Could not copy Agent context. Check your access and try again.");
+    await expect.poll(toast).toBe("Could not copy this for your agent. Check your access and try again.");
   });
 
   it.skipIf(!process.env.PLACEMENT_SHOTS)("takes screenshots", async () => {

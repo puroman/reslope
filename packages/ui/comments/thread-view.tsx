@@ -15,7 +15,7 @@ import { ReactionPicker, Reactions } from "./reactions";
 
 const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
 /* They show with the pointer or the keyboard on them, and stay while one of their menus is open. */
-const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card",
+const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card pointer-coarse:gap-3",
   "[@media(hover:hover)]:[&:not(:hover>*,:focus-within,:has([open],[aria-expanded=true]))]:opacity-0");
 const messageClass = "comment-message relative mt-3 wrap-anywhere";
 
@@ -165,7 +165,7 @@ export function DeleteConfirm({ busy, onDelete, onCancel }: { busy: boolean; onD
   useEffect(() => { box.current?.querySelector<HTMLElement>("button:last-child")?.focus(); }, []);
   return <div ref={box} className={cn("comment-delete-confirm mt-3 flex flex-wrap items-center gap-2 rounded-[10px] bg-accent p-3", bodyText)} role="alertdialog" aria-labelledby="comment-delete-question"
     onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
-    <p id="comment-delete-question" className="m-0 basis-full">{t("Delete this comment? Replies will be kept.")}</p>
+    <p id="comment-delete-question" className="m-0 basis-full">{t("Delete this comment? The replies stay.")}</p>
     <Button variant="danger" size="sm" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>{t("Delete")}</Button>
     <Button variant="ghost" size="sm" onClick={onCancel}>{t("Cancel")}</Button>
   </div>;

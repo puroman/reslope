@@ -1,4 +1,5 @@
 import type { BrowserAccount } from "@reslope/contracts/browser";
+import { countText } from "@reslope/contracts/i18n";
 import { useEffect, useState } from "react";
 import { cn } from "../cn";
 import { overlaySurface } from "../design/overlay";
@@ -30,7 +31,7 @@ export default function WelcomeNotice({ arrival }: { arrival: string | null }) {
 
   if (!visible) return null;
   const count = Number.parseInt(arrival ?? "", 10);
-  const message = Number.isFinite(count) && count > 0 ? count + " " + t("sites are now yours") : t("Signed in");
+  const message = Number.isFinite(count) && count > 0 ? countText(t, count, "{n} artifact is now yours", "{n} artifacts are now yours") : t("Signed in");
   return <div role="status" aria-live="polite" className={toast} data-notice="welcome" onClick={() => show(false)}>
     <span>{message}</span>
   </div>;

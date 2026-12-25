@@ -58,7 +58,7 @@ for (const mount of mounts) {
     const second = await update(2, site.versionId);
     await version(page, second);
     assert.equal(await page.evaluate(() => window.sameReaderDocument), true);
-    assert.ok(await page.$eval(".version-toast", el => el.textContent.includes("refreshed for you")));
+    assert.ok(await page.$eval(".version-toast", el => el.textContent.includes("and you see it now")));
 
     const reconnect = await fetch(events + "?" + new URLSearchParams({ version: site.versionId }), { signal: AbortSignal.timeout(8000) });
     assert.equal(reconnect.status, 200);

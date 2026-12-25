@@ -54,15 +54,15 @@ const json = (body: object) => ({ headers: { "content-type": "application/json" 
  */
 export function createUploads({ send, wait, digest, saved, newKey }: UploadBrowser, t: Translator) {
   let unfinished: { signature: string; attempt: Attempt } | null = null;
-  const unconfirmed = t("Could not confirm the uploaded version. Retry to check the result.");
-  const interrupted = t("Upload interrupted. Select the same file again to resume.");
+  const unconfirmed = t("It is not clear whether the upload arrived. Try again to check.");
+  const interrupted = t("The upload stopped. Choose the same file again to go on.");
 
   function failure({ status, data }: Answer, fallback: string, noAnswer = unconfirmed) {
     const quota = quotaDetails(data);
     const kind = quota ? "quota" : status === 409 && (data.code === "version_conflict" || data.currentVersionId) ? "conflict"
       : status === 0 || isPassing({ status, data }) && data.code !== "idempotency_conflict" ? "unknown" : "refused";
     const message = data.error === "internal error"
-      ? t("The server could not process this upload. Try again. If it still fails, ask the administrator to check the upload logs.")
+      ? t("The server could not process this upload. Try again. If it still fails, ask the administrator to look at the upload logs.")
       : typeof data.error === "string" && data.error || fallback;
     return new UploadProblem(kind, status === 0 ? noAnswer : message, quota);
   }
@@ -115,9 +115,9 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
           throw failure({ status, data: body }, t("Package processing failed"));
         }
       } else if (isOk(answer) || !isPassing(answer)) {
-        throw new UploadProblem("unknown", failure(answer, t("Could not check package processing")).message);
+        throw new UploadProblem("unknown", failure(answer, t("Could not check the upload")).message);
       } else if (++misses >= 5) {
-        throw new UploadProblem("unknown", t("Could not check package processing. Retry to check again."));
+        throw new UploadProblem("unknown", t("Could not check the upload. Try again."));
       }
       await wait(POLL);
     }
@@ -132,7 +132,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     if (title) form.set("title", title);
     const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : "/api/v1/artifacts";
     const answer = await publishOnce(path, attempt, { body: form });
-    return accept(answer, version ? t("Uploading the new version failed") : t("Publish failed ({status})", { status: answer.status }));
+    return accept(answer, version ? t("The new version was not uploaded") : t("Publish failed ({status})", { status: answer.status }));
   }
 
   /** Sends what the server does not have yet. False means that it holds a different archive. */
@@ -180,7 +180,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
   /** Checks the size of an archive, then names it so that a new page can be resumed after a reload. */
   async function archiveMemory({ title, official, draft, version }: Upload, file: File) {
     const { user, uploadLimits } = accept(await send("/api/v1/auth/me"), t("Could not start the upload")) as { user?: { id: string }; uploadLimits?: { archiveMaxBytes?: number } };
-    if (file.size > (uploadLimits?.archiveMaxBytes || DEFAULT_ARCHIVE_MAX_BYTES)) throw new UploadProblem("refused", t("Archive exceeds the server upload limit."));
+    if (file.size > (uploadLimits?.archiveMaxBytes || DEFAULT_ARCHIVE_MAX_BYTES)) throw new UploadProblem("refused", t("This archive is larger than the server accepts."));
     if (version) return null;
     const hashes = [];
     for (let offset = 0; offset < file.size; offset += CHUNK) hashes.push(await digest(file.slice(offset, offset + CHUNK)));
@@ -206,7 +206,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
         if (mine == null) return null;
         if (remembered) saved.delete(remembered.key);
         if (mine) {
-          if (version && job.status === "failed" && job.retryable) await ask(`/api/v1/uploads/${attempt.session}/retry`, t("Uploading the new version failed"), { method: "POST" });
+          if (version && job.status === "failed" && job.retryable) await ask(`/api/v1/uploads/${attempt.session}/retry`, t("The new version was not uploaded"), { method: "POST" });
           return finish(attempt.session);
         }
         startOver();
@@ -214,7 +214,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
         if (attempt.committed) {
           const { data } = await ask(`/api/v1/operations/${encodeURIComponent(attempt.key!)}`, unconfirmed);
           if (data.status === "completed") return published((data.result ?? {}) as Record<string, unknown>, upload);
-          if (data.status === "running") throw new UploadProblem("unknown", t("The upload is still being processed. Retry shortly to check its result."));
+          if (data.status === "running") throw new UploadProblem("unknown", t("The server is still working on this upload. Try again in a moment."));
         }
         if (answer.status === 404) startOver();
       }
@@ -233,7 +233,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(options && { async: "1" }) });
     attempt.committed = true;
     const answer = await publishOnce(`/api/v1/uploads/${attempt.session}/commit?${query}`, attempt, json({ official: Boolean(official), draft: draft || undefined }));
-    const data = accept(answer, version ? t("Uploading the new version failed") : t("Failed to commit the upload"));
+    const data = accept(answer, version ? t("The new version was not uploaded") : t("Could not finish the upload"));
     if (!jobIn(answer)) return published(data, upload);
     if (remembered) saved.delete(remembered.key);
     return finish(attempt.session);
