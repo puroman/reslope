@@ -130,51 +130,157 @@ it("starts the library with the app only if it was on the screen, and treats it 
   await quit();
 });
 
-it("says why the library stopped and when, and starts it again with its page as it was", async () => {
+/** The library's server, which the app started itself. */
+const server = () => Number(execFileSync("ps", ["-axww", "-o", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map(line => line.trim().split(/\s+/)).find(([, parent, ...command]) => parent === String(app.pid) && command.join(" ").includes("local-server.mts"))![0]);
+async function openLibrary() {
   app = openApp(profile, parts);
   await says("Welcome to Reslope");
   await press(name);
   await until(async () => await inFront() === 1, "The page is not there");
   await app.ask("run", 1, "window.left = 'as it was'");
-  const server = () => Number(execFileSync("ps", ["-axww", "-o", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map(line => line.trim().split(/\s+/)).find(([, parent, ...command]) => parent === String(app.pid) && command.join(" ").includes("local-server.mts"))![0]);
+}
+/** The same page is on the screen, with what was on it. */
+async function isBack() {
+  await until(async () => await inFront() === 1, "The page is not back");
+  assert.equal(await app.ask("run", 1, "window.left"), "as it was");
+}
+/** Another program at a port, which counts the requests that reach it. */
+async function another(port: number) {
+  const asked: string[] = [], other = createServer((request, response) => { asked.push(`${request.url} ${request.headers.cookie ?? ""}`); response.writeHead(500).end(); });
+  await until(() => new Promise(done => other.once("error", () => done(false)).listen(port, "127.0.0.1", () => done(true))), "The port is not free");
+  return { asked, end: () => { other.closeAllConnections(); other.close(); } };
+}
+/** What has the keyboard in the app's own view. */
+const focused = () => app.ask<string>("run", 0, "document.activeElement.innerText");
+
+it("says why the library stopped and when, and starts it again with its page as it was", async () => {
+  await openLibrary();
+  // The app's own page has no use for the address.
+  assert.deepEqual(await app.ask("run", 0, "reslope.state().then(({ here }) => here)"), { is: "running" });
   set("hold-server");
   process.kill(server(), "SIGKILL");
   await says(`Starting ${name} again`);
   await says("This is restart 1 of 3.");
   assert.equal(await inFront(), 0);
+  // The page finds out that nothing answers.
+  await app.ask("run", 1, `void (location.href = "/api/auth/login")`);
+  await pause(500);
   unset("hold-server");
-  await until(async () => await inFront() === 1, "The page is not back");
-  assert.equal(await app.ask("run", 1, "window.left"), "as it was");
+  await isBack();
 
   set("fail-server", "Error: ENOSPC: no space left on device");
   process.kill(server(), "SIGKILL");
+  // A screen reader hears each step from one element that stays.
+  const region = `document.querySelector("[role=status]")`;
+  await until(async () => await app.ask("run", 0, `${region}.textContent`) === "Opening the library", "The step is not said");
+  await app.ask("run", 0, `void (window.region = ${region})`);
   await says(`${name} stopped`, 25_000);
+  assert.match(await app.ask("run", 0, `window.region.isConnected && document.querySelectorAll("[role=status]").length === 1 && window.region.textContent`), new RegExp(`^${name} stopped\\. The disk is full\\.`));
   const said = await text();
   assert.match(said, /The disk is full\. The library stopped at \d\d:\d\d( [AP]M)?, and 3 restarts failed\. Your library is still in the data folder\./);
   assert.match(said, /Free some space before you restart/);
+  assert.equal(await focused(), "Restart");
   assert.match((await lines())[0], /Local library Stopped at \d\d:\d\d/);
   await press("Show log");
   await until(() => app.shown.length, "The log is not shown");
   assert.deepEqual(app.shown, [join(profile, "this-computer.log")]);
   unset("fail-server");
-  await press("Restart");
-  await until(async () => await inFront() === 1, "The page is not back");
-  assert.equal(await app.ask("run", 1, "window.left"), "as it was");
+  await app.ask("run", 0, `document.querySelector("[data-first]").focus()`);
+  await app.ask("enter", 0);
+  await isBack();
 
   // Another try would end the same way, so there is none.
   set("fail-keeper", "A newer version of Reslope has used this library");
   process.kill(server(), "SIGKILL");
   await says(`${name} stopped`);
   assert.match(await text(), /Update the app to open it\. Your library is still in the data folder\./);
+  assert.equal(await focused(), "Restart");
 });
 
-it("starts the library again when its page has lost its session", async () => {
+it("opens the library at another address when a program has taken its port", async () => {
+  await openLibrary();
+  const before = new URL(await app.ask("address", 1));
+  await until(() => app.ask("unreadAsked"), "The app has not asked what is unread");
+  process.kill(server(), "SIGKILL");
+  const other = await another(Number(before.port));
+  try {
+    // The page goes on asking while the library starts.
+    await app.ask("run", 1, `void setInterval(() => { fetch("/api/v1/notifications?unread=1").catch(() => {}); fetch("/api/v1/explore").catch(() => {}); new Image().src = "/api/preview/x"; }, 200)`);
+    // The app does not ask what is unread now, as it otherwise does when the menu opens.
+    const asked = await app.ask("unreadAsked"), menu = `document.querySelector(".switch").click()`;
+    await app.ask("run", 0, menu);
+    await pause(500);
+    assert.equal(await app.ask("unreadAsked"), asked);
+    await app.ask("run", 0, menu);
+    // It first waits for the port for a while.
+    await until(async () => await inFront() === 2, "The library is not back", 20_000);
+    const now = new URL(await app.ask("address", 2));
+    // The page for the old address is gone.
+    assert.deepEqual(await app.ask("order"), [0, 2]);
+    assert.deepEqual([now.hostname, now.port === before.port], [before.hostname, false]);
+    assert.equal(await app.ask("run", 2, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.id)`), "local");
+    assert.equal((log().match(/Restart \d/g) ?? []).length, 1);
+    assert.deepEqual([...new Set(other.asked)], []);
+  } finally { other.end(); }
+});
+
+it("keeps the page when its session is lost or the library answers with errors, and signs in again with a start", async () => {
+  await openLibrary();
+  const asksWho = () => app.ask("run", 1, `void fetch("/api/v1/auth/me").catch(() => {})`);
+  // An error does not say that nobody is signed in.
+  set("error-500");
+  await app.ask("loseCookies", 1);
+  await asksWho();
+  await pause(500);
+  await isBack();
+  unset("error-500");
+  await asksWho();
+  await says(`Sign in to ${name} again`);
+  assert.equal(await focused(), "Sign in");
+  await press("Sign in");
+  await isBack();
+  assert.equal((log().match(/Running at/g) ?? []).length, 2);
+  assert.equal(await app.ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.id)`), "local");
+
+  await app.ask("crash", 1);
+  await says("This page stopped working.");
+  assert.match(await text(), /Your library isn’t affected\./);
+  set("error-500");
+  await press("Reload page");
+  await says("The library doesn’t answer.");
+  assert.doesNotMatch(await text(), /server/i);
+  unset("error-500");
+  await press("Try again");
+  await until(async () => await inFront() === 1, "The page is not back");
+});
+
+it("cuts a long name in the strip, and no short one", async () => {
+  const strip = () => app.ask<{ name: string; cut: boolean; fits: boolean }>("run", 0, `(() => {
+    const button = document.querySelector(".switch"), name = button.querySelector("b");
+    return { name: name.innerText, cut: name.scrollWidth > name.clientWidth, fits: button.getBoundingClientRect().right <= innerWidth && button.lastElementChild.getBoundingClientRect().right <= innerWidth };
+  })()`);
+  const small = async () => {
+    await app.ask("size", 480, 600);
+    await until(async () => await app.ask("run", 0, "innerWidth") === 480, "The window is not small");
+  };
   app = openApp(profile, parts);
   await says("Welcome to Reslope");
+  await small();
+  assert.deepEqual(await strip(), { name: "No server yet", cut: false, fits: true });
   await press(name);
   await until(async () => await inFront() === 1, "The page is not there");
-  await app.ask("loseCookies", 1);
-  await app.ask("run", 1, `location.href = "/api/auth/login"`).catch(() => {});
-  await until(async () => await inFront() === 2, "There is no new page");
-  assert.equal((log().match(/Running at/g) ?? []).length, 2);
+  assert.deepEqual(await strip(), { name, cut: false, fits: true });
+  await quit();
+
+  const long = "a-very-long-name-of-a-server.".repeat(5) + "localhost:1";
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ connections: [{ id: "long", baseUrl: address, allowInsecureHttp: true, label: long, createdAt: 1 }, { id: "alone", baseUrl: "https://" + long, label: long, createdAt: 2 }] }));
+  rmSync(join(profile, "window.json"));
+  app = openApp(profile, parts);
+  await until(async () => await inFront() === 1, "The server is not there");
+  await small();
+  // Beside its address it gets half of the space, and alone all of it.
+  assert.deepEqual(await strip(), { name: long, cut: true, fits: true });
+  await app.ask("menu", "Servers", (await app.ask<string[]>("labels", "Servers"))[2]);
+  await until(async () => await app.ask("run", 0, `document.querySelectorAll(".switch span").length`) === 0, "It is not the name alone");
+  assert.deepEqual(await strip(), { name: long, cut: true, fits: true });
 });

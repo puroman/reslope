@@ -20,10 +20,13 @@ async function open(address: string, proof: string) {
   if (!answer?.ok) throw new Ended("failed", `The library did not open the app's session (${answer?.status ?? "no answer"})`);
 }
 
-/** The library on this computer, with the programs in `parts`. Nothing runs before `start`. */
-export function createLocal(parts: string, data: string, changed: () => void) {
+/** The library on this computer, with the programs in `parts`. Nothing runs before `start`. `opening` hears the address before the app's session is opened there. */
+export function createLocal(parts: string, data: string, changed: () => void, opening: (address: string) => void) {
   const log = createLog(join(data, "this-computer.log")), say = (text: string) => log.write("app", text);
-  const local = watch(createLibrary({ parts: resolve(parts), folder: join(data, "library"), log, open }), { say, changed });
+  const local = watch(createLibrary({ parts: resolve(parts), folder: join(data, "library"), log, open: (address, proof) => {
+    opening(address);
+    return open(address, proof);
+  } }), { say, changed });
   return {
     ...local,
     log: log.path,

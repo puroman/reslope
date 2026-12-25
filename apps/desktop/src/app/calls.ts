@@ -38,7 +38,7 @@ export interface State {
   busyUntil?: number;
   mac: boolean;
   /** How the library on this computer is, if the app has one. */
-  here?: LocalState;
+  here?: Exclude<LocalState, { is: "running" }> | { is: "running" };
   /** The name of the password store on Linux. */
   keychain?: string;
 }

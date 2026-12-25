@@ -308,7 +308,10 @@ function ask(what: "remove" | "sign-out", id: string) {
 
 /** After the person signed out, or after the server ended the sign-in. */
 function signedOut(expired: boolean) {
-  const { id = "", name = "", account = "" } = current() ?? {};
+  const { id = "", name = "", account = "", here } = current() ?? {};
+  if (here) return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
+    h("p", {}, t("The library doesn’t know this app any more. Signing in starts the library again, and your page stays as it is.")),
+    h("div", { class: "acts" }, mainButton(t("Sign in"), () => void tryAgain())));
   return card(...expired
     ? [glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
       h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account }))]
@@ -327,8 +330,8 @@ function hereScreen() {
     const time = clock(now.at), { reason, restarts } = now;
     // With these it did not run, so there is no time to tell.
     const when = ["in-use", "newer", "parts"].includes(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
-    return card(glyph("triangle-alert", "danger"), h("h1", {}, t("{name} stopped", { name })),
-      h("p", {}, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
+    return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
+      h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
       h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog())),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, t("Nothing can be saved in the library until it runs.")))));
   }
@@ -342,8 +345,8 @@ function hereScreen() {
     first ? h("p", {}, state.mac ? t("Reslope keeps a library on this Mac. It works without a server and without internet.") : t("Reslope keeps a library on this computer. It works without a server and without internet."))
       : restart ? h("p", {}, t("It stopped by itself. This is restart {count} of 3.", { count: restart }))
       : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
-    h("ul", { class: "steps", role: "status" }, ...steps.map(([, label], index) =>
-      h("li", { class: index < at ? "ok" : index > at ? "todo" : "" }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))));
+    h("ul", { class: "steps" }, ...steps.map(([, label], index) =>
+      h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))));
 }
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -357,10 +360,10 @@ const screens = {
   "sign-in": signInScreen,
   // Nothing to press. It appears only when the page takes a while.
   loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
-  ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, t("This can happen when the computer runs out of memory. The server isn’t affected.")),
+  ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, current()?.here ? t("This can happen when the computer runs out of memory. Your library isn’t affected.") : t("This can happen when the computer runs out of memory. The server isn’t affected.")),
     h("div", { class: "acts" }, retryButton(t("Reload page")))),
-  down: () => card(glyph("cloud-off", "warn"), h("h1", {}, t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
-    h("div", { class: "acts" }, retryButton(t("Try again")))),
+  down: () => card(glyph("cloud-off", "warn"), h("h1", {}, current()?.here ? t("The library doesn’t answer.") : t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
+    h("div", { class: "acts" }, retryButton(t("Try again")), current()?.here && button(t("Show log"), "btn", () => void app.showLog()))),
   "signed-out": () => signedOut(false),
   expired: () => signedOut(true),
   busy: () => stopped("busy"),
@@ -507,7 +510,10 @@ function markNews(within: ParentNode) {
     if (account?.shared) row.setAttribute("aria-description", text ?? "");
   }
 }
-let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: Step | undefined;
+/** Says how the library's start goes. It always stays in place, because a screen reader reads only what changes in an element that it knows. */
+const said = h("div", { class: "said", role: "status" });
+document.body.append(said);
+let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
   const name = showing(), asks = dialog();
@@ -525,12 +531,14 @@ function draw() {
   for (const part of [document, ...parts]) markNews(part);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
   const top = document.querySelector(".scroll")?.scrollTop ?? 0, at = rows().findIndex(row => row.contains(focused)), id = rows()[at]?.dataset.id;
-  const old = [...document.body.children];
+  const old = [...document.body.children].filter(part => part !== said);
   for (const [index, part] of parts.entries()) {
-    if (!old[index]) document.body.append(part);
+    if (!old[index]) said.before(part);
     else if (!old[index].isEqualNode(part)) old[index].replaceWith(part);
   }
   for (const left of old.slice(parts.length)) left.remove();
+  const words = [...document.querySelectorAll("[data-say]")].map(({ textContent }) => textContent).join(". ");
+  if (said.textContent !== words) said.textContent = words;
   // Settings stays where it was, also when a row changes or goes.
   if (name === "servers" && name === drawn) {
     document.querySelector(".scroll")!.scrollTop = top;
@@ -540,7 +548,7 @@ function draw() {
   const cover = menu || !!screen;
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
-  const step = name === "sign-in" ? signingIn()?.step : undefined;
+  const step = name === "sign-in" ? signingIn()?.step : name === "here" ? state.here?.is : undefined;
   if (!menu && (name !== drawn || step !== drawnStep && document.activeElement === document.body)) focusFirst();
   drawn = name;
   drawnStep = step;
