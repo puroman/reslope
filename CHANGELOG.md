@@ -30,10 +30,12 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The desktop app contacts only your servers.** On Linux and Windows it looked up a Google server at every start, for spell-check dictionaries. There is no spell checking on these two for now. ([#208](https://github.com/puroman/reslope/issues/208))
 - **The desktop app shows “Loading…” until a slow server answers.** Before, the page stayed blank. ([#209](https://github.com/puroman/reslope/issues/209))
 - **Back and Forward in quick succession no longer leave the desktop app's page empty or with an error.** ([#210](https://github.com/puroman/reslope/issues/210))
+- **The desktop app no longer takes a mistyped `https//` for the name of a server.** It says that this isn't a web address. Before, it sent a request to a server called “https”. ([#282](https://github.com/puroman/reslope/issues/282))
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
 - **A folder packed again for a shell upload no longer brings back deleted files.** The command that an agent gets for a ZIP file added to an archive of the same name, so files deleted since the last time were published again. If you kept the old command, delete the archive before you pack. ([#247](https://github.com/puroman/reslope/issues/247))
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
 - **`reslope publish` and `update` with `--visibility` can be repeated after their upload was cancelled or has expired.** The command sends the files again if the server has no publication for the key, returns the artifact with its access as it is now if it was, and stops when the outcome is unknown. Before, every repetition ended with 404. A repetition from another machine with the same key and settings finds the artifact too. ([#265](https://github.com/puroman/reslope/issues/265))
+- **After cancelling a failed upload, you can publish the same files again with the same key.** Previously the key stayed reserved until the upload expired. ([#244](https://github.com/puroman/reslope/issues/244))
 
 ### Removed
 

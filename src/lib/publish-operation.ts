@@ -105,15 +105,19 @@ async function assertMayPublish(request: Request, path: string): Promise<void> {
 }
 
 /** A queued package job finishes the attempt itself, so its lease has to stay. */
-async function releaseUnlessQueued(owner: string, { id, lease }: Attempt): Promise<void> {
+async function releaseUnlessQueued(owner: string, attempt: Attempt): Promise<void> {
   await rbacTransaction(async q => {
-    const jobs = await q("SELECT payload FROM package_jobs WHERE owner_key=$1 AND expires_at>$2", [owner, Date.now()]);
-    const queued = jobs.some(job => {
-      const { operation } = JSON.parse(String(job.payload)) as { operation?: Attempt };
-      return operation?.id === id && operation.lease === lease;
-    });
-    if (!queued) await releaseOperation(q, { id, lease });
+    if (!await operationUpload(q, owner, attempt)) await releaseOperation(q, attempt);
   });
+}
+
+export async function operationUpload(q: RbacQuery, owner: string, { id, lease }: Attempt) {
+  const jobs = await q("SELECT version_id,state,retryable,payload FROM package_jobs WHERE owner_key=$1 AND expires_at>$2", [owner, Date.now()]);
+  for (const job of jobs) {
+    const { operation } = JSON.parse(String(job.payload)) as { operation?: Attempt };
+    if (operation?.id === id && operation.lease === lease)
+      return { versionId: job.version_id, status: job.state, retryable: Boolean(job.retryable) };
+  }
 }
 
 async function publishOnce(request: Request, key: string, run: (request: Request) => Promise<Response>): Promise<Response> {
