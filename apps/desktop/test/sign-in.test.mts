@@ -1241,6 +1241,18 @@ it("says what is unread for each account, as the bell of that account counts it,
     assert.deepEqual(await lines(), ["", ""]);
   } finally { server.answerInstead(null); }
 
+  // The list of the first account always fails. The other one is asked all the same, each time that the menu opens.
+  const mine = (await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json())`)).user.id;
+  server.answerInstead((path, response, request) => path === inbox && request.headers["reslope-account"] === mine
+    && !!response.writeHead(500, { "content-type": "application/json" }).end("{}"));
+  try {
+    for (const count of [2, 3]) {
+      if (count === 3) await reply(1, "Four");
+      for (const _ of ["close", "open"]) await openMenu();
+      await eventually(lines, ["", `${count} unread mentions and replies`]);
+    }
+  } finally { server.answerInstead(null); }
+
   // The server ends a sign-in while its page is behind the other one. The app finds out by itself, and says so in Settings too.
   await show(2);
   await quiet();
@@ -1254,7 +1266,7 @@ it("says what is unread for each account, as the bell of that account counts it,
   const before = server.calls.length;
   await openMenu();
   await quiet();
-  const asked = server.calls.slice(before).filter(({ path }) => path === inbox);
+  const asked = server.calls.slice(before).filter(({ path, query }) => path === inbox && query === "unread=1");
   assert.equal(asked.length, 1, "It asks for an account whose sign-in has ended");
 });
 
