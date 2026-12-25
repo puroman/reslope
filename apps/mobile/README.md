@@ -58,6 +58,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
 - The build has to be installed and Expo's server running. The devices are left in light mode.
 - A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
+- `reader-dialog` shows a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
 ## Show a page that nobody vouches for
@@ -70,17 +71,17 @@ An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/ar
 | --- | --- | --- |
 | Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
 | Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app |
-| Dialogs | `alert`, `confirm` and `prompt` have no title on an iPhone and look like the app's own | They say "Message from this artifact" |
+| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen |
 | Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
 
-A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, taps where that takes a finger, and fails if anything got through:
+A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
 
 ```sh
 bun run --cwd apps/mobile hostile --ios <command>
 bun run --cwd apps/mobile hostile --android <command> --runs 20
 ```
 
-`<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first.
+`<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
 
 An iPhone before iOS 18.4 has no way to refuse the file picker. There a page gets a file if the person taps and picks one.
 

@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { ArtifactView } from "@/parts/artifact-view";
@@ -21,6 +21,7 @@ export function Hostile() {
   return (
     <View className="flex-1" style={{ paddingTop: top }}>
       <Text className="p-2 text-[13px] text-foreground">{`stops ${stops}, messages ${messages}, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
+      <Pressable className="p-2" onPress={() => router.back()}><Text className="text-foreground">Back</Text></Pressable>
       {as === "library" || as === "bare"
         ? <WebView source={{ uri: address }} onMessage={() => setMessages(count => count + 1)} />
         : <ArtifactView address={address} onLink={link => setLinks(all => [...all, link])} onStop={() => setStops(count => count + 1)} />}
