@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { act, useState, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import * as iosAlert from "../src/parts/alert.tsx";
+import * as androidAlert from "../src/parts/alert.android.tsx";
+import * as iosGroups from "../src/parts/groups.tsx";
+import * as androidGroups from "../src/parts/groups.android.tsx";
+
+let root: Root;
+const draw = (element: ReactElement) => act(async () => root.render(element));
+const press = (element: Element | undefined) => act(async () => (element as HTMLElement).click());
+const buttons = () => [...document.querySelectorAll("button")];
+
+beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("main"))); });
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+// The same properties have to say and do the same on both systems.
+for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroups, Android: androidGroups })) {
+  describe(`groups on ${system}`, () => {
+    it("shows titles, values and the footer, and makes a button only of a row that does something", async () => {
+      let pressed = 0;
+      await draw(<GroupedPage top={<p>Above</p>}>
+        <Group title="Servers" footer="Below" rows={[
+          { title: "Team", subtitle: "alex@example.test", opens: "screen", onPress: () => { pressed++; } },
+          { title: "Address", value: "team.example.test" },
+        ]} />
+      </GroupedPage>);
+      const text = document.body.textContent!;
+      for (const part of ["Above", "Servers", "Team", "alex@example.test", "Address", "team.example.test", "Below"]) assert.ok(text.includes(part), part);
+      assert.equal(buttons().length, 1);
+      await press(buttons()[0]);
+      assert.equal(pressed, 1);
+    });
+
+    it("keeps rows with the same title apart", async () => {
+      const pressed: string[] = [];
+      await draw(<GroupedPage><Group rows={["a", "b"].map(id => ({ id, title: "Team", subtitle: `${id}@example.test`, onPress: () => pressed.push(id) }))} /></GroupedPage>);
+      for (const button of buttons()) await press(button);
+      assert.deepEqual(pressed, ["a", "b"]);
+    });
+
+    it("makes one switch of a row, with its name and state", async () => {
+      for (const on of [true, false]) {
+        const changes: boolean[] = [];
+        await draw(<GroupedPage><Group rows={[{ title: "Allow", on, onChange: next => changes.push(next) }]} /></GroupedPage>);
+        const [row, ...others] = buttons();
+        assert.deepEqual([others.length, row!.getAttribute("role"), row!.getAttribute("aria-checked"), row!.textContent], [0, "switch", String(on), "Allow"]);
+        await press(row);
+        assert.deepEqual(changes, [!on]);
+      }
+    });
+  });
+}
+
+for (const [system, { Alert }] of Object.entries({ iPhone: iosAlert, Android: androidAlert })) {
+  describe(`alert on ${system}`, () => {
+    const calls: string[] = [];
+    let setOpen: (open: boolean) => void;
+    const dialog = () => document.querySelector("[role=alertdialog]");
+    function Ask() {
+      const [open, set] = useState(true);
+      setOpen = set;
+      const answer = (kind: string) => () => { calls.push(kind); set(false); };
+      return <Alert open={open} title="Sign out of Team?" message="Copies go." action="Sign out" danger testID="ask" onAction={answer("out")} onCancel={answer("cancel")} />;
+    }
+    beforeEach(async () => { calls.length = 0; await draw(<Ask />); });
+
+    it("has Cancel first, and closes with exactly one callback for an answer", async () => {
+      assert.equal(dialog()!.textContent, "Sign out of Team?Copies go.CancelSign out");
+      await press(buttons()[0]);
+      assert.equal(dialog(), null);
+      assert.deepEqual(calls, ["cancel"]);
+      await act(async () => setOpen(true));
+      await press(buttons()[1]);
+      assert.equal(dialog(), null);
+      assert.deepEqual(calls, ["cancel", "out"]);
+    });
+
+    it("calls nothing when code or its screen closes it", async () => {
+      await act(async () => setOpen(false));
+      assert.equal(dialog(), null);
+      await act(async () => setOpen(true));
+      await draw(<p>Another screen</p>);
+      assert.equal(dialog(), null);
+      assert.deepEqual(calls, []);
+    });
+
+    if (system === "Android") it("takes a tap beside it for Cancel", async () => {
+      await press(document.querySelector("[role=alertdialog][data-testid=ask]")!);
+      assert.deepEqual(calls, ["cancel"]);
+    });
+  });
+}
