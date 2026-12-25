@@ -1,13 +1,15 @@
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..295fdfdee56bb21b7bff99894423e6b7a149c8cc
+index 0000000000000000000000000000000000000000..f04a8e1c874d2dfe61e7a04af8e621471a27f071
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,65 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.AlertDialog
 +import android.net.Uri
++import android.os.Handler
++import android.os.Looper
 +import android.os.Message
 +import android.os.SystemClock
 +import android.webkit.*
@@ -49,7 +51,7 @@ index 0000000000000000000000000000000000000000..295fdfdee56bb21b7bff99894423e6b7
 +  override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult) = ask(message, result)
 +  override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult) = ask(message, result)
 +  override fun onJsPrompt(view: WebView, url: String, message: String, value: String?, result: JsPromptResult) =
-+    ask(message, result, EditText(web.context).apply { setText(value) })
++    ask(message, result, EditText(web.context).apply { setText(value?.take(2000)) })
 +
 +  private var closed = 0L
 +  private var quick = 0
@@ -57,11 +59,13 @@ index 0000000000000000000000000000000000000000..295fdfdee56bb21b7bff99894423e6b7
 +  /** Asks nothing any more after the fifth dialog that came within a second of the one before: a person could never leave the page. */
 +  private fun ask(message: String, result: JsResult, input: EditText? = null, cancel: Boolean = true): Boolean {
 +    if (quick < 5) quick = if (SystemClock.uptimeMillis() - closed < 1000) quick + 1 else 0
-+    val dialog = AlertDialog.Builder(web.context).setTitle(web.dialogTitle).setMessage(message).setView(input)
++    val dialog = AlertDialog.Builder(web.context).setTitle(web.dialogTitle).setMessage(message.take(2000)).setView(input)
 +      .setOnCancelListener { result.cancel() }.setOnDismissListener { closed = SystemClock.uptimeMillis() }
 +      .setPositiveButton(android.R.string.ok) { _, _ -> if (result is JsPromptResult) result.confirm(input?.text.toString()) else result.confirm() }
 +    if (cancel) dialog.setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
-+    if (quick < 5 && web.isAttachedToWindow) dialog.show() else result.cancel()
++    // A refusal takes a second, so that a page that asks without end does not keep the app busy.
++    if (quick == 5 || !web.isAttachedToWindow) Handler(Looper.getMainLooper()).postDelayed({ result.cancel() }, 1000)
++    else runCatching { dialog.show() }.onFailure { result.cancel() } // The app is closing.
 +    return true
 +  }
 +}
@@ -92,7 +96,7 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..2c853a4034dadf8c6f9d02750f7f1c21
  
      protected void evaluateJavascriptWithFallback(String script) {
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-index f83033b3597a425da159555233bacce250ccfce0..595c9c5469b3d155f3b3def9d59af64a8813be14 100644
+index f83033b3597a425da159555233bacce250ccfce0..57e7e7db54c75f48eb690093a52883047c658c3d 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 @@ -135,6 +135,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
@@ -129,6 +133,14 @@ index f83033b3597a425da159555233bacce250ccfce0..595c9c5469b3d155f3b3def9d59af64a
                  val previousUrl = view.url
                  if (previousUrl != null && previousUrl == url) {
                      return
+@@ -475,6 +477,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+ 
+         // Remove all previous cookies
+         CookieManager.getInstance().removeAllCookies(null);
++        CookieManager.getInstance().setAcceptCookie(false)
+ 
+         // Disable caching
+         view.settings.cacheMode = WebSettings.LOAD_NO_CACHE
 diff --git a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
 index fa8efb88e2b7c09afbfe473363cdb29af964563c..40322b5cf5dd2a1b6b87c748d8725b3696fe0640 100644
 --- a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
@@ -179,7 +191,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..07db79cec56df390d3a04ae843216efb
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..e1823ebf70a16f7330253fc594b3c502efab0d27 100644
+index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def2296728b2e 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -145,6 +145,8 @@ @implementation RNCWebViewImpl
@@ -221,15 +233,16 @@ index 38904266dc37b006274104f4680778ffbfece369..e1823ebf70a16f7330253fc594b3c502
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -1210,14 +1215,23 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1210,14 +1215,24 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
-+/** True for a page behind another screen, and after the fifth dialog that came within a second of the one before: a person could never leave it. */
++/** True if anything else is in front of the page, and after the fifth dialog that came within a second of the one before: a person could
++    never leave the page. A refusal takes a second, so that a page that asks without end does not keep the app busy. */
 +- (BOOL)refusesDialog
 +{
 +  if (_quickDialogs < 5) _quickDialogs = NSProcessInfo.processInfo.systemUptime - _dialogClosed < 1 ? _quickDialogs + 1 : 0;
-+  return _quickDialogs == 5 || !self.window;
++  return _quickDialogs == 5 || ![self isDescendantOfView:RCTPresentedViewController().view];
 +}
 +
  /**
@@ -239,20 +252,20 @@ index 38904266dc37b006274104f4680778ffbfece369..e1823ebf70a16f7330253fc594b3c502
  {
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
-+  if ([self refusesDialog]) return completionHandler();
-+  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:message preferredStyle:UIAlertControllerStyleAlert];
++  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(); });
++  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[message substringToIndex:MIN(message.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
    [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1249,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1250,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
-+  if ([self refusesDialog]) return completionHandler(NO);
-+  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:message preferredStyle:UIAlertControllerStyleAlert];
++  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(NO); });
++  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[message substringToIndex:MIN(message.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
    [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
      completionHandler(YES);
@@ -262,15 +275,16 @@ index 38904266dc37b006274104f4680778ffbfece369..e1823ebf70a16f7330253fc594b3c502
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1277,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1278,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:prompt preferredStyle:UIAlertControllerStyleAlert];
-+  if ([self refusesDialog]) return completionHandler(nil);
-+  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:prompt preferredStyle:UIAlertControllerStyleAlert];
++  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(nil); });
++  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[prompt substringToIndex:MIN(prompt.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-     textField.text = defaultText;
+-    textField.text = defaultText;
++    textField.text = [defaultText substringToIndex:MIN(defaultText.length, 2000ul)];
    }];
    UIAlertAction *okAction = [UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
@@ -282,7 +296,7 @@ index 38904266dc37b006274104f4680778ffbfece369..e1823ebf70a16f7330253fc594b3c502
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1355,16 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1356,16 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -299,7 +313,7 @@ index 38904266dc37b006274104f4680778ffbfece369..e1823ebf70a16f7330253fc594b3c502
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1392,12 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1393,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -308,11 +322,15 @@ index 38904266dc37b006274104f4680778ffbfece369..e1823ebf70a16f7330253fc594b3c502
 +      if (_onOpenWindow && navigationType == WKNavigationTypeLinkActivated && request.URL) _onOpenWindow(@{@"targetUrl": request.URL.absoluteString});
 +      return;
 +    }
++    // Nothing of what is allowed goes through the app: a page with thousands of frames would keep it busy.
++    decisionHandler(hasTargetFrame ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
++    if (!hasTargetFrame) [webView loadRequest:request]; // A page of its own in a new window opens in place.
++    return;
 +
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1844,6 +1880,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1844,6 +1885,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
  
  - (void)resetupScripts:(WKWebViewConfiguration *)wkWebViewConfig {
    [wkWebViewConfig.userContentController removeAllUserScripts];

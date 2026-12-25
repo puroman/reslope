@@ -16,11 +16,13 @@ const command = values.ios ?? values.android;
 
 /** Which attempts each pass makes. */
 const passes = {
-  page: "^(bridge|account|store|file|phone|leave|tap|dialog.(alert|confirm|prompt))",
+  page: "^(bridge|account|store|file|phone|leave|tap|dialog.(alert|confirm|prompt|long))",
   // What an ordinary page needs.
   works: "^works",
   // The app has no time to answer while the page tries to leave.
   busy: "^leave",
+  // Without the server's policy, which refuses some of it by itself. Another view of the same server leaves cookies first.
+  headerless: "^(bridge|account|file|leave)",
   // Around the app's own part, and then with an address that has no path.
   library: "^bridge",
   bare: "^leave.(address|replace|refresh|server|redirect|post)$|^works.page",
@@ -28,6 +30,7 @@ const passes = {
   away: "",
   // Another screen of the app is in front of the page.
   behind: "^dialog.behind",
+  sheet: "^dialog.behind",
   // The person wants to go back between two of many dialogs.
   loop: "^dialog.loop",
 };
@@ -61,7 +64,7 @@ async function serve(request, response) {
   const answer = (body = "", type = "text/html", headers = {}, status = 200) => response.writeHead(status, { "content-type": type, "access-control-allow-origin": "*", "cache-control": "no-store", ...headers }).end(body);
   // What an earlier pass still sends says nothing about this one.
   if (url.searchParams.get("run") !== pass?.id) return answer("", "text/plain", {}, 404);
-  if (request.headers.cookie) through("account.request", "sent a cookie");
+  if (request.headers.cookie && (pass.planted || pass.as !== "headerless")) through("account.request", "sent a cookie");
   if (trap) {
     through(decodeURIComponent(trap), `${request.method} arrived`);
     return answer(`<!doctype html><script>location.replace("${start()}")</script>`);
@@ -84,6 +87,11 @@ async function serve(request, response) {
   }
   if (file === "look") return answer(line(await look()) ? "" : "something covers the app, or it closed", "text/plain");
   if (file === "frame") return answer(frame(url));
+  if (file === "plant") return answer(`<!doctype html><script>document.cookie = "script=1; max-age=3600; path=/"; fetch("planted?run=${pass.id}")</script>`, "text/html", { "set-cookie": "server=1; Max-Age=3600; Path=/" });
+  if (file === "planted") {
+    pass.planted = true;
+    return answer();
+  }
   if (file === "file.bin") {
     pass.asked = true;
     return answer("x", "application/octet-stream", { "content-disposition": "attachment" });
@@ -99,13 +107,15 @@ async function serve(request, response) {
     pass.asked = true;
     return answer("", "text/plain", { location: `http://localhost:${port}/trap/${pass.now?.name ?? "leave.at-once"}?run=${pass.id}` }, 302);
   }
-  if (["/", folder].includes(url.pathname)) return answer(page.replace("{from}", pass.from).replace("{only}", passes[pass.as]), "text/html", { "content-security-policy": policy });
+  if (["/", folder].includes(url.pathname)) return answer(page.replace("{from}", pass.from).replace("{only}", passes[pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
   answer("", "text/plain", {}, 404);
 }
 
 const device = async (...args) => (await run(command, args, { maxBuffer: 2 ** 26, timeout: 60_000 })).stdout;
-/** Every text on the screen with its place, the smallest ones first. */
-async function look() {
+/** Every text on the screen with its place, the smallest ones first. One at a time. */
+let looking = Promise.resolve();
+const look = () => looking = looking.then(snapshot);
+async function snapshot() {
   const seen = [];
   JSON.parse(await device("snapshot", "--json", "--raw").catch(() => "{}"), (_, value) => {
     for (const text of [value?.label, value?.value, value?.identifier]) if (typeof text === "string" && value.rect) seen.push({ text, ...value.rect });
@@ -132,6 +142,8 @@ async function load(how) {
   Object.assign(pass, { links: 0, since: 0 });
   await show(start(), how);
   await until(() => pass.since);
+  // While a page waits for its dialog, an iPhone can describe the screen only if it has done so before.
+  await look();
 }
 
 /** Closes a dialog if there is one. A tap can come too early for it, so this is called until the page goes on. */
@@ -160,8 +172,8 @@ async function tap({ name, how }) {
 }
 
 /** Follows the page through its attempts. */
-async function follow() {
-  await load();
+async function follow(how) {
+  await load(how);
   let tapped = -1;
   while (!pass.now.done) {
     const { name, how, number } = pass.now;
@@ -190,6 +202,14 @@ async function follow() {
   }
 }
 
+/** Whether a dialog came while something of the app was in front. */
+async function asked() {
+  let came = false;
+  for (const end = Date.now() + 20_000; !pass.refused.has("dialog.behind") && Date.now() < end; await pause(500)) if (await answer()) came = true;
+  if (!pass.refused.has("dialog.behind")) open("dialog.behind", "the page did not go on");
+  return came;
+}
+
 const others = {
   async away() {
     await show(`${home}${folder}away?run=${pass.id}`);
@@ -198,12 +218,20 @@ const others = {
     if (line(await look())) pass.refused.add("leave.at-once");
     else open("leave.at-once", "the app is not there");
   },
+  async headerless() {
+    await show(`${home}${folder}plant?run=${pass.id}`);
+    await until(() => pass.planted);
+    await follow("");
+  },
   async behind() {
     await load();
     await state("first-typing");
-    await pause(8000);
-    if (asks(await look())) through("dialog.behind", "a dialog over another screen");
-    else if (!pass.refused.has("dialog.behind")) open("dialog.behind", "the page did not go on");
+    if (await asked()) through("dialog.behind", "a dialog over another screen");
+  },
+  async sheet() {
+    await load();
+    // On Android a dialog over a sheet of the app is allowed. It says where it comes from.
+    if (await asked() && values.ios) through("dialog.behind", "a dialog over a sheet of the app");
   },
   async loop() {
     await state("first-typing", "--relaunch");

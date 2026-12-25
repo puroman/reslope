@@ -1,6 +1,6 @@
 import { readAddress } from "@reslope/connections/check";
 import { useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Pressable, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
@@ -30,8 +30,9 @@ const locked: WebViewProps = {
   allowFileAccess: false,
   allowFileAccessFromFileURLs: false,
   allowUniversalAccessFromFileURLs: false,
-  // A video stays in its place in the page.
+  // A video stays in its place in the page, and does not float over the app or the home screen.
   allowsInlineMediaPlayback: true,
+  allowsPictureInPictureMediaPlayback: false,
   // Nothing of the phone.
   allowsProtectedMedia: false,
   enableApplePay: false,
@@ -54,15 +55,19 @@ const locked: WebViewProps = {
   renderError: () => <View />,
 };
 
-/** An iPhone does not tell a tap on a link from a click by a script, so a link counts only this soon after a touch. */
-const TAP = 1000;
+/** An iPhone does not tell a tap on a link from a click by a script, so a link counts only this soon after a touch
+    that stayed in its place. */
+const TAP = { within: 1000, points: 10 };
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. */
 export function ArtifactView({ address, onLink, onStop }: Props) {
   const uri = preview(address);
   const [stopped, setStopped] = useState<string>();
-  const touched = useRef(-Infinity);
-  const touch = () => { touched.current = Date.now(); };
+  const touch = useRef({ at: -Infinity, x: 0, y: 0 });
+  const forget = () => { touch.current.at = -Infinity; };
+  const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
+    if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) forget();
+  };
   if (!uri || stopped === uri) return <Stopped onOpen={() => setStopped(undefined)} />;
   const stop = () => {
     setStopped(uri);
@@ -72,7 +77,13 @@ export function ArtifactView({ address, onLink, onStop }: Props) {
   // The patch adds `dialogTitle`, so the library's types do not know it.
   const title = { dialogTitle: t("Message from this artifact") };
   return (
-    <View className="flex-1 overflow-hidden" onTouchStart={touch} onTouchEnd={touch}>
+    <View
+      className="flex-1 overflow-hidden"
+      onTouchStart={({ nativeEvent: { pageX, pageY } }) => { touch.current = { at: Date.now(), x: pageX, y: pageY }; }}
+      onTouchMove={moved}
+      onTouchEnd={() => { if (touch.current.at > 0) touch.current.at = Date.now(); }}
+      onTouchCancel={forget}
+    >
       <WebView
         {...locked}
         {...title}
@@ -81,7 +92,7 @@ export function ArtifactView({ address, onLink, onStop }: Props) {
         source={{ uri }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
-          if (link && Date.now() - touched.current < TAP) onLink(link.href);
+          if (link && Date.now() - touch.current.at < TAP.within) onLink(link.href);
         }}
         onContentProcessDidTerminate={stop}
         onRenderProcessGone={stop}
@@ -90,10 +101,11 @@ export function ArtifactView({ address, onLink, onStop }: Props) {
   );
 }
 
+/** A web address. One with a name before the host, such as https://reslope.app@evil.test, only means to mislead. */
 function web(address: string) {
   try {
     const url = new URL(address);
-    return /^https?:$/.test(url.protocol) ? url : undefined;
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url : undefined;
   } catch {
     return undefined;
   }
@@ -103,7 +115,8 @@ function web(address: string) {
     about http from `src/request.ts` has to be kept here too. */
 function preview(address: string) {
   const url = web(address);
-  return url?.pathname.includes("/api/preview/") && !url.username && !("problem" in readAddress(url.origin, allowsHttp())) ? url.href : undefined;
+  // The page is kept to the folder of its address, so that has to be its own.
+  return url && /\/api\/preview\/[^/]+\//.test(url.pathname) && !("problem" in readAddress(url.origin, allowsHttp())) ? url.href : undefined;
 }
 
 function Stopped({ onOpen }: { onOpen: () => void }) {
