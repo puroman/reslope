@@ -207,7 +207,7 @@ The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install 
 
 ### For a release
 
-After the tag, on `main`:
+After the tag and before the release of that tag is published, on `main`:
 
 ```sh
 gh workflow run desktop-release.yml -f tag=v0.4.0
