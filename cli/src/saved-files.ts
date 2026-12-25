@@ -28,7 +28,7 @@ async function save(file: string, bytes: Uint8Array) {
 export async function readable<T>(c: ReslopeClient, work: () => Promise<T>) {
   try { return await work(); }
   catch (error) {
-    if (c.authenticated || ![401, 403, 404].includes(answer(error)?.status ?? 0)) throw error;
+    if (c.authenticated || c.anonymous || ![401, 403, 404].includes(answer(error)?.status ?? 0)) throw error;
     throw new CliError(t("{message}. Without a sign-in only public artifacts can be downloaded: run `reslope login` (or set RESLOPE_TOKEN).", { message: (error as Error).message }), EXIT.signIn, { cause: error, code: "sign_in_required" });
   }
 }

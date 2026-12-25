@@ -51,6 +51,7 @@ const none = "names no artifact", local = "does not use the token", operator = "
 const commands: Record<string, { args?: string[]; refused: number | string; missing: number | string }> = {
   "login": { refused: local, missing: none },
   "logout": { refused: local, missing: none },
+  "claim": { refused: 3, missing: "needs a proof on this computer first, see anonymous.test.ts" },
   "whoami": { refused: 3, missing: none },
   "accounts list": { refused: local, missing: none },
   "accounts use": { args: ["name"], refused: local, missing: none },

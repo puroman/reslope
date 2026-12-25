@@ -45,6 +45,8 @@ Browser sign-in is separate. `logout` forgets the saved tokens and ends them on 
 reached, does not confirm it or is too old, they are only forgotten here: the command says until when they still work, exits with 0 and has
 `endedOnServer: false` in `--json`. It never ends or unsets a token in `RESLOPE_TOKEN`.
 
+`--anonymous` uses [no account at all](#publish-without-an-account), whatever the table says.
+
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
 `powers` has the extra powers and when they end, as the server says, or is `null`.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
@@ -102,6 +104,35 @@ Limits:
   the first address you pass with `--base`, as before.
 - If your server reports no email, the first `login` after the take-over adds a second connection.
   Remove the old one.
+
+## Publish without an account
+
+```sh
+reslope publish page.html --anonymous
+reslope find --anonymous
+reslope edit YOUR_SLUG index.html --old "Tide" --new "Wind" --expected-version VERSION_ID --anonymous
+reslope login
+reslope claim                 # lists what is waiting
+reslope claim YOUR_SLUG --workspace ws_design
+```
+
+`--anonymous` works with every command that does not need an account. It sends no sign-in, also if you are signed in or `RESLOPE_TOKEN`
+is set, and takes no `--account` and no `--tenant`. If the server lets nobody publish that way, the command says so and never uses your account instead.
+
+- **The proof that it is yours is only on this computer:** one for each server, in `<config-dir>/anonymous/` with mode 0600. It is stored
+  before anything is published, goes only to its server, is never printed, and is never replaced. `logout` leaves it. If it is lost, only an administrator can give you the artifact.
+- **The server may delete it.** `publish` says after which date (`anonymous.expiresAt`), and a change moves that date.
+- **`find --anonymous`** lists all of it where the server has no sign-in. Elsewhere, search with words, or see the list with `claim`.
+- **Use the public address of the server.** At another one, it refuses changes without an account.
+- **To open it for others,** use `reslope access YOUR_SLUG unlisted --anonymous`. `--visibility` needs an account.
+
+`claim` puts artifacts into your account, for which the everyday sign-in is enough. Give slugs or `--all`; without them it only lists.
+It shows the titles, the workspace and what changes, then asks. Without a terminal and with `--json` it needs `--yes`; `--dry-run` changes nothing.
+
+- **Stays:** who can open it, its address, separate links, versions and comments.
+- **Changes:** the server no longer deletes it by date. Signed-in people who can open it by its main link can then usually edit it too;
+  `reslope access YOUR_SLUG --viewers view` stops that. The proof no longer opens it, so leave out `--anonymous`.
+- **Exit code 5** means that some were not added; it names them. A repeat is safe. Guests and the operator token cannot claim.
 
 ## Find and file work
 

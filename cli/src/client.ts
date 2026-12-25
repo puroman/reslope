@@ -270,7 +270,7 @@ export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; h
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
   siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
-export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -333,6 +333,8 @@ export class PackageError extends Error { override name = "PackageError"; }
 
 /** What the server gives for a passcode. It goes only with requests about what is named in `for`: a slug, or the token of a link. */
 export interface PasscodeProof { cookie: string; for: string[] }
+/** The cookie that proves what was published without an account, if there is one yet. `keep` stores a first one and returns the one that counts. */
+export interface AnonymousProof { cookie: string | null; keep?(cookie: string): Promise<string> }
 /** What a separate link opens, or what is missing. */
 export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone"; slug?: string; mode?: LinkMode }
 /** Whether the address is about one of these, wherever the server is mounted. */
@@ -357,6 +359,8 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  /** Asks for the first proof or has it, so it does not wait for one. */
+  first?: true;
   /** Leaves out the header Origin, which a server behind another address would refuse. */
   origin?: false;
 };
@@ -406,19 +410,26 @@ export class ReslopeClient {
   private readonly operation = new AsyncLocalStorage<string>();
   private identity?: Promise<Me>;
   private cookie?: string;
+  /** Another proof than the one that was sent. It is not used and not stored. */
+  private otherCookie?: string;
   /** The passcode this client sent last. */
   private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
-  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof };
+  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.context = options;
   }
   get authenticated() { return !!this.options.token; }
+  /** Works without an account on purpose, and keeps the proof. */
+  get anonymous() { return !!this.context.anonymous?.keep; }
+  get proven() { return this.anonymous && !!this.cookie; }
+  get otherProof() { return this.anonymous && !!this.otherCookie; }
   setContext(context: typeof this.context) {
     if (context.tenantId !== this.context.tenantId || context.shareToken !== this.context.shareToken) this.identity = undefined;
     this.context = context;
+    if (context.anonymous) this.cookie ??= context.anonymous.cookie ?? undefined;
     return this;
   }
   absolute(link: string) {
@@ -430,7 +441,7 @@ export class ReslopeClient {
   withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
   redact(text: string) {
     const { shareToken, proof, passcode } = this.context;
-    for (const secret of [this.options.token, shareToken, this.cookie?.split("=")[1], this.passcode, proof?.cookie.split("=")[1], passcode, passcode?.toUpperCase()])
+    for (const secret of [this.options.token, shareToken, this.cookie?.split("=")[1], this.otherCookie?.split("=")[1], this.passcode, proof?.cookie.split("=")[1], passcode, passcode?.toUpperCase()])
       // Also as it looks inside JSON, where a quote or backslash is escaped.
       if (secret) text = text.replaceAll(secret, "[redacted]").replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
     return text;
@@ -456,9 +467,39 @@ export class ReslopeClient {
     else headers.delete("cookie");
   }
 
+  /**
+   * Gets the first proof and has it stored before anything is published with it. So nothing is lost with an answer, and two calls
+   * at once end up with the same one. The server gives it with a new upload, which is given up again.
+   */
+  async prove() {
+    const { anonymous } = this.context;
+    if (!anonymous?.keep || this.cookie) return;
+    const { versionId } = await this.request<{ versionId?: string }>("POST", "/api/v1/uploads", { body: {}, first: true }).catch(error => this.unwelcome(error));
+    const given = this.otherCookie;
+    if (!given) throw new Error(t("The server gave no proof for work without an account, so nothing was published"));
+    let kept: string;
+    try { kept = await anonymous.keep(given); }
+    catch (error) { throw new Error(t("Nothing was published, because the proof that it is yours could not be stored: {reason}", { reason: this.redact((error as Error).message) }), { cause: error }); }
+    this.cookie = given;
+    this.otherCookie = undefined;
+    if (versionId) await this.request("DELETE", session(versionId), { retry: false }).catch(() => {});
+    this.cookie = kept;
+  }
+
+  /** With a proof, the server gives the same status at an address that is not its public one. */
+  private unwelcome(error: unknown): never {
+    if (!(error instanceof ApiError) || error.status !== 401 && (error.status !== 403 || this.proven)) throw error;
+    throw new ApiError(error.status, t(this.proven ? "This server lets nobody publish without an account, or {base} is not its public address. Nothing was published, and your sign-in was not used"
+      : "This server lets nobody publish without an account. Nothing was published, and your sign-in was not used", { base: this.baseUrl }), { code: "account_required" }, true);
+  }
+
   // Keep body consumption inside the attempt. An interrupted response is uncertain
   // for every POST except a data write protected by a server receipt.
   private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
+    if (this.anonymous && method === "POST" && !opts.first && /^\/api\/v1\/(artifacts|uploads|artifacts\/[^/]+\/fork)$/.test(path)) {
+      await this.prove();
+      return this.request<T>(method, path, { ...opts, first: true }, decode).catch(error => this.unwelcome(error));
+    }
     const address = (previous = this.before03) => {
       const url = new URL(this.baseUrl + (previous ? previousApiPath(path) : path));
       for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
@@ -523,9 +564,13 @@ export class ReslopeClient {
         }
         await assertUnchanged(body);
         const owner = url.protocol === "https:" ? "__Host-reslope_anon=" : "reslope_anon=";
-        for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) this.cookie = line.split(";")[0];
+        for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) {
+          const given = line.split(";")[0];
+          if (!this.context.anonymous) this.cookie = given;
+          else if (given !== this.cookie) this.otherCookie = given;
+        }
         if (mcp && decode) return decode(res);
-        if (res.ok) return decode ? await decode(res) : JSON.parse(await res.text() || "{}");
+        if (res.ok) return decode ? await decode(res) : JSON.parse(await res.text() || "{}", this.anonymous ? (key, value) => key === "editToken" ? undefined : value : undefined);
         const retry = res.status === 429 || (safe && res.status >= 500) || (receipt && res.status === 408) || (opts.chunk && res.status === 409);
         if (!retry || attempt >= limit) throw await this.failure(res);
         wait = Math.min(60000, Math.max(wait, retryAfter(res) ?? 0));
@@ -595,7 +640,8 @@ export class ReslopeClient {
   async recoveryIdentity() {
     const { tenantId, shareToken } = this.context;
     const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-    const owner = (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
+    await this.prove();
+    const owner = this.proven ? "anonymous:" + hash(this.cookie!) : (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
     return hash(JSON.stringify([this.baseUrl, owner, tenantId, shareToken]));
   }
   async uploadLimits() {
@@ -792,6 +838,12 @@ export class ReslopeClient {
   setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
   publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/artifacts", { limit, cursor }); }
   mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/me/artifacts", { limit, cursor }); }
+  /** What belongs to the proof of this client. A server with sign-in answers 404. */
+  anonymousFeed() { return this.get<{ owned: SiteRow[] }>("/api/v1/anonymous-feed"); }
+  /** What this account could add with the proof. */
+  adoptable() { return this.get<{ sites: { id: string; slug: string; title: string }[] }>("/api/v1/me/adopt"); }
+  /** Sent once. The answer names those that were moved. */
+  adopt(choice: { tenantId: string; accountId: string; siteIds: string[] }) { return this.request<{ slugs?: string[] }>("POST", "/api/v1/me/adopt", { body: choice, retry: false }); }
   feed(params: URLSearchParams) { return this.get<FeedAnswer>("/api/v1/feed?" + params); }
   collection(token: string) { return this.get<SharedCollection>("/api/v1/collections/" + enc(token)); }
   listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }

@@ -13,6 +13,9 @@ Options:
                                    config)
   --account <name>                 act as this connection for one call (names:
                                    reslope accounts)
+  --anonymous                      work without an account, also if you are
+                                   signed in; the proof of what you publish
+                                   stays on this computer
   --tenant <id>                    destination tenant (or RESLOPE_TENANT)
   --share-token <token>            share context (or RESLOPE_SHARE_TOKEN)
   --json                           machine-readable output
@@ -131,6 +134,9 @@ Commands:
                                    first, and need a yes
   transfer [options] <slug>        Hand an artifact over to a new owner. You
                                    cannot take it back
+  claim [options] [slug...]        Put artifacts that were published without an
+                                   account from this computer into your account.
+                                   Without a slug, only lists them
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
                                    CLI's credential
@@ -151,6 +157,8 @@ Common tasks:
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
+  reslope publish page.html --anonymous      # without an account; find --anonymous lists it
+  reslope claim                              # after signing in: put it into the account
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -937,6 +945,21 @@ Arguments:
 Options:
   -h, --help  display help for command
 Such as looking at it, taking it down or deleting it, with the reason. The server does not say here who it was. You need to manage the artifact.",
+  "reslope claim": "Usage: reslope claim [options] [slug...]
+
+Put artifacts that were published without an account from this computer into
+your account. Without a slug, only lists them
+
+Arguments:
+  slug              artifact identifiers
+
+Options:
+  --all             all that the list shows
+  --workspace <id>  the workspace they go to (default: your default workspace)
+  --dry-run         show what would happen, and change nothing
+  --yes             do it without asking
+  -h, --help        display help for command
+The everyday sign-in is enough. It always shows first what is added, and to which workspace. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read and write comments: read feedback and its exact context before updating the
