@@ -495,7 +495,7 @@ reslope access set SLUG SLUG --audience unlisted --discover    # the same as pub
 - **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
 - **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
 - **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show`, `links` and the commands below it stops with exit code 2.
-- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`): use `visibility` in place of `access`, for example `reslope visibility show private`.
+- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`, `people`, `grant`, `revoke`, `roles`, `managed`): use `visibility` in place of `access`, for example `reslope visibility show private`.
 - **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
   `default` (from the sharing defaults when it was published or last went back to them). Exit code 5: some are not there or not yours; `notFound` names them.
 
@@ -525,6 +525,37 @@ reslope access stop SLUG                                           # close the l
 - **`explain`** changes nothing. With `--json`, `may` has each answer, `why` the reasons, `roles` your roles and through whom you
   have them, and `comments` what you may do in the discussion: with `--share-token` the one of that independent link, otherwise the
   one of the main link. `comments` and `may.comment` are `null` if the server hides the discussion, as it does from the operator token.
+
+### People and their roles
+
+```bash
+reslope access people SLUG                                     # the owner, people, the workspace and everyone
+reslope access roles SLUG                                      # the roles I can give, and what each allows
+reslope access grant SLUG --to anna@example.com --role editor  # give a role, or change the one they have
+reslope access grant SLUG --to workspace --role viewer
+reslope access revoke SLUG --from anna@example.com
+reslope access managed quarterly                               # artifacts I own or have the role admin on
+reslope people search anna                                     # members of my workspaces
+reslope audit SLUG                                             # what administrators of the server did to it
+```
+
+- **Roles:** `viewer`, `commenter`, `editor` and `admin`. An editor can also give and remove roles, except `admin`. Only the owner can
+  give, change or remove `admin` here, or the operator token; administrators of the workspace or of the server can on the website.
+  An `admin` also reads, closes and deletes the comments on every independent link, also on ended ones, without having the link.
+- **Only members of the artifact's workspace** can get a role, and no guests. For anybody else, use
+  [`access links create --to EMAIL`](#independent-links). The owner has no role: see [Hand over an artifact](#hand-over-an-artifact).
+- **An address must be the whole address of one member.** If two have it, the exit code is 2 and the command lists their IDs, which
+  `--to` and `--from` take too. An address that its account has not confirmed can belong to somebody else, so it is refused, and only the ID works.
+- **`everyone`** means everybody with an account on the server, except guests. Guests and people without an account can then read the artifact.
+- **Each change shows first** the role before and after and what that newly allows or ends. In a terminal it asks; elsewhere and with
+  `--json` it needs `--yes` (otherwise exit code 2). `--dry-run` only shows. What is already so is not sent: `"changed": false`.
+- **Exit code 4:** somebody changed the role meanwhile, and nothing was saved. If the answer of the server is lost, the exit code is 1:
+  look at `access people` before you repeat the command.
+- **`revoke` ends one role.** It names what can still let the person in: another role, the main link, independent links.
+- **`people`** shows addresses only if you may change roles, and only confirmed ones. `since` and `changedAt` are `null` for whoever
+  may only see the roles.
+- **`managed`** gives 50 at once and names the command for the next page. Artifacts where you are an editor are not in it.
+- **`people search`** compares the beginning of names and confirmed addresses, and gives at most 10 people. It needs a personal sign-in.
 
 ### What new artifacts start with
 
@@ -643,6 +674,9 @@ also lists files.
 
 - `reslope update <slug> --capabilities <file> --expected-version <id>` reuses server files.
 - `reslope connectors status <slug>` shows results and schedules.
+- `reslope connectors show <slug> [name]` shows all that a connector declares, for the owner and editors: where it sends requests, the
+  header for the key, how often it runs, who can start it and what it writes. It never shows the stored key. A value in the
+  declaration whose name looks like a secret is replaced by `(not shown)`; a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser, at the address in `approval`.
 - `reslope connectors run <slug> <name>` refreshes an approved connector.
 - `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-apps-and-notifications).
 
@@ -804,6 +838,42 @@ reslope data export SLUG -o reviews.sqlite
   overwrite later changes.
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
+- `data ls` also says when the data last changed, as far as you can read it. With `--as`, or if the server does not say, the line
+  is missing. In `--json` it is `updated_at`.
+
+### Change shared data
+
+```bash
+reslope data update SLUG reviews/one '{"rating":4}'                          # the other fields stay
+reslope data update SLUG reviews/one --field text --old "teh" --new "the"    # the old text is there exactly once
+reslope data delete SLUG reviews/one reviews/two --dry-run                   # what would go
+reslope data batch SLUG changes.json                                         # all of it, or nothing
+reslope data acquire SLUG jobs/nightly --for 5m                              # reserve it, so that others who ask are refused
+reslope data profiles SLUG                                                   # who last changed the documents
+```
+
+- **Nothing is overwritten unseen.** The server needs the version of a document that exists. `update` and `acquire` take it with
+  `--if-version`, or read it just before and say so: `if_version_read` in `--json`. `delete` sends the version it showed. If somebody
+  changed the document meanwhile, the exit code is 4 and nothing is saved or sent again.
+- **`update`** merges objects inside too, replaces a list as a whole, and removes a field with `{"field":{"__delete__":true}}`.
+- **`delete`** takes up to 50 documents and deletes all of them or none. It shows path, version and the beginning of each, and asks.
+  Elsewhere than in a terminal, and with `--json`, it needs `--yes`. The way back is `data restore`, for whoever may
+  manage the data and write every document that this changes, such as the owner and editors. It brings back an earlier state of all data, so later
+  changes by anybody go too, and the server keeps only some states.
+- **`batch`** takes a JSON array of 1 to 50 writes, at most 1 MiB, such as
+  `[{"action":"update","path":"reviews/one","data":{"rating":4},"if_version":3},{"action":"delete","path":"reviews/two"}]`. The action is
+  `set`, `update`, `str_replace` or `delete`. Every document that exists needs `if_version`; without it, `set` only creates. A mistake in
+  the file exits with 2 and names the entry. A `delete` may leave the version out; the batch then shows those documents and asks, as `delete` does.
+- **`acquire`** lasts from 1 second to 10 minutes, 30 seconds by default. While it lasts, nobody else can reserve the document, but anybody
+  who may write can still change or delete it, so everybody who works on it has to reserve it first. It is for your account, so your other programs are
+  not refused. It saves the document as a new version, and creates it if it is not there. If somebody else has it, the exit code is 4
+  and the error `reserved`; the server does not say who or until when. Reserving your own again with `--for 1s` lets it end after a second.
+- **A lost answer** exits with 1 and says that the change may have been saved. `next` shows what is there. For `update` and a `batch`
+  without deletions, the message names the flags with which the same command never saves twice. They work for 24 hours. Give your own `--operation-key` to have them from the start.
+  After an `acquire`, look first, then reserve again without `--if-version` and without the JSON, which may be saved already. Your own account is not refused.
+- **A refused write** exits with 1 and `forbidden`. The server checks your rights once more after saving, so if they changed just then, look with `next`.
+- **`profiles`** without IDs reads every document that you can read. The server gives names only to members of the workspace, only of people
+  who can open the artifact, and only if the artifact declares the profile of its users. Otherwise `profiles` is `null`. A person without a name is unknown, or cannot open the artifact.
 
 ## Administer under your own name
 
@@ -1265,7 +1335,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited`, `reserved` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

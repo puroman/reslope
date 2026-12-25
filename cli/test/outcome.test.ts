@@ -63,6 +63,13 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "access follow": { args: ["SLUG", "--yes"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
   "access stop": { args: ["SLUG", "--yes"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
   "access explain": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see main-link.test.ts" },
+  "access people": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access grant": { args: ["SLUG", "--to", "bo@example.com", "--role", "viewer", "--yes"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access revoke": { args: ["SLUG", "--from", "bo@example.com", "--yes"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access roles": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see people-roles.test.ts" },
+  "access managed": { refused: 3, missing: none },
+  "people search": { args: ["Ann"], refused: 3, missing: none },
+  "audit": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links create": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links list": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links update": { args: ["SLUG", "share_1", "--label", "Board"], refused: 3, missing: 1 },
@@ -125,6 +132,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "views": { args: ["SLUG"], refused: 3, missing: 1 },
   "export": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors status": { args: ["SLUG"], refused: 3, missing: 1 },
+  "connectors show": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
   "connectors disconnect": { args: ["SLUG", "metrics", "--yes"], refused: 3, missing: "needs extra powers, see sign-ins.test.ts" },
   "tokens list": { refused: 3, missing: none },
@@ -138,6 +146,11 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "data get": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
   "data query": { args: ["SLUG", "docs"], refused: 3, missing: 1 },
   "data set": { args: ["SLUG", "docs/one", "{}"], refused: 3, missing: 1 },
+  "data update": { args: ["SLUG", "docs/one", "{}"], refused: 3, missing: 1 },
+  "data delete": { args: ["SLUG", "docs/one", "--yes"], refused: 3, missing: 1 },
+  "data batch": { args: ["SLUG", "BATCH", "--yes"], refused: 3, missing: 1 },
+  "data acquire": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
+  "data profiles": { args: ["SLUG"], refused: 3, missing: 1 },
   "data import": { args: ["SLUG", "docs", "ROWS", "--id-field", "id"], refused: 3, missing: 1 },
   "data export": { args: ["SLUG"], refused: 3, missing: 1 },
   "data snapshots": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -199,7 +212,7 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   const folder = join(dir, "linked");
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
-  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
+  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), BATCH: put(dir, "batch.json", '[{"action":"delete","path":"docs/one"}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
     FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }

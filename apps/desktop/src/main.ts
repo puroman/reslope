@@ -111,7 +111,11 @@ async function start() {
       if (await endNow(id, "sign-out").noted) views.get(id)?.signedOut();
       ownView.sendState(await state());
     },
-    signInAgain: () => flow.retry(),
+    signInAgain: () => {
+      // One that still waits for the server must not end the new one.
+      signIns++;
+      return flow.retry();
+    },
     openBrowser: async () => {
       const address = flow.browser();
       if (address) await shell.openExternal(address);
@@ -195,6 +199,12 @@ async function start() {
     return result;
   }
 
+  /** Whether the server answers, and if so, which side is too old for the other. */
+  async function reached(baseUrl: string): Promise<SessionState> {
+    const result = await checkServer(baseUrl, true, read);
+    return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
+  }
+
   async function openSession({ id, baseUrl }: Connection) {
     const retryAfter = secondsToWait(baseUrl);
     if (retryAfter) return { ok: false, reason: "busy", retryAfter } as const;
@@ -223,7 +233,12 @@ async function start() {
     if (after) return after;
     if (result.ok) return "ready";
     switch (result.reason) {
-      case "busy": case "too-old": case "storage": return result.reason;
+      // It lacks what the app asks for, which can also be because it is newer.
+      case "too-old": {
+        const now = await reached(connection.baseUrl);
+        return now === "ready" ? "too-old" : now;
+      }
+      case "busy": case "storage": return result.reason;
       // Not by the person, who is asked above.
       case "signed-out": case "wrong-account": return "expired";
       default: return "down";
@@ -279,7 +294,7 @@ async function start() {
       const { id } = current, kept = !!await servers.kept.get(id);
       const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
-        reached: async () => "found" in await checkServer(current.baseUrl, true, read),
+        reached: () => reached(current.baseUrl),
         session: () => sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,

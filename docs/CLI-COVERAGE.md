@@ -10,13 +10,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publishing and editing | 28 | 0 | 4 |
 | Finding and reading | 26 | 2 | 2 |
 | Versions and status | 6 | 0 | 0 |
-| Access to one artifact | 23 | 0 | 11 |
+| Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 12 | 0 | 13 |
-| Shared data and live connectors | 9 | 3 | 7 |
+| Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 175 | 9 | 43 |
+| **All** | 192 | 9 | 26 |
 
 ## Signing in and accounts
 
@@ -141,16 +141,16 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See where the current access comes from | editor | `reslope access show` |  |
 | Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` |  |
 | Stop all sharing at once | owner | `reslope access stop --yes --dry-run` |  |
-| See who has access | editor | Not yet |  |
-| Give a person a role | editor | Not yet |  |
-| Give the workspace or everyone a role | editor | Not yet |  |
-| Appoint an artifact administrator | owner | Not yet |  |
-| Change a role | editor | Not yet |  |
-| Remove a role | editor | Not yet |  |
-| List the roles I can give | editor | Not yet |  |
-| List what I can manage | editor | Not yet |  |
+| See who has access | editor | `reslope access people` |  |
+| Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` |  |
+| Give the workspace or everyone a role | editor | `reslope access grant --to --role` |  |
+| Appoint an artifact administrator | owner | `reslope access grant --role` |  |
+| Change a role | editor | `reslope access grant --role` |  |
+| Remove a role | editor | `reslope access revoke --from --yes --dry-run` |  |
+| List the roles I can give | editor | `reslope access roles` |  |
+| List what I can manage | editor | `reslope access managed` |  |
 | Manage someone else's artifact with a reason | workspace admin | Not yet |  |
-| Look up a person by name or address | signed-in person | Not yet |  |
+| Look up a person by name or address | signed-in person | `reslope people search` |  |
 | List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
 | Invite people when creating a link | editor | `reslope access links create --to` |  |
@@ -163,7 +163,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Add or remove people on a link | editor | `reslope access links update --add --remove` |  |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
 | See who opened an artifact, and how often | editor | `reslope views` |  |
-| See what administrators did to an artifact | editor | Not yet |  |
+| See what administrators did to an artifact | editor | `reslope audit` |  |
 
 ## Folders, pins, sharing defaults
 
@@ -227,18 +227,18 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List collections, limits and rules | reader | `reslope data ls` | `reslope_data_read` |
 | Get, list and query documents | reader | `reslope data get`, `reslope data query` | `reslope_data_read` |
-| Look up the people behind the data | reader | Not yet | `reslope_data_read` |
+| Look up the people behind the data | reader | `reslope data profiles` | `reslope_data_read` |
 | Create or replace a document | writer | `reslope data set` | `reslope_data_write` |
-| Update some fields, or replace text in a field | writer | Not yet | `reslope_data_write` |
-| Delete a document | writer | Not yet | `reslope_data_write` |
-| Write several changes as one | writer | Not yet | `reslope_data_write` |
-| Reserve a document for a time | writer | Not yet |  |
+| Update some fields, or replace text in a field | writer | `reslope data update --field --old --new` | `reslope_data_write` |
+| Delete a document | writer | `reslope data delete --yes --dry-run` | `reslope_data_write` |
+| Write several changes as one | writer | `reslope data batch --yes --dry-run` | `reslope_data_write` |
+| Reserve a document for a time | writer | `reslope data acquire --for` |  |
 | Import JSON or JSONL | writer | `reslope data import` |  |
 | Export as SQLite or JSON | editor | `reslope data export` |  |
 | List and restore earlier states | editor | `reslope data snapshots`, `reslope data restore` |  |
-| See when the data last changed | reader | Not yet |  |
+| See when the data last changed | reader | `reslope data ls` |  |
 | See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
-| See the full connector declaration before approval | editor | Not yet |  |
+| See the full connector declaration before approval | editor | `reslope connectors show` |  |
 | Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |
 | Remove a connector's key or connection | owner | `reslope connectors disconnect --yes --dry-run` |  |
 | Store or replace a connector's key (this also approves it) | owner | Only in a browser |  |

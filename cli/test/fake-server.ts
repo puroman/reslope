@@ -127,6 +127,9 @@ function read(page: Page, query: URLSearchParams) {
 const environment = (key: string, env: string, kind: AdminSetting["kind"], value: string | number): AdminSetting => ({ key, env, kind, value, envValue: value, source: "environment", updatedAt: null });
 const choice = (key: string, env: string, options: string[], value: string) => ({ ...environment(key, env, "enum", value), options });
 
+/** A role on an artifact. `user` is for a role of one person. */
+export interface FakeRole { subject_type: string; role: string; id?: string; user?: string; revision?: number; createdAt?: number; updatedAt?: number }
+
 interface Policy { audience: string; comments: boolean }
 export interface FakeMessage {
   id: string; author: string; requestId: string; sent: string; body: string | null; revision: number; createdAt: number;
@@ -162,7 +165,11 @@ export class Library {
   /** What an artifact follows; without an entry, the defaults of its owner. `source` is a folder ID, "" for the library, or one of these words. */
   followed = new Map<string, Policy & { source: string }>();
   /** The main link of each artifact, once a test or a change has touched it: a passcode, how often it changed, and the roles on it. */
-  mainLinks = new Map<string, { passcode?: string; revision: number; roles?: { subject_type: string; role: string }[]; viewerAccess?: string }>();
+  mainLinks = new Map<string, { passcode?: string; revision: number; roles?: FakeRole[]; viewerAccess?: string }>();
+  /** The members of the workspace of every artifact. */
+  people: { id: string; email: string; name?: string; confirmed?: false; gone?: true }[] = [];
+  /** What the log of administrative actions says about an artifact. */
+  activity = new Map<string, { id: string; action: string; at: number; reason: string | null }[]>();
   /** What an artifact goes back to; without an entry, the defaults. */
   followable = new Map<string, Policy & { source: string }>();
   takenDown = new Set<string>();
@@ -493,6 +500,10 @@ export class Library {
       }
     }
     if (action === "main-sharing" || action === "permissions" || query.has("panel") || command === "GET comments" && item === "permissions") return this.mainLink(request, page, owner, action, canEdit, link);
+    if (action === "admin-activity") {
+      if (!this.can(page, owner, operator).permissions.canReadAudit) fail(403, "You do not have permission to perform this action on this report");
+      return json({ entries: this.activity.get(slug) ?? [], truncated: false, limit: 200 });
+    }
     if (action === "comments") return this.discussion(request, url, page, owner, canEdit);
     if (action === "comment-settings") {
       if (!canEdit) fail(404, "Settings not found");
@@ -1042,8 +1053,10 @@ export class Library {
   }
 
   private isOperator(request: Request) { return request.headers.get("authorization") === "Bearer " + this.operatorToken; }
+  /** Those that count for this person. A role without a `user` is for whoever asks. */
+  private rolesOf(slug: string, who: string | null) { return (this.mainLinks.get(slug)?.roles ?? []).filter(({ user }) => !user || user === who); }
   private can(page: Page, owner: string | null, operator = false) {
-    const roles = this.mainLinks.get(page.slug)?.roles ?? [], mine = page.owner !== null && page.owner === owner, all = operator || mine, admin = all || roles.some(({ role }) => role === "admin");
+    const roles = this.rolesOf(page.slug, owner), mine = page.owner !== null && page.owner === owner, all = operator || mine, admin = all || roles.some(({ role }) => role === "admin");
     const manages = admin || roles.some(({ role }) => role === "editor"), write = manages && !this.takenDown.has(page.slug);
     return { manages, permissions: { canEditContent: write, canManageSharing: write, canManageGrants: write, canManageAdmins: write && all, canReadAudit: admin, canReadSource: manages, canDelete: write && all } };
   }
@@ -1063,7 +1076,7 @@ export class Library {
       const comments = member || (shareId ? link!.mode !== "view" : terms.comments);
       return json({ canRead: comments, canCreate: owner !== null && comments, canResolveAny: canEdit, canModerate: member });
     }
-    if (action === "sharing") return json({ siteId: slug, viewerId: owner, owner: manages ? { id: page.owner } : null, audience: terms.audience, canManageMembers: permissions.canManageGrants });
+    if (action === "sharing") return this.panel(new URL(request.url).searchParams, page, owner, operator, terms.audience);
     if (!manages) fail(403, "You do not have permission to perform this action on this report");
     const follow = this.followable.get(slug) ?? { ...this.sharingDefault, source: "default" };
     const state = () => { const now = this.followed.get(slug) ?? terms; return { policy: policy(now), ...origin(now.source), pending: false, revision: stored.revision, passcode: stored.passcode ?? null }; };
@@ -1086,6 +1099,61 @@ export class Library {
     stored.revision++;
     this.mainLinks.set(slug, stored);
     return json(state());
+  }
+
+  private binding({ id = "", subject_type: type, role, user, revision = 1, createdAt = 86_400_000, updatedAt = createdAt }: FakeRole) {
+    return { id, subject: type === "everyone" ? { type } : { type, id: user ?? "ws_design" }, subjectName: type === "tenant" ? "Design" : null, roleId: role === "admin" ? "site-admin" : role, revision, createdAt, updatedAt };
+  }
+  /** As in src/lib/application/account/share-panel.ts, with pages of two. */
+  private panel(query: URLSearchParams, page: Page, owner: string | null, operator: boolean, audience: string) {
+    const { permissions } = this.can(page, owner, operator), roles = this.mainLinks.get(page.slug)?.roles ?? [], manages = permissions.canManageGrants && page.owner !== null, reads = manages || this.rolesOf(page.slug, owner).length > 0 && owner !== null || page.owner !== null && page.owner === owner;
+    const person = (id: string) => { const row = this.people.find(row => row.id === id); return { id, name: row?.name ?? null, email: manages && row?.confirmed !== false ? row?.email ?? id.replace(/^account_/, "") : null }; };
+    // As there, the server names nothing for a guest or a disabled person, though a role for everyone still lets a guest read.
+    const access = (id: string) => this.people.find(row => row.id === id)?.gone ? { inheritedRole: null, opensMainLink: false } : ({ inheritedRole: id === page.owner ? "owner" : roles.find(row => row.subject_type !== "user")?.role ?? null, opensMainLink: !["private", "passcode"].includes(audience) });
+    const q = query.get("q")?.toLowerCase(), offset = Number(query.get("cursor") ?? 0);
+    if (q !== undefined) return json({ members: !manages || owner === null ? [] : this.people.filter(row => !row.gone && [row.name, row.confirmed === false ? undefined : row.email].some(word => word?.toLowerCase().startsWith(q))).slice(0, 10).map(({ id }) => ({ person: person(id), binding: null, access: access(id) })) });
+    const shown = reads ? roles : [];
+    return json({ siteId: page.slug, viewerId: owner, owner: reads && page.owner ? person(page.owner) : null, audience, canManageMembers: manages, canManageAdmins: permissions.canManageAdmins, bindingCount: shown.length, nextCursor: shown.length > offset + 2 ? String(offset + 2) : null,
+      bindings: shown.slice(offset, offset + 2).map(row => ({ ...this.binding(row), person: row.user ? person(row.user) : null, access: row.user ? access(row.user) : null })) });
+  }
+  /** As in src/lib/authorization.ts, with pages of two. */
+  private async authorization(request: Request, query: URLSearchParams, owner: string | null, area: string, id?: string) {
+    const operator = this.isOperator(request), offset = Number(query.get("cursor") ?? 0), q = query.get("q")?.toLowerCase() ?? "";
+    const paged = <T>(rows: T[]) => ({ rows: rows.slice(offset, offset + 2), nextCursor: rows.length > offset + 2 ? String(offset + 2) : null });
+    if (area === "resources") {
+      if (owner === null && !operator) fail(401, "Please sign in first");
+      const { rows, nextCursor } = paged([...this.sites.values()].filter(page => !page.deleted && this.can(page, owner, operator).permissions.canReadAudit && page.title.toLowerCase().includes(q)));
+      return json({ resources: rows.map(({ slug, title }) => ({ id: slug, slug, name: title, tenant_id: "ws_design" })), nextCursor });
+    }
+    const body = request.method === "GET" ? {} : await request.json(), holds = [...this.mainLinks].find(([, { roles }]) => roles?.some(row => row.id === id));
+    const page = this.sites.get(query.get("resourceId") ?? body.resource?.id ?? holds?.[0]) ?? fail(404, "Resource not found"), { manages, permissions } = this.can(page, owner, operator);
+    const stored = this.mainLinks.get(page.slug) ?? { revision: 0 }, roles = stored.roles ??= [], old = roles.find(row => row.id === id);
+    if (!manages) fail(403, "You do not have permission to perform this action on this report");
+    if (request.method === "GET") switch (area) {
+      case "bindings": { const { rows, nextCursor } = paged(roles); return json({ bindings: rows.map(row => this.binding(row)), nextCursor }); }
+      case "roles": return json({ roles: ["viewer", "commenter", "editor", ...permissions.canManageAdmins && query.get("subjectType") !== "everyone" ? ["site-admin"] : []].map((id, rank) => ({ id, permissions: [["site.read"], ["comment.create"], ["site.content.edit", "site.members.manage"], []].slice(0, rank + 1).flat() })) });
+      default: {
+        if (query.get("type") === "tenant") return json({ subjects: [{ id: "ws_design", name: "Design" }] });
+        const { rows, nextCursor } = paged(this.people.filter(row => !row.gone && [row.name, row.email].some(word => word?.toLowerCase().includes(q))));
+        return json({ subjects: rows.map(({ id, name = null, email }) => ({ id, display_name: name, email })), nextCursor });
+      }
+    }
+    if (!permissions.canManageGrants || !permissions.canManageAdmins && [body.roleId, old?.role].some(role => role === "site-admin" || role === "admin")) fail(403, "You do not have permission to perform this action on this report");
+    const role = body.roleId === "site-admin" ? "admin" : body.roleId;
+    this.mainLinks.set(page.slug, stored);
+    if (!id) {
+      const { type, id: user } = body.subject, same = roles.find(row => row.subject_type === type && (type !== "user" || row.user === user));
+      if (type === "user" && !this.people.some(row => row.id === user && !row.gone)) fail(400, "The user must be an active member of the resource tenant");
+      if (same && same.role !== role) fail(409, "Authorization already exists; edit it instead");
+      const made = same ?? { id: this.key("binding_"), subject_type: type, role, user: type === "user" ? user : undefined };
+      if (!same) roles.push(made);
+      return json(this.binding(made), 201);
+    }
+    if (!old) return fail(404, "Resource not found");
+    if (body.expectedRevision !== (old.revision ?? 1)) fail(409, "Authorization changed; refresh before saving");
+    if (request.method === "DELETE") { stored.roles = roles.filter(row => row !== old); return json({ ok: true }); }
+    Object.assign(old, { role, revision: (old.revision ?? 1) + 1, updatedAt: 2 * 86_400_000 });
+    return json(this.binding(old));
   }
 
   /** Only a token with the power sign-ins. */
@@ -1178,7 +1246,13 @@ export class Library {
     if (area === "notifications") return this.inbox(request, url, identity);
     if (area === "authorization" && id === "effective") {
       const page = this.sites.get(url.searchParams.get("resourceId")!) ?? fail(404, "Resource not found");
-      return json({ permissions: this.can(page, owner, this.isOperator(request)).permissions, sources: owner === null || owner === page.owner ? [] : this.mainLinks.get(page.slug)?.roles ?? [] });
+      return json({ permissions: this.can(page, owner, this.isOperator(request)).permissions, sources: owner === null || owner === page.owner ? [] : this.rolesOf(page.slug, owner) });
+    }
+    if (area === "authorization") return this.authorization(request, url.searchParams, owner, id, action);
+    if (area === "users") {
+      if (!identity) fail(401, "Please sign in first");
+      const q = url.searchParams.get("q")!.toLowerCase();
+      return json({ users: this.people.filter(row => !row.gone && [row.name, row.confirmed === false ? undefined : row.email].some(word => word?.toLowerCase().startsWith(q))).slice(0, 10).map(({ id, name = null, email, confirmed }) => ({ id, displayName: name, email: confirmed === false ? null : email })) });
     }
     if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
