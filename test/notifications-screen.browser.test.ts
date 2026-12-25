@@ -110,7 +110,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     api.refuse(500, mark);
     await page.locator(".notification-read button").click();
     await page.waitForSelector("[role=alert]");
-    expect(await page.$eval("[role=alert]", node => node.textContent)).toBe("Could not mark it as read.");
+    expect(await page.$eval("[role=alert]", node => node.textContent)).toBe("Some notifications may not be marked as read.");
     await shows("Ada", "Ben", "Cleo", "hidden");
     await click("Try again");
     await page.waitForFunction(() => !document.querySelector("[role=alert]"));

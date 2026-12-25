@@ -6,7 +6,7 @@ import { discussionBrowser } from "./fixtures/discussion-browser";
 
 const GONE = "The commented part is not in this version.";
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
-const SLOW = "You can choose a place once the page is ready.";
+const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
 /** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. */
 const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, goesOn: false, finish: () => {} };

@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { SmilePlus } from "lucide-react";
 import { COMMENT_EMOJI, type CommentReaction } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Button, Pressable, Waiting } from "../design";
+import { Pressable, Waiting } from "../design";
 import { overlaySurface, smallText } from "../design/overlay";
 import { besideAvatar, messageTool } from "./classes";
 import { useT } from "./locale";
@@ -121,10 +121,9 @@ function EmojiMenu({ id, trigger, mine, close, choose }: {
 function AllEmoji({ choose }: { choose: (emoji: string) => void }) {
   const t = useT();
   const [picker, setPicker] = useState<typeof import("./full-emoji-picker") | "failed" | null>(null);
-  const load = () => import("./full-emoji-picker").then(setPicker, () => setPicker("failed"));
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void import("./full-emoji-picker").then(setPicker, () => setPicker("failed")); }, []);
   if (!picker) return <Waiting rows={6} className={cn("overflow-hidden px-2", fullHeight)} />;
   if (picker !== "failed") return <picker.default onSelect={choose} />;
-  return <p role="alert" className="m-0 flex items-center justify-between gap-2 p-2 text-sm/5">{t("Could not load the emoji.")}
-    <Button size="xs" onClick={() => { setPicker(null); void load(); }}>{t("Try again")}</Button></p>;
+  // No "Try again": Safari keeps a failed download until the page loads anew.
+  return <p role="alert" className="m-0 p-2 text-sm/5">{t("Could not load the emoji. Reload the page, or use a shortcut.")}</p>;
 }

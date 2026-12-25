@@ -13,7 +13,7 @@ const endpoint = "/api/v1/me/sharing/scopes";
 /** Deletes a folder, but only as the server's preview on screen describes it. */
 export default function DeleteFolderDialog({ folderId, onClose, onDeleted }: { folderId: string; onClose: () => void; onDeleted: () => void }) {
   const { t, json } = useUi();
-  const [shown, show] = useState<{ name: string; preview: ScopePreview }>(), [failed, fail] = useState(false), [attempt, retry] = useState(0);
+  const [shown, show] = useState<{ name: string; preview: ScopePreview }>(), [failure, fail] = useState<unknown>(), [attempt, retry] = useState(0);
   const send = useCallback((confirmation?: string) =>
     json<ScopePreview>(endpoint, { method: "POST", body: { folderId, enabled: false, deleteFolder: true, confirmation } }), [json, folderId]);
   const load = useCallback(async () => {
@@ -22,7 +22,7 @@ export default function DeleteFolderDialog({ folderId, onClose, onDeleted }: { f
   }, [json, folderId, send]);
   useEffect(() => {
     let current = true;
-    load().then(next => { if (current) show(next); }, () => { if (current) fail(true); });
+    load().then(next => { if (current) show(next); }, error => { if (current) fail(error); });
     return () => { current = false; };
   }, [load, attempt]);
 
@@ -37,7 +37,8 @@ export default function DeleteFolderDialog({ folderId, onClose, onDeleted }: { f
     onClose();
   }
   return <SharingDialog danger title={t("Delete folder?")} confirmLabel={t("Delete folder")} disabled={!shown} onClose={onClose} onSubmit={remove}>
-    {failed ? <Banner again={() => { fail(false); retry(attempt + 1); }}>{t("Could not load the folder.")}</Banner> : !shown && <Waiting rows={1} />}
+    {failure ? refusedWith(failure, 404) ? <Banner tone="danger" announce="assertive">{t("This folder no longer exists.")}</Banner>
+      : <Banner again={() => { fail(undefined); retry(attempt + 1); }}>{t("Could not load the folder.")}</Banner> : !shown && <Waiting rows={1} />}
     {shown && <>
       <p className="scope-object m-0 flex items-center gap-2 font-medium"><Folder aria-hidden="true" size={16} className="flex-none" /><span className="min-w-0 wrap-anywhere">{shown.name}</span></p>
       <p className={hint}>{t("The artifacts are not deleted. They stay in your library, in no folder.")}</p>

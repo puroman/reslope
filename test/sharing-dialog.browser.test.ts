@@ -130,6 +130,16 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.writes()).toHaveLength(3);
   });
 
+  it("loads the page of people that failed on Try again", async () => {
+    const row = (index: number) => binding({ id: `p${index}`, name: `Person ${index}`, email: null, avatarUrl: null }, "viewer");
+    api.setup({ panel: { bindings: [1, 2, 3, 4, 5].map(row) } });
+    await open();
+    api.refuse(503, ({ query }) => query.has("cursor"));
+    await button("Load more").click();
+    await button("Try again").click();
+    await page.waitForSelector('button[aria-label="Access for Person 5"]');
+  });
+
   it("keeps the pages of a long list after a change", async () => {
     const row = (index: number) => binding({ id: `p${index}`, name: `Person ${index}`, email: null, avatarUrl: null }, "viewer");
     api.setup({ panel: { bindings: [1, 2, 3, 4, 5].map(row) } });

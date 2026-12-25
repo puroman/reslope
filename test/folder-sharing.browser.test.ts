@@ -81,6 +81,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     expect(await page.$("[role=alert]")).toBeNull();
   });
 
+  it("says that the folder is gone instead of offering to try again", async () => {
+    for (let call = 0; call < 2; call++) api.refuse(404, ({ method }) => method === "GET");
+    await open("delete");
+    await shows("This folder no longer exists.");
+    expect(await submitDisabled()).toBe(true);
+    expect(await text()).not.toContain("Try again");
+  });
+
   it("keeps the width and the name of a button that works", async () => {
     await open("delete");
     await ready("button[type=submit]");
@@ -89,7 +97,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     await button("Delete folder").click();
     await held.arrived;
     await page.waitForSelector("button[type=submit][aria-busy=true]");
-    expect([await width(), await page.$eval("button[type=submit]", node => node.textContent)]).toEqual([before, "Delete folder"]);
+    expect(await width()).toBe(before);
+    expect(await page.$('button[type=submit]::-p-aria([name="Delete folder"][role="button"])')).not.toBeNull();
     held.release();
     await shows("closed, saved 1");
   });
