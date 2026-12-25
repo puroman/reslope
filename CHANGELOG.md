@@ -6,7 +6,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Changed
 
-- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name. Comments, mentions, notifications, likes and versions name people by the same rule.
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name. Comments, mentions, notifications, likes and versions name people by the same rule. An email address is never saved as a name; an account that has one as its name loses it at the next sign-in.
 
 ## 0.3.6 (2026-12-25)
 
