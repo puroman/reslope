@@ -7,7 +7,7 @@ import { Header } from "@/parts/header";
 /** Where the app's help and its issues are. */
 const project = "https://github.com/puroman/reslope", help = "/blob/main/docs/PHONE.md", newIssue = "/issues/new";
 
-export function Settings({ onAccount, onAddServer }: { onAccount: (id: string) => void; onAddServer: () => void }) {
+export function Settings({ onAccount, onAddServer, onLicenses }: { onAccount: (id: string) => void; onAddServer: () => void; onLicenses: () => void }) {
   const { accounts: { libraries }, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, openInBrowser } = useData();
   const outside = { hint: t("Opens in your browser") };
   return (
@@ -29,6 +29,7 @@ export function Settings({ onAccount, onAddServer }: { onAccount: (id: string) =
         <Group rows={[
           { title: t("Help"), ...outside, onPress: () => openInBrowser(project, help) },
           { title: t("Report a problem"), ...outside, onPress: () => openInBrowser(project, newIssue) },
+          { title: t("Licenses"), opens: "screen", onPress: onLicenses },
         ]} footer={`Reslope ${Constants.expoConfig?.version ?? ""}`} />
       </GroupedPage>
     </>
