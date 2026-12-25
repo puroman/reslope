@@ -41,7 +41,8 @@ const background = (theme: Theme) => (theme === "system" ? nativeTheme.shouldUse
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
 
 async function start() {
-  const { values } = parseArgs({ options: { server: { type: "string" }, "local-parts": { type: "string" } }, strict: false });
+  // From the source, the second value is the app itself.
+  const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" } }, strict: false });
   // The packed app has the parts of a library inside. From the source, only a switch says where some are.
   const parts = app.isPackaged ? join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
   if (parts) keepNamesHere();
