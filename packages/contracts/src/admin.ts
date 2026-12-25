@@ -1,7 +1,7 @@
 /** Everything an administrator can do that goes in the action log, by the thing it is done to. */
 interface Actions {
   user: "enable" | "disable";
-  site: "view" | "assign_owner" | "take_down" | "restore" | "delete" | "undelete";
+  site: "view" | "download" | "assign_owner" | "take_down" | "restore" | "delete" | "undelete";
   tags: "group_create" | "group_remove";
   settings: "update";
   maintenance: "backfill_text" | "expire_anonymous" | "prune_audit" | "purge_deleted" | "reconcile" | "sweep_uploads";

@@ -15,4 +15,4 @@ Comment on an exact place: a quote, a point in a picture, a page of a PDF | comm
 Link the version that answers a comment | comments result
 Attach or discard an image | comments add --image FILE
 Find people to mention | comments add --mention EMAIL
-Download any artifact with a recorded reason | export SLUG --reason
+Download any artifact with a recorded reason | admin artifacts export SLUG --reason

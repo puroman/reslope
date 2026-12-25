@@ -38,16 +38,17 @@ async function administrator(id: string): Promise<AdminActor | null> {
   if (!account?.email || account.disabledAt != null || !isAdminUser(account)) return null;
   return { userId: account.id, email: account.email, kind: "user" };
 }
-/** The administrator behind a personal token that was given `admin`. For the few places that name it: `resolveAdmin` also opens other people's artifacts. */
-export async function tokenAdmin(session: Session | null): Promise<AdminActor | null> {
-  const admin = session && await tokenHas(session, "admin") ? await administrator(session.userId) : null;
+type AdminScope = "admin" | "artifacts";
+/** The administrator behind a personal token that was given this power. For the few places that name it: `resolveAdmin` also opens other people's artifacts. */
+export async function tokenAdmin(session: Session | null, scope: AdminScope = "admin"): Promise<AdminActor | null> {
+  const admin = session && await tokenHas(session, scope) ? await administrator(session.userId) : null;
   return admin && { ...admin, tokenId: personalTokenId(session) };
 }
-export async function requireAdmin(request: Request): Promise<AdminActor> {
+export async function requireAdmin(request: Request, scope: AdminScope = "admin"): Promise<AdminActor> {
   const admin = await resolveAdmin(request);
   if (admin) return admin;
   const session = publishTokenFromRequest(request) ? await resolveSession(request) : null;
-  if (session) return requirePower(session, "admin", () => tokenAdmin(session));
+  if (session) return requirePower(session, scope, () => tokenAdmin(session, scope));
   throw new AuthError("Administrator access required");
 }
 export async function requireAdminWrite(request: Request): Promise<AdminActor> {
