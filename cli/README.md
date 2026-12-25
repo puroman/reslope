@@ -411,14 +411,22 @@ reslope uploads operation YOUR_KEY           # the --operation-key of publish or
 - **`list`** has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not
   in it. `status` works for both.
 - **`status`** gives `uploading`, `queued`, `processing`, `failed` or `completed`. It exits with 0 for each of them. With
-  `--wait` it exits with 1 if the upload failed, and with 5 if the content was published but its access or description was not saved.
+  `--wait` it exits with 1 if the upload failed, and with 5 if the content was published but its access or description was not
+  saved. Look at the artifact before you set them: somebody may have published a newer version since. `notSaved` is `null` until
+  this is known.
 - **`retry`** works for a failed upload with `"retryable": true`. For any other it exits with 1 and says why. `--no-wait` returns at once.
 - **`cancel`** gives up an open or failed upload. Its files are deleted for good, and no artifact changes. It asks first; without a
   terminal it needs `--yes`. An upload that the server is working on, or that is published, cannot be cancelled. On an older server
   the command exits with 1 and sends nothing.
-- **`operation`** answers `running`, `retryable` (nothing is published yet, so repeat the same command) or `completed` with the
-  artifact. If an upload belongs to the key, it is shown too: a failed one keeps its key `running`. Give the same `--base`, account,
-  `--tenant` and `--share-token` as `publish`.
+- **`operation`** gives `publications`: one entry, or two if the key was used for files and also as it is, as
+  `update --capabilities` without files and the API do. Give the same `--base`, account, `--tenant` and `--share-token` as `publish`.
+  If an upload belongs to the key, its state decides. `status` is one of:
+  - `completed`: published, with the `artifact`. `notSaved` is `null` when the server no longer says whether access and description were saved.
+  - `running`, or `failed` with the upload and its reason.
+  - `retryable`: nothing is published yet, so repeat the same command.
+  - `open`: the key only opened an upload, which was not submitted yet.
+  - `unknown`: the upload is gone and may have been published before. Look with `reslope find` before you publish again.
+  - `unavailable`: with the `reason`, for example that the artifact was deleted.
 - If the answer to a change is lost, the error code is `not_confirmed` and `next` is the command that shows what happened.
 
 ### Send an archive from another machine
@@ -431,10 +439,14 @@ reslope uploads publish UPLOAD_ID --title "Weekly report"
 
 `handoff` opens an upload for one archive and prints the commands that pack a folder and send it. They need a POSIX shell, and the
 other machine has to reach the server at the address you use here. The ticket in the second command is a credential for this one
-upload. It works once, for 15 minutes, and is printed nowhere else, so do not save the output or paste it into a chat. A transfer
-that fails uses it up. `handoff --upload UPLOAD_ID` gives a new one, which replaces an unused one. With `--json` the commands are `pack`, `send` and `publish`.
+upload. It is good for 15 minutes, or less if the upload itself expires before that, and it is printed nowhere else, so do not save
+the output or paste it into a chat. A transfer that starts uses it up. If sending fails, look with `uploads status` first: the archive
+may have arrived. If nothing has, `handoff --upload UPLOAD_ID` gives a new ticket, which replaces an unused one. The command that
+packs replaces an archive of the same name. With `--json` the commands are `pack`, `send` and `publish`; `publishNote` says what
+`publish` needs besides, or is `null`.
 
-Nothing is published until you run `uploads publish`. It takes `--title`, `--description`, `--visibility`, `--draft` and
+Nothing is published until you run `uploads publish`. It is only for uploads that `handoff` opened. To finish an interrupted
+`publish` or `update`, repeat that command: its files may not all have arrived, and the server does not always notice. It takes `--title`, `--description`, `--visibility`, `--draft` and
 `--official`, and the same default access as `publish`. To replace an artifact, use `handoff --update SLUG`; the printed `publish`
 command then has the `--update` and `--expected-version` it needs. For shared links or capabilities, use `access links create` and `update` afterwards.
 

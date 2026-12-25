@@ -1313,9 +1313,8 @@ Commands:
                                     the files and settings the server still has
   cancel [options] <id>             Give up an open or failed upload. The files
                                     that were sent are deleted for good
-  operation <key>                   Look up a publication by its operation key:
-                                    running, to be repeated, or done with its
-                                    result
+  operation <key>                   Look up what became of a publication by its
+                                    operation key
   handoff [options] [archive-name]  Let another machine send one archive without
                                     your credentials: prints the command to run
                                     there, with a ticket that works once and for
@@ -1349,7 +1348,7 @@ Options:
   --update <slug>  the archive will replace the content of this artifact
   --upload <id>    a new ticket for an open upload that has received nothing
   -h, --help       display help for command
-The ticket is a credential for this one upload: whoever has it can send the archive. It is only in the output of this command. A transfer that fails uses it up. A new ticket makes an earlier unused one worthless. Nothing is published until you run uploads publish here. The other machine has to reach the server at the address this command uses (--base).",
+The ticket is a credential for this one upload: whoever has it can send the archive. It is only in the output of this command. A transfer that starts uses it up, whatever comes of it. If sending fails, look with uploads status before you ask for a new ticket: the archive may have arrived. A new ticket makes an earlier unused one worthless. Nothing is published until you run uploads publish here. The other machine has to reach the server at the address this command uses (--base).",
   "reslope uploads list": "Usage: reslope uploads list [options]
 
 List the folders and archives you submitted lately, with their state and why one
@@ -1360,8 +1359,7 @@ Options:
 The list has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not in it: use reslope uploads status ID.",
   "reslope uploads operation": "Usage: reslope uploads operation [options] <key>
 
-Look up a publication by its operation key: running, to be repeated, or done
-with its result
+Look up what became of a publication by its operation key
 
 Arguments:
   key         the --operation-key of publish or update, or an Idempotency-Key of
@@ -1369,14 +1367,14 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-The server keeps a result for seven days. For a key of publish or update, use the same server address, account, --tenant and --share-token. Keys of reslope data set are not covered.",
+The server keeps a result for seven days, and an upload for six hours. For a key of publish or update, use the same server address, account, --tenant and --share-token. The same key can stand for two publications: one sent under the key as it is, as update --capabilities without files and the API do, and one of files. Both are shown. Keys of reslope data set are not covered.",
   "reslope uploads publish": "Usage: reslope uploads publish [options] <id>
 
 Publish an archive that another machine has sent, as a new artifact or as the
 next version of one
 
 Arguments:
-  id                       upload ID, as publish or uploads list prints it
+  id                       upload ID, as uploads handoff prints it
 
 Options:
   -t, --title <title>      title of a new artifact (default: the name of the
@@ -1391,7 +1389,8 @@ Options:
   --update <slug>          the artifact whose content it replaces, as given to
                            uploads handoff
   --expected-version <id>  the version it replaces; required with --update
-  -h, --help               display help for command",
+  -h, --help               display help for command
+Only for an upload that uploads handoff opened. Do not use it to finish an interrupted publish or update: files can be missing, and the server does not always notice. Repeat the same publish or update command instead.",
   "reslope uploads retry": "Usage: reslope uploads retry [options] <id>
 
 Try a failed folder or archive again with the files and settings the server
