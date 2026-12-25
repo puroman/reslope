@@ -211,6 +211,33 @@ describe("what an address opens", () => {
   });
 });
 
+describe("a document", () => {
+  const pdf = "%PDF-1.7\nSurvey", file = async (owner: Member, path: string, filename: string, content: string) =>
+    (await (await call(owner, "POST", path, { mode: "file", filename, base64: btoa(content) })).json()) as { slug: string; versionId: string };
+  const text = async (url: string, headers: Headers = {}) => (await send(url, { headers })).text();
+  const toolbar = /\.bar { display: none; }/, download = "Download the original to view it";
+
+  it("can only be downloaded if it has no viewer, also as an older version", async () => {
+    const owner = await member(), { slug, versionId } = await file(owner, "/api/v1/artifacts", "Plan.docx", "PK\x03\x04 plan");
+    expect((await address(slug, owner.headers)).uses).toEqual(["downloads"]);
+    await file(owner, `/api/v1/artifacts/${slug}/versions`, "Plan.pdf", pdf);
+    expect((await address(slug, owner.headers)).uses).toEqual([]);
+    expect((await address(slug, owner.headers, "?v=" + versionId)).uses).toEqual(["downloads"]);
+  });
+
+  it("has no toolbar and no download at this address, also after a renewal and behind a link, and keeps both in the reader", async () => {
+    const owner = await member(), { slug } = await file(owner, "/api/v1/artifacts", "Plan.pdf", pdf), first = await address(slug, owner.headers);
+    const site = await (await call(owner, "POST", "/api/v1/artifacts", { title: "Links", mode: "folder", files: [
+      { path: "index.html", content: '<!doctype html><html><head></head><body><a href="plan.pdf">Plan</a></body></html>' }, { path: "plan.pdf", content: pdf }] })).json();
+    const urls = [first.url, (await address(slug, owner.headers, "?binding=" + first.binding)).url, (await address(site.slug, owner.headers)).url + "plan.pdf"];
+    for (const [url, web] of [[urls[0], `/api/preview/${slug}/`], [urls[1], `/api/preview/${slug}/`], [urls[2], `/api/preview/${site.slug}/plan.pdf`]]) {
+      const [app, reader] = [await text(url, { "sec-fetch-dest": "document" }), await text(web, { ...owner.headers, "sec-fetch-dest": "document" })];
+      expect([toolbar.test(app), app.includes(download)], url).toEqual([true, false]);
+      expect([toolbar.test(reader), reader.includes(download)], web).toEqual([false, true]);
+    }
+  });
+});
+
 describe("renewal", () => {
   it("keeps the binding and gives a new address while the old one still works", async () => {
     const owner = await member(), { slug, versionId } = await publish(owner), first = await address(slug, owner.headers);
