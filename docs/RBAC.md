@@ -101,6 +101,8 @@ always private.
 A workspace administrator opens or changes someone else's artifact by sending `X-Management-Reason`, up
 to 500 characters. Set `X-Management-Reason-Encoding: percent` if the reason is percent-encoded. This
 works only in a browser session, not with a token. The access and its reason go into the audit log.
+From the command line, a server administrator can [download any artifact](API.md#administer-a-server)
+with a token that was approved for it.
 
 Platform administrators are the accounts in `RESLOPE_ADMIN_EMAILS` and the holder of
 `RESLOPE_PUBLISH_API_TOKEN`. Only they can create, disable or restore a workspace. While a workspace is

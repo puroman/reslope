@@ -1,4 +1,5 @@
 import { identityRouter, withParam, withRequest } from "./identity-router";
+import * as adminDownload from "@/lib/application/account/admin-download";
 import * as adminLog from "@/lib/application/account/admin-log";
 import * as admin from "@/lib/application/account/administration";
 import * as adminOverview from "@/lib/application/account/admin-overview";
@@ -36,6 +37,7 @@ export function accountRoutes() {
     "/api/v1/admin/settings": { GET: withRequest(adminSettings.GET), PUT: withRequest(adminSettings.PUT) },
     "/api/v1/admin/artifacts": { GET: withRequest(adminSites.GET) },
     "/api/v1/admin/artifacts/:slug": { PATCH: withParam("slug", adminSite.PATCH), DELETE: withParam("slug", adminSite.DELETE) },
+    "/api/v1/admin/artifacts/:slug/download": { GET: withParam("slug", adminDownload.GET) },
     "/api/v1/admin/artifacts/:slug/owner": { POST: withParam("slug", adminSiteOwner.POST) },
     "/api/v1/admin/tag-groups": { GET: withRequest(adminTagGroups.GET), POST: withRequest(adminTagGroups.POST), DELETE: withRequest(adminTagGroups.DELETE) },
     "/api/v1/admin/tenants/availability": { GET: withRequest(organisations.availability) },

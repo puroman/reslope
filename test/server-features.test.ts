@@ -20,6 +20,7 @@ const abilities = ["app-sign-in-phone", "exact-account", "expected-account", "sh
 
 /** A new name needs its address here, and the address needs a route. */
 const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> = {
+  "admin-download": "GET /api/v1/admin/artifacts/:slug/download",
   "app-session": "POST /api/v1/auth/app-session",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
   "preview-address": "GET /api/v1/artifacts/:slug/preview-address",

@@ -2,7 +2,7 @@ import { resolveAdmin } from "@/lib/admin";
 import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
 import * as accounts from "@/lib/db-accounts";
 import { devices } from "@/lib/delegation/devices";
-import { programName, scopeText, type TokenScope } from "@/lib/delegation/token-scopes";
+import { programName, scopeText, TOKEN_SCOPES, type TokenScope } from "@/lib/delegation/token-scopes";
 import { UserCodeConflictError } from "@/lib/metadata-model";
 import { captureEvent } from "@/lib/product-analytics";
 import { requestBase } from "@/lib/public-base";
@@ -28,7 +28,7 @@ async function holds(request: Request, userId: string, scope: TokenScope) {
   switch (scope) {
     case "sign-ins": return true;
     case "workspaces": return administersAnyTenant(userId);
-    case "admin": return (await resolveAdmin(request))?.kind === "user"; // The operator's secret is not this person's role.
+    case "admin": case "artifacts": return (await resolveAdmin(request))?.kind === "user"; // The operator's secret is not this person's role.
   }
 }
 
@@ -37,7 +37,7 @@ export async function deviceStart(request: Request) {
     checkRateLimit(request);
     const input = await fields(request), name = programName(input.name), scopes = scopeText(input.scopes ?? []);
     if (name === undefined) return json({ code: "invalid_name", error: "Name the program in one line of at most 60 visible characters" }, 400);
-    if (scopes === undefined) return json({ code: "invalid_scope", error: "Ask for sign-ins, workspaces or admin, as a list" }, 400);
+    if (scopes === undefined) return json({ code: "invalid_scope", error: `Ask for ${TOKEN_SCOPES.join(", ")}, as a list` }, 400);
     const pending = await device.start({ name, scopes: scopes || null });
     const manual = requestBase(request).replace(/\/$/, "") + "/activate";
     const link = manual + "?code=" + pending.user_code;

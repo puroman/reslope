@@ -6,7 +6,7 @@ import { managementReason } from "@/lib/management-reason";
 import { versionStream } from "@/lib/package-processing";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { managementRole, recordRbacAudit } from "@/lib/rbac-access";
-import { downloadHeaders, type Download } from "@/lib/reading/download";
+import { ARCHIVE_TYPES, downloadHeaders, type Download } from "@/lib/reading/download";
 import { getReadableView } from "@/lib/read-view";
 import { canReadVersion } from "@/lib/share";
 import { exportSiteZip } from "@/lib/sites";
@@ -47,6 +47,12 @@ export async function openExport(request: Request, slug: string, names: (query: 
 export function originalArchive(site: Site, { id, packageMeta }: Version, download: Pick<Download, "name" | "type">): Response {
   const { size } = packageMeta!.archive!;
   return new Response(versionStream(site.id, id, PACKAGE_ORIGINAL, size), { headers: downloadHeaders({ ...download, versionId: id, size }) });
+}
+
+/** A version the way it was uploaded: the original archive, or a zip of its files. */
+export async function sentVersion(site: Site, version: Version): Promise<Response> {
+  const archive = version.packageMeta?.archive;
+  return archive ? originalArchive(site, version, { name: archive.name, type: ARCHIVE_TYPES[archive.format] }) : zippedVersion(site, version);
 }
 
 export async function zippedVersion(site: Site, version: Version): Promise<Response> {
