@@ -39,6 +39,7 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, mes
   const [away, setAway] = useState(false);
   const pull = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors["accent-text"]]} progressBackgroundColor={colors.card} />;
   const side = wide ? "px-4" : "";
+  const said = message && <Message key={message.key} text={message.text} onDone={message.onDone} />;
 
   if (problem || !pinned) {
     const again = <Button label={t("Try again")} busy={refreshing} onPress={() => void refresh()} />;
@@ -49,6 +50,7 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, mes
           : problem === "offline"
             ? <Centered icon="no-answer" title={t("{name} can’t be reached", { name })} text={t("Your phone may be offline, or the server may be down.")}>{again}</Centered>
             : <Centered kind="problem" icon="problem" title={t("{name} didn’t open", { name })} text={t("The server had a problem. Try again in a moment.")}>{again}</Centered>}
+        {said}
       </>
     );
   }
@@ -96,8 +98,7 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, mes
           windowSize={7}
         />
       )}
-      {message ? <Message key={message.key} text={message.text} onDone={message.onDone} />
-        : missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />}
+      {said ?? (missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />)}
     </>
   );
 }

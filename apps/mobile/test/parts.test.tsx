@@ -81,6 +81,11 @@ it("draws Android's menu of a card only when somebody opens it, by the dots or b
   assert.equal(document.querySelectorAll("nav").length, 1);
   await press(buttons()[0]);
   assert.deepEqual([calls, document.querySelector("nav")], [["open", "pin"], null]);
+  const card = document.querySelector("[aria-label=Card]")!, mouse = (type: string) => card.dispatchEvent(new window.MouseEvent(type, { bubbles: true, button: 0, buttons: 1 }));
+  await act(async () => { mouse("mousedown"); await new Promise(done => setTimeout(done, 600)); });
+  assert.equal(document.querySelectorAll("nav").length, 1);
+  await act(async () => { mouse("mouseup"); });
+  assert.deepEqual(calls, ["open", "pin"]);
 });
 
 for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {

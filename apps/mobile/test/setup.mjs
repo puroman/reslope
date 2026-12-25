@@ -24,7 +24,19 @@ const FlatList = props => {
   return createElement("div", null, ListHeaderComponent, data.map(item => createElement("article", { key: keyExtractor(item) }, renderItem({ item }))), ListFooterComponent);
 };
 const Image = ({ source, onError }) => createElement("img", { src: source.uri, onError });
-mock.module("react-native", () => ({ ...web, TextInput, FlatList, Image, PlatformColor: name => name }));
+/** What a screen reader can do with a card, by what it says of the card: the names on offer, and a way to choose one.
+    The web version drops these. */
+globalThis.cardActions = {};
+const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...props }) => {
+  const name = props.accessibilityLabel;
+  useLayoutEffect(() => {
+    if (!offered) return;
+    const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
+    return () => { if (cardActions[name] === mine) delete cardActions[name]; };
+  });
+  return createElement(web.Pressable, props);
+};
+mock.module("react-native", () => ({ ...web, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -107,12 +119,13 @@ mock.module("expo-router", () => ({
   Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
-  // A "leave" event stands for another screen that opens over this one.
+  // A "leave" event stands for another screen that opens over this one, and "back" for its end.
   useFocusEffect: effect => useEffect(() => {
     let end = effect();
-    const leave = () => { end?.(); end = undefined; };
+    const leave = () => { end?.(); end = undefined; }, back = () => { leave(); end = effect(); };
     window.addEventListener("leave", leave);
-    return () => { window.removeEventListener("leave", leave); leave(); };
+    window.addEventListener("back", back);
+    return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); leave(); };
   }, [effect]),
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));

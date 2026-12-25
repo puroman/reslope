@@ -490,6 +490,13 @@ describe("the page of a library", () => {
     assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"f1","name":"Harbour"}}');
   });
 
+  it("can open a folder whose long name the server cut in the middle of an emoji", async () => {
+    folders.alex = { folders: [{ id: "f1", name: `${"x".repeat(39)}\ud83d` }, { id: "f2", name: "Harbour 🙂" }], assign: {} };
+    const read = await readFolders(await add("alex"), never), names = read.ok ? read.items.map(({ name }) => name) : [];
+    assert.deepEqual(names, ["x".repeat(39), "Harbour 🙂"]);
+    assert.doesNotThrow(() => names.map(encodeURIComponent));
+  });
+
   it("offers no folders without an artifact, and says in one line that there are none", async () => {
     await add("alex");
     await draw();
@@ -586,6 +593,46 @@ describe("the page of a library", () => {
     assert.deepEqual(labels(), [`Title of a ${"x".repeat(80)}`]);
   });
 
+  it("says on the page that is on top, once, that the server did not pin, also if the other page is closed", async () => {
+    sites.alex = [site("a")];
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: { a: "f1" } };
+    await add("alex");
+    page = <><Start /></>;
+    await draw();
+    const go = (way: string) => act(async () => { window.dispatchEvent(new window.Event(way)); await settled(); });
+    await go("leave");
+    window.history.replaceState(null, "", "/?id=f1&name=Harbour");
+    page = <><Start /><FolderScreen /></>;
+    await draw();
+    const answer = Promise.withResolvers<void>();
+    held["alex /api/v1/me/pins/a"] = answer.promise;
+    await choose("Title of a", "Pin");
+    page = <><Start /></>;
+    await draw();
+    sites.alex = [];
+    answer.resolve();
+    await wait();
+    assert.doesNotMatch(text(), /Couldn’t/);
+    await go("back");
+    assert.match(text(), /Couldn’t pin “Title of a”/);
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    assert.doesNotMatch(text(), /Couldn’t/);
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("says it over the folders if the person looks at those meanwhile, also if they did not come", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    away = true;
+    await choose("Title of a", "Pin");
+    await tab("Folders");
+    const said = [...document.querySelectorAll("*")].filter(each => !each.children.length && each.textContent!.startsWith("Couldn’t pin"));
+    assert.deepEqual(said.map(each => each.closest("[aria-hidden=true]")), [null]);
+  });
+
   it("shows no pin of one account in another on the same server, also if its answer comes later", async () => {
     sites = { alex: [site("a"), site("b")], sam: [site("a"), site("b")] };
     const sam = await add("sam"), alex = await add("alex"), answer = Promise.withResolvers<void>();
@@ -619,7 +666,7 @@ describe("the page of a library", () => {
     assert.deepEqual(asked, []);
   });
 
-  it("gives title and link of the page to the system's share sheet, and names the menu to a screen reader", async () => {
+  it("gives title and link of the page to the system's share sheet, and gives the same menu to a screen reader", async () => {
     sites.alex = [site("a")];
     pins.alex = [site("p", { pinned: true })];
     await add("alex");
@@ -627,6 +674,10 @@ describe("the page of a library", () => {
     await choose("Title of a", "Share");
     assert.deepEqual(shared, [["Title of a", `${team}/s/a`]]);
     assert.deepEqual(Object.values(cardMenus).map(items => Object.keys(items)), [["Unpin", "Share"], ["Pin", "Share"]]);
+    assert.deepEqual(Object.values(cardActions).map(({ names }) => names), [["Unpin", "Share"], ["Pin", "Share"]]);
+    const card = () => Object.entries(cardActions).find(([name]) => name.startsWith("Title of a"))![1];
+    await act(async () => { card().choose("Share"); card().choose("Pin"); await settled(); });
+    assert.deepEqual([shared.length, card().names, labels()], [2, ["Unpin", "Share"], ["Title of a", "Title of p"]]);
   });
 
   it("has two columns if the person wants them, with every picture", async () => {

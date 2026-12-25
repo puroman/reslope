@@ -1,4 +1,5 @@
 import { shortAddress } from "@reslope/connections/check";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
 import { FlatList, PixelRatio, Platform, Text, useWindowDimensions, View } from "react-native";
 import { useData, type Artifact, type Folder, type Library } from "@/data";
@@ -38,10 +39,16 @@ function useCards(library: Library, folder?: string) {
   const [[lookAtList, lookAtShelf]] = useState(() => ["list", "shelf"].map(list => ({ viewableItems }: { viewableItems: { item: Artifact }[] }) => queue.look(list, viewableItems.map(({ item }) => item.slug))));
   const onPress = useCallback(({ page }: Artifact) => openInBrowser(library.baseUrl, page), [openInBrowser, library.baseUrl]);
   const onShare = useCallback(({ title, page }: Artifact) => share(title, library.baseUrl + page), [share, library.baseUrl]);
-  const onPin = useCallback(async (artifact: Artifact) => {
-    const pinned = !artifact.pinned, done = await pins.set(artifact, pinned, on => setPinned(library, artifact, on));
-    if (!done) setMessage({ key: Date.now(), text: pinned ? t("Couldn’t pin “{title}”", { title: short(artifact.title) }) : t("Couldn’t unpin “{title}”", { title: short(artifact.title) }) });
-  }, [pins, setPinned, library]);
+  const onPin = useCallback((artifact: Artifact) => void pins.set(artifact, !artifact.pinned, on => setPinned(library, artifact, on)), [pins, setPinned, library]);
+  // Only the page on top says it: the one where the person pinned can be closed by then.
+  useFocusEffect(useCallback(() => {
+    const look = () => {
+      const failed = pins.takeFailed(), title = failed && short(failed.artifact.title);
+      if (title !== undefined) setMessage({ key: Date.now(), text: failed!.pinned ? t("Couldn’t pin “{title}”", { title }) : t("Couldn’t unpin “{title}”", { title }) });
+    };
+    look();
+    return pins.subscribe(look);
+  }, [pins]));
   return {
     feed, lookAtList, lookAtShelf, card: { library, queue, round: feed.round, onPress, onPin, onShare },
     message: message && { ...message, onDone: () => setMessage(undefined) },
@@ -60,13 +67,13 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
   // Without any artifact there is nothing to put into a folder either.
   const tabs = (pinned.length > 0 || items.length > 0 || next !== undefined)
     && <Tabs names={[t("All"), t("Folders")]} current={tab} onChange={index => { setTab(index); setVisited(true); }} />;
-  const inside = Platform.OS === "ios" && tabs;
+  const inside = Platform.OS === "ios" && tabs, inFolders = Boolean(tabs) && tab === 1;
   return (
     <>
       {!inside && tabs}
       <View className="flex-1">
-        <Pane shown={!tabs || tab === 0}>
-          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} message={message} keyExtractor={slugOf}
+        <Pane shown={!inFolders}>
+          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} message={inFolders ? undefined : message} keyExtractor={slugOf}
             item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
             {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
             ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
@@ -79,7 +86,7 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
               </View>
             )} />
         </Pane>
-        {visited && <Pane shown={Boolean(tabs) && tab === 1}><Folders library={library} tabs={inside} onFolder={onFolder} /></Pane>}
+        {visited && <Pane shown={inFolders}><Folders library={library} tabs={inside} message={inFolders ? message : undefined} onFolder={onFolder} /></Pane>}
       </View>
     </>
   );
@@ -90,10 +97,10 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
 const Pane = ({ shown, children }: { shown: boolean; children: ReactNode }) =>
   <View collapsable={false} aria-hidden={!shown} pointerEvents={shown ? "auto" : "none"} className={`absolute inset-0 ${shown ? "" : "opacity-0"}`}>{children}</View>;
 
-function Folders({ library, tabs, onFolder }: { library: Library; tabs: ReactNode; onFolder: (folder: Folder) => void }) {
+function Folders({ library, tabs, message, onFolder }: { library: Library; tabs: ReactNode; message: ReturnType<typeof useCards>["message"]; onFolder: (folder: Folder) => void }) {
   const { readFolders } = useData();
   const feed = useFeed((_, signal) => readFolders(library, signal), idOf), last = feed.items.length - 1;
-  return <List library={library} feed={feed} tabs={tabs} wide keyExtractor={idOf} ItemSeparatorComponent={FolderGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
+  return <List library={library} feed={feed} tabs={tabs} message={message} wide keyExtractor={idOf} ItemSeparatorComponent={FolderGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
     item={folder => <FolderRow folder={folder} first={folder === feed.items[0]} last={folder === feed.items[last]} onPress={onFolder} />} />;
 }
 
