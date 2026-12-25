@@ -3,6 +3,7 @@ import type { SharePanelData } from "@reslope/contracts/share-panel";
 import { AUDIENCE_LABELS, type SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { canStopSharing, type AccessAudience, type LinkState } from "@reslope/ui/sharing/share-model";
 import { editsByLink, losesAccess, question, type Ask } from "../packages/ui/sharing/share-question";
+import { sharingRequest, unanswered } from "../packages/ui/sharing/sharing-request";
 import { binding, PEOPLE } from "./fixtures/sharing-api";
 
 const t = (text: string, values?: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));
@@ -48,11 +49,30 @@ it("says who loses access when the link becomes narrower, and what stays open", 
 
 it("promises no loss while the list of people includes everyone", () => {
   const bindings = [{ ...binding(PEOPLE[1], "viewer"), subject: { type: "everyone" as const }, person: null }];
-  for (const to of ["private", "tenant", "passcode"] as const) {
-    const { text } = says({ kind: "audience", to }, link("login"), { bindings, bindingCount: 1 });
+  for (const [from, to] of [["login", "private"], ["login", "tenant"], ["login", "passcode"], ["private", "passcode"], ["private", "tenant"]] as const) {
+    const { text } = says({ kind: "audience", to }, link(from), { bindings, bindingCount: 1 });
     expect(text).toContain("Anyone can still open it, because the list of people includes everyone.");
     expect(text).not.toContain("loses access");
   }
+  expect(says({ kind: "audience", to: "anyone" }, link("login"), { bindings, bindingCount: 1 }).text).not.toContain("still open it");
+});
+
+it("does not promise a loss while part of the list of people isn't loaded", () => {
+  const partly = { bindings: [binding(PEOPLE[1], "viewer")], bindingCount: 51 };
+  const caution = "If the list of people includes everyone, anyone can still open it.";
+  expect(says({ kind: "audience", to: "private" }, link("login"), partly).text).toContain(caution);
+  expect(says({ kind: "audience", to: "passcode" }, link("private"), partly).text).toContain(caution);
+  expect(says({ kind: "audience", to: "anyone" }, link("login"), partly).text).not.toContain(caution);
+  expect(says({ kind: "audience", to: "private" }, link("login"), { ...partly, bindingCount: 1 }).text).not.toContain(caution);
+});
+
+it("takes an answer that breaks off for no answer, and an empty one for an answer", async () => {
+  const cut = async () => new Response(new ReadableStream({ start: body => body.error(new DOMException("Too late", "TimeoutError")) }));
+  const error = await sharingRequest(cut as unknown as typeof fetch, "/x", { method: "PATCH" }).catch(error => error);
+  expect(unanswered(error)).toBe(true);
+  expect(await sharingRequest((async () => new Response(null, { status: 204 })) as unknown as typeof fetch, "/x", { method: "DELETE" })).toBeNull();
+  const refused = await sharingRequest((async () => new Response("no", { status: 403 })) as unknown as typeof fetch, "/x").catch(error => error);
+  expect(unanswered(refused)).toBe(false);
 });
 
 it("says before leaving a level that it can't be chosen again", () => {
