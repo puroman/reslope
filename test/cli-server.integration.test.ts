@@ -883,14 +883,15 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await admin("apply", file, "--prune", "--yes")).toMatchObject({ changed: false, done: [], peopleRemoved: 0 });
   });
 
-  it("login --allow lets a person administer under their own name, until logout --powers", async () => {
-    const boss = { id: "usr_cli_boss", email: "boss@team.example.test" }, secret = randomBytes(24).toString("base64url"), now = Date.now();
+  /** A person with a terminal of their own, who approves in a browser. */
+  async function terminalOf(name: string) {
+    const boss = { id: "usr_cli_" + name, email: name + "@team.example.test" }, secret = randomBytes(24).toString("base64url"), now = Date.now();
     await database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at)
-      SELECT $1, tenant_id, 'oidc', $1, $2, true, 'Boss', 1, 1 FROM users WHERE id=$3`, [boss.id, boss.email, actors.owner.id]);
+      SELECT $1, tenant_id, 'oidc', $1, $2, true, $4, 1, 1 FROM users WHERE id=$3`, [boss.id, boss.email, actors.owner.id, name]);
     await database!.pool.query("INSERT INTO tenant_members (tenant_id, user_id) SELECT tenant_id, id FROM users WHERE id=$1", [boss.id]);
     await database!.pool.query("INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ($1, $2, $3, $3, $4, $4)",
       [createHash("sha256").update(secret).digest("hex"), boss.id, now, now + 3_600_000]);
-    vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "boss"));
+    vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, name));
     vi.stubEnv("RESLOPE_TOKEN", undefined);
     /** The person opens the link in a browser, sees the powers and allows them. */
     const approve = async (url: string) => {
@@ -914,6 +915,11 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(code, `${args.join(" ")}: ${err}`).toBe(0);
       return value;
     };
+    return { boss, now, cli, ok };
+  }
+
+  it("login --allow lets a person administer under their own name, until logout --powers", async () => {
+    const { boss, now, cli, ok } = await terminalOf("boss");
     try {
       expect(await cli("login", "--allow", "admin")).toMatchObject({ code: 3 });
       await ok("login");
@@ -946,6 +952,25 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect((await ok("publish", page, "--title", "Tide of the boss")).slug).toEqual(expect.any(String));
       expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
       expect((await database!.pool.query("SELECT 1 FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL", [boss.id])).rows).toEqual([]);
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("login --allow workspaces opens the workspace that a person administers, and no other", async () => {
+    const { boss: lead, cli, ok } = await terminalOf("lead");
+    try {
+      await done(operator, "workspace", "create", "crew", "Crew", "--admin", lead.email);
+      await done(operator, "workspace", "create", "others", "Others", "--admin", actors.owner.id);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login");
+      await ok("login", "--allow", "workspaces");
+      expect((await ok("workspace", "show", "crew")).workspace).toMatchObject({ slug: "crew", role: "admin" });
+      expect(await ok("workspace", "rename", "crew", "The crew")).toMatchObject({ changed: true });
+      const { workspaces } = await ok("workspace", "list"), other = workspaces.find((row: { role: string }) => row.role === "member");
+      expect(workspaces).toContainEqual(expect.objectContaining({ slug: "crew", name: "The crew" }));
+      // One they are only a member of, and one they do not see.
+      expect(await cli("workspace", "show", other.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
+      for (const args of [["show", "others"], ["rename", "others", "Mine"]]) expect(await cli("workspace", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
     } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
   }, 60_000);
 });

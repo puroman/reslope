@@ -42,7 +42,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` forgets the saved tokens and ends them on the server. If the server cannot be
-reached or is too old, they are only forgotten here: the command says until when they still work, exits with 0 and has
+reached, does not confirm it or is too old, they are only forgotten here: the command says until when they still work, exits with 0 and has
 `endedOnServer: false` in `--json`. It never ends or unsets a token in `RESLOPE_TOKEN`.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
@@ -529,7 +529,9 @@ reslope logout --powers                    # ends them; you stay signed in
 - **A person has to approve,** with the account that is signed in here. An agent can run the command and pass on the link.
   If another account approves, the new token is ended and nothing is stored.
 - **Everyday commands never use it.** The token is stored beside the everyday one, and only `admin` and `workspace` send it.
-  The server's log names you.
+  `workspace list` sends it only with `admin`. The server's log names you.
+- **It belongs to you.** If somebody else signs in to this connection, or the server does not say who did, `login` ends the
+  extra powers.
 - **The server checks your role each time.** Without the power a command exits with 3, and `next` is the `login --allow` that
   helps. Without the role it exits with 1, and the message says who can give it.
 - **It needs a server with the feature `token-scopes`.** `login --allow` says so before it opens anything.
@@ -911,7 +913,9 @@ Every command follows this table.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
 - **In `admin` and `workspace` commands,** a sign-in without the power exits with 3 and `insufficient_scope`, and a person without the
-  role with 1 and `role_required`. A server from before the extra powers says neither: then it is 1 and `administrator_required`.
+  role with 1 and `role_required`. If the powers ended or were revoked, it is 3 too. `administrator_required` with 1 means that
+  the server accepts the token in `RESLOPE_TOKEN` but says neither, as servers from before the extra powers do. There,
+  `login --allow` exits with 1 and `not_supported`.
 - **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
   meanwhile.
 - **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how

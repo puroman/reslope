@@ -76,12 +76,17 @@ function normalize(url: string) {
 export const sameAddress = (a: string, b: string) => (normalize(a) ?? a) === (normalize(b) ?? b);
 
 const tokenOf = async (row: Connection) => (await book().readTokens(row.id).catch(() => null))?.accessToken ?? null;
-/** Null also when they have ended, or belong to another server. */
-function powersOf({ id, baseUrl }: Connection): Powers | null {
+/** What the file holds for this server, to end or replace it. The clock of this machine does not count here: it can be wrong. */
+function storedPowers({ id, baseUrl }: Connection): Powers & { userId?: string } | null {
   try {
-    const { baseUrl: address, token, scopes, expiresAt } = JSON.parse(read(powersFile(id)) ?? "{}");
-    return address === baseUrl && typeof token === "string" && Array.isArray(scopes) && expiresAt > Date.now() ? { token, scopes, expiresAt } : null;
+    const stored = JSON.parse(read(powersFile(id)) ?? "{}");
+    return stored.baseUrl === baseUrl && typeof stored.token === "string" ? stored : null;
   } catch { return null; }
+}
+/** The powers to use. Null also when they have ended, or are not known to belong to the person of this connection. */
+function powersOf(row: Connection): Powers | null {
+  const { token, scopes, expiresAt, userId } = storedPowers(row) ?? {};
+  return token && Array.isArray(scopes) && expiresAt! > Date.now() && userId && userId === row.account.subject ? { token, scopes, expiresAt: expiresAt! } : null;
 }
 const nameOf = (row: Connection, rows: Connection[]) => rows.filter(other => other.label === row.label).length > 1 ? row.id : row.label;
 /** No list, or one that cannot be read, leaves a call working from the old files. */
@@ -123,9 +128,9 @@ async function serverFor(base?: string) {
   return current?.baseUrl ?? resolveBaseUrl(base);
 }
 
-async function chosen(row: Connection, baseUrl: string): Promise<Selection> {
+async function chosen(row: Connection): Promise<Selection> {
   const rows = await book().list(), current = await book().current(), token = await tokenOf(row);
-  return { baseUrl, token, powers: token ? powersOf(row) : null, connection: { id: row.id, name: nameOf(row, rows), current: row.id === current?.id } };
+  return { baseUrl: row.baseUrl, token, powers: token ? powersOf(row) : null, connection: { id: row.id, name: nameOf(row, rows), current: row.id === current?.id } };
 }
 
 export interface Request {
@@ -143,7 +148,7 @@ export async function select({ account, base, folder, stored }: Request): Promis
   if (account !== undefined) {
     const row = await byName(account, base);
     if (override) throw new AccountError(t("--account uses that connection's own token. Unset RESLOPE_TOKEN to use it."));
-    return chosen(row, row.baseUrl);
+    return chosen(row);
   }
   // RESLOPE_URL and RESLOPE_TOKEN keep a call on their server, whatever a folder says.
   const linked = folder && !base && !process.env.RESLOPE_URL && !override && (await onServer(folder)).length ? folder : undefined;
@@ -155,7 +160,7 @@ export async function select({ account, base, folder, stored }: Request): Promis
   if (!rows.length) return { baseUrl, token: await onHost(baseUrl) ? null : storedToken(baseUrl) };
   const current = await book().current();
   const row = rows.find(row => row.id === current?.id) ?? (rows.length > 1 ? ambiguous(baseUrl, rows, await book().list()) : rows[0]);
-  return chosen(row, baseUrl);
+  return chosen(row);
 }
 
 export const loginServer = async (account?: string, base?: string) =>
@@ -171,8 +176,8 @@ function settleSingleToken() {
   rmSync(join(configDir(), "token"), { force: true });
 }
 
-/** Renews the connection of this account on this server, or adds one, and makes it current. */
-async function keep(baseUrl: string, token: string, user: Account) {
+/** Renews the connection of this account on this server, or adds one, and makes it current. Forgets extra powers of another or an unknown person. */
+async function keep(baseUrl: string, token: string, user: Account, gone: Forgotten[] = []) {
   // A server sends null for what it does not know.
   const account = { subject: user.subject || undefined, email: user.email || undefined };
   const list = book(), rows = await list.list();
@@ -181,8 +186,10 @@ async function keep(baseUrl: string, token: string, user: Account) {
   const same = ({ subject, email }: Account) => subject && account.subject ? subject === account.subject
     : !!email && email === account.email;
   let row = rows.find(row => row.baseUrl === baseUrl && same(row.account));
-  if (row) await list.replaceTokens(row.id, { accessToken: token });
-  else {
+  if (row) {
+    await list.replaceTokens(row.id, { accessToken: token }, { ...account, email: account.email ?? row.account.email });
+    if (!account.subject || storedPowers(row)?.userId !== account.subject) await forget(row.id, gone, true);
+  } else {
     const { hostname } = new URL(baseUrl);
     const host = /^([\d.]+|\[.*\]|localhost)$/.test(hostname) ? hostname : hostname.split(".")[0];
     const user = account.email?.split("@")[0].replace(/[^\w.+-]/g, "");
@@ -229,8 +236,8 @@ export async function takeOver() {
   } catch { /* See above. */ }
 }
 
-export function signedIn(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}) {
-  return change(() => keep(server(baseUrl, true).baseUrl, token, { subject: user.id, email: user.email ?? undefined }));
+export function signedIn(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}, gone?: Forgotten[]) {
+  return change(() => keep(server(baseUrl, true).baseUrl, token, { subject: user.id, email: user.email ?? undefined }, gone));
 }
 
 /** Without the token. */
@@ -245,13 +252,15 @@ export async function accounts() {
   }));
 }
 
-/** Stores extra powers beside the sign-in they were approved for, and returns those they replace. */
-export function keepPowers(id: string, baseUrl: string, powers: Powers) {
+/** Stores extra powers beside the sign-in of the person they were approved for, and returns those they replace. */
+export function keepPowers(id: string, signIn: { baseUrl: string; token: string; userId: string }, powers: Powers) {
   return locked(async () => {
-    const row = await book().get(id);
-    if (row?.baseUrl !== baseUrl || !await tokenOf(row)) throw new Error(t("The connection was signed out or removed meanwhile."));
-    const before = powersOf(row);
-    save(powersFile(id), JSON.stringify({ baseUrl, ...powers }));
+    const { baseUrl, token, userId } = signIn, list = book(), row = await list.get(id), tokens = row && await list.readTokens(id);
+    if (row?.baseUrl !== baseUrl || tokens?.accessToken !== token) throw new Error(t("The connection was signed out, signed in again or removed meanwhile."));
+    // One from an earlier version does not know its person yet.
+    if (row.account.subject !== userId) await list.replaceTokens(id, tokens, { ...row.account, subject: userId });
+    const before = storedPowers(row);
+    save(powersFile(id), JSON.stringify({ baseUrl, userId, ...powers }));
     return before;
   });
 }
@@ -259,17 +268,19 @@ export function keepPowers(id: string, baseUrl: string, powers: Powers) {
 /** Forgets extra powers that the server refused, unless there are new ones by now. */
 export const dropPowers = (id: string, token: string) => locked(async () => {
   const row = await book().get(id);
-  if (row && powersOf(row)?.token === token) rmSync(powersFile(id), { force: true });
+  if (row && storedPowers(row)?.token === token) rmSync(powersFile(id), { force: true });
 });
 
-/** Forgets the tokens of a connection, inside `change`, and returns them. */
-async function forget(id: string, onlyPowers = false): Promise<Forgotten[]> {
+/** Forgets the tokens of a connection, under the lock. Each is in `gone` as soon as it is deleted, so that the caller can end it whatever fails later. */
+async function forget(id: string, gone: Forgotten[], onlyPowers = false) {
   const row = await book().get(id);
-  if (!row) return [];
-  const { baseUrl } = row, powers = powersOf(row), token = onlyPowers ? null : await tokenOf(row);
+  if (!row) return;
+  const { baseUrl } = row, powers = storedPowers(row), token = onlyPowers ? null : await tokenOf(row);
   rmSync(powersFile(id), { force: true });
-  if (!onlyPowers) await secrets.remove(id);
-  return [...powers ? [{ baseUrl, token: powers.token, expiresAt: powers.expiresAt }] : [], ...token ? [{ baseUrl, token }] : []];
+  if (powers) gone.push({ baseUrl, token: powers.token, expiresAt: powers.expiresAt });
+  if (onlyPowers) return;
+  await secrets.remove(id);
+  if (token) gone.push({ baseUrl, token });
 }
 
 export async function useAccount(reference: string) {
@@ -278,14 +289,13 @@ export async function useAccount(reference: string) {
   return (await accounts()).find(row => row.current)!;
 }
 
-export async function removeAccount(reference: string) {
+export async function removeAccount(reference: string, gone: Forgotten[]) {
   const row = await find(reference), name = nameOf(row, await book().list());
-  const forgotten = await change(async () => {
-    const tokens = await forget(row.id);
+  await change(async () => {
+    await forget(row.id, gone);
     await book().remove(row.id);
-    return tokens;
   });
-  return { forgotten, removed: name, current: (await accounts()).find(row => row.current)?.name ?? null };
+  return { removed: name, current: (await accounts()).find(row => row.current)?.name ?? null };
 }
 
 /**
@@ -293,12 +303,15 @@ export async function removeAccount(reference: string) {
  * Without a connection, forgets what an earlier version stored, unless the host has one: that is another path or scheme.
  * Returns false for such an address, which has nothing to forget.
  */
-export async function signOut(baseUrl: string, id?: string, onlyPowers = false): Promise<Forgotten[] | false> {
-  if (id) return change(() => forget(id, onlyPowers));
-  if (onlyPowers) return [];
-  if (await onHost(baseUrl)) return false;
-  // Not the single `token` file: it names no server, so it is sent to none.
-  const token = read(join(configDir(), "tokens", hostKey(baseUrl)))?.trim();
-  clearToken(baseUrl);
-  return token ? [{ baseUrl, token }] : [];
+export async function signOut(gone: Forgotten[], baseUrl: string, id?: string, onlyPowers = false) {
+  // The old files know nothing of the powers.
+  if (id) await (onlyPowers ? locked : change)(() => forget(id, gone, onlyPowers));
+  else if (!onlyPowers) {
+    if (await onHost(baseUrl)) return false;
+    // Not the single `token` file: it names no server, so it is sent to none.
+    const file = join(configDir(), "tokens", hostKey(baseUrl)), token = read(file)?.trim();
+    try { clearToken(baseUrl); }
+    finally { if (token && !existsSync(file)) gone.push({ baseUrl, token }); }
+  }
+  return true;
 }

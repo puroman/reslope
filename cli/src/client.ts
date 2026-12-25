@@ -1,5 +1,6 @@
 import { renderRetrievalHttpCall, type FindAnswer, type FindRequest, type Hit, type OutlineRow, type GrepAnswer, type GrepRequest, type PatchAnswer, type PatchRequest } from "./retrieval-contract.js";
 import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
+import { matches } from "./connections/server.js";
 import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
 import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -359,7 +360,8 @@ export class ReslopeClient {
           const location = res.headers.get("location");
           if (!location || redirects === 20) break;
           destination = new URL(location, destination);
-          if (destination.origin !== url.origin || destination.username || destination.password) break;
+          // Another path on the same host can be another server.
+          if (!matches(this.baseUrl, destination.href)) break;
           await res.body?.cancel();
           if (res.status === 303 || (res.status < 303 && request.method === "POST")) {
             const clean = new Headers(headers);
@@ -405,14 +407,14 @@ export class ReslopeClient {
 
   me() { return this.get<Me>("/api/v1/auth/me"); }
   /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
-  async refusal(): Promise<string | null | undefined> {
-    if (!this.authenticated) return;
+  async refusal() { return (await this.standing()).refused; }
+  /** The same, and whether this is the operator token or one with extra powers. */
+  async standing(): Promise<{ refused?: string | null; able?: boolean }> {
+    if (!this.authenticated) return {};
     try {
-      const { user, operator } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
-      return refusedToken({ user, operator });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return error.code ?? "token_rejected";
-    }
+      const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
+      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length };
+    } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
   /** Extra powers need the feature `token-scopes`. */
   deviceStart(ask?: { name: string; scopes: string[] }) { return this.post<DeviceStart>("/api/v1/device/start", ask); }
@@ -421,13 +423,13 @@ export class ReslopeClient {
     const signal = AbortSignal.timeout(15_000);
     try {
       // Without the feature, the address would mean a token with the ID "current".
-      const { features } = await this.request<{ features?: string[] }>("GET", "/api/v1/instance", { retry: false, mcp: { signal } });
-      if (!features?.includes("token-sign-out")) return false;
-      await this.request("DELETE", "/api/v1/me/tokens/current", { retry: false, mcp: { signal } });
-      return true;
+      const { features } = await this.request<{ features?: unknown }>("GET", "/api/v1/instance", { retry: false, mcp: { signal } });
+      if (!Array.isArray(features) || !features.includes("token-sign-out")) return false;
+      const { ok } = await this.request<{ ok?: unknown }>("DELETE", "/api/v1/me/tokens/current", { retry: false, mcp: { signal } });
+      return ok === true;
     } catch (error) { return error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_"); }
   }
-  devicePoll(device_code: string) { return this.post<DevicePoll>("/api/v1/device/poll", { device_code }); }
+  devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
   private preflight() {
     if (this.identity) return this.identity;

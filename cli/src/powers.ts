@@ -20,12 +20,12 @@ export type Power = keyof typeof POWERS;
 const names = Object.keys(POWERS) as Power[];
 export const powerList = () => names.map(name => `${name} (${t(POWERS[name])})`).join("; ");
 
-/** The one place that says which commands use extra powers: a command group, and the powers of which it needs one. */
-const GROUPS: Record<string, Power[]> = { admin: ["admin"], workspace: ["workspaces", "admin"] };
-/** The token for a command of this group. */
-export function empower(group: string, selection?: Selection): Selection | undefined {
-  const { powers } = selection ?? {};
-  return powers && GROUPS[group]?.some(name => powers.scopes.includes(name)) ? { ...selection!, token: powers.token, empowered: true } : selection;
+/** The one place that says which commands use extra powers: a command or its group, and the powers of which it needs one. */
+const USES: Record<string, Power[]> = { "admin": ["admin"], "workspace": ["workspaces", "admin"], "workspace list": ["admin"] };
+/** The token for a command, named by its words. */
+export function empower(command: string, selection?: Selection): Selection | undefined {
+  const { powers } = selection ?? {}, uses = USES[command] ?? USES[command.split(" ")[0]];
+  return powers && uses?.some(name => powers.scopes.includes(name)) ? { ...selection!, token: powers.token, empowered: true } : selection;
 }
 
 export function parsePowers(value: string, previous: Power[] = []): Power[] {
@@ -41,7 +41,7 @@ export const powersLine = ({ scopes, expiresAt }: { scopes: string[]; expiresAt:
 export const programName = (host: string) => [...("reslope on " + host).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "")].slice(0, 60).join("").trim();
 
 /** Ends tokens on their server that are forgotten here. False if one may still work there. */
-export async function endTokens({ make, io }: Session, tokens: Forgotten[]) {
+async function endTokens({ make, io }: Session, tokens: Forgotten[]) {
   let ended = true;
   for (const { baseUrl, token, expiresAt } of tokens) if (!await make(baseUrl, token).endToken()) {
     ended = false;
@@ -49,6 +49,14 @@ export async function endTokens({ make, io }: Session, tokens: Forgotten[]) {
       : "The token is forgotten here, but {base} did not end it. It still works there until you end it in the browser: {page}", { base: baseUrl, date: until(expiresAt ?? 0), page: tokensPage(baseUrl) }));
   }
   return ended;
+}
+/** Runs a change that forgets tokens, and ends each of them on its server, also when the change fails after that. */
+export async function ending<T>(session: Session, work: (gone: Forgotten[]) => Promise<T>) {
+  const gone: Forgotten[] = [];
+  let result: T;
+  try { result = await work(gone); }
+  catch (error) { await endTokens(session, gone); throw error; }
+  return { result, gone, endedOnServer: gone.length ? await endTokens(session, gone) : undefined };
 }
 
 /** `ask` shows the link and opens the browser. */
@@ -79,7 +87,7 @@ export async function allowPowers(session: Session, words: Power[], ask: (c: Res
       throw new CliError(t("The server did not give the powers that were asked for ({scopes}).", { scopes: scopes.join(", ") }), EXIT.failed, { code: "other_powers" });
     const { user } = await fresh.me();
     if (user?.id !== person.id) throw new CliError(t("Another account approved: {other}. This connection belongs to {account}.", { other: user?.email ?? user?.id ?? "?", account: person.email ?? person.id }), EXIT.failed, { code: "other_account" });
-    before = await keepPowers(connection.id, baseUrl, { token: reply.token, scopes, expiresAt });
+    before = await keepPowers(connection.id, { baseUrl, token, userId: person.id }, { token: reply.token, scopes, expiresAt });
   } catch (error) {
     const { message, code } = describe(error);
     throw new CliError(message + "\n" + (await fresh.endToken() ? t("Nothing was stored, and the new token was ended.")
