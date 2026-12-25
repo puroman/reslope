@@ -1,6 +1,6 @@
 {
   "name": "reslope",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Command-line client for Reslope",
   "license": "MIT",
   "repository": {
