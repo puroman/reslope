@@ -60,7 +60,12 @@ export const download = administered("site.download", async (request, _context, 
 });
 
 export const readSharing = seen(sharing.GET), changeSharing = changed(sharing.PUT);
-export const readMainLink = seen(mainLink.GET), changeMainLink = changed(mainLink.PUT);
+/** Also names the artifact: an administrator of a workspace cannot look it up in the list of all artifacts. */
+export const readMainLink = seen<"slug">(async (request, context, { title, tenantId, ownerId, takenDownAt }) => {
+  const answer = await mainLink.GET(request, context);
+  return answer.ok ? privateJson({ ...await answer.json(), artifact: { title, tenantId, ownerId, takenDownAt } }) : answer;
+});
+export const changeMainLink = changed(mainLink.PUT);
 export const listLinks = seen(shares.GET), createLink = changed(shares.POST);
 export const changeLink = changed<"shareId">(links.PATCH), revokeLink = changed<"shareId">(links.DELETE);
 export const invite = changed<"shareId">(invitations.POST), uninvite = changed<"shareId">(invitations.DELETE);
