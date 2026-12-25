@@ -9,6 +9,7 @@ import { getPublishToken, insertPublishToken, revokePublishToken } from "@/lib/d
 import { getUploadSessionRow } from "@/lib/db-uploads";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { runNextPackageJob } from "@/lib/package-jobs";
+import { takeJob } from "@/lib/packages/jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { getPublisher } from "@/lib/storage";
 import { routes } from "../apps/api/src/http/listener";
@@ -25,10 +26,41 @@ vi.mock("@/lib/session", async load => {
     return session;
   }) as typeof real.resolveSession };
 });
+/** Each runs once, at the moment it is named after. */
+const moments = vi.hoisted(() => ({} as { opened?: () => Promise<unknown>; discarding?: () => Promise<unknown>; queued?: () => Promise<unknown>; taken?: () => Promise<unknown> }));
+async function reach(name: keyof typeof moments) {
+  const run = moments[name];
+  delete moments[name];
+  await run?.();
+}
+vi.mock("@/lib/upload-session", async load => {
+  const real = await load<typeof import("@/lib/upload-session")>();
+  let opened = 0;
+  return { ...real, async getUploadSession(...which) {
+    const upload = await real.getUploadSession(...which);
+    // Cancelling opens the upload for the origin check and once more before it acts.
+    if (moments.opened && ++opened === 2) { opened = 0; await reach("opened"); }
+    return upload;
+  }, async discardUploadSession(id) {
+    await reach("discarding");
+    return real.discardUploadSession(id);
+  } } satisfies typeof real;
+});
+vi.mock("@/lib/packages/jobs", async load => {
+  const real = await load<typeof import("@/lib/packages/jobs")>();
+  return { ...real, async queueJob(...job) {
+    await real.queueJob(...job);
+    await reach("queued");
+  }, async takeJob(...job) {
+    const taken = await real.takeJob(...job);
+    await reach("taken");
+    return taken;
+  } } satisfies typeof real;
+});
 
 separateAccounts();
 apps();
-beforeEach(() => { hook.looked = undefined; });
+beforeEach(() => { hook.looked = undefined; for (const name of Object.keys(moments)) delete moments[name as keyof typeof moments]; });
 
 const app = routes("", new AbortController().signal);
 type Headers = Record<string, string>;
@@ -48,6 +80,11 @@ const made = async (...call: Parameters<typeof send>) => {
   expect(answer.status, call[1] + answer.text).toBeLessThan(300);
   return answer.json;
 };
+function signal() {
+  let resolve = () => {};
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
 const brief = ({ status, json }: Awaited<ReturnType<typeof send>>) => [status, json.code];
 
 async function token(user: Member) {
@@ -89,8 +126,9 @@ describe("Ending the token that a request carries", () => {
   it("refuses every other credential and says what ends it", async () => {
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
     const ada = await member(), saved = await token(ada), readOnly = await appToken(ada), full = await appToken(ada, mayWrite);
+    const identityOnly = await appToken(ada, "openid");
     for (const [headers, status, advice] of [
-      [ada.headers, 403, "POST /api/v1/auth/logout"], [readOnly, 403, "POST /oauth/revoke"], [full, 403, "POST /oauth/revoke"],
+      [ada.headers, 403, "POST /api/v1/auth/logout"], [readOnly, 403, "POST /oauth/revoke"], [full, 403, "POST /oauth/revoke"], [identityOnly, 403, "POST /oauth/revoke"],
       [{}, 401, "personal token"], [bearer("operator"), 401, "personal token"],
     ] as const) {
       const answer = await end(headers);
@@ -106,7 +144,7 @@ describe("Ending the token that a request carries", () => {
     await insertPublishToken({ id: "current", userId: ada.id, name: "Named like the address", createdAt: Date.now() });
     expect((await end(ada.headers)).status).toBe(403);
     expect((await getPublishToken("current"))!.revokedAt).toBeNull();
-    expect((await send("DELETE", "me/tokens/" + server.id, laptop.headers)).status).toBe(401);
+    for (const from of [{}, { origin: home }] as Headers[]) expect((await send("DELETE", "me/tokens/" + server.id, { ...from, ...laptop.headers })).status).toBe(401);
     expect(await server.alive()).toBe(true);
     for (const method of ["GET", "POST", "PUT"]) expect((await app.request(home + "/api/v1/me/tokens/current", { method, headers: ada.headers })).status).toBe(405);
     expect((await send("DELETE", "me/tokens/" + server.id, ada.headers)).status).toBe(200);
@@ -178,9 +216,9 @@ describe("Giving up an upload", () => {
     const draft = await upload(headers, { package: { source: "folder" } });
     expect((await send("POST", `uploads/${draft.id}/commit?async=1`, headers, {})).status).toBe(202);
     expect((await send("DELETE", "uploads/" + draft.id, headers)).status).toBe(409);
-    await rbacQuery("UPDATE package_jobs SET state='running' WHERE version_id=$1", [draft.id]);
+    // A worker that took the job and died an hour ago, so that the next one takes it over.
+    expect(await takeJob(rbacQuery, draft.id, randomUUID(), Date.now() - 3_600_000)).not.toBeNull();
     expect((await send("DELETE", "uploads/" + draft.id, headers)).status).toBe(409);
-    await rbacQuery("UPDATE package_jobs SET state='queued' WHERE version_id=$1", [draft.id]);
     expect(await runNextPackageJob()).toBe(true);
     const { status, result } = await made("GET", "uploads/" + draft.id, headers);
     expect(status).toBe("completed");
@@ -188,10 +226,60 @@ describe("Giving up an upload", () => {
     expect((await send("GET", "artifacts/" + result.slug, headers)).status).toBe(200);
   });
 
+  const pack = { package: { source: "folder" } };
+  const submit = (id: string, headers: Headers) => send("POST", `uploads/${id}/commit?async=1`, headers, {});
+  const fail = (id: string) => rbacQuery("UPDATE package_jobs SET state='failed',retryable=1 WHERE version_id=$1", [id]);
+  it.each(["submitted", "retried"])("leaves a package that is %s and taken by a worker on the way", async how => {
+    const { headers } = await token(await member()), draft = await upload(headers, pack);
+    if (how === "retried") { await submit(draft.id, headers); await fail(draft.id); }
+    const taken = signal(), go = signal();
+    let accepted = 0, worker: Promise<boolean> | undefined;
+    moments.opened = async () => {
+      accepted = (how === "retried" ? await send("POST", `uploads/${draft.id}/retry`, headers, {}) : await submit(draft.id, headers)).status;
+      moments.taken = async () => { taken.resolve(); await go.promise; };
+      worker = runNextPackageJob();
+      await taken.promise;
+    };
+    const answer = await send("DELETE", "uploads/" + draft.id, headers);
+    go.resolve();
+    expect([accepted, await worker, answer.status]).toEqual([202, true, 409]);
+    expect((await made("GET", "uploads/" + draft.id, headers)).status).toBe("completed");
+  });
+
+  it("waits for a submission that is being saved", async () => {
+    const { headers } = await token(await member()), draft = await upload(headers, pack), saving = signal();
+    moments.queued = async () => { saving.resolve(); await pause(500); };
+    const submission = submit(draft.id, headers);
+    await saving.promise;
+    expect((await send("DELETE", "uploads/" + draft.id, headers)).status).toBe(409);
+    expect((await submission).status).toBe(202);
+    expect(await runNextPackageJob()).toBe(true);
+    expect((await made("GET", "uploads/" + draft.id, headers)).status).toBe("completed");
+  });
+
+  it("accepts no submission once it has begun", async () => {
+    const { headers } = await token(await member()), draft = await upload(headers, pack);
+    let submission = 0;
+    moments.discarding = async () => { submission = (await submit(draft.id, headers)).status; };
+    expect(await cancel(draft.id, headers)).toEqual([200, true]);
+    expect([submission, await draft.files()]).toEqual([409, []]);
+    expect(await rbacQuery("SELECT version_id FROM package_jobs WHERE version_id=$1", [draft.id])).toEqual([]);
+  });
+
+  it("says false when the upload was published on the way", async () => {
+    const { headers } = await token(await member()), draft = await upload(headers);
+    let published: Awaited<ReturnType<typeof send>> | undefined;
+    moments.opened = async () => { published = await send("POST", `uploads/${draft.id}/commit`, headers, {}); };
+    expect(await cancel(draft.id, headers)).toEqual([200, false]);
+    expect(published?.status).toBe(201);
+    expect(await draft.files()).toContain("index.html");
+    expect((await send("GET", "artifacts/" + published!.json.slug, headers)).status).toBe(200);
+  });
+
   it("clears a package that failed", async () => {
-    const { headers } = await token(await member()), draft = await upload(headers, { package: { source: "folder" } });
-    await send("POST", `uploads/${draft.id}/commit?async=1`, headers, {});
-    await rbacQuery("UPDATE package_jobs SET state='failed',retryable=1 WHERE version_id=$1", [draft.id]);
+    const { headers } = await token(await member()), draft = await upload(headers, pack);
+    await submit(draft.id, headers);
+    await fail(draft.id);
     expect(await cancel(draft.id, headers)).toEqual([200, true]);
     expect(await cancel(draft.id, headers)).toEqual([200, false]);
   });
