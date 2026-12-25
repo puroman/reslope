@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It does not show your library yet, only its name. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
 
 From the repository root, with Bun 1.5:
 
@@ -125,6 +125,16 @@ A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) kee
 - **A sign-in that has ended** keeps its library in the list, and its page asks the person to sign in again to exactly that account. The app learns it at the start, once a day, when a library is opened and from every request of `fetchFor`. It is the same on a new phone, which has the list but not the secrets. No answer, or secrets that cannot be read now, never count as ended.
 - **Signing out** takes the account off the phone, also without a connection. The one place that deletes what the phone has of an account is `forget` in [`src/accounts.ts`](src/accounts.ts): whatever a new screen keeps of one has to go there. If the server did not confirm the sign-out, the next page says that it may still list the phone. If the phone could not delete everything, the account stays in the list and the person can try again.
 - **A list that cannot be read** is not an empty one. The app says so in place of the first screen.
+
+## The library
+
+The first page lists the artifacts that "All" shows in the browser, in the same order, with the pinned ones on a shelf above.
+
+- **Loading** is the work of [`createFeed`](src/screens/feed.ts), without anything of a screen in it: one request at a time, the next page when the end comes near, each artifact once. If a page does not come, the list stays and says so at that place. When the person comes back after five minutes, the list is loaded again, but only if they are at its top.
+- **What the server answers** becomes an `Artifact` in [`src/artifacts.ts`](src/artifacts.ts), and a screen sees nothing else of it. A slug that cannot be one is left out there.
+- **A cover** comes through `fetchFor(id)` like everything else. The app looks at the first bytes and takes only PNG, JPEG and WebP. [`Cover`](src/parts/cover.tsx) is the only part that shows a picture, and gets no address of a server. Four load at a time, those on the screen first, and none for a card that has left it.
+- **Pictures on the phone** lie in one folder for each account in the system's cache folder, through [`src/covers.ts`](src/covers.ts). Signing out deletes the folder. A picture that shows shared data stays in memory, as the server asks.
+- **Neither system keeps an answer**, because its own cache is shared by all accounts and signing out does not clear it. `sender()` says so with every request.
 
 ## How it fits the repository
 
