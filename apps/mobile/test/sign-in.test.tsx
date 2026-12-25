@@ -93,6 +93,13 @@ describe("signing in", () => {
     assert.equal(Buffer.from(await crypto.subtle.digest("SHA-256", Buffer.from(verifier))).toString("base64url"), challenge);
   });
 
+  it("opens the browser in the app's own task, where no tab of an earlier attempt can come back", async () => {
+    let options: unknown;
+    phone.browser = (address: string, to: string, given: unknown) => { options = given; return returns()(address, to); };
+    assert.ok((await signInTo(team).open()).ok);
+    assert.deepEqual(options, { createTask: false });
+  });
+
   it("says why nobody is signed in, and can be tried again", async () => {
     const attempt = signInTo(team);
     const reason = async () => { const result = await attempt.open(); assert.ok(!result.ok); return result.reason; };

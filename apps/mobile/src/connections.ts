@@ -89,7 +89,8 @@ export function signInTo({ baseUrl, allowInsecureHttp, name }: Found): SigningIn
     async open() {
       const { address, finish } = await attempt;
       let back;
-      try { back = await openAuthSessionAsync(address, returnAddress); } catch { return { ok: false, reason: "no-browser" }; }
+      // In a task of its own, Android would show an old tab again instead of this address.
+      try { back = await openAuthSessionAsync(address, returnAddress, { createTask: false }); } catch { return { ok: false, reason: "no-browser" }; }
       if (back.type !== "success") return { ok: false, reason: "closed" };
       // An address came back, also after Cancel. Only `finish` knows what it means.
       const result = await finish(back.url);
