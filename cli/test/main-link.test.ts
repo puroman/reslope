@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { ReslopeClient } from "../src/client.js";
 import { administrator, controls, nasty } from "./administrator.js";
 import type { FakeServer } from "./fake-server.js";
@@ -65,7 +65,7 @@ it("wrong options and an existing file end before anything is sent", async ({ se
   for (const args of [["set", slug, "--audience", "passcode", "--yes"], ["set", slug, "other", "--audience", "passcode", "--show-passcode", "--yes"], ["set", slug, "--audience", "passcode", "--yes", ...out],
     ["set", slug, "--audience", "login", "--show-passcode", "--yes"], ["set", slug, "--audience", "passcode", "--show-passcode", "--discover", "--yes"], ["set", slug, "--audience", "passcode", "--show-passcode"],
     ["passcode", slug], ["passcode", slug, ...out], ["passcode", slug, "--reset", "--yes", ...out], ["passcode", slug, "--reset", "--yes"], ["passcode", slug, "--reset", "--show-passcode"], ["passcode", slug, "--show-passcode", "--yes"],
-    ["passcode", slug, "--show-passcode", "--dry-run"], ["passcode", slug, "--out", ""], ["follow", slug], ["stop", slug]])
+    ["passcode", slug, "--show-passcode", "--dry-run"], ["passcode", slug, "--out", ""], ["passcode", slug, "--out", dir], ...["/", "/new/"].flatMap(end => [["passcode", slug, "--reset", "--yes", "--out", dir + end], ["set", slug, "--audience", "passcode", "--yes", "--out", dir + end]]), ["follow", slug], ["stop", slug]])
     expect(await access(server)(...args, "--json"), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
   expect((await access(server)("passcode", slug, "--reset", "--yes", "--out", join(dir, "nowhere", "code.txt"), "--json")).code).toBe(1);
   expect([server.state.requests, readFileSync(file, "utf8"), code(server, slug)]).toEqual([[], "mine", "ABC234"]);
@@ -146,7 +146,7 @@ it("access stop counts what ends for good, and only whoever may stop can start i
   const { value } = await access(server)("stop", slug, "--dry-run", "--json");
   expect(value).toMatchObject({ dryRun: true, linksEnded: 1, rolesRemoved: 2, openToMore: false, after: { audience: "private", comments: false, source: "manual" } });
   expect((await access(server, { ask: async question => { asked.push(question); return "yes"; } })("stop", slug)).code).toBe(0);
-  expect(asked[0]).toMatch(/stop working: 1\nPeople and groups that lose their role: 2\nThese links and roles do not come back/);
+  expect(asked[0]).toMatch(/stop working: 1\nPeople and groups that lose their role: 2\nThese links and roles do not come back[^\n]*\nThen only the owner, administrators of its workspace and administrators of the server can open it\.\n/);
   expect([at(server, slug)?.audience, server.state.shares[0].revoked, server.state.mainLinks.get(slug)?.roles]).toEqual(["private", true, []]);
   expect((await access(server)("stop", slug, "--yes", "--json")).value).toMatchObject({ changed: false });
   expect(puts(server)).toBe(1);
@@ -214,4 +214,43 @@ it("access explain says what I may do and why, for the owner, a role, the link a
   expect(down.out).not.toMatch(controls);
   expect(down.out).not.toMatch(forbidden);
   expect(puts(server)).toBe(0);
+});
+
+it("access explain asks for the rights in the discussion of the link that it was called with", async ({ server }) => {
+  const slug = await publish(server), c = new ReslopeClient({ baseUrl: server.url, token: server.token(email) }), first = server.state.sites.get(slug)!.versions[0].id;
+  const { token: now } = await c.createShare(slug, { policy: "public", mode: "comment" }), { token: old, share: { id } } = await c.createShare(slug, { policy: "public", mode: "comment", versionId: first }), { token: view } = await c.createShare(slug, { policy: "public" });
+  const page = server.state.sites.get(slug)!;
+  page.versions.push({ ...page.versions[0], id: "ver_newer" });
+  const asked: string[] = [], as = (share: string, options: Options = {}) => {
+    vi.stubEnv("RESLOPE_SHARE_TOKEN", share);
+    return access(server, { token: server.token("ben@example.com"), after: (_, url) => { if (url.pathname.endsWith("/comments/permissions")) asked.push(url.search); }, ...options })("explain", slug, "--json");
+  };
+  for (const share of [now, old]) expect((await as(share)).value).toMatchObject({ may: { read: true, comment: true, edit: false }, comments: { read: true, write: true }, why: [expect.stringMatching(/^The independent link of this call lets you in/)], mainLink: { audience: "private" } });
+  expect(asked[1]).toBe(`?versionId=${first}&shareId=${id}`);
+  // The server hides the discussion of a link that is only for reading.
+  expect(await as(view)).toMatchObject({ code: 0, value: { may: { read: true, comment: null }, comments: null } });
+  // Only a refusal counts as hidden.
+  for (const status of [401, 500]) for (const path of ["/comments/agent-list", "/comments/permissions"])
+    expect(await as(now, { intercept: (_, url) => url.pathname.endsWith(path) ? Response.json({ error: "no" }, { status }) : undefined }), path + status).toMatchObject({ code: 1, value: undefined });
+});
+
+it("access explain answers the operator token, also where the server hides the comments", async ({ server }) => {
+  const slug = await publish(server), as = () => access(server, { token: undefined });
+  const { value } = await as()("explain", slug, "--json");
+  expect(value).toMatchObject({ why: ["This is the operator token of the server."], comments: null, may: { read: true, comment: null, edit: true, changeAccess: true, stopSharing: true, delete: true }, mainLink: { audience: "private", source: "default" } });
+  expect((await as()("explain", slug)).out).toMatch(/Comment on it: the server does not say\n[^]*\nComments: the server does not say\.\n/);
+  share(server, slug, "manual", "public");
+  expect((await as()("explain", slug, "--json")).value).toMatchObject({ comments: { read: true, write: false }, may: { comment: false } });
+});
+
+it("access explain never names a main link that does not let me in", async ({ server }) => {
+  const slug = await publish(server), as = async () => (await access(server, { token: null })("explain", slug, "--json")).value;
+  // The server gives no sources to whoever has no account.
+  server.state.mainLinks.set(slug, { revision: 0, roles: [{ subject_type: "everyone", role: "viewer" }] });
+  for (const [audience, words] of [["private", "private"], ["passcode", "people with the passcode"], ["login", "signed-in people"]]) {
+    share(server, slug, "manual", audience);
+    expect((await as()).why, audience).toEqual([`The server does not name the reason. It is not the main link (${words}).`]);
+  }
+  share(server, slug, "manual", "anyone");
+  expect((await as()).why[0]).toBe("Its main link lets you in: anyone with the link.");
 });

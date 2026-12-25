@@ -1116,6 +1116,36 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await mine("access", "explain", slug)).toMatchObject({ owner: true, may: { read: true, edit: false, changeAccess: false } });
   });
 
+  it("access explain works through independent links, for the operator token and without an account", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), text = join(dir, "explain.html"), write = (words: string) => writeFileSync(text, `<h1>${words}</h1>`);
+    write("One");
+    const { slug } = await mine("publish", text, "--title", "Explain tide"), first = (await (await get("collaborator", "/api/v1/artifacts/" + slug)).json()).version.id;
+    write("Two");
+    await mine("update", slug, text, "--expected-version", first);
+    await mine("access", slug, "private");
+    const link = async (...args: string[]) => (await mine("access", "links", "create", slug, "--policy", "login", ...args)).token;
+    const [now, old, view, edit] = [await link("--mode", "comment"), await link("--mode", "comment", "--version-id", first), await link(), await link("--mode", "edit")];
+    const through = (token: string, caller: Caller = "team") => done(caller, "--share-token", token, "access", "explain", slug);
+    for (const token of [now, old]) expect(await through(token)).toMatchObject({ owner: false, roles: [], why: [expect.stringMatching(/^The independent link of this call/)], may: { read: true, comment: true, edit: false }, comments: { read: true, write: true }, mainLink: { audience: "private" } });
+    expect(await through(view)).toMatchObject({ may: { read: true, comment: null }, comments: null });
+    expect(await through(edit)).toMatchObject({ may: { comment: true, edit: true }, comments: { write: true } });
+    expect(await reslope("team", "access", "explain", slug)).toMatchObject({ code: 1, value: undefined });
+
+    const all = { read: true, comment: null, edit: true, changeAccess: true, stopSharing: true, delete: true };
+    expect(await done(operator, "access", "explain", slug)).toMatchObject({ why: ["This is the operator token of the server."], may: all, comments: null, mainLink: { audience: "private", independentLinks: 4 } });
+
+    // A role for everyone lets in whoever has no account, and the server gives no source for that.
+    const { rows: [{ id }] } = await database!.pool.query("SELECT id FROM sites WHERE slug=$1", [slug]);
+    const role = await fetch(server!.base + "/api/v1/authorization/bindings", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + actors.collaborator.token },
+      body: JSON.stringify({ resource: { type: "site", id }, subject: { type: "everyone" }, roleId: "editor" }) });
+    expect(role.ok).toBe(true);
+    expect(await done({ token: "" }, "access", "explain", slug)).toMatchObject({ roles: [], why: ["The server does not name the reason. It is not the main link (private)."], may: { read: true, changeAccess: false }, comments: null });
+    expect(await done("team", "access", "explain", slug)).toMatchObject({ why: ["Everyone has the role editor."] });
+
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
+    expect(await done(operator, "access", "explain", slug)).toMatchObject({ may: { read: true }, comments: null });
+  });
+
   it("admin apply --prune removes the member and the tag group that were deleted from the file", async () => {
     const { collaborator, team, owner } = actors, file = join(dir, "prune.yaml"), write = (content: unknown) => writeFileSync(file, JSON.stringify(content));
     const { workspace: { id } } = await workspace("create", "orchard", "Orchard", "--admin", collaborator.id);

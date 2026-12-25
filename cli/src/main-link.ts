@@ -1,6 +1,6 @@
 /** The main link of one artifact: `reslope access passcode`, `follow`, `stop` and `explain`, and `access set --audience passcode`. */
 import { access as reachable, constants, lstat } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, sep } from "node:path";
 import type { Command } from "commander";
 import { audienceText, opensFurther, ourWord } from "./audience.js";
 import type { Session } from "./cli.js";
@@ -26,6 +26,7 @@ async function checkPlace({ out, showPasscode }: PasscodePlace) {
   if (out === undefined && !showPasscode) usage("Say where the passcode goes: --out FILE, or --show-passcode to print it");
   if (out === undefined) return;
   if (!out.trim()) usage("--out needs the name of a new file");
+  if (out.endsWith("/") || out.endsWith(sep)) usage(t("--out needs the name of a new file, not of a folder: {file}", { file: out }));
   if (await lstat(out).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; })) throw fileExists(out);
   await reachable(dirname(out), constants.W_OK);
 }
@@ -108,38 +109,52 @@ export function mainLinkCommands({ client, context, emit, next, confirmation }: 
     });
 
   changeOptions(access.command("stop").description(t("Stop all sharing of an artifact: close its main link, end every independent link and remove every role")).argument("<slug>"))
-    .addHelpText("after", t("The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and people who administer the artifact can do this.") + " " + asks)
+    .addHelpText("after", t("The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here. Administrators of the workspace or of the server can do it on the website.") + " " + asks)
     .action(async (slug: string, flags: MainLinkFlags) => {
       const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug), { link, title } = found, { links, members } = link;
-      if (!link.canStop) throw new CliError(t("Nothing was changed. {slug}: only its owner and people who administer it can stop all sharing.", { slug }), EXIT.failed, { code: "forbidden" });
+      if (!link.canStop) throw new CliError(t("Nothing was changed. {slug}: only its owner and administrators of its workspace or of the server can stop all sharing.", { slug }), EXIT.failed, { code: "forbidden" });
       if (link.policy.audience === "private" && !links && !members && !["folder", "all"].includes(link.source)) return unchanged(slug, title, link, flags.dryRun)();
       await change(c, slug, found, { action: "stop", after: byHand({ audience: "private", comments: false }), head: t("Stop all sharing of {slug}", { slug }), details: { linksEnded: links, rolesRemoved: members }, effects: [
         t("Independent links that stop working: {n}", { n: links }), t("People and groups that lose their role: {n}", { n: members }),
         t("These links and roles do not come back. access follow or access set later opens only the main link."),
-        t("Then only the owner and administrators of the workspace can open it. If you have only a role on it, you lose that too."), t("Comments are turned off. None are deleted.")] }, flags, confirm);
+        t("Then only the owner, administrators of its workspace and administrators of the server can open it."), t("Comments are turned off. None are deleted.")] }, flags, confirm);
     });
 
+  /** What I may do in the discussion that this call leads to. Null if the server hides it, as it does from the operator token. */
+  async function talkOf(c: ReslopeClient, slug: string, current: string) {
+    try {
+      // A link has its own discussion, and can be for an older version. Only the list names both.
+      const scope = context().shareToken ? (await c.listComments(slug, { limit: 1 })).scope as { versionId: string; entry: { shareId?: string } } : undefined;
+      return await c.commentPermissions(slug, scope?.versionId ?? current, scope?.entry.shareId);
+    } catch (error) {
+      if ([403, 404].includes(answer(error)?.status ?? 0)) return null;
+      throw error;
+    }
+  }
   access.command("explain").description(t("Show what I may do with an artifact and why, and what I may do with its comments")).argument("<slug>")
     .addHelpText("after", t("It changes nothing. If you may change who can open it, it also shows the main link and the number of independent links and roles."))
     .action(async (slug: string) => {
       const c = client(false), { title, version } = await c.siteTitle(slug).catch(refused(slug)), panel = await c.sharePanel(slug).catch(refused(slug));
-      const [{ permissions: can, sources }, talk] = await Promise.all([c.effective(panel.siteId), c.commentPermissions(slug, version.id)]).catch(refused(slug));
+      const [{ permissions: can, sources }, talk] = await Promise.all([c.effective(panel.siteId), talkOf(c, slug, version.id)]).catch(refused(slug));
       const link = can.canManageSharing ? await c.mainLink(slug).catch(refused(slug)) : undefined, known = !!panel.viewerId;
       // A guest is not told who owns it. The history of an artifact is only open to its owner without a role.
       const owner = known && (panel.owner?.id === panel.viewerId || !sources.length && !!can.canReadAudit), operator = !known && !!can.canReadAudit;
       const strong = owner || operator || sources.some(({ role }) => role === "editor" || role === "admin");
+      // Without an account or as a guest, a role that everyone has also lets me in, and the server does not say so.
+      const { audience } = panel, { shareToken } = context(), byMain = ["public", "anyone"].includes(audience) || known && !["private", "passcode"].includes(audience);
       const roles = sources.map(({ role, subject_type: through }) => ({ role, through: through === "tenant" ? "workspace" : through === "user" ? "person" : through }));
       const why = [...owner ? [t("You own it.")] : [], ...operator ? [t("This is the operator token of the server.")] : [],
         ...roles.map(({ role, through }) => t(through === "person" ? "You have the role {role}." : through === "workspace" ? "Everyone in its workspace has the role {role}." : "Everyone has the role {role}.", { role })),
-        ...owner || operator || roles.length ? [] : [context().shareToken ? t("The independent link of this call or its main link lets you in.") : t("Its main link lets you in: {audience}.", { audience: audienceText(panel.audience) })],
-        ...can.canEditContent && !strong ? [t("Signed-in people whom that link lets in may edit it.")] : [], ...strong && !can.canEditContent ? [t("Nothing can be changed now: it is taken down, or this sign-in only allows reading.")] : []];
-      const may = { read: true, readSource: !!can.canReadSource, comment: talk.canCreate, edit: !!can.canEditContent, changeAccess: !!can.canManageSharing, managePeople: !!can.canManageGrants && panel.canManageMembers, stopSharing: !!can.canManageAdmins, delete: !!can.canDelete };
+        ...owner || operator || roles.length ? [] : [byMain ? shareToken ? t("The independent link of this call or its main link lets you in.") : t("Its main link lets you in: {audience}.", { audience: audienceText(audience) })
+          : shareToken ? t("The independent link of this call lets you in, or a role that the server does not name here.") : t("The server does not name the reason. It is not the main link ({audience}).", { audience: audienceText(audience) })],
+        ...can.canEditContent && !strong && (byMain || shareToken || roles.length) ? [t("Signed-in people whom that link lets in may edit it.")] : [], ...strong && !can.canEditContent ? [t("Nothing can be changed now: it is taken down, or this sign-in only allows reading.")] : []];
+      const may = { read: true, readSource: !!can.canReadSource, comment: talk ? talk.canCreate : null, edit: !!can.canEditContent, changeAccess: !!can.canManageSharing, managePeople: !!can.canManageGrants && panel.canManageMembers, stopSharing: !!can.canManageAdmins, delete: !!can.canDelete };
       const words: Record<keyof typeof may, string> = { read: "Read it", readSource: "Read its source files", comment: "Comment on it", edit: "Edit it", changeAccess: "Change who can open it", managePeople: "Give and remove roles", stopSharing: "Stop all sharing", delete: "Delete it" };
-      const comments = { read: talk.canRead, write: talk.canCreate, resolveAny: talk.canResolveAny, deleteAny: talk.canModerate };
-      emit({ slug, title, may, why, owner, roles, comments, mainLink: link ? { ...view(link), independentLinks: link.links, roles: link.members } : { audience: ourWord(panel.audience) } }, () => say([`${slug} "${title}"`, ...why,
-        ...Object.entries(may).map(([key, allowed]) => `  ${t(words[key as keyof typeof may])}: ${t(allowed ? "yes" : "no")}`),
-        t(comments.write ? "Comments: you can read and write them." : comments.read ? "Comments: you can read them, but not write any." : "Comments: you do not see them."),
-        t("Main link: {terms}", { terms: link ? termsText(link) : audienceText(panel.audience) }), ...link ? [t("Independent links: {links}. People and groups with a role: {members}.", { links: link.links, members: link.members })] : []]));
+      const comments = talk && { read: talk.canRead, write: talk.canCreate, resolveAny: talk.canResolveAny, deleteAny: talk.canModerate };
+      emit({ slug, title, may, why, owner, roles, comments, mainLink: link ? { ...view(link), independentLinks: link.links, roles: link.members } : { audience: ourWord(audience) } }, () => say([`${slug} "${title}"`, ...why,
+        ...Object.entries(may).map(([key, allowed]) => `  ${t(words[key as keyof typeof may])}: ${t(allowed === null ? "the server does not say" : allowed ? "yes" : "no")}`),
+        t(!comments ? "Comments: the server does not say." : comments.write ? "Comments: you can read and write them." : comments.read ? "Comments: you can read them, but not write any." : "Comments: you do not see them."),
+        t("Main link: {terms}", { terms: link ? termsText(link) : audienceText(audience) }), ...link ? [t("Independent links: {links}. People and groups with a role: {members}.", { links: link.links, members: link.members })] : []]));
     });
 
   /** `access set SLUG --audience passcode`. */
