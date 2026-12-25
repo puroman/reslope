@@ -13,6 +13,10 @@ export async function isGuestUser(userId: string | null | undefined, q: RbacQuer
   return row.guest_since != null || isGuestIdentity({ email: row.email as string | null, emailVerified: Boolean(row.email_verified) }, config.allowedEmailDomains);
 }
 
+export async function assertMayOwn(q: RbacQuery, userId: string): Promise<void> {
+  if (await isGuestUser(userId, q)) throw new EditForbiddenError("Artifacts cannot be transferred to a guest account");
+}
+
 export async function assertOwnerMayOpen(q: RbacQuery, site: { ownerId: string | null }, audience: string): Promise<void> {
   if (audience === "private" || !site.ownerId) return;
   if (await isGuestUser(site.ownerId, q)) throw new EditForbiddenError(GUEST_PRIVATE_ONLY);

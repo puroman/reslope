@@ -87,12 +87,12 @@ it("needs a usable reason, and says nothing about the artifact without one", asy
   expect(await entries(slug)).toEqual([]);
 });
 
-it("serves a token only with this power and only while its person administers the server", async () => {
+it("serves a token only with this power and only while its person is an administrator", async () => {
   const { ada, ben, slug, id, headers } = await start(), use = async (who: Member, scopes: string | null) => asked(slug, { ...(await token(who, scopes)).headers, ...why });
-  await administers(ben);
   // What was approved before this power existed.
   for (const scopes of [null, "admin", "sign-ins workspaces admin"]) expect(await use(ada, scopes), String(scopes)).toEqual([403, "insufficient_scope"]);
   expect(await use(ben, "artifacts")).toEqual([403, "role_required"]);
+  await administers(ben);
   expect(await use(ben, "workspaces")).toEqual([403, "insufficient_scope"]);
   expect((await get(address(slug), why)).status).toBe(401);
   serverAdmins(ben);
