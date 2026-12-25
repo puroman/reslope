@@ -268,7 +268,7 @@ All addresses start with `/api/v1`.
 
 ## Administer a server
 
-These are the details of the last twelve rows above. The OpenAPI file has the type of every field.
+These are the details of the rows above, from `/api/v1/admin/overview` on. The OpenAPI file has the type of every field.
 
 **Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers), and to download or share any artifact with `artifacts`. Other personal tokens and tokens of apps are refused, also those of an administrator.
 
@@ -312,7 +312,7 @@ An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin` (the ver
 
 These three answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownAt`, `takenDownReason` and `deletedAt`.
 
-**Act on any artifact, with a reason.** This is for the addresses in the next two parts.
+**Act on any artifact, with a reason.** This is for the addresses in the next three parts.
 
 - **Reason:** required in the header `X-Management-Reason`, up to 500 characters. With `X-Management-Reason-Encoding: percent` the server decodes it, which you need for anything but plain ASCII. Without a usable reason you get `400` with the code `reason_required`.
 - **Log:** `site.download`, `site.versions_view`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
@@ -338,7 +338,7 @@ While an artifact is taken down, only the operator token can change who can open
 | --- | --- |
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
-| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
+| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download`, `versions` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
 | `429` | Too many requests. Not for the default workspace |
 

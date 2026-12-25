@@ -9,7 +9,7 @@ import type { Share, SiteOpen, Visibility } from "@reslope/contracts/shares";
 
 export * from "@reslope/contracts/shares";
 export type { AdminActorKind, AdminOverview, AdminSiteState } from "@reslope/contracts/admin";
-/** The web app has no label for the second one yet and shows its name. */
+/** The web app has no label for the last two and shows their names. */
 export type AdminAction = LabelledAdminAction | "site.versions_view" | "user.default_tenant.change";
 export interface AdminLogEntry extends Omit<LabelledLogEntry, "action"> { action: AdminAction }
 export type NewAdminLogEntry = Omit<AdminLogEntry, "token"> & { tokenId?: string | null };

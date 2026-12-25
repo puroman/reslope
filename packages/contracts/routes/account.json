@@ -4095,7 +4095,7 @@
             "description": "A credential with access to this route is required."
           },
           "403": {
-            "description": "Not an administrator of this workspace or of the server. A personal token needs the scope `workspaces`.",
+            "description": "Not an administrator of this workspace or of the server. A personal token needs the scope `workspaces` or `admin`.",
             "content": {
               "application/json": {
                 "schema": {
