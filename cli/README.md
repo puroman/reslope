@@ -301,7 +301,7 @@ the policy the command read first, and `changed` compares with that. Independent
 Creating or copying an artifact never gives permission to share it. `reslope access <slug>`
 shows main-link access. Append `private`, `team` (organization sign-in), `unlisted` (ordinary link
 sharing without discovery) or `public` (also discoverable). Returning to private leaves independent
-links active. With the publication API, `publish` and content `update` also accept
+links active. For several artifacts, see [Change several artifacts at once](#change-several-artifacts-at-once). With the publication API, `publish` and content `update` also accept
 `--visibility private|team|unlisted|public`.
 
 Signed-in people who can open an artifact can usually edit it too. Change that for one artifact with
@@ -311,6 +311,42 @@ Signed-in people who can open an artifact can usually edit it too. Change that f
 reslope update SLUG report.html --expected-version BASELINE \
   --operation-key review-001 --description "Review draft" --visibility unlisted
 ```
+
+### Change several artifacts at once
+
+```bash
+reslope access show SLUG SLUG                                  # who can open them, comments, and where that comes from
+reslope access set SLUG SLUG --audience team --dry-run         # what would change for each
+reslope access set SLUG SLUG --audience login --comments off --yes
+reslope access set SLUG SLUG --audience unlisted --discover    # the same as public
+```
+
+- **`access set`** changes up to 12 artifacts together or not at all; one is fine too. The words for `--audience` are in the
+  [table below](#share-a-folder-or-the-whole-library). An option you leave out keeps its value.
+- **You see everything first,** the artifacts that open to more people on top. In a terminal it asks; elsewhere and with `--json` it
+  needs `--yes` (otherwise exit code 2). `--dry-run` only shows. Exit code 4: something changed meanwhile, and nothing was saved.
+- **An artifact that changes counts as set by hand** from then on: it no longer follows its folder, your library or your defaults
+  (`stopFollowing`). One that is so already is left alone.
+- **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
+- **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
+- **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
+  `default`. Exit code 5: some are not there or not yours; `notFound` names them.
+
+### What new artifacts start with
+
+```bash
+reslope defaults show                                    # my own choice or the workspace's default
+reslope defaults set --audience team --comments off
+reslope defaults clear                                   # back to the workspace's default
+```
+
+- **Artifacts that exist already keep their access,** also those whose `source` is `default`. One gets the defaults of that moment
+  only when it stops following a shared folder or library, or when you restore its default sharing on the website.
+- **New artifacts** start with the default, unless you choose their access when you publish or your whole library is shared.
+- **Each workspace has its own.** Without `--workspace ID` it is your default workspace. If you have none, or it is disabled, the
+  command stops with exit code 2 and lists the possible ones.
+- **It asks only if the new default is open to more people.** Without a terminal and with `--json` that needs `--yes` (otherwise
+  exit code 2). `clear` can open further too. `--dry-run` only shows.
 
 ### Share a folder or the whole library
 
