@@ -8,7 +8,11 @@ export async function sharingRequest<T>(request: typeof fetch, path: string, { m
     method, signal, cache: "no-store",
     ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   });
-  const answer = await response.json().catch(() => null);
+  const answer = await response.json().catch(error => {
+    // An answer that broke off is no answer. An empty one, or a refusal without JSON, is.
+    if (response.ok && !(error instanceof SyntaxError)) throw error;
+    return null;
+  });
   if (!response.ok) throw Object.assign(new Error(answer?.error || "Request failed"), { status: response.status, code: answer?.code });
   return answer;
 }
@@ -16,6 +20,10 @@ export async function sharingRequest<T>(request: typeof fetch, path: string, { m
 export const failureText = (error: unknown) => error instanceof Error ? error.message : "Request failed";
 export function refusedWith(error: unknown, ...statuses: number[]) {
   return statuses.includes((error as { status?: number }).status ?? 0);
+}
+/** True when the server did not say what became of a change, so it may have been saved. */
+export function unanswered(error: unknown) {
+  return [0, 502, 504].includes((error as { status?: number }).status ?? 0);
 }
 
 /** Sends the reason for a management action along with every request. */

@@ -209,19 +209,19 @@ owner | Approve a new or changed connector | POST /api/v1/artifacts/{slug}/conne
 owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/artifacts/{slug}/connectors/{name}/google, POST /api/v1/artifacts/{slug}/connectors/{name}/linear, GET /api/connectors/google-docs/callback, GET /api/connectors/linear/callback | exception E7 | -
 
 ## Workspaces
-member | List my workspaces | GET /api/v1/tenants | gap | -
-workspace admin | See a workspace: artifacts, latest records | GET /api/v1/tenants/{tenantId} | gap | -
-workspace admin | Rename a workspace | PATCH /api/v1/tenants/{tenantId} | gap | -
-workspace admin | List members and what blocks their removal | GET /api/v1/tenants/{tenantId}/members | gap | -
-workspace admin | Add a member | PUT /api/v1/tenants/{tenantId}/members | gap | -
-workspace admin | Change a member's role | PUT /api/v1/tenants/{tenantId}/members, POST /api/v1/authorization/bindings | gap | -
-workspace admin | Remove a member | PUT /api/v1/tenants/{tenantId}/members | gap | -
+member | List my workspaces | GET /api/v1/tenants | workspace list | -
+workspace admin | See a workspace: artifacts, latest records | GET /api/v1/tenants/{tenantId} | workspace show | -
+workspace admin | Rename a workspace | PATCH /api/v1/tenants/{tenantId} | workspace rename | -
+workspace admin | List members and what blocks their removal | GET /api/v1/tenants/{tenantId}/members | workspace members list, admin export, admin diff | -
+workspace admin | Add a member | PUT /api/v1/tenants/{tenantId}/members | workspace members add | -
+workspace admin | Change a member's role | PUT /api/v1/tenants/{tenantId}/members, POST /api/v1/authorization/bindings | workspace members set --role | -
+workspace admin | Remove a member | PUT /api/v1/tenants/{tenantId}/members | workspace members remove | -
 workspace admin | See the workspace's sharing defaults | GET /api/v1/tenants/{tenantId}/sharing-defaults | gap | -
 workspace admin | Set the default audience and comments | PUT /api/v1/tenants/{tenantId}/sharing-defaults | gap | -
 workspace admin | See and set whether viewers may edit | GET /api/v1/tenants/{tenantId}/viewer-access, PUT /api/v1/tenants/{tenantId}/viewer-access | gap | -
-server admin | Check whether an identifier is free | GET /api/v1/admin/tenants/availability | gap | -
-server admin | Create a workspace with its first administrator | POST /api/v1/tenants | gap | -
-server admin | Disable or enable a workspace | PATCH /api/v1/tenants/{tenantId} | gap | -
+server admin | Check whether an identifier is free | GET /api/v1/admin/tenants/availability | workspace create --dry-run | -
+server admin | Create a workspace with its first administrator | POST /api/v1/tenants | workspace create --admin | -
+server admin | Disable or enable a workspace | PATCH /api/v1/tenants/{tenantId} | workspace disable, workspace enable | -
 
 ## Running the server
 server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | -
@@ -230,26 +230,26 @@ server admin | Find accounts, with storage and workspaces | GET /api/v1/admin/us
 server admin | Disable an account, with a reason | PATCH /api/v1/admin/users/{id} | admin users disable --reason | -
 server admin | Enable an account | PATCH /api/v1/admin/users/{id} | admin users enable | -
 server admin | Change an account's default workspace | PATCH /api/v1/admin/users/{id}/tenant | admin users set-workspace | -
-server admin | Find any artifact: live, taken down, deleted, anonymous | GET /api/v1/admin/artifacts | gap | -
-server admin | Take an artifact down, with a reason | PATCH /api/v1/admin/artifacts/{slug} | gap | -
-server admin | Bring a taken-down artifact back | PATCH /api/v1/admin/artifacts/{slug} | gap | -
-server admin | Delete any artifact, with a reason | DELETE /api/v1/admin/artifacts/{slug} | gap | -
-server admin | Recover a deleted artifact | PATCH /api/v1/admin/artifacts/{slug} | gap | -
-server admin | Give an ownerless artifact an owner | POST /api/v1/admin/artifacts/{slug}/owner | gap | -
+server admin | Find any artifact: live, taken down, deleted, anonymous | GET /api/v1/admin/artifacts | admin artifacts list --state --without-owner --owner | -
+server admin | Take an artifact down, with a reason | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts take-down --reason | -
+server admin | Bring a taken-down artifact back | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts restore | -
+server admin | Delete any artifact, with a reason | DELETE /api/v1/admin/artifacts/{slug} | admin artifacts delete --reason | -
+server admin | Recover a deleted artifact | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts undelete | -
+server admin | Give an ownerless artifact an owner | POST /api/v1/admin/artifacts/{slug}/owner | admin artifacts set-owner | -
 server admin | Download any artifact with a recorded reason | GET /api/v1/artifacts/{slug}/download | gap | -
-server admin | Read the live settings and where each value comes from | GET /api/v1/admin/settings | gap | -
-server admin | Change live settings, or return one to the environment value | PUT /api/v1/admin/settings, setting createPolicy, setting anonymousSites, setting defaultVisibility, setting defaultViewerAccess, setting defaultComments, setting anonSiteTtlDays, setting notificationRetentionDays, setting auditRetentionDays, setting quotaSitesPerUser, setting quotaBytesPerUser, setting quotaSitesPerAnon, setting quotaBytesPerAnon, setting oauthClientHosts, setting oauthDcr, setting oauthAppSchemes, setting signInPolicy, setting signInDomains, setting signInEmails | gap | -
-server admin | See the age of the preview key | GET /api/v1/admin/preview-key | gap | -
-server admin | Replace the preview key | POST /api/v1/admin/preview-key | gap | -
-server admin | List tag groups with their labels | GET /api/v1/admin/tag-groups | gap | -
-server admin | Add a tag group | POST /api/v1/admin/tag-groups | gap | -
-server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | gap | -
-server admin | Run maintenance: purge deleted | POST /api/v1/admin/maintenance | gap | -
-server admin | Run maintenance: expire unclaimed | POST /api/v1/admin/maintenance | gap | -
-server admin | Run maintenance: prune the audit log | POST /api/v1/admin/maintenance | gap | -
-server admin | Run maintenance: sweep uploads | POST /api/v1/admin/maintenance | gap | -
-server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | gap | -
-server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | gap | -
+server admin | Read the live settings and where each value comes from | GET /api/v1/admin/settings | admin config get, admin export, admin diff | -
+server admin | Change live settings, or return one to the environment value | PUT /api/v1/admin/settings, setting createPolicy, setting anonymousSites, setting defaultVisibility, setting defaultViewerAccess, setting defaultComments, setting anonSiteTtlDays, setting notificationRetentionDays, setting auditRetentionDays, setting quotaSitesPerUser, setting quotaBytesPerUser, setting quotaSitesPerAnon, setting quotaBytesPerAnon, setting oauthClientHosts, setting oauthDcr, setting oauthAppSchemes, setting signInPolicy, setting signInDomains, setting signInEmails | admin config set, admin config unset | -
+server admin | See the age of the preview key | GET /api/v1/admin/preview-key | admin preview-key status | -
+server admin | Replace the preview key | POST /api/v1/admin/preview-key | admin preview-key rotate | -
+server admin | List tag groups with their labels | GET /api/v1/admin/tag-groups | admin tag-groups list, admin export, admin diff | -
+server admin | Add a tag group | POST /api/v1/admin/tag-groups | admin tag-groups add | -
+server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | admin tag-groups remove | -
+server admin | Run maintenance: purge deleted | POST /api/v1/admin/maintenance | admin maintenance run | -
+server admin | Run maintenance: expire unclaimed | POST /api/v1/admin/maintenance | admin maintenance run | -
+server admin | Run maintenance: prune the audit log | POST /api/v1/admin/maintenance | admin maintenance run | -
+server admin | Run maintenance: sweep uploads | POST /api/v1/admin/maintenance | admin maintenance run | -
+server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | admin maintenance run | -
+server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | admin maintenance run --dry-run | -
 server admin | Check that the server is up and ready | GET /healthz, GET /readyz | gap | -
 
 ## Not abilities

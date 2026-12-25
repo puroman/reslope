@@ -1,6 +1,5 @@
 import { Clock3, Folder, House, Inbox, Pin, Plus, User2, Users, Globe, type LucideIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
 import type { FeedScope } from "@reslope/contracts/directory";
 import { cn } from "@reslope/ui/cn";
 import { Button, Count, Input, NavButton, NavGroup } from "@reslope/ui/design";
@@ -27,7 +26,6 @@ export function FeedFilters({ listing, close, change, recent, recentCount, creat
   createLocalFolder?: (name: string) => string | null; recent: boolean; recentCount: number; listing: Presentation; close: () => void; change: FilterChange;
   search?: ReactNode;
 }) {
-  const navigate = useNavigate();
   const { t, json } = useUi();
   const { query, scopeCounts, tagCounts, tagGroups, folders, folderCounts } = listing;
   const [draft, setDraft] = useState<string | null>(null);
@@ -48,7 +46,6 @@ export function FeedFilters({ listing, close, change, recent, recentCount, creat
 
   function selectScope(scope: FeedScope | "recent") {
     close();
-    if (scope === "public" && !listing.viewer && !listing.anonymous) { void navigate("/explore"); return; }
     change({ scope: scope === "feed" ? null : scope, folder: null });
   }
   function selectFolder(id: string) {
@@ -101,17 +98,4 @@ export function FeedFilters({ listing, close, change, recent, recentCount, creat
     </form>} />}
     {error && <p className={errorClass} role="alert">{error}</p>}
   </>;
-}
-
-export function ExploreFilters({ signedIn, close }: { signedIn: boolean; close: () => void }) {
-  const navigate = useNavigate();
-  const entries: readonly ScopeEntry[] = [
-    ["feed", "All", House, undefined], ["pinned", "Pinned", Pin, undefined], ["owned", "Yours", User2, undefined],
-    ["collab", "Shared with you", Users, undefined], ["recent", "Recently viewed", Clock3, undefined],
-  ];
-  if (!signedIn) return null;
-  return <ScopeRows entries={entries} current={() => false} select={scope => {
-    close();
-    void navigate(scope === "feed" ? "/" : `/?scope=${scope}`);
-  }} />;
 }

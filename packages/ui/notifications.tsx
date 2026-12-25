@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Bell, Check, Inbox } from "lucide-react";
+import { Bell, Check, Inbox } from "lucide-react";
 import type { NotificationItem, NotificationPage } from "@reslope/contracts/notifications";
 import { cn } from "./cn";
-import { Avatar, Banner, Button, ButtonLink, Dialog, Dot, EmptyState, Segmented, Skeleton, Tooltip } from "./design";
+import { Avatar, Banner, Button, Dialog, Dot, EmptyState, Segmented, Skeleton, Tooltip } from "./design";
 import { smallText } from "./design/overlay";
 import { relTime } from "./rel-time";
 import { useUi } from "./runtime";
-import "./notifications.css";
 
 /* A placeholder takes the room of a row, so the list does not jump when it arrives. */
 const rowClass = "grid min-h-30 items-start border-b border-border px-4 py-3 wrap-anywhere";
@@ -49,32 +48,21 @@ function useUnread(signedIn: boolean) {
 }
 
 export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
-  const { t, path } = useUi();
+  const { t } = useUi();
   const unread = useUnread(signedIn);
   const bell = useRef<HTMLButtonElement>(null);
-  const returnFocus = () => bell.current?.getClientRects().length ? bell.current
-    : bell.current?.closest(".app-account, header")?.querySelector<HTMLElement>(".account-trigger .avatar") ?? true;
   const [open, setOpen] = useState(false);
   if (!signedIn) return null;
-  const all = <ButtonLink variant="ghost" href={path("/notifications")}>{t("View all notifications")} <ArrowRight size={16} aria-hidden="true" /></ButtonLink>;
   return <>
     <Tooltip label={t("Notifications")}>
-      <Button ref={bell} className="notification-bell relative flex-none max-sm:in-[.site-header:has(.account-trigger_.avatar)]:hidden" variant="ghost" iconOnly aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+      <Button ref={bell} className="notification-bell relative flex-none" variant="ghost" iconOnly aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
         aria-label={t(unread ? "Notifications · unread updates" : "Notifications")}>
         <Bell size={20} aria-hidden="true" />
         {unread && <span className="notification-badge absolute top-1 right-1 flex"><Dot /></span>}
       </Button>
     </Tooltip>
-    <Dialog title={t("Notifications")} size="drawer" finalFocus={returnFocus} open={open} onOpenChange={setOpen} footer={all}>{open && <NotificationList />}</Dialog>
+    <Dialog title={t("Notifications")} size="drawer" finalFocus={bell} open={open} onOpenChange={setOpen}>{open && <NotificationList />}</Dialog>
   </>;
-}
-
-export function NotificationsPage() {
-  const { t } = useUi();
-  return <section className="mx-auto w-[min(47.5rem,100%)] px-4 py-8 text-foreground">
-    <header><h1 className="m-0 text-lg/6.5 font-semibold">{t("Notification center")}</h1><p className="mt-2 mb-5 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("Replies and mentions, all in one place.")}</p></header>
-    <div className="notifications-inbox overflow-clip rounded-xl border border-border bg-card"><NotificationList /></div>
-  </section>;
 }
 
 /** The part of the inbox that is on screen. Only the latest reading counts, so filters cannot mix. */
@@ -125,7 +113,7 @@ function useInbox() {
   };
 }
 
-export function NotificationList() {
+function NotificationList() {
   const { t } = useUi();
   const { filter, page, busy, mark, choose, more, retry } = useInbox();
   return <div className="flex min-h-0 flex-col">

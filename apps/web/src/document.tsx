@@ -39,9 +39,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const shareDescription = publicShare ? publicShare.description
     : share?.kind === "gone" ? null : t("Protected content for link recipients.");
   const descriptions = {
-    editor: null,
     account: null,
-    notifications: null,
     "notification-target": null,
     "admin-console": null,
     "sharing-preferences": null,
@@ -51,13 +49,11 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
     "agent-setup": t("Send one address to your AI and it can publish front-end output as a link you can share and edit in place."),
     "agent-reference": null,
     home: t("A shared home for published pages, reports, and documents."),
-    explore: t("Public artifacts on this deployment, most recently updated first."),
     authorize: t("Review a connection to your artifact account."),
     activate: t("Authorize a terminal or agent session."),
     "main-passcode": null,
     "reader-denied": null,
     "reader-version-missing": null,
-    "publish-from-page": t("Drag a button to your bookmarks bar; after that any page (including local file:// files) can be published as a shareable link in one click."),
     collection: null,
     share: shareDescription,
     artifact: data.page === "artifact" ? data.artifact.description : null,

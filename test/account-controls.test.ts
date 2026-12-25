@@ -76,7 +76,7 @@ it("limits admin links and returns focus on Escape", async () => {
   await menu();
   await click("Sam");
   const links = () => [...host.querySelectorAll("a")].map(link => link.getAttribute("href"));
-  expect(links()).toEqual(["/?scope=owned", "/account", "/me/sharing", "/notifications"]);
+  expect(links()).toEqual(["/?scope=owned", "/account", "/me/sharing"]);
   expect(host.textContent).toContain(user.email);
   await menu({ account: { ...member, isAdmin: true } });
   expect(links().at(-1)).toBe("/admin");

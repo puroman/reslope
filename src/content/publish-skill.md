@@ -288,8 +288,11 @@ names distinct after slash and Unicode normalization.
 removes. Check for mixed-case names and hidden files before packing.
 
 ```bash
-zip -r site.zip dist -x '*/node_modules/*' '*/.git/*'
+zip -r - dist -x '*/node_modules/*' '*/.git/*' > site.zip
 ```
+
+Keep the `-` and the `>`: `zip -r site.zip dist` adds to a `site.zip` that already exists, so files you deleted
+since would be published again.
 
 Without `zip`, Python's `-m zipfile -c` has no exclusions. Start from reviewed build output and filter
 explicitly.
@@ -502,8 +505,8 @@ deployments where web, CLI and MCP create privately by default.
 | --- | --- | --- |
 | Make a report and give me its link | `private` unless the deployment policy sets a different default | Owner and authorized people |
 | Share with colleagues | `team` | Organization members in an organization workspace. Elsewhere this can mean everyone who can sign in. Confirm that sign-in is limited to the intended group before using it for colleagues. |
-| Anyone with this link | `unlisted` | Link holders. Unrelated people won't see it in Explore or search. Authorized collaborators still find it. |
-| Make it discoverable in Explore or public search | `public`, only by explicit request | Everyone |
+| Anyone with this link | `unlisted` | Link holders. Unrelated people won't see it in the public list or search. Authorized collaborators still find it. |
+| Make it discoverable in the public list or search | `public`, only by explicit request | Everyone |
 
 The feed badge at the top left also distinguishes `signed_in` (potentially broader than organization membership)
 and `passcode`. Say which applies. A guest's artifact stays private. Guests can use a `people` link for specific
@@ -802,7 +805,7 @@ its session or weaken the sandbox.
 ### Links people can follow
 
 Use ordinary anchors. In main and share readers the host handles links to `/`, `/account`,
-`/explore`, `/c/<token>`, `/s/<slug>` and `/v/<token>` with the deployment mount. It can use the browser's
+`/c/<token>`, `/s/<slug>` and `/v/<token>` with the deployment mount. It can use the browser's
 login. Validated collection searches, folder filters, version and collection context, and comment targets
 (`thread`, `message`, `comments=1`, `comments=all`, `#comment=<thread-id>`) survive.
 
@@ -926,7 +929,7 @@ try {
 ```
 
 Main readers, including collection entries, can read and subscribe. Sharing respects the exact
-entrance and version. Bound editor previews can read and subscribe but cannot write. Raw previews, exports and
+entrance and version. Raw previews, exports and
 external embeds need a fallback. Don't depend on a signed-in identity for a thumbnail.
 
 #### Recipes for page writes
@@ -934,7 +937,7 @@ external embeds need a fallback. Don't depend on a signed-in identity for a thum
 Test in the published reader. A browser write requires sign-in, at least `interact` access and a matching write
 rule. Signed-out users, guests and those admitted solely by main-link passcode or one-time code have `view`.
 View, comment and pinned share links cap access at `view`. Only an unpinned edit share can support writes
-through a share. An editor preview answers false to `user.can("write", path)` even for an owner.
+through a share.
 
 Use this object as the entire `capabilities` value or as the CLI declaration file.
 
