@@ -15,6 +15,7 @@ import { publicationPolicy as publication } from "./publication-policy";
 import { gatewayPeer } from "./ratelimit";
 import { recordRbacAudit, tenantActive } from "./rbac-access";
 import type { RbacQuery } from "./rbac-store";
+import { everyoneRole } from "./role-bindings";
 import { resolveSession } from "./session";
 import { hashPasscode, passcodeProofExpiry, provePasscode } from "./sharing/passcodes";
 import { auditor } from "./token-powers";
@@ -138,8 +139,8 @@ export async function readAccess(request: Request, site: Site, session?: Session
 export const canReadSite = async (...args: Parameters<typeof readAccess>) => (await readAccess(...args)) != null;
 
 /** Whether this person could open the artifact if it were not taken down. Nobody else is told that it was. A share link does not count. */
-export const couldReadSite = (request: Request, site: Site, session?: Session | null) =>
-  canReadSite(request, { ...site, takenDownAt: null }, session, false);
+export const couldReadSite = async (request: Request, site: Site, session?: Session | null) =>
+  await canReadSite(request, { ...site, takenDownAt: null }, session, false) || await everyoneRole(site.id, true) !== null;
 
 export async function readableVersionFilter(request: Request, site: Site, session?: Session | null) {
   const viewer = resolveViewer(request, await sessionFor(request, session));
