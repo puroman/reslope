@@ -22,8 +22,8 @@ interface Props<T> extends Pick<FlatListProps<T>, "keyExtractor" | "ItemSeparato
   item: (item: T) => ReactElement;
   /** The page of a list that has nothing in it: two short lines, or a page of its own that takes the pull to refresh. */
   empty: { title: string; text: string } | ((pull: Pull) => ReactElement);
-  /** Something else to say, in place of the list's own short message. */
-  message?: { key: number; text: string; onDone: () => void };
+  /** The page says something at this moment, so the list's own short message waits. */
+  quiet?: boolean;
   /** The rows bring their own space at the sides. */
   wide?: boolean;
 }
@@ -31,7 +31,7 @@ interface Props<T> extends Pick<FlatListProps<T>, "keyExtractor" | "ItemSeparato
 const stay = { minIndexForVisible: 0 };
 
 /** A list from a library with everything that can happen to it: it loads, it is empty, it does not come, its end does not come. */
-export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, message, wide, ...list }: Props<T>) {
+export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, quiet, wide, ...list }: Props<T>) {
   const { bottom } = useSafeAreaInsets(), top = useTopSpace(), colors = useColors();
   const space = Platform.OS === "ios" ? { top: 0, bottom: 0 } : { top, bottom };
   const { pinned, items, next, refreshing, problem, stuck, missed, refresh, more, moreAgain, scrolled } = feed;
@@ -39,7 +39,6 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, mes
   const [away, setAway] = useState(false);
   const pull = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors["accent-text"]]} progressBackgroundColor={colors.card} />;
   const side = wide ? "px-4" : "";
-  const said = message && <Message key={message.key} text={message.text} onDone={message.onDone} />;
 
   if (problem || !pinned) {
     const again = <Button label={t("Try again")} busy={refreshing} onPress={() => void refresh()} />;
@@ -50,7 +49,6 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, mes
           : problem === "offline"
             ? <Centered icon="no-answer" title={t("{name} can’t be reached", { name })} text={t("Your phone may be offline, or the server may be down.")}>{again}</Centered>
             : <Centered kind="problem" icon="problem" title={t("{name} didn’t open", { name })} text={t("The server had a problem. Try again in a moment.")}>{again}</Centered>}
-        {said}
       </>
     );
   }
@@ -98,7 +96,7 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, mes
           windowSize={7}
         />
       )}
-      {said ?? (missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />)}
+      {!quiet && missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />}
     </>
   );
 }

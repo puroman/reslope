@@ -9,6 +9,7 @@ import { Centered } from "@/parts/centered";
 import { coverQueue } from "@/parts/cover-queue";
 import { FolderGap, FolderRow } from "@/parts/folder-row";
 import { Line } from "@/parts/line";
+import { Message } from "@/parts/message";
 import { Tabs } from "@/parts/tabs";
 import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
@@ -51,13 +52,13 @@ function useCards(library: Library, folder?: string) {
   }, [pins]));
   return {
     feed, lookAtList, lookAtShelf, card: { library, queue, round: feed.round, onPress, onPin, onShare },
-    message: message && { ...message, onDone: () => setMessage(undefined) },
+    said: message && <Message key={message.key} text={message.text} onDone={() => setMessage(undefined)} />,
   };
 }
 
 /** The artifacts of a library, newest first, with the pinned ones on a shelf above them, and beside them the person's folders. */
 export function Artifacts({ library, onFolder }: { library: Library; onFolder: (folder: Folder) => void }) {
-  const { feed, lookAtList, lookAtShelf, card, message } = useCards(library), { pinned = [], items, next } = feed;
+  const { feed, lookAtList, lookAtShelf, card, said } = useCards(library), { pinned = [], items, next } = feed;
   const { twoColumns } = useData(), { width } = useWindowDimensions();
   // The last one of an odd number is as wide as the others.
   const half = twoColumns ? (width - 32 - gap) / 2 : undefined;
@@ -73,7 +74,7 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
       {!inside && tabs}
       <View className="flex-1">
         <Pane shown={!inFolders}>
-          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} message={inFolders ? undefined : message} keyExtractor={slugOf}
+          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} quiet={Boolean(said)} keyExtractor={slugOf}
             item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
             {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
             ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
@@ -86,7 +87,8 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
               </View>
             )} />
         </Pane>
-        {visited && <Pane shown={inFolders}><Folders library={library} tabs={inside} message={inFolders ? message : undefined} onFolder={onFolder} /></Pane>}
+        {visited && <Pane shown={inFolders}><Folders library={library} tabs={inside} quiet={Boolean(said)} onFolder={onFolder} /></Pane>}
+        {said}
       </View>
     </>
   );
@@ -97,16 +99,16 @@ export function Artifacts({ library, onFolder }: { library: Library; onFolder: (
 const Pane = ({ shown, children }: { shown: boolean; children: ReactNode }) =>
   <View collapsable={false} aria-hidden={!shown} pointerEvents={shown ? "auto" : "none"} className={`absolute inset-0 ${shown ? "" : "opacity-0"}`}>{children}</View>;
 
-function Folders({ library, tabs, message, onFolder }: { library: Library; tabs: ReactNode; message: ReturnType<typeof useCards>["message"]; onFolder: (folder: Folder) => void }) {
+function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: ReactNode; quiet: boolean; onFolder: (folder: Folder) => void }) {
   const { readFolders } = useData();
   const feed = useFeed((_, signal) => readFolders(library, signal), idOf), last = feed.items.length - 1;
-  return <List library={library} feed={feed} tabs={tabs} message={message} wide keyExtractor={idOf} ItemSeparatorComponent={FolderGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
+  return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={FolderGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
     item={folder => <FolderRow folder={folder} first={folder === feed.items[0]} last={folder === feed.items[last]} onPress={onFolder} />} />;
 }
 
 /** The artifacts in one folder. */
 export function FolderArtifacts({ library, folder }: { library: Library; folder: string }) {
-  const { feed, lookAtList, card, message } = useCards(library, folder);
-  return <List library={library} feed={feed} message={message} wide keyExtractor={slugOf} ItemSeparatorComponent={Line} onViewableItemsChanged={lookAtList} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }}
-    item={artifact => <ArtifactRow artifact={artifact} {...card} />} />;
+  const { feed, lookAtList, card, said } = useCards(library, folder);
+  return <><List library={library} feed={feed} quiet={Boolean(said)} wide keyExtractor={slugOf} ItemSeparatorComponent={Line} onViewableItemsChanged={lookAtList} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }}
+    item={artifact => <ArtifactRow artifact={artifact} {...card} />} />{said}</>;
 }
