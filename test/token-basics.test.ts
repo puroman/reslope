@@ -27,7 +27,7 @@ vi.mock("@/lib/session", async load => {
   }) as typeof real.resolveSession };
 });
 /** Each runs once, at the moment it is named after. */
-const moments = vi.hoisted(() => ({} as { opened?: () => Promise<unknown>; discarding?: () => Promise<unknown>; queued?: () => Promise<unknown>; taken?: () => Promise<unknown> }));
+const moments = vi.hoisted(() => ({} as { opened?: () => Promise<unknown>; claimed?: () => Promise<unknown>; discarding?: () => Promise<unknown>; queued?: () => Promise<unknown>; taken?: () => Promise<unknown> }));
 async function reach(name: keyof typeof moments) {
   const run = moments[name];
   delete moments[name];
@@ -41,7 +41,10 @@ vi.mock("@/lib/upload-session", async load => {
     // Cancelling opens the upload for the origin check and once more before it acts.
     if (moments.opened && ++opened === 2) { opened = 0; await reach("opened"); }
     return upload;
-  }, async discardUploadSession(id) {
+  }, claimUpload: (upload, work) => real.claimUpload(upload, async () => {
+    await reach("claimed");
+    return work();
+  }), async discardUploadSession(id) {
     if (await reach("discarding") === false) return false;
     return real.discardUploadSession(id);
   } } satisfies typeof real;
@@ -462,6 +465,26 @@ describe("Giving up an upload", () => {
     await fail(draft.id);
     expect(await cancel(draft.id, headers)).toEqual([200, true]);
     expect(await cancel(draft.id, headers)).toEqual([200, false]);
+  });
+
+  it("removes nothing once its claim has run out and the upload was published", async () => {
+    const { headers } = await member(), opening = { ...headers, "idempotency-key": randomUUID() };
+    const { id } = await upload(opening, pack), records = () => Promise.all([
+      rbacQuery("SELECT state,result FROM package_jobs WHERE version_id=$1", [id]),
+      rbacQuery("SELECT state FROM publish_operations WHERE result=$1", [JSON.stringify({ versionId: id })])]);
+    await submit(id, headers);
+    await fail(id);
+    let before: unknown;
+    moments.claimed = async () => {
+      await rbacQuery("UPDATE upload_sessions SET package_lease_until=0 WHERE version_id=$1", [id]);
+      expect((await send("POST", `uploads/${id}/retry`, headers, {})).status).toBe(202);
+      expect(await runNextPackageJob()).toBe(true);
+      await fail(id); // As when only the settings that came with it could not be saved.
+      before = await records();
+    };
+    expect((await send("DELETE", "uploads/" + id, headers)).status).toBe(409);
+    expect(before).toEqual([[{ state: "failed", result: expect.stringContaining(id) }], [{ state: "completed" }]]);
+    expect(await records()).toEqual(before);
   });
 
   it("can cancel again if discarding the files failed after removing the job", async () => {
