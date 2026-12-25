@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { beforeEach, expect, it, vi } from "vitest";
 import { disableUser } from "@/lib/admin";
@@ -217,15 +219,21 @@ it("changes nothing without the header", async () => {
   expect(row.owner_id).toBeNull();
 });
 
+const asAnotherRequest = AsyncLocalStorage.snapshot();
 /** Ends the session after the nth look at who is asking. False when there were fewer. */
 async function endingAfter(n: number, end: () => Promise<unknown>, work: () => Promise<Answer>) {
-  let looks = 0, fired = false;
+  let looks = 0, fired = false, ending: Promise<unknown> | undefined;
   hook.looked = async () => {
     if (++looks !== n) return;
     fired = true;
-    await end();
+    ending = asAnotherRequest(end);
+    // A save that looks inside its transaction holds the lock that ending a session waits for, so it goes on first.
+    await Promise.race([ending, pause(1000)]);
   };
-  try { return { answer: await work(), fired }; } finally { hook.looked = undefined; }
+  try { return { answer: await work(), fired }; } finally {
+    hook.looked = undefined;
+    await ending;
+  }
 }
 
 const table = app.routes.filter(({ method }) => !["ALL", "OPTIONS"].includes(method));
