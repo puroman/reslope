@@ -773,7 +773,7 @@ export class ReslopeClient {
   /** With `once` it is not repeated. */
   shared(token: string, version?: string, once?: boolean) { return this.look<SharedArtifact>(shared(token), once ? AbortSignal.timeout(15_000) : undefined, { version }); }
   /** What the page of the reader gets. If it cannot open the artifact, the code of the error says what is missing. */
-  reader(slug: string) { return this.look<{ permissions?: { canEditContent?: boolean } }>(site(slug), AbortSignal.timeout(15_000), { view: "metadata", controls: "reader" }); }
+  reader(slug: string, version_id?: string) { return this.look<{ permissions?: { canEditContent?: boolean } }>(site(slug), AbortSignal.timeout(15_000), { view: "metadata", controls: "reader", version_id }); }
   /** Sends the passcode of this call, once. Undefined if the server asks for none here. */
   unlock(place: { slug: string } | { token: string }) {
     const main = "slug" in place, name = main ? place.slug : place.token;

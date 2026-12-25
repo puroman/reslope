@@ -50,6 +50,19 @@ it("info says what a separate link is, which version it shows and what it allows
   for (const text of [plain.out, plain.err, JSON.stringify(value)]) expect(text).not.toContain(link.token);
 });
 
+it("info says what this sign-in may do through a separate link, not only what the link offers", async ({ server }) => {
+  const { url, link } = await shared(server, { mode: "comment" });
+  await signedIn(server.url, server.token("ben@example.com"), { email: "ben@example.com" });
+  const asked = await cli(server, ["info", url, "--json"]), permissions = asked.calls.find(call => call.path.endsWith("/comments/permissions"))!;
+  expect(asked.value.link).toEqual({ kind: "separate", allows: "comment", signInFirst: false });
+  expect(new URL(permissions.url).searchParams.get("shareId")).toBe(link.id);
+  // A sign-in that may only read.
+  const readOnly: Intercept = call => { if (call.path.endsWith("/comments/permissions")) return Response.json({ canRead: true, canCreate: false }); };
+  expect((await cli(server, ["info", url, "--json"], { intercept: readOnly })).value.link).toEqual({ kind: "separate", allows: "view", signInFirst: false });
+  const silent: Intercept = call => { if (call.path.endsWith("/comments/permissions")) return Response.json({ error: "no" }, { status: 404 }); };
+  expect((await cli(server, ["info", url], { intercept: silent })).out).toContain("the server does not say what it allows");
+});
+
 it("info says what the main link allows, for a visitor and for the owner", async ({ server }) => {
   const { main, slug, token, versionId } = await shared(server);
   server.state.sites.get(slug)!.visibility = "public";
@@ -57,6 +70,8 @@ it("info says what the main link allows, for a visitor and for the owner", async
   expect((await cli(server, ["info", main, "--json"])).value).toMatchObject({ slug, version: { id: versionId }, link: { kind: "main", allows: "view" } });
   await signedIn(server.url, token, { email: "ann@example.com" });
   expect((await cli(server, ["info", main + "/?version=" + versionId, "--json"])).value).toMatchObject({ version: { id: versionId }, link: { kind: "main", allows: "edit" } });
+  // The artifact opens, and this version does not.
+  expect(await cli(server, ["info", main + "?version=ver_none", "--json"])).toMatchObject({ code: 1, error: { code: "link_unavailable" } });
   // Without an address nothing changes.
   expect((await cli(server, ["info", slug, "--json"])).value).not.toHaveProperty("link");
 });
