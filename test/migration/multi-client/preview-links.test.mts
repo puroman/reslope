@@ -49,7 +49,7 @@ for (const mount of mounts) {
       await link!.click();
       await page.waitForSelector(dialog);
       await Promise.all([page.waitForNavigation(), page.locator(dialog + ' ::-p-aria([name="Continue"][role="button"])').click()]);
-      assert.equal(page.url(), publicUrl + "/?scope=public");
+      assert.equal(page.url(), publicUrl + (mount ? "" : "/") + "?scope=public");
       await page.waitForSelector('::-p-aria([name="Public"][role="heading"])', { visible: true });
       await page.waitForSelector('::-p-aria([name="Fixture Owner"][role="button"])', { visible: true });
     }
