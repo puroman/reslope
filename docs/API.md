@@ -29,6 +29,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
 | `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
+| `upload-list` | `GET /api/v1/uploads` lists your open uploads. The list and each upload show the target and progress. `GET /api/v1/operations/<key>` identifies the upload holding the key |
 
 **If you write a client:**
 
@@ -63,6 +64,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - No request with the header is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
 - When a write fails in any other way, its outcome is unknown, like after a lost answer. Look at what is there before you repeat it.
 - Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session. `POST /api/v1/device/start`, `POST /api/v1/device/poll` and `PUT /api/v1/uploads/<id>/handoff` refuse it with `account_not_used`.
+- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With the header, such a request gets `401`.
 - The header gives no access. It can only make the server refuse.
 - Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
 - Without the header nothing changes.
@@ -127,12 +129,19 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | Address | What it does |
 | --- | --- |
 | `POST /api/v1/uploads` | Open an upload |
+| `GET /api/v1/uploads` | Up to 50 of your open uploads, newest first |
 | `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
 | `POST /api/v1/uploads/<versionId>/commit` | Publish it |
 | `POST /api/v1/uploads/<versionId>/retry` | Try a failed archive again |
 | `POST, PUT /api/v1/uploads/<versionId>/handoff` | Get a one-time ticket; send an archive with it |
+
+`GET /api/v1/uploads` returns `{ uploads: [...] }` for the current account or anonymous browser. Expired uploads and submitted jobs are excluded. See `GET /api/v1/uploads/jobs` for submitted folders and archives. An app needs the same read permission for both lists.
+
+Each entry and the response for one open upload give `versionId`, `source` (`folder`, `archive` or `null` for single files), the archive `name`, `title` and `targetSlug` (`null` when absent), `receivedFiles`, `receivedBytes`, `createdAt` and `expiresAt` (Unix milliseconds). Bytes include unfinished chunks. A file counts once its last chunk arrives.
+
+While a job holds a publication key, `GET /api/v1/operations/<key>` returns `status: "running"` and an `upload` object with `versionId`, `status` and `retryable`. A failed job keeps the key until you cancel it or it expires. Cancelling frees the key for a replacement upload. A completed publication keeps its saved result.
 
 ### Sharing
 

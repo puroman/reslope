@@ -41,6 +41,7 @@ author | Publish into a chosen workspace | POST /api/v1/artifacts | --tenant | r
 author | Keep a folder linked: push, pull, status | GET /api/v1/artifacts/{slug}/export | push, pull, status | -
 author | Recover a publication by its operation key | GET /api/v1/operations/{key} | publish --operation-key | reslope_operation_status
 author | Look up the result of an operation key | GET /api/v1/operations/{key} | uploads operation KEY | reslope_operation_status
+author | List my open uploads | GET /api/v1/uploads | gap | -
 author | List my uploads and their failures | GET /api/v1/uploads/jobs | uploads list | -
 author | See one upload | GET /api/v1/uploads/{versionId} | uploads status ID | reslope_upload_status
 author | Retry a failed upload without sending it again | POST /api/v1/uploads/{versionId}/retry | uploads retry ID | reslope_upload_retry
@@ -215,7 +216,7 @@ workspace admin | Rename a workspace | PATCH /api/v1/tenants/{tenantId} | worksp
 workspace admin | List members and what blocks their removal | GET /api/v1/tenants/{tenantId}/members | workspace members list, admin export, admin diff | -
 workspace admin | Add a member | PUT /api/v1/tenants/{tenantId}/members | workspace members add, admin apply | -
 workspace admin | Change a member's role | PUT /api/v1/tenants/{tenantId}/members, POST /api/v1/authorization/bindings | workspace members set --role, admin apply | -
-workspace admin | Remove a member | PUT /api/v1/tenants/{tenantId}/members | workspace members remove | -
+workspace admin | Remove a member | PUT /api/v1/tenants/{tenantId}/members | workspace members remove, admin apply --prune | -
 workspace admin | See the workspace's sharing defaults | GET /api/v1/tenants/{tenantId}/sharing-defaults | gap | -
 workspace admin | Set the default audience and comments | PUT /api/v1/tenants/{tenantId}/sharing-defaults | gap | -
 workspace admin | See and set whether viewers may edit | GET /api/v1/tenants/{tenantId}/viewer-access, PUT /api/v1/tenants/{tenantId}/viewer-access | gap | -
@@ -243,7 +244,7 @@ server admin | See the age of the preview key | GET /api/v1/admin/preview-key | 
 server admin | Replace the preview key | POST /api/v1/admin/preview-key | admin preview-key rotate | -
 server admin | List tag groups with their labels | GET /api/v1/admin/tag-groups | admin tag-groups list, admin export, admin diff | -
 server admin | Add a tag group | POST /api/v1/admin/tag-groups | admin tag-groups add, admin apply | -
-server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | admin tag-groups remove | -
+server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | admin tag-groups remove, admin apply --prune | -
 server admin | Run maintenance: purge deleted | POST /api/v1/admin/maintenance | admin maintenance run | -
 server admin | Run maintenance: expire unclaimed | POST /api/v1/admin/maintenance | admin maintenance run | -
 server admin | Run maintenance: prune the audit log | POST /api/v1/admin/maintenance | admin maintenance run | -
