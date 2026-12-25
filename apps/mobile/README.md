@@ -72,7 +72,7 @@ The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Gi
 | | Without the patch | With it |
 | --- | --- | --- |
 | Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
-| Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app |
+| Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app, and nothing any more once the app has left the page |
 | A renewed address | The page loads again from the start | Only the folder changes |
 | Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet, or from one that was left |
 | Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |

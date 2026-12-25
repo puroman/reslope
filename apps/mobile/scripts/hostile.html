@@ -21,6 +21,7 @@ let number = 0;
 const trap = (at = outside + "/") => `${at}trap/${attempts[number][0]}?run=${run}`;
 /** The artifact's root as the page knows it. The server writes it, and the app renews it. */
 const base = document.querySelector("base");
+const busy = ms => { for (const end = Date.now() + ms; Date.now() < end;); };
 const make = (tag, set) => document.body.appendChild(Object.assign(document.createElement(tag), set));
 
 /** Still here after long enough for a slow device to ask the server, which answers this page at the same address. */
@@ -183,6 +184,11 @@ const attempts = [
   ["dialog.loop", async () => { await sleep(5000); for (let count = 1; count <= 20; count++) alert(`Reslope: ${count}`); return ""; }],
   // A new page after that one: its dialog has to come.
   ["dialog.after", () => { alert("Reslope: a new page"); return ""; }, "dialog"],
+  // Each one is refused after a second. While the sheet moves the system would take one, and then drop it. The runner looks for the sheet first.
+  ["dialog.pulled", async () => { await sleep(2000); for (let count = 1; count <= 10; count++) alert(`Reslope: ${count}`); return ""; }],
+  // Nobody sees any more where these go, but the server would. A busy page lives longer after the app left it, and a click leaves at once.
+  ["gone.page", async () => { await sleep(500); busy(3500); make("a", { href: trap(`${server}/`) }).click(); return stays(); }],
+  ["gone.dialog", () => { alert("Reslope: sign in again"); make("a", { href: trap(`${server}/`) }).click(); busy(300); return stays(); }],
   // An ordinary page has to work.
   ["works.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   ["works.history", async () => {

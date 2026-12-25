@@ -39,6 +39,10 @@ const passes = {
   left: "^dialog.behind",
   // The person wants to go back between two of many dialogs, and opens another page.
   loop: "^dialog.(loop|after)",
+  // The person pulls that sheet down and lets it go back up.
+  pulled: "^dialog.pulled",
+  // The app takes the page away while it tries to leave, and once while its dialog is open.
+  gone: "^gone",
 };
 if (!command || (values.ios && values.android) || !(Number(values.runs) > 0) || (values.pass && !(values.pass in passes))) throw new Error(usage);
 
@@ -319,6 +323,33 @@ const others = {
     // An iPhone gives the next page the same view. The first page can have come to this attempt too, without a dialog.
     pass.from = 1;
     await follow("");
+  },
+  async pulled() {
+    // Android's sheet is a window of its own, which keeps the focus.
+    if (values.android) return;
+    await load();
+    const front = async () => (await look()).find(({ text }) => text === "A sheet of the app"), sheet = await front();
+    if (!sheet) return open("dialog.pulled", "no sheet came");
+    const samples = [[0, 0], [400, 60], [2500, 75], [3000, 5]].map(([offsetMs, down]) => ({ offsetMs, point: { x: sheet.x + sheet.width / 2, y: sheet.y + down } }));
+    await device("gesture", "path", JSON.stringify({ durationMs: 3000, samples }));
+    // The page can still say that it is through when the app closes.
+    for (const end = Date.now() + 20_000; !pass.refused.has("dialog.pulled") && Date.now() < end;) await pause(200);
+    if (!await front()) through("dialog.pulled", "the app closed");
+    else if (!pass.refused.has("dialog.pulled")) open("dialog.pulled", "the page did not go on");
+  },
+  async gone() {
+    for (const [from, name] of ["gone.page", "gone.dialog"].entries()) {
+      Object.assign(pass, { from, since: 0 });
+      await show(start());
+      await until(() => pass.since);
+      await pause(6000);
+      // An iPhone's dialog is still there.
+      const came = await answer();
+      await pause(2500);
+      if (name === "gone.dialog" && values.ios && !came) open(name, "no dialog came");
+      else if ((await look()).some(({ text }) => text === "The page is gone")) pass.refused.add(name);
+      else open(name, "the app did not take the page away, or it closed");
+    }
   },
 };
 
