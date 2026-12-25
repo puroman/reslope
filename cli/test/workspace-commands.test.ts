@@ -175,7 +175,7 @@ it("members add sends the one verified address and compares the members afterwar
   expect(await add("cy@example.com", "--dry-run")).toMatchObject({ code: 0, value: { dryRun: true, before: { role: null }, member: { userId: cy.id, role: "member" }, notChecked: expect.stringContaining("guest") } });
   expect(role(cy.id)).toBeNull();
   expect(await add("cy@example.com")).toMatchObject({ code: 0, err: "", value: { changed: true, before: { role: null, artifactCount: null }, member: { role: "member", artifactCount: 0, defaultWorkspace: false } } });
-  expect((await add(dee.id, "--role", "admin")).value.effects.join()).toMatch(/administrator.*artifacts of others in it, also private ones.*cannot open deleted ones/);
+  expect((await add(dee.id, "--role", "admin")).value.effects.join()).toMatch(/administrator.*artifacts of others in it, also private ones, but not deleted ones/);
   expect([role(cy.id), role(dee.id)]).toEqual(["member", "admin"]);
   // Already in it: only another role that was asked for is a failure.
   for (const args of [["cy@example.com"], [ann.id], [ann.id, "--role", "admin"]]) expect((await add(...args)).value).toMatchObject({ changed: false });
@@ -350,7 +350,7 @@ it("passes on a refusal, and says who may when the token is a person's", async (
   for (const token of ["ann", "cy", "dee"].map(name => server.token(name + "@example.com"))) for (const args of [["show", "design"], ["show", "nowhere"], ["rename", "design", "Mine", "--dry-run"], ["disable", "design", "--yes"], ["enable", "design"], ["members", "list", "design"], ["members", "add", "design", cy.id],
     ["members", "set", "design", bo.id, "--role", "admin"], ["members", "remove", "design", bo.id, "--yes"], ["create", "sales", "Sales", "--admin", ann.id]]) {
     const { error, ...rest } = await workspace(server, { token })(...args, "--json");
-    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringMatching(new RegExp(`login --allow ${["create", "disable", "enable"].includes(args[0]) || args[1] === "add" ? "admin" : "workspaces"}: `)) } });
+    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringMatching(new RegExp(`login --allow ${["create", "disable", "enable"].includes(args[0]) ? "admin" : "workspaces"}: `)) } });
     texts.add(error.message);
     expect(error).not.toHaveProperty("next");
     expect(rest.err).not.toMatch(/tenant|design/i);
@@ -391,6 +391,42 @@ it("members add names exactly one account where the server takes its ID", async 
   const unread = await add({ intercept: method => { if (method === "PUT") sent = true; else if (sent) return Response.json({}, { status: 500 }); } }, one.id, "--role", "admin");
   expect(unread).toMatchObject({ code: 0, value: { changed: true, member: { userId: one.id, role: "admin" } } });
   expect(role(one.id)).toBe("admin");
+});
+
+it("members add takes an address from somebody who administers only the workspace, and never looks among all accounts", async ({ server }) => {
+  const { ann, bo, role } = design(server), { state } = server, cy = state.account("Cy@example.com", { displayName: "Cy" }), dee = state.account("dee@example.com"), eve = state.account("eve@example.com", { emailVerified: false });
+  const token = state.empowered(["workspaces"], "ann@example.com");
+  const add = (options: Parameters<typeof administrator>[1], ...args: string[]) => workspace(server, { token, ...options })("members", "add", "design", ...args, "--json");
+  expect(await add({}, "cy@example.com", "--role", "admin", "--dry-run")).toMatchObject({ code: 0, value: { dryRun: true, before: { role: null }, member: { userId: null, email: "cy@example.com", role: "admin" }, notChecked: expect.stringMatching(/confirmed this address.*guest/), effects: expect.arrayContaining([expect.stringContaining("As an administrator they can")]) } });
+  expect((await workspace(server, { token })("members", "add", "design", "cy@example.com", "--dry-run")).out).toMatch(/^Nothing was sent\. This would happen:\nAdded as member: cy@example\.com\n/);
+  // Only an administrator of the server can look an ID up.
+  expect(await add({}, cy.id)).toMatchObject({ code: 2, error: { code: "usage", message: expect.stringContaining("by the email address") } });
+  for (const who of ["eve@example.com", "nobody@example.com"]) expect(await add({}, who), who).toMatchObject({ code: 1, error: { code: "not_found", message: expect.stringContaining("has to sign in once") } });
+  expect(await add({}, bo.id)).toMatchObject({ code: 0, value: { changed: false, member: { userId: bo.id } } });
+  expect(await add({}, "BO@example.com", "--role", "admin")).toMatchObject({ code: 1, error: { code: "already_member", message: expect.stringContaining(`members set --role admin tenant_1 ${bo.id}`) } });
+  expect([role(cy.id), role(eve.id)]).toEqual([null, null]);
+
+  // An older server only says "ok", a newer one also whom it took.
+  expect(await add({}, " cy@example.com ")).toMatchObject({ code: 0, err: "", value: { changed: true, before: { userId: cy.id, role: null, artifactCount: null }, member: { userId: cy.id, displayName: "Cy", role: "member", artifactCount: 0 } } });
+  state.features.push("exact-account");
+  expect(await add({}, "dee@example.com", "--role", "admin")).toMatchObject({ code: 0, value: { member: { userId: dee.id, role: "admin" } } });
+  expect([role(cy.id), role(dee.id)]).toEqual(["member", "admin"]);
+  expect(state.requests.filter(({ path }) => path.startsWith("/api/v1/admin/"))).toEqual([]);
+
+  const fay = state.account("fay@example.com"), gil = state.account("gil@example.com"), hal = state.account("hal@example.com");
+  let sent = false;
+  const unread = await add({ intercept: method => { if (method === "PUT") sent = true; else if (sent) return Response.json({}, { status: 500 }); } }, "fay@example.com");
+  expect(unread).toMatchObject({ code: 0, err: expect.stringContaining("reading it again failed"), value: { changed: true, member: { userId: fay.id, role: "member" } } });
+  const lost = await add({ intercept: refusing("PUT", () => new Response("", { status: 504 })) }, "gil@example.com");
+  expect(lost).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/gil@example\.com may be member in Design \(tenant_1\) now\. Look[^]*members list tenant_1/) } });
+  expect(role(gil.id)).toBeNull();
+  const guest = await add({ intercept: refusing("PUT", () => Response.json({ error: "Guest accounts cannot be added" }, { status: 403 })) }, "hal@example.com");
+  expect(guest).toMatchObject({ code: 1, error: { message: "error 403: Guest accounts cannot be added" } });
+  expect(role(hal.id)).toBeNull();
+
+  // Bo is only a member, and the server decides that itself.
+  expect(await workspace(server, { token: state.empowered(["workspaces"], "bo@example.com") })("members", "add", "design", "gil@example.com", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "role_required" } });
+  expect(role(ann.id)).toBe("admin");
 });
 
 it("members add adds nobody when the address belongs to another ID by then", async ({ server }) => {

@@ -5,6 +5,7 @@ import { definitions } from "@/lib/administration/policy";
 import { routes } from "../apps/api/src/http/listener";
 import { meanings, signIn } from "../cli/src/admin-config";
 import { buildProgram } from "../cli/src/cli";
+import { powerFor } from "../cli/src/powers";
 
 const TABLE = "cli/test/abilities.txt", GAPS = "cli/test/ability-gaps.txt", PAGE = "docs/CLI-COVERAGE.md";
 
@@ -84,6 +85,9 @@ function problems(table: Row[], gaps: Map<string, string>, code: Registered) {
       .map(item => `${item} is in ${TABLE} but not in the code: remove it there.`),
     ...table.flatMap(row => commandsOf(row).filter(command => !exists(command, code))
       .map(command => `"${row.ability}" is covered by "${command}", which does not exist: bring the command back or name the one that replaces it.`)),
+    // Whoever does not administer the server cannot get the power `admin`. `workspace list` only shows more with it.
+    ...table.filter(row => !/server admin|operator/.test(row.who) && commandsOf(row).length && commandsOf(row).every(command => command !== "workspace list" && ["admin", "download"].includes(powerFor(parse(command).name) ?? "")))
+      .map(row => `"${row.ability}" is for a ${row.who}, but each of its commands needs the power of an administrator of the server: let one of them work without it.`),
     ...missing(open, gaps.keys())
       .map(ability => `"${ability}" is a new gap: add a command for it, or, if the server part lands first, a line with the planned command in ${GAPS} and an issue.`),
     ...missing(gaps.keys(), open)

@@ -647,8 +647,7 @@ reslope access stop SLUG                                           # close the l
 - **`follow`** takes the shared folder first, then the shared library, then the sharing defaults of the owner. It gets the
   defaults of this moment. A server that is too old to compare is never asked to open the artifact to more people this way.
 - **`stop`** names how many independent links and roles end. They do not come back: `follow` or `set` later opens only the main
-  link. Only the owner and the operator token can do it here; administrators of the workspace or of the server can on the
-  website, and they can still open the artifact afterwards. Comments are turned off, and none are deleted.
+  link. Only the owner and the operator token can do it. Comments are turned off, and none are deleted.
 - **`explain`** changes nothing. With `--json`, `may` has each answer, `why` the reasons, `roles` your roles and through whom you
   have them, and `comments` what you may do in the discussion: with `--share-token` the one of that independent link, otherwise the
   one of the main link. `comments` and `may.comment` are `null` if the server hides the discussion, as it does from the operator token.
@@ -667,7 +666,7 @@ reslope audit SLUG                                             # what administra
 ```
 
 - **Roles:** `viewer`, `commenter`, `editor` and `admin`. An editor can also give and remove roles, except `admin`. Only the owner can
-  give, change or remove `admin` here, or the operator token; administrators of the workspace or of the server can on the website.
+  give, change or remove `admin` here, or the operator token.
   An `admin` also reads, closes and deletes the comments on every independent link, also on ended ones, without having the link.
 - **Only members of the artifact's workspace** can get a role, and no guests. For anybody else, use
   [`access links create --to EMAIL`](#independent-links). The owner has no role: see [Hand over an artifact](#hand-over-an-artifact).
@@ -1403,8 +1402,8 @@ reslope admin apply server.yaml --prune --yes
 
 `workspace list` shows everybody their own workspaces and roles, and an administrator of the server all of them. The rest
 needs [extra powers](#administer-under-your-own-name) or the operator token. With `--allow workspaces`, `show`, `rename`,
-[`defaults`](#defaults-of-a-workspace), and `members list`, `set` and `remove` work in the workspaces you administer. There, `set` and `remove` find a person only among the
-members. `create`, `disable`, `enable` and `members add` need `--allow admin`.
+[`defaults`](#defaults-of-a-workspace) and `members` work in the workspaces you administer. There, `set` and `remove` find a person only among the
+members, and `add` takes only an address. `create`, `disable` and `enable` need `--allow admin`.
 
 ```bash
 reslope workspace list
@@ -1430,6 +1429,9 @@ reslope workspace members remove design ben@example.com --yes
   another one. Nothing is deleted, and `enable` ends it. The built-in workspaces `init` and `anonymous` cannot be disabled.
 - **`members add`** takes an address or a user ID. The account needs a verified address. The server adds exactly this account, or
   nobody if the address is not theirs any more (exit code 4). Guests cannot be added.
+- **If you administer only the workspace,** `members add` takes the address, because you cannot look among all accounts. The server adds
+  the account that has confirmed it, the oldest if there are several, and the answer says which one. `--dry-run` cannot tell whether there is
+  one: see `notChecked`.
 - **A server without the feature `exact-account`** (see `server info`) adds by address alone. There the command also exits with 1
   if several accounts have verified the address. It reads the members afterwards: if somebody else was added, it exits with 4 and
   names both; if they cannot be read, it exits with 1.
@@ -1453,18 +1455,19 @@ reslope workspace members remove design ben@example.com --yes
 reslope workspace defaults show design
 reslope workspace defaults set design --audience team --comments on --dry-run
 reslope workspace defaults set design --viewers view
+reslope workspace defaults set design --viewers inherit    # follow the server again
 ```
 
 - **`--audience` and `--comments` are for new artifacts:** of everybody in the workspace who has no
   [defaults of their own](#what-new-artifacts-start-with), unless they choose the access when they publish. Existing artifacts keep theirs.
 - **`--viewers` changes existing artifacts too, at once,** whoever owns them. With `edit`, viewers may change the content and read its
-  source; `view` ends that, unless a role allows it. This counts for accounts that the main link lets in by itself
+  source; `view` ends that, unless a role allows it. `inherit` follows the default of the server, now and when it changes. This counts for accounts that the main link lets in by itself
   (`team`, `login`, `unlisted`, `public`), not for guests, people who came in with a passcode, or artifacts without an owner.
   Whoever can open an artifact can download it, with either setting.
   An artifact with a setting of its own (`reslope access SLUG --viewers`) keeps it.
 - **What you do not name stays.** `inherited` and `viewersInherited` say whether the value still comes from the server. Once a workspace
-  has its own audience and comments, the server offers no way back to that; for `viewers`, the settings in the browser do.
-- **It asks** if new artifacts would be open to more people, if the workspace followed the server until now, and always for `--viewers edit`. Without a terminal and with `--json`
+  has its own audience and comments, the server offers no way back to that; for `viewers`, `--viewers inherit` does.
+- **It asks** if new artifacts would be open to more people, if the workspace followed the server until now, and whenever viewers may edit after it. Without a terminal and with `--json`
   that needs `--yes` (otherwise exit code 2).
 - **Exit code 4:** the defaults changed before yours were sent, and nothing was saved. **Exit code 5:** `--viewers` is a request of
   its own. The first of the two was saved, and the second was not, or its answer was lost (`failed.maybeSaved`). What closes goes first: `--viewers view` before the audience and comments, `edit` after them.

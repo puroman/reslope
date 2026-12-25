@@ -38,7 +38,7 @@ it("set changes only what is named, sends it once, and asks for what opens more"
   design(server);
   const { state } = server, asked: string[] = [], no = { ask: async (question: string) => { asked.push(question); return "no"; } };
   expect(await defaults(server)("set", "design", "--json")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
-  expect(await defaults(server)("set", "design", "--viewers", "inherit", "--json")).toMatchObject({ code: 2, value: undefined });
+  expect(await defaults(server)("set", "design", "--viewers", "follow", "--json")).toMatchObject({ code: 2, value: undefined });
   expect(state.requests).toEqual([]);
   for (const args of [["--audience", "login"], ["--viewers", "edit"], ["--comments", "off", "--viewers", "edit"]]) {
     expect(await defaults(server)("set", "design", ...args, "--json"), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
@@ -60,6 +60,26 @@ it("set changes only what is named, sends it once, and asks for what opens more"
   const same = await defaults(server)("set", "design", "--viewers", "edit", "--audience", "private", "--comments", "off", "--json");
   expect(same).toMatchObject({ code: 0, value: { changed: false, audience: "private", viewers: "edit" } });
   expect(writes(server)).toHaveLength(5);
+});
+
+it("set --viewers inherit follows the server again, and asks if viewers may edit then", async ({ server }) => {
+  design(server);
+  const { state } = server, set = (...args: string[]) => defaults(server)("set", "design", ...args, "--json");
+  expect(await set("--viewers", "inherit")).toMatchObject({ code: 0, value: { changed: false, viewers: "edit", viewersInherited: true } });
+  await set("--viewers", "view");
+  expect(await set("--viewers", "inherit")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
+  expect(state.workspaceViewers.get("tenant_1")).toBe("view");
+  const { value } = await set("--viewers", "inherit", "--yes");
+  expect(value).toMatchObject({ changed: true, viewers: "edit", viewersInherited: true, before: { viewers: "view", viewersInherited: false }, effects: expect.arrayContaining(["Viewers may then change the content and read its source.", expect.stringContaining("follows the server")]) });
+  expect(JSON.stringify(value.effects)).not.toContain("Until now this followed");
+  expect(writes(server).slice(-1)).toEqual(["PUT tenant_1/viewer-access"]);
+  // Where the server says "view", it opens nothing, so nobody is asked, and it goes before what opens.
+  state.viewersDefault = "view";
+  await set("--viewers", "edit", "--yes");
+  expect(await set("--viewers", "inherit")).toMatchObject({ code: 0, value: { viewers: "view", viewersInherited: true } });
+  await set("--viewers", "edit", "--yes");
+  await set("--viewers", "inherit", "--audience", "login", "--yes");
+  expect(writes(server).slice(-2)).toEqual(["PUT tenant_1/viewer-access", "PUT tenant_1/sharing-defaults"]);
 });
 
 it("says first that a change for viewers counts for existing artifacts, and otherwise that they stay", async ({ server }) => {

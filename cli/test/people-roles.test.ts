@@ -119,7 +119,7 @@ it("only the owner and the operator token touch the role admin, and that is said
   for (const args of [["grant", slug, "--to", "bo@example.com", "--role", "admin"], ["grant", slug, "--to", "cy@example.com", "--role", "viewer"], ["revoke", slug, "--from", "cy@example.com"]])
     expect(await editor(...args), args.join(" ")).toMatchObject({ code: 1, out: "", err: expect.stringContaining("only its owner can give, change or remove the role admin") });
   expect(writes(server)).toEqual([]);
-  expect((await as(server)("grant", slug, "--to", ben, "--role", "admin", "--yes", "--json")).value).toMatchObject({ before: "editor", after: "admin", gained: [expect.stringMatching(/read, close and delete the comments on every independent link, also on ended ones/), "find it in access managed"], effects: expect.arrayContaining([expect.stringMatching(/only its owner can[^]*operator token[^]*on the website/)]) });
+  expect((await as(server)("grant", slug, "--to", ben, "--role", "admin", "--yes", "--json")).value).toMatchObject({ before: "editor", after: "admin", gained: [expect.stringMatching(/read, close and delete the comments on every independent link, also on ended ones/), "find it in access managed"], effects: expect.arrayContaining([expect.stringMatching(/only its owner can[^]*operator token of the server\.$/)]) });
   server.state.accounts = [{ id: account("bo@example.com"), email: "bo@example.com", emailVerified: true } as typeof server.state.accounts[number]];
   expect((await as(server, { token: undefined })("grant", slug, "--to", "bo@example.com", "--role", "admin", "--yes", "--json")).value).toMatchObject({ after: "admin", effects: expect.arrayContaining([expect.stringContaining("does not say here what else")]) });
 });

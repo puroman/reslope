@@ -259,7 +259,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` |  |
 | See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` |  |
 | Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` |  |
-| See and set whether viewers may edit | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
+| See and set whether viewers may edit, or follow the server | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
 | Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
 | Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` |  |
 | Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` |  |

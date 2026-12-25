@@ -1093,7 +1093,7 @@ export class Library {
     this.leave(account!, id);
     if (role) this.join(account!, id, role === "admin");
     this.note(id, "tenant.member.change", account!.id, role ?? "removed");
-    return json({ ok: true });
+    return json({ ok: true, ...this.features.includes("exact-account") && { userId: account!.id } });
   }
 
   private administerServer(area: string, input: { values: Record<string, string | number | null>; name: string; label?: string; revision: string; task: string; dryRun?: boolean }) {
