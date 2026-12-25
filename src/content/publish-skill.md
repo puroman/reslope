@@ -1234,10 +1234,10 @@ belongs to `anonymous`.
   browser**, then choose **Add to library**. Login alone leaves ownership untouched. The original cookie and
   account session matter. A saved token, browser storage value or share link cannot replace ownership proof.
 - For a lost browser, operator-created work or a historical unowned artifact, give the user the site address and
-  intended verified email for an administrator. **Administration → Sites → Assign owner** requires an active
-  account and cannot overwrite an owner. Email administrators can use the console without
-  `RESLOPE_PUBLISH_API_TOKEN`. Personal agent credentials don't confer these administrator powers. See
-  `SELFHOST.md` for administrator APIs.
+  intended verified email for an administrator. `reslope admin artifacts set-owner <slug> <email>` requires an
+  active account and cannot overwrite an owner. An administrator runs it after `reslope login --allow admin`,
+  without `RESLOPE_PUBLISH_API_TOKEN`. Credentials without the power `admin` cannot do this. See `SELFHOST.md`
+  for administrator APIs.
 - An existing owner transfers with `POST /api/v1/artifacts/<slug>/ownership` and `{"email":"<verified email>"}` to an
   active non-guest member of the same tenant. Check any owner-linked services again after transfer. The slug,
   versions, visibility and shares survive. Anonymous credentials retire. Never replace transfer with a fork and
