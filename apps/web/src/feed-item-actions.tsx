@@ -99,8 +99,8 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
     {move && <MoveSharingDialog slugs={move.slugs} folders={folders} initialFolderId={move.folderId} initialPreview={move.preview}
       onSaved={refresh} onClose={() => setMove(null)} />}
     {actions.deleteRequest && <ConfirmDialog danger title={t('Delete "{title}"?', { title: actions.deleteRequest.title })}
-      body={t("This site will no longer be accessible. Its files are retained temporarily according to the server's retention policy.")}
-      confirmLabel={t("Delete site")} onConfirm={actions.confirmDelete} onClose={actions.cancelDelete} />}
+      body={t("It leaves the library and its link stops working.")}
+      confirmLabel={t("Delete")} onConfirm={actions.confirmDelete} onClose={actions.cancelDelete} />}
   </>;
   return { render, dialogs, togglePin, share: (item: Item, anchor: HTMLElement) => setSharing({ item, anchor }) };
 }

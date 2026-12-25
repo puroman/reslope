@@ -45,7 +45,7 @@ Other names, such as `assets`, `room`, `sample`, `files` and `mcp`, return `null
 
 | Where | What works |
 | --- | --- |
-| Main link, share link, presentation | Everything the visitor may do |
+| Main link, share link | Everything the visitor may do |
 | Editor preview | `user`, `permissions` and reading data |
 | Feed picture | Reading data at the `view` level, without an identity |
 | Raw preview, downloaded file, another site | `null` |

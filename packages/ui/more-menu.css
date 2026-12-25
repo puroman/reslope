@@ -29,5 +29,4 @@
     backdrop-filter: var(--blur);
     box-shadow: var(--shadow-md);
   }
-  .overflow-menu:not(.is-sheet):has(.official-version-options) { box-sizing: border-box; width: min(340px, calc(100vw - var(--space-4))); min-width: 0; }
 }
