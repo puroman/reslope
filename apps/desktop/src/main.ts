@@ -12,11 +12,11 @@ import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { listen } from "./listener";
-import { createLocal, keepNamesHere } from "./local";
+import { createLocal, here, keepNamesHere, partition as herePartition } from "./local";
 import { nameOf } from "./names";
 import { askSignIn, fetchIn, platform } from "./network";
 import { read } from "./read";
-import { partition } from "./rules";
+import { mayRequest, partition } from "./rules";
 import { secretFiles } from "./secrets";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
@@ -41,14 +41,18 @@ if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages(
 
 async function start() {
   const { values } = parseArgs({ options: { server: { type: "string" }, "local-parts": { type: "string" } }, strict: false });
-  // Only for development and tests, until the app has screens for it. A packaged app never starts a library.
+  // Only for development and tests, until the app comes with the parts. A packaged app has no library.
   const parts = !app.isPackaged && typeof values["local-parts"] === "string" && values["local-parts"];
   if (parts) keepNamesHere();
   await app.whenReady();
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
   const cleanUp = await createCleanUp(join(data, "clean-up.json"));
   const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
-  const store = fileStore(join(data, "servers.json")), servers = await createServers(nameOf, store, secrets, removed);
+  const placeFile = join(data, "window.json"), before = readPlace(placeFile);
+  /** The library on this computer, as one more server in the list. Its address comes with each start. */
+  const library: Connection = { id: here, label: mac ? t("This Mac") : t("This computer"), baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
+  const store = fileStore(join(data, "servers.json"));
+  const servers = await createServers(nameOf, store, secrets, removed, parts ? { connection: library, about: t("Local library"), shown: before.here === true } : undefined);
   const signIn = createSignIn({ connections: servers.kept, platform });
   /** What the app itself asks for an account goes through its browser session, as what its page asks does. */
   const requests = createRequests({ connections: servers.kept, network: { send: (id, url, init) => fetchIn(partition({ id }, true))(url, init) }, signIn: {
@@ -59,12 +63,13 @@ async function start() {
     accounts: async () => {
       const list = (await servers.kept.list()).filter(({ id, account }) => account.subject && !cleanUp.get(id) && !expired.has(id));
       const signedIn = await Promise.all(list.map(({ id }) => secrets.has(id)));
-      return list.filter((_, index) => signedIn[index]);
+      return [...hereRuns() ? [library] : [], ...list.filter((_, index) => signedIn[index])];
     },
     ask: askUnread,
     changed: () => void state().then(ownView.sendState),
   });
-  const local = parts ? createLocal(parts, data, () => {}) : null;
+  const local = parts ? createLocal(parts, data, () => void hereChanged(), hereOpens) : null;
+  const hereRuns = () => local?.state().is === "running", hereAnswers = () => !!local?.answers();
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
   const views = new Map<string, ServerView>();
@@ -73,7 +78,7 @@ async function start() {
   const waits = new Map<string, number>();
   /** The accounts that a server did not sign in any more when the app last asked. */
   const expired = new Set<string>();
-  let shown: WebContentsView | undefined, covered = false, movedFrom = [0, 0];
+  let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
@@ -82,7 +87,7 @@ async function start() {
     return work;
   }
 
-  const placeFile = join(data, "window.json"), before = readPlace(placeFile), primary = screen.getPrimaryDisplay();
+  const primary = screen.getPrimaryDisplay();
   /** What the person has chosen on the page that was last on the screen. */
   let { theme } = before;
   /** Where the window is when it is not maximised. Linux can mix the two up while it changes, so a place counts only after a rest. */
@@ -144,12 +149,18 @@ async function start() {
     },
     retry: async () => {
       const id = (await servers.current())?.id;
+      // Only a start opens a session in the library.
+      if (local && id === here && (!hereRuns() || troubles.get(here) === "expired")) {
+        void local.start();
+        return true;
+      }
       const page = id && views.get(id);
       if (page) return page.retry();
       // One that has closed itself opens again.
       await update();
       return true;
     },
+    showLog: async () => { if (local) shell.showItemInFolder(local.log); },
     signIn: id => signInTo(id),
     addAccount: id => signInTo(id, true),
     signOut: async id => {
@@ -248,6 +259,8 @@ async function start() {
 
   /** Whether the server answers, and if so, which side is too old for the other. */
   async function reached(baseUrl: string): Promise<SessionState> {
+    // Another program can have its address.
+    if (baseUrl === library.baseUrl && !hereAnswers()) return "down";
     const result = await checkServer(baseUrl, true, read);
     return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
   }
@@ -295,7 +308,7 @@ async function start() {
   /** Asks for the list behind the bell of this account, only the unread ones. That marks nothing as read. */
   async function askUnread(id: string, baseUrl: string): Promise<Answer> {
     try {
-      const answer = await requests.fetchFor(id)(baseUrl + "/api/v1/notifications?unread=1", { signal: AbortSignal.timeout(15_000) });
+      const answer = await (id === here ? fetchIn(herePartition) : requests.fetchFor(id))(baseUrl + "/api/v1/notifications?unread=1", { signal: AbortSignal.timeout(15_000) });
       const page = answer.ok ? await answer.json() : null;
       return Array.isArray(page?.items) ? { count: page.items.length, more: !!page.nextCursor } : null;
     } catch (error) {
@@ -325,17 +338,24 @@ async function start() {
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
       const signedIn = person ? !cleanUp.get(id) && !expired.has(id) && await secrets.has(id) : undefined;
-      return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn ? unread.of(id) : undefined };
+      return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
-    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubles.get(shownId) ?? null;
-    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(),
+    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
+    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(),
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
+  /** Without the address, which no page of the app needs. */
+  function hereState() {
+    const now = local?.state();
+    return now?.is === "running" ? { is: now.is } : now;
+  }
+  /** While the library on this computer does not run, the app's own view is above its page, which stays as it is. */
+  const troubleOf = (id: string) => id === here && !hereRuns() ? "here" : troubles.get(id);
   const onScreen = () => [...views.values()].find(({ view }) => view === shown);
   /** The app's own view says why there is no page to show. */
   const front = () => {
-    const page = [...views].find(([id, { view }]) => view === shown && !troubles.has(id))?.[1].view;
+    const page = [...views].find(([id, { view }]) => view === shown && !troubleOf(id))?.[1].view;
     return covered || !page ? ownView.view : page;
   };
 
@@ -369,24 +389,61 @@ async function start() {
 
   /** Only the page on the screen is asked about its sidebar, and only while there is something to see. */
   function watchSidebar() {
-    for (const [id, { view, sidebar }] of views) sidebar.watch(view === shown && ["loading", undefined].includes(troubles.get(id)));
+    for (const [id, { view, sidebar }] of views) sidebar.watch(view === shown && ["loading", undefined].includes(troubleOf(id)));
+  }
+
+  /** The library on this computer has started, stopped or come a step further. */
+  async function hereChanged() {
+    if (hereRuns()) {
+      // The page can have found out that nothing answers, or that its session is lost.
+      if (!["loading", undefined].includes(troubles.get(here))) void views.get(here)?.retry();
+      if (onHere) return update();
+      void unread.look(true);
+    } else if (onHere) {
+      watchSidebar();
+      arrange();
+    }
+    ownView.sendState(await state());
+  }
+  /** Each start opens a session for the library's person. */
+  async function hereSession() {
+    const answer = hereRuns() && await fetchIn(herePartition)(library.baseUrl + "/api/v1/auth/me", {}).then(answer => answer.ok && answer.json()).catch(() => null);
+    return !answer ? "down" : answer.user ? "ready" : "expired";
+  }
+  /** At another address the library needs a new page, which the next update opens. The guard of the old one would also stop the request that opens the session. */
+  function hereOpens(address: string) {
+    if (address === library.baseUrl) return;
+    library.baseUrl = library.origin = address;
+    const view = views.get(here)?.view;
+    views.delete(here);
+    troubles.delete(here);
+    // Until the new page has its guard.
+    session.fromPartition(herePartition).webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !hereAnswers() || !mayRequest(url, address) }));
+    if (!view) return;
+    if (!window.isDestroyed()) window.contentView.removeChildView(view);
+    view.webContents.close();
   }
 
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
     const current = await servers.current(), kept = !!current && !!await servers.kept.get(current.id);
     if (window.isDestroyed()) return;
+    onHere = current?.id === here;
+    if (onHere && local?.state().is === "off") void local.start();
     // Nothing waits from here until the view is in `views`. Else two updates at once would open the server twice.
-    if (current && !views.has(current.id)) {
+    if (current && !views.has(current.id) && !(onHere && !hereRuns())) {
       const { id } = current;
-      const server: ServerView = createServerView(isolated, current, partition(current, kept), {
+      const server: ServerView = createServerView(isolated, { ...current }, id === here ? herePartition : partition(current, kept), {
         inFront: () => server.view === front(),
+        there: () => id !== here || hereAnswers(),
         reached: () => reached(current.baseUrl),
-        session: () => sessionOf(id),
+        session: () => id === here ? hereSession() : sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,
-        signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
-        switchAccount: () => { if (server.view === front()) ownView.show("switch-account"); },
+        signIn: () => {
+          if (server.view === front()) ownView.show("sign-in");
+        },
+        switchAccount: () => { if (server.view === front() && id !== here) ownView.show("switch-account"); },
         onSidebar: () => {
           if (views.get(id) !== server || server.view !== shown) return;
           takeTheme();
@@ -588,7 +645,8 @@ async function start() {
         page(t("Open in browser"), undefined, server => {
           const address = server.address();
           if (address) void shell.openExternal(address);
-        }, () => inFront() && !!onScreen()?.address()),
+          // The browser has no session in the library on this computer.
+        }, () => inFront() && !onHere && !!onScreen()?.address()),
         line,
         page(t("Actual size"), "CmdOrCtrl+0", zoom(0), inFront),
         page(t("Zoom in"), "CmdOrCtrl+Plus", zoom(0.5), inFront),
@@ -633,7 +691,7 @@ async function start() {
   window.on("resize", changed);
   window.on("close", () => {
     takePlace();
-    const last: Place = { bounds: place, maximized: window.isMaximized(), theme };
+    const last: Place = { bounds: place, maximized: window.isMaximized(), theme, ...onHere && { here: true } };
     leave("window", replaceFile(placeFile, JSON.stringify(last))).catch(() => {});
   });
   window.on("resize", arrange);
@@ -661,7 +719,6 @@ async function start() {
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
   unread.start();
-  void local?.start();
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
 

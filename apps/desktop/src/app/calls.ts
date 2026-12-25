@@ -1,4 +1,5 @@
 import type { Problem } from "../servers/check";
+import type { LocalState } from "../local/watch";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
 import type { Unread } from "../unread";
@@ -10,8 +11,9 @@ export type Show = Screen | "switch-account" | "next-part" | null;
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
  * the server ended the sign-in, or it cannot be used right now. `too-new` is a server that needs a newer app.
+ * `here` is the library on this computer while it does not run, and `State.here` says why.
  */
-export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "too-new" | "storage";
+export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "too-new" | "storage" | "here";
 
 /** An account, as far as the app knows. `signedIn` is missing where nobody has one, `expired` says that a sign-in ended without the person, and `unread` is missing until the server has said it. */
 export type Account = Entry & { signedIn?: boolean; expired?: boolean; unread?: Unread };
@@ -35,6 +37,8 @@ export interface State {
   /** When the server on the screen takes requests again, if it is busy and said so. */
   busyUntil?: number;
   mac: boolean;
+  /** How the library on this computer is, if the app has one. */
+  here?: Exclude<LocalState, { is: "running" }> | { is: "running" };
   /** The name of the password store on Linux. */
   keychain?: string;
 }
@@ -56,6 +60,8 @@ export interface Calls {
   remove(id: string): Promise<void>;
   /** Asks the current server again. False if it still cannot be used. */
   retry(): Promise<boolean>;
+  /** Shows the log of the library on this computer in its folder. */
+  showLog(): Promise<void>;
   /** Signs in to an account that is in the list. */
   signIn(id: string): Promise<void>;
   /** Signs in to the server of this connection as somebody who is not signed in there yet. */
@@ -85,7 +91,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
-  add: [], remove: [id], retry: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  add: [], remove: [id], retry: [], showLog: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {
