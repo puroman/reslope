@@ -65,14 +65,26 @@ it("gives an administrator of the workspace what the browser gives them, with a 
 });
 
 it("answers for an artifact of another workspace as for one that does not exist", async () => {
-  const { ada, away, sent, entries } = await start(), before = await state();
-  for (const [method, path, ...data] of calls) {
-    const [other, none] = [await send(method, admin(away.slug) + path, sent, ...data), await send(method, admin("nothing") + path, sent, ...data)];
-    expect([path, other.status, other.text]).toEqual([path, 404, none.text]);
-  }
-  // Belonging to that workspace is not enough either.
+  const { ada, away, sent, entries } = await start(), before = await state(), item = "UPDATE sites SET taken_down_at=$1, deleted_at=$2 WHERE slug=$3";
+  const same = async (moment: string) => {
+    for (const [method, path, ...data] of [...calls, ["PUT", "/sharing", "not JSON"], ["PUT", "/main-sharing", {}], ["PATCH", "/shares/nothing", {}], ["DELETE", "/bindings/nothing", {}]] as const) {
+      const [other, none] = [await send(method, admin(away.slug) + path, sent, ...data), await send(method, admin("nothing") + path, sent, ...data)];
+      expect([moment, method + path, other.status, other.text]).toEqual([moment, method + path, 404, none.text]);
+    }
+  };
+  await same("open");
+  // Belonging to that workspace, or owning the artifact, is not enough either.
   await rbacQuery("INSERT INTO tenant_members (user_id, tenant_id) VALUES ($1, 'studio')", [ada.id]);
-  expect((await send("GET", admin(away.slug) + "/sharing", sent)).status).toBe(404);
+  await same("as a member");
+  for (const [moment, down, deleted] of [["taken down", 1, null], ["deleted", null, 1]] as const) {
+    await rbacQuery(item, [down, deleted, away.slug]);
+    await same(moment);
+  }
+  await rbacQuery(item, [null, null, away.slug]);
+  const [{ owner_id: owner }] = await rbacQuery("SELECT owner_id FROM sites WHERE slug=$1", [away.slug]);
+  await rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug=$2", [ada.id, away.slug]);
+  await same("as the owner");
+  await rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug=$2", [String(owner), away.slug]);
   expect(await state()).toEqual(before);
   expect(await entries(away.slug)).toEqual([]);
 });
@@ -93,6 +105,28 @@ it("needs the power and the role, also when the role ends during the request", a
     expect(await state()).toEqual(before);
   }
   expect(brief(await send("GET", item + "/sharing", sent))).toEqual([403, "role_required"]);
+});
+
+it("stops when the artifact moves to another workspace, or the token loses the power, during the request", async () => {
+  for (const change of ["UPDATE sites SET tenant_id='studio' WHERE slug=$1 AND $2<>''", "UPDATE publish_tokens SET scopes='workspaces' WHERE $1<>'' AND id=$2"])
+    for (const moment of ["log", "transaction"]) for (const [method, path, ...data] of calls.filter(([method]) => method !== "GET")) {
+      const { mine, id, sent } = await start(), before = await state();
+      const run = () => rbacQuery(change, [mine.slug, id]);
+      if (moment === "log") log.then = run; else hook.writing = run;
+      expect([403, 404, 409], [change, moment, path].join()).toContain((await send(method, admin(mine.slug) + path, sent, ...data)).status);
+      expect(await state(), [change, moment, path].join()).toEqual(before);
+    }
+});
+
+it("gives an ordinary token and a browser nothing here, and a guest no more than the browser does", async () => {
+  const { ada, mine, sent } = await start(), item = admin(mine.slug) + "/sharing";
+  expect(brief(await send("GET", item, { ...(await token(ada)).headers, ...why }))).toEqual([403, "insufficient_scope"]);
+  // A browser uses the everyday addresses.
+  expect((await send("GET", item, { ...ada.headers, origin: home, ...why })).status).toBe(401);
+  vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "studio.example.net");
+  vi.stubEnv("RESLOPE_GUEST_SIGN_IN", "1");
+  const [everyday, power] = [await send("GET", `/api/v1/artifacts/${mine.slug}/sharing`, { ...ada.headers, origin: home, ...why }), await send("GET", item, sent)];
+  expect(power.status < 300, `${everyday.status} ${power.status}`).toBe(everyday.status < 300);
 });
 
 it("leaves the access alone while the artifact is taken down, as in the browser", async () => {
