@@ -1,10 +1,5 @@
 import { cn } from "../cn";
 
-/* Class lists that the setup page shares with the publishing reference in apps/web. */
-
-export const guidePage = "guide mx-auto max-w-[880px] pt-10 text-base text-foreground sm:pt-16 sm:text-sm";
-export const guideTitle = "m-0 text-[28px]/9 font-semibold tracking-(--tracking-display) text-balance sm:text-[32px]/10";
-
 /** The reference arrives as HTML from the server, so its elements are styled from the article. */
 export const prose = cn(
   "prose max-w-[46rem] text-base/6 sm:text-sm/6 [&>:first-child]:mt-0",

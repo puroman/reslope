@@ -1,4 +1,3 @@
-import { agentRecovery } from "@reslope/contracts/agent-recovery";
 import { createContext, useContext, type ReactNode } from "react";
 import { translator } from "../i18n";
 import { pageTitle } from "../page-title";
@@ -14,9 +13,5 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   return <>
     <title>{pageTitle(data, t)}</title>
     {children}
-    {data.errorStatus && <aside className="container">
-      <h2>{t("Agent access")}</h2>
-      <p>{agentRecovery(state.publicBase, data.errorStatus, t)}</p>
-    </aside>}
   </>;
 }

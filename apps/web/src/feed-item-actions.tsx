@@ -31,7 +31,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast }); }, [actions.toast, showToast]);
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
-  const [move, setMove] = useState<{ slugs: string[]; folderId: string | null; preview: SharingPreview } | null>(null);
+  const [move, setMove] = useState<{ slugs: string[]; folder: { id: string; name: string } | null; preview: SharingPreview } | null>(null);
   const moving = useRef(false);
   const pinning = useRef(false);
   async function togglePin(item: Pick<Item, "id" | "pinned">) {
@@ -54,13 +54,12 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
     }
     moving.current = true;
     try {
-      const body = { slugs: [item.id], folderId };
+      const body = { slugs: [item.id], folderId }, folder = folders.find(({ id }) => id === folderId) ?? null;
       const preview = await json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body });
-      if (preview.items.length) setMove({ ...body, preview });
+      if (preview.items.length) setMove({ slugs: body.slugs, folder, preview });
       else {
         await json("/api/v1/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
-        const name = folders.find(folder => folder.id === folderId)?.name;
-        actions.flash(name ? t("Moved to {name}", { name }) : t("Moved out of the folder"));
+        actions.flash(folder ? t("Moved to {name}", { name: folder.name }) : t("Moved out of the folder"));
         refresh();
       }
     } catch (error) {
@@ -81,8 +80,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const dialogs = <>
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
-    {move && <MoveSharingDialog slugs={move.slugs} folders={folders} initialFolderId={move.folderId} initialPreview={move.preview}
-      onSaved={refresh} onClose={() => setMove(null)} />}
+    {move && <MoveSharingDialog slugs={move.slugs} folder={move.folder} initialPreview={move.preview} onSaved={refresh} onClose={() => setMove(null)} />}
     {actions.deleteRequest && <ConfirmDialog danger title={t('Delete "{title}"?', { title: actions.deleteRequest.title })}
       body={t("It leaves the library and its link stops working.")}
       confirmLabel={t("Delete")} onConfirm={actions.confirmDelete} onClose={actions.cancelDelete} />}

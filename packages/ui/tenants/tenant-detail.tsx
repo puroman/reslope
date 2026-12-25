@@ -41,7 +41,7 @@ export function OrganisationPanels({ tenant, account, reading, onSaved }: { tena
       </div></TabPanel>
       <TabPanel value="settings"><div className="grid gap-8 pt-4" inert={reading}><div className="tenant-settings-sections grid gap-8">
         <BasicSettings tenant={tenant} edit={edit} />
-        <DefaultSharingSettings key={tenantId} tenant tenantId={tenantId} />
+        <DefaultSharingSettings key={tenantId} tenantId={tenantId} />
         <TenantViewerAccess key={`${tenantId}-viewers`} tenantId={tenantId} />
       </div></div></TabPanel>
     </Tabs>

@@ -1,4 +1,5 @@
 import { useUi } from "@reslope/ui/runtime";
+import { PageWorkspace } from "../page-workspace";
 import type { ShellPage } from "../presentation";
 import { OpenInBrowser } from "./open-in-browser";
 
@@ -6,5 +7,8 @@ import { OpenInBrowser } from "./open-in-browser";
 export function AgentPage({ data }: { data: Extract<ShellPage, { page: "agent-setup" | "agent-reference" }> }) {
   const { t } = useUi();
   const setup = data.page === "agent-setup";
-  return <OpenInBrowser title={t(setup ? "Setup" : "Full publishing guide")} href={setup ? "/for-agents" : "/for-agents/reference"} />;
+  const title = t(setup ? "Connect an agent" : "Full publishing guide");
+  return <PageWorkspace title={title} account={data.account}>
+    <OpenInBrowser title={title} href={setup ? "/for-agents" : "/for-agents/reference"} />
+  </PageWorkspace>;
 }
