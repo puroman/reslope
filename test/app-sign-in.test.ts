@@ -163,6 +163,28 @@ it("refuses somebody else, says who it was and revokes the new tokens only", asy
   expect(await attempt.finish(await browse(ada, attempt))).toMatchObject({ ok: true, value: { added: false } });
 });
 
+it("leaves a working sign-in alone when only a new account is wanted", async () => {
+  const { server, app, ada, connection } = await one(), ben = await server.person("Ben");
+  await app.open(connection.id);
+  const before = await app.connections.readTokens(connection.id);
+  const attempt = await app.start(server.baseUrl, { onlyNew: true, chooseAccount: true });
+  sent.length = 0;
+  expect(await attempt.finish(await browse(ada, attempt))).toEqual({ ok: false, reason: "already-signed-in", connection });
+  expect(count("/oauth/revoke")).toBe(1);
+  expect(await approvals(ada)).toHaveLength(1);
+  expect(await app.connections.readTokens(connection.id)).toEqual(before);
+  expect(await app.connections.list()).toEqual([connection]);
+  expect(await app.windowOf(ada, connection.id)).toBe(ada.id);
+  // "Try another account" uses the same address.
+  expect(await attempt.finish(await browse(ben, attempt))).toMatchObject({ ok: true, value: { added: true, connection: { account: { subject: ben.id } } } });
+  expect(await app.open(connection.id)).toEqual({ ok: true, value: { accountId: ada.id } });
+
+  // Nobody is signed in to a connection that was signed out, so this renews it.
+  await app.signOut(connection.id);
+  const again = await app.start(server.baseUrl, { onlyNew: true });
+  expect(await again.finish(await browse(ada, again))).toMatchObject({ ok: true, value: { added: false, connection: { id: connection.id } } });
+});
+
 it("tries twice to end the approval of a wrong account, and then gives up", async () => {
   const { server, app, connection } = await one(), ben = await server.person("Ben");
   const attempt = await app.start(server.baseUrl, { connectionId: connection.id });

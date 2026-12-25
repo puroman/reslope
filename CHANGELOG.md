@@ -26,6 +26,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
+- **Share changes nothing if somebody else changed access while you were reading its question.** This now also covers editing by link and "Restore default sharing". The dialog then shows the access as it is. ([#237](https://github.com/puroman/reslope/issues/237))
 - **The desktop app contacts only your servers.** On Linux and Windows it looked up a Google server at every start, for spell-check dictionaries. There is no spell checking on these two for now. ([#208](https://github.com/puroman/reslope/issues/208))
 - **The desktop app shows “Loading…” until a slow server answers.** Before, the page stayed blank. ([#209](https://github.com/puroman/reslope/issues/209))
 - **Back and Forward in quick succession no longer leave the desktop app's page empty or with an error.** ([#210](https://github.com/puroman/reslope/issues/210))

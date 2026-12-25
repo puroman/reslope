@@ -32,6 +32,8 @@ export type Failure = { ok: false } & (
   | { reason: "declined" }
   /** Somebody else signed in than the connection is for. Their new tokens were revoked. */
   | { reason: "wrong-account"; account?: Account }
+  /** With `onlyNew`: this person is signed in here already. That connection stays as it is, and the new tokens were revoked. */
+  | { reason: "already-signed-in"; connection?: Connection }
   /** Not the return this attempt waits for. Ignore it and keep listening. */
   | { reason: "invalid-return" }
   /** The code was not exchanged in time: start again. */
@@ -54,6 +56,8 @@ export interface Start {
   connectionId?: string;
   /** Let the person choose another account than the one the browser uses. */
   chooseAccount?: boolean;
+  /** Refuse a person who is signed in here already, instead of renewing their connection. */
+  onlyNew?: boolean;
 }
 
 export interface Attempt {
@@ -209,7 +213,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     return connection && subject && tokens ? { connection, subject, tokens } : null;
   }
 
-  async function start({ baseUrl: address, allowInsecureHttp, redirectUri, connectionId, chooseAccount }: Start): Promise<Attempt> {
+  async function start({ baseUrl: address, allowInsecureHttp, redirectUri, connectionId, chooseAccount, onlyNew }: Start): Promise<Attempt> {
     const { baseUrl, origin } = server(address, allowInsecureHttp);
     const verifier = base64url(platform.randomBytes(32)), state = base64url(platform.randomBytes(32));
     const challenge = base64url(await platform.sha256(Uint8Array.from(verifier, letter => letter.charCodeAt(0))));
@@ -248,6 +252,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
         const previous = await connections.readTokens(known.id);
         if (previous) {
           unlessCancelled();
+          if (onlyNew) return { ok: false, reason: "already-signed-in", connection: known };
           // Without its tokens nobody here could end the earlier approval and its session any more.
           const answer = await revoke(baseUrl, previous);
           if (answer?.status !== 200) return refusal(baseUrl, answer);
