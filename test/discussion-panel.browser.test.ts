@@ -210,12 +210,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
 
   describe("on a phone", () => {
     const phone = { width: 390, height: 844 };
-    it("is a sheet that a tap on the handle, the button or Enter opens fully", async () => {
+    it("is a sheet that a tap on the handle or Enter opens fully", async () => {
       await open(phone);
       expect(await mode()).toBe("peek");
       await pull(grabber, 0, 0);
       expect(await mode()).toBe("full");
-      await press("Collapse comments");
+      await pull(grabber, 0, 0);
       expect(await mode()).toBe("peek");
       await page.focus(grabber);
       await page.keyboard.press("Enter");
@@ -288,18 +288,18 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await visit();
       await page.waitForSelector(".comment-summary");
       await still();
-      /** How much height answers for an element, and whether its left and right edges are its own. */
+      /** How much height answers for an element, and whether 44px of the row, or its whole width, are its own. */
       const reach = (selector: string) => page.$eval(selector, node => {
         const { left, right, top, bottom } = node.getBoundingClientRect(), x = (left + right) / 2;
         const mine = (x: number, y: number) => node.contains(document.elementFromPoint(x, y));
         let height = 0;
         for (let y = Math.round(top) - 30; y < bottom + 30; y++) if (mine(x, y + 0.5)) height++;
         // The edge between two rows of pixels may count twice.
-        return { height: Math.min(height, 44), edges: [left + 1, right - 1].every(x => mine(x, (top + bottom) / 2)) };
+        return { height: Math.min(height, 44), wide: right - left > 43 && [left + 1, right - 1].every(x => mine(x, (top + bottom) / 2)) };
       });
-      const right = { height: 44, edges: true };
+      const right = { height: 44, wide: true };
       expect(await reach(grabber)).toEqual(right);
-      for (const label of ["Search", "List options", "Expand comments", "Close comments"]) expect([label, await reach(`[aria-label="${label}"]`)]).toEqual([label, right]);
+      for (const label of ["Search", "List options", "Close comments"]) expect([label, await reach(`[aria-label="${label}"]`)]).toEqual([label, right]);
       await page.$eval(".comment-summary", node => { (node as HTMLElement).click(); });
       await page.waitForSelector(".thread-passage");
       await still();
@@ -310,7 +310,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
     it("leaves the page dimmed only while it is fully open", async () => {
       await open(phone);
       expect(await page.$(".activity-scrim")).toBeNull();
-      await press("Expand comments");
+      await pull(grabber, 0, 0);
       await page.setViewport({ ...phone, height: 900 });
       await page.$eval(".activity-scrim", node => { (node as HTMLElement).click(); });
       await still();
@@ -338,7 +338,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
     await page.mouse.up();
     await pull(grabber, 0, -60);
     expect(await mode()).toBe("full");
-    await press("Collapse comments");
+    await pull(grabber, 0, 0);
     await pull(grabber, 0, -20, { release: false });
     await page.setViewport(desk);
     await still();

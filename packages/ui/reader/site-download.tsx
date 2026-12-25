@@ -62,7 +62,7 @@ export function DownloadDialog({ request, slug, versionId, onClose }: Props & { 
     <form className="grid gap-4 px-5 pt-4 pb-4" onSubmit={event => void download(event)}>
       <h2 id={titleId} className="m-0 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{t("Download")}</h2>
       <p className={noteClass}>{t("Uploaded archives keep their original format. Folders and other artifacts download as ZIP; documents include the original file in original/.")}</p>
-      {versionId ? <p className={noteClass}>{t("Downloads the saved version selected here.")}</p> : <>
+      {versionId ? <p className={noteClass}>{t("You get the version selected here.")}</p> : <>
         <label className={labelClass}><span>{t("Version")}</span>
           <Select value={selected} disabled={busy} onChange={event => { setSelected(event.target.value); setState({ error }); }}>
             <option value="">{t("Current version")}</option>

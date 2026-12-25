@@ -37,16 +37,16 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const share = data.page === "share" ? data.share : undefined;
   const publicShare = share?.kind === "read" && share.publicCard ? share : undefined;
   const shareDescription = publicShare ? publicShare.description
-    : share?.kind === "gone" ? null : t("Protected content for link recipients.");
+    : share?.kind === "gone" ? null : t("For people who have the link.");
   const descriptions = {
     account: null,
     "notification-target": null,
     administration: null,
-    "agent-setup": t("Send one address to your AI and it can publish front-end output as a link you can share and edit in place."),
+    "agent-setup": t("Give your agent one address, and it publishes its pages as links that you can share and edit."),
     "agent-reference": null,
-    home: t("A shared home for published pages, reports, and documents."),
-    authorize: t("Review a connection to your artifact account."),
-    activate: t("Authorize a terminal or agent session."),
+    home: t("Pages, reports and documents in one shared library."),
+    authorize: t("An app asks for access to your account."),
+    activate: t("Let a terminal or an agent use your account."),
     "main-passcode": null,
     "reader-denied": null,
     "reader-version-missing": null,
@@ -54,9 +54,9 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
     share: shareDescription,
     artifact: data.page === "artifact" ? data.artifact.description : null,
     gone: t("This artifact is no longer available."),
-    "not-found": t("Check the address or return to the home page."),
-    forbidden: t("You do not have access to this page."),
-    unavailable: t("The service is temporarily unavailable."),
+    "not-found": t("Check the address, or go to your library."),
+    forbidden: t("Your account cannot open this page."),
+    unavailable: t("The server cannot answer right now."),
   };
   const title = pageTitle(data, t);
   const description = descriptions[data.page];
@@ -68,8 +68,8 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
     data.page === "gone" || data.page === "not-found" || data.page === "reader-denied" || data.page === "reader-version-missing" || Boolean(share);
   const socialTitle = publicCard?.title ?? (protectedAddress ? name : title);
   const socialDescription = publicCard ? publicCard.description : protectedAddress
-    ? share?.kind === "gone" ? t("This link is no longer valid.")
-      : share ? t("Protected content for link recipients.") : t("Open the link to view it on {siteName}. You may need to sign in.", { siteName: name })
+    ? share?.kind === "gone" ? t("This link no longer works.")
+      : share ? t("For people who have the link.") : t("Open the link to view it on {siteName}. You may need to sign in.", { siteName: name })
     : description;
   const previewKey = data.canonicalUrl && publicCard?.imageKey;
   const size = previewKey ? BRAND_CARD_SIZE : brand.socialSize;

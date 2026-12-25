@@ -3,7 +3,7 @@ import { redirect, type LoaderFunction, type LoaderFunctionArgs, type RouteObjec
 import { Shell } from "./shell";
 import type { PageName } from "./presentation";
 
-type Load = (request: Request, page: PageName, identifier?: string, file?: string) => ReturnType<LoaderFunction>;
+export type Load = (request: Request, page: PageName, identifier?: string, file?: string) => ReturnType<LoaderFunction>;
 
 const parameters = (request: Request) => new URL(request.url).searchParams;
 

@@ -9,6 +9,7 @@ import { createBrowserRouter, redirectDocument } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { DocumentContext, type DocumentState } from "./document";
 import { localeFor } from "./i18n";
+import { keepLibrary } from "./keep-library";
 import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
 import { routes } from "./routes";
 import "./base.css";
@@ -31,19 +32,25 @@ if (marker || mayStartLogin) {
 }
 const standaloneDocument = Object.hasOwn(state.hydration.loaderData ?? {}, "share");
 listenForBackSteps();
-const router = createBrowserRouter(routes(async (request, page) => {
+const router = createBrowserRouter(routes(keepLibrary(async (request, page) => {
   if (standaloneDocument || page === "share" || page === "authorize" || page === "activate") return redirectDocument(request.url);
+  let errorStatus: number | undefined;
   try {
     const headers = new Headers({ accept: SHELL_MEDIA_TYPE });
     if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
     const response = await fetch(request.url, { headers, signal: request.signal });
-    if (response.headers.get("content-type") !== SHELL_MEDIA_TYPE) throw new Error("Missing web route data");
+    if (!response.ok) errorStatus = response.status;
+    if (response.headers.get("content-type") !== SHELL_MEDIA_TYPE) {
+      // Another page came instead, such as a sign-in in front of the app.
+      errorStatus ??= 401;
+      throw new Error("Missing web route data");
+    }
     return await response.json() as ShellPage;
   } catch (error) {
     if (request.signal.aborted) throw error;
-    return { page: "unavailable", locale: localeFor(document.documentElement.lang) ?? "en" } satisfies ShellPage;
+    return { page: "unavailable", locale: localeFor(document.documentElement.lang) ?? "en", errorStatus } satisfies ShellPage;
   }
-}), { basename: state.basename, hydrationData: state.hydration });
+}, () => router)), { basename: state.basename, hydrationData: state.hydration });
 
 hydrateRoot(document, (
   <DocumentContext.Provider value={state}>

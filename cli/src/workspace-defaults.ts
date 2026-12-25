@@ -5,7 +5,7 @@ import { changeOptions, existingStay, policyOptions, policyView, type Flags } fr
 import type { AdminTools } from "./admin-shared.js";
 import { audienceHelp, opensFurther, serverWord } from "./audience.js";
 import type { Session } from "./cli.js";
-import type { ReslopeClient, Workspace, WorkspacePolicy, WorkspaceViewers } from "./client.js";
+import type { ReslopeClient, ViewerAccess, Workspace, WorkspacePolicy, WorkspaceViewers } from "./client.js";
 import { policyText, samePolicy } from "./folder-sharing.js";
 import { oneLine, t } from "./i18n.js";
 import { tools } from "./library.js";
@@ -31,12 +31,13 @@ const lines = ({ policy, inherited, viewers }: State) => [
 /** `VIEWER_EDIT_PERMISSIONS` and `viewerEditSql` on the server. A download (`openExport`) asks only whether somebody may read. */
 const viewersReach = () => t("This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner. Whoever can open an artifact can download it, with either setting.");
 /** What the server does: `viewerEditSql` in src/lib/sharing-sql.ts asks at every request, `startMainLink` in src/lib/sharing/main.ts only once for each artifact. */
-const viewersEffects = (now: State, editing: "edit" | "view") => [
+const viewersEffects = (now: State, { choice, effective }: WorkspaceViewers) => [
   t("This also changes artifacts that exist already, at once and whoever owns them, except those with a setting of their own."),
-  t(editing === "edit" ? "Viewers may then change the content and read its source."
+  t(effective === "edit" ? "Viewers may then change the content and read its source."
     : "Viewers may then no longer change the content or read its source, unless a role allows it."),
   viewersReach(),
-  ...now.viewers.choice === "inherit" ? [t("Until now this followed the server. To follow it again, use the settings of the workspace in the browser.")] : [],
+  ...choice === "inherit" ? [t("From then on this follows the server: when its default changes, it changes here too, at once.")]
+    : now.viewers.choice === "inherit" ? [t("Until now this followed the server. To follow it again, use --viewers inherit.")] : [],
 ];
 const policyEffects = (now: State) => [
   t("Who can open it, and comments, count for new artifacts: of everybody in the workspace who has no sharing defaults of their own, unless they choose the access when they publish, or share the folder or library it goes into. A copy never opens further than its original, and artifacts of guest accounts stay private."),
@@ -76,28 +77,29 @@ export function workspaceDefaults(session: Session, workspace: Command, { say, s
     }));
 
   changeOptions(policyOptions(defaults.command("set").description(t("Choose the access that new artifacts in a workspace start with, and whether viewers may edit its artifacts")).argument("<workspace>", id))
-    .addOption(new Option("--viewers <right>", t("whether viewers may edit, and read the source; also changes existing artifacts")).choices(["view", "edit"])))
-    .addHelpText("after", "\n" + t("Audiences:") + "\n" + audienceHelp() + "\n\n" + t("With --viewers edit, viewers may change the content and read its source.") + " " + viewersReach() + "\n\n" + t("It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost."))
-    .action((word: string, { audience, comments, viewers, dryRun, yes }: Flags & { viewers?: "view" | "edit" }) => {
+    .addOption(new Option("--viewers <right>", t("whether viewers may edit, and read the source, or inherit to follow the server; also changes existing artifacts")).choices(["view", "edit", "inherit"])))
+    .addHelpText("after", "\n" + t("Audiences:") + "\n" + audienceHelp() + "\n\n" + t("With --viewers edit, viewers may change the content and read its source.") + " " + viewersReach() + "\n\n" + t("It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and whenever --viewers lets viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost."))
+    .action((word: string, { audience, comments, viewers, dryRun, yes }: Flags & { viewers?: ViewerAccess }) => {
       if (!audience && !comments && !viewers) usage("Give at least one of --audience, --comments and --viewers");
       return manage(async (c, rows) => {
         const row = await open(c, rows, word), now = await read(c, row), before = seen(row, now), command = next("workspace defaults show", row.id);
         const wanted = { audience: audience ? serverWord(audience) : now.policy.audience, comments: comments ? comments === "on" : now.policy.comments };
-        const policy = (audience || comments) && (now.inherited || !samePolicy(now.policy, wanted)) ? wanted : undefined, editing = viewers !== now.viewers.choice ? viewers : undefined;
+        const policy = (audience || comments) && (now.inherited || !samePolicy(now.policy, wanted)) ? wanted : undefined, editing: WorkspaceViewers | undefined = viewers && viewers !== now.viewers.choice ? { ...now.viewers, choice: viewers, effective: viewers === "inherit" ? now.viewers.inherited : viewers } : undefined;
         if (!policy && !editing) return emit({ ...before, changed: false, dryRun }, () => say([t("Nothing changed in {workspace}.", { workspace: name(row) }), ...lines(now)]));
 
         const change = policy && { text: t("new artifacts start with {policy}", { policy: policyText(policy) }), wanted: policyView(policy), unclear: { audience: null, comments: null, inherited: null, openToMore: null }, apply: (state: State): State => ({ ...state, policy, inherited: false }),
           send: () => c.setWorkspacePolicy(row.id, policy).then(answered => answered.policy && samePolicy(answered.policy, policy) ? answered : undefined) };
-        const right = editing && { text: viewersText({ choice: editing, effective: editing }), wanted: { viewers: editing }, unclear: { viewers: null, viewersInherited: null }, apply: (state: State): State => ({ ...state, viewers: { choice: editing, effective: editing } }),
-          send: () => c.setWorkspaceViewers(row.id, editing).then(answered => answered.choice === editing ? answered : undefined) };
+        const right = editing && { text: viewersText(editing) + (editing.choice === "inherit" ? " " + t("({origin})", { origin: origin(true) }) : ""), wanted: { viewers: editing.choice }, unclear: { viewers: null, viewersInherited: null }, apply: (state: State): State => ({ ...state, viewers: editing }),
+          send: () => c.setWorkspaceViewers(row.id, editing.choice).then(answered => answered.choice === editing.choice && answered.effective === editing.effective ? answered : undefined) };
         // What closes goes first. Otherwise new artifacts could open to more people while viewers may still edit.
-        const steps = (editing === "view" ? [right, change] : [change, right]).filter(step => !!step), after = steps.reduce((state, { apply }) => apply(state), now);
+        const steps = (editing?.effective === "view" ? [right, change] : [change, right]).filter(step => !!step), after = steps.reduce((state, { apply }) => apply(state), now);
         const openToMore = opensFurther(now.policy.audience, after.policy.audience), effects = [...editing ? viewersEffects(now, editing) : [], ...policy ? policyEffects(now) : [], ...closed(row)];
         const title = t("Defaults of {workspace}: {before} -> {after}", { workspace: name(row), before: stateText(now), after: stateText(after) }) + (openToMore ? "; " + t("new artifacts open to more people") : "");
-        if (openToMore || editing === "edit" || policy && now.inherited) await confirmation(yes ?? dryRun)([title + "?", ...effects]);
+        if (openToMore || editing?.effective === "edit" || policy && now.inherited) await confirmation(yes ?? dryRun)([title + "?", ...effects]);
         if (!dryRun) {
           // The server takes no condition with these changes, so this is as close as it gets.
-          if (JSON.stringify(seen(row, await read(c, row))) !== JSON.stringify(before)) throw new CliError("Nothing was changed. The defaults changed meanwhile, so look again.", EXIT.changed, { next: command });
+          const latest = await read(c, row);
+          if (JSON.stringify([seen(row, latest), latest.viewers.inherited]) !== JSON.stringify([before, now.viewers.inherited])) throw new CliError("Nothing was changed. The defaults changed meanwhile, so look again.", EXIT.changed, { next: command });
           const { doubt } = look(command), rest = steps.slice(1).map(({ text }) => " " + t("Not sent: {change}.", { change: text })).join("");
           let saved = now;
           for (const { text, wanted, unclear, apply, send } of steps) {

@@ -32,6 +32,7 @@ function administeredArtifact() {
   const item = "/api/v1/admin/artifacts/:slug", link = item + "/shares/:shareId";
   return {
     [item + "/download"]: { GET: withParams(adminArtifact.download) },
+    [item + "/versions"]: { GET: withParams(adminArtifact.versions) },
     [item + "/sharing"]: { GET: withParams(adminArtifact.readSharing), PUT: withParams(adminArtifact.changeSharing) },
     [item + "/main-sharing"]: { GET: withParams(adminArtifact.readMainLink), PUT: withParams(adminArtifact.changeMainLink) },
     [item + "/shares"]: { GET: withParams(adminArtifact.listLinks), POST: withParams(adminArtifact.createLink) },
@@ -79,6 +80,7 @@ export function accountRoutes() {
     "/api/v1/notifications/:id": { GET: withParam("id", notifications.readTarget) },
     "/api/v1/tenants": { GET: withRequest(organisations.list), POST: withRequest(organisations.create) },
     "/api/v1/tenants/:tenantId": { PATCH: withParam("tenantId", organisations.edit), GET: withParam("tenantId", organisations.details) },
+    "/api/v1/tenants/:tenantId/artifacts": { GET: withParam("tenantId", organisations.artifacts) },
     "/api/v1/tenants/:tenantId/members": { GET: withParam("tenantId", organisations.members), PUT: withParam("tenantId", organisations.changeMember) },
     "/api/v1/tenants/:tenantId/sharing-defaults": { GET: withParam("tenantId", tenantSharingDefaults.GET), PUT: withParam("tenantId", tenantSharingDefaults.PUT) },
     "/api/v1/tenants/:tenantId/viewer-access": { GET: withParam("tenantId", tenantViewerAccess.GET), PUT: withParam("tenantId", tenantViewerAccess.PUT) },

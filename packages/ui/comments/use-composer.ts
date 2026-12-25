@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useMemo, useSyncExternalStore } from "react";
-import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { browserRandomId } from "../browser-random-id";
 import { commentRequest } from "./comment-client";
 import { browserDrafts } from "./comment-drafts";
 import { createComposer, type Outbox } from "./core/composer";
-import type { DiscussionSource } from "./core/feed";
+import { threadWith, type DiscussionSource } from "./core/feed";
 import { uploadImage } from "./upload-image";
 import { browserClock } from "./use-discussion-feed";
 
@@ -15,14 +15,14 @@ function outbox(comments: string, source: DiscussionSource, shareToken?: string)
     async send(target, { body, format, mentions, images }, clientRequestId) {
       const text = { body, bodyFormat: format, mentions, attachmentIds: images.map(image => image.id) };
       if (target.kind === "create") {
-        return post<CommentThreadDetail>("", "POST", { ...text, scope: target.scope, anchor: target.anchor, clientRequestId });
+        const thread = await post<CommentThreadDetail>("", "POST", { ...text, scope: target.scope, anchor: target.anchor, clientRequestId });
+        return { thread, message: thread.messages.items.find(message => message.isRoot)! };
       }
-      const messages = `/${target.thread.thread.id}/messages`;
-      if (target.kind === "reply") await post(messages, "POST", { ...text, clientRequestId });
-      else await post(`${messages}/${target.message.id}`, "PATCH", { ...text, expectedRevision: target.message.revision });
-      return null;
+      const { thread } = target, messages = `/${thread.thread.id}/messages`;
+      return { thread, message: await (target.kind === "reply" ? post<CommentMessage>(messages, "POST", { ...text, clientRequestId })
+        : post<CommentMessage>(`${messages}/${target.message.id}`, "PATCH", { ...text, expectedRevision: target.message.revision })) };
     },
-    latest: async ({ thread, message }) => (await source.thread(thread.thread.id)).messages.items.find(item => item.id === message.id),
+    latest: async ({ thread, message }) => (await threadWith(source, thread.thread.id, message.id)).messages.items.find(item => item.id === message.id),
     upload({ siteId, versionId, entry }, file, progress) {
       const form = new FormData();
       form.set("scope", JSON.stringify({ siteId, versionId, entry }));

@@ -97,7 +97,7 @@ for (const mount of ["", "/migration"]) {
       await capture(member, mount, "reply");
 
       await openPage(owner, target.href);
-      const unavailable = 'main ::-p-aria([name="Access needs to be verified"][role="heading"])';
+      const unavailable = 'main ::-p-aria([name="Open the link first"][role="heading"])';
       await owner.waitForSelector(unavailable, { visible: true });
       assert.equal(await owner.$("iframe"), null);
       assert.ok(!(await owner.content()).includes(detailText));

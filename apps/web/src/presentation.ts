@@ -30,13 +30,14 @@ export type ShellPage = {
   canonicalUrl?: string;
   robots?: "noindex" | "noindex, nofollow";
 } & (
-  | { page: "home"; presentation?: Presentation }
+  /** `missed` is the part of the library that could not be loaded while this one was on the screen. */
+  | { page: "home"; presentation?: Presentation; missed?: { search: string; stepped: boolean } }
   | { page: "account"; account: BrowserAccount }
   | { page: "notification-target"; target: (BrowserNotificationTarget & { notificationId: string; userId: string; oidcEnabled: boolean }) | null }
   | { page: "agent-setup"; account: BrowserAccount; base: string }
   | { page: "agent-reference"; account: BrowserAccount; base: string; html: string }
   | { page: "authorize"; authorization: Exclude<BrowserAuthorization, { kind: "redirect" }> }
-  | { page: "activate"; identity: BrowserIdentity; code: string }
+  | { page: "activate"; identity: BrowserIdentity; identityDigest: string | null; code: string }
   | { page: "collection"; token: string }
   | { page: "share"; share: BrowserShare; token: string; version?: string; readerBinding?: string; unlockError?: "wrong" | "empty" | "slow" }
   | { page: "artifact"; artifact: ArtifactMetadata; previewFile?: string; readerBinding: string }
@@ -45,6 +46,8 @@ export type ShellPage = {
   | { page: "main-passcode"; slug: string; version?: string; error?: "wrong" | "empty" | "slow"; identity: BrowserIdentity }
   | { page: "administration" | "not-found" | "forbidden" | "gone" | "unavailable" }
 );
+
+export type HomePage = Extract<ShellPage, { page: "home" }>;
 
 export const SHELL_MEDIA_TYPE = "application/vnd.reslope.shell+json";
 export const READER_NAVIGATION_HEADER = "x-reslope-reader-navigation";

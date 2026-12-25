@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { createLog } from "../src/local/log";
 import { firstLine, run } from "../src/local/programs";
-import { Ended, reasons, watch, type LocalState, type Run, type Start } from "../src/local/watch";
+import { reasons } from "../src/local/reasons";
+import { Ended, watch, type LocalState, type Run, type Start } from "../src/local/watch";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 
