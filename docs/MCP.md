@@ -137,7 +137,7 @@ Reslope is its own authorization server. Clients discover it at `/.well-known/oa
 | Allowed clients | `RESLOPE_OAUTH_CLIENT_HOSTS` limits which hosts a client may return to. Empty means any. The [Reslope app](APP-SIGN-IN.md) is always allowed. |
 | Return addresses | HTTPS, a local listener, `cursor:`, `vscode:`, `vscode-insiders:` or an app scheme such as `com.example.app:`. Add others with `RESLOPE_OAUTH_APP_SCHEMES`. |
 
-Administrators can change the last three in **Administration → Settings**.
+Administrators can change the last three with `reslope admin config set`.
 
 ### Your rules for agents
 

@@ -43,7 +43,7 @@ const route = ({ slug }: Site) => ({ params: Promise.resolve({ slug }) });
 const fresh = async (site: Site) => (await getSite(site.id))!;
 const rights = async (who: Person | null, site: Site) => describePermissions(who ? who.request() : new Request(origin), await fresh(site));
 const open = (site: Site, audience: SharingPolicy["audience"]) =>
-  setMainLink(sql, site, { audience, comments: true }, { source: "manual", sourceId: null }, site.ownerId);
+  setMainLink(sql, site, { audience, comments: true }, { source: "manual", sourceId: null }, { userId: site.ownerId });
 async function edit(who: Person, site: Site, body: object = { content: "<h1>Changed</h1>" }) {
   const { currentVersionId } = await fresh(site);
   return saveEdit(who.request("POST", body, `?expected_version=${currentVersionId}`), route(site));
@@ -97,13 +97,13 @@ it("prefers the artifact's choice, then the workspace's, then the installation's
   expect(await may()).toBe(false);
   await setTenantViewerAccess(sql, site.tenantId, "edit", null);
   expect(await may()).toBe(true);
-  await setSiteViewerAccess(sql, site, "view", owner.id);
+  await setSiteViewerAccess(sql, site, "view", { userId: owner.id });
   expect(await may()).toBe(false);
   expect((await edit(member, site)).status).toBe(403);
   await setTenantViewerAccess(sql, site.tenantId, "view", null);
-  await setSiteViewerAccess(sql, site, "edit", owner.id);
+  await setSiteViewerAccess(sql, site, "edit", { userId: owner.id });
   expect(await may()).toBe(true);
-  await setSiteViewerAccess(sql, site, "inherit", owner.id);
+  await setSiteViewerAccess(sql, site, "inherit", { userId: owner.id });
   expect(await may()).toBe(false);
 });
 

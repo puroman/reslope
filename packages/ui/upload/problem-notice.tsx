@@ -5,7 +5,7 @@ import { UploadProblem, type QuotaDetails } from "./core/problem";
 
 export const problemFrom = (error: unknown, fallback: string) => error instanceof UploadProblem ? error : new UploadProblem("unknown", fallback);
 
-export const quotaTitle = ({ kind }: QuotaDetails) => kind === "sites" ? "You’ve reached your site limit" : "Not enough storage for this upload";
+export const quotaTitle = ({ kind }: QuotaDetails) => kind === "sites" ? "You have reached your artifact limit" : "Not enough space for this upload";
 
 function size(bytes: number) {
   const [unit, name] = bytes < 2 ** 20 ? [2 ** 10, "KB"] : bytes < 2 ** 30 ? [2 ** 20, "MB"] : [2 ** 30, "GB"];
@@ -24,8 +24,7 @@ export function ProblemNotice({ problem: { message, quota }, titled = true, agai
   return <Banner tone="danger" announce="assertive" icon={<AlertTriangle size={16} />} title={titled ? t(quotaTitle(quota)) : undefined}
     actions={<ButtonLink size="sm" component={Link} href="/?scope=owned">{t("View your artifacts")}</ButtonLink>}>
     <p className="m-0">{kind === "sites"
-      ? t("You’re using {used} of {limit} sites. Delete a site you no longer need, or publish a new version of an existing site.", { used, limit })
-      : t("You’re using {used} of {limit}; this upload needs {requested} more. Delete sites or trim files to free space.", { used: size(used), limit: size(limit), requested: size(requested) })}</p>
-    <p className="m-0 mt-2">{t("Capacity upgrades are in development.")}</p>
+      ? t("You have {used} of {limit} artifacts. Delete one, or upload this as a new version of another.", { used, limit })
+      : t("You use {used} of {limit}, and this upload needs {requested} more. Delete an artifact or upload smaller files.", { used: size(used), limit: size(limit), requested: size(requested) })}</p>
   </Banner>;
 }

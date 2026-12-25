@@ -36,7 +36,7 @@ The app runs once. A second start shows the window of the first.
 - **Who starts it.** Only a button in the app's own view opens the browser. When the interface asks for a sign-in, the app opens a new session by itself if your sign-in still holds. Otherwise it shows a screen with the button. Neither a server's view nor an uploaded page can open the browser for a sign-in.
 - **The way back.** The app listens on a free port of `127.0.0.1` for `GET /signed-in`, and answers with a small page of its own. Any program on this computer can find the port, so the app ignores every return without the secret `state` of this attempt. It stops listening when the attempt succeeds, fails or is cancelled, and after ten minutes.
 - **The tokens** stay in the main process. No page, address or log gets them. They are in one file for each connection in `sign-ins` in the app's data folder, encrypted with a key from the system's keychain. On Linux that is GNOME Keyring or KWallet. If the system has none, the app says so and does not sign in, because it never stores them as plain text.
-- **The session.** The server gives the interface a session cookie. It lies in the connection's own browser session on disk and is not encrypted, as in Electron by default. Page scripts cannot read it. The app checks the session on every page load. While a page is shown, what the interface asks for you waits until the app has made sure of the session, at most once a minute, or at once if the cookie has changed or the interface asks who is signed in, as it does when you come back to the window. If you sign out or remove the server meanwhile, it is never sent. If the session has ended, the app opens a new one, and the page with all you began in it stays. If the server ends a session within that minute, the request fails with a message, and the next one works. It renews the tokens about once a week.
+- **The session.** The server gives the interface a session cookie. It lies in the connection's own browser session on disk. A packed app encrypts it with the key from the system's keychain, and an app from the source does not. Page scripts cannot read it. The app checks the session on every page load. While a page is shown, what the interface asks for you waits until the app has made sure of the session, at most once a minute, or at once if the cookie has changed or the interface asks who is signed in, as it does when you come back to the window. If you sign out or remove the server meanwhile, it is never sent. If the session has ended, the app opens a new one, and the page with all you began in it stays. If the server ends a session within that minute, the request fails with a message, and the next one works. It renews the tokens about once a week.
 - **Whose request it is.** The main process adds [`Reslope-Account`](../../docs/API.md#say-which-account-a-request-is-for) to what the interface itself asks from `/api/v1`, never to requests of an uploaded page. If the session has ended, the server refuses the request, so nothing is published for nobody, and the app opens a new session or asks you to sign in. Servers up to 0.3.3 ignore the header and treat such a request like a visitor's. Left out are the addresses that the API names, and `/instance` and `/explore`, which the interface asks without its cookie.
 - **One more account.** For **Add account** the app asks the server to let you choose. If the person who then signs in is already there, the app ends the new sign-in and keeps the old one. It says “Signed in” in Settings from what it already knows, and asks the servers when you open Settings.
 - **What is unread.** The main process asks each server for the unread notifications of each account that is signed in, through that account's own browser session. It keeps only their number, 30 at most, and marks none as read. It asks at the start, after a switch, when you open the menu or Settings, when the window comes to the front, and otherwise about every five minutes. A server gets one question at a time, none before the time that it named, and fewer while it does not answer. While the computer sleeps the app asks nothing. A question can open a new session, as a page does, and it cannot make a sign-in last longer. If the server has ended the sign-in, the app finds out here.
@@ -44,6 +44,7 @@ The app runs once. A second start shows the window of the first.
 - **Signing out,** in Settings or in the interface, ends the sign-in on the server, and deletes the tokens and the cookies of that account only. The app shows at once that you are signed out, whatever the server answers. The account stays in the list.
 - **Removing an account** stops its requests and its page, ends the sign-in on the server, deletes the tokens, clears cookies and storage, and then deletes the entry in the list, in this order.
 - **What you ended stays ended.** Before the app asks the server to end a sign-in, it writes the connection's id to `clean-up.json` in its data folder. If the app quits or crashes in the middle, the next start finishes the work, and until then the connection opens no session. After you signed out, the entry stays until you sign in again, so the app can tell this from a sign-in that the server ended. The app asks the server once and waits 15 seconds at most. Then it deletes the tokens in any case, and without an answer the approval stays on the server until it runs out.
+- **Closing the window** on macOS only hides it. The page, an upload, a sign-in, the questions about what is unread and the library on this computer go on. A click in the Dock, a second start of the app, a finished sign-in, a download that starts, and the servers, "Settings…" and "Add server…" in the menu bar show the window again, with the page as you left it. A window that was in full screen comes back without it. On Linux, where an app without a window can be hard to find again, closing the window quits.
 - **Quitting** closes the window at once. The app itself ends when the work in progress is done, after 3 seconds at most.
 
 `src/sign-in/flow.ts` holds the steps, `src/listener.ts` the way back, `src/secrets.ts` the encrypted files, `src/network.ts` the requests, `src/unread.ts` when to ask what is unread and `src/clean-up.ts` the list of what still has to end.
@@ -162,11 +163,47 @@ bun run --cwd apps/desktop parts
 | `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
 | `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |
 
-The app will carry the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
+The packed app carries the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
 
 The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
 
 `parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until its notices are there: `parts/licenses/bun-<version>.md` is `LICENSE.md` from Bun's repository.
+
+## Packing the app
+
+This makes the app as people will install it, for the computer you are on, and tries it. It makes the parts first, so that none of them is an old one:
+
+```sh
+bun run --cwd apps/desktop package
+```
+
+It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no update yet. On macOS its signature names no developer, so it is for this computer only.
+
+`package/package.mjs` uses `@electron/packager`, which Electron's own tools are built on. Electron itself comes from its releases on GitHub, and has to have the SHA-256 that its npm package names. The test runs a second app that differs only in its first file, so that nothing shows on the screen.
+
+`fuses` in the same file says what Electron allows in the packed app. It cannot run as Node, and takes no `NODE_OPTIONS` and no debugger for its main process. It does not start with Chromium's switches for remote debugging and for a log of the network, which no fuse covers. That closes only the easy ways to read a session: a program that runs as you can still do worse. It loads its code only from the archive, and on macOS only if that has not changed. Cookies that an older app wrote without encryption stay valid. An app from the source cannot read encrypted ones, and opens new sessions with its sign-ins.
+
+On Linux without a keyring, Chromium encrypts the cookies with a key that is the same everywhere, so they are not protected there. On macOS, an app that you packed yourself can ask for the keychain again after each build, because its signature is a new one.
+
+`package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. As long as the signature names no developer, all of them may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together.
+
+The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
+
+`identifier` in `package/package.mjs` is the app's name for macOS. It can change until the first signed release. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
+
+### The files that people download
+
+After `package`, this puts the app into a disk image and a ZIP on macOS, or into a `.deb` on Linux, and compares what is inside with the app:
+
+```sh
+bun run --cwd apps/desktop installers
+```
+
+They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`.
+
+The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope`, the icon and the entry in the menu in their usual places. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. Removing the package removes the profile, but never your data folder with the library.
+
+`package/installed.test.mts` starts the installed app on a system with that rule. Only the workflow runs it, because it needs the package installed.
 
 ## The keeper of the database
 
@@ -178,7 +215,7 @@ The app has to give the database a new, private folder for its socket at each st
 
 ## Running a library on this computer
 
-`src/local` starts the keeper with the database, then the server, and watches them. The app has no screen for it yet, so nothing starts it but a switch, which a packaged app ignores:
+`src/local` starts the keeper with the database, then the server, and watches them. A packed app has the parts inside. From the source, a switch says where they are, and without it there is no "This Mac", or "This computer" on Linux, in the switcher:
 
 ```sh
 bun run --cwd apps/desktop parts
@@ -186,12 +223,17 @@ bun run --cwd apps/desktop dev -- --local-parts=parts/dist/local
 ```
 
 - **In the app's data folder.** `library` holds the database, the files and the address, for this person only. Only the first start makes something there: it makes the database beside its place and renames it when it is whole. Later starts repair and remove nothing. If the database is gone but the files are there, the app does not make a new one. `this-computer.log` has what the app, the database and the server say, up to 1 MB.
+- **Its place in the app** is the first in the switcher, in the menu "Servers" and for the number keys. Nothing starts before a person chooses it. From then on it runs until the app quits, also behind a server, and the next start of the app starts it only if it was on the screen. Its page is the app's interface in a view like a server's, with a browser session of its own and no preload script. It cannot be removed, and it has no sign-in: if the session is lost, "Sign in" starts the library again, because each start opens one, and the page stays as it was. If another program has taken the port during a restart, the library gets another address, and with it a new page.
+- **In Settings** it has a part of its own: how it is and since when, "Restart", the log, and the data folder with what it takes and what is free on its disk.
+- **Opening at login** is a switch there, on macOS only, and it is off until a person turns it on. Turning it on needs a library, turning it off does not. The app then starts the library without a window, also if a server was on the screen last. If the library does not start or stops for good while there is no window, the window comes up and says why. It is a login item of the system, so macOS can ask for an approval, and it works reliably only in a signed and notarised app.
 - **States.** `starting`, `running` and `stopped`, with a reason: the disk is full, another copy of the app has the library open, a newer version has used it, a part of the app is missing or damaged, or something else, which the log explains. After a failure the app starts everything again, up to three times and after longer pauses. It does not when another try would end the same way. A library that is in use can belong to this app's last run, which may still be ending, so the app waits up to 30 seconds for that one.
 - **Quitting** closes the window at once, stops the server and then the database, and waits 15 seconds at most. A server that hangs is killed after 6 seconds. The database goes on ending without the app if it needs longer, and then the keeper uses force. The log says when a stop was not clean.
 - **The address** is a name of its own under `reslope.localhost` with a port that is kept, so the browser storage stays. Another program can have the port, and then the app takes a new one and keeps that. The app makes Chromium look for these names only at 127.0.0.1, because another program could answer at `::1`.
-- **The session.** The server's proof goes from its pipe into a browser session that only the library has, and nowhere else.
+- **The session.** The server's proof goes from its pipe into a browser session that only the library has, and nowhere else. From the moment when the library's server ends or is asked to end, nothing is sent to its address, because another program can have the port. After a crash the system tells the app a moment later, and a request in that moment can still leave. The next start ends the session that such a request shows.
 
-`bun run --cwd apps/desktop test` checks the states with programs that only pretend. After `parts`, this runs the real ones, kills each of them, fills a small disk (on macOS) and starts the app itself:
+While it does not run, the app's own view shows the steps of the start, or why and when it stopped, and the page waits behind that as the person left it.
+
+`bun run --cwd apps/desktop test` checks the states with programs that only pretend, and `test:electron` their screens. After `parts`, this runs the real ones, kills each of them, fills a small disk (on macOS) and starts the app itself:
 
 ```sh
 bun run --cwd apps/desktop test:local

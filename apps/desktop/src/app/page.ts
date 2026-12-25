@@ -1,7 +1,8 @@
 import { translatorFor } from "@reslope/contracts/i18n";
-import type { Account, Bridge, Screen, State, Trouble } from "./calls";
+import type { Account, Bridge, LibraryFacts, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
+import { reasons, type Reason } from "../local/reasons";
 
 declare global { interface Window { reslope: Bridge } }
 /** Drawings from lucide-react, put in by build.mjs. */
@@ -116,7 +117,11 @@ function openServer(id: string) {
 }
 
 /** The person picks one of the accounts on this server. If there is no other one, they add one. */
-function switchAccount() {
+async function switchAccount() {
+  const mine = turn;
+  // An account can have left the list a moment ago, and with one alone there is nothing to choose.
+  await refresh();
+  if (mine !== turn) return;
   const server = current();
   if (server?.shared) toggleMenu(true);
   else if (server) void signIn(() => app.addAccount(server.id), server, true);
@@ -307,7 +312,10 @@ function ask(what: "remove" | "sign-out", id: string) {
 
 /** After the person signed out, or after the server ended the sign-in. */
 function signedOut(expired: boolean) {
-  const { id = "", name = "", account = "" } = current() ?? {};
+  const { id = "", name = "", account = "", here } = current() ?? {};
+  if (here) return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
+    h("p", {}, t("The library doesn’t know this app any more. Signing in starts the library again, and your page stays as it is.")),
+    h("div", { class: "acts" }, mainButton(t("Sign in"), () => void tryAgain())));
   return card(...expired
     ? [glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
       h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account }))]
@@ -316,19 +324,91 @@ function signedOut(expired: boolean) {
   h("div", { class: "acts" }, signInButton(), button(t("Remove"), "btn ghost", () => ask("remove", id))));
 }
 
+const pick = (drawing: string, label: string, about: string, click: () => void, first = false) => h("button", { type: "button", class: "pick", "data-first": first, click }, icon(drawing, 18),
+  h("span", {}, h("b", {}, label), h("small", {}, about)), icon("chevron-right"));
+
+/** What the main process has last said about the library's folder and the login. */
+let facts: LibraryFacts | null = null;
+/** The person has turned on the opening at login, and it was still off after that. */
+let refused = false;
+async function learn(turnedOn = false) {
+  facts = await app.library();
+  refused = facts?.login === "off" && (refused || turnedOn);
+  // A form keeps what was typed in it.
+  if (screen !== "add") draw();
+}
+const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1e9).toFixed(1).replace(".0", "") }) : t("{size} MB", { size: Math.round(bytes / 1e6) });
+
+/** The library on this computer in Settings. */
+function librarySection({ id, name }: Account) {
+  const now = state.here ?? { is: "off" as const };
+  const [title, about] = now.is === "running" ? [t("The library is running"), t("Since {time}", { time: moment(now.since) })]
+    : now.is === "starting" ? [t("The library is starting…"), t("This usually takes a few seconds.")]
+    : now.is === "stopped" ? [ran(now.reason) ? t("The library stopped at {time}", { time: moment(now.at) }) : t("The library is not running"), reasons[now.reason]]
+    : facts?.folder ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
+  const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap whole" }, h("b", {}, title), h("small", {}, about)), ...rest);
+  const { login, folder, used, free } = facts ?? {};
+  const space = [used !== undefined && t("{size} used", { size: used < 1e6 ? t("Less than 1 MB") : size(used) }), free !== undefined && t("{size} free on this disk", { size: size(free) })];
+  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, name), h("p", {}, t("Your library on this computer. It works without a server and without internet.")))),
+    h("div", { class: "rows" },
+      row(id, h("span", {}, h("i", { class: "light " + now.is, "aria-hidden": "true" }), title), about,
+        (folder || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
+        now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
+          : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" })),
+      folder && row("folder", folder, space.filter(Boolean).join(", "), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
+      state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : refused ? t("macOS has not allowed this. Look under Login Items in System Settings.")
+        : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
+      login === "approval" && button(t("Open System Settings"), "btn sm", () => void app.approveLogin()),
+      h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(!!login && login !== "off"), "aria-label": t("Open Reslope when you log in"), disabled: !login || login === "off" && !folder,
+        click: () => void app.openAtLogin(login === "off").then(() => learn(login === "off")) }))),
+    folder && h("p", { class: "note" }, t("Include the data folder in your backups. Quit Reslope before you copy it by hand.")));
+}
+
+/** With the other reasons it did not run, so there is no time to tell. */
+const ran = (reason: Reason) => !["in-use", "newer", "parts"].includes(reason);
+
+/** The library on this computer while it does not run. */
+function hereScreen() {
+  const now = state.here, name = current()?.name ?? "";
+  if (now?.is === "stopped") {
+    const time = clock(now.at), { reason, restarts } = now;
+    const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
+    return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
+      h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog()), facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+      reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
+  }
+  const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
+  const steps = [
+    ["folder", first ? t("Data folder created") : t("Data folder found")],
+    ["database", first ? t("Creating the database") : t("Starting the database")],
+    ["library", t("Opening the library")],
+  ], at = steps.findIndex(([name]) => name === step);
+  return card(glyph("laptop"), h("h1", {}, first ? t("Setting up your library") : restart ? t("Starting {name} again", { name }) : t("Starting {name}", { name })),
+    first ? h("p", {}, state.mac ? t("Reslope keeps a library on this Mac. It works without a server and without internet.") : t("Reslope keeps a library on this computer. It works without a server and without internet."))
+      : restart ? h("p", {}, t("It stopped by itself. This is restart {count} of 3.", { count: restart }))
+      : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
+    h("ul", { class: "steps" }, ...steps.map(([, label], index) =>
+      h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))));
+}
+const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+/** With the day, unless it is today. */
+const moment = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
 const screens = {
-  welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, t("Add a server to see your team’s work.")),
+  here: hereScreen,
+  welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, state.here ? t("Keep a library on this computer, or add a server to see your team’s work.") : t("Add a server to see your team’s work.")),
     state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
-    h("div", { class: "rows clip" }, h("button", { type: "button", class: "pick", "data-first": true, click: () => go("add") }, icon("server", 18),
-      h("span", {}, h("b", {}, t("Add a server")), h("small", {}, t("You need its address and an account"))), icon("chevron-right")))),
+    h("div", { class: "rows clip" }, pick("server", t("Add a server"), t("You need its address and an account"), () => go("add"), true),
+      ...state.servers.filter(({ here }) => here).map(({ id, name }) => pick("laptop", name, t("Works without a server and without internet"), () => openServer(id))))),
   add: addScreen,
   "sign-in": signInScreen,
   // Nothing to press. It appears only when the page takes a while.
   loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
-  ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, t("This can happen when the computer runs out of memory. The server isn’t affected.")),
+  ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, current()?.here ? t("This can happen when the computer runs out of memory. Your library isn’t affected.") : t("This can happen when the computer runs out of memory. The server isn’t affected.")),
     h("div", { class: "acts" }, retryButton(t("Reload page")))),
-  down: () => card(glyph("cloud-off", "warn"), h("h1", {}, t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
-    h("div", { class: "acts" }, retryButton(t("Try again")))),
+  down: () => card(glyph("cloud-off", "warn"), h("h1", {}, current()?.here ? t("The library doesn’t answer.") : t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
+    h("div", { class: "acts" }, retryButton(t("Try again")), current()?.here && button(t("Show log"), "btn", () => void app.showLog()))),
   "signed-out": () => signedOut(false),
   expired: () => signedOut(true),
   busy: () => stopped("busy"),
@@ -336,11 +416,11 @@ const screens = {
   "too-new": () => stopped("too-new"),
   storage: () => stopped("storage"),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
-    h("div", { class: "scroll" }, h("div", { class: "col" },
+    h("div", { class: "scroll" }, h("div", { class: "col" }, ...state.servers.filter(({ here }) => here).map(librarySection),
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
         : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      ...Map.groupBy(state.servers, ({ address }) => address).values().map(serverSection)))),
+      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection)))),
 };
 
 /** A server with its accounts. */
@@ -365,7 +445,7 @@ function strip() {
   const server = current();
   if (screen) {
     return h("header", { class: "strip" }, h("button", { type: "button", class: "back", click: () => go(null) }, icon("arrow-left", 14),
-      h("span", {}, server ? t("Back to {name}", { name: server.name }) : t("Back"))));
+      h("span", {}, !server ? t("Back") : server.here ? t("Back to the library") : t("Back to {name}", { name: server.name }))));
   }
   // Two servers can have the same name, and then only the address tells them apart.
   const namesake = server && state.servers.some(({ name, address }) => name === server.name && address !== server.address);
@@ -378,14 +458,18 @@ function strip() {
 
 /** For the tooltip, because the strip and the menu cut off what is too long. */
 const inFull = ({ name, address, account }: Account) => [name, address !== name && address, account].filter(Boolean).join(" · ");
-/** What an account wants to tell the person: that it needs them, or what is unread. */
-function news({ signedIn, expired, unread }: Account): [kind: "alert" | "unread", text: string] | null {
+/** What an account wants to tell the person: that it needs them, or what is unread. The last two are about the library on this computer, and only the menu has them. */
+type News = "alert" | "unread" | "busy" | "off";
+function news({ signedIn, expired, unread, here }: Account): [kind: News, text: string] | null {
+  if (here && state.here?.is === "stopped") return ["alert", t("Stopped at {time}", { time: clock(state.here.at) })];
+  if (here && state.here?.is === "starting") return ["busy", t("Starting")];
+  if (here && state.here?.is === "off") return ["off", t("Not running")];
   if (signedIn === false) return ["alert", expired ? t("Session expired") : t("Signed out")];
   if (!unread?.count) return null;
   const { count, more } = unread;
   return ["unread", count === 1 && !more ? t("1 unread mention or reply") : t("{count} unread mentions and replies", { count: more ? count + "+" : count })];
 }
-const mark = (kind: "alert" | "unread") => kind === "alert" ? icon("triangle-alert", 13, "alert") : h("i", { class: "dot" });
+const mark = (kind: News) => kind === "off" ? null : kind === "busy" ? icon("loader-circle", 13) : kind === "alert" ? icon("triangle-alert", 13, "alert") : h("i", { class: "dot" });
 /** A long account goes on in the next line at its "@". */
 const breakable = (account: string): Child[] => account.split(/(?=@)/).flatMap((part, index) => index ? [h("wbr"), part] : [part]);
 
@@ -460,7 +544,7 @@ function markNews(within: ParentNode) {
   };
   if (name && server) {
     // The strip tells about the other accounts only. The page itself has a bell.
-    const others = state.servers.filter(other => !other.current).map(other => [other.title, ...news(other) ?? []]).filter(({ length }) => length > 1);
+    const others = state.servers.filter(other => !other.current).map(other => [other.title, ...news(other) ?? []]).filter(([, kind]) => kind === "alert" || kind === "unread");
     name.title = [inFull(server), ...others.map(([title, , text]) => `${title}: ${text}`)].join("\n");
     fill(name.querySelector(".marks")!, ...(["alert", "unread"] as const).map(kind => others.some(([, other]) => other === kind) && mark(kind)));
   }
@@ -471,7 +555,10 @@ function markNews(within: ParentNode) {
     if (account?.shared) row.setAttribute("aria-description", text ?? "");
   }
 }
-let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: Step | undefined;
+/** Says how the library's start goes. It always stays in place, because a screen reader reads only what changes in an element that it knows. */
+const said = h("div", { class: "said", role: "status" });
+document.body.append(said);
+let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
   const name = showing(), asks = dialog();
@@ -487,29 +574,39 @@ function draw() {
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
   for (const part of [document, ...parts]) markNews(part);
+  /** The same button in a new part. Two servers have the same ones, so the row and the whole name count. */
+  const named = (button: Element) => (button.closest<HTMLElement>("[data-id]")?.dataset.id ?? "") + " " + (button.ariaLabel ?? button.textContent);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
   const top = document.querySelector(".scroll")?.scrollTop ?? 0, at = rows().findIndex(row => row.contains(focused)), id = rows()[at]?.dataset.id;
-  const old = [...document.body.children];
+  const old = [...document.body.children].filter(part => part !== said);
   for (const [index, part] of parts.entries()) {
-    if (!old[index]) document.body.append(part);
+    if (!old[index]) said.before(part);
     else if (!old[index].isEqualNode(part)) old[index].replaceWith(part);
   }
   for (const left of old.slice(parts.length)) left.remove();
+  const words = [...document.querySelectorAll("[data-say]")].map(({ textContent }) => textContent).join(". ");
+  if (said.textContent !== words) said.textContent = words;
   // Settings stays where it was, also when a row changes or goes.
-  if (name === "servers" && name === drawn) {
-    document.querySelector(".scroll")!.scrollTop = top;
-    const buttons = (rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1)))?.querySelectorAll("button") ?? [];
-    if (at >= 0 && document.activeElement === document.body) ([...buttons].find(({ ariaLabel }) => ariaLabel === focused?.ariaLabel) ?? buttons[0])?.focus();
+  if (name === "servers" && name === drawn) document.querySelector(".scroll")!.scrollTop = top;
+  // And the keyboard goes on at the same button, or in the same row, or in the next one.
+  if (name === drawn && focused instanceof HTMLButtonElement && document.activeElement === document.body) {
+    const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
+    ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
   const cover = menu || !!screen;
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
-  const step = name === "sign-in" ? signingIn()?.step : undefined;
+  const step = name === "sign-in" ? signingIn()?.step : name === "here" ? state.here?.is : undefined;
   if (!menu && (name !== drawn || step !== drawnStep && document.activeElement === document.body)) focusFirst();
+  const learns = state.here && (name === "servers" || name === "here") && (name !== drawn || state.here.is !== drawnHere);
   drawn = name;
   drawnStep = step;
+  drawnHere = state.here?.is;
+  if (learns) void learn();
 }
 
+// The person can come back from the settings of macOS.
+addEventListener("focus", () => { if (state.here && screen === "servers") void learn(); });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);
@@ -540,7 +637,7 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? switchAccount() : next === "next-part" ? nextPart() : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
 app.onState(next => {
   told++;
   state = next;

@@ -1,7 +1,7 @@
 import { membershipRefusal, strongestGrant } from "@/lib/access/membership";
-import { resolveAdmin, tokenAdmin } from "@/lib/admin";
+import { recordAdminAction, resolveAdmin, tokenAdmin } from "@/lib/admin";
 import { administers } from "@/lib/administered-site";
-import { EditForbiddenError } from "@/lib/auth";
+import { EditForbiddenError, isAdmin } from "@/lib/auth";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getUser } from "@/lib/db-accounts";
 import { isGuestUser } from "@/lib/guest";
@@ -14,7 +14,7 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
 import { auditor, personalTokenId, requirePower, tokenHas, type Auditor } from "@/lib/token-powers";
-import type { Session, Site } from "@/lib/types";
+import type { AdminAction, Session, Site } from "@/lib/types";
 
 export async function tenantActive(id: string) {
   const [tenant] = await rbacQuery("SELECT id FROM tenants WHERE id=$1 AND disabled_at IS NULL", [id]);
@@ -105,13 +105,27 @@ export async function requireTenantManager(request: Request, tenant: string, exi
   return session;
 }
 
+/**
+ * For the server's log: who changes a workspace only because they administer the server. An administrator of the workspace
+ * is left to its own record. Ask before the change, which can take that role away, and call the answer inside its transaction.
+ */
+export async function serverManager(request: Request, tenant: string, session: Session | null) {
+  // Neither the operator token nor a personal token without the power "workspaces" acts for the workspace's administrator.
+  const local = session && !isAdmin(request) && (!personalTokenId(session) || await tokenHas(session, "workspaces"))
+    && await memberRole(tenant, session.userId) === "admin";
+  const admin = local ? null : await resolveAdmin(request, session) ?? await tokenAdmin(session);
+  return async (action: AdminAction, detail: string, target: Parameters<typeof recordAdminAction>[3] = { kind: "tenant", id: tenant }) => {
+    if (admin) await recordAdminAction(request, admin, action, target, detail);
+  };
+}
+
 export async function creationTenant(user: string | null, requested?: string) {
   if (user) {
     const tenant = requested || (await getUser(user))?.tenantId || INIT_TENANT;
     if (tenant !== ANONYMOUS_TENANT && await memberRole(tenant, user)) return tenant;
     throw new EditForbiddenError("Active tenant membership required to create artifacts");
   }
-  if (requested && requested !== ANONYMOUS_TENANT) throw new EditForbiddenError("Anonymous artifacts belong to the anonymous tenant");
+  if (requested && requested !== ANONYMOUS_TENANT) throw new EditForbiddenError("Only a signed-in member can publish in a workspace. Leave the workspace out, or sign in");
   if (!await tenantActive(ANONYMOUS_TENANT)) throw new EditForbiddenError("Tenant is disabled");
   return ANONYMOUS_TENANT;
 }
@@ -162,9 +176,11 @@ export async function changeTenantMember(request: Request, tenant: string, user:
     if (current?.role === "admin" && role !== "admin" && !disabled && (await activeAdmins(q, tenant)).length <= 1) {
       throw new EditForbiddenError("Cannot remove the last active tenant administrator");
     }
+    const log = await serverManager(request, tenant, session);
     if (role === null) await removeMember(q, tenant, user, account.tenant_id === tenant);
     else if (action === "add") await q("INSERT INTO tenant_members(tenant_id,user_id) VALUES($1,$2)", [tenant, user]);
     await putTenantAdmin(q, tenant, user, role === "admin", actor);
     await recordRbacAudit(q, tenant, auditor(session), "tenant.member.change", user, role ?? "removed");
+    await log("tenant.member.change", `${role ?? "removed"} in ${tenant}`, { kind: "user", id: user });
   });
 }

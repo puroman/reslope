@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { createDiscussionFeed, retryDelay, type DiscussionSource } from "@reslope/ui/comments/core/feed";
-import { alongPage, hidesSome, listRequest, noFilters, opensHere, stillListed, type ReaderAccess } from "@reslope/ui/comments/core/view";
+import { alongPage, hidesSome, listRequest, openOnes, opensHere, stillListed, type ReaderAccess } from "@reslope/ui/comments/core/view";
 
 const main: CommentScope = { siteId: "site", versionId: "v2", entry: { kind: "main" } };
 const share: CommentScope = { ...main, entry: { kind: "share", shareId: "link" } };
@@ -48,31 +48,30 @@ const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 async function started(viewer?: string | null, ...pages: CommentThreadDetail[][]) {
   const all = setup(viewer);
   all.pages(...pages);
-  all.feed.show(main, noFilters);
+  all.feed.show(main, everything);
   all.start();
   await tick();
   return all;
 }
 
+const everything = { ...openOnes, status: "" } as const;
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe("which discussions belong on a page", () => {
   it("asks for every discussion only for a manager on the artifact's own page", () => {
-    expect(listRequest(main, noFilters, manager)).toEqual({ everyDiscussion: true, query: { sort: "activity" } });
-    expect(listRequest(main, noFilters, reader)).toEqual({ everyDiscussion: false, query: { versionId: "v2", history: "true" } });
-    expect(listRequest(share, noFilters, manager)).toEqual({ everyDiscussion: false, query: { versionId: "v2", shareId: "link" } });
+    expect(listRequest(main, everything, manager)).toEqual({ everyDiscussion: true, query: { sort: "activity" } });
+    expect(listRequest(main, everything, reader)).toEqual({ everyDiscussion: false, query: { versionId: "v2", history: "true" } });
+    expect(listRequest(share, everything, manager)).toEqual({ everyDiscussion: false, query: { versionId: "v2", shareId: "link" } });
   });
   it("sends each filter, and personal ones only for a signed-in reader", () => {
-    const filters = { ...noFilters, search: "budget", status: "open", version: "current", share: "link", author: "ben", sort: "oldest", mine: true } as const;
-    expect(listRequest(main, filters, manager).query).toEqual({ versionId: "v2", shareId: "link", authorUserId: "ben", sort: "oldest", q: "budget", status: "open", participated: "true" });
-    expect(listRequest(main, { ...filters, mainOnly: true, tab: "unread" }, { ...manager, userId: null }).query)
-      .toEqual({ versionId: "v2", entry: "main", authorUserId: "ben", sort: "oldest", q: "budget", status: "open" });
-    expect(listRequest(main, { ...noFilters, tab: "mentions" }, reader).query).toMatchObject({ mentioned: "true" });
-    expect(listRequest(main, { ...noFilters, tab: "mentions" }, { ...reader, userId: null }).query).not.toHaveProperty("mentioned");
-    expect(listRequest(main, { ...noFilters, tab: "answered" }, { ...reader, userId: null }).query).toMatchObject({ answered: "true" });
-    expect(hidesSome({ ...noFilters, sort: "oldest", status: "open" })).toBe(false);
-    expect(hidesSome({ ...noFilters, tab: "unread" })).toBe(true);
+    const filters = { search: "budget", status: "open", sort: "oldest", tab: "unread" } as const;
+    expect(listRequest(main, filters, manager).query).toEqual({ sort: "oldest", q: "budget", status: "open", unread: "true" });
+    expect(listRequest(main, filters, { ...manager, userId: null }).query).toEqual({ sort: "oldest", q: "budget", status: "open" });
+    expect(listRequest(main, { ...everything, tab: "answered" }, { ...reader, userId: null }).query).toMatchObject({ answered: "true" });
+    expect(hidesSome({ ...everything, sort: "oldest", status: "open" })).toBe(false);
+    expect(hidesSome({ ...everything, tab: "unread" })).toBe(true);
+    expect(hidesSome({ ...everything, search: "budget" })).toBe(true);
   });
   it("opens linked discussions without crossing artifacts or leaking a share", () => {
     const older = { ...main, versionId: "v1" }, elsewhere = { ...main, siteId: "other" };
@@ -80,14 +79,11 @@ describe("which discussions belong on a page", () => {
     expect([opensHere(share, main, false), opensHere(main, share, false), opensHere({ ...share, versionId: "v1" }, share, false), opensHere(elsewhere, main, true)])
       .toEqual([false, false, false, false]);
   });
-  it("keeps a displaced row only while it matches the filters", () => {
-    expect(stillListed(row("a"), main, noFilters, false)).toBe(true);
-    expect(stillListed(row("a", { scope: share }), main, noFilters, false)).toBe(false);
-    expect(stillListed(row("a", { scope: share }), main, { ...noFilters, share: "link" }, true)).toBe(true);
-    for (const filters of [{ status: "resolved" }, { author: "cleo" }, { version: "v1" }, { share: "link" }] as const) {
-      expect(stillListed(row("a"), main, { ...noFilters, ...filters }, true)).toBe(false);
-    }
-    expect(stillListed(row("a", { scope: share }), main, { ...noFilters, mainOnly: true }, true)).toBe(false);
+  it("keeps a displaced row only while it matches the status and the page", () => {
+    expect(stillListed(row("a"), main, everything, false)).toBe(true);
+    expect(stillListed(row("a", { scope: share }), main, everything, false)).toBe(false);
+    expect(stillListed(row("a", { scope: share }), main, everything, true)).toBe(true);
+    expect(stillListed(row("a"), main, { ...everything, status: "resolved" }, true)).toBe(false);
   });
 });
 
@@ -112,14 +108,14 @@ describe("polling", () => {
         if (now && !before) loading.push(Date.now() - began);
         before = now;
       });
-      all.feed.show(main, noFilters);
+      all.feed.show(main, everything);
       const stop = all.start();
       await tick(300_000);
       expect(loading).toEqual([0]);
       expect(all.source.access.mock.calls.length).toBeGreaterThan(3);
       await all.feed.refresh();
       expect(loading).toHaveLength(2);
-      all.feed.show(main, { ...noFilters, status: "open" });
+      all.feed.show(main, { ...everything, status: "open" });
       await tick();
       expect(loading).toHaveLength(3);
       stop();
@@ -167,7 +163,7 @@ describe("polling", () => {
   it("learns the access in a hidden tab and lists once it is visible", async () => {
     const all = setup();
     all.hide(true);
-    all.feed.show(main, noFilters);
+    all.feed.show(main, everything);
     all.start();
     await tick(60_000);
     expect(all.feed.getState().access).toEqual(reader);
@@ -207,7 +203,7 @@ describe("the list", () => {
   it("knows how many of each status there are until the filters change the answer", async () => {
     const all = setup();
     all.source.list.mockResolvedValue({ items: [row("a")], nextCursor: null, total: 1, counts: { open: 1, resolved: 4 } } as never);
-    all.feed.show(main, noFilters);
+    all.feed.show(main, everything);
     expect(all.feed.getState().counts).toBeNull();
     all.start();
     await tick();
@@ -216,7 +212,7 @@ describe("the list", () => {
   it("draws the list when the first successful read is an automatic one", async () => {
     const all = setup();
     all.source.list.mockRejectedValueOnce(refusal(503)).mockResolvedValue({ items: [row("a")], nextCursor: null });
-    all.feed.show(main, noFilters);
+    all.feed.show(main, everything);
     all.start();
     await tick();
     expect(all.feed.getState()).toMatchObject({ rows: [], problem: { from: "read" } });
@@ -262,7 +258,7 @@ describe("the list", () => {
     void feed.refresh();
     await tick();
     pages([row("match")]);
-    feed.show(main, { ...noFilters, search: "match" });
+    feed.show(main, { ...everything, search: "match" });
     expect(feed.getState().drawn).toBe(false);
     await tick();
     await answer({ items: [row("old")], nextCursor: null });
@@ -285,7 +281,7 @@ describe("the list", () => {
     all.source.access.mockResolvedValue({ ...reader, userId: null } as never);
     all.pages([row("a"), row("b")]);
     all.unread.add("b");
-    all.feed.show(main, { ...noFilters, tab: "unread" });
+    all.feed.show(main, { ...everything, tab: "unread" });
     all.start();
     await tick();
     expect(all.ids()).toEqual(["b"]);
@@ -391,7 +387,7 @@ describe("access", () => {
     for (const status of [0, 503]) {
       const { feed, source, start } = setup();
       source.access.mockResolvedValue({ ...reader, canRead: false });
-      feed.show(main, noFilters);
+      feed.show(main, everything);
       const stop = start();
       await tick();
       const failed = refusal(500);
@@ -405,7 +401,7 @@ describe("access", () => {
   it("lets the reader write before the list has arrived", async () => {
     const all = setup();
     all.hold("list");
-    all.feed.show(main, noFilters);
+    all.feed.show(main, everything);
     all.start();
     await tick();
     expect(all.feed.getState()).toMatchObject({ access: reader, drawn: false, loading: true });

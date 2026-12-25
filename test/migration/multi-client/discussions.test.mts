@@ -144,7 +144,7 @@ for (const mount of mounts) {
     await openPage(page, reader + "?comments=all");
     const draft = "Keep the wording on the original revision.";
     await page.locator(wholePage + " textarea").fill(draft);
-    await page.waitForFunction(() => (document.querySelector(".comment-composer") as HTMLElement)?.innerText.includes("Draft saved"));
+    await page.waitForFunction(text => Object.values(sessionStorage).some(value => String(value).includes(text)), {}, draft);
     const restored = await page.evaluate(async ({ url, versionId }) => {
       const reply = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ versionId }) });

@@ -227,7 +227,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     api.refuse(isPost("/api/v1/artifacts"), 403, { error: "Site limit reached", code: "quota_exceeded", details: { kind: "sites", limit: 3, used: 3, requested: 1 } });
     const file = await save("quota.html", "<title>Quota</title>");
     await chooseFile(file);
-    await says("You’re using 3 of 3 sites");
+    await says("You have 3 of 3 artifacts");
     await press("Try again");
     await published();
     expect(await api.publishedTitles()).toEqual(["Quota"]);

@@ -8,6 +8,7 @@ import type { CollectionReader } from "@reslope/contracts/browser";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { switchAccount } from "@reslope/ui/account/switch-account";
 import { UiProvider } from "@reslope/ui/runtime";
+import { AdministrationPage } from "../apps/web/src/administration-page";
 import { ReaderRecoveryPage, SharePage } from "../apps/web/src/browser-pages";
 import { Collection } from "../apps/web/src/collection";
 
@@ -18,13 +19,13 @@ const user = { id: "u1", displayName: "Hana", email: "hana@example.org" };
 const host = document.createElement("div");
 let root: ReturnType<typeof createRoot>;
 
-async function show(screen: ReactElement) {
+async function show(screen: ReactElement, address = "/team/c/token") {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   document.body.append(host);
   root = createRoot(host);
   const element = h(UiProvider, { path: (url: string) => basename + url, t, children: screen });
-  await act(async () => root.render(h(RouterProvider, { router: createMemoryRouter([{ path: "*", element }], { basename, initialEntries: ["/team/c/token"] }) })));
+  await act(async () => root.render(h(RouterProvider, { router: createMemoryRouter([{ path: "*", element }], { basename, initialEntries: [address] }) })));
 }
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -53,6 +54,13 @@ it("asks a visitor to sign in like a link does, and says no more about the artif
   await show(h(SharePage, { basename, t, page: { page: "share", token: "x", share: { kind: "login" }, instance: { signInEnabled: true } } as never }));
   expect(seen).toBe("Sign in to viewSign in with your account to open this artifact.Sign in");
   expect(host.textContent).toBe(seen);
+});
+
+it("comes back from signing in to the comment that the link points to", async () => {
+  const address = "/v/x?version=v2&thread=t%2F1&lang=de";
+  vi.stubGlobal("location", { hash: "#costs" });
+  await show(h(SharePage, { basename, t, page: { page: "share", token: "x", version: "v2", share: { kind: "login" }, instance: { signInEnabled: true } } as never }), "/team" + address);
+  expect(new URL(host.querySelector("a")!.href).searchParams.get("return_to")).toBe(address + "#costs");
 });
 
 it("only leads home where nobody can sign in", async () => {
@@ -87,7 +95,7 @@ it("shows a shared folder with its name, who shared it once and the cards of the
 it.each([
   ["login", false, "Sign in to view", ["Sign in"]],
   ["empty", true, "Nothing here that you can open", ["Switch account", "Back to home"]],
-  ["unavailable", true, "This link is no longer valid", ["Back to home"]],
+  ["unavailable", true, "This link no longer works", ["Back to home"]],
 ] as const)("shows one card in place of a folder that is %s", async (state, signedIn, heading, buttons) => {
   await folder({ state, items: [] }, signedIn);
   expect(title()).toBe(heading);
@@ -99,4 +107,12 @@ it("does not ask somebody who is signed in to sign in when their account cannot 
   await folder({ state: "empty", items: [] }, true, true);
   expect(title()).toBe("Nothing here that you can open");
   expect(ways()).toEqual(["Back to home"]);
+});
+
+it("sends everybody from the old administration pages to the command line", async () => {
+  await show(h(AdministrationPage));
+  expect(title()).toBe("Administration is in the command line");
+  expect(host.querySelector("code")!.textContent).toBe("reslope login --allow admin");
+  expect(ways()).toEqual(["Copy", "Back to the library", "Read the guide"]);
+  expect(host.querySelector<HTMLAnchorElement>("a[target=_blank]")!.getAttribute("href")).toMatch(/\/docs\/CLI-ADMIN\.md$/);
 });

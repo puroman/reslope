@@ -49,9 +49,12 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   };
   const shows = (selector: string, text: string) => page.waitForFunction((where, wanted) =>
     document.querySelector<HTMLElement>(where)?.innerText.includes(wanted), {}, selector, text);
-  const place = async (label: string) => {
-    await page.locator('[aria-label="Panel position"]').click();
-    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
+  const place = async (side: "left" | "right" | "float") => {
+    await page.locator('[aria-label="List options"]').click();
+    await page.waitForSelector(".comment-list-menu");
+    await page.select('.comment-list-menu select:has(option[value="float"])', side);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".comment-list-menu", { hidden: true });
   };
   // The controls go back into their button while the page scrolls down.
   const tuckAndShow = async () => {
@@ -116,7 +119,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     ? request.respond({status:503,body:"Unavailable"}) : request.continue();
   page.on("request", rejectLove);
   await page.locator(".quick-love").click();
-  await page.waitForFunction(() => document.body.innerText.includes("Could not update your like"));
+  await page.waitForFunction(() => document.body.innerText.includes("Could not confirm your like"));
   assert.equal(await page.$(".love-cloud"),null);
   await page.setRequestInterception(false);
   page.off("request", rejectLove);
@@ -169,7 +172,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.locator('.place-card [aria-label="Close comment"]').click();
   await tuckAndShow();
   await page.locator(comments).click();
-  await place("Floating");
+  await place("float");
   await page.waitForSelector('.activity-panel[data-mode="float"]');
   await page.locator(".comment-tabs ::-p-text(Activity)").click();
   await page.waitForSelector(".activity-row");
@@ -206,10 +209,10 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   const fills = async () => assert.deepEqual(await box(".fs-frame").then(({ x, y, width, height }) => [x, y, width, height]), [0, 0, 1440, 900]);
   await fills();
   await capture("1440-docked-resized");
-  await place("Right side");
+  await place("right");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="right"]');
   await fills();
-  await place("Floating");
+  await place("float");
   await page.setViewport({width:390,height:844});
   await page.waitForSelector('.activity-panel[data-mode="sheet"][data-detent="peek"]');
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity));

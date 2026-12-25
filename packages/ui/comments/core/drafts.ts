@@ -21,6 +21,8 @@ export interface Draft {
   attachments?: CommentAttachment[];
   /** Repeating a request under the same id never posts twice. */
   requestId: string | null;
+  /** What that request said, when the text has changed since. */
+  sent?: Pick<Draft, "body" | "bodyFormat" | "mentions" | "attachments">;
   updatedAt: number;
 }
 /** Storage for one reader and one artifact. Writing throws when the browser refuses. */
