@@ -561,7 +561,7 @@ describe("the pages", () => {
     away.add(team.baseUrl);
     await signOut(alex);
     await draw("/welcome");
-    assert.match(text(), /Open your library.*Signed out of TeamTeam didn’t confirm it/);
+    assert.match(text(), /Open your library.*Signed out of TeamThis phone is signed out, but the app couldn’t tell the server/);
     await press("Open in browser");
     assert.deepEqual(phone.went, ["browser https://team.example.test/account?tab=connections"]);
     assert.doesNotMatch(text(), /Signed out/);
