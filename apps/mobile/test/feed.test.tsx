@@ -1,24 +1,24 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import type { Artifact, ArtifactPage } from "../src/data.ts";
+import type { Artifact, Page } from "../src/data.ts";
 import { coverQueue } from "../src/parts/cover-queue.ts";
 import { createFeed } from "../src/screens/feed.ts";
 
 const art = (slug: string): Artifact => ({ slug, title: slug, kind: "single", own: true, updatedAt: 0, official: false, page: `/s/${slug}` });
-const page = (slugs: string, more = false, pinned = ""): ArtifactPage => ({ ok: true, more, pinned: [...pinned].map(art), artifacts: [...slugs].map(art) });
-const offline: ArtifactPage = { ok: false, reason: "offline" };
+const page = (slugs: string, more = false, pinned = ""): Page<Artifact> => ({ ok: true, more, pinned: [...pinned].map(art), items: [...slugs].map(art) });
+const offline: Page<Artifact> = { ok: false, reason: "offline" };
 const later = () => new Promise(done => setTimeout(done));
 
 describe("the list", () => {
   /** What was asked, each with the function that answers it. */
-  let asked: { page: number; signal: AbortSignal; answer: (page: ArtifactPage) => Promise<unknown> }[];
-  let feed: ReturnType<typeof createFeed>;
+  let asked: { page: number; signal: AbortSignal; answer: (page: Page<Artifact>) => Promise<unknown> }[];
+  let feed: ReturnType<typeof createFeed<Artifact>>;
   const pages = () => asked.map(({ page }) => page);
-  const shown = () => feed.now().artifacts.map(({ slug }) => slug).join("");
-  const answer = (page: ArtifactPage) => asked.at(-1)!.answer(page);
+  const shown = () => feed.now().items.map(({ slug }) => slug).join("");
+  const answer = (page: Page<Artifact>) => asked.at(-1)!.answer(page);
   beforeEach(() => {
     asked = [];
-    feed = createFeed((page, signal) => new Promise(resolve => { asked.push({ page, signal, answer: value => { resolve(value); return later(); } }); }));
+    feed = createFeed<Artifact>((page, signal) => new Promise(resolve => { asked.push({ page, signal, answer: value => { resolve(value); return later(); } }); }), ({ slug }) => slug);
     feed.update();
   });
 

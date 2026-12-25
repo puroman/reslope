@@ -6,8 +6,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
 import { ago } from "../src/ago.ts";
+import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { loadCover, readArtifacts } from "../src/artifacts.ts";
+import { loadCover, readArtifacts, readFolders } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { DataProvider } from "../src/data.ts";
@@ -19,7 +20,7 @@ const png = "\x89PNG\r\n\x1a\n", jpeg = "\xff\xd8\xff\xe0", webp = "RIFF\x10\0\0
 const bytes = (text: string) => Uint8Array.from(text, letter => letter.charCodeAt(0));
 
 /** What the server has for each person, and the pictures by slug. */
-let sites: Record<string, object[]>, pins: Record<string, object[]>, covers: Record<string, [body: string, headers?: Record<string, string>]>;
+let sites: Record<string, { slug: string }[]>, pins: Record<string, object[]>, folders: Record<string, { folders: object[]; assign: Record<string, string> }>, covers: Record<string, [body: string, headers?: Record<string, string>]>;
 let asked: { path: string; person?: string; url: URL; headers: Headers }[];
 /** Holds back the answers for these paths. `away`: the server does not answer. */
 let held: Record<string, Promise<void>>, away: boolean;
@@ -27,7 +28,7 @@ const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, ki
 
 const real = phone.fetch;
 beforeEach(() => {
-  [sites, pins, covers, asked, held, away] = [{}, {}, {}, [], {}, false];
+  [sites, pins, folders, covers, asked, held, away] = [{}, {}, {}, {}, [], {}, false];
   phone.fetch = async (address, init) => {
     const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
     const person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
@@ -38,9 +39,11 @@ beforeEach(() => {
     if (path === "/api/v1/auth/app-session") return json({ account: { id: person }, expiresAt: Date.now() + 1e6 }, { "set-cookie": `${url.protocol === "https:" ? "__Host-" : ""}reslope_session=${person}; Path=/` });
     if (path === "/api/v1/auth/me") return json({ user: person ? { id: person } : null });
     if (path === "/api/v1/feed") {
-      const all = sites[person!] ?? [], page = Number(url.searchParams.get("page"));
-      return json({ viewer: { userId: person, guest: false, displayName: null }, total: all.length, query: { page }, sites: all.slice(page * 24, page * 24 + 24), pinnedSites: pins[person!] });
+      const mine = folders[person!], folder = mine?.folders.some(each => "id" in each && each.id === url.searchParams.get("folder")) ? url.searchParams.get("folder")! : "all";
+      const all = (sites[person!] ?? []).filter(({ slug }) => folder === "all" || mine?.assign[slug] === folder), page = Number(url.searchParams.get("page"));
+      return json({ viewer: { userId: person, guest: false, displayName: null }, total: all.length, query: { page, folder }, sites: all.slice(page * 24, page * 24 + 24), pinnedSites: pins[person!] });
     }
+    if (path === "/api/v1/me/folders") return json(folders[person!] ?? { folders: [], assign: {} });
     const [body, more] = covers[path.split("/").pop()!] ?? [];
     return body === undefined ? new Response(null, { status: 404 }) : new Response(bytes(body), { headers: { "content-type": "image/png", ...more } });
   };
@@ -77,7 +80,7 @@ describe("a page of artifacts", () => {
     const alex = await add("alex"), first = await readArtifacts(alex, 0, never), second = await readArtifacts(alex, 1, never);
     assert.deepEqual(feeds().map(({ url }) => url.search), ["?page=0&pageSize=24&scope=feed&controls=cards", "?page=1&pageSize=24&scope=feed&controls=cards"]);
     assert.ok(first.ok && second.ok);
-    assert.deepEqual([first.artifacts.length, first.more, second.artifacts.length, second.more], [24, true, 6, false]);
+    assert.deepEqual([first.items.length, first.more, second.items.length, second.more], [24, true, 6, false]);
   });
 
   it("opens the official version, with its own picture only", async () => {
@@ -85,14 +88,14 @@ describe("a page of artifacts", () => {
     sites.alex = [site("a", { status: status("active"), thumbnailVersion: "v4" }), site("b", { thumbnailVersion: "v4" }), site("c", { status: { ...status("retired"), recommended: null } }),
       site("d", { status: { lifecycle: { state: "active" }, official: null, recommended: null }, thumbnailVersion: "../../secret" })];
     const page = await readArtifacts(await add("alex"), 0, never);
-    assert.deepEqual(page.ok && page.artifacts.map(({ page, official, cover }) => [page, official, cover]),
+    assert.deepEqual(page.ok && page.items.map(({ page, official, cover }) => [page, official, cover]),
       [["/s/a?version=v%203", true, undefined], ["/s/b", false, "v4"], ["/s/c", false, undefined], ["/s/d", false, undefined]]);
   });
 
   it("leaves out what cannot be an artifact's address", async () => {
     sites.alex = [site("good_-1"), site(".."), site("a/b"), site("a%2fb"), site("")];
     const page = await readArtifacts(await add("alex"), 0, never);
-    assert.deepEqual(page.ok && page.artifacts.map(({ slug }) => slug), ["good_-1"]);
+    assert.deepEqual(page.ok && page.items.map(({ slug }) => slug), ["good_-1"]);
   });
 
   it("says whether there was no answer or another one", async () => {
@@ -103,6 +106,35 @@ describe("a page of artifacts", () => {
     away = true;
     phone.fetch = async () => { throw new Error("No route"); };
     assert.deepEqual(await readArtifacts(alex, 0, never), { ok: false, reason: "offline" });
+  });
+});
+
+describe("folders", () => {
+  const mine = { folders: [{ id: "f/1", name: "Harbour", createdAt: 1 }, { id: "f2", name: " ", createdAt: 2 }], assign: { a: "f/1", b: "f/1", c: "gone" } };
+
+  it("come in one answer with how many artifacts each one holds", async () => {
+    folders.alex = mine;
+    const answer = await readFolders(await add("alex"), never);
+    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", count: 2 }, { id: "f2", name: "Untitled folder", count: 0 }] });
+    assert.deepEqual(asked.filter(({ path }) => path.includes("folder")).map(({ path, person }) => [path, person]), [["/api/v1/me/folders", "alex"]]);
+  });
+
+  it("are not taken for none if the server says something else", async () => {
+    const alex = await add("alex");
+    folders.alex = { error: "Busy" } as never;
+    assert.deepEqual(await readFolders(alex, never), { ok: false, reason: "refused" });
+    away = true;
+    assert.deepEqual(await readFolders(alex, never), { ok: false, reason: "offline" });
+  });
+
+  it("hold their pinned artifacts too, and nothing once they are gone", async () => {
+    folders.alex = mine;
+    sites.alex = [site("a"), site("b"), site("c")];
+    pins.alex = [site("a"), site("c")];
+    const alex = await add("alex"), [there, gone] = [await readArtifacts(alex, 0, never, "f/1"), await readArtifacts(alex, 0, never, "f3")];
+    assert.deepEqual(feeds().map(({ url }) => url.search), ["?page=0&pageSize=24&scope=feed&folder=f%2F1&controls=cards", "?page=0&pageSize=24&scope=feed&folder=f3&controls=cards"]);
+    assert.ok(there.ok && gone.ok);
+    assert.deepEqual([there.pinned.length, there.items.map(({ slug }) => slug), gone.items, gone.more], [0, ["a", "b"], [], false]);
   });
 });
 
@@ -232,9 +264,10 @@ it("says how long ago something was, for the eye and the ear", () => {
 describe("the page of a library", () => {
   let root: Root;
   const went: string[] = [];
+  let page = <Start />;
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, openInBrowser: (base, page) => { went.push(base + page); } }}><Start /></DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, openInBrowser: (base, page) => { went.push(base + page); } }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -244,7 +277,10 @@ describe("the page of a library", () => {
   const images = () => [...document.querySelectorAll("img")].map(({ src }) => src);
   const pull = () => act(async () => { lists.list.refreshControl!.props.onRefresh!(); await settled(); });
 
+  const tab = (name: string) => act(async () => { document.querySelectorAll<HTMLElement>("[role=tab]").forEach(each => { if (each.textContent === name && !each.closest("[aria-hidden=true]")) each.click(); }); await settled(); });
+
   beforeEach(() => {
+    page = <Start />;
     went.length = 0;
     root = createRoot(document.body.appendChild(document.createElement("main")));
   });
@@ -426,5 +462,78 @@ describe("the page of a library", () => {
     await press("Try again");
     assert.match(text(), /Title of a29/);
     assert.doesNotMatch(text(), /didn’t load/);
+  });
+
+  it("has the folders beside the list, loads them when somebody looks, and leaves both where they were", async () => {
+    sites.alex = [site("a"), site("b")];
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }, { id: "f2", name: "Legal" }], assign: { a: "f1" } };
+    await add("alex");
+    await draw();
+    const list = document.querySelector("article"), loaded = () => [feeds().length, asked.filter(({ path }) => path.includes("folders")).length];
+    assert.deepEqual(loaded(), [1, 0]);
+    await tab("Folders");
+    assert.deepEqual([...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => each.getAttribute("aria-label")), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
+    await tab("All");
+    await tab("Folders");
+    assert.deepEqual([loaded(), document.querySelector("article") === list], [[1, 1], true]);
+    await press("Harbour");
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"f1","name":"Harbour"}}');
+  });
+
+  it("offers no folders without an artifact, and says in one line that there are none", async () => {
+    await add("alex");
+    await draw();
+    assert.equal(document.querySelector("[role=tab]"), null);
+    sites.alex = [site("a")];
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    await tab("Folders");
+    assert.match(text(), /No folders yet/);
+  });
+
+  it("leaves a way back to the list if the folders do not come", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    away = true;
+    await tab("Folders");
+    assert.match(text(), /Team can’t be reached/);
+    await tab("All");
+    assert.equal(button("Title of a").closest("[aria-hidden=true]"), null);
+  });
+
+  it("shows no folder of one account under another on the same server, not even a late one", async () => {
+    sites = { alex: [site("a")], sam: [site("s")] };
+    folders = { alex: { folders: [{ id: "f1", name: "Only for Alex" }], assign: {} }, sam: { folders: [{ id: "f2", name: "Only for Sam" }], assign: {} } };
+    const alex = await add("alex"), sam = await add("sam"), late = Promise.withResolvers<void>();
+    held = { "alex /api/v1/me/folders": late.promise };
+    openLibrary(alex.id);
+    await draw();
+    await tab("Folders");
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    late.resolve();
+    await tab("Folders");
+    assert.match(text(), /Only for Sam/);
+    assert.doesNotMatch(text(), /Only for Alex/);
+  });
+
+  it("shows a folder as rows, and goes back to the first page when its account does not have the screen any more", async () => {
+    sites = { alex: [site("a"), site("b")], sam: [site("s")] };
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: { a: "f1" } };
+    const sam = await add("sam");
+    await add("alex");
+    window.history.replaceState(null, "", "/?id=f1&name=Harbour");
+    page = <FolderScreen />;
+    await draw();
+    assert.deepEqual([...document.querySelectorAll("article [role=button]")].map(each => each.getAttribute("aria-label")), ["Title of a, Priya Nair, 4 hours ago"]);
+    assert.equal(document.querySelector("[role=heading]")!.textContent, "Harbour");
+    folders.alex.assign = {};
+    await pull();
+    assert.match(text(), /Nothing in this folder yet/);
+    phone.went.length = 0;
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    assert.deepEqual([phone.went, text()], [["dismissTo /"], ""]);
+    window.history.replaceState(null, "", "/");
   });
 });

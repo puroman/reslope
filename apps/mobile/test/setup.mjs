@@ -93,7 +93,7 @@ mock.module("expo-router", () => ({
   Link: web.Text,
   Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${to}`); }])),
+  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
   // A "leave" event stands for another screen that opens over this one.
   useFocusEffect: effect => useEffect(() => {
     let end = effect();
@@ -129,6 +129,8 @@ mock.module("@expo/ui", () => ({
   Host: box, RNHostView: box, Text: text, ListItem: listItem, FieldGroup: { Section: section, SectionHeader: heading, SectionFooter: box },
   Icon: Object.assign(symbol, { select: ({ ios }) => ios }),
 }));
+mock.module("@expo/ui/community/segmented-control", () => ({ SegmentedControl: ({ values, selectedIndex, onChange }) =>
+  createElement("div", { role: "tablist" }, values.map((name, index) => createElement("button", { key: name, role: "tab", "aria-selected": index === selectedIndex, onClick: () => onChange({ nativeEvent: { selectedSegmentIndex: index } }) }, name))) }));
 mock.module("@expo/ui/swift-ui", () => ({
   Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
   Button: button, Form: box, Host: box, HStack: box, VStack: ({ modifiers = [], children }) => createElement("div", Object.assign({}, ...modifiers), children), RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,

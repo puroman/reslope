@@ -76,7 +76,7 @@ export function Group({ title, footer, rows }: GroupProps) {
   );
 }
 
-const ends = { screen: "chevron.forward", choice: icons.choice, browser: icons.external };
+const ends = { screen: icons.forward, choice: icons.choice, browser: icons.external };
 type SymbolName = ComponentProps<typeof Image>["systemName"];
 
 function GroupRow(row: Row) {

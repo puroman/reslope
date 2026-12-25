@@ -11,6 +11,7 @@ import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
+import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { OpenLibrary } from "@/screens/open-library";
 import { Settings } from "@/screens/settings";
@@ -27,7 +28,7 @@ const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting ad
 /** The library that is open, as the first page shows it. */
 function Current({ signedIn }: { signedIn?: boolean }) {
   const { current } = useData().accounts;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} onAccount={() => {}} onSettings={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} onAccount={() => {}} onSettings={() => {}} onFolder={() => {}} />;
 }
 
 /** An Android dialog hides the page with its id, so this one opens after a tap. */
@@ -80,12 +81,14 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-unreadable": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "now" } } },
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
   "library-feed": { screen: <Current /> },
-  "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], artifacts: [] }) } },
+  "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
   "library-problem": { screen: <Current />, ...answer("refused") },
+  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} /> },
+  "library-folders": { screen: <Current />, tap: ["Folders", "Finance"] },
   // Short, so that the end is on the screen.
-  "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], artifacts: library("team").artifacts.slice(-1) } } },
+  "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
   "reader-controls": { screen: <Reader dark={false} /> },
   "reader-controls-over-dark": { screen: <Reader dark /> },
   "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },

@@ -39,7 +39,14 @@ export function library(id: string) {
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     return { slug, title, kind, author, own: author === "You", updatedAt: Date.now() - age, official: mark?.official ?? false, page: `/s/${slug}`, pinned: mark?.pinned };
   });
-  return { pinned: all.filter(({ pinned }) => pinned), artifacts: all.filter(({ pinned }) => !pinned) };
+  return { pinned: all.filter(({ pinned }) => pinned), items: all.filter(({ pinned }) => !pinned) };
+}
+
+const folders: Record<string, number[]> = { Finance: [0], Harbour: [1, 8, 9], Northwind: [2, 5, 10], Platform: [4, 6, 7], Legal: [3] };
+
+function folder(name: string) {
+  const { pinned, items } = library("team"), all = [...pinned, ...items].sort((a, b) => b.updatedAt - a.updatedAt);
+  return (Object.entries(folders).find(([each]) => each.toLowerCase() === name)?.[1] ?? []).map(place => all[place]!);
 }
 
 /** Answers from memory. A state that needs another answer replaces that one method. */
@@ -54,7 +61,8 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   closeLeft() {},
   readAccounts() {},
   serverRelease: async id => servers[id as keyof typeof servers]?.version,
-  readArtifacts: async ({ id }) => ({ ok: true, more: false, ...library(id) }),
+  readArtifacts: async ({ id }, _page, _signal, name) => ({ ok: true, more: false, ...(name ? { pinned: [], items: folder(name) } : library(id)) }),
+  readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
   keptCover: () => undefined,
   loadCover: async () => undefined,
   openInBrowser() {},
