@@ -20,6 +20,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | --- | --- |
 | `admin-download` | `GET /api/v1/admin/artifacts/<slug>/download` gives an administrator any artifact for a recorded reason, also with a personal token that has the scope `artifacts` |
 | `admin-sharing` | At `sharing`, `main-sharing`, `shares` and `bindings` under `/api/v1/admin/artifacts/<slug>/` an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts` |
+| `admin-versions` | `GET /api/v1/admin/artifacts/<slug>/versions` lists the versions of any artifact for an administrator of the server, for a recorded reason. A personal token needs the scope `artifacts` |
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
@@ -33,6 +34,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
 | `upload-list` | `GET /api/v1/uploads` lists your open uploads. The list and each upload show the target and progress. `GET /api/v1/operations/<key>` identifies the upload holding the key |
 | `workspace-admin-sharing` | The addresses of `admin-sharing` also serve an administrator of a workspace, for the artifacts in it, with a personal token that has the scope `artifacts`. The download does not |
+| `workspace-artifacts` | `GET /api/v1/tenants/<tenantId>/artifacts` finds any artifact in a workspace for its administrator, by title or slug. A personal token needs the scope `workspaces` |
 
 **If you write a client:**
 
@@ -205,6 +207,7 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | --- | --- |
 | `GET, POST /api/v1/tenants` | Your workspaces; create one |
 | `GET, PATCH /api/v1/tenants/<tenantId>` | One workspace |
+| `GET /api/v1/tenants/<tenantId>/artifacts` | [Find an artifact in it](#find-an-artifact-in-a-workspace) |
 | `GET, PUT /api/v1/tenants/<tenantId>/members` | Its members |
 | `GET, PUT /api/v1/tenants/<tenantId>/viewer-access` | Whether viewers may edit by default |
 | `GET, POST /api/v1/authorization/bindings` | Roles given on a resource |
@@ -228,11 +231,21 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `PATCH /api/v1/admin/users/<id>/tenant` | Set somebody's default workspace |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>` | Take any artifact down, bring it back or delete it |
 | `GET /api/v1/admin/artifacts/<slug>/download` | Download any artifact, with a reason |
+| `GET /api/v1/admin/artifacts/<slug>/versions` | List its versions, with a reason |
 | `GET, PUT /api/v1/admin/artifacts/<slug>/sharing` | See and change who can open any artifact, with a reason |
 | `GET, POST /api/v1/admin/artifacts/<slug>/shares` | Its separate share links |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>` | Change or revoke one |
 | `GET, POST /api/v1/admin/artifacts/<slug>/bindings` | Roles given on it |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>/bindings/<id>` | Change or remove one |
+
+## Find an artifact in a workspace
+
+`GET /api/v1/tenants/<tenantId>/artifacts` is for administrators of the workspace or of the server. It also lists private artifacts and those taken down, but not deleted ones. Finding one does not open it.
+
+- `q`: part of the title or the slug, up to 100 characters. Without it you get all
+- `cursor`: the `nextCursor` of the last answer
+
+The answer has up to 50 `artifacts`, the newest first, and `nextCursor`, which is `null` at the end. Each artifact has `id`, `slug`, `title`, `owner_id` (or `null`) and `taken_down_at` (in milliseconds, or `null`).
 
 ## Give a token extra powers
 
@@ -241,9 +254,9 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 | Scope | Opens | Role |
 | --- | --- | --- |
 | `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
-| `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
-| `admin` | Everything under `/admin/` except the download and the sharing of an artifact, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
-| `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` also of the workspace that the artifact is in |
+| `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
+| `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
+| `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `versions`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` and `versions` also of the workspace that the artifact is in |
 
 All addresses start with `/api/v1`.
 
@@ -255,7 +268,7 @@ All addresses start with `/api/v1`.
 
 ## Administer a server
 
-These are the details of the last twelve rows above. The OpenAPI file has the type of every field.
+These are the details of the rows above, from `/api/v1/admin/overview` on. The OpenAPI file has the type of every field.
 
 **Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers), and to download or share any artifact with `artifacts`. Other personal tokens and tokens of apps are refused, also those of an administrator.
 
@@ -299,16 +312,18 @@ An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin` (the ver
 
 These three answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownAt`, `takenDownReason` and `deletedAt`.
 
-**Act on any artifact, with a reason.** This is for the addresses in the next two parts.
+**Act on any artifact, with a reason.** This is for the addresses in the next three parts.
 
 - **Reason:** required in the header `X-Management-Reason`, up to 500 characters. With `X-Management-Reason-Encoding: percent` the server decodes it, which you need for anything but plain ASCII. Without a usable reason you get `400` with the code `reason_required`.
-- **Log:** `site.download`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
-- **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused. With that scope an administrator of a workspace may also see and change who can open the artifacts in it, but not download them.
+- **Log:** `site.download`, `site.versions_view`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
+- **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused. With that scope an administrator of a workspace may also see and change who can open the artifacts in it, but not download them or list their versions.
 - **Not found:** `404` if the artifact does not exist or is deleted, or if its workspace is disabled. An administrator of a workspace gets the same answer for an artifact in another one.
 
 **Download any artifact.** `GET /api/v1/admin/artifacts/<slug>/download` sends the current version as it was uploaded, or as a ZIP of its files. With `version` it sends another version. It also works for an artifact that is private or taken down.
 
 Shared data and comments are not included.
+
+**List its versions.** `GET /api/v1/admin/artifacts/<slug>/versions` gives `versions`, the newest first, and `currentVersionId`. Each version has `id`, `number`, `createdAt`, `current` and `official`. Send an `id` as `version` to download it.
 
 **See and change who can open any artifact.** These addresses under `/api/v1/admin/artifacts/<slug>/` take and answer the same as those of the owner under `/api/v1/artifacts/<slug>/`:
 
@@ -323,7 +338,7 @@ While an artifact is taken down, only the operator token can change who can open
 | --- | --- |
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
-| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
+| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download`, `versions` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
 | `429` | Too many requests. Not for the default workspace |
 
