@@ -87,7 +87,7 @@ reslope admin export --out server.yaml --force --json      # "invalidSettings": 
 
 ## 5. Publish and share
 
-What the operator token publishes has no owner and is in no workspace, also with `--tenant`. Give it an owner.
+What the operator token publishes has no owner and is in no workspace. With `--tenant` it is refused; servers up to 0.3.9 ignore it. Give the artifact an owner.
 The answer of `links create` has the address of the link, which is a secret. So it goes into a file, and only the ID is shown.
 **`access SLUG team` opens the report.** From then on every signed-in person except guests can read it at its address, and usually edit it. Step 6 closes it again.
 
