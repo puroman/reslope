@@ -1,0 +1,88 @@
+/** `reslope admin export` and `admin diff`: the configuration of the server as a file. Neither changes the server. */
+import { randomUUID } from "node:crypto";
+import { rename, rm, writeFile } from "node:fs/promises";
+import type { Command } from "commander";
+import { count, type AdminTools } from "./admin-shared.js";
+import type { Session } from "./cli.js";
+import type { AdminAccount, ReslopeClient } from "./client.js";
+import { oneLine, t } from "./i18n.js";
+import { CliError, EXIT, usage } from "./outcome.js";
+import { address, compare, fileOf, matchFile, parseFile, readServer, revisionOf, yaml, type Extra } from "./server-file.js";
+
+const wrong = (problems: string[]) => new CliError(problems.join("\n"), EXIT.usage, { code: "invalid_file" });
+const unusable = (key: string) => oneLine(t("{key}: a value is saved that the server cannot use, so the environment decides. In a file this is null.", { key }));
+
+/** The whole text goes beside the target first, so that nobody ever finds half a file under the name. */
+async function store(file: string, text: string, force?: true) {
+  const options = { mode: 0o600, flag: "wx" }, temp = file + "." + randomUUID();
+  try {
+    await writeFile(temp, text, options);
+    // An empty file holds a new name. Unlike a link, this works on every file system.
+    if (!force) await writeFile(file, "", options).catch((error: NodeJS.ErrnoException) => {
+      throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file, or replace it with --force.", { file }), EXIT.usage) : error;
+    });
+    await rename(temp, file);
+  } finally { await rm(temp, { force: true }); }
+}
+
+/** A value of the file or the server, for a person. */
+function shown(kind: Extra["kind"], value: unknown) {
+  if (value === null) return t({ setting: "the environment decides", tagGroup: "no such group", member: "not a member" }[kind as string] ?? "no such workspace");
+  if (kind === "workspace") return (value as { name?: string }).name ?? t("(no name)");
+  return Array.isArray(value) ? value.join(", ") || t("(empty)") : String(value);
+}
+function subject({ member, tagGroup, workspace }: Extra) {
+  const place = workspace && (workspace.slug ?? workspace.id);
+  return member ? t("{person} in {workspace}", { person: member.email ? `${member.email} (${member.id})` : member.id, workspace: place! }) : tagGroup ?? place;
+}
+const line = (row: Extra, ...values: string[]) => "  " + [row.place, subject(row) ?? "", ...values].filter(Boolean).map(oneLine).join("\t");
+
+export function administerFile(admin: Command, { io, emit, source }: Session, { say, asAdmin }: AdminTools, everybody: (c: ReslopeClient) => Promise<AdminAccount[]>) {
+  const contents = t("The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.");
+
+  admin.command("export").description(t("Write the settings, tag groups, workspaces and members of the server as YAML. Changes nothing"))
+    .option("--out <file>", t("write to this new file, which only you can read (default: standard output)"))
+    .option("--force", t("replace the file if it exists"))
+    .addHelpText("after", contents + " " + t("A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it."))
+    .action(({ out: file, force }: { out?: string; force?: true }) => {
+      if (force && file === undefined) usage("--force is for --out FILE");
+      return asAdmin(async c => {
+        const state = await readServer(c), content = fileOf(c.baseUrl, state), text = yaml(content).trimStart();
+        if (file === undefined || file === "-") emit(content, () => io.out(text));
+        else {
+          await store(file, text + "\n", force);
+          emit({ file, revision: content.revision, invalidSettings: state.invalidSettings }, () => io.out(t("Written to {file}", { file: oneLine(file) })));
+        }
+        for (const key of state.invalidSettings) io.err(unusable(key));
+      });
+    });
+
+  admin.command("diff").description(t("Compare a file of \"admin export\" with the server. Changes nothing"))
+    .argument("<file>", t("YAML or JSON file, or - to read standard input"))
+    .addHelpText("after", t("Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server.") + " " + contents)
+    .action(async (name: string) => {
+      const { file, problems } = parseFile(await source(name).catch((error: Error) => usage(t("Cannot read {name}: {message}", { name, message: error.message }))));
+      if (!file) throw wrong(problems);
+      await asAdmin(async c => {
+        const server = address(c.baseUrl);
+        // The names in it belong to that other server, so they are not looked up here.
+        if (file.server !== undefined && file.server !== server) throw wrong([...problems, oneLine(t("server: the file is for {file}, but this connection is to {server}", { file: file.server, server }))]);
+        const state = await readServer(c).catch((error: unknown) => { throw problems.length ? wrong(problems) : error; });
+        const accounts = file.workspaces?.some(row => row.members?.length) ? await everybody(c) : [];
+        const { matched, problems: unmatched } = matchFile(file, state, accounts);
+        if (problems.length + unmatched.length) throw wrong([...problems, ...unmatched]);
+
+        const { differences, onlyOnServer } = compare(matched, state), revision = revisionOf(state), { invalidSettings } = state;
+        const serverChanged = file.revision === undefined ? null : file.revision !== revision;
+        emit({ same: !differences.length, server, revision, serverChanged, differences, onlyOnServer, invalidSettings }, () => {
+          say([differences.length ? count(differences.length, "{n} difference:", "{n} differences:") : t("No differences.")]);
+          for (const row of differences) io.out(line(row, t("file: {value}", { value: shown(row.kind, row.file) }), t("server: {value}", { value: shown(row.kind, row.server) })));
+          if (onlyOnServer.length) say([count(onlyOnServer.length, "Only on the server, not in the file: {n}", "Only on the server, not in the file: {n}")]);
+          for (const row of onlyOnServer) io.out(line(row, shown(row.kind, row.server)));
+          if (serverChanged !== null) say([serverChanged ? t("The server is not as it was when this file was exported.") : t("The server is as it was when this file was exported.")]);
+          say(invalidSettings.map(unusable));
+        });
+        if (differences.length) throw new CliError("", EXIT.differences);
+      });
+    });
+}
