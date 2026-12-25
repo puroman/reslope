@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it, vi } from "vitest";
 import { dataMcpTools, mcpTools } from "@reslope/contracts/mcp-tools";
+import { GET as sharingSummary } from "@/lib/application/account/sharing-summary";
 import { GET as folders, POST as create } from "@/lib/application/account/filing";
 import { DELETE } from "@/lib/application/identity/tokens";
 import { getSiteBySlug } from "@/lib/db-sites";
@@ -67,6 +68,7 @@ const actions: Record<string, Operation> = {
 const dispatch: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   const { pathname, searchParams } = new URL(request.url);
+  if (pathname === "/api/v1/me/sharing/summary") return sharingSummary(request);
   const [, , , group, slug, feature, threadId, action] = pathname.split("/");
   const siteOp = actions[action ?? threadId ?? feature] ?? (feature === "comments" ? "comment_read" : "get");
   const name = paths[pathname] ?? (group === "operations" ? "operation_status" : siteOp);
@@ -115,9 +117,9 @@ describe("personal and public catalogs", () => {
   it("shows CLI assignments over HTTP and returns the same folders over MCP", async () => {
     const { slug, id, owner } = await collection();
     const run = await cli(owner.token);
-    const same = await owner.ok("folders"), counted = same.folders.map((row: object) => ({ ...row, artifactCount: expect.any(Number) }));
-    // The command also counts what is in each folder and in none.
-    expect(await run(0, "folders", "list")).toEqual({ ...same, folders: counted, unfiled: expect.any(Number) });
+    const same = await owner.ok("folders"), counted = same.folders.map((row: object) => ({ ...row, artifactCount: expect.any(Number), shared: false }));
+    // The command also counts what is in each folder and in none, and says what is shared.
+    expect(await run(0, "folders", "list")).toEqual({ ...same, folders: counted, unfiled: expect.any(Number), libraryShared: false });
     const move = (...args: string[]) => run(0, "move", ...(slug.startsWith("-") ? [...args, "--", slug] : [slug, ...args]));
     await move("--folder", id);
     const result = await folders(new Request(filingUrl, { headers: owner.headers }));

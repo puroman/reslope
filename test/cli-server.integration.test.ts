@@ -850,12 +850,12 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
   it("folders, pins and several artifacts at once", async () => {
     const mine = (...args: string[]) => done("owner", ...args), [first, second] = [await publish(), await publish()], file = join(dir, "folders.json");
     const { folder } = await mine("folders", "create", "Tide tables"), before = await mine("folders", "list");
-    expect(before.folders).toContainEqual({ ...folder, artifactCount: 0 });
+    expect(before.folders).toContainEqual({ ...folder, artifactCount: 0, shared: false });
     expect(await reslope("owner", "folders", "create", "TIDE tables")).toMatchObject({ code: 1, err: expect.stringContaining(folder.id) });
     expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ folder: "Tide tables", moved: [first, second], ownedByOthers: 0, changed: true });
     expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ moved: [], changed: false });
     const after = await mine("folders", "list");
-    expect(after.folders).toContainEqual({ ...folder, artifactCount: 2 });
+    expect(after.folders).toContainEqual({ ...folder, artifactCount: 2, shared: false });
     expect(after.unfiled).toBe(before.unfiled - 2);
     expect(await reslope("owner", "set", first, "nowhere", "--folder", "none")).toMatchObject({ code: 1, err: expect.stringContaining("Not in your library: nowhere") });
 

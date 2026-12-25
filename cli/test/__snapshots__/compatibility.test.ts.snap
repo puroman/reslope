@@ -967,22 +967,30 @@ Organize the connected personal account's library; operator credentials have no
 personal folders
 
 Options:
-  -h, --help               display help for command
+  -h, --help                  display help for command
 
 Commands:
-  list                     List my flat folder labels with stable IDs and how
-                           many artifacts each has; save an ID for subsequent
-                           moves
-  create <name>            Create a folder and print its ID. Refuses a name you
-                           already have, in upper or lower case
-  rename <id> <name>       Rename a folder. What is in it stays
-  delete [options] <id>    Delete a folder. The artifacts in it stay and are in
-                           no folder then
-  export [options]         Write my folders and what is in them as JSON, for
-                           folders import. Changes nothing
-  import [options] <file>  Add the folders of a file, and file artifacts that
-                           are in no folder yet. Moves and removes nothing
-  help [command]           display help for command",
+  list                        List my flat folder labels with stable IDs and how
+                              many artifacts each has, and whether it is shared;
+                              save an ID for subsequent moves
+  create <name>               Create a folder and print its ID. Refuses a name
+                              you already have, in upper or lower case
+  rename <id> <name>          Rename a folder. What is in it stays
+  delete [options] <id>       Delete a folder, and stop its sharing. The
+                              artifacts in it stay and are in no folder then
+  export [options]            Write my folders and what is in them as JSON, for
+                              folders import. Changes nothing
+  import [options] <file>     Add the folders of a file, and file artifacts that
+                              are in no folder yet. Moves and removes nothing
+  sharing <target>            Show whether a folder or the whole library is
+                              shared, with whom, its link, and how many
+                              artifacts follow it
+  share [options] <target>    Share a folder or the whole library with one link,
+                              or change who can open it. What is in it follows,
+                              also what you add later
+  unshare [options] <target>  Stop sharing a folder or the whole library. Its
+                              link never works again
+  help [command]              display help for command",
   "reslope folders create": "Usage: reslope folders create [options] <name>
 
 Create a folder and print its ID. Refuses a name you already have, in upper or
@@ -995,7 +1003,8 @@ Options:
   -h, --help  display help for command",
   "reslope folders delete": "Usage: reslope folders delete [options] <id>
 
-Delete a folder. The artifacts in it stay and are in no folder then
+Delete a folder, and stop its sharing. The artifacts in it stay and are in no
+folder then
 
 Arguments:
   id          folder ID from folders list
@@ -1004,7 +1013,7 @@ Options:
   --dry-run   show what would happen, and delete nothing
   --yes       do it without asking
   -h, --help  display help for command
-Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The server refuses to delete a shared folder: stop its sharing on the website first.",
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. If the folder is shared, it shows first what changes for each artifact, as folders unshare does.",
   "reslope folders export": "Usage: reslope folders export [options]
 
 Write my folders and what is in them as JSON, for folders import. Changes
@@ -1029,8 +1038,8 @@ Options:
 Folders are matched by name, in upper or lower case; several with the same name become one. An artifact that is in another folder stays there. A file with a mistake, more than 50 folders or more than 500 artifacts is refused with exit code 2. Exit code 5: an artifact or a folder is not as the file says; each is named with the reason.",
   "reslope folders list": "Usage: reslope folders list [options]
 
-List my flat folder labels with stable IDs and how many artifacts each has; save
-an ID for subsequent moves
+List my flat folder labels with stable IDs and how many artifacts each has, and
+whether it is shared; save an ID for subsequent moves
 
 Options:
   -h, --help  display help for command",
@@ -1044,6 +1053,55 @@ Arguments:
 
 Options:
   -h, --help  display help for command",
+  "reslope folders share": "Usage: reslope folders share [options] <target>
+
+Share a folder or the whole library with one link, or change who can open it.
+What is in it follows, also what you add later
+
+Arguments:
+  target              folder ID from folders list, or all for the whole library
+
+Options:
+  --audience <who>    who can open what is in it; needed to start sharing
+                      (choices: "private", "team", "login", "unlisted",
+                      "public")
+  --comments <state>  whether readers may comment; left out, it stays as it was,
+                      and is on at first (choices: "on", "off")
+  --dry-run           show what would change for each artifact, and change
+                      nothing
+  --yes               do it without asking
+  -h, --help          display help for command
+
+Audiences:
+  private   only you, and people whom you gave access
+  team      members of the workspace of each artifact
+  login     every signed-in person on this server, except guests
+  unlisted  anyone who has the link, without signing in
+  public    everybody, and it is listed in Discover
+
+Starting to share also replaces access that you set by hand, for example private. Later changes leave alone what you set by hand since. A shared folder counts before the shared library. It always shows first which artifacts change, and how. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
+  "reslope folders sharing": "Usage: reslope folders sharing [options] <target>
+
+Show whether a folder or the whole library is shared, with whom, its link, and
+how many artifacts follow it
+
+Arguments:
+  target      folder ID from folders list, or all for the whole library
+
+Options:
+  -h, --help  display help for command",
+  "reslope folders unshare": "Usage: reslope folders unshare [options] <target>
+
+Stop sharing a folder or the whole library. Its link never works again
+
+Arguments:
+  target      folder ID from folders list, or all for the whole library
+
+Options:
+  --dry-run   show what would change for each artifact, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+What followed it then follows its shared folder, your shared library or your sharing defaults. That can be more open than before, and is not always private. It always shows first which artifacts change, and how. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
   "reslope fork": "Usage: reslope fork [options] <slug>
 
 Copy a remote artifact into a new independent artifact, leaving its source
@@ -1341,8 +1399,12 @@ Options:
   --tags <list>         the complete new set, comma-separated, e.g.
                         project:cloud,type:report; "" removes all
   --folder <id>         folder ID from folders list, or none to unfile
+  --confirm             with --folder alone: move also if that changes how an
+                        artifact is shared
+  --dry-run             with --folder alone: show what the move would change,
+                        and change nothing
   -h, --help            display help for command
-Several artifacts move together or not at all, and not if that would change who can open one of them. Use preview for the feed card and lifecycle for retiring or superseding.",
+Several artifacts move together or not at all. Moving into or out of a shared folder changes who can open an artifact: then the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding.",
   "reslope share": "Usage: reslope share [options] <slug>
 
 Compatibility alias: use access links create
