@@ -6,7 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useData, type Library } from "@/data";
+import { useData, type Library, type Version } from "@/data";
 import { t } from "@/i18n";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
@@ -15,8 +15,10 @@ import { isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
+import { Message } from "@/parts/message";
 import { Controls, useControls } from "@/screens/controls";
 import { useReading, type Reading } from "@/screens/reading";
+import { tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 
 interface Props {
   library: Library;
@@ -37,17 +39,30 @@ const opensHere = ({ uses = [] }: PreviewAddress) => uses.every(name => able.inc
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, version, onBack, onLeave }: Props) {
-  const { previewAddress, openInBrowser, openLink } = useData(), [edges, setEdges] = useState<Edges>();
-  const { address, shown, stopped, problem, reading } = useReading(async (signal, known) => {
-    const ask = (which: Parameters<typeof previewAddress>[3]) => previewAddress(library, slug, signal, which);
-    if (known) return ask({ version: known.versionId, binding: known.binding });
-    const answer = await ask({ version });
-    // The card can be old, and its version replaced since then.
-    return version && !answer.ok && answer.reason === "missing" ? ask({}) : answer;
-  });
-  // The card's version can be gone, so this names the one that the server has.
-  const page = `/s/${encodeURIComponent(slug)}${version && address ? `?version=${encodeURIComponent(address.versionId)}` : ""}`;
-  const elsewhere = address && !opensHere(address) && page, there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there);
+  const { previewAddress, openInBrowser, openLink, recents } = useData(), [edges, setEdges] = useState<Edges>();
+  const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), version);
+  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [failed, setFailed] = useState<{ text: string; key: number }>();
+  /** The server is asked for another version. The page waits below, in case that does not open. */
+  const [choosing, setChoosing] = useState(false), seen = shown && !choosing;
+  const { answer, audience, again } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
+  // Without the page there is nothing to choose a version for. A new one has taken its place then, or comes.
+  if (list && !there) setList(false);
+  if (choosing && !there) setChoosing(false);
+  // The controls lie over the message, and once is enough.
+  if (open && failed) setFailed(undefined);
+  const pageOf = (id?: string) => `/s/${encodeURIComponent(slug)}${id ? `?version=${encodeURIComponent(id)}` : ""}`;
+  // The plain link always opens the newest version, whatever that is by then. An older or the official one has its own.
+  const page = pageOf((known ? !known.current || known.official : chosen) ? address?.versionId : undefined), elsewhere = address && !opensHere(address) && page;
+  const choose = async ({ id, number: n }: Version) => {
+    setList(false);
+    if (id === address?.versionId) return;
+    setChoosing(true);
+    const refused = await reading.choose(id, opensHere);
+    if (!refused) return;
+    setChoosing(false);
+    if (refused.ok) openInBrowser(library.baseUrl, pageOf(id));
+    else setFailed({ key: Date.now(), text: n === undefined ? t("Couldn’t open that version") : t("Couldn’t open version {n}", { n }) });
+  };
   // Only in front: something else can lie above this page by now, and going back would close that.
   useFocusEffect(useCallback(() => {
     if (!elsewhere) return;
@@ -64,18 +79,21 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
     );
   }
   return (
-    <Screen edges={shown ? edges : undefined} onEscape={open ? () => setOpen(false) : onLeave}>
-      <Bars edges={shown ? edges : undefined} />
+    <Screen edges={seen ? edges : undefined} onEscape={open ? () => setOpen(false) : onLeave}>
+      <Bars edges={seen ? edges : undefined} />
       <Header title={title} hidden={!stopped} />
       {address && !elsewhere && (
         // Hears of a touch as the page does, and takes nothing from it.
-        <View className="flex-1" onTouchStart={touched}>
+        <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
           <ArtifactView address={address.url} page={address.versionId} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
             onFail={why => void reading.failed(why)} onLink={openLink} />
         </View>
       )}
-      {there && <Controls library={library} slug={slug} title={title} page={page} edges={edges} open={open} setOpen={setOpen} onLeave={onLeave} />}
-      {!shown && !stopped && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
+      {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={tagOf(known)} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
+        open={open} setOpen={setOpen} onVersions={() => setList(true)} onLeave={onLeave} />}
+      <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
+      {there && failed && <Message key={failed.key} text={failed.text} onDone={() => setFailed(undefined)} />}
+      {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
     </Screen>
   );
 }

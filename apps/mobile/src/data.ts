@@ -1,6 +1,7 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
+import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { createContext, useContext } from "react";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
@@ -103,6 +104,22 @@ export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?:
 /** Why an artifact does not open. `missing`: it is gone, or this person may not see it. `unreachable`: there was no answer. */
 export type Unopened = "missing" | "unreachable" | "problem";
 
+/** One version of an artifact, of those that this person may read. The name comes from other people. */
+export interface Version {
+  id: string;
+  /** Older servers do not say it. */
+  number?: number;
+  /** The newest one, which the artifact's plain link opens. */
+  current: boolean;
+  official: boolean;
+  createdAt: number;
+  own: boolean;
+  author?: string;
+}
+
+/** Whom an artifact's link lets in. People can be invited besides, which the server does not tell a reader. */
+export type Audience = SharingPolicy["audience"];
+
 /** A folder in which this person has put artifacts. Everybody has their own. */
 export interface Folder {
   id: string;
@@ -161,6 +178,10 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
+  /** The versions that this person may read, the newest first. Never throws. */
+  readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
+  /** Who can open the artifact, or `undefined` if the server does not say it now. Never throws. */
+  readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined>;
   /** Opens a page in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */
