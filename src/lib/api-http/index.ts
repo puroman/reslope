@@ -8,7 +8,7 @@ import { PayloadTooLargeError, expectedVersion } from "../requests/limits";
 import { SharingRuleError } from "../sharing/links";
 
 export { PayloadTooLargeError };
-export { assertContentLengthWithinLimit, parseUploadInput, readBodyWithinUploadLimit, readRequestBytes } from "./body";
+export { assertContentLengthWithinLimit, parseUploadInput, readBodyWithinUploadLimit, readOptionalJson, readRequestBytes } from "./body";
 
 function reply(data: unknown, status: number, privateCache: boolean) {
   const headers = new Headers({ [SKILL_VERSION_HEADER]: getSkillVersion() });
