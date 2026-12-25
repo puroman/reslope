@@ -6,6 +6,7 @@ import { POST as upload } from "@/lib/application/uploads";
 import { insertPublishToken, revokePublishToken } from "@/lib/db-accounts";
 import { resolvePublicBase } from "@/lib/publish-skill";
 import { createPublishTokenSecret, hashTokenSecret } from "@/lib/publish-token";
+import { ReslopeClient } from "../cli/src/client";
 import { bearer, draft, home, member, post, separateAccounts } from "./fixtures/agent-account";
 
 separateAccounts();
@@ -29,6 +30,16 @@ it.each([false, true])("a saved personal key identifies its owner (short = %s)",
   const response = await identify(bearer(secret));
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ user: { id: owner.id, email: owner.email } });
+});
+
+it("the command line recognizes each token that this server does not accept", async () => {
+  const refusal = (token: string) => new ReslopeClient({ baseUrl: home, token, fetch: async (url, init) => account(new Request(url, init)) }).refusal();
+  const { owner, secret, id } = await issue();
+  expect(await refusal(secret)).toBeNull();
+  await revokePublishToken(id, owner.id);
+  expect(await refusal(secret)).toBe("token_revoked");
+  expect(await refusal("ahp_other-server")).toBe("token_unknown");
+  expect(await refusal("pasted-by-mistake")).toBe("token_unknown");
 });
 
 describe.each([

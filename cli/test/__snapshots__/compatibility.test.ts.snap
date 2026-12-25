@@ -857,7 +857,7 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "delete sample": {
     "code": 1,
     "err": [
-      "error 404: missing",
+      "{"error":{"code":"not_found","message":"error 404: missing"}}",
     ],
     "out": [],
   },
@@ -895,7 +895,7 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "publish - --description sample": {
     "code": 5,
     "err": [
-      "The site was created but its description was not saved: refused. Set it with: reslope set sample --description <text>",
+      "{"error":{"code":"partly_done","message":"The site was created but its description was not saved: refused. Set it with: reslope --base=https://example.test/reports set --description=sample sample (with the same RESLOPE_TOKEN)"}}",
     ],
     "out": [
       "{
@@ -929,21 +929,21 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "rollback sample v1": {
     "code": 4,
     "err": [
-      "error 409: stale (current version v2 — export again and retry)",
+      "{"error":{"code":"conflict","message":"error 409: stale (current version v2 — export again and retry)","next":"reslope --base=https://example.test/reports info sample"}}",
     ],
     "out": [],
   },
   "signedOut": {
     "code": 3,
     "err": [
-      "This CLI has no personal credential: run \`reslope login\` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.",
+      "{"error":{"code":"sign_in_required","message":"This CLI has no personal credential: run \`reslope login\` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.","next":"reslope login --base https://example.test/reports"}}",
     ],
     "out": [],
   },
   "update sample demo.html": {
     "code": 2,
     "err": [
-      "Content updates require --expected-version from the version you read; use info or export first",
+      "{"error":{"code":"usage","message":"Content updates require --expected-version from the version you read; use info or export first","next":"reslope update --help"}}",
     ],
     "out": [],
   },

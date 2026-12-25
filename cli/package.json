@@ -22,7 +22,8 @@
   ],
   "type": "module",
   "bin": {
-    "reslope": "./bin/reslope.js"
+    "reslope": "./bin/reslope.js",
+    "rslp": "./bin/reslope.js"
   },
   "files": [
     "bin",
