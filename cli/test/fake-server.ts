@@ -109,10 +109,18 @@ const zipped = (files: Tree, id: string, headers = {}) => new Response(new Uint8
 /** A document has the server's viewer page beside it. */
 const stored = (page: Page, files: Tree): Tree => page.kind === "document" ? { "index.html": utf8("viewer"), ...Object.fromEntries(Object.entries(files).map(([path, bytes]) => ["original/" + path, bytes])) } : files;
 
-function read(page: Page, query: URLSearchParams) {
-  const file = query.get("file");
-  const limit = Number(query.get("max_chars") ?? 20_000);
-  const { files, id } = current(page);
+/** The text of a page as the server keeps it for the search: a line for each block, and a space where any other tag was. */
+const extracted = (bytes: Uint8Array) => decode(bytes).replace(/<\/?(p|h1|title|div)\b[^>]*>/g, "\n").replace(/<[^>]+>/g, " ").replace(/ +/g, " ").replace(/ *\n+ */g, "\n").trim();
+
+function read(page: Page, query: URLSearchParams, most: number) {
+  const file = query.get("file"), at = /^text:file\/(.*)@(\d+)#[0-9a-f]{6}$/.exec(query.get("at") ?? "");
+  const limit = Math.min(most, Number(query.get("max_chars") ?? 20_000));
+  const { files, id } = page.versions.find(row => row.id === query.get("version_id")) ?? current(page);
+  if (at) {
+    if (!Object.hasOwn(files, at[1])) fail(404, "extracted text not found");
+    const whole = extracted(files[at[1]]), from = Number(at[2]), end = from + limit;
+    return json({ ...metadata(page), file: null, versionId: id, text: whole.slice(from, end), ...end < whole.length && { next: `text:file/${at[1]}@${end}#abcdef` } });
+  }
   let text: string;
   if (file === null) {
     text = Object.keys(files).filter(path => /\.html?$/i.test(path)).map(path => prose(files[path])).join("\n");
@@ -121,7 +129,7 @@ function read(page: Page, query: URLSearchParams) {
     if (!/\.(html?|css|js|json|md|txt|svg|xml)$/i.test(file)) fail(415, "not a text file; download it from the site instead", { code: "not_text" });
     text = decode(files[file]);
   }
-  return json({ ...metadata(page), file, versionId: id, chars: text.length, truncated: text.length > limit, text: text.slice(0, limit) });
+  return json({ ...metadata(page), file, versionId: id, chars: text.length, truncated: text.length > limit, text: text.slice(0, limit), outline: Object.keys(files).map(path => ({ file: path, source: "file", chars: 1 })) });
 }
 
 const environment = (key: string, env: string, kind: AdminSetting["kind"], value: string | number): AdminSetting => ({ key, env, kind, value, envValue: value, source: "environment", updatedAt: null });
@@ -463,9 +471,9 @@ export class Library {
     const query = url.searchParams, asked = query.get("version_id") ?? query.get("version"), edition = asked ? page.versions.find(row => row.id === asked) : head;
     const paths = Object.keys(edition?.files ?? {});
     switch (command) {
-      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: page.kind === "document" || paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: paths, content: "", file: "index.html" }) });
-      case "GET text": return read(page, query);
+      case "GET text": return read(page, query, this.textPage);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(row => ({ ...version(row), ...query.has("activity") && owner !== null && row.by !== undefined && { actor: { name: row.by, own: false } } })).reverse() });
       case "GET export": {
         if (!edition) fail(404, "version not accessible");
@@ -618,7 +626,7 @@ export class Library {
     const mine = this.threads.filter(row => row.slug === page.slug), writes = owner !== null && !this.silenced.has(owner), canReply = writes && page.mainPolicy !== "off";
     const show = ({ id, author, body, revision, createdAt, format, mentions, images, reactions }: FakeMessage, thread: FakeThread) => ({
       id, isRoot: thread.messages[0].id === id, revision, createdAt, authorUserId: author, authorDisplayName: author.replace(/^account_|@.*$/g, ""),
-      content: body === null ? { state: "deleted" } : { state: "visible", body, ...format === "lightweight" && { format }, ...mentions.length && { mentions } }, attachments: body === null ? [] : images.map(id => ({ id })),
+      content: body === null ? { state: "deleted" } : { state: "visible", body, ...format === "lightweight" && { format }, ...mentions.length && { mentions } }, attachments: body === null ? [] : images.map(id => ({ id, name: this.images.get(id)?.name })),
       reactions: [...new Set(reactions.map(([, emoji]) => emoji))].map(emoji => ({ emoji, count: reactions.filter(row => row[1] === emoji).length, reacted: reactions.some(row => row[0] === owner && row[1] === emoji) })) });
     const paged = (thread: FakeThread, from = 0, limit = 30) => {
       const items = thread.messages.slice(from, from + limit);
@@ -629,7 +637,7 @@ export class Library {
       const { permissions: messages, ...rest } = paged(thread), may = writes && editor || canReply && thread.messages[0].author === owner;
       const createdAt = thread.messages[0].createdAt, index = page.versions.findIndex(row => row.id === thread.scope.versionId);
       return { thread: { id: thread.id, revision: thread.revision, anchor: thread.anchor, resolution: { status: thread.status }, createdBy: thread.messages[0].author, createdAt, updatedAt: thread.updatedAt ?? thread.messages.at(-1)!.createdAt,
-        context: { excerpt: thread.excerpt ?? null }, resultVersionId: thread.resultVersionId ?? null }, space: thread.scope, ...index >= 0 && { originalVersion: { number: index + 1 } }, messages: rest, permissions: { canReply, canResolve: may, canReopen: may, messages } };
+        context: { excerpt: thread.excerpt ?? null }, resultVersionId: thread.resultVersionId ?? null, resultVersionNumber: page.versions.findIndex(row => row.id === thread.resultVersionId) + 1 || null, resultAssociation: thread.resultVersionId ? { userId: page.owner, at: 5000, actorKind: "agent" } : null }, space: thread.scope, ...index >= 0 && { originalVersion: { number: index + 1 } }, messages: rest, permissions: { canReply, canResolve: may, canReopen: may, canAssociateResult: writes && editor, messages } };
     };
     if (command === "GET " && threadId === "agent-list") {
       const token = request.headers.get("x-artifact-share"), link = this.shares.find(row => row.token === token), shareId = url.searchParams.get("shareId");
@@ -642,7 +650,8 @@ export class Library {
     if (request.method !== "GET" && !owner) fail(401, "Sign in to comment");
     const query = url.searchParams, throughLink = this.shares.some(row => row.token === request.headers.get("x-artifact-share"));
     if (page.mainPolicy === "members" && !editor && !throughLink) fail(404, "Discussion not found");
-    if (threadId === "options") return editor ? json({ authors: [...new Set(mine.map(row => row.messages[0].author))].map(id => ({ id, label: id.replace(/^account_|@.*$/g, "") })) }) : fail(404, "Discussion not found");
+    if (threadId === "options") return editor ? json({ authors: [...new Set(mine.map(row => row.messages[0].author))].map(id => ({ id, label: id.replace(/^account_|@.*$/g, "") })),
+      shares: this.shares.filter(row => row.slug === page.slug).map(({ id, mode, versionId, revoked }) => ({ id, mode, versionIds: [versionId ?? current(page).id], active: !revoked })) }) : fail(404, "Discussion not found");
     if (command === "GET " && (!threadId || threadId === "aggregate")) {
       if (threadId && !editor) fail(404, "Discussion not found");
       const versionId = query.get("versionId"), shareId = query.get("shareId");
@@ -663,19 +672,47 @@ export class Library {
       const messages = inside.flatMap(row => row.messages.filter(message => this.isUnread(message, key, owner)).map(({ id, createdAt }) => ({ id, threadId: row.id, createdAt }))).sort((a, b) => a.createdAt - b.createdAt);
       return json({ initialized: owner === null || this.readThrough.has(key), snapshotAt: now, hasMore: messages.length > this.unreadLimit, messages: messages.slice(0, this.unreadLimit) });
     }
+    if (threadId === "mentions") {
+      const q = (query.get("q") ?? "").toLowerCase(), found = this.people.filter(row => row.id !== owner && row.name?.toLowerCase().includes(q));
+      return json({ items: found.slice(0, 20).map(({ id, name }) => ({ userId: id, label: name })), truncated: found.length >= 20 });
+    }
+    if (threadId === "attachments") {
+      const picture = part ? this.images.get(part) ?? fail(404, "Image not found") : undefined;
+      if (request.method === "GET") return new Response(new Uint8Array(picture!.bytes), { headers: { "content-type": picture!.type } });
+      if (picture) {
+        if (picture.message || picture.owner !== owner) fail(404, "Image not found");
+        this.images.delete(part);
+        return json({ deleted: true });
+      }
+      if (!canReply) fail(403, "Image attachments are not allowed");
+      const form = await request.formData(), file = form.get("file") as File, id = this.key("cat_");
+      if (file.name.startsWith("broken")) fail(400, "Invalid or oversized image", { code: "image_invalid" });
+      this.images.set(id, { owner: owner!, name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()), scope: String(form.get("scope")) });
+      return json({ id }, 201);
+    }
     const input = request.method === "GET" ? {} : await request.json(), sent = JSON.stringify(input);
+    /** What the server checks in the same transaction as the comment. */
+    const extras = (added: FakeMessage, scope: object) => {
+      for (const { start, end, label, userId } of added.mentions) if (added.body!.slice(start, end) !== "@" + label || !this.people.some(row => row.id === userId && row.name === label)) fail(400, "Invalid mention range");
+      const pictures = added.images.map(id => this.images.get(id));
+      if (pictures.some(row => !row || row.message || row.owner !== owner || row.scope !== JSON.stringify(scope))) fail(409, "An image is unavailable in this discussion; upload it again", { code: "image_unavailable" });
+      for (const row of pictures) row!.message = added.id;
+      return added;
+    };
     const repeat = () => {
       const found = this.threads.flatMap(thread => thread.messages.map(message => ({ thread, message }))).find(({ message }) => message.author === owner && message.requestId === input.clientRequestId);
       return found && found.message.sent !== sent ? fail(409, "Request ID was already used for different content") : found;
     };
-    const message = (): FakeMessage => ({ id: this.key("cmsg_"), author: owner!, requestId: input.clientRequestId, sent, body: input.body.trim(), revision: 1, createdAt: Date.now(), format: input.bodyFormat, mentions: input.mentions ?? [], images: [], reactions: [] });
+    const message = (): FakeMessage => ({ id: this.key("cmsg_"), author: owner!, requestId: input.clientRequestId, sent, body: input.body.trim(), revision: 1, createdAt: Date.now(), format: input.bodyFormat, mentions: input.mentions ?? [], images: input.attachmentIds ?? [], reactions: [] });
     if (command === "POST " && !threadId) {
       if (!canReply) fail(403, "Comment creation is not allowed");
       const { siteId, versionId } = input.scope, edition = page.versions.find(row => row.id === versionId);
       if (siteId !== "site_" + page.slug || !edition || !Object.hasOwn(edition.files, input.anchor.filePath)) fail(400, "Comment file does not exist");
       const earlier = repeat();
       if (earlier) return json(detail(earlier.thread));
-      const thread: FakeThread = { id: this.key("cth_"), slug: page.slug, scope: input.scope, anchor: input.anchor, status: "open", revision: 1, messages: [message()] };
+      const thread: FakeThread = { id: this.key("cth_"), slug: page.slug, scope: input.scope, anchor: input.anchor, status: "open", revision: 1, messages: [extras(message(), input.scope)] };
+      const { quote } = input.anchor, plain = extracted(edition.files[input.anchor.filePath]).replace(/^Tab title\n/, "").replace(/\s/g, "");
+      if (quote && plain.includes(quote.exact.replace(/\s/g, ""))) thread.excerpt = quote.exact;
       this.threads.push(thread);
       return json(detail(thread), 201);
     }
@@ -689,7 +726,7 @@ export class Library {
     if (command === "GET messages") return json(paged(thread, Number(url.searchParams.get("cursor")), Number(url.searchParams.get("limit") ?? 30)));
     if (command === "POST messages") {
       if (!canReply) fail(403, "Replies are not allowed");
-      const earlier = repeat(), added = earlier?.message ?? message();
+      const earlier = repeat(), added = earlier?.message ?? extras(message(), { siteId: thread.scope.siteId, versionId: thread.scope.versionId, entry: thread.scope.entry });
       if (!earlier) thread.messages.push(added);
       return json(show(added, thread));
     }
@@ -697,6 +734,13 @@ export class Library {
       if (!detail(thread).permissions.canResolve) fail(403, "Action is not allowed");
       if (input.expectedRevision !== thread.revision) fail(409, "Thread changed; refresh before trying again");
       Object.assign(thread, { status: input.status, revision: thread.revision + 1 });
+      return json(detail(thread).thread);
+    }
+    if (command === "PATCH result") {
+      if (!detail(thread).permissions.canAssociateResult) fail(403, "Action is not allowed");
+      if (input.versionId && !page.versions.some(row => row.id === input.versionId)) fail(404, "Version not found");
+      if (input.expectedRevision !== thread.revision) fail(409, "Thread changed; refresh before trying again");
+      Object.assign(thread, { resultVersionId: input.versionId ?? undefined, revision: thread.revision + 1 });
       return json(detail(thread).thread);
     }
     const found = thread.messages.find(row => row.id === messageId) ?? fail(404, "Message not found"), rights = paged(thread, 0, Infinity).permissions[found.id];
@@ -714,6 +758,10 @@ export class Library {
     return json(show(found, thread));
   }
 
+  /** How many characters of a text the server sends at once. */
+  textPage = Infinity;
+  /** The pictures of comments: drafts without a message, which only their owner may discard. */
+  images = new Map<string, { owner: string; name: string; type: string; bytes: Uint8Array; scope: string; message?: string }>();
   /** How many unread messages the server names at once. */
   unreadLimit = 1000;
   /** Reading marks are kept for each place on its own, as in commentReadScopeKey. */
@@ -1159,10 +1207,11 @@ export class Library {
     if (action === "comments") {
       const query = new URL(request.url).searchParams, shareId = query.get("shareId"), member = manages && owner !== null;
       // As in src/lib/comments/access.ts: a link counts only with its token and ID, and the operator token opens no discussion that is not public.
-      const open = shareId ? link?.id === shareId && (!link.versionId || link.versionId === query.get("versionId"))
+      const own = page.owner !== null && page.owner === owner ? this.shares.find(row => row.id === shareId && row.slug === slug && !row.revoked) : undefined, through = own ?? link;
+      const open = shareId ? through?.id === shareId && (!through.versionId || through.versionId === query.get("versionId"))
         : member || query.get("versionId") === current(page).id && (["public", "anyone"].includes(terms.audience) || owner !== null && terms.audience !== "private");
       if (!open) fail(404, "Artifact not found");
-      const comments = member || (shareId ? link!.mode !== "view" : terms.comments);
+      const comments = shareId ? through!.mode !== "view" : member || terms.comments;
       return json({ canRead: comments, canCreate: owner !== null && comments, canResolveAny: canEdit, canModerate: member, canAggregate: canEdit });
     }
     if (action === "sharing") return this.panel(new URL(request.url).searchParams, page, owner, operator, terms.audience);
