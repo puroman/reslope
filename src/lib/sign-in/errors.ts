@@ -25,7 +25,9 @@ export class TokenRejectedError extends AuthError {
 }
 
 export function rejectBearer(personal: boolean, status: string): never {
-  if (status === "expired") throw new TokenRejectedError("token_expired", "Access expired. Refresh the token or reconnect your MCP client.");
+  if (status === "expired") throw new TokenRejectedError("token_expired", personal
+    ? "This token has ended. Request a new token here with POST /api/v1/device/start."
+    : "Access expired. Refresh the token or reconnect your MCP client.");
   const revoked = status === "revoked";
   const reason = revoked ? "The account revoked this token." : "Unrecognized token. It may belong to a different deployment.";
   const action = personal ? "Request a new token here with POST /api/v1/device/start." : "Reconnect your MCP client.";

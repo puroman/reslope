@@ -1,7 +1,7 @@
 import type { OauthToken, Session } from "@/lib/types";
 import { parseScopeList, SCOPE_READ, SCOPE_WRITE } from "@/lib/delegation/scopes";
 import { cookie, day, idle, names } from "./cookies";
-import { InsufficientScopeError } from "./errors";
+import { InsufficientScopeError, rejectBearer } from "./errors";
 
 type Token = Pick<OauthToken, "id" | "userId" | "createdAt" | "revokedAt" | "lastUsedAt">;
 type Details = Partial<Pick<Session, "oidcSid" | "ip" | "userAgent">> & { automatic?: boolean; grant?: { id: string; until: number } };
@@ -12,7 +12,7 @@ export function sessions(store: {
   createSession(session: Session): Promise<void>;
   getSession(id: string): Promise<Session | null>;
   touchSession(id: string, expiry: number, now: number): Promise<void>;
-  getPublishToken(id: string): Promise<Token | null>;
+  getPublishToken(id: string): Promise<(Token & { expiresAt: number | null }) | null>;
   touchPublishToken(id: string, now: number): Promise<void>;
 }, now: () => number, secret: (size: number) => string, hash: (value: string) => string) {
   // A late silent response must never delete a newer manual sign-in. Bind the replacement
@@ -50,9 +50,11 @@ export function sessions(store: {
   async function personal(value: string) {
     const token = await store.getPublishToken(hash(value));
     if (!token || token.revokedAt != null) return null;
-    const at = now();
+    const at = now(), end = token.expiresAt ?? Infinity;
+    // It throws, so that no address can take the request for a visitor's.
+    if (end <= at) rejectBearer(true, "expired");
     if (!token.lastUsedAt || at - token.lastUsedAt > updateAfter) await store.touchPublishToken(token.id, at);
-    return { ...identity("pt", token), expiresAt: renew(at), absoluteExpiresAt: renew(at) };
+    return { ...identity("pt", token), expiresAt: Math.min(end, renew(at)), absoluteExpiresAt: Math.min(end, renew(at)) };
   }
   return { issue, browser, personal };
 }

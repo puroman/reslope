@@ -72,11 +72,18 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | Address | What it does |
 | --- | --- |
 | `GET /api/v1/instance` | Name, sign-in options, release, features and the API versions this server speaks |
-| `GET /api/v1/auth/me` | Who you are, and the limits for uploads and data |
+| `GET /api/v1/auth/me` | Who you are, which personal token you sent, and the limits for uploads and data |
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
+
+`POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces` or `admin`.
+
+- **No address accepts a scope yet.** For now such a token can do exactly what an ordinary one can.
+- The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` an administrator of the server.
+- The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
+- The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
 
 ### Artifacts
 
