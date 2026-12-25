@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 
-const sections = readFileSync(new URL("../../docs/API.md", import.meta.url), "utf8").split(/^#{2,3} /m);
+const api = readFileSync(new URL("../../docs/API.md", import.meta.url), "utf8");
+const sections = api.split(/^#{2,3} /m);
+
+/** Expand a row like "GET, POST /api/v1/artifacts" into one address per method. */
+export function listedAddresses(heading?: string) {
+  const text = heading ? api.split(/^## /m).find(part => part.startsWith(heading + "\n")) : api;
+  if (!text) throw new Error("Missing API section: " + heading);
+  return [...text.matchAll(/^(?:\| |- )`([A-Z, ]+) (\/\S+)`/gm)]
+    .flatMap(([, verbs, path]) => verbs.split(", ").map(verb => verb + " " + path));
+}
 
 /** One table under the named heading. Fail on a broken row instead of silently dropping a promise. */
 function fields(heading: string) {
