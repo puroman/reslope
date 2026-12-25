@@ -158,7 +158,7 @@ Common tasks:
   reslope push dist/                         # publish a folder; push again for a new version
   reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
   reslope publish page.html --anonymous      # without an account; find --anonymous lists it
-  reslope claim                              # after signing in: put it into the account
+  reslope claim --all                        # after signing in: put it into the account
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -959,7 +959,7 @@ Options:
   --dry-run         show what would happen, and change nothing
   --yes             do it without asking
   -h, --help        display help for command
-The everyday sign-in is enough. It always shows first what is added, and to which workspace. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is.",
+The everyday sign-in is enough. It shows what is added, and to which workspace. Without --yes it then asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read and write comments: read feedback and its exact context before updating the

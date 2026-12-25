@@ -208,7 +208,7 @@ it("finds what was published here", async ({ server, dir }) => {
   expect((await cli("find", "tide", "--anonymous", "--json")).out).toContain(slug);
   server.state.listsAnonymous = false;
   const { code, error } = await cli("find", "--anonymous", "--json");
-  expect([code, error]).toEqual([1, { code: "not_supported", message: expect.stringContaining("reslope find WORDS --anonymous"), next: `reslope --base=${server.url} claim` }]);
+  expect([code, error]).toEqual([1, { code: "not_supported", message: expect.stringContaining(`reslope --base=${server.url} --anonymous find WORDS`), next: `reslope --base=${server.url} claim` }]);
   elsewhere(dir);
   expect((await cli("find", "tide", "--anonymous", "--json")).out).not.toContain(slug);
 });
@@ -224,6 +224,36 @@ it("does not publish twice when an answer is lost", async ({ server, dir }) => {
   const again = await cli("publish", file, "--anonymous", "--json");
   expect([again.code, server.state.sites.size]).toEqual([0, 1]);
   expect(server.state.sites.get(again.value.slug)!.owner).toBe(proof(server).split("=")[1]);
+});
+
+it("says who can open it now, also when it only repeats a publication", async ({ server }) => {
+  // The server answers with what it saved the first time.
+  const cli = computer(server), slug = await published(server), page = server.state.sites.get(slug)!, first = JSON.stringify({ slug, title: "Tide", kind: "single", url: "/s/" + slug, visibility: "private", expiresAt: 1, versionId: "ver_1", replayed: true });
+  page.visibility = "unlisted";
+  const again = computer(server, { before: call => call === "POST /api/v1/artifacts" ? new Response(first, { status: 201, headers: { "content-type": "application/json" } }) : undefined });
+  expect((await again("publish", "-", "--anonymous", "--json")).value).toMatchObject({ slug, visibility: "unlisted", anonymous: { expiresAt: null } });
+  const { out } = await again("publish", "-", "--anonymous", "--operation-key", "another-copy");
+  expect(out).toContain("access: unlisted");
+  expect(out).toContain("Anyone with the link can open it.");
+  expect(out).not.toContain("Only this computer can open it");
+  expect((await cli("find", "--anonymous", "--json")).value.total).toBe(1);
+});
+
+it("hides the edit token of the server, and leaves a field of that name in shared data", async ({ server }) => {
+  const slug = await published(server), document = { path: "reviews/one", data: { editToken: "example", rating: 5 }, version: 1 };
+  const cli = computer(server, { before: call => call === `POST /api/v1/artifacts/${slug}/data/read` ? Response.json(document) : call.includes("/operations/") ? Response.json({ status: "completed", result: { slug, editToken: "edit-secret" } }) : undefined });
+  const read = await cli("data", "get", slug, "reviews/one", "--anonymous", "--json");
+  expect(read.text).toContain('"editToken"');
+  const operation = await cli("uploads", "operation", "key-of-mine", "--anonymous", "--json");
+  expect([operation.code, operation.text]).toEqual([0, expect.stringContaining(slug)]);
+  expect(operation.text).not.toContain("edit-secret");
+});
+
+it("lists all of it unless --limit says less", async ({ server }) => {
+  await published(server);
+  const cli = computer(server, { before: call => call === "GET /api/v1/anonymous-feed" ? Response.json({ owned: Array.from({ length: 201 }, (_, n) => ({ slug: "page" + n, title: "Tide", kind: "single" })) }) : undefined });
+  expect((await cli("find", "--anonymous", "--json")).value.owned).toHaveLength(201);
+  expect((await cli("find", "--anonymous", "--limit", "200")).err).toContain("There are 201. Leave out --limit to see all");
 });
 
 it("claim lists what is waiting, and changes nothing without a slug or --all", async ({ server }) => {
@@ -249,8 +279,10 @@ it("claim shows the titles and the workspace, asks, and sends exactly those", as
   expect(server.state.adopted).toEqual([]);
   // Another artifact that arrives after the question is not taken.
   const cli = computer(server, { ask: async question => { questions.push(question); await published(server, "Late"); return "y"; } });
-  const { code, text } = await cli("claim", slug, "--workspace", "ws_sales", "--yes");
+  const { code, text } = await cli("claim", slug, "--workspace", "ws_sales");
   expect(code, text).toBe(0);
+  expect(questions).toEqual([expect.stringMatching(/Artifacts: 1\n.*Tide[^]*"Sales" \(ws_sales\)/)]);
+  expect(server.state.sites.size).toBe(3);
   expect(server.state.adopted).toEqual([{ tenantId: "ws_sales", accountId: "account_" + email, siteIds: ["site_" + slug] }]);
   expect(text).toMatch(/Tide[^]*"Sales" \(ws_sales\)[^]*stays as it is[^]*usually edit it too[^]*no date any more/);
   expect(text).not.toContain(proof(server).split("=")[1]);
@@ -292,6 +324,21 @@ it("claim finds out what happened when the answer is lost, and sends it once", a
   const after = await computer(server, { after: lose })("claim", slug, "--yes", "--json");
   expect([after.code, after.value.changed]).toEqual([0, true]);
   expect(server.state.adopted).toHaveLength(1);
+});
+
+it("claim says which ones arrived when the answer is lost and one is missing", async ({ server }) => {
+  const [slug, wind] = [await published(server), await published(server, "Wind")], call = "POST /api/v1/me/adopt";
+  await signIn(server);
+  const { code, value, err } = await computer(server, { before: now => { if (now === call) server.state.takenDown.add(wind); }, after: now => { if (now === call) throw new TypeError("connection reset"); } })("claim", "--all", "--yes", "--json");
+  expect([code, value.changed, value.notAdded, value.artifacts.map((row: { slug: string }) => row.slug)]).toEqual([5, true, [wind], [slug]]);
+  expect(err).toContain("did not confirm these: " + wind);
+});
+
+it("claim says that a server is too old for it", async ({ server }) => {
+  await published(server);
+  await signIn(server);
+  const { code, error } = await computer(server, { before: call => call === "GET /api/v1/me/adopt" ? Response.json({ error: "Not found" }, { status: 404 }) : undefined })("claim", "--json");
+  expect([code, error]).toEqual([1, { code: "not_supported", message: expect.stringContaining("too old") }]);
 });
 
 it("claim needs a person who can own artifacts", async ({ server }) => {

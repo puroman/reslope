@@ -535,7 +535,7 @@ export class Library {
     const query = url.searchParams, asked = query.get("version_id") ?? query.get("version"), edition = asked ? page.versions.find(row => row.id === asked) : head;
     const paths = Object.keys(edition?.files ?? {});
     switch (command) {
-      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit, canEditContent: canEdit }, discussion: { siteId: "site_" + slug, filePath: page.kind === "document" || paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit, canEditContent: canEdit }, discussion: { siteId: "site_" + slug, filePath: page.kind === "document" || paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: { ...listing(page), ...this.temporary(page) }, sourceAccess: canEdit,
         ...(canEdit && { files: paths, content: "", file: "index.html" }) });
       case "GET text": return read(page, query, this.textPage);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(row => ({ ...version(row), ...query.has("activity") && owner !== null && row.by !== undefined && { actor: { name: row.by, own: false } } })).reverse() });
