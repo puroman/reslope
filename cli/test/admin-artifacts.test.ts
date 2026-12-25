@@ -148,8 +148,10 @@ it("asks in a terminal with title, slug and owner, and stops elsewhere before it
   }
   for (const reason of [[], ["--reason", " "], ["--reason", "x".repeat(501)], ["--reason", "--dry-run"]]) for (const command of ["take-down", "delete"])
     expect((await artifacts(server)(command, "plan", "--yes", ...reason)).code).toBe(2);
-  expect((await artifacts(server)("set-owner", "free", "ann", "--yes")).code).toBe(2);
   expect(state.requests).toEqual([]);
+  // It could be a user ID, so only the server can say whether it takes one.
+  expect((await artifacts(server)("set-owner", "free", "ann", "--yes")).code).toBe(2);
+  expect(state.requests.map(({ path }) => path)).toEqual(["/api/v1/instance"]);
 
   const plan = state.artifact("Ti\u001b[2Jde", ann, { slug: "plan" }), free = state.artifact("Free", null, { slug: "free" });
   for (const answer of ["", "n", "yesterday"]) for (const command of commands) expect(await answering(answer)(...command)).toMatchObject({ code: 1, out: "", err: "Nothing was changed." });
@@ -359,4 +361,20 @@ it("finds an artifact that somebody recovers between the two lists", async ({ se
 
 it("suggests a search that the server accepts for a long slug", async ({ server }) => {
   expect((await artifacts(server)("restore", "0".repeat(201), "--json")).error).toMatchObject({ code: "not_found", next: `reslope --base=${server.url} admin artifacts list --query=${"0".repeat(200)}` });
+});
+
+it("set-owner names exactly one account where the server takes its ID", async ({ server }) => {
+  const { state } = server, row = state.artifact("Tide", null, { slug: "plan" }), set = (person: string, options?: Parameters<typeof artifacts>[1]) => artifacts(server, options)("set-owner", "plan", person, "--yes", "--json");
+  const one = state.account("two@example.com"), two = state.account("TWO@example.com"), silent = state.account("silent@example.com", { emailVerified: false }), other = state.account("other@example.com");
+  expect(await set(two.id)).toMatchObject({ code: 2, error: { code: "usage", message: expect.stringContaining("takes no user ID") } });
+  state.features.push("exact-account");
+  expect(await set("two@example.com")).toMatchObject({ code: 1, error: { code: "several_accounts", message: expect.stringMatching(new RegExp(`${one.id}, ${two.id}.*by its user ID`)) } });
+  expect(await set(silent.id)).toMatchObject({ code: 1, error: { code: "address_not_verified" } });
+  // The address moves to somebody else just before it is sent.
+  const moved = await set(two.id, { intercept: method => { if (method === "POST") { two.email = "moved@example.com"; other.email = "TWO@example.com"; } } });
+  expect(moved).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringContaining(two.id) } });
+  expect(row().ownerId).toBeNull();
+  Object.assign(other, { email: "other@example.com" });
+  two.email = "TWO@example.com";
+  expect(await set(two.id)).toMatchObject({ code: 0, value: { changed: true, artifact: { ownerId: two.id } } });
 });

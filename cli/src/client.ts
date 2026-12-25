@@ -202,6 +202,14 @@ export interface AccessPreview {
 }
 /** `policy` is what my new artifacts start with: my own choice, or if `inherited` the one of the workspace, `tenantPolicy`. */
 export interface SharingDefaults { policy: FollowedPolicy; tenantPolicy: FollowedPolicy; inherited: boolean }
+/** What new artifacts of a workspace start with. If `inherited`, it is the default of the server. */
+export type WorkspacePolicy = Pick<SharingDefaults, "policy" | "inherited">;
+/** Whether viewers may edit the artifacts of a workspace that have no setting of their own. */
+export interface WorkspaceViewers { choice: ViewerAccess; effective: "edit" | "view" }
+/** What a server says about itself to everybody. Nothing here is checked yet. */
+export type ServerInstance = Partial<Record<"displayName" | "release" | "signInEnabled" | "signInProvider" | "signInDomains" | "guestSignInEnabled" | "features", unknown>>;
+/** `status` is null without an answer, `says` without one in the server's own words. */
+export interface Health { url: string; status: number | null; says: string | null }
 /** `scope` is the sharing that the preview starts from. */
 interface ScopePreview extends SharingPreview { scope: { enabled: boolean; revision: number } }
 /** How a folder, or without a `folderId` the whole library, is shared, and how many of its artifacts follow what. */
@@ -644,6 +652,19 @@ export class ReslopeClient {
       throw error;
     }
   }
+  /** Asked once and without waiting long, because somebody wants to know how the server is. */
+  instance() { return this.request<ServerInstance>("GET", "/api/v1/instance", { retry: false, mcp: { signal: AbortSignal.timeout(15_000) } }); }
+  /** The listener answers at its root, also when the server has a path. Without any credential, and without following anybody elsewhere. */
+  async health(check: "healthz" | "readyz"): Promise<Health> {
+    const url = new URL("/" + check, this.baseUrl).href;
+    try {
+      const res = await (this.options.fetch ?? fetch)(url, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(15_000) });
+      const says = await res.json().then(body => typeof body?.status === "string" ? body.status : null, () => null);
+      return { url, status: res.status, says };
+    } catch { return { url, status: null, says: null }; }
+  }
+  /** Whether a member or an owner can be named by address and user ID together, so that nobody else is taken. */
+  async takesExactAccount() { return (await this.features()).includes("exact-account"); }
   retryPackage(id: string) { return this.post<PackageJob>(session(id) + "/retry"); }
   /** Waits until the server is done with a package, whatever came of it. */
   async settledPackage(id: string, say?: (line: string) => void): Promise<PackageJob | OpenUpload> {
@@ -979,8 +1000,13 @@ export class ReslopeClient {
     return this.request<{ ok: boolean }>("PATCH", "/api/v1/tenants/" + enc(id), { body: change });
   }
   members(id: string) { return this.get<{ members: WorkspaceMember[] }>("/api/v1/tenants/" + enc(id) + "/members"); }
-  /** An address adds, a user ID changes or removes (null). Sent once: the server refuses to add or remove twice. */
-  changeMember(id: string, person: { email: string } | { userId: string }, role: "admin" | "member" | null) {
+  workspacePolicy(id: string) { return this.get<WorkspacePolicy>("/api/v1/tenants/" + enc(id) + "/sharing-defaults"); }
+  /** Sent once, as is the next: a repeat could undo what somebody changed since. */
+  setWorkspacePolicy(id: string, policy: FollowedPolicy) { return this.request<WorkspacePolicy>("PUT", "/api/v1/tenants/" + enc(id) + "/sharing-defaults", { body: policy, retry: false }); }
+  workspaceViewers(id: string) { return this.get<WorkspaceViewers>("/api/v1/tenants/" + enc(id) + "/viewer-access"); }
+  setWorkspaceViewers(id: string, viewerAccess: "edit" | "view") { return this.request<WorkspaceViewers>("PUT", "/api/v1/tenants/" + enc(id) + "/viewer-access", { body: { viewerAccess }, retry: false }); }
+  /** An address adds, a user ID changes or removes (null). Both together add exactly this account, if the server `takesExactAccount`. Sent once: the server refuses to add or remove twice. */
+  changeMember(id: string, person: { email: string; userId?: string } | { userId: string }, role: "admin" | "member" | null) {
     return this.request<{ ok: boolean }>("PUT", "/api/v1/tenants/" + enc(id) + "/members", { body: { ...person, role }, retry: false });
   }
   adminArtifacts(query: { q?: string; owner?: string; anonymous?: 1; state?: "live" | "taken_down" | "deleted"; limit: number; offset: number }) {
@@ -994,8 +1020,9 @@ export class ReslopeClient {
     return this.request<{ site: AdminArtifactState }>("DELETE", "/api/v1/admin/artifacts/" + enc(slug), { body: { reason } });
   }
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
-  setArtifactOwner(slug: string, email: string) {
-    return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email } });
+  /** `userId` only if the server `takesExactAccount`. */
+  setArtifactOwner(slug: string, email: string, userId?: string) {
+    return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email, userId } });
   }
 
   adminSettings() { return this.get<{ settings: AdminSetting[] }>("/api/v1/admin/settings"); }
