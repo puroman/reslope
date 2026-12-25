@@ -525,17 +525,23 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await opens()).toEqual(nothing);
     const list = async () => (await workspace("members", "list", "studio")).members, find = async (user: string) => (await list()).find((row: { userId: string }) => row.userId === user);
 
-    // Neither a personal token of the workspace's administrator nor a preview changes anything.
+    // Neither a personal token, of the workspace's administrator or somebody outside, nor a preview changes anything.
     for (const args of [["show", id], ["members", "list", id], ["members", "add", id, team.id], ["rename", id, "Mine"], ["disable", id, "--yes"]])
-      expect(await reslope("collaborator", "workspace", ...args), args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+      for (const account of ["collaborator", "team"] as const) {
+        const refusal = await reslope(account, "workspace", ...args);
+        expect(refusal, args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+        expect(refusal.err).not.toMatch(/tenant administrator/i);
+      }
     expect((await done("collaborator", "workspace", "list")).workspaces).toContainEqual(expect.objectContaining({ id, role: "admin", artifactCount: null }));
     expect(await workspace("members", "add", "studio", member, "--dry-run")).toMatchObject({ dryRun: true });
     expect(await opens()).toEqual(nothing);
 
     // Two accounts with the same verified address: the server would take the older one.
-    await database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at) VALUES ('usr_cli_twin', $1, 'oidc', 'usr_cli_twin', $2, true, 'Twin', 0, 0)`, ["init", member.toUpperCase()]);
+    const twin = () => database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at) VALUES ('usr_cli_twin', $1, 'oidc', 'usr_cli_twin', $2, true, 'Twin', 0, 0)`, ["init", member.toUpperCase()]);
+    const noTwin = () => database!.pool.query("DELETE FROM users WHERE id='usr_cli_twin'");
+    await twin();
     try { for (const [person, code] of [[member, 2], [team.id, 1]] as const) expect(await reslope(operator, "workspace", "members", "add", id, person)).toMatchObject({ code, err: expect.stringContaining("usr_cli_twin") }); }
-    finally { await database!.pool.query("DELETE FROM users WHERE id='usr_cli_twin'"); }
+    finally { await noTwin(); }
     expect(await reslope(operator, "workspace", "members", "add", id, guest.id)).toMatchObject({ code: 1, err: expect.stringContaining("Guest accounts cannot be added") });
 
     expect(await workspace("members", "add", "studio", member)).toMatchObject({ changed: true, member: { userId: team.id, role: "member", defaultWorkspace: false, artifactCount: 0, removalBlockers: [] } });
@@ -547,11 +553,25 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await workspace("members", "set", id, member, "--role", "member", "--yes")).toMatchObject({ changed: true, member: { role: "member" } });
     expect(await opens()).toEqual({ ...nothing, shared: true });
 
-    // A role on one artifact goes with the membership, and does not come back with it.
+    // The same address on an account outside the workspace: nobody can say who is meant.
+    await twin();
+    try { for (const args of [["set", id, member, "--role", "admin"], ["remove", id, member, "--yes"]]) expect(await reslope(operator, "workspace", "members", ...args)).toMatchObject({ code: 2, err: expect.stringContaining("usr_cli_twin") }); }
+    finally { await noTwin(); }
+    expect(await opens()).toEqual({ ...nothing, shared: true });
+
+    // A role on one artifact goes with the membership, and does not come back with it. One that the whole workspace has does.
+    const common = await add("Studio common");
+    await done("collaborator", "access", common, "private");
+    const seesCommon = () => see(common);
+    expect(await seesCommon()).toBe(false);
     const { artifacts: found } = await workspace("show", "studio"), secretId = found.find((row: { slug: string }) => row.slug === secret).id;
-    const granted = await fetch(server!.base + "/api/v1/authorization/bindings", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + collaborator.token },
-      body: JSON.stringify({ resource: { type: "site", id: secretId }, subject: { type: "user", id: team.id }, roleId: "viewer" }) });
-    expect(granted.status, await granted.text()).toBeLessThan(300);
+    const commonId = found.find((row: { slug: string }) => row.slug === common).id;
+    for (const [site, subject] of [[secretId, { type: "user", id: team.id }], [commonId, { type: "tenant", id }]]) {
+      const granted = await fetch(server!.base + "/api/v1/authorization/bindings", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + collaborator.token },
+        body: JSON.stringify({ resource: { type: "site", id: site }, subject, roleId: "viewer" }) });
+      expect(granted.status, await granted.text()).toBeLessThan(300);
+    }
+    expect(await seesCommon()).toBe(true);
     expect(await opens()).toEqual({ shared: true, secret: true, managed: true });
     const remove = ["members", "remove", "studio", member];
     expect(await reslope(operator, "workspace", ...remove)).toMatchObject({ code: 2 });
@@ -559,8 +579,10 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await opens()).toMatchObject({ shared: true, secret: true });
     expect(await workspace(...remove, "--yes")).toMatchObject({ changed: true, before: { role: "member" }, member: { role: null } });
     expect(await opens()).toEqual(nothing);
+    expect(await seesCommon()).toBe(false);
     expect(await workspace(...remove, "--yes")).toMatchObject({ changed: false });
     await workspace("members", "add", id, team.id);
+    expect(await seesCommon()).toBe(true);
     expect(await opens()).toEqual({ ...nothing, shared: true });
 
     // Each reason why the server keeps a member: the command names it, and the server itself refuses.
@@ -600,8 +622,12 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const { token } = await done("owner", "access", "links", "create", slug, "--policy", "public");
     const status = async (account: FeedAccount) => (await get(account, `/api/v1/artifacts/${slug}?view=reader`)).status;
     const views = async () => ({ visitor: await visitor(slug), member: await status("team"), owner: await status("owner"), operator: await visitor(slug, { authorization: "Bearer " + operator.token }),
-      link: (await (await fetch(server!.base + "/api/v1/shares/" + token)).json()).kind });
-    const open = { visitor: 200, member: 200, owner: 200, operator: 200, link: "read" }, before = await views();
+      link: await shared() });
+    const shared = async () => {
+      const response = await fetch(server!.base + "/api/v1/shares/" + token);
+      return { status: response.status, kind: (await response.json()).kind };
+    };
+    const open = { visitor: 200, member: 200, owner: 200, operator: 200, link: { status: 200, kind: "read" } }, before = await views();
     expect(before).toEqual(open);
     const home = (await done(operator, "admin", "users", "list", "--query", "member@team")).accounts[0].defaultWorkspaceId;
     await done(operator, "admin", "users", "set-workspace", team.id, id);
@@ -610,7 +636,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const publishes = async (...args: string[]) => {
       const file = join(dir, "archive.html");
       writeFileSync(file, `<!doctype html><title>Note</title><p>Note ${++text}</p>`);
-      return (await reslope("team", ...args, "publish", file, "--title", "Note " + text)).code === 0;
+      const { code, err } = await reslope("team", ...args, "publish", file, "--title", "Note " + text);
+      return code === 0 || err;
     };
     expect(await publishes()).toBe(true);
 
@@ -620,9 +647,10 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const disabled = await workspace("disable", "archive", "--yes");
     expect(disabled).toMatchObject({ changed: true, before: { disabledAt: null }, workspace: { disabledAt: expect.any(Number), defaultAccountCount: 1, artifactCount: 2 }, effects: preview.effects });
     expect(disabled.effects.join()).toContain("default workspace of 1 account");
-    expect(await views()).toEqual({ visitor: 404, member: 404, owner: 404, operator: 404, link: expect.not.stringMatching(/^read$/) });
+    expect(await views()).toEqual({ visitor: 404, member: 404, owner: 404, operator: 404, link: { status: 200, kind: "gone" } });
+    const refusal = expect.stringContaining("Active tenant membership required");
     // Without a workspace of their own choice this person can publish nowhere, but they stay signed in.
-    expect([await publishes(), await publishes("--tenant", id), await publishes("--tenant", home)]).toEqual([false, false, true]);
+    expect([await publishes(), await publishes("--tenant", id), await publishes("--tenant", home)]).toEqual([refusal, refusal, true]);
     expect(await done("team", "whoami")).toMatchObject({ tokenStatus: "ok" });
     expect((await done("team", "workspace", "list")).workspaces).toContainEqual(expect.objectContaining({ id, disabledAt: expect.any(Number) }));
     expect(await reslope(operator, "workspace", "members", "remove", id, "member@team.example.test", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("workspace_disabled") });
