@@ -417,3 +417,24 @@ it("nothing changes when the server's log cannot be written", async () => {
     expect(await state(), method + " " + path).toEqual(before);
   }
 });
+
+it.each(["the operator token", "nobody signed in"])("refuses a workspace that is chosen with %s, and publishes nothing", async who => {
+  vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+  const page = { mode: "paste", title: "Report " + createId("t"), html: "<p>1</p>" };
+  const send = (path: string, data: unknown, tenant?: string) => app.request(origin + "/api/v1/artifacts" + path, {
+    method: "POST", body: JSON.stringify(data),
+    headers: { "content-type": "application/json", ...(who === "the operator token" ? operator : { origin }), ...(tenant && { "x-artifact-tenant": tenant }) },
+  });
+  const { slug } = await (await send("", page)).json();
+  await rbacQuery("UPDATE sites SET visibility='unlisted' WHERE slug=$1", [slug]);
+  const count = async () => (await rbacQuery("SELECT id FROM sites WHERE title LIKE $1", [page.title + "%"])).length;
+  expect(await count()).toBe(1);
+  for (const [path, data] of [["", page], [`/${slug}/fork`, {}]] as const) {
+    const before = await count(), refused = await send(path, data, "init");
+    expect(refused.status, path).toBe(403);
+    expect((await refused.json()).error).toContain("Leave the workspace out");
+    expect(await count()).toBe(before);
+    expect((await send(path, data, "anonymous")).status, path + " in no workspace").toBeLessThan(300);
+    expect(await count()).toBe(before + 1);
+  }
+});
