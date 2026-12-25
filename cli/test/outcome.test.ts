@@ -489,9 +489,9 @@ it("next reaches the same server and account after another connection became cur
     // The next shell command may not have the variables, and would then write as somebody else.
     vi.stubEnv("RESLOPE_URL", server.url);
     vi.stubEnv("RESLOPE_TOKEN", server.token());
-    const once = (await strict(refuse, "--tenant", "north", ...update)).error!;
+    const once = (await strict(refuse, "--tenant", "tenant_9", ...update)).error!;
     expect(once).not.toHaveProperty("next");
-    expect(once.message).toContain(`Set it with: reslope --base=${server.url} --tenant=north set --description=Weekly ${slug} (with the same RESLOPE_TOKEN)`);
+    expect(once.message).toContain(`Set it with: reslope --base=${server.url} --tenant=tenant_9 set --description=Weekly ${slug} (with the same RESLOPE_TOKEN)`);
   } finally { await other.close(); }
 });
 

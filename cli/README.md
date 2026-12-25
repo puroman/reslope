@@ -38,7 +38,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Server | `--account <name>`, `--base <url>`, `RESLOPE_URL`, saved address |
 | Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin`, `workspace`, and [what shows or ends your sign-ins](#your-tokens-apps-and-notifications) use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
-| Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
+| Destination workspace | `--tenant <workspace>`, `RESLOPE_TENANT`, account default. The [ID or the slug](#name-the-workspace-of-a-call) |
 | Independent link | The [address](#open-a-link-or-read-with-a-passcode) in place of the slug, `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` forgets the saved tokens and ends them on the server. If the server cannot be
@@ -46,6 +46,11 @@ reached, does not confirm it or is too old, they are only forgotten here: the co
 `endedOnServer: false` in `--json`. It never ends or unsets a token in `RESLOPE_TOKEN`.
 
 `--anonymous` uses [no account at all](#publish-without-an-account), whatever the table says.
+
+### Name the workspace of a call
+
+`--tenant` and `RESLOPE_TENANT` take the ID or the slug of a workspace you are in; `reslope workspace list` shows both. A slug costs one more
+request, and every command that is printed or repeated uses the ID. If you see no such workspace, nothing is sent. Together with a share link, only the ID works.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
 `powers` has the extra powers and when they end, as the server says, or is `null`.
@@ -1076,7 +1081,7 @@ reslope admin users list --query anna --sort storage
 reslope admin users disable anna@example.com --reason "Left the company" --dry-run
 reslope admin users disable anna@example.com --reason "Left the company" --yes
 reslope admin users enable anna@example.com
-reslope admin users set-workspace anna@example.com WORKSPACE_ID
+reslope admin users set-workspace anna@example.com design   # the slug or the ID
 reslope admin artifacts list --query report --state taken-down
 reslope admin artifacts export SLUG --reason "Asked for by its owner" --out found.zip
 reslope admin artifacts take-down SLUG --reason "Contains client data" --yes

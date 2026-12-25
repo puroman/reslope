@@ -44,6 +44,7 @@ import { authorText, comparing, withAuthor } from "./versions.js";
 import { cardOf, filingOptions, prepareFiling, readFiling, type FilingFlags } from "./publish-filing.js";
 import { mb, publishHtml, publishPath, UnknownOutcomeError, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
+import { isWorkspaceId, pickById } from "./workspace.js";
 
 export interface Io {
   out(line: string): void;
@@ -126,7 +127,7 @@ function session(place: Io, make: Factory, argv: string[]) {
     .option("--base <url>", t("Reslope base URL (or RESLOPE_URL / the stored config)"))
     .option("--account <name>", t("act as this connection for one call (names: reslope accounts)"))
     .option("--anonymous", t("work without an account, also if you are signed in; the proof of what you publish stays on this computer"))
-    .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
+    .option("--tenant <workspace>", t("destination workspace: ID or slug (or RESLOPE_TENANT)"))
     .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
     .option("--json", t("machine-readable output"))
     .configureOutput({ writeOut: (s) => { if (reportsJson()) printed += s; else io.out(s.replace(/\n$/, "")); }, writeErr: (s) => { if (!reportsJson()) io.err(plain(s.replace(/\n$/, ""))); } })
@@ -204,8 +205,34 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   const json = () => !!program.opts().json;
   /** Also when the arguments could not be read to the end. */
   const reportsJson = () => json() || asked;
+  /** What --tenant names on each server, once it was looked up. Null if there is no such workspace. */
+  const tenants = new Map<string, string | null>(), lookups = new Map<string, Promise<string>>();
+  const wanted = (): string | undefined => anonymous() ? undefined : program.opts().tenant ?? process.env.RESLOPE_TENANT;
+  function tenantId() {
+    const id = selection && tenants.get(selection.baseUrl);
+    return id === null ? undefined : id ?? wanted();
+  }
+  async function lookUp(c: ReslopeClient, url: string, name: string) {
+    const rows = await c.workspaces().catch(error => { if (answer(error)?.status !== 401) throw error; });
+    // The server does not accept the token. It says itself what a visitor may do.
+    if (!rows) return name;
+    // Until it is found, so that no command repeats it.
+    tenants.set(url, null);
+    const { id } = pickById(rows.tenants, name, next("workspace list"));
+    tenants.set(url, id);
+    return id;
+  }
+  /** Finds the ID, so that everything sent, stored or suggested keeps it. A link says itself what it opens. */
+  function finding(url: string, token?: string | null) {
+    const name = wanted(), { shareToken, passcode } = context();
+    if (!token || !name || isWorkspaceId(name) || shareToken || passcode || opened.link) return;
+    return { findTenant: (c: ReslopeClient) => {
+      if (!lookups.has(url)) lookups.set(url, lookUp(c, url, name));
+      return lookups.get(url)!;
+    } };
+  }
   const context = () => ({
-    tenantId: anonymous() ? undefined : program.opts().tenant ?? process.env.RESLOPE_TENANT,
+    tenantId: tenantId(),
     // An address says itself which link it is.
     shareToken: opened.token ?? (opened.link ? undefined : program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN),
     passcode: opened.passcode, proof: opened.proof,
@@ -223,7 +250,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     const { baseUrl: url, token } = current();
     if (required && !token && !anonymous()) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", EXIT.signIn);
     visiting = visitor;
-    return used = make(url, token).setContext({ ...context(), ...anonymous() && { anonymous: proofFor(url) } });
+    return used = make(url, token).setContext({ ...context(), ...finding(url, token), ...anonymous() && { anonymous: proofFor(url) } });
   }
   const out = (line: string) => io.out(t(line));
   const err = (line: string) => io.err(t(line));
@@ -241,7 +268,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     };
   }
   const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
-  const tenant = () => { const { tenantId } = context(); return tenantId ? ["--tenant=" + quote(tenantId)] : []; };
+  const tenant = () => { const id = tenantId(); return id ? ["--tenant=" + quote(id)] : []; };
   /** A follow-up command. It names its server, account and tenant, or that it needs no account, so it reaches the same ones whatever is current by then. */
   function next(command: string, ...operands: string[]) {
     const { connection, baseUrl } = current();

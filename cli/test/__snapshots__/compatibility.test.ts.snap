@@ -16,7 +16,8 @@ Options:
   --anonymous                      work without an account, also if you are
                                    signed in; the proof of what you publish
                                    stays on this computer
-  --tenant <id>                    destination tenant (or RESLOPE_TENANT)
+  --tenant <workspace>             destination workspace: ID or slug (or
+                                   RESLOPE_TENANT)
   --share-token <token>            share context (or RESLOPE_SHARE_TOKEN)
   --json                           machine-readable output
   -h, --help                       display help for command
@@ -1048,14 +1049,14 @@ Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and wi
 Find accounts, disable and enable them, and set their default workspace
 
 Options:
-  -h, --help                                       display help for command
+  -h, --help                                    display help for command
 
 Commands:
-  list [options]                                   List accounts with their workspaces, number of artifacts, storage, last sign-in and state
-  disable [options] <person>                       Disable an account: end every sign-in, token and connected app of the person, and refuse new ones
-  enable [options] <person>                        Let a disabled account sign in again. Earlier sign-ins, tokens and connected apps stay ended
-  set-workspace [options] <person> <workspace-id>  Set the workspace where new artifacts of an account go when they name no other
-  help [command]                                   display help for command",
+  list [options]                                List accounts with their workspaces, number of artifacts, storage, last sign-in and state
+  disable [options] <person>                    Disable an account: end every sign-in, token and connected app of the person, and refuse new ones
+  enable [options] <person>                     Let a disabled account sign in again. Earlier sign-ins, tokens and connected apps stay ended
+  set-workspace [options] <person> <workspace>  Set the workspace where new artifacts of an account go when they name no other
+  help [command]                                display help for command",
   "reslope admin users disable": "Usage: reslope admin users disable [options] <person>
 
 Disable an account: end every sign-in, token and connected app of the person,
@@ -1097,17 +1098,17 @@ Options:
   --limit <n>        accounts per page (1-200, default 50)
   --cursor <cursor>  nextCursor from the previous page; keep the other options
   -h, --help         display help for command",
-  "reslope admin users set-workspace": "Usage: reslope admin users set-workspace [options] <person> <workspace-id>
+  "reslope admin users set-workspace": "Usage: reslope admin users set-workspace [options] <person> <workspace>
 
 Set the workspace where new artifacts of an account go when they name no other
 
 Arguments:
-  person        email address or user ID
-  workspace-id  ID of the workspace
+  person      email address or user ID
+  workspace   ID or slug of the workspace, in full
 
 Options:
-  --dry-run     show the account and what would happen, and send no change
-  -h, --help    display help for command
+  --dry-run   show the account and what would happen, and send no change
+  -h, --help  display help for command
 The person joins the workspace as a member if they are not in it. Other memberships, roles and existing artifacts stay as they are. Guests can only have the shared workspace, init.",
   "reslope apps": "Usage: reslope apps [options] [command]
 

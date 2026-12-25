@@ -247,7 +247,7 @@ it("enable lets a person sign in again and says what does not come back", async 
   expect(state.adminLog[0]).toMatchObject({ action: "user.enable", reason: "A mistake" });
 });
 
-it("set-workspace changes the default, and names the workspaces when the ID is wrong", async ({ server }) => {
+it("set-workspace takes a slug or an ID, changes the default, and names the way to the others when the word is wrong", async ({ server }) => {
   const admin = administrator(server), { state } = server, ann = state.account("ann@example.com");
   state.workspaces.push({ id: "design", name: "Des\u001big\nn", disabledAt: null }, { id: "old", name: "Old", disabledAt: 5 });
   const changed = await admin("users", "set-workspace", "ann@example.com", "design");
@@ -258,11 +258,25 @@ it("set-workspace changes the default, and names the workspaces when the ID is w
   const back = await admin("users", "set-workspace", ann.id, "init", "--json");
   expect(back.value).toMatchObject({ changed: true, account: { defaultWorkspaceId: "init", workspaces: [{ id: "init" }, { id: "design" }] } });
   expect(back.value.effects.join()).not.toContain("joins");
-  for (const [id, code] of [["Design", "not_found"], ["old", "workspace_unavailable"], ["anonymous", "workspace_unavailable"]]) {
+  for (const id of ["old", "anonymous"]) {
     const { error, ...rest } = await admin("users", "set-workspace", ann.id, id, "--json");
-    expect({ ...rest, error }).toMatchObject({ code: 1, value: undefined, error: { code, message: expect.stringMatching(/: init \(Shared\), design \(Des ig n\)$/) } });
+    expect({ ...rest, error }).toMatchObject({ code: 1, value: undefined, error: { code: "workspace_unavailable", message: expect.stringMatching(/: init \(Shared\), design \(Des ig n\)$/) } });
   }
+  const list = `reslope --base=${server.url} workspace list`;
+  expect((await admin("users", "set-workspace", ann.id, "Design", "--json")).error).toEqual({ code: "not_found", next: list, message: `You see no workspace with the ID or slug Design. The ones you see: ${list}` });
   expect(writes(server)).toHaveLength(2);
+
+  // With a slug, the ID goes out, and a repeat changes nothing. The ID needs no more requests than before.
+  state.workspaces.push({ id: "tenant_1", slug: "sales", name: "Sales", disabledAt: null }, { id: "sales", slug: "sales-2", name: "Older", disabledAt: null });
+  const set = async (word: string) => (await admin("users", "set-workspace", ann.id, word, "--json")).value;
+  expect(await set("sales-2")).toMatchObject({ changed: true, account: { defaultWorkspaceId: "sales" } });
+  expect(await set("sales-2")).toMatchObject({ changed: false });
+  expect(await set("tenant_1")).toMatchObject({ changed: true, account: { defaultWorkspaceId: "tenant_1" } });
+  // The older ID was valid before somebody chose it as a slug.
+  expect(await set("sales")).toMatchObject({ changed: true, account: { defaultWorkspaceId: "sales" } });
+  state.requests.length = 0;
+  expect(await set("sales")).toMatchObject({ changed: false });
+  expect(state.requests.filter(({ path }) => path === "/api/v1/tenants")).toEqual([]);
 });
 
 it("tells a missing power, which a sign-in can add, from a missing role, which it cannot", async ({ server }) => {
