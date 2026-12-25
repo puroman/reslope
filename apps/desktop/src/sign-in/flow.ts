@@ -4,8 +4,8 @@ import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@res
 /** The server to sign in to. With a connection, `expected` is the person who has to sign in to it again. `another` is for a person who is not signed in there yet. */
 export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string; another?: boolean }
 
-/** Where a sign-in is, or how it ended. `finishing` is after the browser came back, `timed-out` when it did not in time, `off` a server without any sign-in, and `too-new` one that needs a newer app. */
-export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | "too-new" | Exclude<Reason, "invalid-return" | "signed-out">;
+/** Where a sign-in is, or how it ended. `finishing` is after the browser came back, `timed-out` when it did not in time, `off` a server without any sign-in, `too-new` one that needs a newer app, and `unsaved` that the list of servers could not be written. */
+export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | "too-new" | "unsaved" | Exclude<Reason, "invalid-return" | "signed-out">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
 export interface SigningIn {
@@ -30,6 +30,8 @@ export interface Host {
   signIn: Pick<SignIn, "start">;
   /** Whether this computer can keep a sign-in without storing it as plain text. */
   canKeep(): boolean;
+  /** How many changes of the list of servers could not be written so far. */
+  unsaved(): number;
   /** What the server can do. Fails if it gives no answer. */
   ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "too-new" | "busy"; release?: string }>;
   /** Waits for the browser at an address of this computer. `arrive` says whether the return was the right one. */
@@ -51,10 +53,10 @@ export interface Host {
 const timeLimit = 10 * 60_000;
 
 /** What the screen says about a failure. */
-function ended(failure: Failure, nameOf: Host["nameOf"]): Partial<SigningIn> {
+function ended(failure: Failure, nameOf: Host["nameOf"], unsaved: boolean): Partial<SigningIn> {
   const { reason } = failure;
   // The connection was removed while the browser was open, or the server took the sign-in back.
-  const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason;
+  const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason === "storage" && unsaved ? "unsaved" : reason;
   return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
 }
 
@@ -83,6 +85,7 @@ export function createSignInFlow(host: Host) {
       mine.state = { ...mine.state, ...more };
       host.changed();
     }
+    const before = host.unsaved(), failed = (failure: Failure) => ended(failure, host.nameOf, host.unsaved() > before);
     host.changed();
     if (!host.canKeep()) return set({ step: "storage" });
     const server = await host.ask(target).catch(() => null);
@@ -107,7 +110,7 @@ export function createSignInFlow(host: Host) {
       answer(true);
       if (result.ok) return conclude(result.value);
       const there = result.reason === "already-signed-in" ? result.connection : undefined;
-      set({ ...ended(result, host.nameOf), ...(there && { account: host.nameOf(there.account), there: { id: there.id, ended: await host.hasEnded(there) } }) });
+      set({ ...failed(result), ...(there && { account: host.nameOf(there.account), there: { id: there.id, ended: await host.hasEnded(there) } }) });
     }
     /** The rest after the approval. Unless all of it works and the person still waits for it, nothing of it stays. */
     async function conclude({ connection, added }: { connection: Connection; added: boolean }) {
@@ -121,8 +124,9 @@ export function createSignInFlow(host: Host) {
         }
         if (opened && !opened.ok) failure = opened;
       } catch { failure = { ok: false, reason: "storage" }; }
+      const why = failure && failed(failure);
       await host.undo(connection.id, added).catch(() => {});
-      if (failure) set(ended(failure, host.nameOf));
+      if (why) set(why);
     }
     const timer = setTimeout(() => {
       mine.close();

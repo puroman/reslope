@@ -25,7 +25,7 @@ function setup(result: Finish = { ok: true, value: { connection, added: true } }
           finish: async returned => returned.startsWith(options.redirectUri + "?") && returned.includes("state=right") ? result : { ok: false, reason: "invalid-return" } };
       },
     },
-    canKeep: () => true, ask: async () => ({ can: "ready" }), listen: arrive => listen("Welcome back", arrive), openBrowser: address => { seen.opened.push(address); },
+    canKeep: () => true, unsaved: () => 0, ask: async () => ({ can: "ready" }), listen: arrive => listen("Welcome back", arrive), openBrowser: address => { seen.opened.push(address); },
     hold: (_target, work) => { void work.finally(() => { seen.ended++; }); }, changed: () => { seen.steps.push(flow.state()?.step); }, open: async () => {
       seen.finished++;
       return session;

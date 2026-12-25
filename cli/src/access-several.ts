@@ -9,6 +9,7 @@ import { oneLine, t } from "./i18n.js";
 import { mainLinkCommands, type MainLinkFlags } from "./main-link.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
 import { passcodeOptions } from "./share-links.js";
+import { among } from "./workspace.js";
 
 /** From src/lib/application/account/sharing-batch.ts. */
 const TOGETHER = 12;
@@ -58,7 +59,7 @@ export function severalCommands(session: Session, tools: Tools) {
       if (discover !== undefined && (!open || audience === "public" && !discover)) usage("--discover and --no-discover are for --audience unlisted; public always means listed in Discover");
       if (audience === "passcode") {
         if (slugs.length > 1) usage("--audience passcode is for one artifact at a time, because each has a passcode of its own");
-        return setPasscode(slugs[0], comments, { ...place, dryRun, yes });
+        return setOne(slugs[0], { audience, comments }, { ...place, dryRun, yes });
       }
       if (place.out !== undefined || place.showPasscode) usage("--out and --show-passcode are for --audience passcode");
       if (!audience && !comments) usage("Give at least one of --audience and --comments");
@@ -96,21 +97,21 @@ export function severalCommands(session: Session, tools: Tools) {
         say(rows.map(({ slug, policy, source, sourceName }) => `${slug}  ${policyText(policy)} (${originText(source, sourceName)})`)));
       if (notFound.length) throw new CliError(missing, EXIT.partly);
     });
-  const setPasscode = mainLinkCommands(session, access, tools);
+  const setOne = mainLinkCommands(session, access, tools);
 
   const defaults = program.command("defaults").description(t("The access that my new artifacts start with, in each workspace"));
   const facts = () => [
     t("New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private."),
     existingStay(),
   ];
-  const inWorkspace = (command: Command) => command.option("--workspace <id>", t("workspace ID (default: your default workspace)"), (id: string) => {
+  const inWorkspace = (command: Command) => command.option("--workspace <workspace>", t("workspace: ID or slug (default: your default workspace)"), (id: string) => {
     if (id.trim()) return id;
-    throw new InvalidArgumentError(t("the workspace ID is empty"));
+    throw new InvalidArgumentError(t("the workspace is empty"));
   });
   async function find(c: ReslopeClient, id?: string): Promise<Workspace> {
-    const { defaultTenant: home, tenants } = await c.sharingWorkspaces(), found = tenants.find(row => row.id === (id ?? home?.id));
+    const { defaultTenant: home, tenants } = await c.sharingWorkspaces(), found = id === undefined ? tenants.find(row => row.id === home?.id) : await among(c, tenants, id, next("workspace list"));
     if (found) return found;
-    const named = id !== undefined, head = named ? t("You are in no active workspace with the ID {id}.", { id }) : t(home ? "Your default workspace is disabled." : "You have no default workspace.");
+    const named = id !== undefined, head = named ? t("You are in no active workspace with the ID or slug {id}.", { id }) : t(home ? "Your default workspace is disabled." : "You have no default workspace.");
     throw new CliError([head, t("Possible for --workspace: {n}", { n: tenants.length }), ...tenants.map(({ id, name }) => oneLine(`  ${id}  ${name}`))].join("\n"),
       named ? EXIT.failed : EXIT.usage, { code: named ? "not_found" : undefined });
   }

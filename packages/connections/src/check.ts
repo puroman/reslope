@@ -6,7 +6,7 @@ export type Problem = "invalid" | "insecure" | "unreachable" | "moved" | "other"
 
 export interface Address { baseUrl: string; allowInsecureHttp: boolean }
 export interface Found extends Address { name: string }
-export type Checked = { found: Found } | { problem: Problem; address: string; /** Of an `old` server, if it says one. */ release?: string };
+export type Checked = { found: Found } | { problem: Problem; address: string; /** Of an `old` server, if it says one. */ release?: string; /** The error that an `unreachable` one answers with. */ status?: number };
 
 /** What a server said. The caller reads it, follows no redirect and limits the time and the size. */
 export interface Answer { status: number; body: string }
@@ -47,7 +47,7 @@ export async function checkServer(text: string, allowInsecureHttp: boolean, read
   let answer: Answer;
   try { answer = await read(server.baseUrl + "/api/v1/instance"); } catch { return fail("unreachable"); }
   if (answer.status >= 300 && answer.status < 400) return fail("moved");
-  if (answer.status >= 500) return fail("unreachable");
+  if (answer.status >= 500) return { ...fail("unreachable"), status: answer.status };
   let instance;
   try { instance = JSON.parse(answer.body); } catch { return fail("other"); }
   if (answer.status !== 200 || typeof instance?.displayName !== "string" || typeof instance.signInEnabled !== "boolean") return fail("other");

@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -154,7 +154,7 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 
 - **Requests** go through [`sender()`](src/request.ts): no cookies of the phone, no redirects, nothing outside the one server.
 - **What the app keeps** is one JSON file each for the servers and the settings, through [`src/files.ts`](src/files.ts). A secret never goes there.
-- **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone.
+- **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone unless the person chooses one in Settings: [`src/settings.ts`](src/settings.ts) then sets it for the whole app before the first page, also for what the systems draw.
 - **System parts** of a page, such as the header, groups of rows, icons, alerts, menus, sheets, short messages and floating buttons, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
 - **Shared code** such as [`packages/connections`](../../packages/connections) is read from its TypeScript source, without a build step.
 - **Text** goes through `t("English")` from [`src/i18n.ts`](src/i18n.ts), the same translator as on the web.

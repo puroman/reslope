@@ -2,10 +2,11 @@ import type { BrowserAuthorization } from "@reslope/contracts/browser";
 import type { Translator } from "@reslope/contracts/i18n";
 import { Banner, Button, ButtonLink, FocusCard, Input, Row, Rows } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
-import { Check, CircleAlert, TriangleAlert } from "lucide-react";
+import { CircleAlert, TriangleAlert } from "lucide-react";
 import { focusActions, focusStack } from "./focus-classes";
+import { HomeLink } from "./home-link";
 import { loginPath, mountedPath } from "./paths";
-import { RouterLink } from "./router-link";
+import { SignInButton } from "./sign-in-button";
 
 type Consent = Extract<BrowserAuthorization, { kind: "consent" }>;
 type ApprovalProps = {
@@ -48,41 +49,43 @@ function permission(scope: string, t: Translator) {
     case "artifacts:write": return { title: t("Change"), description: t("Publish new artifacts; update, share, roll back and delete existing ones") };
     case "openid": return { title: t("Identity"), description: t("Identify your account to the connected application") };
     case "email": return { title: t("Email"), description: t("Share your verified email address with the connected application") };
-    case "session": return { title: t("Full access"), description: t("Open Reslope in the app signed in as you, with everything your account can do") };
     default: return { title: scope };
   }
 }
 
-function destinationWarning(kind: Consent["returnKind"], t: Translator) {
+function destination(kind: Consent["returnKind"], host: string, t: Translator) {
   switch (kind) {
-    case "loopback": return t("That address is on your own computer. Continue only if you started this connection yourself.");
-    case "native": return t("That address opens an app on this device, and another app could claim it. Continue only if you started this connection yourself.");
-    case "web": return t("Only allow connections you started yourself.");
+    case "loopback": return t("You will be sent back to {host}, on your own computer.", { host });
+    case "native": return t("You will be sent back to an app on this device ({host}). Another app could claim that address.", { host });
+    case "web": return t("You will be sent back to {host}.", { host });
   }
 }
 
-function Permissions({ request, t }: { request: Consent; t: Translator }) {
-  const host = request.returnHost;
-  return <>
-    <Rows aria-label={t("Requested permissions")} className="w-full">
-      {request.scopes.map(scope => <Row key={scope} {...permission(scope, t)}>
-        <Check aria-hidden="true" size={16} />
-      </Row>)}
-    </Rows>
-    <div className={focusStack}>
-      <Banner icon={<TriangleAlert size={16} />} tone="warning">{destinationWarning(request.returnKind, t)}</Banner>
-      <p className="m-0 text-center text-[13px]/[18px] text-muted-foreground sm:text-xs/4">{request.returnKind === "native"
-        ? t("After you decide you will be sent back to an app on this device ({host}).", { host })
-        : t("After you decide you will be sent back to {host}.", { host })}</p>
-    </div>
-  </>;
+/** Reslope's own app asks for everything. The server gives "session" to its identity alone, but any program on the device can use that identity. */
+function OwnAppPage({ basename, result, t }: Omit<ApprovalProps, "result"> & { result: Consent }) {
+  const phone = result.returnKind === "native";
+  return <FocusCard title={phone ? t("Approve Reslope on this phone?") : t("Approve Reslope on this computer?")} description={<>
+    {t("The app gets full access to your account: it can read, publish and comment as you.")}{" "}
+    {t("You are signed in as {account}.", { account: result.accountLabel ?? t("your account") })} {t("You can revoke this in Settings.")}
+  </>}>
+    <Banner icon={<TriangleAlert size={16} />} tone="warning">
+      {t("Allow only if you started signing in from the Reslope app yourself just now.")}{" "}
+      {phone ? t("Otherwise deny: another app could take over the sign-in.") : t("Otherwise deny: another program may be asking.")}
+    </Banner>
+    <form className={focusStack} action={mountedPath(basename, "/oauth/decision")} method="post">
+      <Input type="hidden" name="request" value={result.requestId} />
+      <Button size="lg" type="submit" name="decision" value="allow" variant="primary">{t("Allow")}</Button>
+      <Button size="lg" type="submit" name="decision" value="deny">{t("Deny")}</Button>
+      <SignInButton another basename={basename} t={t} variant="ghost" size="lg" />
+    </form>
+  </FocusCard>;
 }
 
 export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
   switch (result.kind) {
     case "invalid":
       return <FocusCard glyph={<CircleAlert size={20} />} description={explain(result.message, t)} title={t(result.title)}>
-        <ButtonLink href="/" component={RouterLink}>{t("Back to home")}</ButtonLink>
+        <HomeLink t={t} />
       </FocusCard>;
     case "login":
       return <FocusCard description={t("Sign in to review the requested permissions.")} title={t("Sign in to connect an application")}>
@@ -91,12 +94,18 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
         </div>
       </FocusCard>;
     case "consent": {
+      if (result.scopes.includes("session")) return <OwnAppPage basename={basename} result={result} t={t} />;
       const app = result.clientName;
       const host = result.clientHost ?? t("registered application");
       const account = result.accountLabel ?? t("your account");
       return <FocusCard size="wide" title={t("Allow {app} to use your artifacts?", { app })}
-        description={t("{app} ({host}) wants to access artifacts for {account}.", { app, host, account })}>
-        <Permissions t={t} request={result} />
+        description={t("{app} ({host}) will act as {account}. You can revoke this in Settings.", { app, host, account })}>
+        <Rows aria-label={t("Requested permissions")} className="w-full">
+          {result.scopes.map(scope => <Row key={scope} {...permission(scope, t)} />)}
+        </Rows>
+        <Banner icon={<TriangleAlert size={16} />} tone="warning">
+          {destination(result.returnKind, result.returnHost, t)} {t("Only allow a connection that you started yourself.")}
+        </Banner>
         <form className={focusActions} action={mountedPath(basename, "/oauth/decision")} method="post">
           <Input type="hidden" name="request" value={result.requestId} />
           <Button size="lg" type="submit" name="decision" value="deny">{t("Deny")}</Button>

@@ -5,7 +5,7 @@ import { designEslint } from "./scripts/design/eslint-plugin.mjs";
 import { tailwindEslint } from "./scripts/design/tailwind-lint.mjs";
 
 export default defineConfig([
-  globalIgnores([".data/**", "coverage/**", "playwright-report/**", "public/vendor/**", "cli/**", "apps/*/dist/**"]),
+  globalIgnores([".data/**", "coverage/**", "playwright-report/**", "public/vendor/**", "cli/**", "apps/**/dist/**"]),
   reactHooks.configs.flat.recommended,
   designEslint(["packages/ui/design/**/*.{ts,tsx}"], { catalogue: true }),
   designEslint(["apps/web/src/**/*.{ts,tsx}", "packages/ui/*.{ts,tsx}", "packages/ui/!(design)/**/*.{ts,tsx}"]),

@@ -3,10 +3,10 @@ import { InvalidArgumentError } from "commander";
 import { dropPowers } from "./accounts.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import type { ReslopeClient } from "./client.js";
+import { isRefusal, NotSent, type ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
-import { covers, type Power } from "./powers.js";
+import { covers, wordFor, type Need, type Power } from "./powers.js";
 
 /** Who may, by the power that a command needs. */
 const who: Record<Power, string> = {
@@ -14,8 +14,9 @@ const who: Record<Power, string> = {
   "workspaces": "An administrator of the workspace can use {command}: a person approves it in the browser, and it lasts 30 days.",
   "sign-ins": "A person can allow it with {command} in the browser.",
 };
-const ways = (power: Power, command: string, personal?: true) =>
-  t(who[power], { command }) + (personal || power === "sign-ins" ? "" : " " + t("The other way is the operator token: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN."));
+const ways = (power: Need, command: string, personal?: true) =>
+  t(who[wordFor(power)], { command }) + (personal || power === "sign-ins" ? "" : " " + t("The other way is the operator token: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN."));
+const withoutArtifacts = "This sign-in does not include downloading anybody's artifact or changing who can open it. One where the power admin is approved now does.";
 /** Who can give the role that is missing. */
 const giver: Record<Power, string> = { "admin": "This account does not administer the server. Whoever runs the server can add its verified address to RESLOPE_ADMIN_EMAILS.",
   "workspaces": "This account does not administer the workspace. An administrator of the workspace or of the server can give it that role.",
@@ -67,7 +68,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
 
   /** Why a command that needs this power was refused. With RESLOPE_TOKEN set, a new sign-in would not be used, so there is no `next`. */
-  async function refusal(c: ReslopeClient, error: unknown, power: Power, personal?: true) {
+  async function refusal(c: ReslopeClient, error: unknown, power: Need, personal?: true) {
     const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope ?? "";
     if (code === "role_required") return new CliError([describe(error).message, t(giver[Object.hasOwn(giver, scope) ? scope as Power : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
     const scoped = code === "insufficient_scope", { refused, able } = code?.startsWith("token_") ? { refused: code } : scoped ? {} : await c.standing();
@@ -75,17 +76,17 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
     if (status === 403 && !scoped && (able || refused === undefined)) return error;
     // There may be new ones by now, and a folder that cannot be written must not hide the refusal.
     if (refused && connection) await dropPowers(connection.id, token!).catch(() => {});
-    const allow = next("login --allow " + power), lines = [scoped ? t("This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], ways(power, allow, personal)];
+    const allow = next("login --allow " + wordFor(power)), lines = [scoped ? t(power === "artifacts" ? withoutArtifacts : "This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], ways(power, allow, personal)];
     if (process.env.RESLOPE_TOKEN && (scoped || refused)) lines.push(t("RESLOPE_TOKEN goes first: replace it, or unset it to use a sign-in."));
     return new CliError(lines.join("\n"), refused || scoped ? EXIT.signIn : EXIT.failed,
       { cause: error, code: refused ?? (scoped ? code : power === "sign-ins" ? "personal_sign_in_required" : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
   }
   /** Runs a command that needs a power. The token is the one with extra powers, or RESLOPE_TOKEN; the everyday sign-in is never sent. Only the server decides who may. `personal` is for what the server refuses to the operator token. */
-  async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Power = "admin", personal?: true) {
+  async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Need = "admin", personal?: true) {
     const c = client(false, false), { selection } = chosen();
     if (!process.env.RESLOPE_TOKEN && !(selection!.empowered && covers(selection!.powers!.scopes, power))) {
-      const allow = next("login --allow " + power), signedIn = c.authenticated;
-      throw new CliError([t(signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), ways(power, allow, personal)].join("\n"),
+      const allow = next("login --allow " + wordFor(power)), signedIn = c.authenticated;
+      throw new CliError([t(signedIn && power === "artifacts" ? withoutArtifacts : signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), ways(power, allow, personal)].join("\n"),
         EXIT.signIn, { code: signedIn ? "insufficient_scope" : "sign_in_required", next: signedIn ? allow : login() });
     }
     try { return await work(c); }
@@ -107,10 +108,10 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
       return saved;
     }
     catch (error) {
-      const { status, explained } = answer(error) ?? {};
-      if (status !== undefined && status < 500 && status !== 408) throw error;
+      const { status, explained, note } = answer(error) ?? {};
+      if (isRefusal(status) || error instanceof NotSent || error instanceof CliError && error.exitCode !== undefined) throw error;
       // Without a message from the server, the client would speak of an upload to resume.
-      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
+      throw new CliError((status !== undefined && !explained ? [t("The server or a gateway answered with status {status} and gave no reason.", { status }), note].filter(Boolean).join("\n") : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
     }
   }
 

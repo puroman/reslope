@@ -31,7 +31,7 @@ export default function SharingDialog({ title, confirmLabel, children, disabled 
     title={title} onOpenChange={next => { if (!next && !busy) close(); }} onOpenChangeComplete={next => { if (!next) onClose(); }}
     footer={<>
       <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
-      <Button type="submit" form={form} variant={danger ? "danger" : "primary"} disabled={busy || disabled}>{busy ? t("Saving…") : confirmLabel}</Button>
+      <Button type="submit" form={form} variant={danger ? "danger" : "primary"} disabled={busy || disabled} busy={busy}>{confirmLabel}</Button>
     </>}>
     <form id={form} onSubmit={event => void submit(event)}>
       <fieldset className={cn(fieldset, "gap-4")} disabled={busy}>{children}</fieldset>

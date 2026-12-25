@@ -30,13 +30,13 @@ it("counts sharing choices in the selected folder and clamps pages after filteri
   });
 });
 
-it("keeps the first 500 import attempts and never files an ineligible slug", async () => {
+it("keeps the first 500 import attempts and never files a filed slug again", async () => {
   const assign = Object.fromEntries(Array.from({ length: 501 }, (_, i) => [String(i), "local"]));
   const filed: string[] = [];
   const report = await reconcile({ folders: [{ id: "local", name: "  Notes", createdAt: 1 }], assign },
     [{ id: "saved", name: "notes", createdAt: 2 }], {
       async create() { throw new Error("duplicate folder"); },
-      async available() { return new Set(["499", "500"]); },
+      async filed() { return new Set(Object.keys(assign).slice(0, 499)); },
       async file(slug, folder) { filed.push(slug + "/" + folder); return true; },
     });
   expect(filed).toEqual(["499/saved"]);

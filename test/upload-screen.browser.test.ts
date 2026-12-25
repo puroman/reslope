@@ -116,6 +116,27 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await api.publishedTitles()).toEqual(["Lost answer"]);
     });
 
+    it.each(["the answer is lost", "the server refuses"])("tries again with the same file when %s", async why => {
+      await page.goto(origin);
+      if (why === "the server refuses") api.refuse(isPost("/api/v1/artifacts"), 401, { error: "Sign in again" });
+      else api.loseAnswer(isPost("/api/v1/artifacts"));
+      await chooseFile(await save("kept.html", "<title>Kept</title>"));
+      await failed();
+      await press("Try again");
+      await published();
+      expect(await api.publishedTitles()).toEqual(["Kept"]);
+    });
+
+    it("puts the message away without sending anything", async () => {
+      await page.goto(origin);
+      api.refuse(isPost("/api/v1/artifacts"), 503, { error: "Try later" });
+      await chooseFile(await save("away.html", "<title>Away</title>"));
+      await failed();
+      await press("Close");
+      await page.waitForSelector(".inline-upload-feedback", { hidden: true });
+      expect(await api.publishedTitles()).toEqual([]);
+    });
+
     it("publishes a folder once when the answer to its commit is lost", async () => {
       const site = await folder("lost-commit");
       await page.goto(origin);
@@ -193,16 +214,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     expect(await page.$('[role="dialog"]')).toBeNull();
   });
 
-  it("puts the page back after a file is dropped on the version dialog in front of it", async () => {
-    const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "<h1>One</h1>" }) }, { anonOwnerId: "anon_owner" });
-    await page.goto(`${origin}/?slug=${site.slug}`);
-    const target = await page.waitForSelector(".version-file-picker");
-    const { x, y, width } = (await target!.boundingBox())!;
-    await (await dragOver(x + width / 2, y + 10, await zip("dropped.zip", "dropped"))).drop();
-    await says("dropped.zip");
-    expect(await page.$(".page-drop")).toBeNull();
-  });
-
   it("lets people drag text into a field", async () => {
     await page.goto(origin);
     const accepted = (type: string) => page.evaluate(type => document.body.dispatchEvent(
@@ -217,9 +228,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     const file = await save("quota.html", "<title>Quota</title>");
     await chooseFile(file);
     await says("You’re using 3 of 3 sites");
-    await page.keyboard.press("Escape");
-    await page.waitForSelector('[role="dialog"]', { hidden: true });
-    await chooseFile(file);
+    await press("Try again");
     await published();
     expect(await api.publishedTitles()).toEqual(["Quota"]);
   });
@@ -243,6 +252,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     const sending = api.hold(isPut(FILES));
     await dropFolder(await folder("moving"));
     await sending.arrived;
+    // The address of a view, or of an open comment, is not another page.
+    await page.evaluate(() => history.replaceState({}, "", "/?scope=owned"));
+    expect(await page.evaluate(() => location.search)).toBe("?scope=owned");
     await page.click("#yours");
     await page.waitForSelector('[data-view="yours"] .home-upload-trigger:disabled');
     await says("Publishing…");
@@ -348,143 +360,176 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       return site;
     };
     const versions = async (siteId: string) => Number((await rbacQuery("SELECT COUNT(*) AS n FROM versions WHERE site_id=$1", [siteId]))[0].n);
-    const enabled = (label: string) => page.waitForFunction(wanted => [...document.querySelectorAll<HTMLButtonElement>(".ds-dialog-foot button")]
-      .some(button => button.textContent === wanted && !button.disabled), {}, label);
-    const send = async (label = "Publish new version") => { await enabled(label); await press(label); };
-    const ANY_FILE = "Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ";
-    const pickArchive = (file: string) => pick(() => press(ANY_FILE), file);
-    const pickFolder = (name: string) => pick(() => press("Choose folder"), name);
+    const next = () => page.locator("#next").click();
+    const choose = async (file: string) => { await pick(next, file); await page.waitForSelector('[role="dialog"][data-open]'); };
+    const question = () => page.$eval('[role="dialog"][data-open]', dialog => [dialog.querySelector("h2")!.textContent, dialog.querySelector(".upload-content")!.textContent, dialog.querySelector("[role=status]")!.textContent]);
+    const ready = (number: number) => says(`Version ${number} is ready`);
+    const someoneElse = (slug: string) => replaceSiteContent(slug, { mode: "folder", files: folderFiles({ "index.html": "<h1>Someone else</h1>" }) }, testAudit());
+    const writes = () => api.count(({ method }) => method !== "GET");
 
-    const dropOnDialog = async (file: string) => {
-      const { x, y } = await (await page.waitForSelector(".version-file-picker"))!.clickablePoint();
-      const client = await page.createCDPSession();
-      for (const type of ["dragEnter", "dragOver", "drop"] as const) {
-        await client.send("Input.dispatchDragEvent", { type, x, y, data: { items: [], files: [file], dragOperationsMask: 1 } });
-      }
-    };
-    const choices = () => page.$$eval(".version-file-picker button", buttons => buttons.map(button => button.textContent));
-    const accepted = async (label: string) => {
-      await Promise.all([page.waitForFileChooser(), press(label)]);
-      return page.$eval('[role="dialog"] input[type=file]', input => (input as HTMLInputElement).accept);
-    };
-
-    it("offers only a page for an artifact made from one file", async () => {
-      const site = await open({ mode: "paste", html: "<h1>First</h1>" });
-      await enabled("Cancel");
-      expect(await choices()).toEqual(["Choose file"]);
-      expect(await page.$eval('[role="dialog"]', dialog => dialog.textContent)).not.toContain("upload an archive");
-      expect(await accepted("Choose file")).toBe(".html,.htm");
-      await pick(() => press("Choose file"), await save("second.html", "<h1>Second</h1>"));
-      await send();
-      await says("New version published");
-      expect(await versions(site.id)).toBe(2);
-    });
-
-    it("refuses a dropped folder or archive for an artifact made from one file, and sends nothing", async () => {
-      const site = await open({ mode: "paste", html: "<h1>First</h1>" });
-      await enabled("Cancel");
-      const asked = api.log.length;
-      for (const file of [await folder("dropped"), await zip("dropped.zip", "zip")]) {
-        await dropOnDialog(file);
-        await page.waitForFunction(() => document.querySelector('[role="dialog"] [role=alert]')?.textContent?.includes("one HTML file"));
-        expect(await page.$$eval(".ds-dialog-foot button", buttons => buttons.at(-1)!.disabled)).toBe(true);
-        await page.reload();
-        await enabled("Cancel");
-      }
-      expect(api.log.slice(asked).filter(({ method }) => method !== "GET")).toEqual([]);
-      await dropOnDialog(await save("third.html", "<h1>Third</h1>"));
-      await send();
-      await says("New version published");
-      expect(await versions(site.id)).toBe(2);
-    });
-
-    it("still takes a dropped folder for a folder artifact", async () => {
+    it("opens the file dialog at once, asks the small question and looks like any upload", async () => {
       const site = await open();
-      await enabled("Cancel");
-      await dropOnDialog(await folder("dropped-next"));
-      await send();
-      await says("New version published");
+      await choose(await zip("second.zip", "second"));
+      expect(await question()).toEqual(["Upload a new version", expect.stringMatching(/^second\.zip\d+ B$/),
+        "It becomes version 2 of “Quarterly report”. Members of this workspace will be able to open it."]);
+      expect(await page.$$eval(".ds-dialog-foot button", buttons => buttons.map(button => button.textContent))).toEqual(["Cancel", "Upload"]);
+      expect(await page.$("[role=dialog] [role=checkbox], [role=dialog] input")).toBeNull();
+      expect(writes()).toBe(0);
+      const sending = api.hold(isPut(CHUNKS));
+      await confirm();
+      await sending.arrived;
+      await page.waitForSelector(".inline-upload-feedback [role=progressbar]");
+      await says("Publishing…");
+      expect(await page.$eval("#next", button => (button as HTMLButtonElement).disabled)).toBe(true);
+      sending.release();
+      await ready(2);
+      expect(await page.$(".inline-upload-feedback, [role=dialog]")).toBeNull();
       expect(await versions(site.id)).toBe(2);
     });
 
-    it("offers a page, an archive or a folder for a folder artifact", async () => {
-      await open();
-      await enabled("Cancel");
-      expect(await choices()).toEqual([ANY_FILE, "Choose folder"]);
-      expect(await accepted(ANY_FILE)).toBe(".html,.htm,.zip,.rar,.7z,.tar,.tar.gz,.tgz");
-    });
-
-    it("offers only a document for a document", async () => {
-      await page.goto(`${origin}/version?slug=document&kind=document`);
-      await enabled("Cancel");
-      expect(await choices()).toEqual(["Choose PDF / PowerPoint / Word"]);
-      expect(await accepted("Choose PDF / PowerPoint / Word")).toBe(".pdf,.pptx,.ppt,.docx,.doc");
-    });
-
-    it("is published once when the answer is lost, and keeps the keyboard in the dialog", async () => {
+    it("says which version stays the official one, and leaves it", async () => {
       const site = await open();
-      await pickFolder(await folder("next"));
+      await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [site.currentVersionId, site.id]);
+      await page.reload();
+      await choose(await zip("official.zip", "official"));
+      expect((await question())[2]).toContain("Version 1 stays the official one.");
+      await confirm();
+      await ready(2);
+      expect((await rbacQuery("SELECT official_version_id AS id FROM sites WHERE id=$1", [site.id]))[0].id).toBe(site.currentVersionId);
+    });
+
+    it.each([
+      ["single", ".html", ["report.pdf", "site.zip", "old.htm"], "one HTML file"],
+      ["document", ".pdf,.pptx,.ppt,.docx,.doc", ["site.zip", "page.html"], "a document"],
+      ["folder", ".zip,.rar,.7z,.tar,.tar.gz,.tgz", ["page.html", "report.pdf", "style.css"], "a folder"],
+    ])("offers a %s only what can replace it, and refuses anything else before sending", async (kind, accept, others, said) => {
+      await page.goto(`${origin}/version?slug=missing&kind=${kind}`);
+      for (const name of others) {
+        await pick(next, await save(name, "x"));
+        await page.waitForFunction(said => document.querySelector(".inline-upload-feedback [role=alert]")?.textContent?.includes(said), {}, said);
+        expect(await page.$$eval(".inline-upload-feedback button", buttons => buttons.map(button => button.ariaLabel ?? button.textContent))).toEqual(["Close"]);
+        expect(await page.$("[role=dialog]")).toBeNull();
+        await press("Close");
+      }
+      expect(await page.$eval("input[type=file]", input => (input as HTMLInputElement).accept)).toBe(accept);
+      expect(writes()).toBe(0);
+    });
+
+    it("replaces a page with a page", async () => {
+      const site = await open({ mode: "paste", html: "<h1>First</h1>" });
+      await choose(await save("second.html", "<h1>Second</h1>"));
+      await confirm();
+      await ready(2);
+      expect(await versions(site.id)).toBe(2);
+    });
+
+    it("is published once when the answer is lost, and offers only the same upload until then", async () => {
+      const site = await open();
+      await choose(await zip("lost.zip", "lost"));
       api.loseAnswer(isPost(COMMIT));
-      await send();
-      await send("Retry upload");
-      await says("New version published");
+      await confirm();
+      await failed();
+      expect(await page.$eval("#next", button => (button as HTMLButtonElement).disabled)).toBe(true);
+      await press("Try again");
+      await ready(2);
       expect(await versions(site.id)).toBe(2);
-      await page.keyboard.press("Tab");
-      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
     });
 
-    it("asks for a decision when someone else published first", async () => {
+    it("never replaces someone else's version without a new question", async () => {
       const site = await open();
-      await pickFolder(await folder("late"));
-      await enabled("Publish new version");
-      await replaceSiteContent(site.slug, { mode: "folder", files: folderFiles({ "index.html": "<h1>Someone else</h1>" }) }, testAudit());
-      await send();
-      await page.waitForSelector('[role="dialog"] [role=alert] a[target=_blank]');
+      await choose(await zip("late.zip", "late"));
+      await someoneElse(site.slug);
+      await confirm();
+      await says("Someone published a newer version");
+      expect((await question())[2]).toBe("It becomes version 3 of “Quarterly report”. Version 2, published since you chose this file, stays in the list. Members of this workspace will be able to open it.");
+      expect(await versions(site.id)).toBe(2);
+      // Once more: the second question holds no longer either.
+      await someoneElse(site.slug);
+      await confirm();
+      await says("Version 3, published since");
+      expect(await versions(site.id)).toBe(3);
+      await confirm();
+      await ready(4);
+      expect(await versions(site.id)).toBe(4);
+    });
+
+    it("stays refused while nobody knows what the newest version is", async () => {
+      const site = await open();
+      await choose(await zip("blind.zip", "blind"));
+      await someoneElse(site.slug);
+      api.refuse(({ method, path }) => method === "GET" && path.endsWith("/versions"), 503);
+      await confirm();
+      await says("Someone else published a new version.");
+      expect(await versions(site.id)).toBe(2);
+      await press("Try again");
+      await says("Version 2, published since");
       expect(await versions(site.id)).toBe(2);
     });
 
     it("starts over when the server has forgotten the interrupted upload", async () => {
       const site = await open();
-      await pickFolder(await folder("forgotten"));
-      api.loseRequest(isPut(FILES), 20);
-      await send();
-      await page.waitForSelector('[role="dialog"] [role=alert]', { timeout: 15_000 });
+      await choose(await zip("forgotten.zip", "forgotten"));
+      api.loseRequest(isPut(CHUNKS), 20);
+      await confirm();
+      await page.waitForSelector(".inline-upload-feedback [role=alert]", { timeout: 15_000 });
       await rbacQuery("DELETE FROM upload_sessions");
       api.reset();
-      await send("Retry upload");
-      await says("New version published");
+      await press("Try again");
+      await ready(2);
       expect(await versions(site.id)).toBe(2);
     });
 
-    it("protects the next upload after the server refused an archive", async () => {
-      await open();
-      await pickArchive(await save("broken.zip", "not a zip"));
-      await send();
-      await page.waitForSelector('[role="dialog"] [role=alert]');
-      await pickArchive(await zip("good.zip", "good"));
+    it("asks before leaving while the file is on its way, and not once the server has it", async () => {
+      const site = await open();
+      await choose(await zip("leaving.zip", "leaving"));
       const sending = api.hold(isPut(CHUNKS));
-      await send();
+      await confirm();
       await sending.arrived;
-      expect(await page.$$eval(".ds-dialog-foot button, .ds-dialog-head button", buttons => buttons.every(button => (button as HTMLButtonElement).disabled))).toBe(true);
-      expect(await page.$('[role="dialog"] [role=progressbar], [role="dialog"] progress')).not.toBeNull();
+      await page.click("#away");
+      await page.waitForSelector('[role="alertdialog"][data-open]');
+      await page.keyboard.press("Escape");
+      await page.waitForSelector('[role="alertdialog"]', { hidden: true });
+      // The server has the file and has not started on it.
+      const queued = { versionId: "ver_x", title: "leaving.zip", status: "queued", stage: "queued", processedFiles: 0 };
+      api.refuse(({ method, path }) => method === "GET" && /^\/api\/v1\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1, 200, queued, 20);
       sending.release();
-      await says("New version published");
+      await says("You can leave this page.");
+      await page.click("#away");
+      await page.waitForFunction(() => location.pathname === "/elsewhere");
+      expect(await versions(site.id)).toBe(1);
     });
 
-    it("lets the person choose a corrected file with the same name", async () => {
-      await open();
-      const file = await zip("again.zip", "first");
-      await pickArchive(file);
-      await enabled("Publish new version");
-      expect(await page.$$eval("input[type=file]", inputs => inputs.every(input => !(input as HTMLInputElement).value))).toBe(true);
+    it("does not bring back a person who left before the server was done", async () => {
+      const site = await open();
+      await choose(await zip("later.zip", "later"));
+      const polling = api.hold(({ method, path }) => method === "GET" && /^\/api\/v1\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1);
+      await confirm();
+      await polling.arrived;
+      await page.click("#leave");
+      polling.release();
+      await expect.poll(() => versions(site.id)).toBe(2);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(await page.evaluate(() => document.body.dataset.published)).toBeUndefined();
+    });
+
+    it("keeps the choice after the server refused an archive, and takes a corrected file of the same name", async () => {
+      const site = await open();
+      await choose(await save("again.zip", "not a zip"));
+      await confirm();
+      await failed();
+      expect(await page.$$eval(".inline-upload-feedback button", buttons => buttons.map(button => button.ariaLabel ?? button.textContent))).toEqual(["Try again", "Close"]);
+      await choose(await zip("again.zip", "good"));
+      await confirm();
+      await ready(2);
+      expect(await versions(site.id)).toBe(2);
     });
 
     it("keeps waiting when the server is busy while it unpacks", async () => {
       const site = await open();
-      await pickArchive(await zip("busy.zip", "busy"));
+      await choose(await zip("busy.zip", "busy"));
       api.refuse(({ method, path }) => method === "GET" && /^\/api\/v1\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1, 429, { error: "Too many requests" });
-      await send();
-      await says("New version published");
+      await confirm();
+      await ready(2);
       expect(await versions(site.id)).toBe(2);
     });
   });

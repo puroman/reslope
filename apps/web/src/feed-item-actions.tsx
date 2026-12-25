@@ -49,7 +49,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
     if (moving.current || folderId === (item.folderId ?? null)) return;
     if (anonymous) {
       const state = assignSite(parseFolders(readLocal(FOLDERS_KEY)), item.id, folderId);
-      if (!writeLocal(FOLDERS_KEY, serializeFolders(state))) actions.flash(t("Could not move artifacts. {error}", { error: t("Failed to load") }));
+      if (!writeLocal(FOLDERS_KEY, serializeFolders(state))) actions.flash(t("Could not move the artifact."));
       return;
     }
     moving.current = true;
@@ -63,7 +63,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
         refresh();
       }
     } catch (error) {
-      actions.flash(t("Could not move artifacts. {error}", { error: error instanceof Error ? error.message : t("Failed to load") }));
+      actions.flash(t("Could not move the artifact.") + (error instanceof Error ? " " + error.message : ""));
     } finally { moving.current = false; }
   }
   /** An owner manages here and does the rest in the reader. Without accounts this menu is all there is, and a visitor only reads. */
