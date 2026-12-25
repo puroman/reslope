@@ -1,4 +1,5 @@
 import { cva } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 import type { ComponentProps, ComponentPropsWithRef } from "react";
 import { cn } from "../cn";
 import { focusRing, touchArea } from "./control-classes";
@@ -17,6 +18,8 @@ type Appearance = {
 type ButtonProps = ComponentProps<typeof Pressable> & Appearance & {
   pressed?: boolean;
   compactTouch?: boolean;
+  /** At work: the spinner takes the place of the label, and the button keeps its width. */
+  busy?: boolean;
 };
 
 /* The recipes follow T3 Code (licenses/t3code.txt). Heights are minimums, so a caller can let the label wrap. */
@@ -60,10 +63,15 @@ function buttonClass({ variant = "secondary", size = "md", iconOnly = false }: P
     "aria-pressed:bg-(--color-bg-active) aria-pressed:text-foreground dark:aria-pressed:bg-(--color-bg-active)", className);
 }
 
-export function Button({ variant = "secondary", size = "md", pressed, iconOnly, compactTouch, className, type = "button", ...props }: ButtonProps) {
-  return <button aria-pressed={pressed} {...props} type={type}
+export function Button({ variant = "secondary", size = "md", pressed, iconOnly, compactTouch, busy, className, type = "button", children, ...props }: ButtonProps) {
+  return <button aria-pressed={pressed} aria-busy={busy || undefined} {...props} type={type}
     className={buttonClass({ variant, size, iconOnly }, className)}
-    data-variant={variant} data-size={size} data-icon-only={iconOnly || undefined} data-compact-touch={compactTouch || undefined} />;
+    data-variant={variant} data-size={size} data-icon-only={iconOnly || undefined} data-compact-touch={compactTouch || undefined}>
+    {busy ? <>
+      <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
+      <span className="absolute inset-0 grid place-items-center"><Loader2 className="spin" size={16} aria-hidden="true" /></span>
+    </> : children}
+  </button>;
 }
 
 export function ButtonLink({ component, variant = "secondary", size = "md", iconOnly, className, ...props }:

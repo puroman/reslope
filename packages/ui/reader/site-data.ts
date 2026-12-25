@@ -21,8 +21,8 @@ export async function call<T>(request: typeof fetch, url: string, failure: strin
 
 /**
  * Reads one resource of a site, and again on `reload`. Only the newest question is answered. A failed repeat keeps
- * what is on screen; a refusal removes it. Without a `url` it reads
- * nothing. With `live`, it follows changes of the versions made here.
+ * what is on screen; a refusal removes it. The error of a refusal has the server's words, any other says `failure`, and
+ * `again` takes it away and reads once more. Without a `url` it reads nothing. With `live`, it follows changes of the versions made here.
  */
 export function useSiteData<T>(request: typeof fetch, url: string | undefined, failure: string, { share, live }: { share?: string; live?: boolean } = {}) {
   const [state, setState] = useState<{ data?: T; error?: Failure }>({});
@@ -31,7 +31,7 @@ export function useSiteData<T>(request: typeof fetch, url: string | undefined, f
     if (!url) return;
     const mine = ++turn.current;
     const next = await call<T>(request, url, failure, share ? { headers: { "x-artifact-share": share } } : {})
-      .then(data => ({ data }), (error: Failure) => ({ error }));
+      .then(data => ({ data }), (error: Failure) => ({ error: refused(error) ? error : new Error(failure) }));
     if (mine === turn.current) setState(shown => "data" in next || refused(next.error) ? next : { ...shown, ...next });
   }, [request, url, failure, share]);
   useEffect(() => {
@@ -46,5 +46,6 @@ export function useSiteData<T>(request: typeof fetch, url: string | undefined, f
     window.addEventListener("focus", again);
     return () => { window.removeEventListener(OFFICIAL_CHANGED, again); window.removeEventListener("focus", again); };
   }, [live, reload]);
-  return { ...state, reload };
+  const again = refused(state.error) ? undefined : () => { setState(({ data }) => ({ data })); void reload(); };
+  return { ...state, reload, again };
 }

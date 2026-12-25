@@ -6,6 +6,7 @@ import ArtifactCover from "./cover";
 import type { CardSite } from "./model";
 import { previewQueue } from "./preview-queue";
 
+/** Without `src` there is no live preview: a missing picture leaves the cover. */
 type Preview = { site: CardSite; src: string };
 /* The transparent sheet over the frame keeps the pointer and the wheel on the page, never in the thumbnail. */
 const previewClass = "progressive-preview group/preview relative size-full after:absolute after:inset-0 after:z-(--layer-raised)";
@@ -28,7 +29,7 @@ function Card({ site, src }: Preview) {
   const phone = usePhone();
   const [missing, setMissing] = useState(false);
   const image = !site.takenDownAt && !missing && site.thumbnailVersion;
-  if (!image && !site.takenDownAt && !phone) {
+  if (!image && src && !site.takenDownAt && !phone) {
     const url = new URL(src, "https://preview.invalid");
     url.searchParams.set("__artifact_thumb", "1");
     const frame = url.pathname + url.search + url.hash;

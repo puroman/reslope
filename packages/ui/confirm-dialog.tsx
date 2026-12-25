@@ -1,5 +1,4 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
 import { Banner, Button, Dialog } from "./design";
 import { useUi } from "./runtime";
 import { usePhone } from "./use-phone";
@@ -25,16 +24,14 @@ export default function ConfirmDialog(props: Props) {
     report("");
     set("submitting");
     try { await props.onConfirm(); close(props.onClose); }
-    catch (reason) { report(reason instanceof Error ? reason.message : t("Something went wrong")); set("open"); }
+    catch (reason) { report(reason instanceof Error ? reason.message : t("Could not finish this.")); set("open"); }
     finally { running.current = false; }
   }
   const action = props.danger ? "danger" : props.cancelPrimary ? "secondary" : "primary";
   const buttons = <>
     <Button ref={cancel} size={size} disabled={busy} variant={props.cancelPrimary ? "primary" : "secondary"}
       onClick={() => close(props.onClose)}>{props.cancelLabel ?? t("Cancel")}</Button>
-    <Button form={id} size={size} variant={action} disabled={busy} type="submit" aria-busy={busy}>
-      {busy && <Loader2 className="spin" aria-hidden="true" size={14} />} {props.confirmLabel}
-    </Button>
+    <Button form={id} size={size} variant={action} disabled={busy} type="submit" busy={busy}>{props.confirmLabel}</Button>
   </>;
   return <Dialog alert title={props.title} description={props.body} initialFocus={cancel} footer={buttons}
     open={state !== "closing"} onOpenChange={open => { if (!open && !running.current) close(props.onDismiss ?? props.onClose); }}

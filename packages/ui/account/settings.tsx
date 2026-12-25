@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { Banner, Button, ButtonLink, Segmented, SettingsItem, SettingsRows } from "../design";
+import { Banner, ButtonLink, Segmented, SettingsItem, SettingsRows } from "../design";
 import { PageSection, pageColumn } from "../page-section";
 import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
@@ -45,9 +45,8 @@ export default function Settings({ account: { user, isAdmin }, requested, onClai
   const manages = useManagesWorkspace(isAdmin ? undefined : member), uploads = usePackageJobs(user?.id ?? null);
   const lookups = [access, apps, drafts, manages];
   return <div className={pageColumn}>
-    {(uploads.unread || lookups.some(({ error }) => error !== undefined)) && <Banner tone="danger" announce="assertive"
-      actions={<Button size="sm" onClick={() => { for (const { retry } of lookups) retry(); void uploads.refresh(); }}>{t("Try again")}</Button>}>
-      {t("Some settings could not be loaded.")}</Banner>}
+    {(uploads.unread || lookups.some(({ error }) => error !== undefined)) && <Banner
+      again={() => { for (const { retry } of lookups) retry(); void uploads.refresh(); }}>{t("Could not load some settings.")}</Banner>}
     <Appearance />
     {member && <NewArtifactAccess access={access} opened={opened === "new-artifacts"} />}
     {user && <AppsAndTokens access={apps} opened={opened === "apps"} />}
