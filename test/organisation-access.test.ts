@@ -153,9 +153,9 @@ async function membership() {
     person, put,
     add: (role = "member") => put({ email: person.email, role }),
     change: (role: string | null) => put({ userId: person.id, role }),
-    async role() {
+    async role(id = person.id) {
       const { members } = await (await call(route, manager.headers)).json();
-      return members.find((row: { user_id: string }) => row.user_id === person.id)?.role ?? null;
+      return members.find((row: { user_id: string }) => row.user_id === id)?.role ?? null;
     },
     async audited() {
       const rows = await db.rbacQuery("SELECT reason FROM rbac_audit WHERE action='tenant.member.change' AND target_id=$1", [person.id]);
@@ -276,6 +276,7 @@ it("adds who has the address at the moment of the change, and nobody if the name
     moved.mockRestore();
     expect([added.status, await added.json()]).toMatchObject(named ? [404, { code: "user_not_found" }] : [200, { userId: heir.id }]);
     expect(await role()).toBeNull();
+    expect(await role(heir.id)).toBe(named ? null : "admin");
   }
 });
 
