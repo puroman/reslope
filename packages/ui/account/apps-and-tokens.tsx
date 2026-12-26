@@ -68,7 +68,7 @@ export default function AppsAndTokens({ access, opened }: { access: ReturnType<t
     await change(() => json("/api/v1/me/" + path, { method: "DELETE", signal: answerInTime() }), t("Could not revoke “{name}”. Try again.", { name }), t("If “{name}” is still in the list, revoke it again.", { name }));
   }
   async function create() {
-    const name = (await prompt({ title: t("New token"), label: t("Name"), required: true, confirmLabel: t("Create") }))?.trim().slice(0, 80);
+    const name = (await prompt({ title: t("New token"), label: t("Name"), required: true, maxLength: 80, confirmLabel: t("Create") }))?.trim();
     if (!name) return;
     await change(async () => setSecret({ name, ...await json<{ id: string; token: string }>("/api/v1/me/tokens", { method: "POST", body: { name }, signal: answerInTime() }) }),
       t("Could not create the token. Try again."), t("The token may have been created. Revoke it if you can’t copy it."));

@@ -201,6 +201,18 @@ it("says once that something could not be loaded, hides it, and loads everything
   expect(host.textContent).not.toContain("could not be loaded");
 });
 
+it("says that the account changed when the server refuses the list of uploads", async () => {
+  await settings({ "/uploads/jobs": { status: 409, body: { error: "Account changed" } } });
+  expect(host.querySelector("[role=alert]")?.textContent).toBe("The signed-in account changed. Reload to see your uploads.");
+  expect(button("Reload")).toBeDefined();
+});
+
+it("stops the name of a token at its limit", async () => {
+  await settings();
+  await click("New token");
+  expect(document.querySelector<HTMLInputElement>("[role=dialog] input")!.maxLength).toBe(80);
+});
+
 const choose = (value: string) => act(async () => {
   const select = host.querySelector<HTMLSelectElement>("#new-artifacts select")!;
   select.value = value;

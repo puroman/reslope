@@ -12,7 +12,7 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   danger?: boolean;
 };
-export type PromptOptions = ConfirmOptions & { label: string; defaultValue?: string; required?: boolean };
+export type PromptOptions = ConfirmOptions & { label: string; defaultValue?: string; required?: boolean; maxLength?: number };
 
 type Request = {
   options: ConfirmOptions;
@@ -109,7 +109,7 @@ function Confirmation({ request, open, onRespond, onClosed }: {
       event.preventDefault();
       onRespond(input.current?.value ?? "");
     }}>
-      <Field label={prompt.label}><Input ref={input} defaultValue={prompt.defaultValue} required={prompt.required} /></Field>
+      <Field label={prompt.label}><Input ref={input} defaultValue={prompt.defaultValue} required={prompt.required} maxLength={prompt.maxLength} /></Field>
     </form>}
   </Dialog>;
 }
