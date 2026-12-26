@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renewedAddress, topSpace } from "@reslope/contracts/preview-canvas";
 import { framePage } from "@/lib/viewing/page";
 import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, previewCanvasBootstrap } from "@/lib/preview-canvas";
 
@@ -113,4 +114,15 @@ describe("preview canvas colour", () => {
     receive("dark");
     expect(root.dataset.theme).toBe("sepia");
   });
+});
+
+it("takes only a height that a phone can have", () => {
+  for (const pixels of [0, 47.333, 59, 200]) expect(topSpace(pixels)).toBe(pixels);
+  for (const value of [NaN, Infinity, -Infinity, -0.1, 200.1, "59", null, undefined, true]) expect(topSpace(value)).toBeNull();
+});
+
+it("renews only an address that has a key", () => {
+  expect(renewedAddress("https://a.example/~team/api/preview/trip~v3.b/", "https://a.example/~team/api/preview/trip~v3.a/")).toBe("https://a.example/~team/api/preview/trip~v3.b/");
+  expect(renewedAddress("https://a.example/api/preview/trip~v3.b/", "https://a.example/api/preview/trip/")).toBeNull();
+  expect(renewedAddress("https://a.example/api/preview/trip~" + "b".repeat(5000) + "/", "https://a.example/api/preview/trip~v3.a/")).toBeNull();
 });

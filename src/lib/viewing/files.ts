@@ -29,7 +29,7 @@ export interface OpenVersion extends Pick<Version, "entry" | "packageMeta" | "ca
 }
 
 /** What the browser asked for, on behalf of a reader who may see this version. */
-export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader" | "readerBinding"> {
+export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader" | "readerBinding" | "forApp"> {
   /** Decoded path parts, not yet checked. None opens the entry page. */
   path?: string[];
   connectSrc?: readonly string[];
@@ -38,8 +38,6 @@ export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader"
   image?: boolean;
   download?: boolean;
   thumbnail?: boolean;
-  /** An app shows the page and has its own controls. */
-  forApp?: boolean;
   /** Show a package's file list even when it has an index page. */
   listing?: boolean;
   /** Let the page load its pictures one by one through the reader. */
@@ -123,7 +121,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
   const send = (status: number, body: ServedFile["body"], headers: Record<string, string>): ServedFile => ({ status, body, headers: { ...policy, ...headers } });
   const refuse = (status: number, error: string) => refusal(status, error, policy);
   const sendPage = (html: string, frame: Partial<PageFrame> & { path: string }, headers = {}) => {
-    const page = framePage(html, { root, mount, reader, packaged, ...frame });
+    const page = framePage(html, { root, mount, reader, packaged, forApp: ask.forApp, ...frame });
     return send(200, ask.thumbnail ? stillPage(page) : ask.captureScript ? insertInHead(page, ask.captureScript) : page, { "content-type": TYPES[".html"], "cache-control": NEVER, ...headers });
   };
   const listed = (name: string) => !packageMeta || packageMeta.files.some(file => file.path === name);

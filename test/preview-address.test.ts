@@ -5,6 +5,7 @@ import { insertPublishToken } from "@/lib/db-accounts";
 import { sha256hex } from "@/lib/crypto";
 import { __setAnalyticsSinkForTests } from "@/lib/product-analytics";
 import type { PreviewAddress } from "@reslope/contracts/browser";
+import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
 import { routes } from "../apps/api/src/http/listener";
 import { createArtifactClient } from "../packages/client/src/index";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
@@ -199,6 +200,17 @@ describe("what an address opens", () => {
       "x-content-type-options": "nosniff", "cache-control": "private, no-store",
     });
     expect(await page.text()).toContain(binding);
+  });
+
+  it("lets an app's own page speak to the artifact, and leaves the page for everybody else as it was", async () => {
+    const owner = await member(), { slug } = await publish(owner), first = await address(slug, owner.headers), names = Object.values(FRAME_MESSAGES);
+    const [renewed, page] = [(await address(slug, owner.headers, "?binding=" + first.binding)).url, async (url: string, headers: Headers = {}) => (await send(url, { headers })).text()];
+    for (const url of [first.url, first.url + "notes/more.html", renewed]) for (const name of names) expect(await page(url), url).toContain(name);
+    const reader = await page(`/api/preview/${slug}/`, owner.headers), key = /<base href="([^"]+)">/.exec(reader)![1];
+    for (const html of [reader, await page(key), await page(key + "notes/more.html"), await page(`/api/preview/${slug}/?__artifact_thumb=1`, owner.headers)]) {
+      expect(html).toContain("<base href=");
+      for (const name of names) expect(html).not.toContain(name);
+    }
   });
 
   it("keeps the mount path", async () => {
