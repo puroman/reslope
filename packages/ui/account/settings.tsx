@@ -1,5 +1,5 @@
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { Banner, Segmented, SettingsItem, SettingsRows } from "../design";
+import { Banner, Button, Segmented, SettingsItem, SettingsRows } from "../design";
 import { PageSection, pageColumn } from "../page-section";
 import { useUi } from "../runtime";
 import NewArtifactAccess, { useNewArtifactAccess } from "../sharing/new-artifact-access";
@@ -35,6 +35,8 @@ export default function Settings({ account: { user }, requested, onClaimed }: {
   return <div className={pageColumn}>
     {(uploads.unread || lookups.some(({ error }) => error !== undefined)) && <Banner
       again={() => { for (const { retry } of lookups) retry(); void uploads.refresh(); }}>{t("Could not load some settings.")}</Banner>}
+    {uploads.error && !uploads.unread && !uploads.jobs.length && <Banner tone="danger" announce="assertive"
+      actions={<Button size="sm" onClick={() => window.location.reload()}>{t("Reload")}</Button>}>{t(uploads.error)}</Banner>}
     <Appearance />
     {member && <NewArtifactAccess access={access} opened={opened === "new-artifacts"} />}
     {user && <AppsAndTokens access={apps} opened={opened === "apps"} />}
