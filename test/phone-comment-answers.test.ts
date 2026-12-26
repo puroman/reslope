@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { mutateMessage, resolveComment } from "@/lib/comments/service";
+import { rbacQuery } from "@/lib/db";
 import * as routes from "@/lib/application/discussions/routes";
 import { readAccess, readReplies, readThread, readThreads, readUnread } from "../apps/mobile/src/comment-answers";
 import { board, visit } from "./fixtures/discussion";
@@ -20,7 +21,7 @@ it("gives the phone app answers that it can read whole", async () => {
     expect(response.status).toBe(200);
     return response.json();
   };
-  const { permissions, ...list } = await ask(routes.threads, place), one = await ask(routes.thread, {}, { threadId: thread });
+  const { permissions, ...list } = await ask(routes.threads, { ...place, limit: "10" }), one = await ask(routes.thread, {}, { threadId: thread });
   // The app asks for these by themselves.
   expect(permissions.canRead).toBe(true);
   expect(list.counts).toEqual({ open: 1, resolved: 1 });
@@ -39,4 +40,10 @@ it("gives the phone app answers that it can read whole", async () => {
   const rest = await marked.json();
   expect(rest.messages).toHaveLength(32);
   expect(readUnread(rest)).toEqual(rest);
+
+  // As soon as somebody may not read them, the question about what is unread is refused too. The app counts on that.
+  await rbacQuery("INSERT INTO site_comment_settings(site_id,main_policy,updated_at) VALUES($1,'members',1) ON CONFLICT(site_id) DO UPDATE SET main_policy='members'", [b.site.id]);
+  const asks = (route: { GET: (request: Request, context: never) => Promise<Response> }, query: Record<string, string>) => route.GET(visit(b.reader, "?" + new URLSearchParams(query)), { params: Promise.resolve({ slug: b.slug }) } as never);
+  expect((await (await asks(routes.permissions, { versionId: b.versionId })).json()).canRead).toBe(false);
+  expect((await asks(routes.unread, place)).status).toBe(404);
 });

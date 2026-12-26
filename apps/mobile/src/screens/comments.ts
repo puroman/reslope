@@ -21,6 +21,8 @@ export interface Discussion {
   resolved?: DiscussionFeed;
 }
 
+/** Ends a question whose answer no longer counts. */
+const ended = new Error("Ended");
 const notYet = async () => { throw new Error("This version of the app only reads comments"); };
 
 /** Follows the comments of an artifact while it is on the screen. What is unread is asked all that time, the lists only while somebody looks at them. */
@@ -29,6 +31,7 @@ export function createComments(server: CommentServer, versionId: string, clock =
   /** The lists that ask the server now, each with what stops it. */
   const running = new Map<DiscussionFeed, () => void>();
   let discussion: Discussion = {}, about: { scope: CommentScope; userId: string };
+  /** Stops asking what is unread. Each time that begins again it is another one. */
   let stopAsking: (() => void) | undefined, looking = false, withResolved = false;
 
   function set(next: Discussion) {
@@ -68,10 +71,10 @@ export function createComments(server: CommentServer, versionId: string, clock =
   }
 
   /** False if this person may not read the comments, or the server has none. Throws without an answer. */
-  async function enter() {
+  async function enter(need: <T>(answer: Promise<T>) => Promise<T>) {
     try {
-      const { siteId, userId } = await server.who(), scope: CommentScope = { siteId, versionId, entry: { kind: "main" } };
-      const access = await server.access(scope);
+      const { siteId, userId } = await need(server.who()), scope: CommentScope = { siteId, versionId, entry: { kind: "main" } };
+      const access = await need(server.access(scope));
       if (!access.canRead || access.userId !== userId) return false;
       about = { scope, userId };
     } catch (cause) {
@@ -86,11 +89,16 @@ export function createComments(server: CommentServer, versionId: string, clock =
   // Its poll waits longer after every failure, also of `enter`.
   const unread = createUnread({
     async read() {
-      if (!discussion.canRead && !await enter()) {
+      const run = stopAsking;
+      /** An answer changes nothing once the artifact was left or the app went away, and nothing more is asked. */
+      const need = async <T>(answer: Promise<T>) => {
+        try { return await answer; } finally { if (run !== stopAsking || !clock.visible()) throw ended; }
+      };
+      if (!discussion.canRead && !await enter(need)) {
         refuse();
         return nothingUnread;
       }
-      try { return await server.unread(about.scope); } catch (cause) {
+      try { return await need(server.unread(about.scope)); } catch (cause) {
         // Perhaps the person may not read them any more. The next time asks for that first.
         if (isRefused(cause)) set({ ...discussion, canRead: undefined });
         throw cause;
@@ -112,7 +120,11 @@ export function createComments(server: CommentServer, versionId: string, clock =
       stopAsking = unread.poll.start();
       follow();
       const { remove } = AppState.addEventListener("change", () => {
-        unread.poll.visibilityChanged();
+        if (stopAsking) {
+          stopAsking();
+          // What was on its way is asked again, from the beginning.
+          if (clock.visible()) stopAsking = unread.poll.start();
+        }
         for (const feed of running.keys()) feed.visibilityChanged();
       });
       return () => { remove(); halt(); };

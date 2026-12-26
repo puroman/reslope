@@ -1,19 +1,20 @@
-import { ArtifactApiError, createArtifactClient } from "@reslope/client";
+import { ArtifactApiError } from "@reslope/client";
 import { RequestError } from "@reslope/connections/requests";
 import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import { scopeQuery } from "@reslope/ui/comments/core/view";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { within } from "@/artifacts";
-import { readAccess, readReplies, readThread, readThreads, readUnread } from "@/comment-answers";
+import { readAccess, readDiscussion, readReplies, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
 
-/** 30 comments with their first replies, each at most 10,000 characters long. */
-const answerSize = 8 * 1024 * 1024;
+/** So many threads at a time, each with its first 30 comments of at most 10,000 characters. In Chinese that is 9 MB, and with everything
+    else that a comment can have less than 14. */
+const threads = 10, answerSize = 16 * 1024 * 1024;
 
 /** The comments of one artifact on its server, until the signal ends. A refused question rejects with its HTTP status. */
 export function commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer {
-  const artifact = `${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/comments`;
+  const artifact = `${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}`;
 
   async function asked<T>(work: (signal: AbortSignal) => Promise<T>) {
     try { return await within(20_000, signal, work); } catch (error) {
@@ -30,21 +31,20 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     // One that is too long comes back empty, which is no JSON.
     return read(JSON.parse(new TextDecoder().decode(await readBytes(response, answerSize))));
   });
-  const thread = (id: string) => `/${encodeURIComponent(id)}`;
+  const thread = (id: string) => `/comments/${encodeURIComponent(id)}`;
   const history = ({ versionId }: CommentScope) => ({ versionId, history: "true" });
 
   return {
-    who: () => asked(async stop => {
-      const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
-      const { siteId, userId } = (await client.artifact(slug, { controls: "reader", signal: stop })).discussion ?? {};
-      if (!siteId || !userId) throw new ArtifactApiError(404, "The server names no discussion");
-      return { siteId, userId };
-    }),
-    access: scope => ask("/permissions", readAccess, scopeQuery(scope)),
-    list: ({ query }, cursor) => ask("", readThreads, { ...query, ...(cursor && { cursor }) }),
+    async who() {
+      const discussion = await ask("", readDiscussion, { view: "metadata", controls: "reader" });
+      if (!discussion) throw new ArtifactApiError(404, "The server names no discussion");
+      return discussion;
+    },
+    access: scope => ask("/comments/permissions", readAccess, scopeQuery(scope)),
+    list: ({ query }, cursor) => ask("/comments", readThreads, { ...query, limit: String(threads), ...(cursor && { cursor }) }),
     thread: id => ask(thread(id), readThread),
     replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
-    unread: scope => ask("/unread", readUnread, history(scope)),
-    markRead: (scope, readerId, read) => ask("/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
+    unread: scope => ask("/comments/unread", readUnread, history(scope)),
+    markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
   };
 }
