@@ -1,5 +1,6 @@
 import { t } from "./i18n.js";
 import { ReslopeClient } from "./client.js";
+import { NOT_ADMITTED, notAdmitted } from "./outcome.js";
 import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -43,6 +44,7 @@ export function describeRemoteError(error: unknown, base: string): string {
     try {
       const body = JSON.parse(message.match(/\{.*/s)?.[0] ?? "");
       reason = typeof body?.error === "string" ? body.error : "";
+      if (body?.code === NOT_ADMITTED) return [reason, notAdmitted()].filter(Boolean).join(" ");
       if (code === 403 && body?.code === "insufficient_scope") return reason || message;
     } catch { /* Some gateways return plain text. */ }
     const login = t('Run "reslope login --base {base}" again, or set a new RESLOPE_TOKEN.', { base });

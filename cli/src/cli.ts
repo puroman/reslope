@@ -33,7 +33,7 @@ import { asking, interruptible, loginStart, loginWait, tokensPage } from "./logi
 import { notifying } from "./notifications.js";
 import { link, linkCommands, parsePolicy } from "./links.js";
 import { peopleAndRoles } from "./people-roles.js";
-import { advice, answer, CliError, describe, EXIT, input, usage } from "./outcome.js";
+import { advice, answer, CliError, describe, EXIT, input, NOT_ADMITTED, notAdmitted, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { serverInfo } from "./server-info.js";
 import { settingUp } from "./setup.js";
@@ -305,6 +305,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     if (code === null) return { code, notice: stored
       ? t("{base} accepts the stored token, but this command needs a personal sign-in: {login}", values)
       : t("{base} accepts the token in RESLOPE_TOKEN, but this command needs a personal sign-in. Unset RESLOPE_TOKEN and run {login}", values) };
+    if (code === NOT_ADMITTED) return { code, notice: notAdmitted() };
     return { code, notice: stored
       ? t("{base} does not accept the stored token and answers as to a visitor. Sign in again: {login}", values)
       : t("{base} does not accept the token in RESLOPE_TOKEN and answers as to a visitor. Replace RESLOPE_TOKEN or unset it.", values) };
@@ -371,7 +372,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     }
     if (denied && used?.anonymous && code !== "account_required") message += "\n" + refusedWithout(used);
     // With a token that has ended, no other command would help first.
-    if (exit === EXIT.signIn && (next === undefined || token?.code)) next = signIn();
+    if (exit === EXIT.signIn && (next === undefined || token?.code)) next = code === NOT_ADMITTED ? null : signIn();
     if (code === "usage") next ??= named().help;
     const look = next === undefined ? lookAfter(error) : undefined;
     if (look || next && [EXIT.failed, EXIT.changed].includes(exit as 1) && (opened.token || opened.proof)) {
@@ -485,6 +486,7 @@ function identity(session: Session) {
       function standing() {
         if (user) return "signed in as " + oneLine(user.email ?? user.id);
         if (operator) return "operator credential: connected, but no personal account or folder library";
+        if (refused === NOT_ADMITTED) return notAdmitted();
         if (refused && (process.env.RESLOPE_TOKEN || refused !== "token_unknown")) {
           const why = { token_revoked: "was revoked", token_expired: "has expired", token_unknown: "is not known to this server" }[refused] ?? "is not accepted by this server";
           return process.env.RESLOPE_TOKEN ? `the token in RESLOPE_TOKEN ${why}: replace it or unset RESLOPE_TOKEN` : `the stored token ${why}: run \`reslope login\` again`;
