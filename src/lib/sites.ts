@@ -322,6 +322,15 @@ export async function replaceDocument(slug: string, input: UploadInput, ctx: Aud
   return publishReplacement(site, input, upload, "upload", ctx, expectedVersionId);
 }
 
+/**
+ * The current version when it is one HTML page. A page over the request limit arrives in parts and is stored as a
+ * folder with one file, so a pasted page can replace it.
+ */
+async function lonePage(site: Site): Promise<Version | null> {
+  const version = await getVersion(site.currentVersionId);
+  return version?.fileCount === 1 && !version.packageMeta && /\.html$/i.test(version.entry) ? version : null;
+}
+
 /** Without an expected version the last writer wins. The kind of a site never changes. */
 export async function replaceSiteContent(
   slug: string, input: UploadInput, ctx: AuditContext, expectedVersionId?: string,
@@ -331,6 +340,12 @@ export async function replaceSiteContent(
   if (site.kind === "document") throw new BadRequestError("Whole-file re-upload for document sites does not go through this path; re-upload in file mode instead");
   const upload = normalizeUpload(input);
   if (upload.kind === "document") throw new BadRequestError("A new version of an HTML site cannot be a single document file");
+  const page = site.kind === "folder" && upload.kind === "single" ? await lonePage(site) : null;
+  if (page) {
+    // The page keeps its name, so links to it still open. A version published meanwhile can hold more files: that is a conflict.
+    const renamed = { ...upload, entry: page.entry, files: upload.files.map(file => ({ ...file, relpath: page.entry })) };
+    return publishReplacement(site, input, renamed, "edit", ctx, expectedVersionId ?? page.id);
+  }
   if (upload.kind !== site.kind) {
     const [now, next] = site.kind === "single" ? ["single-file", "a single HTML file"] : ["multi-file", "a multi-file tree"];
     throw new BadRequestError(`A site's shape cannot change: this is a ${now} site, so the new version must also be ${next}`);
