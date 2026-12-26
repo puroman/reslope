@@ -33,8 +33,8 @@ export function createLocal(parts: string, data: string, changed: () => void, op
     opening(address);
     return open(address, proof);
   } }), { say, changed });
-  /** Bun reads no settings from the folder that the agent works in, because those could make it run other code. */
-  const command = [join(parts, "bin/bun"), "--no-env-file", "--config=/dev/null", join(parts, "server/app/local/agent-bridge.mjs")];
+  /** SECURITY: Bun reads no `.env`, `bunfig.toml`, `tsconfig.json` or `jsconfig.json` of the folder that the agent works in, or of one above it. Those could make it run other code, which would get the token. */
+  const command = [join(parts, "bin/bun"), "--no-env-file", "--config=/dev/null", "--tsconfig-override=/dev/null", join(parts, "server/app/local/agent-bridge.mjs")];
   return {
     ...local,
     /** The agents that may use it. */

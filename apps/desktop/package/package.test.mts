@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rea
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
-import { startAgent, wordsOf } from "../parts/agent.mts";
+import { makeProject, startAgent, wordsOf } from "../parts/agent.mts";
 import { openApp, openProgram } from "../parts/open-app.mts";
 import { fuses, identifier, inside, pack } from "./package.mjs";
 import { checkSignature, contents } from "./sign.mjs";
@@ -127,7 +127,9 @@ it("runs a library with the parts inside, without a switch, and lets a connected
       if (first) {
         const { agents: [{ text }] } = await app.ask<{ agents: { text: string }[] }>("run", 0, `reslope.connectAgent("claude").then(() => reslope.library())`), { start } = wordsOf(text, profile);
         assert.equal(start[0], join(inside(tried).resources, "local/bin/bun"));
-        agent = await startAgent(start);
+        const project = makeProject(join(profile, "project"), "tsconfig.json");
+        agent = await startAgent(start, { cwd: project.folder });
+        assert.ok(!project.ran());
       }
       // The same bridge, also after the restart of the app.
       const answer = await agent!.call("reslope_find", { query: "tide" });
