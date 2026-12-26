@@ -646,6 +646,17 @@ it.each(["take", "keep"] as const)("can %s when a restored library lacks the pai
   }
 });
 
+it.each([
+  ["A".repeat(120), "A".repeat(107)],
+  ["A".repeat(106) + "🌊" + "B".repeat(12), "A".repeat(106)],
+])("preserves the Take theirs suffix when the title is at the limit (%#)", async (title, prefix) => {
+  const { links, first, target, theirs } = await diverge();
+  await change(first.slug, "PATCH", "", { title });
+  const result = await links.takeTheirs(target, theirs.versionId);
+  expect(await (await local(reader(result!.savedHere!))).json()).toMatchObject({ title: prefix + " (my version)" });
+  expect(await (await local(reader(first.slug))).json()).toMatchObject({ title });
+});
+
 it("stops before changing anything here if the separate copy is refused", async () => {
   const { first, links, target, theirs } = await diverge();
   api.refuse(isPost("/api/v1/publications"), 413, { error: "Too large" });
@@ -708,6 +719,7 @@ it.each(["firstGet", "get", "takeTheirs", "keepMine"] as const)("restarts %s bef
     expect(await history(first.slug)).toHaveLength(keep ? 3 : 2);
     expect((await api.publishedTitles()).length - before).toBe(take ? 3 : 2);
     if (take) {
+      expect(await (await here(reader(done.savedHere!))).json()).toMatchObject({ title: "Start (my version)" });
       expect(await textOf(done.savedHere!)).toContain("Mine");
       expect(await textOf(done.here)).toContain("Theirs");
       expect(links.list(done.savedHere!)).toEqual([]);
