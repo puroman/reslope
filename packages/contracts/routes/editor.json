@@ -82,6 +82,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "An app's token without the scope for this method: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
         }
       },
@@ -167,6 +177,16 @@
           },
           "404": {
             "description": "No such artifact, a deleted one, one without a version, or one that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {

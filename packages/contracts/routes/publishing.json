@@ -1608,7 +1608,7 @@
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "403": {
-            "description": "The caller lacks permission.",
+            "description": "The caller lacks permission. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "404": {
@@ -1667,7 +1667,7 @@
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "403": {
-            "description": "The caller lacks permission.",
+            "description": "The caller lacks permission. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "404": {

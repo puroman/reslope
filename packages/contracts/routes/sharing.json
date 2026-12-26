@@ -56,7 +56,7 @@
             }
           },
           "403": {
-            "description": "Permission to manage sharing is required, also without any sign-in.",
+            "description": "Permission to manage sharing is required, also without any sign-in. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -142,7 +142,7 @@
             }
           },
           "403": {
-            "description": "Permission to manage sharing is required, also without any sign-in. The action `stop` also needs the right to manage its administrators.",
+            "description": "Permission to manage sharing is required, also without any sign-in. The action `stop` also needs the right to manage its administrators. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -357,7 +357,7 @@
             }
           },
           "403": {
-            "description": "Permission to manage sharing is required, also without any sign-in.",
+            "description": "Permission to manage sharing is required, also without any sign-in. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -465,7 +465,7 @@
             }
           },
           "403": {
-            "description": "Permission to manage sharing is required, also without any sign-in.",
+            "description": "Permission to manage sharing is required, also without any sign-in. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -865,7 +865,7 @@
             }
           },
           "403": {
-            "description": "Permission to read the audit log is required, also without any sign-in.",
+            "description": "Permission to read the audit log is required, also without any sign-in. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {

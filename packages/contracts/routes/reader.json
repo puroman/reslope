@@ -60,6 +60,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "An app's token without the scope for this method: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -202,7 +212,7 @@
             }
           },
           "403": {
-            "description": "Permission to read the audit trail is required, also without any sign-in.",
+            "description": "Permission to read the audit trail is required, also without any sign-in. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {

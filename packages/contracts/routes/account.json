@@ -392,7 +392,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -540,7 +540,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -618,7 +618,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -780,7 +780,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -918,7 +918,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1060,7 +1060,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1187,7 +1187,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1856,7 +1856,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2007,7 +2007,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2339,7 +2339,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2455,7 +2455,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2604,7 +2604,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2740,7 +2740,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2944,7 +2944,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3181,7 +3181,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3406,7 +3406,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3556,7 +3556,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3716,7 +3716,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3840,7 +3840,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4044,7 +4044,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4213,7 +4213,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4371,7 +4371,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also a new owner who is not an active member of the artifact's workspace.",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also a new owner who is not an active member of the artifact's workspace. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4541,7 +4541,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4654,7 +4654,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4781,7 +4781,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4881,7 +4881,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5310,7 +5310,7 @@
             }
           },
           "403": {
-            "description": "You may not manage this: an artifact needs the right to manage its members, a workspace its administrator. A personal token needs `workspaces` or `admin` for a workspace.",
+            "description": "You may not manage this: an artifact needs the right to manage its members, a workspace its administrator. A personal token needs `workspaces` or `admin` for a workspace. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5420,7 +5420,7 @@
             }
           },
           "403": {
-            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also a guest as subject or owner.",
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also a guest as subject or owner. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5617,7 +5617,7 @@
             }
           },
           "403": {
-            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators.",
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5759,7 +5759,7 @@
             }
           },
           "403": {
-            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators.",
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6088,7 +6088,7 @@
             }
           },
           "403": {
-            "description": "For `type=tenant`, a personal token without the scope `workspaces` or `admin` (`insufficient_scope`).",
+            "description": "For `type=tenant`, a personal token without the scope `workspaces` or `admin` (`insufficient_scope`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6209,7 +6209,7 @@
             }
           },
           "403": {
-            "description": "You may not manage this: an artifact needs the right to manage its members, a workspace its administrator. A personal token needs `workspaces` or `admin` for a workspace.",
+            "description": "You may not manage this: an artifact needs the right to manage its members, a workspace its administrator. A personal token needs `workspaces` or `admin` for a workspace. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8441,7 +8441,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `admin` (`insufficient_scope`) or whose person is not an administrator (`role_required`).",
+            "description": "A personal token without the scope `admin` (`insufficient_scope`) or whose person is not an administrator (`role_required`). Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
