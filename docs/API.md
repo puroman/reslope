@@ -78,9 +78,12 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 
 ### Too many requests
 
-Every limit answers `429`. `Retry-After` is the number of seconds until that limit lets the next request through. Wait at least that long. Requests that share the limit, for example from the same network address, can use the place up first. Then you get another `429` with a new time.
+A request that a limit refuses gets `429`. `Retry-After` is the number of seconds until that limit lets the next request through. Wait at least that long. Requests that share the limit, for example from the same network address, can use the place up first. Then you get another `429` with a new time.
 
-Two answers have no `Retry-After`: the one for more than 40 images that wait for their comment, because waiting alone does not help, and those of servers up to 0.3.9. Wait a minute for the older servers.
+- The `429` for more than 40 images that wait for their comment has no `Retry-After`, because waiting alone does not help.
+- A tool of `/mcp` that reaches the limit of the data or another address reports it as the tool's error, without a time.
+- The passcode form and the consent page in the browser say it on the page.
+- Servers up to 0.3.9 send `Retry-After` only for connector runs. Wait a minute there.
 
 ## Public addresses
 
