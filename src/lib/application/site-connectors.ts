@@ -23,7 +23,7 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { seal } from "@/lib/secret-box";
 import { isSameOrigin, resolveSession } from "@/lib/session";
-import { canReadSite } from "@/lib/share";
+import { couldReadSite } from "@/lib/share";
 import { RoleRequiredError } from "@/lib/sign-in/errors";
 import { approveConnectorDeclaration, connectorStatus, readSiteConnectors, removeConnectorKey, storeConnectorKey } from "@/lib/site-connectors";
 import { auditor, personalTokenId, powerSession } from "@/lib/token-powers";
@@ -111,7 +111,7 @@ async function mutate(request: Request, slug: string, name: string, action: "put
       const [row] = await q(`SELECT * FROM sites WHERE slug=$1 AND deleted_at IS NULL${lockSite()}`, [slug]);
       if (!row) return siteNotFound();
       const site = toSite(row);
-      if (personalTokenId(session) && !await canReadSite(request, site, session, false)) return siteNotFound();
+      if (!await couldReadSite(request, site, session)) return siteNotFound();
       await assertConnectorOwner(site, session);
       const current = await readSiteConnectors(q, site.id);
       if (!current) return siteNotFound();
