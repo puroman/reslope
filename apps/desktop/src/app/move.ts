@@ -92,8 +92,8 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   }
 
   function linked(): Parts {
-    const { link = {}, comparing, here: mine, there, more, account, place } = view, { state, notSent = 0, maySend, notChecked, checkedAt } = link;
-    const see = place && state !== undefined ? plain(t("Open on {server}", names), () => act("open")) : null, n = { n: notSent, server, here };
+    const { link = { there: false }, comparing, here: mine, there, more, account, place } = view, { state, notSent = 0, maySend, notChecked, checkedAt } = link;
+    const see = place && link.there ? plain(t("Open on {server}", names), () => act("open")) : null, n = { n: notSent, server, here };
     let say = "", main: Node | null = null, other: Node | null = null, options: Node | null = null, refusal = "";
     if (notChecked) {
       const last = state ? " " + t("This is what was known last.") : "";
@@ -102,6 +102,9 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     } else if (state === undefined) {
       say = t("The first Send did not get to its end. Send goes on from there.");
       main = primary(t("Send"), () => act("send"));
+    } else if (state === "not-sent" && !link.there) {
+      say = t("Not sent to {server} yet.", names);
+      main = primary(t("Send to {server}", names), () => act("send"));
     } else if (state === "same") {
       say = t("Both have the same newest version.");
       other = see;
@@ -125,7 +128,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     return {
       body: [stopped && banner("", "info", null, stopped), !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
         !options && h("dl", {}, mine && fact("monitor", here, changed(mine)),
-          fact("server", server, sent?.first && counts ? sent.n === 1 ? t("Has the first version") : t("Has the first {n} versions", counts) : there ? changed(there) : comparing ? t("Asking…") : t("Not known now"), account)),
+          fact("server", server, sent?.first && counts ? sent.n === 1 ? t("Has the first version") : t("Has the first {n} versions", counts) : there ? changed(there) : !link.there ? t("Nothing is there yet") : comparing ? t("Asking…") : t("Not known now"), account)),
         options,
         more && button(t("Send to another server"), "link", () => act("pick"))],
       foot: [h("small", {}, comparing ? t("Comparing…") : checkedAt ? compared(checkedAt) : ""), other, main],
