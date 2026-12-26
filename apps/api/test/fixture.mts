@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 
@@ -22,9 +22,8 @@ export async function until<T>(check: () => T | Promise<T>, label: string): Prom
   throw new Error(`Timed out waiting for ${label}`);
 }
 
-export async function disposableDatabase() {
+export async function disposableDatabase(url = process.env.RESLOPE_TRANSPORT_TEST_DATABASE_URL) {
   let container: string | undefined;
-  let url = process.env.RESLOPE_TRANSPORT_TEST_DATABASE_URL;
   const removeContainer = () => container ? exec("docker", ["rm", "-f", container]) : Promise.resolve();
   try {
     if (!url) url = await startPostgres();
@@ -112,10 +111,10 @@ export async function databaseRelay(url: string) {
   } };
 }
 
-export async function startApi(env: NodeJS.ProcessEnv) {
+export async function startApi(env: NodeJS.ProcessEnv, entry = serverEntry) {
   let log = "";
-  const child = spawn(process.execPath, [serverEntry], {
-    cwd: root, env, stdio: ["ignore", "pipe", "pipe"],
+  const child = spawn(process.execPath, [entry], {
+    cwd: new URL("../../../", pathToFileURL(entry)), env, stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr.on("data", data => { log += data; });
   let base!: string;
