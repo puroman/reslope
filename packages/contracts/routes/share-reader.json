@@ -286,6 +286,13 @@
                 "comment",
                 "edit"
               ]
+            },
+            "uses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the capabilities the version declares."
             }
           }
         },

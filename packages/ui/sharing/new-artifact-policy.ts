@@ -1,7 +1,7 @@
 import type { ScopeSettings, SharingPolicy } from "@reslope/contracts/sharing-policy";
 import type { createJsonRequest } from "../http";
 
-export type Defaults = { policy: SharingPolicy; tenantPolicy: SharingPolicy; inherited: boolean };
+export type Defaults = { policy: SharingPolicy; tenantPolicy: SharingPolicy; inherited: boolean; revision?: string };
 type Workspace = { id: string; name: string; disabledAt: number | null };
 export const PREFERENCES = "/api/v1/me/sharing/preferences";
 
