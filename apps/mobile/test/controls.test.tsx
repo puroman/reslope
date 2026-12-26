@@ -451,11 +451,14 @@ describe("the version on the screen", () => {
   });
 
   it("stays too if the other one needs the browser", async () => {
-    uses = { v2: ["db"] };
-    await visit();
-    await press("Official · v3. Versions");
-    await choose("Version 2");
-    assert.deepEqual([page(), done()], ["v3", ["browser https://team.example.test/s/a?version=v2"]]);
+    for (const name of ["db", "downloads"]) {
+      await act(async () => root.render(null));
+      [uses, did] = [{ v2: [name] }, []];
+      await visit();
+      await press("Official · v3. Versions");
+      await choose("Version 2");
+      assert.deepEqual([page(), done()], ["v3", ["browser https://team.example.test/s/a?version=v2"]], name);
+    }
   });
 
   it("is what the person shares and opens in the browser, and the plain link is for the newest", async () => {

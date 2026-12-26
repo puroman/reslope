@@ -1,0 +1,15 @@
+{
+  "name": "@reslope/artifact-host",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/artifact-host.ts",
+    "./calls": "./src/artifact-runtime/calls.ts"
+  },
+  "dependencies": {
+    "@reslope/contracts": "0.0.0",
+    "@reslope/ui": "0.0.0",
+    "zod": "4.6.7"
+  }
+}

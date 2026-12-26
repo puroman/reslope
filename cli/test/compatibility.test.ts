@@ -70,7 +70,7 @@ it("retains the journal name, fingerprint, operation keys and recovery result", 
   const { publishHtml } = await import("../src/publish.js");
   const { readFile, readdir } = await import("node:fs/promises");
   const keys: string[] = [];
-  const saved = { slug: "report", kind: "single", versionId: "v1", url: "/s/report" };
+  const saved = { slug: "report", kind: "single", versionId: "v1", url: "/s/report", visibility: "private" };
   const connect = () => new ReslopeClient({
     baseUrl: "https://example.test", token: "fixture", retries: 0,
     fetch: async (url, init) => {

@@ -598,6 +598,26 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await done("owner", "find", "Shared", "--sort", "title")).artifacts).toEqual([]);
   }, 60_000);
 
+  it("publish refuses a key that was used for an update, and finds its own publication, however it was sent", async () => {
+    const folder = join(dir, "spring"), forget = () => rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    mkdirSync(folder);
+    for (const file of ["index.html", "about.html"]) writeFileSync(join(folder, file), "<!doctype html><title>Spring</title><p>Spring</p>");
+    for (const [way, source, limit, ...access] of [["page", page, undefined], ["folder", folder, undefined], ["upload", folder, "1"], ["shared", folder, "1", "--visibility", "team"]] as const) {
+      vi.stubEnv("RESLOPE_ONE_SHOT_LIMIT", limit);
+      try {
+        const create = ["publish", source, "--title", "Spring tide", "--operation-key", "spring " + way, ...access], { slug } = await done("owner", ...create);
+        forget();
+        expect((await done("owner", ...create)).slug, way).toBe(slug);
+        const { currentVersionId: versionId, versions } = await done("owner", "versions", slug);
+        expect(versions).toHaveLength(1);
+        const key = ["--operation-key", "spring update " + way], update = await done("owner", "update", slug, source, "--expected-version", versionId, ...key);
+        expect(update.versionId).not.toBe(versionId);
+        forget();
+        expect(await reslope("owner", "publish", source, ...key), way).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("already used to update " + slug) });
+      } finally { vi.stubEnv("RESLOPE_ONE_SHOT_LIMIT", undefined); }
+    }
+  }, 60_000);
+
   it("uploads finds a publication by the key that publish takes", async () => {
     const { slug } = await done("owner", "publish", page, "--title", "Keyed tide", "--operation-key", "tide week 1");
     expect(await done("owner", "uploads", "operation", "tide week 1")).toMatchObject({ publications: [{ status: "completed", artifact: { slug }, upload: null }] });
