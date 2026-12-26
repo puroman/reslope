@@ -790,7 +790,7 @@ it.each(["firstGet", "get", "takeTheirs", "keepMine"] as const)("restarts %s bef
     const stop = new AbortController();
     function interrupt(ask: typeof fetch): typeof fetch {
       return async (input, init) => {
-        expect(init?.signal).toBe(stop.signal);
+        expect(init!.signal!.aborted).toBe(stop.signal.aborted);
         const lost = ++n === cut;
         if (lost && !after) stop.abort();
         stop.signal.throwIfAborted();
@@ -1511,6 +1511,35 @@ it("does not block a first Get when the artifact of an unfinished first Send has
   back();
   await rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug NOT IN ($2,$3)", [(await member()).id, first.slug, shared.slug]);
   expect(await (await open()).firstGet(source(shared.slug))).toMatchObject({ state: "same" });
+});
+
+it("writes nothing after it is closed, and the next one finds what still arrived", async () => {
+  const first = await publish(page("One")), target = key(first.slug), links = await open(), file = join(library, "links.json");
+  const paused = api.hold(isPost("/api/v1/publications"));
+  const sent = links.firstSend(target).catch(error => error);
+  await paused.arrived;
+  await links.close();
+  const before = await readFile(file, "utf8");
+  paused.release();
+  expect(await sent).toBeInstanceOf(Error);
+  await expect(links.splitOff(target)).rejects.toThrow();
+  expect(await readFile(file, "utf8")).toBe(before);
+  expect(await (await open()).check(target)).toMatchObject({ state: "same" });
+  expect(await api.publishedTitles()).toHaveLength(2);
+});
+
+it("sends no further version once it is closed", async () => {
+  const first = await publish(page("One"));
+  await publish(page("Two"), first);
+  const links = await open(), target = key(first.slug);
+  let closed: Promise<void> | undefined;
+  await expect(links.firstSend(target, { progress(n) { if (n === 2) closed = links.close(); } })).rejects.toMatchObject({ name: "AbortError" });
+  await closed;
+  const next = await open(), [link] = next.list(target.here);
+  expect(link).toMatchObject({ state: "not-sent", notSent: 1 });
+  expect(await history(link.there!)).toHaveLength(1);
+  expect(await next.send(target)).toMatchObject({ state: "same" });
+  expect(await history(link.there!)).toHaveLength(2);
 });
 
 it.each(["send", "keep", "take"] as const)("does not %s with a newer version here than the person saw", async choice => {
