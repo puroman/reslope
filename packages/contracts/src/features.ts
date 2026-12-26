@@ -15,6 +15,7 @@ export const serverFeatures = {
   "exact-account": "`PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address",
   "expected-account": "A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused",
   "preview-address": "`GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app",
+  "preview-frame": "In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages",
   "sharing-confirmation": "`GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date",
   "token-notifications": "`GET` and `POST /api/v1/notifications` also accept a token of the person",
   "token-scopes": "`scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin`",

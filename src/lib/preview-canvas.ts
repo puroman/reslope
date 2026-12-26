@@ -1,4 +1,4 @@
-import { ARTIFACT_CANVAS_FIELD } from "@reslope/contracts/preview-canvas";
+import { ARTIFACT_CANVAS_FIELD, FRAME_MESSAGES, renewedAddress, topSpace } from "@reslope/contracts/preview-canvas";
 
 export { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage } from "@reslope/contracts/preview-canvas";
 
@@ -61,4 +61,108 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
     window.addEventListener("load", send);
     [200, 700, 1600].forEach(function (ms) { setTimeout(send, ms); });
   })();</script>`;
+}
+
+/**
+ * Runs inside the page, ahead of everything the page brings, so it may use nothing from this file.
+ * It waits for an app's own page around the artifact to ask, and changes nothing before.
+ */
+function followApp(app: string, root: string, names: typeof FRAME_MESSAGES, pixels: typeof topSpace, renewed: typeof renewedAddress) {
+  if (parent === window) return;
+  const html = document.documentElement, base = document.querySelector("base")!; // the server's, as the page has none yet
+  let address = new URL(root, base.href).href, written = base.href;
+
+  // `inside` is the space this page leaves at its top, `above` what the app keeps free above the frame.
+  let inside = 0, above = 0, asked = false, timer = 0;
+  let sheet: CSSStyleSheet | undefined, sizes: ResizeObserver | undefined;
+  let measured = "", fits = false, moves = true, held: Element | undefined, passing = new Map<Element, { top: number; scrolled: number }>();
+  let said: boolean | undefined;
+
+  function leave(space: number) {
+    if (!sheet) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet = new CSSStyleSheet()];
+    sheet.replaceSync("");
+    if (!space) return;
+    const { paddingTop, scrollPaddingTop } = getComputedStyle(html), own = (value: string) => parseFloat(value) || 0;
+    sheet.replaceSync(`:root{padding-top:${own(paddingTop) + space}px!important;scroll-padding-top:${own(scrollPaddingTop) + space}px!important}`);
+  }
+
+  /** Whether the page is no longer than the screen, and whether space at its top moves its content. */
+  function measure(page: Element) {
+    const size = () => [page.scrollHeight, page.clientHeight, inside, above].join();
+    if (size() === measured) return;
+    const screen = page.clientHeight + above + 1;
+    fits = page.scrollHeight - inside <= screen;
+    if (fits || !moves || !measured) {
+      const scrolled = page.scrollTop;
+      leave(0);
+      const plain = page.scrollHeight;
+      leave(inside + above);
+      moves = page.scrollHeight - plain > inside + above - 2;
+      fits = plain <= screen;
+      leave(inside);
+      if (page.scrollTop !== scrolled) page.scrollTo({ top: scrolled, behavior: "instant" });
+    }
+    measured = size();
+  }
+
+  /** What stays where the clock is while the page scrolls. A sticky element counts once it has kept its place. */
+  function atTop(page: Element) {
+    const before = passing, scrolled = page.scrollTop;
+    passing = new Map();
+    for (const y of [1, (inside + above) / 2]) for (const x of [.04, .25, .5, .75, .96]) {
+      for (let node = document.elementFromPoint(innerWidth * x, y); node; node = node.parentElement) {
+        const { position, zIndex } = getComputedStyle(node);
+        if (position === "fixed" && !(Number(zIndex) < 0)) return node;
+        if (position !== "sticky") continue;
+        const { top } = node.getBoundingClientRect(), last = before.get(node);
+        if (last && last.scrolled !== scrolled && Math.abs(last.top - top) < 1) return node;
+        passing.set(node, { top, scrolled });
+      }
+    }
+  }
+
+  function look() {
+    timer = 0;
+    if (document.readyState !== "complete" || !(inside + above)) return;
+    const page = document.scrollingElement ?? html;
+    if (document.body) sizes?.observe(document.body);
+    measure(page);
+    // A header that only slides away for a moment still belongs to the top.
+    if (held && !(held.isConnected && held.getClientRects().length && /fixed|sticky/.test(getComputedStyle(held).position))) held = undefined;
+    held ??= atTop(page);
+    const stays = fits || !moves || !!held;
+    if (stays !== said) parent.postMessage({ type: names.stays, stays: said = stays }, app);
+  }
+  const soon = () => { timer ||= window.setTimeout(look, 100); };
+
+  window.addEventListener("message", event => {
+    if (event.source !== parent || event.origin !== app) return;
+    const { data } = event;
+    if (data?.type === names.address) {
+      const next = renewed(data.url, address);
+      // A page that changed the element has its own plans.
+      if (!next || base.href !== written) return;
+      base.href = written = next + written.slice(address.length);
+      address = next;
+    } else if (data?.type === names.space) {
+      const space = pixels(data.inside), outside = pixels(data.above);
+      if (space === null || outside === null) return;
+      if (space !== inside) leave(space);
+      [inside, above] = [space, outside];
+      if (!asked) {
+        asked = true;
+        sizes = new ResizeObserver(soon);
+        sizes.observe(html);
+        for (const name of ["load", "resize", "scroll"]) window.addEventListener(name, soon, { passive: true });
+      }
+      soon();
+    }
+  });
+}
+
+/** Empty if the server does not know its own address: then the page cannot tell who asks. */
+export function previewFrameBootstrap(app: string, root: string): string {
+  if (app === "*") return "";
+  const args = [...[app, root, FRAME_MESSAGES].map(value => JSON.stringify(value).replaceAll("<", "\\u003c")), topSpace, renewedAddress];
+  return `<script data-artifact-bootstrap>(${followApp})(${args.join(",")});</script>`;
 }

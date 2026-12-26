@@ -1,7 +1,7 @@
 import { defaultTreeAdapter, parse } from "parse5";
 import { dataRuntimeBootstrap } from "@/lib/artifact-data-runtime";
 import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment-bridge";
-import { previewCanvasBootstrap } from "@/lib/preview-canvas";
+import { previewCanvasBootstrap, previewFrameBootstrap } from "@/lib/preview-canvas";
 import { previewInteractionBootstrap } from "@/lib/preview-interaction";
 import { previewLocationBootstrap } from "@/lib/preview-location";
 import { navigationScript } from "./navigation";
@@ -109,13 +109,15 @@ export interface PageFrame {
   readerBinding?: string;
   database?: boolean;
   comments?: boolean;
+  /** Opened at the address an app asked for. Only then a page around it can ask for room and renew its address. */
+  forApp?: boolean;
 }
 
-export function framePage(html: string, { root, mount, reader, path, base = root, document = false, packaged = false, readerBinding, database, comments }: PageFrame): string {
+export function framePage(html: string, { root, mount, reader, path, base = root, document = false, packaged = false, readerBinding, database, comments, forApp }: PageFrame): string {
   const comment = [path, reader, document, root, packaged] as const;
   const composer = comments && readerBinding && reader !== "*" ? commentPreviewInvocation(...comment) : undefined;
   return insertInHead(html,
-    pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader) +
+    pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader) + (forApp ? previewFrameBootstrap(reader, root) : "") +
     previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
 }
 
