@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6fa361e30
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,126 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.AlertDialog
@@ -28,32 +28,34 @@ index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6
 +/** Decides without asking the app: the library lets a page leave when the app takes too long to answer. */
 +internal class LockedWebViewClient(private val web: RNCWebView) : RNCWebViewClient() {
 +  private val edges = PageEdges(web)
-+  override fun onPageCommitVisible(view: WebView, url: String) = edges.pageIsSeen()
++  override fun onPageCommitVisible(view: WebView, url: String) {
++    expected.set(false)
++    edges.pageIsSeen()
++  }
 +
-+  /** Whether this shows the app's own page around an artifact, and whether that is still on its way. */
-+  private var ownPage = false
++  /** Whether this shows the app's own page around an artifact, for as long as the view lives, and whether that is still on its way. */
++  var ownPage = false
++    private set
 +  private val expected = AtomicBoolean()
 +
 +  /** The app's own page comes as text and is the only one that can send the app messages. It is there once and stays. The library's other way
-+      for messages reaches every frame. So on an older web view nothing loads, and the app hears of an error. */
++      for messages reaches every frame. So on a web view before 133 nothing loads, and the app hears of an error. */
 +  fun openOwnPage(html: String, address: String) {
-+    if (ownPage) return
++    if (ownPage || web.lockedTo != "nothing") return // A view never changes its kind.
 +    ownPage = true
-+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-+      web.post { onReceivedError(web, ERROR_UNKNOWN, "This web view cannot send messages from one frame only", address) }
++    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) || !WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
++      web.post { onReceivedError(web, ERROR_UNKNOWN, "This web view is too old for the app's own page", address) }
 +      return
 +    }
 +    // The artifact's frame has no origin, so it never gets the object.
 +    WebViewCompat.addWebMessageListener(web, "ReactNativeWebView", setOf(address.removeSuffix("/"))) { _, message, _, isMainFrame, _ ->
 +      if (isMainFrame && message.type == WebMessageCompat.TYPE_STRING) message.data?.let { web.onMessage(it, address) }
 +    }
-+    val load = Runnable {
++    // Only when all that pages stored is gone, as for the page of an artifact in `loadSource`.
++    WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
 +      expected.set(true)
 +      web.loadDataWithBaseURL(address, html, "text/html", "UTF-8", null)
 +    }
-+    // As for the page of an artifact in `loadSource`.
-+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), load)
-+    else WebStorage.getInstance().deleteAllData().also { load.run() }
 +  }
 +
 +  private fun refuses(request: WebResourceRequest) =
@@ -311,7 +313,7 @@ index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a
                  override fun getDefaultVideoPoster(): Bitmap? {
                      return Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888)
                  }
-@@ -386,19 +390,14 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -386,19 +390,15 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
          val view = viewWrapper.webView
          if (source != null) {
              if (source.hasKey("html")) {
@@ -328,6 +330,7 @@ index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a
                  return
              }
              if (source.hasKey("uri")) {
++                if ((view.rncWebViewClient as LockedWebViewClient).ownPage) return // A view never changes its kind.
                  val url = source.getString("uri")
 +                val open = view.lockedTo != "nothing"
 +                view.lockedTo = Regex("^https?://[^/?#@]+(/[^?#]*(?=/))?").find(url ?: "")?.value?.plus("/") ?: "nothing"
@@ -335,7 +338,7 @@ index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a
                  val previousUrl = view.url
                  if (previousUrl != null && previousUrl == url) {
                      return
-@@ -449,7 +448,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -449,7 +449,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
                        }
                      }
                  }
@@ -348,7 +351,7 @@ index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a
                  return
              }
          }
-@@ -475,6 +478,8 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -475,6 +479,8 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
  
          // Remove all previous cookies
          CookieManager.getInstance().removeAllCookies(null);
