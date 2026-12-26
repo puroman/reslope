@@ -5,12 +5,12 @@ From the repository root with Bun 1.5, Chromium and Docker available:
 ```sh
 bun install
 bun install --cwd cli
-bun run --cwd apps/api build
-bun run --cwd apps/web build
-E2E_CHROME=/path/to/chromium bun test --timeout 120000 ./test/migration/multi-client/cross-service.test.mts
+E2E_CHROME=/path/to/chromium bun run test:clients
 ```
 
-The test packs and installs the CLI, starts disposable PostgreSQL 18 and local storage, and launches the standalone API, web and a synthetic OIDC issuer on loopback. It proves one private artifact can be published by the installed CLI, updated by remote MCP and viewed in Chromium. A native client uses the browser's consent page, sign-in session and S256 PKCE to read that private artifact in the API feed, then verifies refresh and revocation. The test stops and restarts web to verify API continuity and the existing browser session.
+This builds the archive reader, the API and the web app, and runs every file in this folder, two at a time. It needs a C compiler and libarchive (`brew install libarchive` on macOS). Name files to run only those, and set `SKIP_BUILD=1` to keep the builds: `SKIP_BUILD=1 bun run test:clients cross-service feed-upload`. Run all of them before you merge a change to the web app, the shared client or an answer of the API.
+
+`cross-service` packs and installs the CLI, starts disposable PostgreSQL 18 and local storage, and launches the standalone API, web and a synthetic OIDC issuer on loopback. It proves one private artifact can be published by the installed CLI, updated by remote MCP and viewed in Chromium. A native client uses the browser's consent page, sign-in session and S256 PKCE to read that private artifact in the API feed, then verifies refresh and revocation. The test stops and restarts web to verify API continuity and the existing browser session.
 
 To exercise a running `dev:standalone` deployment with its synthetic local issuer:
 
