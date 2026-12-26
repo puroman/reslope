@@ -67,7 +67,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     follow();
   }
 
-  /** The server says no: nothing more is asked until the artifact is opened again. */
+  /** The server says no, to whatever it was asked: the lists go, and nothing more is asked until the artifact is opened again. */
   function refuse() {
     ask(false);
     set({ canRead: false });
@@ -78,8 +78,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     made.show(about.scope, { ...openOnes, status, sort: "activity" });
     // What is new is offered only above open ones that somebody reads. Otherwise the list draws itself anew.
     made.subscribe(() => {
-      const { arrived, rows, loading, problem } = made.getState();
-      if (arrived && !loading && !problem && (status === "resolved" || !rows.length)) void made.refresh();
+      const { access, denied, arrived, rows, loading, problem } = made.getState();
+      if (denied || access?.canRead === false) refuse();
+      else if (arrived && !loading && !problem && (status === "resolved" || !rows.length)) void made.refresh();
     });
     return made;
   }
