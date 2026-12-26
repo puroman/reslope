@@ -124,7 +124,7 @@ it("signs out before it goes to the login for another account", async () => {
 
 type Answer = { status?: number; body: unknown } | "none";
 const workspace = { id: "studio", name: "Studio", disabledAt: null };
-const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };
+const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true, revision: "one" };
 const nothing: Record<string, Answer> = {
   "/uploads/jobs": { body: { jobs: [] } }, "/me/adopt": { body: { sites: [] } },
   "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace] } },
@@ -222,17 +222,17 @@ const choose = (value: string) => act(async () => {
 it("saves who can open new artifacts at once, and shows no old value after a failure", async () => {
   const { calls, change } = await settings();
   expect(host.textContent).toContain("Workspace default: ");
-  change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
+  change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false, revision: "two" } } });
   await choose("private");
-  expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true } }]]);
+  expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true }, expectedRevision: "one" }]]);
   expect(host.textContent).toContain("Only you and administrators.");
   change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
   await choose("inherit");
-  expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null }]);
+  expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null, expectedRevision: "two" }]);
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save");
   change({ "/me/sharing/preferences": refused });
   await choose("private");
-  expect(calls).toHaveLength(2);
+  expect(calls).toHaveLength(3);
   expect(host.querySelector("#new-artifacts select")).toBeNull();
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save");
 });
@@ -253,14 +253,13 @@ it("shows no value after a change without an answer until the server says what i
 });
 
 it.each([
-  ["the audience", { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } }, {}],
-  ["back to the workspace default", { body: defaults }, {}],
-  ["the workspace", { body: { ...defaults, policy: { audience: "anyone", comments: true }, inherited: false } }, { "/me/sharing/preferences": { body: { defaultTenant: { id: "lab", name: "Lab", disabledAt: null }, tenants: [{}] } } }],
-])("saves nothing when another tab has changed %s, and shows that first", async (_what, own, elsewhere) => {
+  ["the audience", { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } }],
+  ["back to the workspace default", { body: defaults }],
+])("saves nothing when another tab has changed %s, and shows that first", async (_what, own) => {
   const { calls, change } = await settings({ "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "anyone", comments: true }, inherited: false } } });
-  change({ "/me/sharing/preferences?tenantId=studio": own, "/me/sharing/preferences?tenantId=lab": own, ...elsewhere });
+  change({ "/me/sharing/preferences?tenantId=studio": own, "PUT /me/sharing/preferences": { status: 409, body: {} } });
   await act(async () => host.querySelector<HTMLElement>("#new-artifacts [role=switch]")!.click());
-  expect(calls).toEqual([]);
+  expect(calls).toHaveLength(1);
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("changed somewhere else");
   expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe(own.body.inherited ? "inherit" : own.body.policy.audience);
 });

@@ -8,6 +8,7 @@
     "./sharing/delete-folder-dialog": "./sharing/delete-folder-dialog.tsx",
     "./sharing/audience-text": "./sharing/audience-text.ts",
     "./runtime": "./runtime.tsx",
+    "./page-account": "./page-account.ts",
     "./me-redirect": "./me-redirect.ts",
     "./platform-metadata": "./platform-metadata.ts",
     "./rel-time": "./rel-time.ts",
