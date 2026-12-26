@@ -14,6 +14,7 @@ const refusals = { count: "A comment can have 4 images.", file: "Images can be P
 const problems = {
   image_too_large: "This image is too large. Choose a smaller one.",
   image_invalid: "This image cannot be read. Choose another one.",
+  image_limit: "Too many pictures wait in comments you have not sent. Send or discard some of them first.",
   failed: "Could not upload the image.",
 };
 

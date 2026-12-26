@@ -7708,6 +7708,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The default has changed since `expectedRevision`. Nothing was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -7755,6 +7765,10 @@
                       }
                     ],
                     "description": "Null goes back to the workspace's default. A passcode belongs to one artifact and cannot be a default."
+                  },
+                  "expectedRevision": {
+                    "type": "string",
+                    "description": "The `revision` you read. The change is refused if it is out of date."
                   }
                 },
                 "additionalProperties": false
@@ -9310,7 +9324,8 @@
                     "policy",
                     "tenantPolicy",
                     "inherited",
-                    "configured"
+                    "configured",
+                    "revision"
                   ],
                   "properties": {
                     "policy": {
@@ -9327,6 +9342,10 @@
                     "configured": {
                       "type": "boolean",
                       "description": "Whether the workspace or the installation has set a default."
+                    },
+                    "revision": {
+                      "type": "string",
+                      "description": "Names this answer. Another one means that `policy`, `tenantPolicy` or `inherited` has changed."
                     }
                   }
                 }
@@ -9407,7 +9426,8 @@
                     "policy",
                     "tenantPolicy",
                     "inherited",
-                    "configured"
+                    "configured",
+                    "revision"
                   ],
                   "properties": {
                     "policy": {
@@ -9424,6 +9444,10 @@
                     "configured": {
                       "type": "boolean",
                       "description": "Whether the workspace or the installation has set a default."
+                    },
+                    "revision": {
+                      "type": "string",
+                      "description": "Names this answer. Another one means that `policy`, `tenantPolicy` or `inherited` has changed."
                     }
                   }
                 }
@@ -11239,7 +11263,8 @@
         "policy",
         "tenantPolicy",
         "inherited",
-        "configured"
+        "configured",
+        "revision"
       ],
       "properties": {
         "policy": {
@@ -11255,6 +11280,10 @@
         "configured": {
           "type": "boolean",
           "description": "Whether a person, the workspace or the installation has set a default."
+        },
+        "revision": {
+          "type": "string",
+          "description": "Names this answer. Another one means that `policy`, `tenantPolicy` or `inherited` has changed."
         }
       }
     },
