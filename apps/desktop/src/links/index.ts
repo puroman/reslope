@@ -212,7 +212,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     const { link } = record;
     // Keep the old link with the new operation key until the replacement is confirmed.
     let replaced: Link | undefined;
-    const persist = () => save(id, !link.pair && record.creating && replaced ? { ...record, link: replaced } : record);
+    const persist = () => save(id, !link.pair && replaced ? { ...record, link: replaced } : record);
     const there = forAccount({ baseUrl, accountId });
     const server: Ask = async (path, init) => {
       signal?.throwIfAborted();
@@ -368,6 +368,12 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
           throw error;
         }
         link.notChecked = why;
+        if (replaced && !link.pair) {
+          // Do not check the old artifact by itself: with access back, the next Send would reach it.
+          replaced.notChecked = why;
+          await persist();
+          return replaced;
+        }
       }
       await persist();
       // An uncertain write warrants one read-only check, never another publication.
