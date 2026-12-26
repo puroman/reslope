@@ -593,6 +593,15 @@ Files that a script or stylesheet loads relative to its own address still use th
 
 If the artifact opens another of its pages, that page starts from the beginning: send it the space again, and the renewed address if the old one was replaced since.
 
+**Keep a copy that opens without a network.** Everyone who can open an artifact can also download it, so an app may keep a copy for them. It needs nothing beyond the address:
+
+1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file.
+2. Load `url` itself, which is the first page, and `url` plus each path, with every part of the path percent-encoded. A file that answers 415 is not one a page can show: leave it out. Renew the address if it ends on the way.
+3. Store the files under names of your own, because two paths can differ only in upper and lower case. HTML and CSS contain the address: put your own in its place. Keep each `Content-Type`, and show the copy with the same `Content-Security-Policy` and `sandbox` as the original.
+
+- **What does not work offline.** What `uses` names needs the server. A document's page also loads `pdf.min.mjs` and `pdf.worker.min.mjs` from `/vendor/pdfjs/` on the server: keep these two once for all documents, or show the PDF in a viewer of your own.
+- **When access ends.** Delete the copies of an account when the person signs out. When the server can be reached again, first make sure that the person is still signed in, then ask for the address without `v`. A 404 now means that they can no longer open the artifact: delete the copy. Another `versionId` means that they would now see another version.
+
 **When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
 
 - the person signs out, or the app opens a new session for the same connection;
