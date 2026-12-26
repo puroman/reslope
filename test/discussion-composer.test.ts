@@ -470,6 +470,20 @@ describe("after a lost answer", () => {
     expect(outbox.send.mock.lastCall![0]).toMatchObject({ kind: "edit" });
   });
 
+  it("never sends a text that was erased, and what follows it is another comment", async () => {
+    const composer = start();
+    fate = ["before", 503];
+    composer.open(reply);
+    composer.type("Wrong");
+    await failing(composer);
+    composer.type(" ");
+    composer.type("Right");
+    await failing(composer);
+    await composer.send();
+    expect(visible()).toEqual(["Right"]);
+    expect(sentIds()).toEqual(["request-1", "request-2", "request-2"]);
+  });
+
   it("keeps the new text when only the change fails", async () => {
     const composer = start();
     fate = ["after"];

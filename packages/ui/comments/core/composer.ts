@@ -181,9 +181,10 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
   }
   function write(change: Partial<Text>) {
     if (!state.target) return;
-    // An edit names the revision it changes, so it can never be saved twice.
-    if (state.target.kind === "edit") request = null;
-    update({ text: { ...state.text, ...change }, saved: false });
+    const text = { ...state.text, ...change };
+    // An edit names the revision it changes, so it can never be saved twice. And what follows an erased text is another one.
+    if (state.target.kind === "edit" || !hasContent({ body: text.body, attachments: text.images })) request = null;
+    update({ text, saved: false });
     put();
     update(listed());
     cancelSave();
