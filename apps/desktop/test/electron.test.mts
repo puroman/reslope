@@ -1190,6 +1190,22 @@ it("keeps the button in view when an address isn’t encrypted, and says when a 
   await eventually(readList, ["Team", "Studio", "Brief"]);
 });
 
+it("keeps the newest state when an older one arrives after it", async () => {
+  await startWithServers();
+  const before = await ask("run", 0, "reslope.state()");
+  await switchTo(1, "Team", 2, 1);
+  await ask("sendState", before, before.number);
+  await pause(200);
+  assert.equal(await shows(".switch b"), "Team");
+});
+
+it("clears a server once when it is removed twice at the same moment", async () => {
+  await startWithServers();
+  await ask("run", 0, `Promise.all([1, 2].map(() => reslope.remove("Team")))`);
+  await eventually(readList, ["Studio"]);
+  assert.equal((await ask("steps")).filter(({ step }: { step: string }) => step === "begins to clear").length, 1);
+});
+
 it("removes a server and what the app stored for it", async () => {
   await startWithServers();
   await ask("run", 1, `void (document.cookie = "left=1")`);
@@ -1244,6 +1260,28 @@ it("keeps both buttons in view when a server with a long address is removed", as
   // The end of the text can still be read.
   await ask("run", 0, "document.querySelector('.dialog li:last-child').scrollIntoView({ block: 'end' })");
   assert.deepEqual(await outOfReach(".dialog .btn, .dialog li:last-child span"), []);
+});
+
+it("names the error that a server answers with", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const host = installationsAddress.replace("http://", ""), row = (label: string) => ({ id: label, baseUrl: `${installationsAddress}/${label}`, allowInsecureHttp: true, label, createdAt: 1 });
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "broken", connections: [row("broken"), row("Team")] }));
+  await startAgain();
+  const title = `${host}/broken answers with error 503`, text = "The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.";
+  const seen = async () => [await shows("h1").catch(() => null), await shows(".card > p").catch(() => null)];
+  await eventually(seen, [title, text]);
+  await click(".btn.primary", "Try again");
+  await eventually(() => shows(".toast"), "broken still answers with error 503");
+  assert.deepEqual(await seen(), [title, text]);
+  // The same before a sign-in.
+  await click(".switch");
+  await click(".menu button", "Settings");
+  await click(`[aria-label="Add account on ${host}/broken"]`);
+  await eventually(seen, [title, text]);
+  await click(".btn.ghost", "Cancel");
+  await ask("key", 0, "2", [modifier]);
+  await eventually(() => shows("h1"), null);
 });
 
 it("says when a server in the list has become too old or too new, and opens it again once it fits", async () => {
@@ -1930,6 +1968,17 @@ it("says when the list comes from a newer version of the app, and leaves it alon
   start();
   await once(app, "exit");
   assert.equal(app.exitCode, 1);
-  assert.deepEqual(boxes, ["Reslope can’t open your list of servers A newer version of the app wrote it. Update the app, then start it again."]);
+  assert.deepEqual(boxes.splice(0), ["Reslope can’t open your list of servers A newer version of the app wrote it. Update the app, then start it again."]);
   assert.equal(readFileSync(join(profile, "servers.json"), "utf8"), '{"version":2}');
+});
+
+it("says when it cannot open the address after --server", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  for (const address of ["/etc/passwd", "http://team.example.test"]) {
+    start("--server=" + address);
+    await once(app, "exit");
+    assert.equal(app.exitCode, 1);
+    assert.deepEqual(boxes.splice(0), ["Reslope can’t open this server The address after --server has to start with https://, for example https://team.example.test."]);
+  }
 });

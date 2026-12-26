@@ -74,8 +74,8 @@ function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_0
       const { address } = app.state() as { address: string }, { host, port } = new URL(address);
       return fetch(`http://127.0.0.1:${port}/api/v1${path}`, { headers: { host, cookie, origin: address, "content-type": "application/json" }, ...body && { method: "POST", body: JSON.stringify(body) } });
     },
-    /** After a first start the new tables still have to reach the disk, which can take some seconds. */
-    async ended(ms = 10_000) {
+    /** After a first start the new tables still have to reach the disk. The app waits 15 s for that, and the keeper uses force after 20 s, so a slow disk is no fault before then. */
+    async ended(ms = 30_000) {
       await until(() => ![...seen].some(alive), () => `the end of ${[...seen].filter(alive)}\n${log()}`, ms);
       seen.clear();
     },
@@ -108,9 +108,13 @@ before(async () => {
   assert.ok(success, logs.join("\n"));
   writeFileSync(join(temporary, "app.mjs"), await bundle.text());
 });
-afterEach(() => {
-  // After a test that failed. Only what this file has started is in the list.
+/** After a test that failed. Only what this file has started is in the list. */
+function endAll() {
+  for (const pid of [...seen]) programs(pid);
   for (const pid of [...seen].filter(alive)) kill("SIGKILL", pid);
+}
+afterEach(() => {
+  endAll();
   seen.clear();
 });
 after(() => rmSync(temporary, { recursive: true, force: true }));
@@ -447,8 +451,8 @@ it("goes on when the old copy cannot be removed, and leaves no half copy that co
   assert.notEqual((await next.next("stopped")).before, undefined);
   // Its files can be removed, and those in this folder not.
   chmodSync(join(library, "database-18.before-update/base"), 0o500);
-  // The disk gives them in any order.
-  for (let at = 0; at < 9; at++) mkdirSync(join(library, "database-18.copy-old" + at));
+  // The app goes through them by name, and this one comes after the one that stays.
+  mkdirSync(join(library, "database-18.copy-~"));
   repair();
   next.say("start");
   await next.next("running");
@@ -456,7 +460,7 @@ it("goes on when the old copy cannot be removed, and leaves no half copy that co
   const left = () => inside().filter(name => !whole.includes(name));
   await until(() => next.log().includes("An old copy of the database is still there"), next.log);
   await until(() => left().length === 1, () => inside().join());
-  assert.match(left()[0], /^database-18\.copy-(?!old)\w+$/);
+  assert.match(left()[0], /^database-18\.copy-\w+$/);
   await next.quit();
   chmodSync(join(library, left()[0], "base"), 0o700);
   const last = open(data, { from });
@@ -539,14 +543,33 @@ async function onDisk(name: string, work: (disk: string) => Promise<void>, syste
   mkdirSync(disk);
   execFileSync("hdiutil", ["create", "-quiet", "-size", size, "-fs", system, "-volname", "reslope-test", image]);
   execFileSync("hdiutil", ["attach", "-quiet", "-nobrowse", "-mountpoint", disk, image]);
-  try { await work(disk); } finally {
+  const failed = await work(disk).then(() => null, error => ({ error }));
+  try {
+    if (failed) endAll();
+    await until(() => ![...seen].some(alive), () => `the end of ${[...seen].filter(alive)}`);
+    let said = "";
     // The system itself may still look at the new files, and then the disk is busy.
-    await until(() => spawnSync("hdiutil", ["detach", "-quiet", "-force", disk]).status === 0, () => `${disk} is still busy`, 60_000);
+    await until(() => {
+      const { status, stderr } = spawnSync("hdiutil", ["detach", "-force", disk], { encoding: "utf8" });
+      said = stderr;
+      return status === 0;
+    }, () => `${disk} is still busy. ${said}\n${holders(disk)}`, 60_000);
+  } catch (error) {
+    // What the test itself has found comes first.
+    if (!failed) throw error;
+    console.error(error);
   }
+  if (failed) throw failed.error;
 }
-const onMac = { skip: process.platform !== "darwin" };
+/** Who has files open on a disk. Those of the system are only in the list for an administrator, as on GitHub's computers. */
+function holders(disk: string) {
+  const [command, ...values] = [...process.env.GITHUB_ACTIONS ? ["sudo", "-n"] : [], "lsof", disk], { stdout, stderr } = spawnSync(command, values, { encoding: "utf8" });
+  return stdout + stderr || "lsof names nobody";
+}
+/** Longer than everything in such a test may take together, with the end of its disk. Otherwise that would go on in the next test. */
+const onMac = { skip: process.platform !== "darwin", timeout: 400_000 };
 
-it("opens a library after a first start that had too little space, however little", { ...onMac, timeout: 120_000 }, () => onDisk("small", async disk => {
+it("opens a library after a first start that had too little space, however little", onMac, () => onDisk("small", async disk => {
   // Too little for the database, for the app's part of it, and then for its tables. The sizes in the middle are close together, because the disk itself takes some too.
   for (const free of [40, 63, 66, 69]) {
     const fill = join(disk, "fill"), folder = join(disk, "Data"), { bavail, bsize } = statfsSync(disk);
@@ -598,7 +621,7 @@ it("stops after three restarts when the disk is full, and starts again when ther
   spawnSync("dd", ["if=/dev/zero", "of=" + fill, "bs=64k"], { stdio: "ignore" });
   spawnSync("dd", ["if=/dev/zero", "of=" + fill + "2", "bs=512"], { stdio: "ignore" });
   const app = open(disk), stopped = await app.next("stopped");
-  assert.deepEqual([stopped.reason, stopped.restarts], ["disk-full", 3], JSON.stringify(app.states));
+  assert.deepEqual([stopped.reason, stopped.restarts], ["disk-full", 3], `${JSON.stringify(app.states)}\n${app.log()}`);
   rmSync(fill);
   app.say("start");
   assert.equal((await app.next("running")).address, first.address);
