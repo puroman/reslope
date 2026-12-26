@@ -49,6 +49,8 @@ export function createLocal(parts: string, data: string, changed: () => void, op
     /** What the app itself asks the library. See requests.ts. */
     fetch: requests.fetch,
     log: log.path,
+    /** Writes into that log. */
+    say,
     folder,
     /** Whether a first start has made one. */
     exists: () => readdir(folder).then(names => names.some(name => /^database-\d+$/.test(name)), () => false),

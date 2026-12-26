@@ -29,8 +29,10 @@ export function AccessBadge({ site }: { site: Pick<CardSite, "visibility" | "acc
   </span>;
 }
 
-export default function ArtifactCard<T extends CardSite>({ site, SiteLink, layout, href, preview, unavailable, actions }: {
+export default function ArtifactCard<T extends CardSite>({ site, SiteLink, layout, href, preview, unavailable, word, actions }: {
   site: T; SiteLink: SiteAnchor; layout?: FeedView; href?: string; preview?: string; unavailable?: string; actions?: ReactNode;
+  /** What the host has to say after the status, such as that changes are not sent. */
+  word?: { text: string; loud: boolean };
 }) {
   const { t, locale } = useUi();
   const { title, slug, status } = site;
@@ -47,6 +49,7 @@ export default function ArtifactCard<T extends CardSite>({ site, SiteLink, layou
         <span suppressHydrationWarning className={cn(whoClass, "max-sm:hidden")}>{line(relTime(site.updatedAt, t, locale))}</span>
         <span suppressHydrationWarning className={cn(whoClass, "sm:hidden")}>{line(shortTime(site.updatedAt, t, locale))}</span>
         {!unavailable && <StatusWord site={site} />}
+        {!unavailable && word && <span className={cn("lib-word max-w-3/4 flex-none truncate font-medium", word.loud ? "text-warning-foreground" : "text-(--color-text-secondary)")}>{word.text}</span>}
       </>} />
   </div>;
 }
