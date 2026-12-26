@@ -28,7 +28,7 @@ app.on("web-contents-created", (_event, contents) => {
   contents.on("console-message", ({ message }) => { if (message.startsWith(copies)) process.send({ copied: message.slice(copies.length) }); });
 });
 app.focus = () => note("to the front");
-app.relaunch = () => note("starts again");
+app.relaunch = ({ args }) => note("starts again", { args });
 const { show } = BaseWindow.prototype;
 BaseWindow.prototype.show = function () {
   note("takes the keyboard");

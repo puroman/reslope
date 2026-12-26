@@ -570,6 +570,11 @@ it("quits soon although the server does not answer, and finishes the sign-out at
     await ask("activate");
     await ask("theme", "dark");
     assert.equal((await ask("steps")).at(-1).step, "starts again");
+    // A link from the browser goes to the new app.
+    const link = "dev.reslope.desktop:/open?url=https%3A%2F%2Fteam.example.test%2Fs%2Fplan";
+    await ask("link", link);
+    const { step, args } = (await ask("steps")).at(-1);
+    assert.deepEqual([step, args.at(-1)], ["starts again", link]);
     await exit;
     const took = Date.now() - quit;
     assert.ok(took > 2500 && took < 8000, `It took ${took} ms`);

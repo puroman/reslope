@@ -10,7 +10,7 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
-import { accountsFor, linkIn, readLink, type BrowserLink } from "./browser-link";
+import { accountsFor, linkIn, readLink, wordsAgain, type BrowserLink } from "./browser-link";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
@@ -62,6 +62,9 @@ app.on("open-url", (event, link) => {
   event.preventDefault();
   openLink(link);
 });
+
+/** Without a window this app is about to end, and a new one starts then. */
+const startAgain = (link?: string) => app.relaunch({ args: wordsAgain(process.argv.slice(1), link) });
 
 async function start() {
   // From the source, the second value is the app itself.
@@ -732,7 +735,7 @@ async function start() {
   /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question, and never takes the place of another question. */
   async function takeLink(text: string) {
     const link = readLink(text);
-    if (window.isDestroyed()) return;
+    if (window.isDestroyed()) return startAgain(link ? text : undefined);
     toFront();
     if (!link || busy || asked) return;
     const accounts = accountsFor(link, await servers.connections()).map(({ id }) => id);
@@ -966,16 +969,15 @@ async function start() {
   powerMonitor.on("resume", () => unread.sleep(false));
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
-  // Without a window this app is about to end, and a new one starts then.
   app.on("second-instance", (_event, words) => {
     const link = linkIn(words);
-    if (window.isDestroyed()) app.relaunch();
-    else if (link) openLink(link);
+    if (link) openLink(link);
+    else if (window.isDestroyed()) startAgain();
     else toFront();
   });
   // A click in the Dock, or the app opened again. macOS itself brings a window back that is not hidden.
   app.on("activate", () => {
-    if (window.isDestroyed()) app.relaunch();
+    if (window.isDestroyed()) startAgain();
     else if (hidden) toFront();
   });
   // The window is closed by now. What does not end in this time ends at the next start.
