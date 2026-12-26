@@ -1,9 +1,9 @@
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6c301f06ec1ef760b848d4be39fa1d9731845a8
+index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6fa361e30
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,143 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.AlertDialog
@@ -16,19 +16,71 @@ index 0000000000000000000000000000000000000000..c6c301f06ec1ef760b848d4be39fa1d9
 +import android.view.View
 +import android.webkit.*
 +import android.widget.EditText
++import androidx.webkit.WebMessageCompat
++import androidx.webkit.WebStorageCompat
++import androidx.webkit.WebViewCompat
++import androidx.webkit.WebViewFeature
 +import com.facebook.react.bridge.Arguments
++import com.reactnativecommunity.webview.events.TopHttpErrorEvent
 +import com.reactnativecommunity.webview.events.TopOpenWindowEvent
 +import java.io.ByteArrayInputStream
++import java.util.concurrent.atomic.AtomicBoolean
 +
 +/** Decides without asking the app: the library lets a page leave when the app takes too long to answer. */
 +internal class LockedWebViewClient(private val web: RNCWebView) : RNCWebViewClient() {
 +  private val edges = PageEdges(web)
-+  override fun onPageCommitVisible(view: WebView, url: String) = edges.pageIsSeen()
++  override fun onPageCommitVisible(view: WebView, url: String) {
++    expected.set(false)
++    edges.pageIsSeen()
++  }
++
++  /** Whether this shows the app's own page around an artifact, for as long as the view lives, and whether that is still on its way. */
++  var ownPage = false
++    private set
++  private val expected = AtomicBoolean()
++
++  /** The app's own page comes as text and is the only one that can send the app messages. It is there once and stays. The library's other way
++      for messages reaches every frame. So on a web view before 133 nothing loads, and the app hears of an error. */
++  fun openOwnPage(html: String, address: String) {
++    if (ownPage || web.lockedTo != "nothing") return // A view never changes its kind.
++    ownPage = true
++    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) || !WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
++      web.post { onReceivedError(web, ERROR_UNKNOWN, "This web view is too old for the app's own page", address) }
++      return
++    }
++    // The artifact's frame has no origin, so it never gets the object.
++    WebViewCompat.addWebMessageListener(web, "ReactNativeWebView", setOf(address.removeSuffix("/"))) { _, message, _, isMainFrame, _ ->
++      if (isMainFrame && message.type == WebMessageCompat.TYPE_STRING) message.data?.let { web.onMessage(it, address) }
++    }
++    // Only when all that pages stored is gone, as for the page of an artifact in `loadSource`.
++    WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
++      expected.set(true)
++      web.loadDataWithBaseURL(address, html, "text/html", "UTF-8", null)
++    }
++  }
++
++  override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
++    super.onReceivedHttpError(view, request, response)
++    tellOfFrame(request, response.statusCode)
++  }
++  override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
++    super.onReceivedError(view, request, error)
++    tellOfFrame(request, 0)
++  }
++
++  /** The library tells only of the main frame. Around an artifact the app needs to know that a page in the frame did not come. Pictures and
++      scripts come here too, and ask for something else than a page. */
++  private fun tellOfFrame(request: WebResourceRequest, status: Int) {
++    if (!ownPage || request.isForMainFrame || request.requestHeaders?.get("Accept")?.startsWith("text/html") != true) return
++    web.dispatchEvent(web, TopHttpErrorEvent(RNCWebViewWrapper.getReactTagFromWebView(web), Arguments.createMap().apply { putInt("statusCode", status) }))
++  }
 +
 +  private fun refuses(request: WebResourceRequest) =
 +    request.isForMainFrame && !(request.method == "GET" && request.url.toString().startsWith(web.lockedTo))
 +
 +  override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
++    // A frame comes here only with an address that is not of the web, such as `tel:`. An error would take the artifact's place.
++    if (ownPage && !request.isForMainFrame) return request.url.scheme !in setOf("about", "blob", "data")
 +    val refused = refuses(request)
 +    if (refused && request.hasGesture()) {
 +      val event = Arguments.createMap().apply { putString("targetUrl", request.url.toString()) }
@@ -37,9 +89,9 @@ index 0000000000000000000000000000000000000000..c6c301f06ec1ef760b848d4be39fa1d9
 +    return refused
 +  }
 +
-+  /** A POST comes only here. An answer without content leaves the page where it is. */
++  /** A POST comes only here. An answer without content leaves the page where it is. The app's own page asks for itself as `data:`, once. */
 +  override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-+    if (refuses(request)) WebResourceResponse(null, null, 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0))) else null
++    if (refuses(request) && !(request.url.scheme == "data" && expected.getAndSet(false))) WebResourceResponse(null, null, 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0))) else null
 +}
 +
 +/** Gives a page nothing but dialogs, and those say where they come from. */
@@ -236,7 +288,7 @@ index 209b85525f0ceadae168b7575de00eafe4dba1d0..46d069f0661d69919f18a4e454e56b50
            webView,
            code,
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-index f83033b3597a425da159555233bacce250ccfce0..2dcb722ea84ef32ee6b601719c041d35828159ed 100644
+index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a86c30d6d 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 @@ -13,9 +13,12 @@ import android.view.ViewGroup
@@ -278,9 +330,24 @@ index f83033b3597a425da159555233bacce250ccfce0..2dcb722ea84ef32ee6b601719c041d35
                  override fun getDefaultVideoPoster(): Bitmap? {
                      return Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888)
                  }
-@@ -399,6 +403,9 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -386,19 +390,15 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+         val view = viewWrapper.webView
+         if (source != null) {
+             if (source.hasKey("html")) {
+-                val html = source.getString("html")
+-                val baseUrl = if (source.hasKey("baseUrl")) source.getString("baseUrl") else ""
+-                view.loadDataWithBaseURL(
+-                    baseUrl,
+-                    html!!,
+-                    HTML_MIME_TYPE,
+-                    HTML_ENCODING,
+-                    null
+-                )
++                (view.rncWebViewClient as LockedWebViewClient).openOwnPage(source.getString("html")!!, source.getString("baseUrl")!!)
+                 return
              }
              if (source.hasKey("uri")) {
++                if ((view.rncWebViewClient as LockedWebViewClient).ownPage) return // A view never changes its kind.
                  val url = source.getString("uri")
 +                val open = view.lockedTo != "nothing"
 +                view.lockedTo = Regex("^https?://[^/?#@]+(/[^?#]*(?=/))?").find(url ?: "")?.value?.plus("/") ?: "nothing"
@@ -288,7 +355,7 @@ index f83033b3597a425da159555233bacce250ccfce0..2dcb722ea84ef32ee6b601719c041d35
                  val previousUrl = view.url
                  if (previousUrl != null && previousUrl == url) {
                      return
-@@ -449,7 +456,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -449,7 +449,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
                        }
                      }
                  }
@@ -301,7 +368,7 @@ index f83033b3597a425da159555233bacce250ccfce0..2dcb722ea84ef32ee6b601719c041d35
                  return
              }
          }
-@@ -475,6 +486,8 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -475,6 +479,8 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
  
          // Remove all previous cookies
          CookieManager.getInstance().removeAllCookies(null);
@@ -411,7 +478,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..f8d1475afaef80cedd5d853f967e3c5f
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77734f57b0 100644
+index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95a436005a 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -114,6 +114,28 @@ - (void)scrollWheel:(NSEvent *)theEvent {
@@ -443,11 +510,12 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
  @interface RNCWebViewImpl () <WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKHTTPCookieStoreObserver,
  #if !TARGET_OS_OSX
  UIScrollViewDelegate,
-@@ -145,6 +167,12 @@ @implementation RNCWebViewImpl
+@@ -145,6 +167,13 @@ @implementation RNCWebViewImpl
    UIStatusBarStyle _savedStatusBarStyle;
  #endif // !TARGET_OS_OSX
    BOOL _savedStatusBarHidden;
 +  NSString *_loaded;
++  BOOL _ownPage;
 +  NSInteger _quickDialogs;
 +  NSTimeInterval _dialogClosed;
 +  NSString *_edge;
@@ -456,7 +524,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 /* __IPHONE_11_0 */
    UIScrollViewContentInsetAdjustmentBehavior _savedContentInsetAdjustmentBehavior;
-@@ -389,6 +417,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
+@@ -389,6 +418,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
   */
  - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures
  {
@@ -464,7 +532,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
    if (!navigationAction.targetFrame.isMainFrame) {
      NSURL *url = navigationAction.request.URL;
  
-@@ -418,6 +447,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
+@@ -418,6 +448,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
        completionHandler(nil);
    }];
  }
@@ -476,17 +544,19 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
  #endif //Target_OS_OSX
  
  - (WKWebViewConfiguration *)setUpWkWebViewConfig
-@@ -487,9 +521,6 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+@@ -487,9 +522,8 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
    }
  #endif
  
 -  // Shim the HTML5 history API:
 -  [wkWebViewConfig.userContentController addScriptMessageHandler:[[RNCWeakScriptMessageDelegate alloc] initWithDelegate:self]
 -                                                            name:HistoryShimName];
++  // Only the app's own page around an artifact comes as text. What it is stays the same for as long as the page is there.
++  _ownPage = [_source[@"html"] length] > 0;
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -517,7 +548,6 @@ - (void)didMoveToWindow
+@@ -517,7 +551,6 @@ - (void)didMoveToWindow
    if (self.window != nil && _webView == nil) {
      WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
      _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
@@ -494,7 +564,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
  #if !TARGET_OS_OSX
      // Apply once at creation time. The prop is documented as non-reactive —
      // toggling it after mount cannot restore the observers WKWebView registers internally
-@@ -566,11 +596,8 @@ - (void)didMoveToWindow
+@@ -566,11 +599,8 @@ - (void)didMoveToWindow
  
      _webView.customUserAgent = _userAgent;
  
@@ -508,18 +578,19 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000 /* __IPHONE_13_0 */
      if (@available(iOS 13.0, *)) {
-@@ -627,11 +654,20 @@ - (void)destroyWebView
+@@ -627,11 +657,21 @@ - (void)destroyWebView
  - (void)removeFromSuperview
  #endif
  {
 +  // React Native gives this view to the next page.
 +  _quickDialogs = 0;
 +  _loaded = _edge = nil;
-+  _looking = NO;
++  _looking = _ownPage = NO;
 +  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(lookAtEdge) object:nil];
    if (_webView) {
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
++    [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName contentWorld:[WKContentWorld worldWithName:@"reslope"]];
      [_webView removeObserver:self forKeyPath:@"estimatedProgress"];
      [_webView removeFromSuperview];
 +    // The page can live on for a while. It must not speak through the next one's view, and goes nowhere any more.
@@ -529,7 +600,15 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
      if (@available(iOS 15.0, macOS 12.0, *)) {
          [_webView pauseAllMediaPlaybackWithCompletionHandler:nil];
      } else if (@available(iOS 14.5, macOS 11.3, *)) {
-@@ -808,11 +844,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
+@@ -789,6 +829,7 @@ - (void)setAutomaticallyAdjustsScrollIndicatorInsets:(BOOL)automaticallyAdjustsS
+ - (void)userContentController:(WKUserContentController *)userContentController
+       didReceiveScriptMessage:(WKScriptMessage *)message
+ {
++  if (!_ownPage || message.webView != _webView || !message.frameInfo.isMainFrame || ![message.body isKindOfClass:[NSString class]]) return;
+   if ([message.name isEqualToString:HistoryShimName]) {
+     if (_onLoadingFinish) {
+       NSMutableDictionary<NSString *, id> *event = [self baseEvent];
+@@ -808,11 +849,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
  - (void)setSource:(NSDictionary *)source
  {
    if (![_source isEqualToDictionary:source]) {
@@ -542,7 +621,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
    }
  }
  
-@@ -1060,6 +1092,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
+@@ -1060,6 +1097,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
  // UIScrollViewDelegate method
  - (void)scrollViewDidScroll:(UIScrollView *)scrollView
  {
@@ -550,7 +629,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,14 +1243,26 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1210,14 +1248,26 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -579,7 +658,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1280,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1285,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -596,7 +675,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1308,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1313,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -618,7 +697,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1386,63 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1391,66 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -667,7 +746,10 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
 +/** The main frame loads only the address from the app and what lies beside or under it, and only by GET. */
 +- (BOOL)refuses:(WKNavigationAction *)action
 +{
-+  if (action.targetFrame && !action.targetFrame.isMainFrame) return NO;
++  // Opening another app would leave this one.
++  if (action.targetFrame && !action.targetFrame.isMainFrame) return _ownPage && ![@[@"http", @"https", @"about", @"blob", @"data"] containsObject:action.request.URL.scheme.lowercaseString];
++  // The app's own page comes once and stays. Its policy keeps the artifact's frame to previews of the server.
++  if (_ownPage) return _loaded || !action.targetFrame || ![action.request.URL.absoluteString isEqual:_source[@"baseUrl"]];
 +  // A place in the open page loads nothing, and that page keeps its old address when it gets a new one. It does load
 +  // when the page asks for it again, or gave itself another address meanwhile.
 +  NSArray *to = [action.request.URL.absoluteString componentsSeparatedByString:@"#"];
@@ -682,7 +764,7 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1470,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1478,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -699,7 +781,16 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1478,7 +1596,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1459,7 +1585,7 @@ - (void)                    webView:(WKWebView *)webView
+   if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
+     NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
+     NSInteger statusCode = response.statusCode;
+-    if (_onHttpError && navigationResponse.forMainFrame) {
++    if (_onHttpError && (navigationResponse.forMainFrame || _ownPage)) { // Around an artifact the app needs to know of the page in the frame.
+       if (statusCode >= 400) {
+         NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
+         [httpErrorEvent addEntriesFromDictionary: @{
+@@ -1478,7 +1604,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -710,11 +801,28 @@ index 38904266dc37b006274104f4680778ffbfece369..11933a245001191157bdda975eafcb77
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1844,6 +1964,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1842,8 +1970,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+   [self writeCookiesToWebView:cookies completion:completion];
+ }
  
++/** The app's own page around an artifact can send the app text. The handler is in a world of scripts that no page sees, the artifact's
++    frame included. The two scripts that lead there are in the main frame only, where nothing but the app's page ever loads. */
++- (void)letOwnPageSpeak:(WKUserContentController *)controller
++{
++  WKContentWorld *apart = [WKContentWorld worldWithName:@"reslope"];
++  [controller removeScriptMessageHandlerForName:MessageHandlerName contentWorld:apart];
++  [controller addScriptMessageHandler:[[RNCWeakScriptMessageDelegate alloc] initWithDelegate:self] contentWorld:apart name:MessageHandlerName];
++  void (^add)(WKContentWorld *, NSString *) = ^(WKContentWorld *world, NSString *script) {
++    [controller addUserScript:[[WKUserScript alloc] initWithSource:script injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:world]];
++  };
++  add(WKContentWorld.pageWorld, @"window.ReactNativeWebView={postMessage:text=>{dispatchEvent(new CustomEvent('reslope-message',{detail:text}))}}");
++  add(apart, @"addEventListener('reslope-message',({detail})=>{if(typeof detail==='string')webkit.messageHandlers.ReactNativeWebView.postMessage(detail)})");
++}
++
  - (void)resetupScripts:(WKWebViewConfiguration *)wkWebViewConfig {
    [wkWebViewConfig.userContentController removeAllUserScripts];
-+  return; // No message handler and no script of the app in any page.
++  if (_ownPage) [self letOwnPageSpeak:wkWebViewConfig.userContentController];
++  return; // No message handler and no script of the app in any other page.
    [wkWebViewConfig.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
    if(self.enableApplePay){
      if (self.postMessageScript){

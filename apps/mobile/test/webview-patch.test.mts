@@ -55,6 +55,27 @@ it("keeps the main frame to the host and the folder of its address", async () =>
   ] as const) assert.equal(lock(address), expected, address);
 });
 
+it("gives the way to the app to no page but the app's own", async () => {
+  const android = "android/src/main/java/com/reactnativecommunity/webview", all = (await readdir(join(library, android))).filter(file => /\.(kt|java)$/.test(file)).sort();
+  const sources = new Map(await Promise.all(all.map(async file => [file, await readFile(join(library, android, file), "utf8")] as const)));
+  const inside = (what: string) => [...sources].flatMap(([file, text]) => text.split(what).slice(1).map(() => file));
+  // The library's own way reaches every frame. It is still written there, and nothing calls it.
+  assert.deepEqual([inside("addWebMessageListener("), inside("createRNCWebViewBridge("), inside("addJavascriptInterface(")], [["LockedWebView.kt", "RNCWebView.java"], ["RNCWebView.java"], ["RNCWebView.java"]]);
+  assert.deepEqual([inside("fun openOwnPage("), inside(".openOwnPage(")], [["LockedWebView.kt"], ["RNCWebViewManagerImpl.kt"]]);
+  // Without one of these two nothing loads. A view that shows one kind of page never shows the other.
+  const locked = sources.get("LockedWebView.kt")!, own = locked.split("fun openOwnPage(")[1]!.split("\n  }\n")[0]!;
+  assert.match(own, /^.*\{\n {4}if \(ownPage \|\| web\.lockedTo != "nothing"\) return\b/);
+  assert.match(own, /if \(!\S+\(WebViewFeature\.WEB_MESSAGE_LISTENER\) \|\| !\S+\(WebViewFeature\.DELETE_BROWSING_DATA\)\) \{\n.*onReceivedError\(.*\n {6}return\n/);
+  assert.match(sources.get("RNCWebViewManagerImpl.kt")!, /if \(source\.hasKey\("uri"\)\) \{\n.*\.ownPage\) return\b/);
+  // Once the page is there, no later load counts as the app's.
+  assert.match(locked, /fun onPageCommitVisible\(.*\{\n {4}expected\.set\(false\)\n/);
+  const iphone = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), setup = iphone.split("- (void)resetupScripts:")[1]!;
+  // After the `return` comes what the library would add to every page.
+  assert.match(setup, /^.*\{\n.*removeAllUserScripts\];\n {2}if \(_ownPage\) \[self letOwnPageSpeak:.*\];\n {2}return;/);
+  assert.equal(iphone.split("letOwnPageSpeak:").length, 3);
+  assert.match(iphone, /didReceiveScriptMessage:.*\n\{\n {2}if \(!_ownPage \|\| message\.webView != _webView \|\| !message\.frameInfo\.isMainFrame \|\| .*\) return;/);
+});
+
 it("is used in one part only", async () => {
   const source = join(app, "src"), users = [];
   for (const file of await readdir(source, { recursive: true })) {

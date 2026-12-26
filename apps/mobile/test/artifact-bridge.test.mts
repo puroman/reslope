@@ -10,7 +10,7 @@ const address = { url: `${baseUrl}/api/preview/trip~v3.key/`, versionId: "v 1", 
 const set = { action: "set", path: "votes/me", data: { yes: true } };
 const wait = (time = 0) => new Promise(done => setTimeout(done, time));
 
-let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, last: number;
+let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number;
 let answer: (init: RequestInit) => Promise<Response>, bridge: ReturnType<typeof openBridge>;
 const say = (message: object) => { bridge.hear(JSON.stringify({ nonce, id: ++last, ...message })); return wait(); };
 const count = () => sent.length;
@@ -18,13 +18,13 @@ const count = () => sent.length;
 const open = () => {
   last = 0;
   bridge = openBridge({
-    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onShow: () => { shows++; }, onLate: () => { lates++; },
+    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
     send: async (to, init = {}) => { sent.push({ address: String(to), init }); return answer(init); },
     run: script => { new Function("artifactPage", script)((message: ToPage) => { told.push(message); }); },
   });
 };
 beforeEach(() => {
-  sent = []; told = []; links = []; shows = lates = 0;
+  sent = []; told = []; links = []; empty = []; shows = lates = 0;
   answer = async () => Response.json({ document: null });
   open();
 });
@@ -151,12 +151,19 @@ describe("the page", () => {
   });
 
   it("can show previews of its server and nothing else, whatever that is called", () => {
-    const policy = (server: string) => pageAround(server).match(/frame-src [^"]*?(?=; base-uri)/)![0];
+    const policy = (server: string) => pageAround(server).match(/(frame-src [^"]*?) ([^"]*)(?=; base-uri)/)![1];
     assert.equal(policy(baseUrl), `frame-src ${baseUrl}/api/preview/`);
     assert.equal(policy("http://10.0.4.12:3000"), "frame-src http://10.0.4.12:3000/api/preview/");
     assert.equal(policy("https://a.test/x;script-src *,'y'"), "frame-src https://a.test/x%3bscript-src%20%2a%2c%27y%27/api/preview/");
     assert.match(pageAround(baseUrl), /content="default-src 'none'; script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; frame-src/);
     assert.match(pageAround(baseUrl), /<iframe sandbox="allow-scripts allow-forms allow-modals">/);
+  });
+
+  it("does not refuse what opens another app, which nothing loads in the frame and its sandbox stops", () => {
+    const schemes = pageAround(baseUrl).match(/frame-src \S+ ([^;]*);/)![1]!.split(" ");
+    assert.ok(schemes.includes("tel:"));
+    // None of these can bring a page.
+    for (const each of schemes) assert.match(each, /^(tel|sms|mailto|geo|intent|market):$/);
   });
 
   it("goes on under a new address of the same version only", () => {
@@ -180,6 +187,21 @@ describe("the page", () => {
     bridge.hear(JSON.stringify({ nonce, id: 1, op: "shown" }));
     mock.timers.tick(30_000);
     assert.deepEqual([shows, lates], [1, 1]);
+  });
+
+  it("is late as soon as the page says that nothing of the artifact came, once and not after the artifact", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const hear = (id: number, op: string) => bridge.hear(JSON.stringify({ nonce, id, op, ...op === "empty" && { left: id === 2 } }));
+    bridge.start();
+    for (const [id, op] of ["empty", "shown"].entries()) hear(id + 1, op);
+    mock.timers.tick(30_000);
+    assert.deepEqual([shows, lates], [0, 1]);
+    open();
+    bridge.start();
+    for (const [id, op] of ["shown", "empty", "empty", "shown"].entries()) hear(id + 1, op);
+    mock.timers.tick(30_000);
+    // Later it is no word about whether the artifact came.
+    assert.deepEqual([shows, lates, empty], [1, 1, [true, false]]);
   });
 
   it("starts once, and is not late after its end", () => {

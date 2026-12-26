@@ -13,7 +13,9 @@ export async function build() {
   const script = (await output.text()).trim(), style = (await readFile(file("frame/page.css"), "utf8")).trim();
   if (/<\/script|<!--/i.test(script)) throw new Error("This script would end inside the page");
   const hash = text => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
-  const policy = `default-src 'none'; script-src ${hash(script)}; style-src ${hash(style)}; frame-src PREVIEWS; base-uri 'none'; form-action 'none'`;
+  // What opens another app loads nothing. Without these the policy's refusal would take the artifact's place, and its sandbox refuses them anyway.
+  const otherApps = "tel: sms: mailto: geo: intent: market:";
+  const policy = `default-src 'none'; script-src ${hash(script)}; style-src ${hash(style)}; frame-src PREVIEWS ${otherApps}; base-uri 'none'; form-action 'none'`;
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">`
     + `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${style}</style></head>`
     + `<body><iframe sandbox="allow-scripts allow-forms allow-modals"></iframe><i></i><script>${script}</script></body></html>`;

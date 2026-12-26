@@ -1,7 +1,10 @@
 import { readAddress } from "@reslope/connections/check";
+import { getRandomValues } from "expo-crypto";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
+import type { Send } from "@/answer";
+import { openBridge, pageAround } from "@/artifact-bridge";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
 import { isPreview, web } from "@/web-address";
@@ -14,6 +17,8 @@ interface Props {
   address: string;
   /** Which page it is, such as the id of the version. Another one gets a new view. */
   page: string;
+  /** For an artifact that uses shared data. `page` is then the id of its version. */
+  shared?: Shared;
   /** A person tapped a link that leads elsewhere, always http or https and never to a preview of this server. The page chose the
       address, so open it where the person sees its host. */
   onLink: (address: string) => void;
@@ -30,9 +35,20 @@ interface Props {
 
 export interface Edges { top: string; bottom: string }
 
+/** What the app fixes for all that the artifact asks its server, and with what it asks. */
+interface Shared {
+  baseUrl: string;
+  slug: string;
+  /** From the answer that gave the address. */
+  binding: string;
+  send: Send;
+  /** This web view cannot tell the app's own page from the artifact in it, so nothing was loaded. */
+  onUnable: () => void;
+}
+
 /**
  * What the library is told, the same for every page and out of a caller's reach. What it has no property for is closed
- * by `patches/react-native-webview@….patch`: messages, leaving the address, files, downloads, and dialogs without a name.
+ * by `patches/react-native-webview@….patch`: messages from the page, leaving the address, files, downloads, and dialogs without a name.
  */
 const locked: WebViewProps = {
   // Nothing is kept, and nothing of the app's or another page's is there to read.
@@ -75,34 +91,58 @@ const TAP = { within: 1000, points: 10 };
 /** What the first answer may take, in milliseconds. */
 const SLOW = 20_000;
 
-/** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. */
-export function ArtifactView({ address, page, onLink, onFail, onShow, onEdges, onStop }: Props) {
-  const uri = preview(address), key = uri && `${new URL(uri).origin} ${page}`;
+/** How long the status of an answer counts for what the frame loads next, in milliseconds. */
+const RECENT = 5000;
+
+/** Without a status there was no answer. */
+const failureOf = (status: number) => !status ? "unreachable" : status === 404 || status === 410 ? "missing" : "problem";
+
+/** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
+    is in a frame of the app's own page, which answers it. */
+export function ArtifactView({ address, page, shared, onLink, onFail, onShow, onEdges, onStop }: Props) {
+  const uri = preview(address), key = uri && [new URL(uri).origin, page, shared?.binding].join(" ");
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
   if (!uri || stopped === key) return <Stopped onOpen={() => setStopped(undefined)} />;
   // The system's own page for this would show the address.
   if (failed === uri) return <View className="flex-1" />;
-  return (
-    <Page
-      // Another page never gets the web view of the one before it.
-      key={key}
-      uri={uri}
-      onLink={onLink}
-      onShow={onShow}
-      onEdges={onEdges}
-      onFail={why => { setFailed(uri); onFail(why); }}
-      onStop={() => {
-        setStopped(key);
-        AccessibilityInfo.announceForAccessibilityWithOptions(t("This page stopped"), { queue: true });
-        onStop?.();
-      }}
-    />
-  );
+  const given: Given = {
+    uri, onLink, onShow, onEdges,
+    onFail: why => { setFailed(uri); onFail(why); },
+    onStop: () => {
+      setStopped(key);
+      AccessibilityInfo.announceForAccessibilityWithOptions(t("This page stopped"), { queue: true });
+      onStop?.();
+    },
+  };
+  // Another page never gets the web view of the one before it.
+  return shared ? <Framed key={key} {...given} version={page} shared={shared} /> : <Page key={key} {...given} />;
 }
 
-function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Pick<Props, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; onStop: () => void }) {
-  const view = useRef<WebView<object>>(null);
+type Given = Pick<Props, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; onStop: () => void };
+
+/** Hears of each touch as the page does, and knows whether a person has just tapped. One tap counts once. */
+function useTap() {
+  const touch = useRef({ inPlace: false, x: 0, y: 0, ended: -Infinity });
+  return {
+    touches: {
+      onTouchStart({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) { touch.current = { inPlace: true, x: pageX, y: pageY, ended: -Infinity }; },
+      onTouchMove({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) {
+        if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
+      },
+      onTouchEnd() { if (touch.current.inPlace) touch.current.ended = Date.now(); },
+      onTouchCancel() { touch.current.inPlace = false; },
+    },
+    tapped() {
+      if (Date.now() - touch.current.ended >= TAP.within) return false;
+      touch.current.ended = -Infinity;
+      return true;
+    },
+  };
+}
+
+function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
+  const view = useRef<WebView<object>>(null), { touches, tapped } = useTap();
   const [answered, setAnswered] = useState(false), [first] = useState(uri);
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
   const address = answered ? uri : first, folder = folderOf(address);
@@ -136,10 +176,6 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Pick<Props, "onL
   }, [answered]);
 
   const begun = useRef(false);
-  const touch = useRef({ inPlace: false, x: 0, y: 0, ended: -Infinity });
-  const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
-    if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
-  };
   // The patch adds these, so the library's types do not know them.
   const added = {
     dialogTitle: t("Message from this artifact"),
@@ -150,13 +186,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Pick<Props, "onL
     },
   };
   return (
-    <View
-      className="flex-1 overflow-hidden"
-      onTouchStart={({ nativeEvent: { pageX, pageY } }) => { touch.current = { inPlace: true, x: pageX, y: pageY, ended: -Infinity }; }}
-      onTouchMove={moved}
-      onTouchEnd={() => { if (touch.current.inPlace) touch.current.ended = Date.now(); }}
-      onTouchCancel={() => { touch.current.inPlace = false; }}
-    >
+    <View className="flex-1 overflow-hidden" {...touches}>
       <WebView
         {...locked}
         {...added}
@@ -165,10 +195,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Pick<Props, "onL
         source={{ uri: address }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
-          if (!link || isPreview(link, uri) || Date.now() - touch.current.ended >= TAP.within) return;
-          // One tap opens one.
-          touch.current.ended = -Infinity;
-          onLink(link.href);
+          if (link && !isPreview(link, uri) && tapped()) onLink(link.href);
         }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
         onLoadProgress={({ nativeEvent: { progress } }) => {
@@ -188,7 +215,89 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Pick<Props, "onL
         onFileDownload={() => fail("problem")}
         // Both tell of the page itself, never of a picture or a script in it.
         onError={() => fail("unreachable")}
-        onHttpError={({ nativeEvent: { statusCode } }) => fail(statusCode === 404 || statusCode === 410 ? "missing" : "problem")}
+        onHttpError={({ nativeEvent: { statusCode } }) => fail(failureOf(statusCode))}
+        onContentProcessDidTerminate={onStop}
+        onRenderProcessGone={onStop}
+      />
+    </View>
+  );
+}
+
+/**
+ * Shows the app's own page with the artifact in its frame, and answers it. That page comes as text, once. With the patch only its main frame
+ * can send the app messages, and what it says is checked in `src/artifact-bridge.ts`. All that the system tells of the web view is about this
+ * page and not about the artifact.
+ */
+function Framed({ uri, version, shared, onLink, onFail, onShow, onEdges, onStop }: Given & { version: string; shared: Shared }) {
+  const view = useRef<WebView<object>>(null), bridge = useRef<ReturnType<typeof openBridge>>(undefined), { touches, tapped } = useTap();
+  const { baseUrl, slug, binding, onUnable } = shared;
+  // One object for as long as this lasts, as the text is long.
+  const [source] = useState(() => ({ html: pageAround(baseUrl), baseUrl: `${new URL(baseUrl).origin}/` })), [first] = useState(uri);
+  const loaded = useRef(false), shown = useRef(false), edges = useRef<Edges>(undefined);
+
+  const send = useEffectEvent<Send>((...request) => shared.send(...request));
+  const link = useEffectEvent((address: string) => { if (tapped()) onLink(address); });
+  const show = useEffectEvent(() => {
+    shown.current = true;
+    onShow?.();
+    if (edges.current) onEdges?.(edges.current);
+  });
+  /** Only the first word counts, as for every page. */
+  const told = useRef(false);
+  const fail = useEffectEvent<Props["onFail"]>(why => {
+    if (told.current) return;
+    told.current = true;
+    onFail(why);
+  });
+  const answer = useRef({ status: 0, at: -Infinity });
+  const empty = useEffectEvent((left: boolean) => {
+    // An iPhone leaves the artifact where it is.
+    if (left && Platform.OS === "android") fail("missing");
+    // The system tells of no answer to a plain file, so that stays.
+    else if (!left && Date.now() - answer.current.at < RECENT) fail(failureOf(answer.current.status));
+  });
+  useEffect(() => {
+    const opened = bridge.current = openBridge({
+      baseUrl, slug, address: { url: first, versionId: version, binding }, nonce: Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join(""),
+      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onShow: () => show(),
+      // Only a new address tells whether the artifact is there.
+      onLate: () => fail("missing"), onEmpty: left => empty(left),
+    });
+    return () => opened.close();
+  }, [baseUrl, slug, version, binding, first]);
+
+  /** The artifact goes on under the new address, and nothing loads again. */
+  const renew = useCallback(() => { if (loaded.current && uri !== first) bridge.current?.renew({ url: uri, versionId: version, binding }); }, [uri, first, version, binding]);
+  useEffect(renew, [renew]);
+
+  const added = {
+    dialogTitle: t("Message from this artifact"),
+    onPageEdges: ({ nativeEvent: { top, bottom } }: { nativeEvent: Edges }) => {
+      if (!top) return;
+      edges.current = { top, bottom };
+      // Before that it is the color of the app's empty page.
+      if (shown.current) onEdges?.(edges.current);
+    },
+  };
+  return (
+    <View className="flex-1 overflow-hidden" {...touches}>
+      <WebView
+        {...locked}
+        {...added}
+        ref={view}
+        source={source}
+        onMessage={({ nativeEvent: { data } }) => bridge.current?.hear(data)}
+        onLoad={() => {
+          loaded.current = true;
+          bridge.current?.start();
+          renew();
+        }}
+        // The page needs no network, so with the patch only Android says this, for a web view that is too old.
+        onError={onUnable}
+        // With the patch, about pages in a frame. It can be one of the artifact's own, so this alone says nothing.
+        onHttpError={({ nativeEvent: { statusCode } }) => { answer.current = { status: statusCode, at: Date.now() }; }}
+        // Without this an iPhone would show a download in the frame.
+        onFileDownload={() => {}}
         onContentProcessDidTerminate={onStop}
         onRenderProcessGone={onStop}
       />

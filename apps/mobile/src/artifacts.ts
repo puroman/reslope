@@ -113,9 +113,19 @@ async function about<T extends object>(signal: AbortSignal, work: (signal: Abort
   }
 }
 
+/** An artifact that uses anything of its server needs a page of the app around it. Older servers do not know that, and the policy of that page
+    cannot name a bare IPv6 address. */
+const framesArtifacts = async ({ baseUrl }: Library, client: ReturnType<typeof createArtifactClient>, signal: AbortSignal) =>
+  !new URL(baseUrl).hostname.startsWith("[") && client.hasFeature(await client.instance(signal), "preview-frame", signal);
+
 export function previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): ReturnType<Data["previewAddress"]> {
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
-  return about(signal, async stop => ({ address: await client.previewAddress(slug, { ...known, signal: stop }) }));
+  return about(signal, async stop => {
+    const address = await client.previewAddress(slug, { ...known, signal: stop }), { uses = [] } = address;
+    // A page that is open already got its answer to this.
+    if (!uses.length || known.binding || await framesArtifacts(library, client, stop)) return { address };
+    return { address: { ...address, uses: [...uses, "preview-frame"] } };
+  });
 }
 
 /** A version as the server describes it, or nothing if that cannot be one. Its id becomes part of an address. */
