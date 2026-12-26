@@ -46,7 +46,7 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
   const from = old?.selected ? resolved : feed, thread = canRead && (old?.selected ?? list?.selected);
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} testID={testID} over={thread && from ? {
-      back: t("Back to comments"), onBack: () => from.select(null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} />,
+      back: t("Back to comments"), onBack: () => comments.choose(from, null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} />,
     } : undefined} button={some ? {
       icon: "filter", label: t("Filter"),
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],
@@ -60,12 +60,12 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
                   <Text className="text-base font-medium text-accent-text">{countText(t, list.arrived, "{n} new comment", "{n} new comments")}</Text>
                 </Pressable>
               )}
-              <Rows feed={feed} unread={new Set(unread.map(({ threadId }) => threadId))} />
+              <Rows feed={feed} onChoose={comments.choose} unread={new Set(unread.map(({ threadId }) => threadId))} />
               {isBare(list) && (!withResolved || isBare(old)) && <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")} />}
               {withResolved && resolved && !isBare(old) && (
                 <>
                   <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-[13px]/[18px] font-medium text-text-secondary">{t("Resolved")}</Text>
-                  <Rows feed={resolved} />
+                  <Rows feed={resolved} onChoose={comments.choose} />
                 </>
               )}
             </View>
@@ -97,11 +97,11 @@ function Missing({ name, problem, again }: { name: string; problem?: unknown; ag
 }
 
 /** The rows that are there, and the way to those that are not. */
-function Rows({ feed, unread }: { feed: DiscussionFeed; unread?: ReadonlySet<string> }) {
+function Rows({ feed, onChoose, unread }: { feed: DiscussionFeed; onChoose: Props["comments"]["choose"]; unread?: ReadonlySet<string> }) {
   const { rows, access, hasMore, loading, problem } = useFeedState(feed)!;
   return (
     <>
-      {rows.map(row => <Row key={row.thread.id} row={row} reader={access?.userId} unread={unread?.has(row.thread.id)} onPress={() => feed.select(row)} />)}
+      {rows.map(row => <Row key={row.thread.id} row={row} reader={access?.userId} unread={unread?.has(row.thread.id)} onPress={() => onChoose(feed, row)} />)}
       {problem ? <View className="px-5"><Again text={t("Some comments didn’t load.")} onPress={() => void feed.refresh()} /></View>
         : (hasMore || loading && !rows.length) && (
           <View className="min-h-12 justify-center px-5">

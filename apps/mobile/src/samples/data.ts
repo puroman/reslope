@@ -105,5 +105,5 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   readAudience: async () => "tenant",
   commentServer: () => sampleComments(),
   openInBrowser() {},
-  openLink() {},
+  openLink: async () => {},
 };
