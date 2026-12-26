@@ -91,6 +91,7 @@ for (const mount of mounts) {
         if (url.origin === origin && url.pathname === mount + endpoint + "/data/read") {
           reads.push({
             version: url.searchParams.get("version_id"), share: request.headers()["x-artifact-share"],
+            account: request.headers()["reslope-account"],
             path: JSON.parse(request.postData()).path,
           });
         }
@@ -129,7 +130,7 @@ for (const mount of mounts) {
     const currentReads = observeReads(owner);
     const liveFrame = await read(owner, publicUrl + "/s/" + site.slug, "Current revision", "live,other,owner", 42, "saved");
     assert.ok(currentReads.length >= 4);
-    assert.ok(currentReads.every(entry => entry.version === current.versionId && entry.share === undefined));
+    assert.ok(currentReads.every(entry => entry.version === current.versionId && entry.share === undefined && entry.account === actor!.id));
     await writeAndObserve(liveFrame!, 43, "Current reader");
     const anonymous = await signedOutContext(browser, publicUrl);
     const pinned = await anonymous.newPage();
@@ -176,7 +177,7 @@ for (const mount of mounts) {
     const frame = await read(pinned, publicUrl + "/v/" + share.token, "Pinned revision", "other,live", 43, "not_granted");
     assert.ok(!(await anonymous.cookies()).some(cookie => cookie.name === "reslope_session"));
     assert.ok(reads.length >= 4);
-    assert.ok(reads.every(entry => entry.version === site.versionId && entry.share === share.token));
+    assert.ok(reads.every(entry => entry.version === site.versionId && entry.share === share.token && entry.account === undefined));
     assert.ok(!frame!.url().includes(share.token));
     await Promise.all([
       frame!.waitForNavigation({ waitUntil: "load" }),

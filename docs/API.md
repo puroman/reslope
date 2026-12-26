@@ -63,7 +63,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | Answer | What it means |
 | --- | --- |
 | `401` with `code: "session_ended"` | The request is not signed in as this account. Sign in again and repeat it. A write was refused before it began. A read may have counted as a view. |
-| `400` with `code: "two_credentials"` | The request carries an `Authorization` header and a session cookie, which can belong to different people. Send one of them. |
+| `400` with `code: "two_credentials"` | The request carries a token (`Authorization: Bearer`) and a session cookie, which can belong to different people. Send one of them. |
 | `400` with `code: "account_not_used"` | A code or ticket decides whose account this address works for, not the sign-in. Leave the header out. |
 | Any answer that repeats the header with the same id | The server checked the account before it began. |
 | Any other answer without the header | The server did not check, or the session ended while it worked. It may also be older than this feature. |

@@ -193,14 +193,14 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame || !binding) return;
-    const bridge = bindArtifactHost(frame, { binding, slug, versionId: selectedVersion, shareToken,
+    const bridge = bindArtifactHost(frame, { binding, slug, versionId: selectedVersion, shareToken, account: discussion?.userId ?? undefined,
       commentComposer: servesComposer ? commentComposer : undefined, confirmDownload }, request);
     dataBridge.current = bridge;
     return () => {
       dataBridge.current = null;
       bridge.dispose();
     };
-  }, [frameRef, frameKey, binding, slug, selectedVersion, shareToken, servesComposer, confirmDownload, request]);
+  }, [frameRef, frameKey, binding, slug, selectedVersion, shareToken, discussion?.userId, servesComposer, confirmDownload, request]);
   useLayoutEffect(() => {
     if (!controls) return;
     const stop = dataBridge.current?.watchFreshness(time => setDataTime(time === undefined ? undefined : { frame: frameKey, time }));

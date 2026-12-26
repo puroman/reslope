@@ -50,7 +50,8 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   app.use(async (c, next) => {
     const request = c.req.raw, { headers, method } = request, account = headers.get(ACCOUNT_HEADER);
     if (account === null || !c.req.path.startsWith(basePath + "/api/v1/")) return next();
-    if (headers.has("authorization") && requestCookies(request).hasSession) {
+    // Only a token names an account. A browser also sends the password of a proxy in front of the server along.
+    if (/^bearer\b/i.test(headers.get("authorization") ?? "") && requestCookies(request).hasSession) {
       return misplaced(`Send a token or a session cookie with ${ACCOUNT_HEADER}, not both.`, "two_credentials");
     }
     const refusal = () => resolveSession(request, { readOnly: true }).then(() => null, error => error instanceof AuthError

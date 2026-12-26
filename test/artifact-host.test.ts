@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { bindArtifactHost } from "../packages/artifact-host/src/artifact-host";
 import { dataPageWriteHeader } from "@reslope/contracts/artifact-data-http";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { dataRuntimeProtocol, type RuntimeCapability, type RuntimeEnvelope, type RuntimeReply, type RuntimeRequest } from "@reslope/contracts/artifact-data-runtime";
 
 const start = Date.UTC(2026, 0, 1);
@@ -26,11 +27,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture({ pageWrites = false, commentComposer, confirmDownload, shareToken, runtime, discovery }: {
+function fixture({ pageWrites = false, commentComposer, confirmDownload, shareToken, account, runtime, discovery }: {
   runtime?: (url: URL, init: RequestInit) => Response;
   discovery?: Response;
   pageWrites?: boolean;
   shareToken?: string;
+  account?: string;
   commentComposer?: Parameters<typeof bindArtifactHost>[1]["commentComposer"];
   confirmDownload?: Parameters<typeof bindArtifactHost>[1]["confirmDownload"];
 } = {}) {
@@ -57,9 +59,11 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, shareTo
   let stream: ReadableStreamDefaultController<Uint8Array>;
   let holdReads = false;
 
+  const accounts = new Map<string, string | null>();
   const request: typeof fetch = async (url, init) => {
     const target = new URL(String(url), "https://fixture.test");
     const path = target.pathname;
+    accounts.set(path.replace("/api/v1/artifacts/site", ""), new Headers(init?.headers).get(ACCOUNT_HEADER));
     if (path.endsWith("/runtime") && runtime && init) return runtime(target, init);
     const signal = init!.signal!;
     if (path.endsWith("/events")) {
@@ -102,7 +106,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, shareTo
   };
   async function connect(name: RuntimeCapability) {
     const reader = bindArtifactHost(frame as unknown as HTMLIFrameElement, {
-      binding, slug: "site", versionId: "version", commentComposer, confirmDownload, shareToken,
+      binding, slug: "site", versionId: "version", commentComposer, confirmDownload, shareToken, account,
     }, request);
     dispose = reader.dispose;
     frame.dispatchEvent(new Event("load"));
@@ -123,8 +127,18 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, shareTo
     reads.length = 0;
     holdReads = true;
   }
-  return { frame, reads, events, times, replies, emit, connect, subscribe, send, visibility, feedResponses, load: () => frame.dispatchEvent(new Event("load")), disconnect: () => stream.close(), unbind: () => dispose?.() };
+  return { frame, reads, events, accounts, times, replies, emit, connect, subscribe, send, visibility, feedResponses, load: () => frame.dispatchEvent(new Event("load")), disconnect: () => stream.close(), unbind: () => dispose?.() };
 }
+
+it.each([["person-1", "person-1"], [undefined, null]])("names the person that the view was opened for (%s) in every request", async (account, sent) => {
+  const { subscribe, send, accounts } = fixture({ account, pageWrites: true, runtime: () => Response.json({}) });
+  await subscribe(1);
+  send({ id: 5, method: "db.get", params: { action: "get", path: "scores/open" } });
+  send({ id: 6, method: "runtime.call", params: { action: "metadata" } }, true);
+  await tick();
+  expect([...accounts.keys()].sort()).toEqual(["/data", "/data/read", "/data/runtime", "/events"]);
+  expect(new Set(accounts.values())).toEqual(new Set([sent]));
+});
 
 it("ignores messages from another frame or channel and rejects routing parameters", async () => {
   const { reads, replies, send, subscribe } = fixture({ pageWrites: true });
