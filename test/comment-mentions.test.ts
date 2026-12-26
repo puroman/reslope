@@ -6,7 +6,7 @@ import { createComment, mutateMessage, replyComment } from "@/lib/comments/servi
 import { mayMention, mentionCandidates, syncMentions } from "@/lib/discussions/mentions";
 import { MENTION_CANDIDATE_LIMIT as limit, normalizedMentions, rebaseMentions } from "@reslope/contracts/discussions/mention-types";
 import { typedMention } from "@reslope/ui/comments/core/mentions";
-import { commentTextParts } from "@reslope/ui/comments/format";
+import { commentTextParts } from "@reslope/ui/comments/core/format";
 import { account, board, draft, prose, visit, type Visitor } from "./fixtures/discussion";
 import { listNotifications, markNotificationsRead } from "./notification-requests";
 import { revokeShare } from "./fixtures/stored";

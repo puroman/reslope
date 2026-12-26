@@ -48,6 +48,8 @@ dev.reslope.app:/state/first-typing
 
 The names are the prototype's. An unknown name shows the list. The states are in [`src/samples/state.tsx`](src/samples/state.tsx), and a new screen adds its own there. Release builds contain none of this.
 
+`comment-links` tries the rules for links in comments on the engine of the phone. Open it on both systems after an update of Expo or React Native: it has to say "0 wrong".
+
 `shots` opens states on running devices, takes a light and a dark picture and writes one page per state, with the app beside the prototype at the same scale:
 
 ```sh
