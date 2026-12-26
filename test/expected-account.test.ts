@@ -320,7 +320,7 @@ it.each(names)("%s: is never done for a visitor when the session ends on the way
 const post = (path: string, data: unknown = {}): Call => ({ method: "POST", path, data });
 const refusal = ({ status, json, echo }: Answer) => [status, json.code, echo];
 
-it("refuses any Authorization next to a session cookie, and touches neither account", async () => {
+it("refuses any bearer token next to a session cookie, and touches neither account", async () => {
   const ada = await withToken(), ben = await person(), both = { ...ada.headers, ...ben.headers };
   const before = await dump(), refused = [400, "two_credentials", null], operator = { ...ben.headers, authorization: "Bearer operator" };
   for (const account of [ada.id, ben.id]) for (const call of [post("auth/logout"), post("artifacts", draft), { path: "feed" }]) {
@@ -329,6 +329,10 @@ it("refuses any Authorization next to a session cookie, and touches neither acco
   expect((await getSession(ben.session.id))?.revokedAt).toBeNull();
   expect(await dump()).toEqual(before);
   expect((await send({ path: "feed" }, both)).status).toBe(200);
+  // A browser sends the password of a proxy in front of the server along. It names nobody here.
+  const behindProxy = { ...ben.headers, authorization: "Basic " + btoa("office:door") };
+  expect(await send({ path: "feed" }, behindProxy, ben.id)).toMatchObject({ status: 200, echo: ben.id });
+  expect(ended(await send({ path: "feed" }, behindProxy, ada.id))).toBe(true);
 });
 
 it("refuses the header where a ticket decides whose account it is", async () => {
