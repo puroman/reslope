@@ -820,6 +820,8 @@ test("reader shows access before opening Share", async t => {
   }
   await page.locator(".reader-share").click();
   await page.waitForSelector('.unified-share[role="dialog"]', { visible: true, timeout: 3000 });
+  // The dialog opens before the answer about who has access is here.
+  await page.waitForFunction(() => document.querySelector(".unified-share")?.textContent?.includes("Sam Kim"), { timeout: 3000 });
   await page.keyboard.press("Escape");
   await page.waitForSelector(".unified-share", { hidden: true, timeout: 3000 });
 });
