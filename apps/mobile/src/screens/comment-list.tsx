@@ -1,6 +1,7 @@
 import { countText } from "@reslope/contracts/i18n";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { statusOf, type DiscussionFeed, type FeedState } from "@reslope/ui/comments/core/feed";
+import type { Composer } from "@reslope/ui/comments/core/composer";
 import { pinOf } from "@reslope/ui/comments/core/overview";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -18,6 +19,7 @@ import { Author, authorOf, Beside, picturesOf, Spot, spotOf } from "@/screens/co
 import { CommentText, plainText } from "@/screens/comment-text";
 import { Thread } from "@/screens/comment-thread";
 import type { createComments } from "@/screens/comments";
+import { ReplyField } from "@/screens/reply-field";
 
 interface Props {
   library: Library;
@@ -30,13 +32,18 @@ interface Props {
 }
 
 const never = () => () => {};
+/** The thread that somebody has begun to answer. */
+function answered(composer: Composer) {
+  const { target, text } = composer.getState();
+  return target && target.kind !== "create" && text.body.trim() ? target.thread : undefined;
+}
 /** It has nothing to show, and nothing more to say than that. */
 const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.loading && !list.problem && !list.arrived;
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
 export function Comments({ library: { name }, comments, open, onClose, height = "half", testID }: Props) {
-  const { canRead, problem, open: feed, resolved, withResolved = false, said } = useSyncExternalStore(comments.subscribe, comments.now);
+  const { canRead, problem, open: feed, resolved, withResolved = false, said, composer, sent } = useSyncExternalStore(comments.subscribe, comments.now);
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
   useEffect(() => {
     comments.look(open);
@@ -44,13 +51,16 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
   }, [comments, open]);
   // An older server does not count them.
   const counts = list?.counts, shown = canRead && list?.drawn, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
-  const from = old?.selected ? resolved : feed, thread = canRead && (old?.selected ?? list?.selected);
-  const isOpen = thread && thread.thread.resolution.status === "open", may = thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
+  // One that is gone stays until the person leaves it, if there is something they wrote.
+  const writes = useSyncExternalStore(composer?.subscribe ?? never, () => composer && answered(composer));
+  const from = old?.selected ? resolved : feed, there = old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
+  const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
+  const footer = thread && from && composer && isOpen && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} feed={from} gone={!there} />;
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} testID={testID} over={thread && from ? {
-      back: t("Back to comments"), onBack: () => comments.choose(from, null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} load={comments.picture} />,
+      back: t("Back to comments"), onBack: () => comments.choose(from, null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} load={comments.picture} footer={Boolean(footer)} sent={sent} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
-    } : undefined} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
+    } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
       icon: "filter", label: t("Filter"),
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],
     } : undefined}>
