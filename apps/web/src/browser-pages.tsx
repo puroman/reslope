@@ -78,8 +78,8 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
   const unlockError = unavailable ? "unavailable" : page.unlockError;
   const versionQuery = version ? `?${new URLSearchParams({ version })}` : "";
   if (share.kind === "read") {
-    const { slug, title, description, artifactKind, mode, version, visit, discussion, status } = share;
-    return <ArtifactPage artifact={{ slug, title, description, kind: artifactKind, version, visit, discussion, status }}
+    const { slug, title, description, artifactKind, mode, version, visit, discussion, status, uses } = share;
+    return <ArtifactPage artifact={{ slug, title, description, kind: artifactKind, version, visit, discussion, status, uses }}
       shareToken={token} shareMode={mode} readerBinding={page.readerBinding} />;
   }
   if (share.kind === "passcode") {
