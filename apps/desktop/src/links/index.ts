@@ -446,7 +446,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
 
   const checkLink = (target: Target, signal?: AbortSignal, automatic = false) => move("check", target, { signal, automatic });
   return {
-    list: (here: string) => records.filter(item => item.link.here === here).map(item => structuredClone(item.link)),
+    /** Without an artifact: all links, in one call. */
+    list: (here?: string) => records.filter(item => here === undefined || item.link.here === here).map(item => structuredClone(item.link)),
     check: (target: Target, signal?: AbortSignal) => checkLink(target, signal),
     firstGet: (source: Source, options?: SendOptions) => move("first-get", resolveSource(source), options),
     get: (target: Target, options?: SendOptions) => move("get", target, options),
