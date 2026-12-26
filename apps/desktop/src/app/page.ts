@@ -15,7 +15,7 @@ const app = window.reslope;
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
-let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
+let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn; linked?: string } = { address: "" };
 /** A line at the bottom that goes away by itself. */
 let toast = "", toasted: ReturnType<typeof setTimeout> | undefined;
 function tell(text: string) {
@@ -38,15 +38,16 @@ const current = () => state.servers.find(server => server.current);
 const signingIn = () => form.starting ?? state.signingIn;
 const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
-function go(next: typeof screen) {
+function go(next: typeof screen, linked?: string) {
   turn++;
   closeMove();
+  closeLink();
   // Also one that has not started yet, because the server takes a while to answer.
   if (next !== "sign-in") void app.stopSignIn();
   screen = next;
   menu = false;
   asking = null;
-  form = { address: "" };
+  form = { address: linked ?? "", linked };
   toast = "";
   draw();
   document.querySelector<HTMLElement>("[data-first]")?.focus();
@@ -102,7 +103,10 @@ async function switchAccount() {
 }
 
 function toggleMenu(on: boolean) {
-  if (on) closeMove();
+  if (on) {
+    closeMove();
+    closeLink();
+  }
   menu = on;
   draw();
   const row = on && document.querySelector<HTMLElement>(".menu [aria-checked=true]");
@@ -114,6 +118,11 @@ function closeMove() {
   if (!state.move) return;
   state.move = undefined;
   void app.move("close", "", "", "");
+}
+function closeLink(id = "") {
+  if (!state.link) return;
+  state.link = undefined;
+  void app.openLink(id);
 }
 /** A person who is not signed in there signs in first. Without a connection any more, the server is added again. */
 function signInFor(place?: string) {
@@ -129,9 +138,10 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   draw();
   const result = await app.check(address, allowInsecureHttp).catch(() => ({ problem: "invalid" as const, address, release: undefined, status: undefined }));
   if (mine !== turn) return;
-  if ("problem" in result) form = { address, problem: result.problem, shown: result.address, release: result.release, status: result.status };
+  const { linked } = form;
+  if ("problem" in result) form = { address, linked, problem: result.problem, shown: result.address, release: result.release, status: result.status };
   else if (await signIn(app.add)) return;
-  else form = { address, problem: "unsaved" };
+  else form = { address, linked, problem: "unsaved" };
   draw();
   const field = document.querySelector<HTMLInputElement>(form.problem === "insecure" ? "#allow" : "#address")!;
   field.focus();
@@ -178,7 +188,7 @@ const card = (...children: Child[]) => h("main", { class: "center" }, h("div", {
 const glyph = (name: string, tone?: string) => h("span", { class: "glyph", "data-tone": tone }, icon(name, 20));
 
 function addScreen() {
-  const { address, problem, checking } = form;
+  const { address, problem, checking, linked } = form;
   const insecure = problem === "insecure";
   const input = h("input", { id: "address", value: address, placeholder: "team.example.test", autocomplete: "off", spellcheck: "false",
     readonly: checking, "aria-invalid": problem && "true", "data-first": true }) as HTMLInputElement;
@@ -188,7 +198,7 @@ function addScreen() {
   // The permission is for the address that was shown with the warning.
   const check = () => { send.disabled = insecure && input.value === address && !allow.checked; };
   if (insecure) input.addEventListener("input", check);
-  return card(h("h1", {}, t("Add a server")), h("p", {}, t("Enter the address you use for Reslope in the browser.")),
+  return card(h("h1", {}, t("Add a server")), h("p", {}, linked ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: linked }) : t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
       if (!input.value.trim()) input.focus();
@@ -584,6 +594,16 @@ function dialog() {
     }))));
 }
 
+/** More than one account can open the link from the browser. */
+function linkDialog({ address, accounts }: NonNullable<State["link"]>) {
+  const close = () => { closeLink(); draw(); }, places = accounts.flatMap(id => state.servers.find(server => server.id === id) ?? []);
+  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "opens" },
+    h("header", {}, h("h2", { id: "opens" }, t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": true })),
+    h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address })),
+      h("div", { class: "rows clip" }, ...places.map(({ id, name, account = address, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, click: () => { closeLink(id); draw(); } },
+        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right")))))));
+}
+
 const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("[data-first]")?.focus(how);
 /** The state of the sidebar button and what is new, set in place like the countdown. */
 function markNews(within: ParentNode) {
@@ -612,10 +632,10 @@ function markNews(within: ParentNode) {
 /** Says how the library's start goes. It always stays in place, because a screen reader reads only what changes in an element that it knows. */
 const said = h("div", { class: "said", role: "status" });
 document.body.append(said);
-let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
+let covered = "", drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
-  const name = showing(), asks = dialog() ?? (state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "") => void app.move(act, value, state, seen), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
+  const name = showing(), asks = dialog() ?? (state.link ? linkDialog(state.link) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "") => void app.move(act, value, state, seen), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.
@@ -648,8 +668,11 @@ function draw() {
     const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
     ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
-  const cover = menu || !!screen || !!state.move;
-  if (cover !== covered) void app.cover(covered = cover);
+  const mustAnswer = screen === "add" || screen === "sign-in" || !!asking || !!state.link || !!state.move, cover = menu || !!screen || mustAnswer;
+  if (covered !== [cover, mustAnswer].join()) {
+    covered = [cover, mustAnswer].join();
+    void app.cover(cover, mustAnswer);
+  }
   // A screen that comes by itself is ready for Enter.
   const step = name === "sign-in" ? signingIn()?.step : name === "here" ? state.here?.is : undefined;
   if (asks && !asks.contains(document.activeElement) && document.activeElement === document.body) asks.querySelector<HTMLElement>("[data-first]")?.focus();
@@ -667,12 +690,13 @@ document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);
   else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
+  else if (state.link) { closeLink(); draw(); }
   else if (state.move) { closeMove(); draw(); }
   else if (screen) go(null);
 });
 /** From the strip to what is below it in this view, and back. The ring shows also after a click with the mouse. */
 function nextPart() {
-  if (menu || asking || state.move) return;
+  if (menu || asking || state.link || state.move) return;
   const how = { focusVisible: true };
   if (showing() && document.activeElement?.closest(".strip")) focusFirst(how);
   else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
@@ -694,7 +718,7 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? go("add", next.add) : go(next));
 app.onState(next => {
   if (!take(next)) return;
   // A form keeps what was typed in it. Its screen does not depend on the list.

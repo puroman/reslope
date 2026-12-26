@@ -35,10 +35,11 @@ const entry = `[Desktop Entry]
 Type=Application
 Name=Reslope
 Comment=Pages, documents and small tools by people and AI agents
-Exec=reslope-app
+Exec=reslope-app %u
 Icon=reslope
 StartupWMClass=reslope
 Categories=Office;
+MimeType=x-scheme-handler/dev.reslope.desktop;
 `;
 /** Newer releases of Ubuntu let only programs with a profile open the namespaces of Chromium's sandbox. This one allows that and restricts nothing. */
 const profile = `# The next version of the package replaces this file. Changes of your own go in /etc/apparmor.d/local/reslope.

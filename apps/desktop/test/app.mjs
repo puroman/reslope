@@ -204,6 +204,8 @@ const actions = {
   },
   /** Asks the app's own view for a screen, as the app does it. */
   show: screen => views[0].send("show", screen),
+  /** macOS gives the app a link from the browser. */
+  link: address => app.emit("open-url", { preventDefault() {} }, address),
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
   /** What each menu offers: its items with a tick, those that are off, and their keys. */

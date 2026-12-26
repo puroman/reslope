@@ -193,3 +193,86 @@ it("opens an artifact in the app from a notice about a comment, an older version
   await pause(500);
   assert.deepEqual(opened, []);
 });
+
+const linkTo = (address: string, account = "") => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: address, account });
+const says = (words: string) => until(async () => (await run<string>(0, "document.body.innerText")).replace(/\s+/g, " ").includes(words), `The app does not say “${words}”`);
+/** Starts the app again, with the same data or without any. */
+async function restart(fresh: boolean, ...words: string[]) {
+  app.kill("SIGTERM");
+  await app.gone;
+  assert.deepEqual(app.faults, []);
+  if (fresh) for (const name of ["servers.json", "window.json"]) rmSync(join(profile, name), { force: true });
+  app = openApp(profile, join(profile, "parts"), "--disable-backgrounding-occluded-windows", ...words);
+  app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
+  await until(() => app.ask("ready").catch(() => false), "The app does not start");
+}
+
+it("opens an artifact from the browser on its server, also when the link starts the app", async () => {
+  const { slug } = await publish(acme, "From the browser"), address = `${acme.server.address}/s/${slug}`;
+  await go(north, "/");
+  // Settings is no question, so the link closes it.
+  await app.ask("show", "servers");
+  await app.ask("link", linkTo(address));
+  await showsIn(acme, "/s/" + slug, "From the browser");
+  // Nothing of a link that is not one.
+  for (const text of [linkTo(address.replace("/s/", "/v/")), linkTo("https://maya@" + address.slice(7)), "dev.reslope.desktop:/open", linkTo(acme.server.address + "/api/v1/auth/logout")]) await app.ask("link", text);
+  await pause(300);
+  assert.equal(await app.ask("address", acme.view), address);
+
+  await go(north, "/");
+  await restart(false, linkTo(address));
+  await until(async () => await app.ask<string>("address", await front()) === address, "The link does not open at the start");
+  await until(async () => run(await front(), `document.body.innerText.includes("From the browser")`).catch(() => false), "The artifact is not there");
+  assert.deepEqual(opened, []);
+});
+
+it("asks which account opens the link, and takes the one that the page names", async () => {
+  const { slug } = await publish(acme, "For two"), address = `${acme.server.address}/s/${slug}`;
+  const second = await personAt(acme.server, "collaborator"), { user } = await second.ask("/auth/me");
+  await app.ask("show", "servers");
+  const add = `document.querySelector('[aria-label="Add account on ${new URL(acme.server.address).host}"]')`;
+  await until(() => run(0, `!!${add}`), "Settings has no button for another account");
+  await run(0, `void ${add}.click()`);
+  await until(() => opened.length, "The browser does not open");
+  assert.equal((await fetch(await second.person.approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => ![acme.view, north.view].includes(await front()) && await front(), "The second account is not there");
+  const view = await front();
+  await go(north, "/");
+  await app.ask("link", linkTo(address));
+  await says("Open with");
+  // Another link does not take the place of the question.
+  await app.ask("link", linkTo(address.replace(slug, "other"), user.id));
+  await pause(300);
+  await says("Open with");
+  await press("Close");
+  await until(async () => await front() === north.view, "The page is not back");
+  await app.ask("link", linkTo(address));
+  await says("Open with");
+  await run(0, `void [...document.querySelectorAll(".dialog .pick")].at(-1).click()`);
+  await until(async () => await app.ask<string>("address", await front()) === address, "It does not open with the chosen account");
+
+  await go(north, "/");
+  await app.ask("link", linkTo(address, user.id));
+  await until(async () => await front() === view && await app.ask<string>("address", view) === address, "It does not open with the account of the page");
+});
+
+it("fills in the address of a server that is not in the app, and asks it nothing before the press", async () => {
+  const { slug } = await publish(acme, "On a new server"), address = `${acme.server.address}/s/${slug}`;
+  await restart(true);
+  acme.server.calls.length = 0;
+  await app.ask("link", linkTo(address));
+  await says(`A link in your browser leads to ${acme.server.address}.`);
+  assert.equal(await run(0, `document.querySelector("#address").value`), acme.server.address);
+  // The person is in the middle of this now.
+  await app.ask("link", linkTo("https://evil.example.test/s/plan"));
+  await pause(300);
+  assert.equal(await run(0, `document.querySelector("#address").value`), acme.server.address);
+  assert.deepEqual(acme.server.calls, []);
+  assert.deepEqual(opened, []);
+  await press("Continue");
+  await until(() => opened.length, "The browser does not open");
+  assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => await app.ask<string>("address", await front()) === address, "The artifact does not open after the sign-in");
+});
