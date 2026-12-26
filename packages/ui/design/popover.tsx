@@ -2,13 +2,13 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { popupPositioner, popupVariants } from "./overlay";
 
-export type PopoverPlacement = Pick<BasePopover.Positioner.Props, "side" | "align" | "sideOffset" | "alignOffset">;
+export type PopoverPlacement = Pick<BasePopover.Positioner.Props, "side" | "align" | "sideOffset" | "alignOffset" | "positionMethod">;
 
 export function NativePopover(props: Omit<ComponentPropsWithRef<"div">, "popover">) {
   return <div {...props} popover="auto" />;
 }
 
-export function Popover({ trigger, children, side = "bottom", align = "start", sideOffset = 6, alignOffset,
+export function Popover({ trigger, children, side = "bottom", align = "start", sideOffset = 6, alignOffset, positionMethod,
   label, openOnHover, anchor, finalFocus, className, ...props }: Pick<BasePopover.Root.Props, "open" | "defaultOpen" | "onOpenChange" | "modal"> &
   Pick<BasePopover.Popup.Props, "finalFocus"> & PopoverPlacement & { children: ReactNode; label: string; openOnHover?: boolean; className?: string } &
   /* Without a trigger the owner opens it, beside `anchor`. */
@@ -17,7 +17,7 @@ export function Popover({ trigger, children, side = "bottom", align = "start", s
     {trigger && <BasePopover.Trigger render={trigger} openOnHover={openOnHover} />}
     <BasePopover.Portal>
       <BasePopover.Positioner className={popupPositioner} anchor={anchor} side={side} align={align}
-        sideOffset={sideOffset} alignOffset={alignOffset}>
+        sideOffset={sideOffset} alignOffset={alignOffset} positionMethod={positionMethod}>
         <BasePopover.Popup className={popupVariants({ content: "popover", className })} finalFocus={finalFocus} aria-label={label}>{children}</BasePopover.Popup>
       </BasePopover.Positioner>
     </BasePopover.Portal>

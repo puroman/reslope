@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { z } from "zod";
 import { errorResponse, privateJson } from "@/lib/api-http";
@@ -17,18 +18,26 @@ async function defaultOwner(request: Request, session: Session, tenantId: string
   return organization ? "" : session.userId;
 }
 
-export async function getSharingPreference(request: Request, tenantId: string, organization = false) {
-  return effectiveSharingDefault(rbacQuery, await defaultOwner(request, await sharingSession(request), tenantId, organization), tenantId);
+/** The default with a revision that names all of it. A person chooses while looking at the workspace's default too. */
+async function read(...about: Parameters<typeof effectiveSharingDefault>) {
+  const { policy, tenantPolicy, inherited, configured } = await effectiveSharingDefault(...about);
+  const seen = [inherited, policy.audience, policy.comments, tenantPolicy.audience, tenantPolicy.comments];
+  return { policy, tenantPolicy, inherited, configured, revision: createHash("sha256").update(JSON.stringify(seen)).digest("base64url").slice(0, 16) };
 }
 
-export async function setSharingPreference(request: Request, tenantId: string, input: SharingPolicy | null, organization = false) {
+export async function getSharingPreference(request: Request, tenantId: string, organization = false) {
+  return read(rbacQuery, await defaultOwner(request, await sharingSession(request), tenantId, organization), tenantId);
+}
+
+export async function setSharingPreference(request: Request, tenantId: string, input: SharingPolicy | null, organization = false, expectedRevision?: string) {
   const policy = followedPolicySchema.nullable().parse(input);
   return commitSharing(request, async (q, session) => {
     const owner = await defaultOwner(request, session, tenantId, organization);
+    if (expectedRevision !== undefined && (await read(q, owner, tenantId)).revision !== expectedRevision) throw new SharingRuleError("This default has changed. Read it again.", 409);
     await saveDefaultPolicy(q, owner, tenantId, policy, Date.now());
     await recordRbacAudit(q, tenantId, auditor(session), "sharing.defaults", owner || tenantId, JSON.stringify(policy));
     if (organization && policy) await (await serverManager(request, tenantId, session))("sharing.defaults", `${policy.audience}, comments ${policy.comments ? "on" : "off"}`);
-    return effectiveSharingDefault(q, owner, tenantId);
+    return read(q, owner, tenantId);
   });
 }
 
@@ -56,8 +65,8 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function PUT(request: Request): Promise<Response> {
   try {
-    const { tenantId, policy } = z.object({ tenantId: z.string().min(1), policy: sharingPolicySchema.nullable() }).strict().parse(await request.json());
-    return privateJson(await setSharingPreference(request, tenantId, policy));
+    const { tenantId, policy, expectedRevision } = z.object({ tenantId: z.string().min(1), policy: sharingPolicySchema.nullable(), expectedRevision: z.string().optional() }).strict().parse(await request.json());
+    return privateJson(await setSharingPreference(request, tenantId, policy, false, expectedRevision));
   } catch (error) {
     return errorResponse(error);
   }

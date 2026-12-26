@@ -42,6 +42,13 @@ it("shows the people behind an artifact to their colleagues, without any part of
   }
 });
 
+it("names the capabilities of the version, so that a page asks only for what is there", async () => {
+  const { ada, reader } = await start();
+  expect((await reader()).uses).toEqual(["db"]);
+  const { slug } = await made("POST", "/api/v1/artifacts", ada.headers, { mode: "paste", title: "Static board", html: "<h1>Board</h1>" });
+  expect((await made("GET", `/api/v1/artifacts/${slug}?view=reader&controls=reader`, ada.headers)).uses).toEqual([]);
+});
+
 it("shows nobody to a visitor, a guest or an account of another workspace", async () => {
   const { ada, ben, eve, reader, card } = await start();
   await name(ada, "ada.login", "Ada Lind");
