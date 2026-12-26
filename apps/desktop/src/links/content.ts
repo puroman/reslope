@@ -61,6 +61,8 @@ export async function contentOf(ask: Ask, slug: string, kind: Artifact["kind"], 
   const content = unpack(), hashes = [];
   for (const { path, file } of content.files) hashes.push([path, await digest(file)]);
   if (content.folder?.directories.some(path => !isSafePath(path))) throw new Error("Invalid directory");
-  const signature = createHash("sha256").update(JSON.stringify([kind, entry, capabilities, content.folder, hashes.sort()])).digest("hex");
+  // Staging a single page can turn it into a one-file site.
+  const folder = content.folder ?? { directories: [], site: true };
+  const signature = createHash("sha256").update(JSON.stringify([entry, capabilities, folder, hashes.sort()])).digest("hex");
   return { content, capabilities, signature };
 }
