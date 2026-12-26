@@ -49,7 +49,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const { canRead, open, resolved, withResolved = false } = discussion, looks = Boolean(stopAsking && canRead && looking);
     for (const [feed, wanted] of [[open, looks], [resolved, looks && withResolved]] as const) {
       if (!feed || running.has(feed) === wanted) continue;
-      if (wanted) running.set(feed, feed.start({ unreadByGuest: () => false, identityChanged: refuse, selectionLost() {} }));
+      if (wanted) running.set(feed, feed.start({ unreadByGuest: () => false, identityChanged() {}, selectionLost() {} }));
       else {
         running.get(feed)!();
         running.delete(feed);
@@ -74,13 +74,16 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   }
 
   function feed(status: "open" | "resolved") {
-    const made = createDiscussionFeed({ ...server, setStatus: notYet, remove: notYet, react: notYet }, clock, about.userId);
+    const made = createDiscussionFeed({
+      ...server, setStatus: notYet, remove: notYet, react: notYet,
+      list: (...asked) => heard(server.list(...asked)),
+      access: scope => heard(server.access(scope), ({ canRead, userId }) => canRead && userId === about.userId),
+    }, clock, about.userId);
     made.show(about.scope, { ...openOnes, status, sort: "activity" });
     // What is new is offered only above open ones that somebody reads. Otherwise the list draws itself anew.
     made.subscribe(() => {
-      const { access, denied, arrived, rows, loading, problem } = made.getState();
-      if (denied || access?.canRead === false) refuse();
-      else if (arrived && !loading && !problem && (status === "resolved" || !rows.length)) void made.refresh();
+      const { arrived, rows, loading, problem } = made.getState();
+      if (arrived && !loading && !problem && (status === "resolved" || !rows.length)) void made.refresh();
     });
     return made;
   }
@@ -89,6 +92,18 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   async function need<T>(answer: Promise<T>) {
     const run = stopAsking;
     try { return await answer; } finally { if (run !== stopAsking) throw ended; }
+  }
+
+  /** The answer to a list. A no counts even if that list was stopped meanwhile: the list itself forgets it then. */
+  async function heard<T>(answer: Promise<T>, yes = (_: T) => true) {
+    try {
+      const value = await need(answer);
+      if (!yes(value)) refuse();
+      return value;
+    } catch (cause) {
+      if (isRefused(cause)) refuse();
+      throw cause;
+    }
   }
 
   /** False if this person may not read the comments, or the server has none. Throws without an answer. */
