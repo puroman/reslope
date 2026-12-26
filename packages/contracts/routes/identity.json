@@ -270,7 +270,7 @@
             }
           },
           "401": {
-            "description": "The request has no Origin header of this server. Also a token that has ended, or another account than the request names.",
+            "description": "The request has no Origin header of this server. Also an expired personal token, or another account than the request names.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1219,7 +1219,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`.",
+            "description": "A personal token without the scope `sign-ins`, or an app without the artifacts:read scope: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1581,7 +1581,7 @@
             }
           },
           "403": {
-            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`.",
+            "description": "A personal token without the scope `sign-ins`, or an app without the artifacts:read scope: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
