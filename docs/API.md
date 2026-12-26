@@ -68,10 +68,11 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | Any answer that repeats the header with the same id | The server checked the account before it began. |
 | Any other answer without the header | The server did not check, or the session ended while it worked. It may also be older than this feature. |
 
-- No request with the header is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
+- No request that names an account is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
 - When a write fails in any other way, its outcome is unknown, like after a lost answer. Look at what is there before you repeat it.
 - Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session. `POST /api/v1/device/start`, `POST /api/v1/device/poll` and `PUT /api/v1/uploads/<id>/handoff` refuse it with `account_not_used`.
-- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With the header, such a request gets `401`.
+- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With an account id in the header, such a request gets `401`.
+- To ask as a visitor, send `Reslope-Account: visitor`. The server refuses the request with `session_ended` if somebody is signed in, with a cookie or a person's token. Servers 0.3.4 to 0.3.9 always refuse it, and older ones ignore it.
 - The header gives no access. It can only make the server refuse.
 - Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
 - Without the header nothing changes.

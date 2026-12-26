@@ -193,7 +193,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame || !binding) return;
-    const bridge = bindArtifactHost(frame, { binding, slug, versionId: selectedVersion, shareToken, account: discussion?.userId ?? undefined,
+    const bridge = bindArtifactHost(frame, { binding, slug, versionId: selectedVersion, shareToken, account: discussion?.userId,
       commentComposer: servesComposer ? commentComposer : undefined, confirmDownload }, request);
     dataBridge.current = bridge;
     return () => {
