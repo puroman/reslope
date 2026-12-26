@@ -1,0 +1,8 @@
+diff --git a/android/src/main/java/expo/modules/intentlauncher/IntentLauncherModule.kt b/android/src/main/java/expo/modules/intentlauncher/IntentLauncherModule.kt
+--- a/android/src/main/java/expo/modules/intentlauncher/IntentLauncherModule.kt
++++ b/android/src/main/java/expo/modules/intentlauncher/IntentLauncherModule.kt
+@@ -139,3 +139,3 @@
+         if (payload.data != null) {
+-          payload.data?.let { putString(ATTR_DATA, it.toString()) }
++          payload.data?.let { putString(ATTR_DATA, it.dataString) }
+           payload.data?.extras?.let { putBundle(ATTR_EXTRA, it) }

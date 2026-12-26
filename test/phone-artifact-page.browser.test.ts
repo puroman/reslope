@@ -90,11 +90,18 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   async function open(user: Member, slug: string, { part = "", as = browserOf(user) } = {}) {
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
-    const composes: unknown[][] = [], asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
+    const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
     let cut = new AbortController();
     let shown = 0, late = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; },
+      async onSave(name, size, signal) {
+        const parts: Buffer[] = [];
+        saves.push(`${name} ${size}`);
+        signal.addEventListener("abort", () => { saves.push(`stopped ${name}`); });
+        if (name === "slow.txt") return new Promise(() => {});
+        return name === "no.txt" ? undefined : { add: part => { parts.push(Buffer.from(part, "base64")); }, keep: async () => { files.set(name, parts); return name !== "closed.txt"; }, drop() {} };
+      }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
       run: script => { heard.push(script); void page.evaluate(script).catch(() => {}); },
       async send(to, init = {}) {
         asked.push(`${init.method} ${String(to).replace(base(), "")}`);
@@ -114,7 +121,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, composes, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
+    return { page, bridge, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
@@ -161,7 +168,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       expect(await uses("connectors", "run", "stats")).toBe("key_refused");
       expect(asked.filter(each => each.includes("/runtime")).length).toBeGreaterThan(0);
       // What the app has no way to do yet is not there, and says so at once.
-      for (const name of ["comments", "downloads", "something-new"]) expect(await uses(name, "none")).toBeNull();
+      for (const name of ["comments", "something-new"]) expect(await uses(name, "none")).toBeNull();
       expect(await uses("artifact", "metadata")).toMatchObject({ title: "Trip" });
       expect(await uses("artifact", "publish", "<h1>Mine</h1>")).toBe("unavailable");
     } finally {
@@ -186,6 +193,34 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(composes).toMatchObject([["index.html", { kind: "html", quote: { exact: "Votes" }, viewport: { width: 390 } }], ["more.html", undefined], ["more.html", undefined]]);
     expect(composes[0][1]).not.toHaveProperty("filePath");
     expect(asked.filter(each => each.includes("comment"))).toEqual([]);
+  });
+
+  it("hands the app a file in parts once the person agreed, and tells the artifact what became of it", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { downloads: true }), { frame, reads, saves, files, said } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    const saved = (filename: string, size: number) => frame().evaluate(async (filename, size) => {
+      const downloads = (await (window as unknown as Artifact).reslope.use("downloads"))!, data = new Uint8Array(size).map((_, at) => at * 7 % 251);
+      return downloads.save!({ filename, data }).then(done => (done as { status: string }).status, (error: { code: string }) => error.code);
+    }, filename, size);
+    const large = 10 * 1024 * 1024, part = 192 * 1024;
+    expect(await saved("votes.csv", large)).toBe("saved");
+    const parts = files.get("votes.csv")!, whole = Buffer.concat(parts);
+    expect([parts.length, parts[0].length, whole.length]).toEqual([Math.ceil(large / part), part, large]);
+    expect(whole.equals(Buffer.from(new Uint8Array(large).map((_, at) => at * 7 % 251)))).toBe(true);
+    expect(Math.max(...said.map(text => text.length))).toBeLessThan(264 * 1024);
+    expect(await saved("empty.txt", 0)).toBe("saved");
+    expect(await saved("no.txt", 5)).toBe("declined");
+    expect(await saved("closed.txt", 5)).toBe("declined");
+    expect(await saved("../a.txt", 5)).toBe("bad_request");
+    expect(await saved("a.exe", 5)).toBe("rejected_extension");
+    expect(await saved("large.txt", large + 1)).toBe("bad_request");
+    expect(saves).toEqual([`votes.csv ${large}`, "empty.txt 0", "no.txt 5", "closed.txt 5"]);
+    // The question goes with the page that asked it.
+    void saved("slow.txt", 5).catch(() => {});
+    await vi.waitFor(() => { expect(saves.at(-1)).toBe("slow.txt 5"); });
+    expect(await saved("more.txt", 5)).toBe("rate_limited");
+    await frame().click("#more");
+    await vi.waitFor(() => { expect(saves.at(-1)).toBe("stopped slow.txt"); });
   });
 
   it("asks for no comment once the page that wanted it is gone", async () => {
