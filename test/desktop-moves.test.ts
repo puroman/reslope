@@ -904,6 +904,25 @@ it.each([[0, "Nothing was sent."], [1, "Version 1 is there."]])("skips only the 
   expect(await countHere(slug)).toBe(3);
 });
 
+it("shows that the artifact is gone when a skip finds it so, with what the person can do then", async () => {
+  const moves = open(), slug = await make(3);
+  await moves.show(slug);
+  refuseAfter(1);
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem", ending: { version: 2, skip: { id: expect.any(String) } } as never });
+  const { link: { there } } = JSON.parse(await readFile(join(library, "links.json"), "utf8"))[0];
+  let writes = 0;
+  intercept = (path, method) => {
+    if (isWrite(path, method)) writes++;
+    return path.startsWith("/api/v1/artifacts/" + there) ? Response.json({ error: "Not found" }, { status: 404 }) : undefined;
+  };
+  moves.press("Skip version 2");
+  await moves.until({ at: "link", link: { state: "gone-there", there: true } as never });
+  expect(moves.text()).toContain("It was deleted on Acme, or you lost access to it.");
+  expect([moves.button("Send as new artifact"), moves.button("Disconnect")].every(Boolean)).toBe(true);
+  expect(writes).toBe(0);
+});
+
 it("does not say which versions are there after one was skipped", async () => {
   const moves = open(), slug = await make(4);
   await moves.show(slug);
