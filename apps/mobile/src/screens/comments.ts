@@ -52,8 +52,6 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let stopAsking: (() => void) | undefined;
   /** Somebody looks at the lists. Each time they are opened it is another one. */
   let looking: object | undefined;
-  /** Ends the wait for more replies, which belongs to the thread that is open. */
-  let leaveThread = () => {};
 
   function set(next: Discussion) {
     discussion = next;
@@ -93,24 +91,18 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const made = createDiscussionFeed({
       ...server, remove: notYet, react: notYet,
       // An answer that comes while the app is away still counts. A 403 can be about this change only, so the question that follows tells.
-      setStatus: (...asked) => server.setStatus(...asked).catch(cause => {
-        if (statusOf(cause) === 401 && [discussion.open, discussion.resolved].includes(made)) refuse();
-        throw cause;
-      }),
+      setStatus: (...asked) => server.setStatus(...asked).catch(refused(cause => statusOf(cause) === 401)),
       list: (...asked) => heard(server.list(...asked)),
       access: scope => heard(server.access(scope), mayRead),
       thread: id => heard(server.thread(id), undefined, isForbidden),
-      // Only the person makes it busy, with "Load more replies".
-      replies: (id, cursor) => made.getState().busy ? Promise.race([more(id, cursor), new Promise<never>((_, end) => { leaveThread = () => end(ended); })]) : heard(server.replies(id, cursor), undefined, isForbidden),
+      replies: (id, cursor) => server.replies(id, cursor).catch(refused(isForbidden)),
     }, clock, about.userId);
-    async function more(id: string, cursor: string) {
-      try { return await heard(server.replies(id, cursor), undefined, isForbidden); } catch (cause) {
-        if (statusOf(cause) !== 404) throw cause;
-        // Either this thread is gone, or the person may not read any more.
-        await heard(server.access(about.scope), mayRead);
-        if (made.getState().selected?.thread.id === id) { made.select(null); void made.refresh(); }
-        throw ended;
-      }
+    /** Ends reading with this no, also while the app is away: without a network it could not ask again when it is back. */
+    function refused(isNo: (cause: unknown) => boolean) {
+      return (cause: unknown): never => {
+        if (isNo(cause) && [discussion.open, discussion.resolved].includes(made)) refuse();
+        throw cause;
+      };
     }
     made.show(about.scope, { ...openOnes, status, sort: "activity" });
     // What is new is offered only above open ones that somebody reads. Otherwise the list draws itself anew.
@@ -124,9 +116,11 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   /** Opens a thread of a list, or goes back to the list. What went wrong before that, or is still awaited, was about something else. */
   function choose(list: DiscussionFeed, row: CommentThreadDetail | null) {
-    leaveThread();
     list.clearProblem();
     list.select(row);
+    // Two rows can be tapped in the same moment.
+    const other = list === discussion.open ? discussion.resolved : discussion.open;
+    if (other?.getState().selected) other.select(null);
   }
 
   /** What was said is over. */

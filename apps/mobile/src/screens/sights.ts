@@ -13,12 +13,12 @@ export const isInSight = (thing: Stretch, box: Stretch) =>
 /** Tells which things somebody sees in what scrolls: those in sight at two looks in a row. Scrolling past quickly does not count, nor
     does an app that is away. The things lie right in what scrolls, and `there` names those that still do. */
 export function useSights(see: (ids: string[]) => void, there: string[]) {
-  const box = useRef<Stretch>({ y: 0, height: 0 }), things = useRef(new Map<string, Stretch>()), covers = useRef(0);
+  const box = useRef<Stretch>({ y: 0, height: 0 }), things = useRef(new Map<string, Stretch>()), covers = useRef(new Set<Promise<void>>());
   const report = useEffectEvent((ids: string[]) => see(ids.filter(id => there.includes(id))));
   useEffect(() => {
     let before: string[] = [];
     const timer = setInterval(() => {
-      const now = AppState.currentState === "active" && !covers.current ? [...things.current].filter(([, thing]) => isInSight(thing, box.current)).map(([id]) => id) : [];
+      const now = AppState.currentState === "active" && !covers.current.size ? [...things.current].filter(([, thing]) => isInSight(thing, box.current)).map(([id]) => id) : [];
       const seen = now.filter(id => before.includes(id));
       before = now;
       if (seen.length) report(seen);
@@ -28,9 +28,11 @@ export function useSights(see: (ids: string[]) => void, there: string[]) {
   return {
     /** Something lies over all of it until this is settled. An iPhone counts an app under its browser as active. */
     async behind(cover: Promise<void>) {
-      covers.current++;
-      try { await cover; } finally { covers.current--; }
+      covers.current.add(cover);
+      try { await cover; } finally { covers.current.delete(cover); }
     },
+    /** Nothing can lie over what somebody touches, even if a cover has never said that it is gone. */
+    onTouch: () => covers.current.clear(),
     onBox: ({ nativeEvent: { layout } }: LayoutChangeEvent) => { box.current.height = layout.height; },
     onScroll: ({ nativeEvent: { contentOffset } }: NativeSyntheticEvent<NativeScrollEvent>) => { box.current.y = contentOffset.y; },
     onThing: (id: string) => ({ nativeEvent: { layout } }: LayoutChangeEvent) => { things.current.set(id, layout); },
