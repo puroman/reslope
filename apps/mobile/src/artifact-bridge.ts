@@ -29,7 +29,8 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("read"), body: dataReadRequest.refine(({ action, as_level }) => action !== "profiles" && !as_level) }),
   z.strictObject({ ...common, op: z.literal("write"), body: dataPageWriteRequest, binding: z.string().regex(/^[a-f\d]{64}$/), key: z.string().regex(/^[a-f\d]{32}$/) }),
   z.strictObject({ ...common, op: z.literal("runtime"), body: dataRuntimeRequest.refine(({ action }) => runtimeActions.includes(action)) }),
-  z.strictObject({ ...common, op: z.enum(["shown", "empty"]) }),
+  z.strictObject({ ...common, op: z.literal("shown") }),
+  z.strictObject({ ...common, op: z.literal("empty"), left: z.boolean() }),
   z.strictObject({ ...common, op: z.literal("stop"), call: z.number() }),
   z.strictObject({ ...common, op: z.literal("link"), address: z.string().max(2048) }),
 ]);
@@ -65,6 +66,9 @@ interface Opening {
   onShow: () => void;
   /** Nothing of the artifact came: ask for its address again, and show what the server says to that. */
   onLate: () => void;
+  /** Later the frame has loaded something that is no page of the artifact. `left`: the page's policy refused what was to load, so there is an
+      error now, or on an iPhone still the artifact. Otherwise it can be a plain file, or an answer that the system tells of. */
+  onEmpty: (left: boolean) => void;
 }
 
 /**
@@ -72,7 +76,7 @@ interface Opening {
  * trusted: server, account, artifact and version are fixed here for as long as the page is open. The page names one of a few
  * operations, and the request is built anew from checked arguments.
  */
-export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onShow, onLate }: Opening) {
+export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onShow, onLate, onEmpty }: Opening) {
   const running = new Map<number, AbortController>();
   let last = 0, closed = false, known = false, late: ReturnType<typeof setTimeout> | undefined;
 
@@ -146,7 +150,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
           running.delete(asked.call);
           return;
         case "shown": return came(onShow);
-        case "empty": return came(onLate);
+        case "empty": return known ? onEmpty(asked.left) : came(onLate);
         case "link": {
           // The address of a preview holds the key to an artifact, so it stays in here.
           const link = web(asked.address);

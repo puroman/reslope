@@ -16,7 +16,9 @@ import { putUserSiteRole } from "./site-role";
 
 // The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
 const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(240, 253, 244)}</style></head><body><h1>Votes</h1><input id="name">
-<a id="out" href="https://news.example.test/a">News</a><a id="other" href="/team/s/other">Other</a><a id="more" href="more.html">More</a><output></output>
+<a id="out" href="https://news.example.test/a">News</a><a id="other" href="/team/s/other">Other</a><a id="more" href="more.html">More</a><a id="notes" href="notes.txt">Notes</a><a id="dead" href="none.html">Dead</a>
+<a id="settings" href="/team/settings">Settings</a><a id="tel" href="tel:123">Call</a><a id="mail" href="mailto:a@example.test">Mail</a><a id="app" href="intent://a#Intent;scheme=b;end">App</a>
+<form action="https://evil.test/" method="post"><button id="form">Send</button></form><output></output>
 <div style="height:3000px"></div><script>
   const out = document.querySelector("output");
   (async () => {
@@ -52,7 +54,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   const pause = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
   async function publish(owner: Member, html = votes) {
     const reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
-      title: "Trip", mode: "folder", capabilities: { db: {}, user: {} }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }],
+      title: "Trip", mode: "folder", capabilities: { db: {}, user: {} }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
     }) });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     return (await reply.json()).slug as string;
@@ -82,11 +84,11 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   async function open(user: Member, slug: string, { part = "", as = browserOf(user) } = {}) {
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
-    const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [];
+    const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
     let cut = new AbortController();
     let shown = 0, late = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => { late++; },
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
       run: script => { heard.push(script); void page.evaluate(script).catch(() => {}); },
       async send(to, init = {}) {
         asked.push(`${init.method} ${String(to).replace(base(), "")}`);
@@ -104,7 +106,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, asked, links, said, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
+    return { page, bridge, address, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
@@ -182,6 +184,44 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await frame().click("#more");
     await pause(1500);
     expect([shown(), late(), said.some(text => text.includes('"empty"'))]).toEqual([1, 0, false]);
+  });
+
+  it("says when something else than a page of the artifact takes its place, and whether that was refused", async () => {
+    const owner = await member(server.origin), slug = await publish(owner);
+    await Promise.all(([["#dead", "here"], ["#notes", "here"], ["#settings", "left"], ["#form", "left"], ["script", "left"]] as const).map(async ([what, said]) => {
+      const { frame, reads, empty } = await open(owner, slug);
+      await reads("");
+      await (what === "script" ? frame().evaluate(() => { location.href = "https://evil.test/"; }).catch(() => {}) : frame().click(what));
+      await vi.waitFor(() => { expect(empty, what).toEqual([said]); }, 5000);
+    }));
+  }, 30_000);
+
+  it("stays with its data when a link would open another app", async () => {
+    const owner = await member(server.origin), { frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    for (const link of ["#tel", "#mail", "#app"]) await frame().click(link);
+    await pause(600);
+    expect(empty).toEqual([]);
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+  });
+
+  it("goes on answering when the frame has loaded nothing new, as an iPhone says after a refusal", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    const load = () => page.evaluate(() => { document.querySelector("iframe")!.dispatchEvent(new Event("load")); });
+    await load();
+    await vi.waitFor(() => { expect(empty).toEqual(["here"]); });
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+    // The word of a page that was so short that its load came first.
+    await frame().evaluate(() => { addEventListener("message", ({ data }) => { if (JSON.stringify(data).includes("reader-ready")) document.querySelector("h1")!.textContent = "Ready"; }); });
+    await load();
+    expect(await frame().$eval("h1", node => node.textContent)).toBe("Votes");
+    await frame().evaluate(() => { parent.postMessage({ type: "artifact:platform-navigation-ready" }, "*"); });
+    await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("Ready"); });
+    await pause(600);
+    expect(empty).toEqual(["here"]);
   });
 
   it("gives a tapped link to the app, and stays where it is", async () => {

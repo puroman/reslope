@@ -608,6 +608,40 @@ describe("the page of a library", () => {
       assert.ok(frame());
     });
 
+    it("leads to the first page of an artifact with shared data that went away, and never by itself", async () => {
+      const was = Platform.OS;
+      Platform.OS = "android";
+      try {
+        uses = ["db"];
+        await add("alex");
+        await visit("slug=a&title=A");
+        const says = (id: number, message: object) => act(async () => {
+          const { nonce } = JSON.parse(/"start":(\{.*?\})/.exec(webView.scripts.join())![1]!) as { nonce: string };
+          webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id, ...message }) } } as never);
+          await settled();
+        });
+        const asks = () => asked.filter(({ path }) => path.endsWith("/preview-address")).length;
+        const starts = new Set<string>();
+        for (const time of [1, 2, 3]) {
+          webView.scripts.length = 0;
+          await act(async () => { webView.told.onLoad!({} as never); await settled(); });
+          await says(1, { op: "shown" });
+          starts.add(/a~key\d+/.exec(webView.scripts.join())![0]);
+          // Each time under an address of its own.
+          assert.equal(starts.size, time);
+          await says(2, { op: "empty", left: true });
+          assert.match(text(), /This page isn’t here.*Go to the first page$/);
+          assert.equal(document.querySelector("iframe"), null);
+          // Once to open it, and once to know that it is still there.
+          assert.equal(asks(), 2 * time);
+          await press("Go to the first page");
+          assert.ok(document.querySelector("iframe"));
+        }
+      } finally {
+        Platform.OS = was;
+      }
+    });
+
     it("closes when its account does not have the screen any more, and asks for nothing more", async () => {
       const sam = await add("sam");
       await add("alex");
