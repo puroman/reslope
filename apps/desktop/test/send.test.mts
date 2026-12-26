@@ -1,4 +1,4 @@
-/** Send, with two real servers: one stands behind the library on this computer, and the other is the one that a person signs in to. */
+/** Send and Get, with two real servers: one stands behind the library on this computer, and the other is the one that a person signs in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -84,10 +84,10 @@ async function signIn() {
   await until(async () => (await app.ask<number[]>("order")).at(-1), "The server is not there");
   return (await app.ask<number[]>("order")).at(-1)!;
 }
-/** A new artifact in the library on this computer, or more versions of one. */
-async function publish(count: number, last?: { slug: string; versionId: string }) {
+/** A new artifact in the library on this computer, or more versions of one, also on the other server. */
+async function publish(count: number, last?: { slug: string; versionId: string }, { ask } = library) {
   for (let n = 1; n <= count; n++) {
-    const answer = await library.ask(last ? `/api/v1/artifacts/${last.slug}/versions` : "/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" },
+    const answer = await ask(last ? `/api/v1/artifacts/${last.slug}/versions` : "/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ mode: "paste", title: "Autumn plan", html: `<title>Autumn plan</title><p>${crypto.randomUUID()}</p>`, ...last && { expectedVersion: last.versionId } }) });
     const result = await answer.json();
     assert.ok(answer.ok, JSON.stringify(result));
@@ -97,7 +97,8 @@ async function publish(count: number, last?: { slug: string; versionId: string }
 }
 const askFor = (view: number, slug: string) => app.ask("run", view, `void location.assign("/api/desktop/move?artifact=${slug}")`);
 const links = () => JSON.parse(readFileSync(join(profile, "library/links.json"), "utf8")) as { link: { here: string; there: string; state: string } }[];
-const versionsThere = async (slug: string) => (await (await there.ask(`/api/v1/artifacts/${slug}/versions`)).json()).versions as { number: number }[];
+const versionsThere = async (slug: string) => (await (await there.ask(`/api/v1/artifacts/${slug}/versions`)).json()).versions as { id: string; number: number }[];
+const linkOf = (here: string) => ({ slug: links().find(({ link }) => link.here === here)!.link.there });
 /** Requests of the app that could publish something on the other server. */
 const writes = () => acme.calls.filter(({ method, path }) => method === "POST" && /\/(publications|versions|commit)$/.test(path));
 /** Lets the first versions through, and gives no answer to the one after them. */
@@ -177,6 +178,30 @@ it("shows in the library what is on a server, and opens the window from the menu
   await press("Close");
   await app.ask("run", view, `void location.assign("/")`);
   await until(async () => await word() === "Changes not sent", "The card does not say it");
+});
+
+it("gets the newest version of the server", async () => {
+  const plan = await publish(1);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  await askFor(view, plan.slug);
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  const { slug } = linkOf(plan.slug), [{ id }] = await versionsThere(slug);
+  await publish(2, { slug, versionId: id }, there);
+  await press("Close");
+  await askFor(view, plan.slug);
+  await says("Reslope has a newer version. Only the newest one comes. Older ones stay on Reslope.");
+  await press("Close");
+  await until(() => app.ask("run", view, `document.querySelector('[data-slug="${plan.slug}"] .lib-word')?.innerText === "Newer on Reslope"`), "The card does not say it");
+  await askFor(view, plan.slug);
+  const versionsHere = async () => (await (await library.ask(`/api/v1/artifacts/${plan.slug}/versions`)).json()).versions.length;
+  assert.equal(await versionsHere(), 1);
+  await press("Get newest version");
+  await says("The newest version is on " + name + ".");
+  assert.equal(await versionsHere(), 2);
+  assert.equal((await versionsThere(slug)).length, 3);
 });
 
 it("goes on with its window closed, stops when told to, and goes on from there", async () => {

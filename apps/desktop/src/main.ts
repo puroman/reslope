@@ -263,7 +263,8 @@ async function start() {
     move: async (act, value, state) => {
       switch (act) {
         case "new":
-        case "send": return moves?.send(act, state as Link["state"] || undefined, value || undefined);
+        case "send":
+        case "get": return moves?.begin(act, state as Link["state"] || undefined, value || undefined);
         case "stop": return moves?.stop();
         case "compare": return moves?.compare();
         case "pick": return moves?.pick(value ? Number(value) : undefined);
@@ -636,7 +637,7 @@ async function start() {
   /** Opens an artifact of a server in the list, for an account that is signed in if there is one. If the page with the link is not in front any more, nothing opens, also not in the browser. */
   async function openHere(address: string, inFront: () => boolean) {
     const all = (await servers.connections()).filter(connection => isArtifact(address, serverOf(connection)));
-    const signedIn = await Promise.all(all.map(async ({ id }) => !cleanUp.get(id) && !expired.has(id) && await secrets.has(id)));
+    const signedIn = await Promise.all(all.map(({ id }) => isSignedIn(id)));
     const found = all[signedIn.indexOf(true)] ?? all[0];
     if (!inFront()) return true;
     if (!found || !await servers.open(found.id)) return !inFront();

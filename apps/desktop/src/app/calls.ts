@@ -118,7 +118,7 @@ export interface Calls {
   move(act: Act, value: string, state: string): Promise<void>;
 }
 
-const acts: readonly Act[] = ["new", "send", "stop", "compare", "pick", "split", "open", "file", "close"];
+const acts: readonly Act[] = ["new", "send", "get", "stop", "compare", "pick", "split", "open", "file", "close"];
 
 export interface Bridge extends Calls {
   onState(listener: (state: State) => void): void;
