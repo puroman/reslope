@@ -17,7 +17,7 @@ import { createLocal, here, keepNamesHere, partition as herePartition } from "./
 import { nameOf } from "./names";
 import { askSignIn, askVersions, fetchIn, loadUpdate, platform } from "./network";
 import { read } from "./read";
-import { mayRequest, partition } from "./rules";
+import { isArtifact, mayRequest, partition, serverOf } from "./rules";
 import { secretFiles } from "./secrets";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
@@ -530,6 +530,7 @@ async function start() {
           if (server.view === front()) ownView.show("sign-in");
         },
         switchAccount: () => { if (server.view === front() && id !== here) ownView.show("switch-account"); },
+        openHere,
         onSidebar: () => {
           if (views.get(id) !== server || server.view !== shown) return;
           takeTheme();
@@ -579,6 +580,17 @@ async function start() {
     ownView.sendState(await state());
     // Also about the account that the person has just left, and may have read in.
     void unread.look(true);
+  }
+
+  /** Opens an artifact of a server in the list, for an account that is signed in if there is one. */
+  async function openHere(address: string) {
+    const all = (await servers.connections()).filter(connection => isArtifact(address, serverOf(connection)));
+    const signedIn = await Promise.all(all.map(async ({ id }) => !cleanUp.get(id) && !expired.has(id) && await secrets.has(id)));
+    const found = all[signedIn.indexOf(true)] ?? all[0];
+    if (!found || !await servers.open(found.id)) return false;
+    await update();
+    views.get(found.id)?.go(address);
+    return true;
   }
 
   /** Shows a server that was just added or signed in to. */
