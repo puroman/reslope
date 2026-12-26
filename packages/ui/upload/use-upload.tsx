@@ -21,7 +21,7 @@ import { useUploadLeaveGuard } from "./upload-leave-guard";
 
 /** The place of the next version, as the person saw it. The server refuses the upload once `after` is no longer the newest. */
 export interface VersionPlace { after: string; number: number; official?: number }
-export interface NextVersion extends VersionPlace { slug: string; title: string; kind: string; audience?: SharingPolicy["audience"] }
+export interface NextVersion extends VersionPlace { slug: string; title: string; kind: string }
 interface VersionList { versions: Pick<ReaderVersion, "number" | "official">[]; currentVersionId: string | null }
 
 export const nextPlace = ({ versions, currentVersionId }: VersionList): VersionPlace | undefined => currentVersionId
@@ -108,7 +108,7 @@ export function useUpload({ request, guest, account, published, renderJob }: {
     } catch (error) {
       const problem = problemFrom(error, t(version ? "Could not confirm the new version. Try again to check." : "Upload failed"));
       try {
-        if (problem.kind === "access") setAsking({ content, changed: true });
+        if (problem.kind === "access") setAsking({ content, version, changed: true });
         else if (!version || problem.kind !== "conflict") throw problem;
         else await askAgain(question);
       } catch (left) { setStopped({ problem: left as UploadProblem, sent: question }); }

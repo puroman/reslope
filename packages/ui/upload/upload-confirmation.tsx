@@ -26,23 +26,24 @@ const TIME_TO_READ = 1000;
 
 type NewPolicy = Awaited<ReturnType<typeof readNewArtifactPolicy>>;
 
-/** Says who can open the next upload. A new version keeps the access of its artifact.
+/** Says who can open the next upload. A new version keeps the access that its artifact has now, which may not be the one it had when the page was opened.
     Without an account the server decides and does not say, so nothing is promised. */
 function useReaders(guest: boolean, account: string | null | undefined, version?: NextVersion) {
   const { t, json, emailDomains } = useUi();
   const open = (audience: Audience) => audience === "login" && emailDomains.length ? t("People at {domains} will be able to open it.", { domains: emailDomains.join(", ") }) : t(READERS[audience]);
   /** Undefined until the server has answered. */
-  const [next, setNext] = useState<NewPolicy | "failed">();
-  const asks = !guest && !version && account !== null;
-  const read = useCallback(() => readNewArtifactPolicy(json, answerInTime()).catch(() => "failed" as const).then(setNext), [json]);
+  const [next, setNext] = useState<NewPolicy | Audience | "failed">();
+  const asks = !guest && (Boolean(version) || account !== null), slug = version?.slug;
+  const read = useCallback(() => (slug ? json<{ audience: Audience }>(`/api/v1/artifacts/${encodeURIComponent(slug)}/sharing?panel=1`, { signal: answerInTime() }).then(({ audience }) => audience)
+    : readNewArtifactPolicy(json, answerInTime())).catch(() => "failed" as const).then(setNext), [json, slug]);
   useEffect(() => { if (asks) void read(); }, [asks, read]);
-  const known = next === "failed" ? undefined : next;
+  const now = typeof next === "string" && next !== "failed" ? next : undefined, known = typeof next === "string" ? undefined : next;
   return {
-    text: guest ? t(READERS.private) : version ? version.audience && (version.audience === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(version.audience))
+    text: guest ? t(READERS.private) : version ? now && (now === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(now))
       : known === null ? t("Your workspace decides who will be able to open it.") : known && (known.several && known.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: known.workspace.name }) : open(known.policy.audience)),
     /** What the server compares before it publishes. */
-    access: known ? `${known.workspace.id}:${known.policy.audience}` : undefined,
-    ready: !asks || known !== undefined, failed: asks && next === "failed", read,
+    access: known ? `${known.workspace.id}:${known.policy.audience}` : now,
+    ready: !asks || known !== undefined || now !== undefined, failed: asks && next === "failed", read,
   };
 }
 
@@ -66,10 +67,11 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
   const text = <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{[
+    changed && readers.text,
     version && t("It becomes version {n} of “{title}”.", { n: version.number, title: version.title }),
     version && overtaken && t("Version {n}, published since you chose this file, stays in the list.", { n: version.number - 1 }),
     version?.official && t("Version {n} stays the official one.", { n: version.official }),
-    readers.text,
+    !changed && readers.text,
   ].filter(Boolean).join(" ")}</p>;
   return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
     title={t(changed ? "Who can open it has changed" : overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
