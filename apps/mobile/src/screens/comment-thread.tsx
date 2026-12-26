@@ -14,14 +14,14 @@ import { useSights } from "@/screens/sights";
 
 /** One thread with all that was said in it. What was on the screen for a moment counts as read. */
 export function Thread({ row: { thread, messages: { items, nextCursor } }, feed, onSee }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void }) {
-  const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { onBox, onScroll, onThing } = useSights(onSee);
-  const spot = spotOf(thread), { resolution } = thread;
+  const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onBox, onScroll, onThing } = useSights(onSee, items.map(({ id }) => id));
+  const { openLink } = useData(), spot = spotOf(thread), { resolution } = thread;
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
     <View onLayout={onBox} className="flex-1">
       <SheetScroll onScroll={onScroll} scrollEventThrottle={100}>
         {spot && <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>}
-        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} onLayout={onThing(message.id)} />)}
+        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} onLink={address => void behind(openLink(address))} onLayout={onThing(message.id)} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">
             {busy ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />
@@ -41,15 +41,15 @@ export function Thread({ row: { thread, messages: { items, nextCursor } }, feed,
   );
 }
 
-function Message({ message, reader, onLayout }: { message: CommentMessage; reader?: string | null; onLayout: (event: LayoutChangeEvent) => void }) {
-  const { openLink } = useData(), { content } = message, author = authorOf(message, reader), pictures = picturesOf(message), { short, words } = ago(message.createdAt);
+function Message({ message, reader, onLink, onLayout }: { message: CommentMessage; reader?: string | null; onLink: (address: string) => void; onLayout: (event: LayoutChangeEvent) => void }) {
+  const { content } = message, author = authorOf(message, reader), pictures = picturesOf(message), { short, words } = ago(message.createdAt);
   return (
     <View onLayout={onLayout} className="flex-row gap-3 px-5 py-3">
       <Beside {...author}>
         <View accessible accessibilityLabel={`${author.spoken}, ${words}`}><Author {...author} when={short} /></View>
         {plainText(content) !== "" && (
           <Text className={`text-[15px]/[21px] ${content.state === "visible" ? "text-foreground" : "text-text-secondary"}`}>
-            {content.state === "visible" ? <CommentText content={content} onLink={openLink} /> : plainText(content)}
+            {content.state === "visible" ? <CommentText content={content} onLink={onLink} /> : plainText(content)}
           </Text>
         )}
         {pictures && <Text className="text-[13px]/[18px] text-text-secondary">{pictures}</Text>}

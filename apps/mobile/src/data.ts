@@ -203,7 +203,8 @@ export interface Data {
   /** Opens a page in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */
-  openLink(address: string): void;
+  /** Ends when the browser over the app is closed, or on Android as soon as it is there. */
+  openLink(address: string): Promise<void>;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
