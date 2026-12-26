@@ -38,10 +38,12 @@ export const mainSharingRole = async (site: Site, userId: string | null, q: Rbac
 export const effectiveSharingDefault = (q: RbacQuery, userId: string, tenantId: string) => rules.readDefaultPolicy(q, userId, tenantId, fallback(tenantId));
 export const followedSharing = (q: RbacQuery, site: Pick<Site, "id" | "ownerId" | "tenantId">, moved?: { folderId?: string | null; withoutScope?: string }) =>
   rules.followedPolicy(q, site, fallback(site.tenantId), moved);
-/** `expected_access` names the workspace and the audience a person agreed to for a new artifact. Nothing is published for others. */
-export async function assertExpectedAccess(request: Request, tenantId: string, read: () => Promise<{ policy: SharingPolicy }>): Promise<void> {
+/** `expected_access` names the audience a person agreed to, and for a new artifact the workspace before it. Nothing is published for others. */
+export async function assertExpectedAccess(request: Request, workspace: string | null, read: () => Promise<{ policy: SharingPolicy }>): Promise<void> {
   const expected = new URL(request.url).searchParams.get("expected_access");
-  if (expected !== null && expected !== `${tenantId}:${(await read()).policy.audience}`) throw new AccessChangedError();
+  if (expected === null) return;
+  const { audience } = (await read()).policy;
+  if (expected !== (workspace === null ? audience : `${workspace}:${audience}`)) throw new AccessChangedError();
 }
 export const forkVisibilityCeiling = (source: Site, versionId: string, requested: Visibility, q: RbacQuery = rbacQuery) => rules.copyCeiling(q, source, versionId, requested);
 
