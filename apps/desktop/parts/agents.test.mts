@@ -165,3 +165,18 @@ it("sends nothing after a crash of the app, although the address is still writte
     agent.child.kill("SIGKILL");
   }
 });
+
+it("starts the library, and says what Settings needs, also when the files for agents are damaged", async () => {
+  rmSync(running, { recursive: true, force: true });
+  mkdirSync(join(running, "folder"), { recursive: true });
+  mkdirSync(join(library, "agents"), { recursive: true });
+  writeFileSync(kept("claude"), "{");
+  const app = await open();
+  assert.match(log(), /app  +Agents may look for the library at an old address: .*running\.json/);
+  assert.ok((await connected(app)).every(({ agent }) => agent !== "claude"));
+  rmSync(join(library, "agents"), { recursive: true });
+  writeFileSync(join(library, "agents"), "not a folder");
+  assert.equal((await does<LibraryFacts>(app, "library()")).folder, library);
+  rmSync(join(library, "agents"));
+  rmSync(running, { recursive: true });
+});

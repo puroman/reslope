@@ -1,6 +1,6 @@
 /** What agents get and keep, with a library that only pretends. parts/agents.test.mts has the real one. */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,13 +10,13 @@ import { createAccess } from "../src/agents/access";
 import { createBridge } from "../src/agents/bridge";
 import { listen } from "./server.mts";
 
-let library = "", tokens: { id: string; name: string; createdAt: number; lastUsedAt: number | null }[] = [], status = 0, asked: string[] = [];
+let library = "", tokens: { id: string; name: string; createdAt: number; lastUsedAt: number | null }[] = [], status = 0, asked: string[] = [], said: string[] = [];
 beforeEach(() => {
   library = mkdtempSync(join(tmpdir(), "reslope-agents-"));
-  [tokens, status, asked] = [[], 0, []];
+  [tokens, status, asked, said] = [[], 0, [], []];
 });
 afterEach(() => rmSync(library, { recursive: true, force: true }));
-const access = (command = ["/opt/bun", "bridge.mjs"]) => createAccess({ library, command, name: "reslope-here", ask: async (method, id, body) => {
+const access = (command = ["/opt/bun", "bridge.mjs"]) => createAccess({ library, command, name: "reslope-here", say: text => { said.push(text); }, ask: async (method, id, body) => {
   asked.push([method, id].filter(Boolean).join(" "));
   if (status) return { status, body: null };
   if (method === "GET") return { status: 200, body: { tokens } };
@@ -61,7 +61,48 @@ it("forgets an access whose token is gone, and can end it too", async () => {
   assert.deepEqual(kept(), []);
 });
 
+it("does not take a damaged file for an access, and lists the others", async () => {
+  const agents = access();
+  await agents.connect("codex");
+  for (const damaged of ["", "{ \"id\": \"t9\", \"tok", "null", "[]", "{}", `{ "id": "t9" }`, `{ "id": 9, "token": "ahp_9" }`]) {
+    writeFileSync(join(library, "agents/claude.json"), damaged);
+    assert.deepEqual((await agents.list()).map(({ agent }) => agent), ["codex"], damaged);
+    await assert.rejects(createBridge(join(library, "agents/claude.json"), fetch)(), /no longer connected/, damaged);
+  }
+  await agents.connect("claude");
+  assert.deepEqual((await agents.list()).map(({ agent, since }) => [agent, since]), [["claude", 5], ["codex", 5]]);
+});
+
+it("disconnects an agent also when its file cannot be removed, and never takes that file for an access", { skip: process.getuid!() === 0 }, async () => {
+  const agents = access(), folder = join(library, "agents"), path = join(folder, "codex.json");
+  await agents.connect("codex");
+  const before = readFileSync(path, "utf8");
+  chmodSync(folder, 0o500);
+  try {
+    await agents.disconnect("codex");
+    assert.deepEqual([tokens, await agents.list()], [[], []]);
+    assert.match(said.join("\n"), /codex\.json/);
+    // Also while the library does not run, and nobody can ask it.
+    status = 503;
+    assert.deepEqual(await agents.list(), []);
+    status = 0;
+    // As a backup brings it back. The library does not know this token any more.
+    writeFileSync(path, before);
+    assert.deepEqual(await agents.list(), []);
+    writeFileSync(path, before);
+  } finally { chmodSync(folder, 0o700); }
+  await agents.connect("codex");
+  assert.equal(tokens.length, 1);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).id, tokens[0].id);
+});
+
 it("leaves no token that nobody can use or end", async () => {
+  // The library has made the token by the time that its file cannot be written.
+  mkdirSync(join(library, "agents/claude.json.next"), { recursive: true });
+  await assert.rejects(access().connect("claude"));
+  assert.ok(asked.some(call => call.startsWith("DELETE ")), asked.join());
+  assert.deepEqual(tokens, []);
+  rmSync(join(library, "agents"), { recursive: true });
   writeFileSync(join(library, "agents"), "not a folder");
   await assert.rejects(access().connect("claude"));
   rmSync(join(library, "agents"));
@@ -92,7 +133,7 @@ it("sends the token only to the library itself, and never on to another address"
   try {
     await assert.rejects(post(), /no longer connected/);
     mkdirSync(join(library, "agents"));
-    writeFileSync(path, JSON.stringify({ token: "ahp_1" }));
+    writeFileSync(path, JSON.stringify({ id: "t1", token: "ahp_1" }));
     await assert.rejects(post(), /Reslope is not open/);
     writeFileSync(running, JSON.stringify({ address: `http://${name}`, pid: process.pid }));
     assert.equal((await post()).status, 200);

@@ -38,7 +38,7 @@ export function createLocal(parts: string, data: string, changed: () => void, op
   return {
     ...local,
     /** The agents that may use it. */
-    access: createAccess({ library: folder, command, name: process.platform === "darwin" ? "reslope-this-mac" : "reslope-this-computer", ask: async (method, id, body) => {
+    access: createAccess({ library: folder, command, name: process.platform === "darwin" ? "reslope-this-mac" : "reslope-this-computer", say, ask: async (method, id, body) => {
       if (local.state().is !== "running" || !answers()) throw new Error("The library does not run");
       const answer = await fetchIn(partition)(`${now}/api/v1/me/tokens${id ? "/" + encodeURIComponent(id) : ""}`, { method, credentials: "include", redirect: "error", signal: AbortSignal.timeout(10_000),
         headers: { origin: now, ...body && { "content-type": "application/json" } }, body: body && JSON.stringify(body) });

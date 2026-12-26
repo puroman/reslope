@@ -195,7 +195,7 @@ async function start() {
       const status = mac && app.getLoginItemSettings().status, login = status ? { login: status === "enabled" ? "on" : status === "requires-approval" ? "approval" : "off" } as const : {};
       if (!await local.exists()) return login;
       const home = app.getPath("home") + "/", folder = local.folder.startsWith(home) ? "~/" + local.folder.slice(home.length) : local.folder;
-      return { folder, ...await spaceOf(local.folder), ...login, agents: await local.access.list() };
+      return { folder, ...await spaceOf(local.folder), ...login, agents: await local.access.list().catch(() => undefined) };
     },
     restart: async () => { void local?.start(); },
     startWith: async choice => { void local?.start(choice); },

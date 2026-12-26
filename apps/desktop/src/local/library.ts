@@ -236,7 +236,7 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
 
     async function startServer(url: string) {
       // One that a crash has left. No other app has the library now.
-      await rm(running, { force: true });
+      await rm(running, { force: true }).catch(error => say(`Agents may look for the library at an old address: ${error.message}`));
       const address = await addressOf(folder, signal);
       signal.throwIfAborted();
       server = run("web", log, join(parts, "bin/bun"), ["app/local/local-server.mjs"], { cwd: join(parts, "server"), env: {
