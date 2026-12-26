@@ -509,14 +509,18 @@ it("keeps the refusal of a later version when a new artifact has taken the place
   expect(moves.button("Send again")).toBeTruthy();
 });
 
-it("leaves an artifact that is gone out of a round, until the person opens it", async () => {
+it("compares an artifact that is gone only in its window", async () => {
   const gone = await make(1), other = await make(1), moves = open();
   const link = (here: string, state: string) => ({ link: { here, baseUrl: home, accountId: place.accountId, there: "there-" + here, pair: { here: "a", there: "b" }, state, maySend: true } });
   await writeFile(join(library, "links.json"), JSON.stringify([link(gone, "gone-there"), link(other, "same")]));
   await moves.look();
   expect(asked.some(path => path.includes("there-" + other))).toBe(true);
   expect(asked.some(path => path.includes("there-" + gone))).toBe(false);
+  // Its reader asks for this.
   await moves.look(gone);
+  expect(asked.some(path => path.includes("there-" + gone))).toBe(false);
+  expect(moves.words()[gone]).toMatchObject({ state: "gone-there" });
+  await moves.show(gone);
   expect(asked.some(path => path.includes("there-" + gone))).toBe(true);
 });
 
