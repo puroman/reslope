@@ -3,17 +3,21 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Animated, PanResponder, Platform } from "react-native";
-import { DataProvider, type Artifact, type Audience, type Data, type Place, type Version } from "../src/data.ts";
+import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
+import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
 
 const system = Platform.OS;
+const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
+/** An older server has no comments. */
+const silent = { ...sampleComments(), who: async () => { throw refusal(404); } };
 const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
+let did: string[], root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
 
 function Page() {
   return (
@@ -25,6 +29,7 @@ function Page() {
       },
       readVersions: async () => { did.push("versions"); return typeof versions === "string" ? { ok: false, reason: versions } : { ok: true, versions }; },
       readAudience: async () => audience,
+      commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
       <ArtifactPage library={team} slug="a" title="Title of a" version={card} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
@@ -51,6 +56,7 @@ beforeEach(() => {
   Platform.OS = "ios";
   [did, opened, place, world] = [[], [artifact], { side: "right", height: 0 }, {}];
   [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
+  discussion = silent;
   Object.assign(screenReader, { on: false, at: undefined });
   viewSize = { width: 400, height: 800 };
   dropPins(team.id);
@@ -513,5 +519,69 @@ describe("who can open an artifact", () => {
       assert.equal(document.querySelector("nav h3, [role=menu] h3, h3")?.textContent, line);
       await act(async () => root.render(null));
     }
+  });
+});
+
+describe("the comments of an artifact", () => {
+  const sheet = () => document.querySelector("[role=dialog]")?.textContent;
+  /** The page, and what the server says about its comments. */
+  const visitAll = async () => { await visit(); await act(settled); };
+  const buttons = () => [...document.querySelectorAll("button, [role=button]")].map(each => each.getAttribute("aria-label")).filter(name => /unread|Comments|controls/.test(name ?? ""));
+
+  it("are said by a number on the button, and open from the controls, which go", async () => {
+    discussion = sampleComments();
+    await visitAll();
+    assert.deepEqual([buttons(), named("Show controls, 2 unread")!.textContent], [["Show controls, 2 unread"], "2"]);
+    await press("Show controls, 2 unread");
+    assert.deepEqual([buttons(), named("Comments, 2 unread")!.textContent], [["Comments, 2 unread"], "2"]);
+    await press("Comments, 2 unread");
+    await act(settled);
+    assert.match(sheet()!, /Comments4.*Sam Okafor/);
+    assert.ok(!named("Back"));
+    await press("Close");
+    assert.equal(sheet(), undefined);
+    assert.ok(named("Show controls, 2 unread"));
+  });
+
+  it("have no number if nothing is unread, and one with a plus if the server left some out", async () => {
+    const nothing = { since: 1, snapshotAt: 2, hasMore: false, messages: [], initialized: true };
+    discussion = { ...sampleComments(), unread: async () => nothing };
+    await visitAll();
+    await press("Show controls");
+    assert.deepEqual([buttons(), named("Comments")!.textContent], [["Comments"], ""]);
+    await act(async () => root.render(null));
+    discussion = { ...sampleComments(), unread: async () => ({ ...nothing, hasMore: true, messages: [{ id: "m", threadId: "t", createdAt: 2 }] }) };
+    await visitAll();
+    assert.deepEqual(buttons(), ["Show controls, 1+ unread"]);
+  });
+
+  it("have no button while the server does not let the person read them", async () => {
+    const all = sampleComments(), no: Partial<CommentServer>[] = [{ who: async () => { throw refusal(401); } }, { who: async () => { throw new Error("No route"); } },
+      { access: async scope => ({ ...await all.access(scope), canRead: false }) }, { access: async () => { throw refusal(403); } }];
+    for (const change of no) {
+      discussion = { ...all, ...change };
+      await visitAll();
+      await press("Show controls");
+      assert.deepEqual(shown(), open);
+      assert.deepEqual(buttons(), []);
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("are asked for only over a page that is there, for its version, and go with it", async () => {
+    const scopes: string[] = [], all = sampleComments();
+    discussion = { ...all, access: async scope => { scopes.push(scope.versionId); return all.access(scope); } };
+    await draw();
+    assert.deepEqual(scopes, []);
+    await comes();
+    await act(settled);
+    assert.deepEqual(scopes, ["v3"]);
+    await press("Show controls, 2 unread");
+    await press("Comments, 2 unread");
+    await act(settled);
+    assert.match(sheet()!, /Sam Okafor/);
+    await act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); });
+    assert.equal(sheet(), undefined);
+    assert.ok(!buttons().length);
   });
 });

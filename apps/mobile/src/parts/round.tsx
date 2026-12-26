@@ -5,7 +5,9 @@ import type { IconName } from "./icons";
 
 export interface RoundProps {
   icon: IconName;
+  /** What it says to a screen reader, with the number on the badge. */
   label: string;
+  badge?: string;
   onPress: () => void;
   page?: PageBehind;
   /** A screen reader goes to it when it appears. */
@@ -20,7 +22,7 @@ export interface RoundProps {
 
 /** One round button that floats over a page. It is a view of React Native with the system's look, so that it can be dragged and
     a screen reader can be sent to it. */
-export function Round({ icon, label, onPress, page, focus, tag, mirrored, alone }: RoundProps) {
+export function Round({ icon, label, badge, onPress, page, focus, tag, mirrored, alone }: RoundProps) {
   const button = useRef<HostInstance>(null), ink = useCapsuleInk(page), [pressed, setPressed] = useState(false);
   useEffect(() => { if (focus && !alone && button.current) AccessibilityInfo.sendAccessibilityEvent(button.current, "focus"); }, [focus, alone]);
   // A button that is gone after its tap does not hear that the finger was lifted.
@@ -36,7 +38,12 @@ export function Round({ icon, label, onPress, page, focus, tag, mirrored, alone 
               <Text numberOfLines={1} maxFontSizeMultiplier={2} className="text-[15px]/[20px] font-medium" style={{ color: ink }}>{tag.text}</Text>
             </Pressable>
           )}
-          {!alone && <Pressable {...press(onPress)} ref={button} accessibilityLabel={label}><View pointerEvents="none"><CapsuleIcon icon={icon} page={page} /></View></Pressable>}
+          {!alone && <Pressable {...press(onPress)} ref={button} accessibilityLabel={label}>
+            <View pointerEvents="none">
+              <CapsuleIcon icon={icon} page={page} />
+              {badge && <Text allowFontScaling={false} className={`absolute -top-1 min-w-4.5 rounded-full bg-avatar-2 px-1 text-center text-[11px]/[18px] font-semibold text-on-avatar ${mirrored ? "-left-1" : "-right-1"}`}>{badge}</Text>}
+            </View>
+          </Pressable>}
         </View>
       </Capsule>
     </View>
