@@ -75,7 +75,7 @@ describe("approving", () => {
     vi.setSystemTime(approvedAt + 300_000); // The end counts from the approval.
     const { token: secret, ...answer } = (await poll(device_code)).json, held = { scopes: ["sign-ins", "workspaces"], expiresAt: approvedAt + month };
     expect(answer).toMatchObject({ status: "approved", ...held });
-    const headers = bearer(secret), named = { id: sha256hex(secret), name: "reslope on ada-mac", ...held };
+    const headers = bearer(secret), named = { id: sha256hex(secret), name: "reslope on ada-mac", access: "full", ...held };
     expect((await send("GET", "/api/v1/auth/me", headers)).json.token).toEqual(named);
     expect((await send("GET", "/api/v1/me/tokens", ada.headers)).json.tokens).toEqual([expect.objectContaining(named)]);
     expect((await send("GET", "/api/v1/auth/me", ada.headers)).json).not.toHaveProperty("token");

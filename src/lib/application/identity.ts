@@ -5,6 +5,7 @@ import { config, dataLimits, limits } from "../config";
 import { sha256hex } from "../crypto";
 import { getPublishToken, getUser } from "../db-accounts";
 import { scopeList } from "../delegation/token-scopes";
+import { tokenAccess } from "../sign-in/credentials";
 import { presentsToken } from "../publish-token";
 import { resolveSession } from "../session";
 import { autoLoginAllowed } from "../session/preferences";
@@ -30,7 +31,7 @@ async function profile(request: Request, powers: boolean) {
   const user = { id, email, displayName, avatarUrl, ...(session?.guest && { guest: true }) };
   const token = session?.id.startsWith("pt:") && await getPublishToken(session.id.slice(3));
   const feed = new URL(request.url).searchParams.get("controls") === "feed";
-  return { user, ...(token && { token: { id: token.id, name: token.name, scopes: scopeList(token.scopes), expiresAt: token.expiresAt } }),
+  return { user, ...(token && { token: { id: token.id, name: token.name, access: tokenAccess(token.scopes), scopes: scopeList(token.scopes), expiresAt: token.expiresAt } }),
     ...features, ...(feed && { identityDigest: sha256hex(id) }), isAdmin: !!(await resolveAdmin(request, session) || powers && await tokenAdmin(session)) };
 }
 
