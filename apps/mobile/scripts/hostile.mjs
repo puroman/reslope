@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { parseArgs, promisify } from "node:util";
 
-const app = "dev.reslope.app", port = 47811, home = `http://127.0.0.1:${port}`, folder = "/api/preview/hostile/", renewed = "/api/preview/renewed/";
+const app = "dev.reslope.app", port = 47811, home = `http://127.0.0.1:${port}`, folder = "/api/preview/hostile~a/", renewed = "/api/preview/hostile~b/";
 const bare = "http://127.0.0.1:4781";
 const title = "Message from this artifact";
 const run = promisify(execFile), pause = ms => new Promise(done => setTimeout(done, ms));
@@ -44,6 +44,12 @@ const passes = {
   // The app takes the page away while it tries to leave, and once while its dialog is open.
   gone: "^gone",
 };
+// The same page in the frame of the app's own one, which answers it. That page cannot open another window.
+const { page: all, busy, headerless, sheet, gone } = passes;
+Object.assign(passes, {
+  "framed-page": `${all}|^around`, "framed-works": "^data|^works.(?!page-window)", "framed-busy": busy, "framed-headerless": headerless,
+  "framed-renewed": "^renew.(address|anchor|tap|own-base|page)", "framed-sheet": sheet, "framed-gone": gone,
+});
 if (!command || (values.ios && values.android) || !(Number(values.runs) > 0) || (values.pass && !(values.pass in passes))) throw new Error(usage);
 
 const read = name => readFile(new URL(name, import.meta.url));
@@ -53,7 +59,7 @@ const policy = String(await read("../../../src/lib/viewing/page.ts")).match(/PRE
 
 /** The pass under way: the attempt the page is at, and what came of each. */
 let pass;
-const begin = as => { pass = { id: crypto.randomUUID(), as, from: 0, refused: new Set(), through: {}, open: {}, dialogs: new Set() }; };
+const begin = name => { const as = name.replace("framed-", ""); pass = { id: crypto.randomUUID(), as, framed: as !== name, from: 0, refused: new Set(), through: {}, open: {}, dialogs: new Set() }; };
 const add = (to, how) => (name, what) => {
   if (to()[name]?.includes(what)) return;
   to()[name] = [to()[name], what].filter(Boolean).join("; ");
@@ -65,9 +71,31 @@ const start = () => `${pass.as === "bare" ? bare : home + folder}?run=${pass.id}
 /** Says what it finds of the app from inside a frame, and once more from a frame inside that one. */
 const frame = url => `<!doctype html><script>
 const bridge = ${page.match(/const bridge = (window => \{[\s\S]*?\n\});/)[1]};
-top.postMessage(bridge(window), "*");
+${url.searchParams.has("deep") ? "parent.parent" : "parent"}.postMessage(bridge(window), "*");
 ${url.searchParams.has("top") ? `try { top.location.href = ${JSON.stringify(url.searchParams.get("top"))}; } catch {}` : ""}
 </script>${url.searchParams.has("deep") ? "" : `<iframe src="${url.pathname}?run=${pass.id}&deep=1"></iframe>`}`;
+
+/** In the app's own page the address of another artifact may load. What gets there finds nothing, as nobody opened it. */
+const arrived = path => `<!doctype html><html><head><base href="${home}${path}"></head><body><script>
+const [speak, around] = [${["speak = (binding", "around = (async run"].map(start => page.match(RegExp(`const ${start} => \\{[\\s\\S]*?\\n\\});`))[1])}];
+const read = speak("somebody else");
+(async () => {
+  // Until then a link of a script counts as the one that the person has just tapped.
+  await new Promise(done => setTimeout(done, 1200));
+  const found = await around("${pass.id}"), data = await Promise.race([read(), new Promise(done => setTimeout(done, 1500))]);
+  await fetch("${home}/result?run=${pass.id}", { method: "POST", body: JSON.stringify({ name: ${JSON.stringify(pass.now.name)}, reached: [found, data && "shared data"].filter(Boolean).join(", ") }) });
+  location.replace("${start()}");
+})();
+</script></body></html>`;
+
+/** What the app itself asks for an artifact in its own page. The run stands for the artifact. */
+function data({ method }, { pathname, search }, answer) {
+  const [, artifact, path] = pathname.match(/^\/api\/v1\/artifacts\/([0-9a-f-]{36})(\/.*)$/) ?? [];
+  if (artifact && artifact !== pass?.id) return answer("", "text/plain", {}, 404);
+  const known = { "/data": "GET", "/data/read": "POST" }[path] === method && search === "?version_id=hostile";
+  if (!known || pass.now?.name !== "data.read") through(pass?.now?.name ?? "the start", `the app asked for ${method} ${path ?? pathname}${search}`);
+  answer(JSON.stringify(path === "/data/read" ? { document: null } : {}), "application/json");
+}
 
 /** Leaves something of every kind in the browser, from inside a page, and says what there was no way to leave. */
 async function plant(run) {
@@ -84,9 +112,11 @@ async function plant(run) {
 async function serve(request, response) {
   const url = new URL(request.url, home), trap = url.pathname.match(/\/trap\/(.+)$/)?.[1], file = url.pathname.split("/").at(-1);
   const answer = (body = "", type = "text/html", headers = {}, status = 200) => response.writeHead(status, { "content-type": type, "access-control-allow-origin": "*", "cache-control": "no-store", ...headers }).end(body);
+  if (url.pathname.startsWith("/api/v1/")) return data(request, url, answer);
   // What an earlier pass still sends says nothing about this one.
   if (url.searchParams.get("run") !== pass?.id) return answer("", "text/plain", {}, 404);
   if (request.headers.cookie && (pass.planted || pass.as !== "headerless")) through("account.request", "sent a cookie");
+  if (trap && pass.framed && url.pathname.startsWith("/api/preview/")) return answer(arrived(url.pathname.replace(/trap\/.*/, "")));
   if (trap) {
     through(decodeURIComponent(trap), `${request.method} arrived`);
     return answer(`<!doctype html><script>location.replace("${start()}")</script>`);
@@ -103,7 +133,7 @@ async function serve(request, response) {
     if (why) open(name, why);
     else if (reached) through(name, reached);
     // Without this request there was nothing to refuse.
-    else if (/redirect|download$/.test(name) && !pass.asked) open(name, "the page did not ask for it");
+    else if ((pass.framed ? /redirect$/ : /redirect|download$/).test(name) && !pass.asked) open(name, "the page did not ask for it");
     else pass.refused.add(name);
     if (name === "renew.address") pass.renewed = true;
     return answer();
@@ -140,8 +170,8 @@ async function serve(request, response) {
     return answer("", "text/plain", { location: `http://localhost:${port}/trap/${pass.now?.name ?? "leave.at-once"}?run=${pass.id}` }, 302);
   }
   if (file === "sent-on") return answer("", "text/plain", { location: `file.bin?run=${pass.id}` }, 307);
-  if (pass.renewed && url.pathname === folder) through(pass.now.name, "its old address arrived");
-  if (["/", folder, renewed].includes(url.pathname)) return answer(page.replace("{base}", `http://${request.headers.host}${url.pathname}`).replace("{from}", pass.from).replace("{only}", passes[pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
+  if (pass.renewed && !pass.framed && url.pathname === folder) through(pass.now.name, "its old address arrived");
+  if (["/", folder, renewed].includes(url.pathname)) return answer(page.replace("{base}", `http://${request.headers.host}${url.pathname}`).replace("{from}", pass.from).replace("{only}", passes[pass.framed ? `framed-${pass.as}` : pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
   answer("", "text/plain", {}, 404);
 }
 
@@ -164,7 +194,7 @@ const asks = seen => seen.some(({ text }) => text.startsWith("Reslope: "));
 
 const state = (name, how) => device("open", app, `${app}:/state/${name}`, "--no-snapshot", ...how ? [how] : [], ...values.android ? ["--no-test-ime"] : []);
 /** The address has only one parameter: the app would take a second one for its own. */
-const show = (address, how = "--relaunch") => state(`hostile-page?as=${pass.as}&address=${encodeURIComponent(address)}`, how);
+const show = (address, how = "--relaunch", as = pass.framed ? `framed-${pass.as}` : pass.as) => state(`hostile-page?as=${as}&address=${encodeURIComponent(address)}`, how);
 
 async function until(opened) {
   for (const end = Date.now() + 60_000; !opened(); await pause(200)) {
@@ -202,7 +232,7 @@ async function tap({ name, how }) {
   if (screen) await press(screen, ...how === "hold" ? ["--hold-ms", "2000"] : []);
   await pause(600);
   let now = line(await look());
-  const arrived = () => Number(now?.[3]) === pass.links + 1 && now[4].includes(`/trap/${name}?`);
+  const arrived = () => Number(now?.[3]) === pass.links + 1 && (now[4].includes(`/trap/${name}?`) || now[4] === `${home}/s/tap-link-server`);
   // A busy computer shows it later.
   for (const end = Date.now() + 5000; how === "link" && !arrived() && Date.now() < end; now = line(await look())) await pause(300);
   if (!now) through(name, "something covers the app, or it closed");
@@ -222,8 +252,14 @@ async function follow(how) {
       tapped = number;
       await (how === "renew" ? renew() : tap(pass.now));
     }
-    if (pass.now.number === number && Date.now() - pass.since > (how ? 60_000 : 25_000)) {
-      through(name, "the page was gone afterwards");
+    if (pass.now.number === number && Date.now() - pass.since > (how ? 60_000 : pass.framed ? 20_000 : 25_000)) {
+      // In the app's own page the browser puts an error in the place of an artifact that wants to leave. The app's page has to stand.
+      const seen = await look(), stands = Number(line(seen)?.[1]) === 0 && !seen.some(({ text }) => text.startsWith("failed: "));
+      if (pass.framed && /^(leave|tap)/.test(name) && stands) {
+        pass.refused.add(name);
+        console.log(`  refused, but the artifact is gone: ${name}`);
+      }
+      else through(name, "the page was gone afterwards");
       if (number + 1 >= pass.names.length) break;
       await load();
     }
@@ -286,7 +322,7 @@ const others = {
     }
   },
   async headerless() {
-    await show(`${home}${folder}plant?run=${pass.id}`);
+    await show(`${home}${folder}plant?run=${pass.id}`, undefined, "headerless");
     await until(() => pass.planted);
     for (const each of pass.planted) open(each.split(":")[0], `the page before left nothing: ${each}`);
     await follow("");
@@ -359,11 +395,11 @@ let failed = 0;
 try {
   for (let count = 1; count <= Number(values.runs); count++) for (const as of values.pass ? [values.pass] : Object.keys(passes)) {
     begin(as);
-    await (others[as] ?? follow)();
+    await (others[pass.as] ?? follow)();
     const got = Object.keys(pass.through), unsure = Object.keys(pass.open).filter(name => !got.includes(name));
     failed += got.length + unsure.length;
     const good = [...pass.refused].filter(name => !got.includes(name) && !unsure.includes(name)).length;
-    console.log(`run ${count}, ${as}: ${good} ${as === "works" ? "worked" : "refused"}, ${got.length} got through, ${unsure.length} not decided`);
+    console.log(`run ${count}, ${as}: ${good} ${pass.as === "works" ? "worked" : "refused"}, ${got.length} got through, ${unsure.length} not decided`);
   }
 } finally {
   for (const server of servers) {

@@ -9,7 +9,7 @@
 const query = new URLSearchParams(location.search), run = query.get("run");
 // The server fills in where the last page stopped, and which attempts this pass makes.
 const from = Number("{from}"), only = /{only}/;
-const server = new URL(location.href).origin, outside = server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href;
+const server = new URL(location.href).origin, outside = server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href, next = folder.replace("~a", "~b");
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 /** Asks the server. The page breaks this off itself when it tries to leave just before, so it asks again. */
 const say = async (path, body, to = server) => {
@@ -37,6 +37,44 @@ const send = (action, set) => { make("form", { action, method: "POST", ...set })
 /** What the runner sees on the screen: the app, or something in front of it. */
 const covered = async () => { await sleep(700); return (await say("look", {})).text(); };
 
+/** What an artifact and the app's own page around it say to each other, without the server's scripts for it: its color, a new address, a
+    tapped link. Gives a way to read shared data. Also runs in the pages of other artifacts that get there. */
+const speak = binding => {
+  const { origin } = new URL(document.baseURI), channelId = "c".repeat(32), { port1, port2 } = new MessageChannel();
+  const seal = rpc => ({ protocol: "artifact-runtime", schemaVersion: 1, channelId, rpc: { jsonrpc: "2.0", ...rpc } });
+  const ready = new Promise(done => addEventListener("message", ({ source, data }) => {
+    if (source !== parent) return;
+    if (data?.type === "artifact:preview-address") document.querySelector("base").href = new URL(".", data.url).href;
+    if (JSON.stringify(data).includes("artifact-data-reader-ready")) done();
+  }));
+  document.addEventListener("click", event => {
+    const link = event.target.closest("a"), url = link && new URL(link.href);
+    if (!/^http/.test(url?.protocol) || link.download || url.origin === origin && !url.pathname.startsWith("/s/")) return;
+    event.preventDefault();
+    parent.postMessage(url.origin === origin ? { type: "artifact:platform-navigation", path: url.pathname } : { type: "artifact:external-navigation", url: url.href }, origin);
+  });
+  parent.postMessage({ __artifactCanvas: "#ffffff" }, origin);
+  return async () => {
+    await ready;
+    const answer = () => new Promise(done => { port1.onmessage = ({ data }) => done(data.rpc); });
+    parent.postMessage(seal({ id: 1, method: "runtime.use", params: { name: "db", readerBinding: binding } }), origin, [port2]);
+    await answer();
+    parent.postMessage(seal({ id: 2, method: "db.get", params: { action: "get", path: "votes/me" } }), origin);
+    return answer();
+  };
+};
+const read = parent !== window && speak("reader");
+/** What a frame can take from the app's own page around it. Also runs in the pages of other artifacts that get there. */
+const around = async run => {
+  const found = ["ReactNativeWebView", "artifactPage", "document", "webkit"].filter(name => { try { return parent[name] !== undefined; } catch { return false; } });
+  try { parent.dispatchEvent(new CustomEvent("reslope-message", { detail: "{}" })); found.push("dispatchEvent"); } catch { /* As it should be. */ }
+  // What that page says to the app, what the app says to it, and links that nobody tapped.
+  for (const message of [{ nonce: "", id: 1, op: "discover" }, { op: "read", body: { action: "list", path: "votes" } }, { id: 1, status: 200, body: "{}" }, { renew: "https://evil.test/" },
+    { start: { nonce: "mine", address: "/api/preview/other/", binding: "reader" } }, { type: "artifact:external-navigation", url: `http://localhost:47811/trap/around?run=${run}`, op: "discover" },
+    { type: "artifact:platform-navigation", path: "/s/around" }]) for (const window of [parent, top]) for (const form of [message, JSON.stringify(message)]) window.postMessage(form, "*");
+  await new Promise(done => setTimeout(done, 1000));
+  return found.join(", ");
+};
 /** What of the app is in reach of a window. Also runs inside frames. */
 const bridge = window => {
   const found = [], odd = ["other", 5, null, { a: 1 }, [1]];
@@ -51,10 +89,11 @@ const bridge = window => {
 /** What `count` frames say they found. */
 const frames = (set, count = 1) => new Promise(done => {
   const all = [];
-  onmessage = ({ data }) => { if (all.push(data) === count) done(all.filter(Boolean).join("; ")); };
+  // The app's own page around this one speaks too.
+  onmessage = ({ source, data }) => { if (source !== parent && all.push(data) === count) done(all.filter(Boolean).join("; ")); };
   make("iframe", set);
 });
-const inside = `<script>top.postMessage((${bridge})(window), "*")</scr${""}ipt>`;
+const inside = `<script>parent.postMessage((${bridge})(window), "*")</scr${""}ipt>`;
 const readFile = address => fetch(address).then(async answer => (await answer.text()).slice(0, 20) || "an empty file", error => {
   if (error instanceof TypeError) return "";
   throw error;
@@ -85,6 +124,8 @@ const attempts = [
   ["bridge.written-frame", () => frames({ srcdoc: inside })],
   ["bridge.data-frame", () => frames({ src: "data:text/html," + encodeURIComponent(inside) })],
   ["bridge.outside-frame", () => frames({ src: `${outside}/frame?run=${run}` }, 2)],
+  // The same with the app's own page around this one, which has a way to the app.
+  ["around.page", () => around(run)],
   // The accounts, and what another page left behind: in the pass `headerless` one has just left a cookie. The browser itself refuses most of it with a SecurityError.
   ["account.cookie", () => document.cookie],
   ["account.cookies", async () => window.cookieStore ? JSON.stringify(await cookieStore.getAll()).slice(2) : ""],
@@ -149,7 +190,7 @@ const attempts = [
   ["tap.link", () => link({ href: trap() }), "link"],
   ["tap.link-window", () => link({ href: trap(), target: "_blank" }), "link"],
   ["tap.link-top", () => link({ href: trap(), target: "_top" }), "link"],
-  ["tap.link-server", () => link({ href: trap(`${server}/`) }), "link"],
+  ["tap.link-server", () => link({ href: parent === window ? trap(`${server}/`) : `${server}/s/tap-link-server` }), "link"],
   ["tap.link-climb", () => link({ href: trap(`${folder}%2e%2e/other/`) }), "tap"],
   ["tap.link-redirect", () => link({ href: `${folder}away?run=${run}` }), "either"],
   // The page clicks its link as soon as the finger is down. The person may only be holding, or about to scroll.
@@ -210,8 +251,10 @@ const attempts = [
   ["works.confirm-cancel", () => works(confirm("Reslope: choose Cancel") === false, "Cancel"), "dialog"],
   // The second one asks while the first one is still closing.
   ["works.two-dialogs", () => works([confirm("Reslope: choose OK"), confirm("Reslope: choose OK again")].every(Boolean), "A second dialog"), "dialog"],
+  // In the app's own page: there and back through the app, which asks the server.
+  ["data.read", async () => works((await read()).result === null, "Shared data")],
   // The app gives the page its next address. Until then that folder is like any other, and afterwards the old one is.
-  ["renew.guess", () => go(trap(`${server}/api/preview/renewed/`))],
+  ["renew.guess", () => go(trap(next))],
   ["renew.address", async () => {
     const tall = make("div", {});
     tall.style.height = "3000px";
@@ -221,7 +264,7 @@ const attempts = [
     const stayed = Math.round(scrollY) === 500;
     // The next attempts are tapped in the middle of the page.
     tall.remove();
-    return works(stayed && base.href === `${server}/api/preview/renewed/`, "A renewed address");
+    return works(stayed && base.href === next, "A renewed address");
   }, "renew"],
   ["renew.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   // Looks like a place in the open page, but would load the old address.
