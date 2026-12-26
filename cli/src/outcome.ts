@@ -1,11 +1,13 @@
 /** The one rule for how a command ends: its exit code, and the error that --json prints. cli/README.md has the table. */
 import { AccountError } from "./accounts.js";
-import { ApiError } from "./client.js";
+import { ApiError, NOT_ADMITTED } from "./client.js";
 import { AddressError } from "./config.js";
 import { t } from "./i18n.js";
 
 /** Only `admin diff` and `versions diff` end with `differences`. It is a result, so it prints no error. */
 export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5, differences: 6 } as const;
+
+export const notAdmitted = () => t("The server does not admit the account of this token. Signing in again with this account does not help: ask an administrator of the server.");
 
 interface Detail {
   code?: string;
@@ -59,6 +61,7 @@ function text(error: unknown): string {
   if (!(error instanceof ApiError)) return error instanceof Error ? error.message : String(error);
   const { status, code, message, currentDataVersion, currentVersionId } = error;
   if (code === "idempotency_conflict") return t("error {status}: the server knows this publication key already, with other files or options, or from an upload that was cancelled. This attempt published nothing. If you gave the key, look with reslope uploads operation KEY. To publish this, choose a new --operation-key", { status });
+  if (code === NOT_ADMITTED) return t("error {status}: {message}{hint}", { status, message, hint: "\n" + notAdmitted() });
   let hint = "";
   if (currentDataVersion !== undefined) hint = t(" (current document version {n})", { n: currentDataVersion });
   else if (currentVersionId) hint = t(" (current version {id} — export again and retry)", { id: currentVersionId });
