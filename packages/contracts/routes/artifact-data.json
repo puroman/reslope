@@ -87,6 +87,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Artifact or version unavailable, or shared data disabled.",
             "content": {
@@ -211,6 +214,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "404": {
             "description": "Artifact or version unavailable, or shared data disabled.",
@@ -377,6 +383,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "404": {
             "description": "Artifact or version unavailable, or shared data disabled.",
@@ -561,6 +570,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "403": {
             "description": "Invalid origin, invalid page write binding, or insufficient page write access.",
@@ -749,6 +761,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "403": {
             "description": "Data manager access or a valid request origin is required.",
             "content": {
@@ -886,6 +901,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "403": {
             "description": "Data manager access or a valid request origin is required.",
             "content": {
@@ -1022,6 +1040,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "403": {
             "description": "Data manager access or a valid request origin is required.",
