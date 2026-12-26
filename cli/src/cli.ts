@@ -608,7 +608,7 @@ function publishing(s: Session) {
     .addHelpText("after", t("Tags, card and folder are checked first, and saved right after the content. If one of them is not saved, the exit code is 5 and the message has a command for each that finishes it. A repeated publication does not replace them: it says what is not as you asked."))
     .action(async (target: string, flags: PublicationFlags & FilingFlags) => {
       if (flags.official && flags.draft) usage("Draft and Official cannot be set together");
-      if (flags.visibility && flags.share) usage("--visibility changes main-link access. Create an independent link with reslope share after publishing.");
+      if (flags.visibility && flags.share) usage("--visibility changes main-link access. Create an independent link with reslope access links create after publishing.");
       const asked = await readFiling(target, flags), c = client(), opts = await options(flags), file = asked && await prepareFiling(s, c, asked, flags.operationKey);
       const result = target === "-" ? await publishHtml(c, await io.stdin(), { ...opts, onProgress: undefined }) : await publishPath(c, target, opts);
       const { site, siteUrl, readerUrl, route, share, shareError } = result;
@@ -670,7 +670,7 @@ function publishing(s: Session) {
     .action(async (slug: string, path: string | undefined, flags: PublicationFlags) => {
       const { expectedVersion, visibility, title, operationKey, description, official } = flags;
       if (!path && flags.capabilities === undefined) {
-        if (visibility) usage("--visibility requires a replacement path. To change access alone, use reslope visibility <slug> <state>.");
+        if (visibility) usage("--visibility requires a replacement path. To change access alone, use reslope access <slug> <state>.");
         if ((!title?.trim() && description === undefined) || expectedVersion || official) usage("Without a path, supply --title and/or --description and omit --expected-version and --official");
         const c = client();
         const renamed = title?.trim() ? await c.rename(slug, title) : undefined;
