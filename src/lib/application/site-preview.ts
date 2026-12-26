@@ -1,7 +1,7 @@
 // The picture an artifact shows in the feed: read it, choose one, or go back to the automatic one.
 import { errorResponse, json, privateJson } from "@/lib/api-http";
 import { withPermissionCommit } from "@/lib/authorized-commit";
-import { requirePermission } from "@/lib/authz";
+import { requireVisiblePermission } from "@/lib/authz";
 import { BadRequestError } from "@/lib/errors";
 import { checkPreviewLayout } from "@/lib/preview-layout";
 import { publicationEffect } from "@/lib/publication-effect-context";
@@ -41,7 +41,7 @@ async function change(request: Request, context: Context): Promise<Response> {
   const view = await getSiteView((await context.params).slug);
   if (!view) return json({ error: "site not found" }, 404);
   const siteId = view.site.id;
-  await requirePermission(request, view.site, "site.rename");
+  await requireVisiblePermission(request, view.site, "site.rename");
   await assertMutationOrigin(request, view.site);
   if (view.site.kind === "document") throw new BadRequestError("documents keep their cover; a custom preview is for pages, sites and packages");
   const chosen = request.method === "DELETE" ? null : previewInputSchema.parse(await request.json());
