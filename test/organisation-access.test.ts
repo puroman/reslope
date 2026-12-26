@@ -256,3 +256,36 @@ it("adds nobody by ID alone, and says whom an address alone added", async () => 
   const added = await add();
   expect(await added.json()).toEqual({ ok: true, userId: person.id });
 });
+
+/** The address changes hands after the request has arrived, just before its transaction. */
+function moveAddress(from: { id: string; email: string }, to: { id: string }) {
+  const transaction = db.rbacTransaction;
+  return vi.spyOn(db, "rbacTransaction").mockImplementationOnce(async work => {
+    await db.rbacQuery("UPDATE users SET email=NULL WHERE id=$1", [from.id]);
+    await db.rbacQuery("UPDATE users SET email=$2 WHERE id=$1", [to.id, from.email]);
+    return transaction(work);
+  });
+}
+
+it("adds who has the address at the moment of the change, and nobody if the named account has lost it", async () => {
+  for (const named of [false, true]) {
+    const { person, put, role } = await membership(), heir = await account();
+    const moved = moveAddress(person, heir);
+    const added = await put({ email: person.email, role: "admin", ...named && { userId: person.id } });
+    expect(moved).toHaveBeenCalledOnce();
+    moved.mockRestore();
+    expect([added.status, await added.json()]).toMatchObject(named ? [404, { code: "user_not_found" }] : [200, { userId: heir.id }]);
+    expect(await role()).toBeNull();
+  }
+});
+
+it("gives a new workspace to who has the address at the moment it is created", async () => {
+  const person = await account(), heir = await account();
+  const moved = moveAddress(person, heir);
+  const created = await call(path, operator, "POST", { slug: slug(), name: "Team", adminEmail: person.email });
+  expect(moved).toHaveBeenCalledOnce();
+  moved.mockRestore();
+  expect(created.status).toBe(201);
+  const { members } = await (await call(path + "/" + (await created.json()).id + "/members", operator)).json();
+  expect(members).toMatchObject([{ user_id: heir.id, role: "admin" }]);
+});
