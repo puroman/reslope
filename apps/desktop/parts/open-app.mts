@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
-import electron from "electron";
+import { quietElectron } from "./quiet-electron.mts";
 
 /** Starts the built app with a library from `parts`. All that it writes is in `profile`, which needs a short path for the sockets. */
-export const openApp = (profile: string, parts: string, ...more: string[]) => openProgram(String(electron), profile, [join(import.meta.dirname, "../test/app.mjs"), "--local-parts=" + parts, ...more]);
+export const openApp = (profile: string, parts: string, ...more: string[]) => openProgram(quietElectron(), profile, [join(import.meta.dirname, "../test/app.mjs"), "--local-parts=" + parts, ...more]);
 
 /** The same for a packed app, which starts through test/app.mjs too. */
 export function openProgram(program: string, profile: string, values: string[] = [], env = {}) {
