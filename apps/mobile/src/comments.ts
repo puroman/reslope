@@ -5,7 +5,7 @@ import { scopeQuery } from "@reslope/ui/comments/core/view";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { inMemory, readPicture, within } from "@/artifacts";
-import { readAccess, readDiscussion, readReplies, readThread, readThreads, readUnread } from "@/comment-answers";
+import { readAccess, readDiscussion, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
 
 /** So many threads at a time, each with its first 30 comments of at most 10,000 characters. In Chinese that is 9 MB, and with everything
@@ -25,9 +25,9 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
       throw error;
     }
   }
-  const ask = <T>(path: string, read: (said: unknown) => T, query: Record<string, string> = {}, body?: object) => asked(async stop => {
+  const ask = <T>(path: string, read: (said: unknown) => T, query: Record<string, string> = {}, body?: object, method = "POST") => asked(async stop => {
     const response = await fetchFor(library.id)(`${artifact}${path}?${new URLSearchParams(query)}`.replace(/\?$/, ""), {
-      signal: stop, headers: { accept: "application/json", ...(body && { "content-type": "application/json" }) }, ...(body && { method: "POST", body: JSON.stringify(body) }),
+      signal: stop, headers: { accept: "application/json", ...(body && { "content-type": "application/json" }) }, ...(body && { method, body: JSON.stringify(body) }),
     });
     if (response.status !== 200) throw new ArtifactApiError(response.status, "The server refused a question about comments");
     const bytes = await readBytes(response, answerSize);
@@ -47,6 +47,7 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     list: ({ query }, cursor) => ask("/comments", readThreads, { ...query, limit: String(threads), ...(cursor && { cursor }) }),
     thread: id => ask(thread(id), readThread),
     replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
+    setStatus: ({ thread: { id, revision } }, status) => ask(`${thread(id)}/status`, readStatus, {}, { expectedRevision: revision, status }, "PATCH"),
     unread: scope => ask("/comments/unread", readUnread, history(scope)),
     markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
     picture: (id, gone) => within(60_000, gone, async stop => {
