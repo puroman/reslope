@@ -33,6 +33,8 @@ export const errorText = cn("m-0 text-destructive wrap-anywhere", bodyText);
 
 /** Cards and sheets over the page. Readers write in them, so nothing shines through. */
 export const cardSurface = "border border-border bg-card text-foreground shadow-(--shadow-lg)";
+/** What scrolls in the sheet does not count for its lowest height. */
+export const givesWay = "[[data-mode=sheet]:not([data-detent=typing])_&]:basis-0";
 /** A sheet at the bottom of a phone, above an on-screen keyboard. */
 export const sheetPlace = "fixed inset-x-0 top-auto bottom-[var(--comment-keyboard-inset,0px)] rounded-t-2xl border-b-0";
 
