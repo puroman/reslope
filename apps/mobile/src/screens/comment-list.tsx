@@ -3,7 +3,7 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import { statusOf, type DiscussionFeed, type FeedState } from "@reslope/ui/comments/core/feed";
 import type { Composer } from "@reslope/ui/comments/core/composer";
 import { pinOf } from "@reslope/ui/comments/core/overview";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
 import type { Library } from "@/data";
@@ -14,7 +14,7 @@ import { Icon } from "@/parts/icon";
 import type { IconName } from "@/parts/icons";
 import { Loading } from "@/parts/loading";
 import { Message } from "@/parts/message";
-import { Sheet } from "@/parts/sheet";
+import { Sheet, SheetScroll } from "@/parts/sheet";
 import { Author, authorOf, Beside, picturesOf, Spot, spotOf } from "@/screens/comment-parts";
 import { CommentText, plainText } from "@/screens/comment-text";
 import { Thread } from "@/screens/comment-thread";
@@ -57,10 +57,16 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
   const from = old?.selected ? resolved : feed, there = old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
   const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
   const mayBegin = list?.access?.canCreate === true;
+  const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), seen = useRef<string>(undefined);
+  /** Once for each comment: later it is where the list has it. */
+  const onSent = (y: number) => {
+    if (seen.current !== sent) scroll.current?.scrollTo({ y });
+    seen.current = sent;
+  };
   const footer = thread ? from && composer && isOpen && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
     : shown && feed && fresh && (mayBegin || begins) && <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} />;
   return (
-    <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} testID={testID} over={thread && from ? {
+    <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
       back: t("Back to comments"), onBack: () => comments.choose(from, null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} load={comments.picture} footer={Boolean(footer)} sent={sent} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
     } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
@@ -76,7 +82,7 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
                   <Text className="text-base font-medium text-accent-text">{countText(t, list.arrived, "{n} new comment", "{n} new comments")}</Text>
                 </Pressable>
               )}
-              <Rows feed={feed} status="open" onChoose={comments.choose} unread={new Set(unread.map(({ threadId }) => threadId))} />
+              <Rows feed={feed} status="open" onChoose={comments.choose} unread={new Set(unread.map(({ threadId }) => threadId))} sent={sent} onSent={onSent} />
               {isBare(list) && (!withResolved || isBare(old)) && <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")} />}
               {withResolved && resolved && !isBare(old) && (
                 <>
@@ -113,11 +119,15 @@ function Missing({ name, problem, again }: { name: string; problem?: unknown; ag
 }
 
 /** The rows that are there, and the way to those that are not. A thread that has changed its status waits for the other list. */
-function Rows({ feed, status, onChoose, unread }: { feed: DiscussionFeed; status: "open" | "resolved"; onChoose: Props["comments"]["choose"]; unread?: ReadonlySet<string> }) {
+function Rows({ feed, status, onChoose, unread, sent, onSent }: { feed: DiscussionFeed; status: "open" | "resolved"; onChoose: Props["comments"]["choose"]; unread?: ReadonlySet<string>; /** The last comment of this person, and what hears where it is. */ sent?: string; onSent?: (y: number) => void }) {
   const { rows: all, access, hasMore, loading, problem } = useFeedState(feed)!, rows = all.filter(({ thread }) => thread.resolution.status === status);
   return (
     <>
-      {rows.map(row => <Row key={row.thread.id} row={row} reader={access?.userId} unread={unread?.has(row.thread.id)} onPress={() => onChoose(feed, row)} />)}
+      {rows.map(row => {
+        const isSent = Boolean(sent) && row.messages.items[0]?.id === sent;
+        // Made anew once it is that one, because only a new row says where it is.
+        return <Row key={isSent ? "sent" : row.thread.id} onPlace={isSent ? onSent : undefined} row={row} reader={access?.userId} unread={unread?.has(row.thread.id)} onPress={() => onChoose(feed, row)} />;
+      })}
       {problem ? <View className="px-5"><Again text={t("Some comments didn’t load.")} onPress={() => void feed.refresh()} /></View>
         : (hasMore || loading && !rows.length) && (
           <View className="min-h-12 justify-center px-5">
@@ -130,12 +140,12 @@ function Rows({ feed, status, onChoose, unread }: { feed: DiscussionFeed; status
 }
 
 /** The first comment of a thread, with where it is and what came of it. */
-function Row({ row, reader, unread = false, onPress }: { row: CommentThreadDetail; reader?: string | null; unread?: boolean; onPress: () => void }) {
+function Row({ row, reader, unread = false, onPress, onPlace }: { row: CommentThreadDetail; reader?: string | null; unread?: boolean; onPress: () => void; onPlace?: (y: number) => void }) {
   const [first] = row.messages.items, spot = spotOf(row.thread), { short, words } = ago(row.thread.createdAt), { replies, more } = pinOf(row), author = authorOf(first, reader);
   const notes = [picturesOf(first), more ? t("{n} replies", { n: `${replies}+` }) : replies > 0 && countText(t, replies, "1 reply", "{n} replies")].filter(Boolean).join(" · ");
   const text = first ? plainText(first.content) : "";
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} accessibilityLabel={[author.spoken, words, unread && t("Unread"), spot, text, notes].filter(Boolean).join(", ")} className="flex-row gap-3 px-5 py-3 active:bg-bg-active">
+    <Pressable accessibilityRole="button" onPress={onPress} onLayout={onPlace && (({ nativeEvent: { layout } }) => onPlace(layout.y))} accessibilityLabel={[author.spoken, words, unread && t("Unread"), spot, text, notes].filter(Boolean).join(", ")} className="flex-row gap-3 px-5 py-3 active:bg-bg-active">
       <Beside {...author}>
         <Author {...author} when={short} unread={unread} />
         {spot && <Spot>{spot}</Spot>}

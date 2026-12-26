@@ -1,3 +1,4 @@
+import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
@@ -72,6 +73,12 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
     setChoosing(false);
     say(n === undefined ? t("Couldn’t open that version") : t("Couldn’t open version {n}", { n }));
   };
+  /** One thing at a time: nothing opens over what the person has opened meanwhile. */
+  const compose = (file: string, target?: CommentComposerTarget) => {
+    if (!there || choosing || open || list || talk || !comments.place(file, target)) return false;
+    setTalk(true);
+    return true;
+  };
   const show = () => {
     reading.shown();
     if (!framed && uses.some(name => live.includes(name))) say(t("Its live data needs the browser"));
@@ -94,7 +101,7 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
         <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
           {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
             : <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                onFail={why => void reading.failed(why)} onLink={openLink} />}
+                onFail={why => void reading.failed(why)} onLink={openLink} onCompose={compose} />}
         </View>
       )}
       {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={tagOf(known)} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
