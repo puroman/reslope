@@ -1,7 +1,7 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
-import type { CommentMessage, CommentScope } from "@reslope/contracts/discussions/contracts";
+import type { CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import type { Target, Text } from "@reslope/ui/comments/core/composer";
 import type { DraftStore } from "@reslope/ui/comments/core/drafts";
@@ -130,11 +130,13 @@ export type Audience = SharingPolicy["audience"];
 /** The comments of one artifact on its server: its own discussion, not those of its share links. A refused question rejects with an error
     that has the HTTP `status`, one without an answer with an error that has none. Names are safe to show. Texts are as people wrote them. */
 export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies" | "setStatus"> {
-  /** What the server calls the artifact, and the person who reads. */
-  who(): Promise<{ siteId: string; userId: string }>;
+  /** What the server calls the artifact and the person who reads, and the file with which this version begins. */
+  who(versionId: string): Promise<{ siteId: string; userId: string; filePath?: string }>;
   unread(scope: CommentScope): Promise<Unread>;
   /** Records what this person has read, and gives the rest. */
   markRead(scope: CommentScope, userId: string, read: ReadMark): Promise<Unread>;
+  /** Begins a thread. Like `send` it goes on when the artifact is left, and the same id gives what is there already. */
+  create(target: Extract<Target, { kind: "create" }>, text: Text, requestId: string): Promise<CommentThreadDetail>;
   /** Sends a reply, or a new wording of one. It goes on when the artifact is left. The same id again gives the reply that is there already. */
   send(target: Exclude<Target, { kind: "create" }>, text: Text, requestId: string): Promise<CommentMessage>;
   /** Who can be named there, by a part of the name. */
