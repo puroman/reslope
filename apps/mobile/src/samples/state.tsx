@@ -172,6 +172,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
   "comments-picture": { screen: <Reader state="comments-picture" height="full" thread="picture" />, data: { commentServer: () => sampleComments("long") } },
+  "comments-picture-full": { screen: <Reader state="comments-picture-full" height="full" thread="picture" tap={["Picture, chart.png", "Close"]} />, tap: ["Picture, chart.png", "Close"], data: { commentServer: () => sampleComments("long") } },
   "comments-long": { screen: <Reader state="comments-long" height="full" />, data: { commentServer: () => sampleComments("long") } },
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },

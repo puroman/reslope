@@ -60,7 +60,7 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
   const footer = thread ? from && composer && isOpen && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
     : shown && feed && fresh && (mayBegin || begins) && <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} />;
   return (
-    <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} testID={testID} over={thread && from ? {
+    <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} top={list?.rows.some(({ messages }) => messages.items[0]?.id === sent) ? sent : undefined} testID={testID} over={thread && from ? {
       back: t("Back to comments"), onBack: () => comments.choose(from, null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} load={comments.picture} footer={Boolean(footer)} sent={sent} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
     } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
