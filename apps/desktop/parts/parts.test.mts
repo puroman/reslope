@@ -36,6 +36,8 @@ it("holds what the list says, with all licences", () => {
   const licences = readFileSync(join(folder, "LICENSES.txt"), "utf8");
   for (const part of ["MIT License", "Bun statically links JavaScriptCore", "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 2.1", "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 3",
     "GNU GENERAL PUBLIC LICENSE\n                       Version 3", "libvips", "PostgreSQL Global Development Group", "Unicode, Inc.", "SIL OPEN FONT LICENSE", "PDF.js: wasm/LICENSE_OPENJPEG", "hono@", "graphql@", "emoji-regex@", "emoji-picker-react@", "sharp@", "pdfjs-dist@", "react@",
+    // The texts of what is linked into Bun and libvips, and where the sources of the parts under the LGPL are.
+    "oven-sh/WebKit/archive/", "BoringSSL", "The FreeType Project LICENSE", "HarfBuzz", "Mozilla Public License Version 2.0", "cssparser 0.",
     ...process.platform === "linux" ? ["libarchive", "Jean-loup Gailly", "Julian R Seward", "liblzma"] : []]) assert.ok(licences.includes(part), part);
 });
 

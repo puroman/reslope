@@ -305,7 +305,7 @@ it("ends a new sign-in on the server when it cannot be stored here", async ({ di
   expect(error).toContain("could not be stored, so the new token was ended");
   expect(given).toBeTruthy();
   expect(text + error).not.toContain(given);
-  expect(await new ReslopeClient({ baseUrl: server.url, token: given }).refusal()).toBeTruthy();
+  expect(await new ReslopeClient({ baseUrl: server.url, token: given }).standing()).toMatchObject({ refused: expect.any(String) });
 });
 
 it("says so when logout has no token to remove for an address", async ({ server }) => {
