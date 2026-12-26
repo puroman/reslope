@@ -198,7 +198,7 @@ it("says what a server refused, that it is not there any more, and that the pers
   await askFor(view, plan.slug);
   await press("Send to Reslope");
   await says("Reslope did not take version 2");
-  await says("Reslope says: “<b>Too large</b>” Version 1 is there.");
+  await says("Version 1 is there. Reslope says: “<b>Too large</b>”");
   acme.answerInstead(null);
   await press("Send again");
   await says("Both have the same newest version.");

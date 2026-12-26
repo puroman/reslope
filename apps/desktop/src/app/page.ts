@@ -620,7 +620,8 @@ function draw() {
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
-  if (asks) for (const part of under) part.setAttribute("inert", "");
+  // The strip stays in use beside the window about Get and Send. What it opens closes that window.
+  if (asks) for (const part of asking ? under : under.slice(1)) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
