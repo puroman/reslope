@@ -1,7 +1,7 @@
 import { commentTextParts, safeCommentLink } from "@reslope/ui/comments/core/format";
 
-/** What becomes of an address in a comment: where it leads, or nothing. `test/comment-format.test.ts` has the same list for the web, and
-    the state `comment-links` for the engine of a phone, whose `URL` and patterns are others. */
+/** What becomes of an address in a comment: where it leads, or nothing. The web's own test, `test/comment-format.test.ts`, uses this list
+    too, so a change here changes that test. The state `comment-links` tries it on the engine of a phone, whose `URL` and patterns are others. */
 export const addresses: [address: string, leadsTo: string | null][] = [
   ["https://example.com", "https://example.com/"],
   ["http://example.com:8080/a?b=c#d", "http://example.com:8080/a?b=c#d"],
