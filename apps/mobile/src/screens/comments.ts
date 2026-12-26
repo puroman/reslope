@@ -49,7 +49,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   const running = new Map<DiscussionFeed, () => void>();
   let server: CommentServer, discussion: Discussion = {}, about: { scope: CommentScope; userId: string };
   /** Stops asking what is unread. Each time that begins again it is another one. */
-  let stopAsking: (() => void) | undefined, looking = false;
+  let stopAsking: (() => void) | undefined;
+  /** Somebody looks at the lists. Each time they are opened it is another one. */
+  let looking: object | undefined;
   /** Ends the wait for more replies, which belongs to the thread that is open. */
   let leaveThread = () => {};
 
@@ -90,8 +92,11 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   function feed(status: "open" | "resolved") {
     const made = createDiscussionFeed({
       ...server, remove: notYet, react: notYet,
-      // An answer that comes while the app is away still counts, and what a no means is told by the question that follows.
-      setStatus: (...asked) => server.setStatus(...asked),
+      // An answer that comes while the app is away still counts. A 403 can be about this change only, so the question that follows tells.
+      setStatus: (...asked) => server.setStatus(...asked).catch(cause => {
+        if (statusOf(cause) === 401 && [discussion.open, discussion.resolved].includes(made)) refuse();
+        throw cause;
+      }),
       list: (...asked) => heard(server.list(...asked)),
       access: scope => heard(server.access(scope), mayRead),
       thread: id => heard(server.thread(id), undefined, isForbidden),
@@ -127,14 +132,16 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   /** What was said is over. */
   function hush() { if (discussion.said) set({ ...discussion, said: undefined }); }
 
-  function say(text: string, action?: NonNullable<Discussion["said"]>["action"]) {
-    if (looking && discussion.canRead) set({ ...discussion, said: { key: (discussion.said?.key ?? 0) + 1, text, action } });
-  }
-
   /** Resolves a thread of a list, which closes it, or opens it again. */
   async function end(list: DiscussionFeed, row: CommentThreadDetail, resolved: boolean): Promise<void> {
     hush();
     if (list.getState().busy) return;
+    const sight = looking;
+    /** Not over another thread, nor after the comments were closed. */
+    function say(text: string, action?: NonNullable<Discussion["said"]>["action"]) {
+      const { canRead, open, resolved: old, said } = discussion, on = open?.getState().selected ?? old?.getState().selected;
+      if (canRead && looking === sight && (!on || on.thread.id === row.thread.id)) set({ ...discussion, said: { key: (said?.key ?? 0) + 1, text, action } });
+    }
     const done = await list.setEnded(row, resolved), { problem, selected } = list.getState();
     if (!done) {
       list.clearProblem();
@@ -232,7 +239,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     /** The person opens or closes the comments. */
     look(on: boolean) {
-      looking = on;
+      looking = on ? {} : undefined;
       unread.poll.watched(on);
       if (!on) for (const list of [discussion.open, discussion.resolved]) if (list) choose(list, null);
       set(on ? discussion : { ...discussion, withResolved: false, said: undefined });

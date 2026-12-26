@@ -20,16 +20,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await page.$(".comment-updates")).toBeNull();
   });
 
-  it.each([[375, 667], [1280, 800]])("keeps every button in reach with text twice as large at %i px", async (width, height) => {
+  it.each([[320, 568], [375, 667], [1280, 800]])("keeps every button in reach with text twice as large at %i px", async (width, height) => {
     api.add("u-ben", "Tighten the introduction");
     await page.setViewport({ width, height, hasTouch: width < 400, isMobile: width < 400 });
     await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
     await open();
     await showsRow("Tighten the introduction");
     const covered = () => page.$$eval(".comment-panel-header button, .activity-tools button, .comment-panel-footer button", buttons => buttons.flatMap(button => {
+      button.scrollIntoView({ block: "nearest", behavior: "instant" });
       const { x, y, width, height } = button.getBoundingClientRect();
       return button.contains(document.elementFromPoint(x + width / 2, y + height / 2)) ? [] : [button.getAttribute("aria-label") ?? button.textContent];
     }));
+    await expect.poll(covered).toEqual([]);
+    // Something of the list is on the screen, too.
+    expect(await page.$eval(".comment-panel-content", list => list.clientHeight)).toBeGreaterThan(200);
+    await page.locator(".comment-summary").click();
+    await page.waitForSelector(".comment-conversation");
     await expect.poll(covered).toEqual([]);
   });
 

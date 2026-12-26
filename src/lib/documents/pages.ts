@@ -155,3 +155,10 @@ export function bundledPdfViewer(mount: string, path: string, thumbnail = false,
   const name = path.split("/").pop()!;
   return thumbnail ? posterPage(name) : viewerPage(mount, name, path, path, forApp);
 }
+
+/** Stands where a link in an artifact leads to a page that the artifact does not have. */
+export const missingPage = (name: string, start: string) => page("Page not found", `body { display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; }
+p { margin: 0; overflow-wrap: anywhere; }
+a { color: #8fc1f0; padding: 12px; }
+`, `<p>This artifact has no page ${escapeHtml(name)}.</p>
+<a href="${escapeHtml(start)}">Open the start page</a>`);

@@ -63,12 +63,12 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
                   <Text className="text-base font-medium text-accent-text">{countText(t, list.arrived, "{n} new comment", "{n} new comments")}</Text>
                 </Pressable>
               )}
-              <Rows feed={feed} onChoose={comments.choose} unread={new Set(unread.map(({ threadId }) => threadId))} />
+              <Rows feed={feed} status="open" onChoose={comments.choose} unread={new Set(unread.map(({ threadId }) => threadId))} />
               {isBare(list) && (!withResolved || isBare(old)) && <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")} />}
               {withResolved && resolved && !isBare(old) && (
                 <>
                   <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-[13px]/[18px] font-medium text-text-secondary">{t("Resolved")}</Text>
-                  <Rows feed={resolved} onChoose={comments.choose} />
+                  <Rows feed={resolved} status="resolved" onChoose={comments.choose} />
                 </>
               )}
             </View>
@@ -99,9 +99,9 @@ function Missing({ name, problem, again }: { name: string; problem?: unknown; ag
     : <Notice icon="no-answer" title={t("{name} can’t be reached", { name })} text={t("Your phone may be offline, or the server may be down.")}>{button}</Notice>;
 }
 
-/** The rows that are there, and the way to those that are not. */
-function Rows({ feed, onChoose, unread }: { feed: DiscussionFeed; onChoose: Props["comments"]["choose"]; unread?: ReadonlySet<string> }) {
-  const { rows, access, hasMore, loading, problem } = useFeedState(feed)!;
+/** The rows that are there, and the way to those that are not. A thread that has changed its status waits for the other list. */
+function Rows({ feed, status, onChoose, unread }: { feed: DiscussionFeed; status: "open" | "resolved"; onChoose: Props["comments"]["choose"]; unread?: ReadonlySet<string> }) {
+  const { rows: all, access, hasMore, loading, problem } = useFeedState(feed)!, rows = all.filter(({ thread }) => thread.resolution.status === status);
   return (
     <>
       {rows.map(row => <Row key={row.thread.id} row={row} reader={access?.userId} unread={unread?.has(row.thread.id)} onPress={() => onChoose(feed, row)} />)}
