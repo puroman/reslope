@@ -2149,6 +2149,29 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup) /.test(name))).toEqual(["login", "logout", "pull", "tokens create", "claim", "mcp"]);
   }, 60_000);
 
+  it("login and tokens create --read-only, until a plain login", async () => {
+    const { boss, cli, ok } = await terminalOf("reader"), file = join(dir, "reader.token");
+    try {
+      await ok("login");
+      const { slug } = await ok("publish", page, "--title", "Tide to read");
+      expect(await ok("tokens", "create", "Reader", "--read-only", "--out", file)).toMatchObject({ name: "Reader", access: "read" });
+      expect(await done({ token: readFileSync(file, "utf8").trim() }, "whoami")).toMatchObject({ email: boss.email, access: "read" });
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login", "--allow", "sign-ins");
+      expect((await ok("tokens", "list")).tokens).toContainEqual(expect.objectContaining({ name: "Reader", access: "read", powers: [], expiresAt: null }));
+
+      expect(await ok("login", "--read-only")).toMatchObject({ email: boss.email, access: "read" });
+      expect(await ok("whoami")).toMatchObject({ access: "read", powers: null });
+      await ok("read", slug);
+      expect(await cli("set", slug, "--title", "X")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
+      expect(await cli("tokens", "list")).toMatchObject({ code: 3 });
+      expect(await ok("login")).toMatchObject({ access: "full" });
+      await ok("set", slug, "--title", "Tide changed");
+    } finally {
+      vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile"));
+    }
+  }, 60_000);
+
   it("tokens, apps, a connector key and notifications, with the power sign-ins", async () => {
     const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");
     /** With the token of the file, as another program. */

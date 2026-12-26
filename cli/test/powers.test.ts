@@ -437,6 +437,30 @@ it("plain login keeps the powers of the same person, and ends those of anybody e
   expect(alive(server)).toEqual([]);
 });
 
+it("login --read-only keeps a token that can only read, without the extra powers there were", async ({ dir, server }) => {
+  const { name } = await signIn(server), { cli, done, opened } = terminal(server), last = () => server.state.tokens.get([...server.state.tokens.keys()].at(-1)!)!, before = opened.length;
+  await done("login", "--allow", "admin");
+  const grants = server.state.grants.size;
+  expect(await cli("login", "--read-only", "--json")).toMatchObject({ code: 1, error: { code: "not_supported", message: expect.stringContaining("version is too old") } });
+  expect(await cli("login", "--read-only", "--allow", "admin", "--json")).toMatchObject({ code: 2, error: { code: "usage" } });
+  expect([server.state.grants.size, opened.length, powerFiles(dir).length]).toEqual([grants, before + 1, 1]);
+  server.state.features.push("token-read");
+  // A server that gives more than was asked for: nothing changes here.
+  server.state.givenScopes = [];
+  expect(await cli("login", "--read-only", "--json")).toMatchObject({ code: 1, error: { message: expect.stringMatching(/did not give a token that can only read[^]*new token was ended/) } });
+  expect([last().ended, powerFiles(dir).length, (await done("whoami")).access]).toEqual(["token_revoked", 1, "full"]);
+  server.state.givenScopes = undefined;
+
+  const reads = await cli("login", "--read-only", "--json");
+  expect(reads).toMatchObject({ code: 0, value: { signedIn: true, connection: name, access: "read" }, err: expect.stringContaining("extra powers of this connection are removed: this sign-in can only read") });
+  expect([...server.state.grants.values()].at(-1)).toMatchObject({ name: expect.stringMatching(/^reslope on /), scopes: ["read"] });
+  expect([powerFiles(dir), alive(server)]).toEqual([[], []]);
+  expect(await done("whoami")).toMatchObject({ connection: name, access: "read", powers: null });
+  expect((await cli("login", "--read-only")).out).toContain("can only read. For full access again: reslope login --base " + server.url);
+  expect(await done("login")).toMatchObject({ connection: name, access: "full" });
+  expect(await done("whoami")).toMatchObject({ access: "full" });
+});
+
 it("ends powers that are over only by the clock of this machine", async ({ dir, server }) => {
   await signIn(server);
   const { done } = terminal(server), late = async () => {

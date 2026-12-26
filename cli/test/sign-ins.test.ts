@@ -184,7 +184,7 @@ it("tokens create writes an ordinary token to a private file and shows it nowher
   const { everyday, cli } = await ann(server, ["admin"]), file = join(dir, "backup.token"), before = readFileSync(join(dir, "profile/connections.json"), "utf8");
   const { code, value, opened, err } = await cli("tokens", "create", " Nightly backup ", "--out", file, "--json");
   const key = [...server.state.tokens.keys()].at(-1)!;
-  expect({ code, value }).toEqual({ code: 0, value: { created: true, id: tokenId(key), name: "Nightly backup", file, email: ANN, baseUrl: server.url } });
+  expect({ code, value }).toEqual({ code: 0, value: { created: true, id: tokenId(key), name: "Nightly backup", access: "full", file, email: ANN, baseUrl: server.url } });
   expect([readFileSync(file, "utf8"), statSync(file).mode & 0o777, opened.length]).toEqual([key + "\n", 0o600, 1]);
   expect(err).toContain("approve, as " + ANN);
   expect([...server.state.grants.values()].at(-1)).toMatchObject({ name: "Nightly backup", scopes: undefined });
@@ -206,6 +206,22 @@ it("tokens create refuses a bad name or place before the browser opens", async (
   server.state.features = ["token-sign-out"];
   expect(await cli("tokens", "create", "Backup", "--out", join(dir, "x"), "--json")).toMatchObject({ code: 1, opened: [], error: { code: "not_supported" } });
   chmodSync(folder, 0o700);
+});
+
+it("tokens create --read-only makes a token that can only read, or none", async ({ dir, server }) => {
+  const { cli } = await ann(server), { state } = server, make = (name: string, ...more: string[]) => cli("tokens", "create", name, "--read-only", "--out", join(dir, name), ...more), last = () => [...state.tokens.keys()].at(-1)!;
+  // An older server would give full access.
+  expect(await make("Old", "--json")).toMatchObject({ code: 1, opened: [], error: { code: "not_supported" } });
+  expect(state.grants.size).toBe(0);
+  state.features.push("token-read");
+  const { code, value } = await make("Reader", "--json"), key = last();
+  expect({ code, value }).toMatchObject({ code: 0, value: { created: true, id: tokenId(key), name: "Reader", access: "read" } });
+  expect([readFileSync(join(dir, "Reader"), "utf8"), state.tokens.get(key)!.access]).toEqual([key + "\n", "read"]);
+  expect([...state.grants.values()].at(-1)).toMatchObject({ name: "Reader", scopes: ["read"] });
+  expect((await make("Two")).out).toMatch(/Only you can read the file\.\nIt can only read\.\nEnd it with: /);
+  state.givenScopes = [];
+  expect(await make("More", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "other_access", message: expect.stringContaining("new token was ended") } });
+  expect([existsSync(join(dir, "More")), works(server, last())]).toEqual([false, false]);
 });
 
 it("tokens create ends the new token when it cannot be kept", async ({ dir, server }) => {
