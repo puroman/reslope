@@ -5,44 +5,12 @@ import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
 import type { Updates } from "../updates";
+import { button, h, icon, type Child } from "./elements";
+import { moveWindow } from "./move";
 
 declare global { interface Window { reslope: Bridge } }
-/** Drawings from lucide-react, put in by build.mjs. */
-declare const ICONS: Record<string, [tag: string, attributes: Record<string, string>][]>;
-
 const t = translatorFor("en");
 const app = window.reslope;
-
-type Child = Node | string | false | null | undefined;
-type Properties = Record<string, string | boolean | undefined | ((event: Event) => void)>;
-
-/** Text always goes in as text, because servers choose their own names. */
-function h(tag: string, properties: Properties = {}, ...children: Child[]) {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(properties)) {
-    if (typeof value === "function") element.addEventListener(name, value);
-    else if (value === true) element.setAttribute(name, "");
-    else if (typeof value === "string") element.setAttribute(name, value);
-  }
-  element.append(...children.filter(child => child !== false && child !== null && child !== undefined));
-  return element;
-}
-
-function icon(name: string, size = 16, look = "") {
-  const svg = (tag: string, attributes: Record<string, string>) => {
-    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [key, value] of Object.entries(attributes)) if (key !== "key") element.setAttribute(key, value);
-    return element;
-  };
-  const drawing = svg("svg", { width: String(size), height: String(size), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
-    "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: look });
-  drawing.append(...ICONS[name].map(([tag, attributes]) => svg(tag, attributes)));
-  return drawing;
-}
-
-/** `focus` names a control, so that it keeps the focus when the view is drawn again. */
-const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
-  h("button", { type: "button", class: look, click, ...properties }, label);
 
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
@@ -72,6 +40,7 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 function go(next: typeof screen) {
   turn++;
+  closeMove();
   // Also one that has not started yet, because the server takes a while to answer.
   if (next !== "sign-in") void app.stopSignIn();
   screen = next;
@@ -133,10 +102,25 @@ async function switchAccount() {
 }
 
 function toggleMenu(on: boolean) {
+  if (on) closeMove();
   menu = on;
   draw();
   const row = on && document.querySelector<HTMLElement>(".menu [aria-checked=true]");
   (row || document.querySelector<HTMLElement>(on ? ".menu button" : ".switch"))?.focus();
+}
+
+/** At once here, and the main process hears of it. A Send goes on without its window. */
+function closeMove() {
+  if (!state.move) return;
+  state.move = undefined;
+  void app.move("close", "", "");
+}
+/** A person who is not signed in there signs in first. Without a connection any more, the server is added again. */
+function signInFor(place?: string) {
+  const account = state.servers.find(({ id }) => id === place);
+  if (!account) return go("add");
+  closeMove();
+  void signIn(() => app.signIn(account.id), account);
 }
 
 async function submit(address: string, allowInsecureHttp: boolean) {
@@ -631,12 +615,13 @@ document.body.append(said);
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
-  const name = showing(), asks = dialog();
+  const name = showing(), asks = dialog() ?? (state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "") => void app.move(act, value, state), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
-  if (asks) for (const part of under) part.setAttribute("inert", "");
+  // The strip stays in use beside the window about Get and Send. What it opens closes that window.
+  if (asks) for (const part of asking ? under : under.slice(1)) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
@@ -663,10 +648,11 @@ function draw() {
     const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
     ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
-  const cover = menu || !!screen;
+  const cover = menu || !!screen || !!state.move;
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
   const step = name === "sign-in" ? signingIn()?.step : name === "here" ? state.here?.is : undefined;
+  if (asks && !asks.contains(document.activeElement) && document.activeElement === document.body) asks.querySelector<HTMLElement>("[data-first]")?.focus();
   if (!menu && (name !== drawn || step !== drawnStep && document.activeElement === document.body)) focusFirst();
   const learns = state.here && (name === "servers" || name === "here") && (name !== drawn || state.here.is !== drawnHere);
   drawn = name;
@@ -681,11 +667,12 @@ document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);
   else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
+  else if (state.move) { closeMove(); draw(); }
   else if (screen) go(null);
 });
 /** From the strip to what is below it in this view, and back. The ring shows also after a click with the mouse. */
 function nextPart() {
-  if (menu || asking) return;
+  if (menu || asking || state.move) return;
   const how = { focusVisible: true };
   if (showing() && document.activeElement?.closest(".strip")) focusFirst(how);
   else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
@@ -711,7 +698,7 @@ app.onShow(next => next === "switch-account" ? void switchAccount() : next === "
 app.onState(next => {
   if (!take(next)) return;
   // A form keeps what was typed in it. Its screen does not depend on the list.
-  if (screen === "add") return;
+  if (screen === "add" && !state.move) return;
   const focused = document.activeElement !== document.body;
   draw();
   if (focused && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-first]")?.focus();
