@@ -66,7 +66,8 @@ async function claimJti(iss: string, jti: string, expSeconds: number, now: numbe
 }
 
 export interface EmaGrant {
-  user: User;
+  /** Looks the address up. Call it in the transaction that issues the token, because an address can move to another account. */
+  account(): Promise<User>;
   scope: string;
   resource: string;
 }
@@ -149,9 +150,12 @@ export async function verifyEmaAssertion(
 
   if (!await claimJti(iss, payload.jti, payload.exp, now)) throw denied("The assertion was already used");
 
-  const user = await resolveEmaUser(iss, payload.sub, email);
-  if (user.disabledAt != null) throw denied("The account is disabled");
-  return { user, scope: scopes.join(" "), resource };
+  const { sub } = payload;
+  return { scope: scopes.join(" "), resource, async account() {
+    const user = await resolveEmaUser(iss, sub, email);
+    if (user.disabledAt != null) throw denied("The account is disabled");
+    return user;
+  } };
 }
 
 async function resolveEmaUser(iss: string, sub: string, email: string): Promise<User> {

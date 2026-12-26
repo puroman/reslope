@@ -1,8 +1,13 @@
 import { expect, it, vi } from "vitest";
+import { ensureAnonId } from "@/lib/anon";
+import { GET as ownSites } from "@/lib/application/account/inventory";
+import { POST as adopt } from "@/lib/application/identity/adopt";
+import { GET as publicSites } from "@/lib/application/site-collection";
 import { describePermissions } from "@/lib/authz";
 import { readDirectory } from "@/lib/browse-service";
 import * as database from "@/lib/db";
 import { rbacQuery } from "@/lib/db";
+import { listSitesNeedingContentIndex } from "@/lib/db-content-index";
 import { insertFolder, setFolderAssignment } from "@/lib/db-folders";
 import { getSiteBySlug, setSiteTakenDown } from "@/lib/db-sites";
 import { parseDirectoryQuery, type DirectoryScope } from "@/lib/directory-query";
@@ -53,6 +58,34 @@ it("the default feed computes facets and the page in one count query", async () 
   expect(statements[0]).toContain("page_ids");
   expect(statements[0]).toContain("LEFT JOIN site_sharing_state");
   expect(spy.mock.calls.map(call => call[2])).not.toContain("directory.facets");
+});
+
+it("asks for one artifact and for many with the same statements", async () => {
+  const { id, headers } = await signIn(), policy = { extractorVersion: 1, textLimit: 1, artifactLimit: 1 };
+  const spy = vi.spyOn(database, "rbacQuery"), ids: string[] = [];
+  async function statements(add: number) {
+    while (add--) ids.push((await publication({ ownerId: id, tenantId: "init", visibility: "public" })).id);
+    spy.mockClear();
+    const everyone = await (await publicSites()).json(), own = await (await ownSites(request("/api/v1/me/sites", headers))).json();
+    for (const list of [everyone.sites, own.owned]) {
+      expect(list.map((site: Site) => site.slug).sort()).toEqual([...ids].sort());
+      expect(list.every((site: object) => "access" in site && "status" in site)).toBe(true);
+    }
+    expect((await listSitesNeedingContentIndex(policy, 10, [])).map(row => row.siteId).sort()).toEqual([...ids].sort());
+    expect(await listSitesNeedingContentIndex(policy, 10, ids)).toEqual([]);
+    return new Set(spy.mock.calls.map(([sql]) => sql));
+  }
+  expect(await statements(3)).toEqual(await statements(1));
+});
+
+it("claims exactly the artifacts it was given", async () => {
+  const { id, headers } = await signIn(), browser = ensureAnonId(request("/")), anonOwnerId = browser.anonId!;
+  const [one, two, three] = [await publication({ anonOwnerId }), await publication({ anonOwnerId }), await publication({ anonOwnerId })];
+  const claim = async (siteIds: string[]) => (await adopt(request("/api/v1/me/adopt",
+    { ...headers, cookie: `${headers.cookie}; ${browser.cookie!.split(";")[0]}` }, "POST", { accountId: id, tenantId: "init", siteIds }))).json();
+  expect(await claim([one.id, `x","${two.id}`, "{}"])).toEqual({ adopted: 1, slugs: [one.slug] });
+  expect(await claim([one.id, two.id, two.id])).toEqual({ adopted: 1, slugs: [two.slug] });
+  expect((await getSiteBySlug(three.slug))?.ownerId).toBeNull();
 });
 
 it("the feed prepares the pinned list only for someone with pins", async () => {
