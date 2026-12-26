@@ -150,12 +150,16 @@ async function removeMember(q: RbacQuery, tenant: string, user: string, defaultW
   await q("DELETE FROM tenant_members WHERE tenant_id=$1 AND user_id=$2", [tenant, user]);
 }
 
-export async function changeTenantMember(request: Request, tenant: string, user: string, role: TenantRole | null, action: "add" | "change" = "change") {
+/**
+ * `who` is an ID, or finds one inside the transaction, because an address can move to another account until then.
+ * Returns the ID, or null if none was found.
+ */
+export async function changeTenantMember(request: Request, tenant: string, who: string | (() => Promise<string | undefined>), role: TenantRole | null, action: "add" | "change" = "change") {
   const session = await resolveSession(request);
   const platform = await resolveAdmin(request, session);
   const actor = session?.userId ?? null;
   const { assertSessionCurrent } = await import("@/lib/authorized-commit");
-  await rbacTransaction(async q => {
+  return rbacTransaction(async q => {
     await assertSessionCurrent(q, session);
     const [manager] = session ? await q(`SELECT m.role FROM authorization_tenant_members m JOIN users u ON u.id=m.user_id
       WHERE m.tenant_id=$1 AND m.user_id=$2 AND u.disabled_at IS NULL`, [tenant, session.userId]) : [];
@@ -164,6 +168,8 @@ export async function changeTenantMember(request: Request, tenant: string, user:
       throw new EditForbiddenError(managerRequired);
     }
     if (tenant === ANONYMOUS_TENANT) throw new EditForbiddenError("The anonymous tenant has no members");
+    const user = typeof who === "string" ? who : await who();
+    if (user === undefined) return null;
     const [workspace] = await q("SELECT disabled_at FROM tenants WHERE id=$1", [tenant]);
     const [account] = await q("SELECT disabled_at,tenant_id FROM users WHERE id=$1", [user]);
     if (!workspace || workspace.disabled_at != null) throw new EditForbiddenError("Active tenant and account required");
@@ -182,5 +188,6 @@ export async function changeTenantMember(request: Request, tenant: string, user:
     await putTenantAdmin(q, tenant, user, role === "admin", actor);
     await recordRbacAudit(q, tenant, auditor(session), "tenant.member.change", user, role ?? "removed");
     await log("tenant.member.change", `${role ?? "removed"} in ${tenant}`, { kind: "user", id: user });
+    return user;
   });
 }
