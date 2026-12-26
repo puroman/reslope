@@ -8,6 +8,7 @@ import { createId } from "@/lib/metadata-model";
 import document from "../scripts/migration/openapi.mjs";
 import { bearer, home, member, separateAccounts, signInEnabled, type Member } from "./fixtures/agent-account";
 import { call, covered } from "./fixtures/openapi-call";
+import { schemaProblems } from "./fixtures/openapi-schema";
 import { administers, send, token, type Headers } from "./fixtures/scoped-tokens";
 
 separateAccounts();
@@ -175,12 +176,14 @@ it("answers of sign-in operations match their description", async () => {
   await call("DELETE", app, [grantId], { as });
   await call("DELETE", app, [grantId], { as, status: 404 });
 
+  const signsIn = (await appToken(as, "session")).headers;
+  for (const list of [tokens, apps]) await call("GET", list, [], { headers: signsIn, status: 403 });
   const window = await appToken(as, "artifacts:read session"), sent: { cookie?: string } = {};
   const open = "auth/app-session";
   await call("POST", open, [], { headers: window.headers, status: 401 }); // The helper sends an Origin header.
   const opened = await send("POST", "/api/v1/" + open, window.headers);
   expect(opened.status, opened.text).toBe(200);
-  expect(document.paths["/api/v1/" + open].post.responses[200].content["application/json"].schema.required).toEqual(Object.keys(opened.json));
+  expect(schemaProblems(document, document.paths["/api/v1/" + open].post.responses[200].content["application/json"].schema, opened.json)).toEqual([]);
   covered.add("openAppSession");
   await call("POST", "auth/logout", [], { as, sent });
   await call("POST", "auth/logout", [], {});
