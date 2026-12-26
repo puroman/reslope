@@ -275,8 +275,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       for (const link of engine?.list(slug || undefined) ?? []) {
         const id = idOf(link), account = JSON.stringify([link.baseUrl, link.accountId]);
         if (!engine || end.aborted) return;
-        // Only a comparison brings an artifact back that was gone, so the person has to see its result.
-        if (!slug && link.state === "gone-there") continue;
+        // A comparison can bring an artifact back that was gone. Only the window does that, because it says so.
+        if (link.state === "gone-there") continue;
         if (!link.here || silent.has(account) || runs.has(link.here) || !slug && Date.now() - (looked.get(id) ?? 0) < rest) continue;
         looked.set(id, Date.now());
         const now = await track(engine.check(targetOf(link), patient())).catch(() => null);
