@@ -1889,7 +1889,7 @@ Options:
 One artifact is deleted without a question. For several, it asks in a terminal without --yes, and stops with exit code 2 elsewhere and with --json. All are read first: if one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the first that fails (exit code 5). An administrator of the server can bring a deleted artifact back for a while: reslope admin artifacts undelete SLUG",
   "reslope description": "Usage: reslope description [options] [words...]
 
-Renamed: use set --description
+Renamed: use set --description, or reslope info to read it
 
 Options:
   -h, --help  display help for command",

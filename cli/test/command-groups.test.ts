@@ -55,7 +55,7 @@ it("does nothing under an old name but say the new one", async ({ server }) => {
   server.state.requests.length = 0;
   for (const [line, now] of [["visibility SLUG public", "access"], ["share SLUG --policy passcode --passcode TIDE42", "access links create"], ["revoke-share SLUG shr_1", "access links revoke"],
     ["rollback SLUG ver_1", "versions restore"], ["official set SLUG ver_1", "versions official"], ["official clear SLUG", "versions official"], ["ls SLUG", "outline"], ["list", "find"], ["search tide -n 5", "find"],
-    ["rename SLUG Tides", "set --title"], ["description SLUG --clear", "set --description"], ["move SLUG --unfiled", "set --folder"]]) {
+    ["rename SLUG Tides", "set --title"], ["description SLUG", "set --description, or reslope info to read it"], ["move SLUG --unfiled", "set --folder"]]) {
     const words = line.replace("SLUG", slug).split(" "), message = `reslope ${words[0]} is now: reslope ${now}`;
     expect(await command(2, ...words), line).toMatchObject({ text: "", error: message });
     expect(JSON.parse((await command(2, ...words, "--json")).error), line).toEqual({ error: { code: "usage", message, next: `reslope ${now.split(" --")[0]} --help` } });
