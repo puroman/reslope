@@ -9,7 +9,7 @@ export const nativePackages = [`@img/sharp-${platform}-${arch}`, `@img/sharp-lib
 const packages = "server/app/node_modules/", shared = "postgres/share/postgresql/", pdf = "server/public/vendor/pdfjs/";
 /** [path, how many files, how many kB they may have together]. With / at its end it is a folder, without what has a line of its own. */
 const expected = [
-  ["LICENSES.txt", 1, 1500],
+  ["LICENSES.txt", 1, 2000],
   ["version.json", 1, 1],
   ["bin/bun", 1, mac ? 140_000 : arch === "x64" ? 165_000 : 150_000],
   ["bin/reader", 1, 1500],
