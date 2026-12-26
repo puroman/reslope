@@ -46,7 +46,7 @@ import { useRoomToWrite } from "./use-room-to-write";
 import { useVisibleArea } from "./use-visible-area";
 
 /* What the reader is asked or told over the preview. A docked panel leaves it the middle of the rest. */
-const bannerClass = cn("fixed top-[calc(var(--reader-top,0px)+var(--space-3))] left-1/2 z-(--layer-popover) transition-[top,left,opacity,scale] duration-(--duration-base) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0 in-data-leaving:duration-(--duration-fast) flex w-max max-w-[calc(100vw-var(--space-6))] -translate-x-1/2 items-center gap-3 py-1.5 ps-4 pe-2", overlaySurface, bodyText,
+const bannerClass = cn("fixed top-[calc(var(--reader-top,0px)+var(--space-3))] left-1/2 z-(--layer-popover) transition-[top,left,opacity,scale] duration-(--duration-base) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0 in-data-leaving:duration-(--duration-fast) flex w-max max-w-[calc(100vw-var(--space-6))] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 ps-4 pe-2", overlaySurface, bodyText,
   "in-data-[dock=left]:left-[calc((100vw+var(--activity-dock))/2)] in-data-[dock=right]:left-[calc((100vw-var(--activity-dock))/2)]");
 
 export type CommentComposerRef = RefObject<((target?: CommentComposerTarget) => boolean) | null>;
@@ -463,6 +463,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     return () => { current = false; };
   }, [initialThreadId, restoringDraft, source, explain, accessKnown, setNotice, overviewAllowed]);
 
+  // Whoever followed a link to a discussion waits for it, so a failed look says so and offers to try again.
+  const lostOnTheWay = Boolean(initialThreadId) && !accessKnown && !state.denied && state.problem?.from === "read";
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (lostOnTheWay) setOpen(true); }, [lostOnTheWay]);
+
   /** A new comment about a place stands beside it. Every other text has a box in the panel or in its thread. */
   const pinned = target?.kind === "create" && target.anchor.kind !== "document" ? target.anchor : null;
   const writingKey = target?.kind === "create" ? draftKey(target) : null;
@@ -754,7 +759,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     filters={filters} change={changeFilters} unread={unread.threads.size} answered={answered} searching={searching} closeSearch={closeSearch} />;
   const saved = !target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
     here={draft => movesHere(draft) || (draft.kind === "create" && draft.scope.versionId === scope.versionId)} onLeave={composer.save} onOpen={goOn} />;
-  const footer = <div className={cn("comment-panel-footer grid flex-none gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 -mb-2")}>
+  const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 -mb-2")}>
     {!sheet && handedOver.length > 0 && <AgentHandoff pins={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
     {canCreate ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
       onStart={() => begin({ kind: "create", anchor: wholePage, scope })} />
@@ -818,7 +823,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         event.preventDefault();
         attach(files);
       }}>
-      {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} open={counts?.open ?? 0} quiet={showing} />, floating.indicatorSlot)}
+      {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} total={unread.hasMore ? null : unread.threads.size + news.length} open={counts?.open ?? 0} quiet={showing} />, floating.indicatorSlot)}
       {floating.actionSlot && createPortal(<>
         {engaged && <LoveButton {...liking} onPress={like} />}
         {mayComment && <Button variant="ghost" size="sm" className={barButton} ref={trigger} aria-label={t("Comments")} aria-expanded={visible && panel} title={t("Comments")}

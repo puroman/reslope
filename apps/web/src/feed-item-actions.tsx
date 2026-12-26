@@ -31,32 +31,34 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast }); }, [actions.toast, showToast]);
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
-  const [move, setMove] = useState<{ slugs: string[]; folder: { id: string; name: string } | null; preview: SharingPreview } | null>(null);
-  const moving = useRef(false);
-  const pinning = useRef(false);
+  /** The moves that ask first, one after another. */
+  const [moves, setMoves] = useState<{ slugs: string[]; folder: { id: string; name: string } | null; preview: SharingPreview }[]>([]);
+  const [move] = moves;
+  /** The cards with a change under way. Another card does not wait for them. */
+  const moving = useRef(new Set<string>()), pinning = useRef(new Set<string>());
   async function togglePin(item: Pick<Item, "id" | "pinned">) {
     if (anonymous) { await localPins.toggle(item.id); return; }
-    if (pinning.current) return;
-    pinning.current = true;
+    if (pinning.current.has(item.id)) return;
+    pinning.current.add(item.id);
     try {
       await json("/api/v1/me/pins/" + encodeURIComponent(item.id), { method: item.pinned ? "DELETE" : "PUT" });
       await revalidator.revalidate();
     } catch {
       actions.flash(t(item.pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
-    } finally { pinning.current = false; }
+    } finally { pinning.current.delete(item.id); }
   }
   async function fileIn(item: Item, folderId: string | null) {
-    if (moving.current || folderId === (item.folderId ?? null)) return;
+    if (moving.current.has(item.id) || folderId === (item.folderId ?? null)) return;
     if (anonymous) {
       const state = assignSite(parseFolders(readLocal(FOLDERS_KEY)), item.id, folderId);
       if (!writeLocal(FOLDERS_KEY, serializeFolders(state))) actions.flash(t("Could not move the artifact."));
       return;
     }
-    moving.current = true;
+    moving.current.add(item.id);
     try {
       const body = { slugs: [item.id], folderId }, folder = folders.find(({ id }) => id === folderId) ?? null;
       const preview = await json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body });
-      if (preview.items.length) setMove({ slugs: body.slugs, folder, preview });
+      if (preview.items.length) setMoves(waiting => [...waiting, { slugs: body.slugs, folder, preview }]);
       else {
         await json("/api/v1/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
         actions.flash(folder ? t("Moved to {name}", { name: folder.name }) : t("Moved out of the folder"));
@@ -64,7 +66,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
       }
     } catch (error) {
       actions.flash(t("Could not move the artifact.") + (error instanceof Error ? " " + error.message : ""));
-    } finally { moving.current = false; }
+    } finally { moving.current.delete(item.id); }
   }
   /** An owner manages here and does the rest in the reader. Without accounts this menu is all there is, and a visitor only reads. */
   function render(item: Item) {
@@ -83,7 +85,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const dialogs = <>
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
-    {move && <MoveSharingDialog slugs={move.slugs} folder={move.folder} initialPreview={move.preview} onSaved={refresh} onClose={() => setMove(null)} />}
+    {move && <MoveSharingDialog key={move.slugs.join()} slugs={move.slugs} folder={move.folder} initialPreview={move.preview} onSaved={refresh} onClose={() => setMoves(waiting => waiting.slice(1))} />}
     {actions.deleteRequest && <ConfirmDialog danger title={t('Delete "{title}"?', { title: actions.deleteRequest.title })}
       body={t("It leaves the library and its link stops working.")}
       confirmLabel={t("Delete")} onConfirm={actions.confirmDelete} onClose={actions.cancelDelete} />}

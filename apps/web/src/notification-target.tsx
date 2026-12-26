@@ -22,8 +22,8 @@ export function NotificationTargetPage({ target }: { target: Target | null }) {
 /** Says the same whether the discussion is gone or was never this person's to read. */
 function Unavailable() {
   const { t } = useUi();
-  return <FocusCard glyph={<LockKeyhole size={20} />} title={t("Open the link first")}
-    description={t("This discussion belongs to a share link. Open that link, then come back.")}>
+  return <FocusCard glyph={<LockKeyhole size={20} />} title={t("You cannot open this discussion")}
+    description={t("It may be gone, or you may need to sign in. If somebody sent you a link to the artifact, open that link first, then come back.")}>
     <ButtonLink component={RouterLink} href="/">{t("Back to home")}</ButtonLink>
   </FocusCard>;
 }
@@ -36,7 +36,7 @@ function Discussion({ userId, oidcEnabled, slug, title, scope, threadId, filePat
 
   const version = new URLSearchParams({ __artifact_version: scope.versionId });
   const header = <header className="notification-viewer-header flex min-w-0 items-center gap-4 px-5 max-sm:px-3">
-    <Link className="brand" to="/" aria-label={t("{siteName} home", { siteName })}><ViewerBrand /></Link>
+    <Link className="brand -ms-2 inline-flex min-h-11 min-w-11 flex-none items-center gap-2 px-2 text-foreground" to="/" aria-label={t("{siteName} home", { siteName })}><ViewerBrand /></Link>
     <strong className="truncate font-medium">{title}</strong>
   </header>;
   return <CommentSession.Provider value={{ auth: { user: { id: userId }, oidcEnabled, loading: false }, replaceBrowserUrl }}>

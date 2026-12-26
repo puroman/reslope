@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ScrollView, Text } from "react-native";
+import { Pressable, ScrollView, Text, TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Sheet, SheetScroll } from "@/parts/sheet";
 import { Comments } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import { team } from "./data";
@@ -22,6 +23,23 @@ export function Reader({ state, height, resolved = false, thread, tap }: { state
     <>
       <Report />
       <Comments library={team} comments={comments} open={open} onClose={() => setOpen(false)} height={height} testID={inSheet} />
+    </>
+  );
+}
+
+/** Not in the prototype: a sheet whose footer comes with what lies over its list and goes with it. It counts the taps that it gets. */
+export function FooterSheet({ state }: { state: string }) {
+  const inSheet = useMarker(state), [row, setRow] = useState<number>(), [done, setDone] = useState(false), [taps, setTaps] = useState(0);
+  const line = (text: string, onPress: () => void) => <Pressable key={text} accessibilityRole="button" onPress={onPress} className="min-h-12 justify-center px-5 active:bg-bg-active"><Text className="text-base text-foreground">{text}</Text></Pressable>;
+  return (
+    <>
+      <Report />
+      <Sheet open onClose={() => {}} title="Rows" resizable="half" testID={inSheet} over={row === undefined ? undefined : {
+        back: "Back to rows", onBack: () => setRow(undefined), button: { label: done ? "Reopen" : "Resolve", onPress: () => setDone(!done) },
+        content: <SheetScroll footer>{line(`Row ${row}, tapped ${taps} times`, () => setTaps(taps + 1))}</SheetScroll>,
+      }} footer={row !== undefined && !done && <TextInput accessibilityLabel="Reply" placeholder="Reply" placeholderTextColorClassName="accent-muted-foreground" className="mx-4 my-2 min-h-12 rounded-full border border-border-field px-5 text-base text-foreground" />}>
+        {Array.from({ length: 12 }, (_, index) => line(`Row ${index + 1}`, () => setRow(index + 1)))}
+      </Sheet>
     </>
   );
 }

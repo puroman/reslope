@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { act, Fragment, StrictMode, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { LayoutChangeEvent } from "react-native";
@@ -472,9 +472,11 @@ describe("a thread in the sheet", () => {
     browser = undefined;
   });
 
-  it("shows a picture once its comment is on the screen, and a word for one that does not come", async () => {
+  it("shows a picture once its comment is on the screen, and asks again in the same place for one that does not come", async () => {
     const images = () => [...document.querySelectorAll("[role=dialog] img")].map(each => each.getAttribute("src")!.slice(0, 22)), words = () => sheet().split("Picture").length - 1;
-    const asked: string[] = [], waiting: (() => void)[] = [], sample = sampleComments("long");
+    const asked: string[] = [], waiting: (() => void)[] = [], sample = sampleComments("long"), sizes = new Set<string>();
+    const again = () => button("Picture, photo.png, Try again") as HTMLElement | undefined, place = () => again() ?? document.querySelector<HTMLElement>("[aria-label='Picture, photo.png']");
+    const measure = () => sizes.add(`${place()?.style.width} ${place()?.style.height}`);
     let gone: AbortSignal[] = [];
     const picture: CommentServer["picture"] = async (id, signal) => {
       asked.push(id);
@@ -492,12 +494,23 @@ describe("a thread in the sheet", () => {
     await look();
     await look();
     assert.deepEqual([asked, images(), words()], [["chart", "gone"], [], 0]);
+    measure();
     await act(async () => waiting.forEach(done => done()));
     await settle();
     assert.deepEqual([images(), words()], [["data:image/png;base64,"], 1]);
+    measure();
+    assert.equal(sizes.size, 1, [...sizes].join());
+    await press(again());
+    assert.deepEqual([asked, words()], [["chart", "gone", "gone"], 0]);
+    measure();
+    await act(async () => waiting.forEach(done => done()));
+    await settle();
+    assert.equal(words(), 1);
+    measure();
+    assert.equal(sizes.size, 1, [...sizes].join());
     assert.ok(document.querySelector("[aria-label='Picture, chart.png']"));
     await look();
-    assert.equal(asked.length, 2);
+    assert.equal(asked.length, 3);
     await act(async () => { document.querySelector("[role=dialog] img")!.dispatchEvent(new window.Event("error")); });
     assert.deepEqual([images(), words()], [[], 2]);
     gone = [];
@@ -533,12 +546,15 @@ describe("a thread in the sheet", () => {
   });
 });
 
-it("pictures are held for what is on the screen and for the last four before it", () => {
-  let held = ["a"];
-  for (const seen of [["b"], ["c", "d"], ["e"], ["f"]]) held = hold(held, seen);
-  assert.deepEqual(held, ["b", "c", "d", "e", "f"]);
-  assert.deepEqual(hold(held, ["a", "g"]), ["c", "d", "e", "f", "a", "g"]);
-  assert.equal(hold(held, ["f"]), held, "the same ones draw nothing anew");
+it("the pictures of what is on the screen are held, and the last four before them", () => {
+  const comment = (id: string, count = 1) => ({ id, attachments: Array.from({ length: count }, (_, at) => ({ id: `${id}${at}` })) }) as CommentMessage;
+  let held: string[] = [];
+  for (const seen of [["a"], ["b"], ["c", "d"], ["e"], ["f"]]) held = hold(held, seen.map(id => comment(id)));
+  assert.deepEqual(held, ["b0", "c0", "d0", "e0", "f0"]);
+  assert.equal(hold(held, [comment("f")]), held, "the same ones draw nothing anew");
+  assert.deepEqual(hold(held, [comment("words", 0)]), ["c0", "d0", "e0", "f0"]);
+  for (const id of ["g", "h", "i"]) held = hold(held, [comment(id, 4)]);
+  assert.deepEqual(held, ["h0", "h1", "h2", "h3", "i0", "i1", "i2", "i3"]);
 });
 
 it("a thing that is gone does not count as seen in the place that it had", async () => {
