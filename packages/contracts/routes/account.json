@@ -146,7 +146,7 @@
                   },
                   "dryRun": {
                     "type": "boolean",
-                    "description": "Report only, supported for reconcile."
+                    "description": "Only `reconcile` takes true. It reports and deletes nothing. Without it, `reconcile` here is a dry run."
                   }
                 }
               }
@@ -155,19 +155,261 @@
         },
         "responses": {
           "200": {
-            "description": "The maintenance task and result."
+            "description": "The task and what it did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "task",
+                        "result"
+                      ],
+                      "properties": {
+                        "task": {
+                          "const": "purge-deleted"
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "purged",
+                            "errors"
+                          ],
+                          "properties": {
+                            "purged": {
+                              "type": "integer"
+                            },
+                            "errors": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "task",
+                        "result"
+                      ],
+                      "properties": {
+                        "task": {
+                          "const": "sweep-uploads"
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "swept"
+                          ],
+                          "properties": {
+                            "swept": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "task",
+                        "result"
+                      ],
+                      "properties": {
+                        "task": {
+                          "const": "reconcile"
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "dryRun",
+                            "scannedVersions",
+                            "orphanVersions",
+                            "skippedByGrace",
+                            "deletedVersions",
+                            "errors"
+                          ],
+                          "properties": {
+                            "dryRun": {
+                              "type": "boolean"
+                            },
+                            "scannedVersions": {
+                              "type": "integer"
+                            },
+                            "orphanVersions": {
+                              "type": "integer"
+                            },
+                            "skippedByGrace": {
+                              "type": "integer"
+                            },
+                            "deletedVersions": {
+                              "type": "integer"
+                            },
+                            "errors": {
+                              "type": "integer"
+                            },
+                            "orphanContentObjects": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "task",
+                        "result"
+                      ],
+                      "properties": {
+                        "task": {
+                          "const": "expire-anonymous"
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "expired"
+                          ],
+                          "properties": {
+                            "expired": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "task",
+                        "result"
+                      ],
+                      "properties": {
+                        "task": {
+                          "const": "backfill-text"
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "indexed",
+                            "skipped",
+                            "failed",
+                            "remaining"
+                          ],
+                          "properties": {
+                            "indexed": {
+                              "type": "integer"
+                            },
+                            "skipped": {
+                              "type": "integer"
+                            },
+                            "failed": {
+                              "type": "integer"
+                            },
+                            "remaining": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "task",
+                        "result"
+                      ],
+                      "properties": {
+                        "task": {
+                          "const": "prune-audit"
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "retentionDays",
+                            "deleted",
+                            "batches",
+                            "budgetExhausted"
+                          ],
+                          "properties": {
+                            "retentionDays": {
+                              "type": "integer"
+                            },
+                            "deleted": {
+                              "type": "object",
+                              "required": [
+                                "audit_log",
+                                "admin_log",
+                                "rbac_audit"
+                              ],
+                              "properties": {
+                                "audit_log": {
+                                  "type": "integer"
+                                },
+                                "admin_log": {
+                                  "type": "integer"
+                                },
+                                "rbac_audit": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "batches": {
+                              "type": "integer"
+                            },
+                            "budgetExhausted": {
+                              "type": "boolean",
+                              "description": "More is left. Run it again."
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
-            "description": "The task or dry-run request was not accepted."
+            "description": "An unknown task, or `dryRun: true` for another task than `reconcile`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "An administrator credential and, for a session, a same-origin request are required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused. Also a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The administrator role and the admin scope are required for personal tokens."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         }
       }
@@ -266,16 +508,56 @@
         ],
         "responses": {
           "200": {
-            "description": "Current revision and timestamp. The secret stays on the server."
+            "description": "Which preview key is in use. The key itself is never sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "revision",
+                    "updatedAt"
+                  ],
+                  "properties": {
+                    "revision": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         }
       },
@@ -304,22 +586,76 @@
         ],
         "responses": {
           "200": {
-            "description": "New revision and timestamp. The secret stays on the server."
+            "description": "A new key is in use. Every preview address made with the old one stops working.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "revision",
+                    "updatedAt"
+                  ],
+                  "properties": {
+                    "revision": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused. Also a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid JSON, or no `revision` of 1 to 100 characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "The key has changed since the supplied revision."
+            "description": "The key has changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -383,15 +719,88 @@
         ],
         "responses": {
           "200": {
-            "description": "The storage reconciliation result."
+            "description": "What was found and deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dryRun",
+                    "scannedVersions",
+                    "orphanVersions",
+                    "skippedByGrace",
+                    "deletedVersions",
+                    "errors"
+                  ],
+                  "properties": {
+                    "dryRun": {
+                      "type": "boolean"
+                    },
+                    "scannedVersions": {
+                      "type": "integer"
+                    },
+                    "orphanVersions": {
+                      "type": "integer"
+                    },
+                    "skippedByGrace": {
+                      "type": "integer"
+                    },
+                    "deletedVersions": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "type": "integer"
+                    },
+                    "orphanContentObjects": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "A parameter was not accepted. Nothing was deleted."
+            "description": "A parameter was not accepted. Nothing was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "An administrator credential and, for a session, a same-origin request are required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused. Also a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Takes no body. Without `dryRun=1` it deletes."
       }
     },
     "/api/v1/admin/settings": {
@@ -420,16 +829,113 @@
         ],
         "responses": {
           "200": {
-            "description": "Current settings and their sources. Keys vary by server."
+            "description": "Every setting with its value and source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "settings"
+                  ],
+                  "properties": {
+                    "settings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "kind",
+                          "env",
+                          "envValue",
+                          "value",
+                          "source",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "enum",
+                              "int",
+                              "list"
+                            ]
+                          },
+                          "env": {
+                            "type": "string",
+                            "description": "The environment variable."
+                          },
+                          "envValue": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          },
+                          "value": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "console",
+                              "environment"
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Only for `enum`."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         }
       },
@@ -458,19 +964,130 @@
         ],
         "responses": {
           "200": {
-            "description": "All settings and the keys changed by this request."
+            "description": "All settings, and the keys this request changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "settings",
+                    "changed"
+                  ],
+                  "properties": {
+                    "settings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "kind",
+                          "env",
+                          "envValue",
+                          "value",
+                          "source",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "enum",
+                              "int",
+                              "list"
+                            ]
+                          },
+                          "env": {
+                            "type": "string",
+                            "description": "The environment variable."
+                          },
+                          "envValue": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          },
+                          "value": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "console",
+                              "environment"
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Only for `enum`."
+                          }
+                        }
+                      }
+                    },
+                    "changed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused. Also a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body, an unknown key, or a value that the setting does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -492,7 +1109,7 @@
                         "null"
                       ]
                     },
-                    "description": "Map current setting keys to values. Null restores the environment value."
+                    "description": "Map setting keys to values. null or an empty string restores the environment value. A list is one string, separated by commas or spaces."
                   }
                 }
               }
@@ -527,15 +1144,144 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the administrator artifact listing."
+            "description": "Artifacts, the last changed first. `total` counts all that match.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sites",
+                    "total",
+                    "limit",
+                    "offset"
+                  ],
+                  "properties": {
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminArtifactRow"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Part of the title, slug or owner's address."
+          },
+          {
+            "in": "query",
+            "name": "owner",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Account ID of the owner."
+          },
+          {
+            "in": "query",
+            "name": "anonymous",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "0",
+                ""
+              ]
+            },
+            "description": "`1` for artifacts without an owner only."
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "live",
+                "taken_down",
+                "deleted"
+              ],
+              "default": "live"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ]
       }
     },
     "/api/v1/admin/artifacts/{slug}": {
@@ -1070,7 +1816,24 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The main link, or with panel=1 the people and roles, or with q the people found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MainSharingSummary"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SharePanel"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SharePeopleSearch"
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1175,6 +1938,17 @@
               "type": "string"
             },
             "description": "With `panel`: finds members of the workspace."
+          },
+          {
+            "name": "summary",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Adds the first people with a role."
           }
         ]
       },
@@ -1203,7 +1977,14 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "What was saved. Only the fields of the choices that were sent come back.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MainSharingSaved"
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1302,14 +2083,27 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "visibility"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "viewerAccess"
+                    ]
+                  }
+                ],
                 "properties": {
                   "visibility": {
                     "type": "string",
                     "enum": [
-                      "private",
-                      "team",
+                      "public",
                       "unlisted",
-                      "public"
+                      "private",
+                      "team"
                     ]
                   },
                   "viewerAccess": {
@@ -1324,8 +2118,7 @@
                     "type": "integer",
                     "minimum": 0
                   }
-                },
-                "additionalProperties": false
+                }
               }
             }
           }
@@ -1358,7 +2151,172 @@
         ],
         "responses": {
           "200": {
-            "description": "The owner's main link answer plus artifact with title, tenantId, ownerId and takenDownAt."
+            "description": "The main link, and which artifact this is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "policy",
+                    "source",
+                    "sourceId",
+                    "sourceName",
+                    "revision",
+                    "pending",
+                    "viewerAccess",
+                    "passcode",
+                    "organization",
+                    "follow",
+                    "links",
+                    "members",
+                    "canStop",
+                    "artifact"
+                  ],
+                  "properties": {
+                    "policy": {
+                      "$ref": "#/components/schemas/SharingPolicy"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "default",
+                        "manual",
+                        "folder",
+                        "all"
+                      ],
+                      "description": "Where the policy comes from."
+                    },
+                    "sourceId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sourceName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pending": {
+                      "type": "boolean"
+                    },
+                    "viewerAccess": {
+                      "$ref": "#/components/schemas/ViewerAccessState"
+                    },
+                    "passcode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "organization": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "canSelect"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "canSelect": {
+                          "type": "boolean",
+                          "description": "Whether the audience `tenant` can be chosen."
+                        }
+                      }
+                    },
+                    "follow": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "policy",
+                            "source",
+                            "sourceId",
+                            "sourceName"
+                          ],
+                          "properties": {
+                            "policy": {
+                              "$ref": "#/components/schemas/SharingPolicy"
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "default",
+                                "folder",
+                                "all"
+                              ]
+                            },
+                            "sourceId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "sourceName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The rule that the action `follow` would use. null without an owner."
+                    },
+                    "links": {
+                      "type": "integer",
+                      "description": "Separate links that still work."
+                    },
+                    "members": {
+                      "type": "integer",
+                      "description": "Roles given on the artifact."
+                    },
+                    "canStop": {
+                      "type": "boolean",
+                      "description": "Whether you may use the action `stop`."
+                    },
+                    "artifact": {
+                      "type": "object",
+                      "required": [
+                        "title",
+                        "tenantId",
+                        "ownerId",
+                        "takenDownAt"
+                      ],
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "tenantId": {
+                          "type": "string"
+                        },
+                        "ownerId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "takenDownAt": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1467,7 +2425,14 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The main link as saved, with its passcode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MainLinkSaved"
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1598,7 +2563,25 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "Every link, including expired and revoked ones.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "shares"
+                  ],
+                  "properties": {
+                    "shares": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShareLink"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1707,7 +2690,34 @@
         ],
         "responses": {
           "201": {
-            "description": "The same answer as at the owner's address."
+            "description": "The new link and its token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "share",
+                    "token",
+                    "url"
+                  ],
+                  "properties": {
+                    "share": {
+                      "$ref": "#/components/schemas/ShareLink"
+                    },
+                    "token": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "passcode": {
+                      "type": "string",
+                      "description": "A passcode that was made up. It is shown this once."
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1791,7 +2801,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -1799,7 +2809,13 @@
                 "properties": {
                   "policy": {
                     "type": "string",
-                    "description": "Who may open the link, for example `login`, `people` or `passcode`."
+                    "enum": [
+                      "public",
+                      "login",
+                      "people",
+                      "passcode"
+                    ],
+                    "description": "Who may open the link. A new link takes login. Older clients send email for people."
                   },
                   "mode": {
                     "type": "string",
@@ -1807,19 +2823,28 @@
                       "view",
                       "comment",
                       "edit"
-                    ]
+                    ],
+                    "description": "What its visitors may do. A new link takes view."
                   },
                   "versionId": {
                     "type": [
                       "string",
                       "null"
-                    ]
+                    ],
+                    "description": "A fixed version, which cannot be edited. Null follows the current one."
                   },
                   "expiresInDays": {
                     "type": [
                       "integer",
                       "null"
-                    ]
+                    ],
+                    "enum": [
+                      7,
+                      30,
+                      90,
+                      null
+                    ],
+                    "description": "Null never expires."
                   },
                   "label": {
                     "type": [
@@ -1829,13 +2854,26 @@
                     "maxLength": 80
                   },
                   "passcode": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "4 to 64 characters without spaces, only with policy passcode. Without one a passcode is made up."
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "publish"
+                    ],
+                    "description": "Where the link was made."
                   }
                 }
               }
             }
           }
-        }
+        },
+        "description": "Every field has a default, so the body may be left out."
       }
     },
     "/api/v1/admin/artifacts/{slug}/shares/{shareId}": {
@@ -1864,7 +2902,26 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The saved link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "share"
+                  ],
+                  "properties": {
+                    "share": {
+                      "$ref": "#/components/schemas/ShareLink"
+                    },
+                    "passcode": {
+                      "type": "string",
+                      "description": "A passcode that was made up. It is shown this once."
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1966,7 +3023,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -1974,7 +3031,13 @@
                 "properties": {
                   "policy": {
                     "type": "string",
-                    "description": "Who may open the link, for example `login`, `people` or `passcode`."
+                    "enum": [
+                      "public",
+                      "login",
+                      "people",
+                      "passcode"
+                    ],
+                    "description": "Who may open the link. Older clients send email for people."
                   },
                   "mode": {
                     "type": "string",
@@ -1982,19 +3045,28 @@
                       "view",
                       "comment",
                       "edit"
-                    ]
+                    ],
+                    "description": "What its visitors may do."
                   },
                   "versionId": {
                     "type": [
                       "string",
                       "null"
-                    ]
+                    ],
+                    "description": "A fixed version, which cannot be edited. Null follows the current one."
                   },
                   "expiresInDays": {
                     "type": [
                       "integer",
                       "null"
-                    ]
+                    ],
+                    "enum": [
+                      7,
+                      30,
+                      90,
+                      null
+                    ],
+                    "description": "Null never expires."
                   },
                   "label": {
                     "type": [
@@ -2004,7 +3076,11 @@
                     "maxLength": 80
                   },
                   "passcode": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "4 to 64 characters without spaces, only with policy passcode. Without one the link keeps its passcode; one is made up if it has none."
                   },
                   "expectedRevision": {
                     "type": "integer",
@@ -2012,6 +3088,7 @@
                   },
                   "grants": {
                     "type": "array",
+                    "maxItems": 500,
                     "items": {
                       "type": "object",
                       "properties": {
@@ -2019,16 +3096,19 @@
                           "type": "string"
                         },
                         "email": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "Used when there is no userId."
                         }
                       }
-                    }
+                    },
+                    "description": "The whole guest list, with policy people only."
                   }
                 }
               }
             }
           }
-        }
+        },
+        "description": "A field that is left out keeps its value."
       },
       "delete": {
         "operationId": "revokeAdminShare",
@@ -2055,7 +3135,30 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The link is revoked. Repeating the call answers the same.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "id",
+                    "revokedAt"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "revokedAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -2174,7 +3277,113 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "Invited. `pending` status waits for the first sign-in with the address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "code",
+                        "message",
+                        "grant"
+                      ],
+                      "properties": {
+                        "status": {
+                          "const": "pending"
+                        },
+                        "code": {
+                          "const": "pending_email"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "grant": {
+                          "type": "object",
+                          "required": [
+                            "userId",
+                            "email",
+                            "displayName",
+                            "pending"
+                          ],
+                          "properties": {
+                            "userId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "displayName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pending": {
+                              "type": "boolean",
+                              "description": "Nobody has signed in with the address yet."
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "grant"
+                      ],
+                      "properties": {
+                        "status": {
+                          "const": "linked"
+                        },
+                        "grant": {
+                          "type": "object",
+                          "required": [
+                            "userId",
+                            "email",
+                            "displayName",
+                            "pending"
+                          ],
+                          "properties": {
+                            "userId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "displayName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pending": {
+                              "type": "boolean",
+                              "description": "Nobody has signed in with the address yet."
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -2274,7 +3483,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Send `userId` or `email`. `userId` wins."
       },
       "delete": {
         "operationId": "removeFromAdminShare",
@@ -2301,7 +3511,29 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The invitations that remain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "grants"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "grants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShareGuest"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -2436,7 +3668,32 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "Roles given on the artifact, 50 at a time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "bindings",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "bindings": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RoleBinding"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -2553,10 +3810,17 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The role as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleBinding"
+                }
+              }
+            }
           },
           "400": {
-            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted. Also a role that does not fit, an anonymous artifact, or a user who is not an active member or who owns it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2576,7 +3840,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2596,7 +3860,7 @@
             }
           },
           "429": {
-            "description": "Too many requests.",
+            "description": "Too many requests, also over 60 changes of roles a minute.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2606,7 +3870,7 @@
             }
           },
           "409": {
-            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "description": "The subject has another role here. Change that one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2658,32 +3922,70 @@
                 ],
                 "properties": {
                   "subject": {
-                    "type": "object",
-                    "required": [
-                      "type"
-                    ],
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "enum": [
-                          "user",
-                          "tenant",
-                          "everyone"
-                        ]
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "user"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        },
+                        "additionalProperties": false
                       },
-                      "id": {
-                        "type": "string"
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "tenant"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Only the artifact's own workspace."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "everyone"
+                          }
+                        },
+                        "additionalProperties": false
                       }
-                    }
+                    ]
                   },
                   "roleId": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "`tenant-admin` for a user on a workspace. On an artifact `viewer`, `commenter`, `editor` or, for a user or the workspace, `site-admin`."
                   }
                 }
               }
             }
           }
-        }
+        },
+        "description": "A `resource` in the body is ignored: it is the artifact of the address."
       }
     },
     "/api/v1/admin/artifacts/{slug}/bindings/{id}": {
@@ -2712,10 +4014,17 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The changed role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleBinding"
+                }
+              }
+            }
           },
           "400": {
-            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted. Also a role that does not fit, an anonymous artifact, or a user who is not an active member or who owns it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2735,7 +4044,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2745,7 +4054,7 @@
             }
           },
           "404": {
-            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "description": "Not found, a deleted artifact, or one in a disabled workspace. Also a role that is not on this artifact.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2755,7 +4064,7 @@
             }
           },
           "429": {
-            "description": "Too many requests.",
+            "description": "Too many requests, also over 60 changes of roles a minute.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2765,7 +4074,7 @@
             }
           },
           "409": {
-            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "description": "The role changed meanwhile: `expectedRevision` is not its revision.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2825,7 +4134,10 @@
                 ],
                 "properties": {
                   "roleId": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "`tenant-admin` for a user on a workspace. On an artifact `viewer`, `commenter`, `editor` or, for a user or the workspace, `site-admin`."
                   },
                   "expectedRevision": {
                     "type": "integer",
@@ -2863,10 +4175,25 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted. Also a role that does not fit, an anonymous artifact, or a user who is not an active member or who owns it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2886,7 +4213,7 @@
             }
           },
           "403": {
-            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down. Also a guest as subject or owner.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2896,7 +4223,7 @@
             }
           },
           "404": {
-            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "description": "Not found, a deleted artifact, or one in a disabled workspace. Also a role that is not on this artifact.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2906,7 +4233,7 @@
             }
           },
           "429": {
-            "description": "Too many requests.",
+            "description": "Too many requests, also over 60 changes of roles a minute.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2916,7 +4243,7 @@
             }
           },
           "409": {
-            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "description": "The role changed meanwhile: `expectedRevision` is not its revision.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3012,19 +4339,96 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an artifact's account ownership."
+            "description": "The artifact has this owner now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "ownerId"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "ownerId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused. Also a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`). Also a new owner who is not an active member of the artifact's workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No such artifact, or `user_not_found`: no active account has verified the address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_owned`: it has an owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A body over 4096 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -3036,7 +4440,32 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "Verified address of the new owner."
+                  },
+                  "userId": {
+                    "type": "string",
+                    "description": "The account that must have verified the address."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/tag-groups": {
@@ -3065,16 +4494,71 @@
         ],
         "responses": {
           "200": {
-            "description": "Tag groups with their names and labels."
+            "description": "The groups, in order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "groups"
+                  ],
+                  "properties": {
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "label",
+                          "position"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "position": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         }
       },
@@ -3103,19 +4587,101 @@
         ],
         "responses": {
           "200": {
-            "description": "The saved group."
+            "description": "The group, and all of them. A group that exists gets the new label.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "group",
+                    "groups"
+                  ],
+                  "properties": {
+                    "group": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "label",
+                        "position"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "position": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "label",
+                          "position"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "position": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused. Also a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body, or a name that is not 1 to 24 letters, digits, `-` or `_` after it is normalised.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3134,7 +4700,8 @@
                   },
                   "label": {
                     "type": "string",
-                    "maxLength": 100
+                    "maxLength": 100,
+                    "description": "Cut to 40 characters. Without it, the name with a capital."
                   }
                 }
               }
@@ -3167,19 +4734,81 @@
         ],
         "responses": {
           "200": {
-            "description": "Remaining groups."
+            "description": "The groups that remain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "groups"
+                  ],
+                  "properties": {
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "label",
+                          "position"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "position": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused. Also a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown group."
+            "description": "Unknown group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -3220,16 +4849,56 @@
         ],
         "responses": {
           "200": {
-            "description": "Normalized slug and whether it is available. This does not reserve it."
+            "description": "Whether the slug is free. It is not reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "slug",
+                    "available"
+                  ],
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not an administrator of this server, also without any sign-in. An app's token is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "A personal token without the scope `admin` (`insufficient_scope`), or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid or reserved slug."
+            "description": "Invalid or reserved slug.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -9866,6 +11535,171 @@
         "needsLogin": {
           "type": "boolean",
           "description": "Whether signing in could help."
+        }
+      }
+    },
+    "AdminArtifactRow": {
+      "type": "object",
+      "required": [
+        "id",
+        "tenantId",
+        "slug",
+        "title",
+        "kind",
+        "visibility",
+        "ownerId",
+        "createdAt",
+        "updatedAt",
+        "deletedAt",
+        "takenDownAt",
+        "takenDownReason",
+        "currentVersionId",
+        "draft",
+        "ownerEmail",
+        "ownerName",
+        "versionCount",
+        "byteTotal",
+        "anonymous",
+        "hasAnonymousOwner"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tenantId": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "public",
+            "unlisted",
+            "private"
+          ]
+        },
+        "ownerId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "integer"
+        },
+        "deletedAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "purgedAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "takenDownAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "takenDownReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "officialVersionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "officialSetAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "officialSetBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "officialRevision": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "lifecycleState": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lifecycleReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lifecycleReplacementId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lifecycleRevision": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "currentVersionId": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "ownerEmail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "versionCount": {
+          "type": "integer"
+        },
+        "byteTotal": {
+          "type": "integer"
+        },
+        "anonymous": {
+          "type": "boolean",
+          "description": "Whether it has no owner."
+        },
+        "hasAnonymousOwner": {
+          "type": "boolean"
         }
       }
     }
