@@ -307,6 +307,51 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
+  it("ask for nothing more of a list while the app is away, and keep what was there until it is back", async () => {
+    for (const no of [undefined, refusal(403), new Error("No route")]) {
+      const sample = sampleComments(), { promise, resolve, reject } = Promise.withResolvers<void>();
+      let holds = false;
+      open({ ...sample, async list(request, cursor) {
+        const { items, ...page } = await sample.list(request);
+        if (cursor) return { ...page, items: items.slice(2) };
+        if (holds) await promise;
+        return { ...page, items: items.slice(0, 2), nextCursor: "2" };
+      } });
+      await pass(0);
+      comments.look(true);
+      await pass(0);
+      void comments.now().open!.loadMore();
+      await pass(0);
+      const all = ["vienna", "split", "board", "cycle"];
+      assert.deepEqual(rows("open"), all);
+      holds = true;
+      await pass(15);
+      show("hidden");
+      if (no) reject(no); else resolve();
+      assert.deepEqual([await pass(3600), timers, rows("open")], ["", [], all]);
+      holds = false;
+      show("visible");
+      assert.deepEqual([(await pass(0)).split(" ").sort(), rows("open"), comments.now().canRead], [["access", "list-open", "list-open", "unread"], all, true]);
+      leave();
+      asked = [];
+    }
+  });
+
+  it("go away as soon as the server refuses to take what was read", async () => {
+    for (const status of [401, 403, 404]) {
+      open();
+      await pass(0);
+      comments.unread.see(["vienna-0"]);
+      fails = { access: refusal(status), unread: refusal(status), markRead: refusal(status) };
+      assert.equal(await pass(2), "markRead");
+      assert.deepEqual([comments.now().canRead, unread()], [undefined, []]);
+      assert.equal(await pass(20), "who access");
+      assert.deepEqual([comments.now(), timers], [{ canRead: false }, []]);
+      leave();
+      [asked, fails] = [[], {}];
+    }
+  });
+
   it("go away when the person may not read them any more, at the latest with the next question about what is unread", async () => {
     for (const status of [401, 403, 404]) {
       open();
