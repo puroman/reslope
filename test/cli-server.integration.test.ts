@@ -2080,9 +2080,12 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
   });
 
   it("a token that only reads", async () => {
-    const made = await fetch(server!.base + "/api/v1/me/tokens", { method: "POST", headers: { ...await cookie("owner"), "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ name: "Reader", access: "read" }) });
-    expect(made.status).toBe(201);
-    const reader: Caller = await made.json(), slug = await publish(), before = await done("owner", "info", slug);
+    const readerOf = async (account: FeedAccount): Promise<Caller> => {
+      const made = await fetch(server!.base + "/api/v1/me/tokens", { method: "POST", headers: { ...await cookie(account), "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ name: "Reader", access: "read" }) });
+      expect(made.status).toBe(201);
+      return made.json();
+    };
+    const reader = await readerOf("owner"), slug = await publish(), before = await done("owner", "info", slug);
     expect(await done("owner", "whoami")).toMatchObject({ access: "full" });
     expect(await done(reader, "whoami")).toMatchObject({ email: "owner@team.example.test", tokenStatus: "ok", access: "read", powers: null });
     for (const args of [["find"], ["read", slug], ["info", slug, "--shares"], ["access", slug], ["comments", "list", slug], ["folders", "list"], ["notifications", "list"], ["workspace", "list"], ["export", slug, "-o", join(dir, "read.zip")]]) await done(reader, ...args);
@@ -2136,6 +2139,10 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     }
     expect(wrong).toEqual([]);
     expect(await state()).toEqual(was);
+    // Whoever may not see who can open it, may not with any token.
+    const seen = await reslope("team", "access", slug);
+    expect(seen).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining('"forbidden"') });
+    expect(await reslope(await readerOf("team"), "access", slug)).toEqual(seen);
     await mine("defaults", "clear", "--yes");
     // The rest changes only what is kept here, needs a power that such a token cannot have, or adds work that was published without an account.
     const all = (await done(reader, "help")).commands.filter((row: { changes: boolean }) => row.changes).map((row: { command: string }) => row.command);
