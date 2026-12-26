@@ -393,14 +393,36 @@ it.each([["page", "report.html", "<title>Large</title>"], ["PDF", "map.pdf", "%P
     expect(await history(link.there!)).toHaveLength(3);
   });
 
-it.each(["Send", "Get"])("names the oversized Office file and its maximum on first %s", async move => {
-  const office = pickedFiles([file("notes.docx", "PK\x03\x04".padEnd(20 * 1024 * 1024))]);
-  const first = await publish(office, undefined, undefined, move === "Send" ? local : remote);
+const largeOffice = (size = 22 * 1024 * 1024) => pickedFiles([file("notes.docx", "PK\x03\x04".padEnd(size))]);
+const isInstance = (x: { path: string }) => x.path === "/api/v1/instance";
+
+it.each(["Send", "Get"])("takes an Office file of 22 MB on first %s", async move => {
+  const [from, to] = move === "Send" ? [local, remote] : [remote, local];
+  const { slug } = await publish(largeOffice(), undefined, undefined, from);
+  const links = await open(), link = await (move === "Send" ? links.firstSend(key(slug)) : links.firstGet(source(slug)));
+  expect(link).toMatchObject({ state: "same" });
+  const copy = move === "Send" ? link!.there! : link!.here;
+  const { visibility } = await (await to(artifact(copy) + "/sharing")).json();
+  expect(visibility).toBe("private");
+  const sent = await to(artifact(copy) + "/export").then(answer => answer.arrayBuffer());
+  expect(unzipSync(new Uint8Array(sent))["original/notes.docx"].length).toBe(22 * 1024 * 1024);
+});
+
+it.each([["Send", "an older"], ["Get", "an older"], ["Send", "this"], ["Get", "this"]])("names the oversized Office file on first %s and the maximum of %s server", async (move, server) => {
+  // The first copy goes in with a request of 24 MB in all, so this is as large as it can be.
+  const old = server === "an older", size = old ? 22 * 1024 * 1024 : 24 * 1024 * 1024 - 2048;
+  const first = await publish(largeOffice(size), undefined, undefined, move === "Send" ? local : remote);
   api.reset();
-  const links = await open();
-  await expect(move === "Send" ? links.firstSend(key(first.slug)) : links.firstGet(source(first.slug))).rejects.toMatchObject({
-    kind: "refused", version: 1, message: expect.stringMatching(/notes\.docx is too large to copy.*maximum.*\d+ bytes/i),
+  if (old) api.refuse(isInstance, 200, { features: [] });
+  const links = await open(), refusal = await (move === "Send" ? links.firstSend(key(first.slug)) : links.firstGet(source(first.slug))).catch(error => error);
+  expect(refusal).toMatchObject({
+    kind: "refused", reason: "too-large", version: 1, office: { name: "notes.docx", size },
+    message: expect.stringMatching(/notes\.docx is too large to copy.*maximum/i),
   });
+  // The window shows this number, so it must be the one of this server.
+  const { limit } = refusal.office;
+  expect(refusal.message).toContain(limit + " bytes");
+  expect(limit > 22 * 1024 * 1024).toBe(!old);
   expect(api.count(isPost("/api/v1/publications"))).toBe(0);
 });
 
