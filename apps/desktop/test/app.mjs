@@ -126,6 +126,8 @@ app.on("session-created", ({ webRequest, protocol }) => {
     });
   };
 });
+// Nobody listens any more. A message to nobody is an error, and to report that one would be the next.
+for (const gone of ["disconnect", "error"]) process.once(gone, () => process.kill(process.pid, "SIGKILL"));
 for (const fault of ["unhandledRejection", "uncaughtExceptionMonitor"]) process.on(fault, error => process.send({ fault: String(error?.stack ?? error) }));
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
@@ -242,7 +244,12 @@ const actions = {
   colour: view => colours.get(BaseWindow.getAllWindows()[0].contentView.children.find(child => child.webContents === views[view])),
   key: (view, keyCode, modifiers) => views[view].sendInputEvent({ type: "keyDown", keyCode, modifiers }),
   // In the frame, because the same call on the view waits for a page that is loading, and a navigation that was stopped can look like that forever.
-  run: (view, script) => views[view].mainFrame.executeJavaScript(script),
+  // A script in the empty page before the first one never gets an answer when that one comes.
+  run(view, script) {
+    const { mainFrame } = views[view];
+    if (["", "about:blank"].includes(mainFrame.url)) throw new Error("There is no page yet");
+    return mainFrame.executeJavaScript(script);
+  },
   /** The page of an upload inside the interface. */
   runInUpload: (view, script) => views[view].mainFrame.framesInSubtree.find(frame => frame.url.includes("/api/preview/")).executeJavaScript(script),
   /** Takes away the app's own answer to the next page load, so that the load reaches the server. */

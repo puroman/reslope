@@ -87,7 +87,7 @@ export function UploadConfirmation({ content, version, overtaken, guest = false,
     </>}>
     <div className="upload-content flex items-center gap-3 rounded-xl border border-border px-3.5 py-2.5">
       <FileUp className="size-5 flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="grid min-w-0"><span className="font-medium wrap-anywhere">{name}</span>
+      <span className="grid min-w-0 grid-cols-[minmax(0,1fr)]"><span className="font-medium wrap-anywhere">{name}</span>
         <small className={cn("text-muted-foreground", smallText)}>{fmtBytes(sizeOf(content))}</small></span>
     </div>
     <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{[

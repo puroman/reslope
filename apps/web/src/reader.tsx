@@ -47,6 +47,8 @@ import { useSameViewer } from "./use-same-viewer";
 
 /* The controls open where the button stands, and on a phone always in the middle. Back stands alone at the left. */
 const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--spot-size:88px] max-sm:w-max max-sm:max-w-[calc(100vw-var(--space-4))] max-sm:rounded-[26px] max-sm:p-1",
+  /* The status can name another artifact. Its title gives way before the bar reaches Back. */
+  "sm:max-w-[min(28rem,calc(100vw-var(--reader-data-width,0px)-2*(var(--spot-left)+var(--dot-hit)+var(--space-2))))]",
   "data-[side=left]:left-[calc(var(--spot-left)+var(--dot-hit)+var(--space-2))] not-data-side:left-1/2 not-data-side:-translate-x-1/2 sm:in-data-reader-data:not-data-side:left-[calc((100vw-var(--reader-data-width))/2)]",
   "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button]:hover:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
 /* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */
@@ -352,7 +354,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       {!phone && <div className={cn(spotClass, "reader-back left-(--spot-left) grid size-(--dot-hit) place-items-center rounded-full")}>{back}</div>}
       <div id="reader-tools" ref={tools} role="group" aria-label={t("Artifact actions")} className={cn(spotClass, toolsClass)} data-side={phone ? undefined : spot.spot?.side} style={{ "--spot": spotHeight(phone ? undefined : spot.spot) } as CSSProperties}>
         {word && <div className="reader-state mb-0.5 flex min-h-10 items-center justify-between gap-4 border-b border-border px-3.5 text-sm/5 font-medium whitespace-nowrap" title={status?.lifecycle.reason}>
-          <span className="text-(--color-text-secondary)">{word}</span>
+          <span className="flex-none text-(--color-text-secondary)">{word}</span>
           {wayOut && <VersionLink className="reader-way-out min-w-0 truncate underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}>{wayOut.label}</VersionLink>}
         </div>}
         <div className="flex justify-center">
