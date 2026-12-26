@@ -593,14 +593,16 @@ Files that a script or stylesheet loads relative to its own address still use th
 
 If the artifact opens another of its pages, that page starts from the beginning: send it the space again, and the renewed address if the old one was replaced since.
 
-**Keep a copy that opens without a network.** Everyone who can open an artifact can also download it, so an app may keep a copy for them. It needs nothing beyond the address:
+**Keep a copy that opens without a network.** Everyone who can open an artifact may keep a copy. It needs nothing beyond the address:
 
-1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file.
+1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file. If it answers 404, do not offer a copy: a person who comes back through a share link they once opened gets an address but no files yet ([#552](https://github.com/puroman/reslope/issues/552)).
 2. Load `url` itself, which is the first page, and `url` plus each path, with every part of the path percent-encoded. A file that answers 415 is not one a page can show: leave it out. Renew the address if it ends on the way.
-3. Store the files under names of your own, because two paths can differ only in upper and lower case. HTML and CSS contain the address: put your own in its place. Keep each `Content-Type`, and show the copy with the same `Content-Security-Policy` and `sandbox` as the original.
+3. Store the files under names of your own, because two paths can differ only in upper and lower case. HTML and CSS contain the path of the address, `/api/preview/…/`, without the server: put your own in its place.
+4. Show the copy in the same `sandbox`, and send each file with the headers it came with: `Content-Type`, `Content-Security-Policy`, `Access-Control-Allow-Origin`, `X-Content-Type-Options` and `Referrer-Policy`. Without the third one, scripts and fonts of the page do not load in the sandbox.
 
-- **What does not work offline.** What `uses` names needs the server. A document's page also loads `pdf.min.mjs` and `pdf.worker.min.mjs` from `/vendor/pdfjs/` on the server: keep these two once for all documents, or show the PDF in a viewer of your own.
-- **When access ends.** Delete the copies of an account when the person signs out. When the server can be reached again, first make sure that the person is still signed in, then ask for the address without `v`. A 404 now means that they can no longer open the artifact: delete the copy. Another `versionId` means that they would now see another version.
+- **What does not work offline.** What `uses` names needs the server. So does the page of a document, which loads its viewer from there. Keep the PDF and show it in a viewer of your own: `preview.pdf` if it is in the list, otherwise the PDF under `original/`.
+- **When to delete it.** Delete all copies of an account when the person signs out, and when the server has ended the sign-in, for example because the account was disabled or the app's connection revoked. Being without a network is neither. For a single copy, ask for the address without `v` when the server can be reached again and the person is still signed in. If it answers 404, they can no longer open the artifact: delete the copy.
+- **Newer versions.** Another `versionId` in that answer means that they would now see another version. A copy does not change by itself: say that there is a newer version and offer it. The server may no longer open the old one for them.
 
 **When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
 
