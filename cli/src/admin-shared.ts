@@ -115,7 +115,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login, make, 
     { need?: (keyof T)[]; doubt?: () => string | Promise<string>; next?: string } = {}) {
     try {
       const saved = await send();
-      if (!saved || !Object.keys(saved).length || need.some(key => saved[key] == null)) throw new Error(t("The server sent an empty or incomplete answer."));
+      if (!saved || !Object.keys(saved).length || need.some(key => saved[key] == null || key === "ok" && saved[key] !== true)) throw new Error(t("The server sent an empty or incomplete answer."));
       return saved;
     }
     catch (error) {

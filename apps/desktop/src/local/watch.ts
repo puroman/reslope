@@ -2,21 +2,25 @@ import { setTimeout as pause } from "node:timers/promises";
 import { reasons, type Reason } from "./reasons";
 
 /** Another try would end the same way. For "in-use" that is so only after `rival`. */
-const lasting: Reason[] = ["in-use", "newer", "parts"];
+const lasting: Reason[] = ["in-use", "newer", "parts", "no-room", "no-copy", "put-back"];
 
 /** Why a start failed, or a library that ran has ended. */
 export class Ended extends Error {
   readonly reason: Reason;
+  /** There is a copy of the database from before an update, and this version made it. */
+  before?: string;
   constructor(reason: Reason, detail: string) { super(detail); this.reason = reason; }
 }
 
-export type Step = "folder" | "database" | "library";
+export type Step = "folder" | "copy" | "database" | "library";
+/** What the person has chosen about the copy of the database: a new version may open the library without one, or the copy takes the place of the database. */
+export type Choice = "no-copy" | "put-back";
 export type LocalState =
   | { is: "off" }
   /** `restart` counts from 1 after a failure, and is 0 before any. */
   | { is: "starting"; first: boolean; step: Step; restart: number }
   | { is: "running"; address: string; since: number }
-  | { is: "stopped"; at: number; reason: Reason; restarts: number };
+  | { is: "stopped"; at: number; reason: Reason; restarts: number; before?: string };
 
 export interface Run {
   address: string;
@@ -25,7 +29,7 @@ export interface Run {
   stop(): Promise<void>;
 }
 /** Starts everything, or leaves nothing running and throws. When `signal` comes, it does the second. */
-export type Start = (progress: (step: Step, first: boolean) => void, signal: AbortSignal) => Promise<Run>;
+export type Start = (progress: (step: Step, first: boolean) => void, signal: AbortSignal, choice?: Choice) => Promise<Run>;
 
 interface Options {
   say(text: string): void;
@@ -49,12 +53,12 @@ export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], 
     changed();
   }
 
-  async function run(signal: AbortSignal) {
+  async function run(signal: AbortSignal, choice?: Choice) {
     const stopped = new Promise<null>(done => signal.addEventListener("abort", () => done(null)));
     for (let restarts = 0, since = Date.now(); !signal.aborted;) {
       let ended: Ended | null;
       try {
-        const opened = await start((step, first) => { if (!signal.aborted) become({ is: "starting", first, step, restart: restarts }); }, signal);
+        const opened = await start((step, first) => { if (!signal.aborted) become({ is: "starting", first, step, restart: restarts }); }, signal, choice);
         since = Date.now();
         if (!signal.aborted) become({ is: "running", address: opened.address, since });
         ended = await Promise.race([opened.ended, stopped]);
@@ -75,7 +79,7 @@ export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], 
       }
       if (lasting.includes(reason) || restarts >= pauses.length) {
         say(`Stopped. ${reasons[reason]}`);
-        return become({ is: "stopped", at: Date.now(), reason, restarts });
+        return become({ is: "stopped", at: Date.now(), reason, restarts, before: ended!.before });
       }
       become({ is: "starting", first: false, step: "folder", restart: restarts + 1 });
       say(`Restart ${restarts + 1} of ${pauses.length}`);
@@ -86,11 +90,11 @@ export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], 
   return {
     state: () => state,
     /** Starts it, or starts it again from the beginning, also while it runs. */
-    start() {
+    start(choice?: Choice) {
       control.abort();
       const { signal } = control = new AbortController();
       become({ is: "starting", first: false, step: "folder", restart: 0 });
-      return work = work.then(() => run(signal));
+      return work = work.then(() => run(signal, choice));
     },
     /** Comes when nothing runs any more, or after the time that a quit has. */
     async stop() {

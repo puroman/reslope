@@ -128,15 +128,16 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
     .action(async (slug: string, { cursor }: { cursor?: string }) => {
       const { c } = current, { title, ownerId, ownerName = null, takenDownAt } = await artifact(), panel = c.sharePanel(slug, cursor);
       const [{ owner: named, bindings, bindingCount, nextCursor, canManageMembers }, link, shares] = await Promise.all([panel, ...cursor === undefined ? [mainLink(), c.listShares(slug).then(({ shares }) => shares)] as const : [undefined, undefined] as const]);
-      // The server then answers as if there were neither an owner nor roles.
-      const hidden = takenDownAt !== null && ownerId !== null && !canManageMembers, owner = hidden ? { id: ownerId, name: ownerName, email: null } : named;
-      if (hidden && cursor !== undefined) throw await takenDown();
+      // While it is taken down, the server answers as if there were neither an owner nor roles. That can begin after the first look.
+      const hidden = ownerId !== null && (!named || takenDownAt !== null && !canManageMembers), owner = hidden ? { id: ownerId, name: ownerName, email: null } : named;
+      const unseen = () => takenDownAt !== null ? takenDown() : new CliError("The server did not say who has a role. The artifact may have been taken down meanwhile, so look again.", EXIT.changed);
+      if (hidden && cursor !== undefined) throw await unseen();
       const rows = bindings.map(row => ({ who: holder(row), role: ourRole(row.roleId) })), hasPasscode = link?.policy.audience === "passcode", viewers = link?.viewerAccess;
       emit({ slug, title, owner: owner && whoView(person(owner)), ...link && { mainLink: { ...termsView(link), hasPasscode, viewers: viewers && { choice: viewers.choice, effective: viewers.effective } } },
         ...takenDownAt !== null && { takenDown: true }, roles: hidden ? null : rows.map(({ who, role }) => ({ ...whoView(who), role })), roleCount: hidden ? null : bindingCount, nextCursor, ...shares && { links: shares.map(linkView) } }, () => [cells(`${slug} "${title}"`), cells("owner", owner ? whoText(person(owner)) : t("nobody")),
         ...link ? [t("Main link: {terms}", { terms: oneLine(termsText(link)) }), ...hasPasscode ? [t("It has a passcode.")] : [], ...viewers ? [t(viewers.effective === "edit" ? "Signed-in people whom the main link lets in can edit it." : "Signed-in people whom the main link lets in can only view it.")] : []] : [],
         ...rows.map(({ who, role }) => cells(role, whoText(who))), ...rows.length ? [] : [hidden ? t("Not shown: who has a role.") : bindingCount ? t("Nobody is on this page. Roles in all: {n}.", { n: bindingCount }) : t("Nobody else has a role.")], ...shares ? shares.length ? shares.map(linkLine) : [t("No independent links.")] : []].forEach(line => io.out(line)));
-      if (hidden) err((await takenDown()).message);
+      if (hidden) err((await unseen()).message);
       if (nextCursor) err(t("More people have a role ({n} in all): {command}", { n: bindingCount, command: next(`access show --cursor=${nextCursor}${json() ? " --json" : ""}`, slug) }));
     });
 

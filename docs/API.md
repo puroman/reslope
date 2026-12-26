@@ -125,6 +125,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
 
+The addresses with `<slug>` answer the same for an artifact you cannot open as for one that does not exist, usually `404`. This includes its comments. If you can
+open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some changes to an artifact you cannot open with `403`.
+
 ### Find and organise
 
 | Address | What it does |
@@ -155,7 +158,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
-| `POST /api/v1/uploads/<versionId>/commit` | Publish it |
+| `POST /api/v1/uploads/<versionId>/commit` | Publish it. A new artifact goes to the workspace the upload was opened for: naming another one in `X-Artifact-Tenant` answers `400`, and the upload stays open |
 | `POST /api/v1/uploads/<versionId>/retry` | Try a failed archive again |
 | `POST, PUT /api/v1/uploads/<versionId>/handoff` | Get a one-time ticket; send an archive with it |
 
