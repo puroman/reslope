@@ -460,6 +460,40 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
+  it("go when more replies are refused while the app is away, also without a network after that", async () => {
+    for (const status of [401, 403]) for (const left of [false, true]) {
+      const { promise, reject } = Promise.withResolvers<never>();
+      open({ ...sampleComments("long"), replies: () => promise });
+      await pass(0);
+      comments.look(true);
+      await pass(0);
+      const list = comments.now().open!;
+      comments.choose(list, list.getState().rows.find(({ thread }) => thread.id === "long")!);
+      void list.loadReplies();
+      if (left) leave(); else show("hidden");
+      fails = { who: new Error("No route"), access: new Error("No route"), list: new Error("No route"), unread: new Error("No route") };
+      reject(refusal(status));
+      await pass(0);
+      show("visible");
+      await pass(60);
+      assert.deepEqual(comments.now(), left ? {} : { canRead: false });
+      leave();
+      fails = {};
+    }
+  });
+
+  it("have one thread open, also if a row of each list is tapped in the same moment", async () => {
+    open();
+    await pass(0);
+    comments.look(true);
+    comments.showResolved(true);
+    await pass(0);
+    const { open: list, resolved } = comments.now();
+    comments.choose(list!, list!.getState().rows[0]!);
+    comments.choose(resolved!, resolved!.getState().rows[0]!);
+    assert.deepEqual([list!.getState().selected, resolved!.getState().selected?.thread.id], [null, "title"]);
+  });
+
   it("are resolved also if the app goes away before the answer, and the lists tell when it is back", async () => {
     const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
     open({ ...sample, async setStatus(...given) { await promise; return sample.setStatus(...given); } });
