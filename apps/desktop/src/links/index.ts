@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RequestError } from "@reslope/connections/requests";
+import { translatorFor } from "@reslope/contracts/i18n";
 import type { Published } from "@reslope/ui/upload/core/publish";
 import { UploadProblem } from "@reslope/ui/upload/core/problem";
 import { replaceFile } from "../store";
@@ -79,7 +80,13 @@ function advance(record: RecordOfLink, result: Published) {
   delete record.creating;
 }
 
-function creation({ title, description, details }: Artifact): Creation {
+function creation({ title, description, details }: Artifact, to: Transfer["to"]): Creation {
+  if (to === "backup") {
+    const t = translatorFor("en");
+    const suffix = " " + t("(my version)");
+    // Match the server's 120-unit rename limit without splitting a surrogate pair.
+    title = title.slice(0, 120 - suffix.length).replace(/[\uD800-\uDBFF]$/u, "").trimEnd() + suffix;
+  }
   return { key: randomUUID(), metadata: { title, description: description ?? undefined, tags: details.tags } };
 }
 
@@ -226,7 +233,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       const { content, capabilities, signature } = await contentOf(from, receiving ? link.there! : link.here, kind, next);
       // A local checkpoint can survive a failed library request. Clear the prior server warning only on success.
       if (to === mac && existing?.link.notChecked) link.notChecked = existing.link.notChecked;
-      if (!destination) record.creating ??= creation(site);
+      if (!destination) record.creating ??= creation(site, pending.to);
       const result = await publish(to, accountId, { content, capabilities, version: destination, title: record.creating?.metadata.title },
         record.creating, async job => {
           record.pending = { ...pending, signature, job };
