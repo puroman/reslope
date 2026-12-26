@@ -296,6 +296,29 @@ it("opens the composer only on the bound port, with a fresh grant and a live fra
   expect(open).toHaveBeenCalledTimes(1);
 });
 
+it("tells the page that the composer opened once a reader that takes its time says so", async () => {
+  const answers: ((opened: boolean) => void)[] = [], open = vi.fn((_target: unknown, _signal: AbortSignal) => new Promise<boolean>(resolve => { answers.push(resolve); }));
+  const { reads, replies, send, subscribe, load } = fixture({ commentComposer: { current: open } });
+  await subscribe(0, false);
+  for (const [index, reply] of [{ result: true }, { error: { data: { code: "unavailable" } } }].entries()) {
+    const id = index + 2, before = replies().length;
+    send({ id, method: "comments.openComposer", params: {} }, true);
+    reads[index].resolve(Response.json({ comments: "granted" }));
+    await tick(5000);
+    expect(replies()).toHaveLength(before);
+    answers[index](index === 0);
+    await tick();
+    expect(replies().at(-1)).toMatchObject({ id, ...reply });
+  }
+  // And that reader hears when the page is gone.
+  send({ id: 4, method: "comments.openComposer", params: {} }, true);
+  reads[2].resolve(Response.json({ comments: "granted" }));
+  await tick();
+  expect(open.mock.calls[2][1].aborted).toBe(false);
+  load();
+  expect(open.mock.calls[2][1].aborted).toBe(true);
+});
+
 it("serializes downloads on the bound port and cancels a pending confirmation on navigation", async () => {
   const confirmDownload = vi.fn((_filename, _size, signal: AbortSignal) => new Promise<boolean>(resolve => {
     signal.addEventListener("abort", () => resolve(false), { once: true });

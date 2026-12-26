@@ -44,6 +44,28 @@
               "schema": {
                 "$ref": "#/components/schemas/PublicationInput"
               }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "publication",
+                  "file"
+                ],
+                "properties": {
+                  "publication": {
+                    "type": "string",
+                    "contentMediaType": "application/json",
+                    "description": "The input as JSON, without `html`, `files` and `upload_id`."
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The only file, as it is, with its name. In JSON it would be a third larger."
+                  }
+                }
+              }
             }
           }
         },

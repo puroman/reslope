@@ -1,5 +1,6 @@
 import { bindArtifactHost } from "@reslope/artifact-host";
 import { dataPageWriteHeader } from "@reslope/contracts/artifact-data-http";
+import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
 import { platformDestination } from "@reslope/contracts/preview-navigation";
 import type { FromPage, ToPage } from "../src/artifact-bridge";
@@ -67,6 +68,33 @@ const request = ((asked: string, { body, headers, signal }: RequestInit = {}) =>
 })) as typeof fetch;
 
 const post = (message: object) => frame.contentWindow!.postMessage(message, "*");
+
+/** Asks the app for something that needs a person's tap. */
+const allows = (message: FromPage) => new Promise<boolean>(resolve => {
+  const id = tell(message);
+  calls.set(id, answer => { calls.delete(id); resolve("status" in answer && answer.status === 200); });
+});
+
+/** Which page of the artifact the frame shows, as the server's script for comments in it says. Nothing if it has none. */
+const shownFile = () => new Promise<string | undefined>(resolve => {
+  const channelId = Array.from(crypto.getRandomValues(new Uint8Array(18)), byte => byte.toString(16).padStart(2, "0")).join(""), timer = setTimeout(done, 2000);
+  function done(file?: string) {
+    clearTimeout(timer);
+    window.removeEventListener("message", hear);
+    resolve(file);
+  }
+  function hear({ source, data }: MessageEvent) {
+    if (source === frame.contentWindow && data?.protocol === "artifact-comments" && data.channelId === channelId && data.event?.type === "ready") done(data.event.filePath);
+  }
+  window.addEventListener("message", hear);
+  post({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope: { siteId: "this", versionId: "this", entry: { kind: "main" } }, command: { type: "markers", markers: [], visible: false } });
+});
+
+/** The app opens its comments for the place that the artifact names. */
+async function compose(target: CommentComposerTarget | undefined, signal: AbortSignal) {
+  const file = await shownFile();
+  return file !== undefined && !signal.aborted && allows({ op: "compose", file, target });
+}
 
 /** What is behind the clock, and behind a page that has no color itself. */
 function paint(background: string, colorScheme = "") {
@@ -139,7 +167,7 @@ window.artifactPage = message => {
     ({ nonce, address } = message.start);
     frame.addEventListener("load", onLoad); // before the host's own
     // The app knows the artifact and the version, and takes neither from here.
-    bindArtifactHost(frame, { binding: message.start.binding, slug: "this", versionId: "this" }, request);
+    bindArtifactHost(frame, { binding: message.start.binding, slug: "this", versionId: "this", commentComposer: { current: compose } }, request);
     new ResizeObserver(makeRoom).observe(clock);
     frame.src = address;
   } else if ("renew" in message) {

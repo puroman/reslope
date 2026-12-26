@@ -17,6 +17,7 @@ interface Job {
 }
 
 const t = translatorFor("en");
+const FORM_LINES = 4096;
 function checkLimit(status: number, body: Record<string, unknown> = {}) {
   if (status === 507 || body.code === "quota_exceeded") {
     const quota = quotaDetails(body);
@@ -36,6 +37,7 @@ export async function classifyRefusal(ask: Ask, error: UploadProblem, { packageM
   const files = packageMeta?.files.map(file => file.size) ?? sizes;
   const over = (size: number, limit = 0) => Number.isFinite(limit) && limit > 0 && size > limit;
   if (error.uploadStatus === 413 || limits && (over(files.length, limits.maxFiles) ||
+    over(files.length + (packageMeta?.directories?.length ?? 0), 2 * limits.maxFiles) ||
     files.some(size => over(size, limits.maxFileBytes)) ||
     over(files.reduce((sum, size) => sum + size, 0), limits.maxBytes) ||
     over(packageMeta?.archive?.size ?? 0, limits.archiveMaxBytes)))
@@ -67,7 +69,8 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
   const inline = (name: string, content: string) => publication({ files: [{ path: name, encoding: "base64", content }] });
   const single = first && upload.content.files[0];
   // Each four available base64 characters hold three bytes. Count the actual metadata in UTF-8.
-  const inlineLimit = single ? 3 * Math.floor((DEFAULT_INLINE_BODY_MAX_BYTES - Buffer.byteLength(inline(single.file.name, ""))) / 4) : undefined;
+  const room = single ? DEFAULT_INLINE_BODY_MAX_BYTES - Buffer.byteLength(inline(single.file.name, "")) : 0;
+  const inlineLimit = single && 3 * Math.floor(room / 4);
   let dirty = false, checkingArchive = false;
   const saved: UploadBrowser["saved"] = {
     get: name => first?.saved?.name === name ? first.saved.value : null,
@@ -81,13 +84,22 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
     let payload: BodyInit | undefined = body;
     if (first && commit) {
       const file = form?.file as File | undefined;
-      if (file && inlineLimit !== undefined && file.size > inlineLimit) {
-        const message = t("The Office file {name} is too large to copy. The maximum is {limit} bytes.", { name: file.name, limit: inlineLimit });
-        throw Object.assign(new UploadProblem("refused", message), { reason: "too-large", office: { name: file.name, size: file.size, limit: inlineLimit } });
-      }
       path = "/api/v1/publications";
-      headers = { ...headers, "content-type": "application/json" };
-      payload = file ? inline(file.name, Buffer.from(await file.arrayBuffer()).toString("base64")) : publication({ upload_id: session });
+      if (file && inlineLimit !== undefined && file.size > inlineLimit) {
+        // Only an Office file is still whole at this size. A newer server takes it as it is, in a form with some lines of its own.
+        const whole = (await read<{ features?: string[] }>(ask, "/api/v1/instance")).features?.includes("publication-file");
+        const limit = whole ? room - FORM_LINES : inlineLimit;
+        if (file.size > limit) {
+          const message = t("The Office file {name} is too large to copy. The maximum is {limit} bytes.", { name: file.name, limit });
+          throw Object.assign(new UploadProblem("refused", message), { reason: "too-large", office: { name: file.name, size: file.size, limit } });
+        }
+        payload = new FormData();
+        payload.set("publication", publication({}));
+        payload.set("file", file);
+      } else {
+        headers = { ...headers, "content-type": "application/json" };
+        payload = file ? inline(file.name, Buffer.from(await file.arrayBuffer()).toString("base64")) : publication({ upload_id: session });
+      }
     } else if (form) {
       payload = new FormData();
       for (const [name, value] of Object.entries(form)) payload.set(name, value);

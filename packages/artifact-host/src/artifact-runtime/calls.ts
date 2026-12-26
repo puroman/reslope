@@ -32,7 +32,8 @@ type Calls = {
   published: () => void;
   newKey: () => string;
   save: (data: Blob, filename: string) => void;
-  commentComposer?: { readonly current: ((target?: CommentComposerTarget) => boolean) | null };
+  /** The signal says that the page no longer waits. */
+  commentComposer?: { readonly current: ((target: CommentComposerTarget | undefined, signal: AbortSignal) => boolean | Promise<boolean>) | null };
   confirmDownload?: ConfirmRuntimeDownload;
 };
 
@@ -140,8 +141,8 @@ export function pageCalls(host: Calls) {
       if (!input.success) { fail(id, errors.invalid); return; }
       const open = host.commentComposer?.current;
       if (!open) { fail(id, errors.unavailable); return; }
-      void run(id, "runtime", task => whenGranted("comments", task, () =>
-        host.commentComposer?.current === open && open(input.data.target)
+      void run(id, "runtime", task => whenGranted("comments", task, async () =>
+        host.commentComposer?.current === open && await open(input.data.target, task.signal)
           ? { answer: { result: true } } : { answer: { error: errors.unavailable } }));
     },
 
