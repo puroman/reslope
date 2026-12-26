@@ -99,6 +99,23 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect(bodies).toEqual([{ versionId: "id3" }, { versionId: "id3" }]);
   });
 
+  it("takes a restore whose answer was lost for done when the new version is there", async () => {
+    const { versions } = (answers["GET /versions"] as Answer).body as { versions: unknown[] };
+    const added = (own: boolean) => ({ body: { currentVersionId: "id8", versions: [version(8, { current: true, source: "rollback", actor: { name: "Ada", own } }), ...versions] } });
+    const lose = async (own: boolean) => {
+      answers["GET /versions"] = { body: { versions, currentVersionId: "id7" } };
+      answers["POST /rollback"] = () => { answers["GET /versions"] = added(own); return { status: 502, body: {} }; };
+      await openHistory("?version=id3");
+      await press("Restore version 3");
+    };
+    await lose(true);
+    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("3 is restored");
+    // Somebody else may have restored something at the same moment.
+    await lose(false);
+    await page.waitForSelector(alert);
+    expect(bodies).toEqual([{ versionId: "id3" }, { versionId: "id3" }]);
+  });
+
   it("does not let a late answer bring an old history back", async () => {
     const slow = hold(), old = (answers["GET /versions"] as Answer).body as { versions: unknown[] };
     await openHistory();

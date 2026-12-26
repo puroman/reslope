@@ -46,7 +46,7 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
   const from = old?.selected ? resolved : feed, thread = canRead && (old?.selected ?? list?.selected);
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} testID={testID} over={thread && from ? {
-      back: t("Back to comments"), onBack: () => comments.choose(from, null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} />,
+      back: t("Back to comments"), onBack: () => comments.choose(from, null), content: <Thread key={thread.thread.id} row={thread} feed={from} onSee={comments.unread.see} load={comments.picture} />,
     } : undefined} button={some ? {
       icon: "filter", label: t("Filter"),
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],

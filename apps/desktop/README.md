@@ -98,7 +98,7 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
-The app contacts only your servers, and GitHub [if you let it look for updates](#updates). Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
+The app contacts only your servers, and GitHub, where it looks for [updates](#updates) at its start and once a day. To turn that off, use the switch in **Settings**. Then it asks GitHub only when you press "Look now". Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
 
 Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
 
@@ -110,7 +110,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
 - **Full screen inside an uploaded page or document.** Use the reader's own button.
-- **A download.** The app is not signed for macOS yet, so nobody can install it from a release.
+- **A download.** No release has the app yet.
 
 ## Known limits
 
@@ -185,11 +185,11 @@ It is in `package/dist/app`: Electron, the app in one archive, the folder above 
 
 On Linux without a keyring, Chromium encrypts the cookies with a key that is the same everywhere, so they are not protected there. On macOS, an app that you packed yourself can ask for the keychain again after each build, because its signature is a new one.
 
-`package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. As long as the signature names no developer, all of them may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together.
+`package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. An app that you packed yourself names no developer. All its programs may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together. In a [release](#signing-for-macos), each program may load only libraries of the same developer and of macOS.
 
 The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
 
-`identifier` in `package/package.mjs` is the app's name for macOS. It can change until the first signed release. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
+`identifier` in `package/package.mjs` is the app's name for macOS. It is final: macOS would take an app with another one for a different app, and would not replace the old one with it. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
 
 ### The files that people download
 
@@ -201,13 +201,13 @@ bun run --cwd apps/desktop installers
 
 They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`.
 
-The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope`, the icon and the entry in the menu in their usual places. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
+The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. The command `reslope` is kept for the [command line](../../cli/README.md). Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
 
 `package/installed.test.mts` starts the installed app, on Ubuntu with that rule. Only the workflow runs it, because it needs the app installed and shows its window.
 
 ### Updates
 
-**Settings** shows the version of the app, and has a button to look for a newer one and a switch to let the app do that by itself, at its start and once a day. A packed app has this. Whether the switch is on before a person has touched it is one line, `looksByItself` in `src/updates.ts`, and for now it is off. The answer of the person is in `updates.json` in the data folder.
+**Settings** shows the version of the app, and has a button to look for a newer one and a switch to let the app do that by itself, at its start and once a day. A packed app has this. Whether the switch is on before a person has touched it is one line, `looksByItself` in `src/updates.ts`, and it is on. The answer of the person is in `updates.json` in the data folder.
 
 - **What it asks.** `releases.json` of the newest release on GitHub. The request has no cookie, says only "Reslope", and has nothing about the person, the computer or their servers. GitHub sees the internet address, as with every request. For the download, macOS itself asks for the list once more and gets the file. It adds the versions of the app and of the system, and the language, and it keeps the cookies that GitHub sets and sends them again at the next download. The app cannot turn that off.
 - **On macOS** the app downloads a newer version from there, and "Update" appears at the top of the window. "Restart to update" in Settings installs it and opens the app again, and quitting installs it too, also when the switch is off and the person has only pressed "Look now". The app stops the library first, so the new version finds a database that was closed well, and [copies that](#running-a-library-on-this-computer) before it opens it. Electron's `autoUpdater` replaces the app. It takes only an app with a signature of the same developer, so the app does not compare a SHA-256 of its own, which would come from the same place as the file. An app that you packed yourself has no such signature, so it cannot replace itself. After a download that failed, Settings also opens the page of that version, and the app tries it again only at its next start or when the person looks.
@@ -218,17 +218,33 @@ To try it from the source, name a list of your own: `bun run --cwd apps/desktop 
 
 ### For a release
 
-After the tag and before the release of that tag is published, on `main`:
+The tag of a release starts `.github/workflows/desktop-release.yml`. For a tag that is there already, start it by hand:
 
 ```sh
 gh workflow run desktop-release.yml -f tag=v0.4.0
 ```
 
-It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, and leaves a draft of the release with the files, their SHA-256, the list for [updates](#updates) and the section of the changelog. If a test fails on one of them, there is no draft. A second run replaces the files of the draft and keeps its notes. It never touches a release that is published.
+It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes, and is not marked as the latest release. If a step fails, there is no draft. A second run replaces the files of the draft and keeps the notes that somebody has written meanwhile. It never touches a release that is published.
 
-Only a person can publish the draft. Do not do that yet: the app is not signed for macOS, so a Mac refuses to open it, and the notes begin with that. The workflow uses no secrets.
+Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
 
-On macOS it does not run `sign-in.test.mts`, which needs Docker. Run that on a Mac yourself, on the commit of the tag.
+On macOS the workflow does not run `sign-in.test.mts`, which needs Docker. Run that on a Mac yourself, on the commit of the tag.
+
+#### Signing for macOS
+
+The job `sign` takes the app that was tried before. `package/release-mac.mjs` signs it in the name of the developer, sends it to Apple, and puts Apple's answer into it, so that a Mac without internet can open it. The same happens with the disk image. Then it unpacks both files and asks Gatekeeper, which decides on each Mac whether an app may open. After that, the job starts the signed app and its library.
+
+Only this job gets the secrets. They are in the environment `desktop-release` of the repository, which should allow only the branch `main` and the tags `v*`. The certificate is in a keychain of its own, which the job deletes when Apple has answered. If a secret is missing, the job says which one. Add it, and start the failed job again. The other jobs do not run again for that.
+
+| Secret | What it is |
+| --- | --- |
+| `DESKTOP_CERT_P12` | The certificate "Developer ID Application" with its private key, exported as a `.p12` file, in Base64: `base64 -i certificate.p12` |
+| `DESKTOP_CERT_PASSWORD` | The password of that file |
+| `NOTARY_KEY_P8` | A team key for the App Store Connect API: the text of its `.p8` file |
+| `NOTARY_KEY_ID` | The ID of that key |
+| `NOTARY_ISSUER_ID` | The issuer ID above the list of the team keys |
+
+Apple mostly answers within minutes. For the first app of a developer it can take hours, and the job waits for three. After that, start the failed job again.
 
 ## The keeper of the database
 

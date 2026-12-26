@@ -261,10 +261,13 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     getState: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 
-    /** Starts or continues a text. Refused while an image or the text is under way, or while the current text is not safe. */
-    open(target: Target): boolean {
+    /**
+     * Starts or continues a text. Refused while an image or the text is under way, or while the current text is not safe.
+     * With `from`, the words of that draft move here. Its images belong to the version it was begun on.
+     */
+    open(target: Target, from?: Draft): boolean {
       if (state.uploading || state.sending || (state.target && !save())) return false;
-      const moving = carried;
+      const moving = from ? { key: draftKey(from), text: { ...fromDraft(from), images: [] } } : carried;
       cancelUploads();
       setUploads([]);
       show(target);

@@ -12,12 +12,13 @@ import { answerInTime, call, OFFICIAL_CHANGED, useSiteData } from "./site-data";
 const SOURCE_LABEL: Record<ReaderVersion["source"], string> = { upload: "Uploaded", edit: "Edited", fork: "Forked", rollback: "Restored", build: "Built" };
 const smallText = "text-[13px]/[18px] font-normal text-muted-foreground sm:text-xs/4";
 type Version = ReaderVersion & { number: number; actor?: { name: string | null; own: boolean } };
+interface Versions { versions: Version[]; currentVersionId: string | null }
 
 /** The versions this reader may open, newest first. Nothing is read until they are `wanted`.
     A list without the `open` version is from before it was made: it is read again, and `fresh` leaves it out. */
 export function useVersions(slug: string, open: string, wanted: boolean, share?: string) {
   const { t, request } = useUi();
-  const list = useSiteData<{ versions: Version[]; currentVersionId: string | null }>(request,
+  const list = useSiteData<Versions>(request,
     wanted ? `/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity` : undefined, t("Could not load the versions."), { share, live: true });
   const { data, reload } = list, fresh = data?.versions.some(({ id }) => id === open) ? data : undefined;
   const stale = Boolean(data) && !fresh;
@@ -56,11 +57,16 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
     onRestoring?.(true);
     setProblem("");
     const failure = await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/rollback`, t("Could not restore this version."), { method: "POST", body: { versionId: version.id }, signal: answerInTime() })
-      .then(() => undefined, (error: Error) => error.message);
+      .then(() => undefined, async (error: Error & { status?: number }) => {
+        // Without a clear refusal the server may have restored it, and only its answer was lost. A second try would add one more version.
+        const now = (error.status ?? 500) < 500 ? null : await call<Versions>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity`, "", { signal: answerInTime() }).catch(() => null);
+        const newest = now?.versions[0];
+        const done = newest && newest.id === now.currentVersionId && newest.number === place?.number && newest.source === "rollback" && newest.actor?.own;
+        return done ? undefined : error.message;
+      });
     setBusy(false);
     onRestoring?.(false);
     if (failure) {
-      // The server may have restored it, and only its answer was lost.
       void reload();
       return setProblem(failure);
     }

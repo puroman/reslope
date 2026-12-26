@@ -207,6 +207,25 @@ describe("choosing where a comment goes", () => {
     expect(stored).toMatchObject([{ body: "Too long", anchor: page("two.html") }]);
   });
 
+  it("moves the words of a draft here and leaves its images behind", () => {
+    const composer = start();
+    const old: Draft = { kind: "create", scope: { ...scope, versionId: "v1" }, anchor: page(), body: "From version 1", requestId: "sent-before", attachments: [image("old")], updatedAt: 1 };
+    stored = [old];
+    expect(composer.open(comment(), old)).toBe(true);
+    expect(composer.getState().text).toMatchObject({ body: "From version 1", images: [] });
+    expect(stored).toMatchObject([{ body: "From version 1", scope, requestId: null }]);
+  });
+
+  it("keeps both drafts when there is one here already", () => {
+    const composer = start();
+    const old: Draft = { kind: "create", scope: { ...scope, versionId: "v1" }, anchor: page(), body: "Old", requestId: null, updatedAt: 1 };
+    stored = [old, { ...old, scope, body: "New" }];
+    composer.open(comment(), old);
+    composer.save();
+    expect(composer.getState().text.body).toBe("New");
+    expect(bodies().sort()).toEqual(["New", "Old"]);
+  });
+
   it("leaves the text where it was when the choice is cancelled or the new position has a draft", () => {
     const composer = start();
     composer.open(comment("two.html"));
