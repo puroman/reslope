@@ -34,6 +34,9 @@ function Screen() {
   const dot = useRef<HTMLButtonElement>(null), spot = useReaderSpot();
   const [selecting, setSelecting] = useState(false);
   const [anchor, setAnchor] = useState<CommentAnchor | null>(null);
+  const [, redraw] = useState(0);
+  // React gives this the priority of an answer from the server, not that of a key.
+  useEffect(() => { window.addEventListener("redraw", () => redraw(turn => turn + 1)); }, []);
   useEffect(() => { Object.assign(window, { pick: (next: CommentAnchor) => { setAnchor(next); setSelecting(false); } }); }, []);
   return <div className="fs-viewer" data-floating data-device="desktop">
     <div className="reader-header"><div className="reader-engagement" ref={setActionSlot} /></div>
