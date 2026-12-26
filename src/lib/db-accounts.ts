@@ -329,12 +329,14 @@ export function getPendingDeviceGrant(userCode: string, now = Date.now()): Promi
   return first(toDeviceGrant, "SELECT * FROM device_grants WHERE user_code=$1 AND status='pending' AND expires_at>$2", userCode, now);
 }
 
-/** Extra powers have to be named here. Without them it approves an ordinary request only. */
+/** Extra powers have to be named here. Without them it approves an ordinary request only.
+ *  Takes the shared lock: disabling the account finds the approval, or comes first and there is none. */
 export async function approveDeviceGrant(userCode: string, userId: string, now = Date.now(), extra?: { scopes: string; expiresAt: number }): Promise<boolean> {
-  const approved = await rbacQuery(
+  const approved = await rbacTransaction(q => q(
     `UPDATE device_grants SET status='approved', user_id=$1, token_expires_at=$4
-     WHERE user_code=$2 AND status='pending' AND expires_at>$3 AND COALESCE(scopes,'')=$5 RETURNING device_code`,
-    [userId, userCode, now, extra?.expiresAt ?? null, extra?.scopes ?? ""]);
+     WHERE user_code=$2 AND status='pending' AND expires_at>$3 AND COALESCE(scopes,'')=$5
+       AND EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND u.disabled_at IS NULL) RETURNING device_code`,
+    [userId, userCode, now, extra?.expiresAt ?? null, extra?.scopes ?? ""]));
   return approved.length > 0;
 }
 
