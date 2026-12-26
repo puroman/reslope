@@ -118,6 +118,9 @@ const stored = (page: Page, files: Tree): Tree => page.kind === "document" ? { "
 /** The text of a page as the server keeps it for the search: a line for each block, and a space where any other tag was. */
 const extracted = (bytes: Uint8Array) => decode(bytes).replace(/<\/?(p|h1|title|div)\b[^>]*>/g, "\n").replace(/<[^>]+>/g, " ").replace(/ +/g, " ").replace(/ *\n+ */g, "\n").trim();
 
+/** What the website reads of a page: no gap at formatting, and no title of the tab or button. */
+const shown = (bytes: Uint8Array) => decode(bytes).replace(/<(title|button)\b[^>]*>.*?<\/\1>/gs, "").replace(/<\/?(b|a|sub)\b[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
 function read(page: Page, query: URLSearchParams, most: number) {
   const file = query.get("file"), at = /^text:file\/(.*)@(\d+)#[0-9a-f]{6}$/.exec(query.get("at") ?? "");
   const limit = Math.min(most, Number(query.get("max_chars") ?? 20_000));
@@ -158,7 +161,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -782,6 +785,10 @@ export class Library {
       const earlier = repeat();
       if (earlier) return json(detail(earlier.thread));
       const thread: FakeThread = { id: this.key("cth_"), slug: page.slug, scope: input.scope, anchor: input.anchor, status: "open", revision: 1, messages: [extras(message(), input.scope)] };
+      if (input.uniqueQuote) {
+        const text = shown(edition.files[input.anchor.filePath]), parts = text.split(input.anchor.quote.exact), count = parts.length - 1;
+        if (count !== 1) fail(422, "No single quote", { code: count ? "quote_not_unique" : "quote_not_found", count, places: parts.slice(1, 6).map((after, index) => parts[index].slice(-40) + input.anchor.quote.exact + after.slice(0, 40)) });
+      }
       const { quote } = input.anchor, plain = extracted(edition.files[input.anchor.filePath]).replace(/^Tab title\n/, "").replace(/\s/g, "");
       if (quote && plain.includes(quote.exact.replace(/\s/g, ""))) thread.excerpt = quote.exact;
       this.threads.push(thread);

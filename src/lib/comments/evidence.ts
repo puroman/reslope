@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import { readEvidence, type PdfText } from "@/lib/discussions/evidence";
-import { fail } from "@/lib/discussions/model";
+import { cut, fail } from "@/lib/discussions/model";
+import { CommentQuoteError } from "@/lib/errors";
 import { getStorage, safeRelativePath } from "@/lib/storage";
 import type { Site, Version } from "@/lib/types";
 import type { CommentAnchor } from "@reslope/contracts/discussions/contracts";
@@ -9,13 +10,15 @@ import { PACKAGE_ENTRY } from "@reslope/contracts/package-contract";
 
 type Node = DefaultTreeAdapterTypes.Node;
 type Element = DefaultTreeAdapterTypes.Element;
-const INLINE = /^(a|abbr|b|bdi|bdo|cite|code|del|em|font|i|ins|kbd|label|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr)$/;
+const INLINE = /^(a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|img|ins|kbd|label|mark|output|picture|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr)$/;
+/** Browsers put drawings and formulas in the line, except these parts. */
+const joins = ({ tagName, namespaceURI }: Element) => namespaceURI === "http://www.w3.org/1999/xhtml" ? INLINE.test(tagName) : !/^(text|foreignObject)$/.test(tagName);
 const UNREAD = /^(head|script|style|noscript|template|input|textarea|select|form)$/;
 const attribute = (node: Element, name: string) => node.attrs.find(attr => attr.name === name)?.value;
 const elements = (node?: Element) => (node?.childNodes ?? []).filter(child => "tagName" in child);
 
 /** Text in page order. It keeps its own stack because a page can be nested deeper than calls can go. */
-function textOf(root: Node, skip?: RegExp) {
+function textOf(root: Node, skip?: (element: Element) => boolean) {
   const stack: (Node | string)[] = [root];
   let text = "";
   for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
@@ -23,8 +26,8 @@ function textOf(root: Node, skip?: RegExp) {
     else if ("value" in node) text += node.value;
     else if ("childNodes" in node) {
       const element = "tagName" in node ? node : null;
-      if (element && skip && (UNREAD.test(element.tagName) || skip.test(element.tagName) || attribute(element, "hidden") !== undefined || attribute(element, "aria-hidden") === "true")) continue;
-      const gap = element && INLINE.test(element.tagName) ? "" : " ";
+      if (element && skip && (UNREAD.test(element.tagName) || skip(element) || attribute(element, "hidden") !== undefined || attribute(element, "aria-hidden") === "true")) continue;
+      const gap = element && joins(element) ? "" : " ";
       stack.push(gap);
       for (let index = node.childNodes.length; index--;) stack.push(node.childNodes[index]);
       stack.push(gap);
@@ -38,9 +41,16 @@ function html(source: string) {
   const head = elements(elements(root).find(node => node.tagName === "head"));
   const title = head.find(node => node.tagName === "title"), description = head.find(node => attribute(node, "name")?.toLowerCase() === "description");
   return {
-    summary: [title ? textOf(title) : "", description ? attribute(description, "content") : "", textOf(page, /^svg$/)].join(" "),
-    readings: [textOf(page, /^$/), textOf(page, /^button$/)],
+    summary: [title ? textOf(title) : "", description ? attribute(description, "content") : "", textOf(page, ({ tagName }) => tagName === "svg")].join(" "),
+    readings: [textOf(page, () => false), textOf(page, element => element.tagName === "button" || attribute(element, "contenteditable") !== undefined)],
   };
+}
+
+/** The website marks the first place that has these words, so a quote that nobody selected there has to have only one. */
+function assertOnce(reading: string, quote: string) {
+  const [text, exact] = [reading, quote].map(value => value.replace(/\s+/g, " ").trim()), found: number[] = [];
+  for (let at = exact ? text.indexOf(exact) : -1; at >= 0; at = text.indexOf(exact, at + 1)) found.push(at);
+  if (found.length !== 1) throw new CommentQuoteError(found.length, found.slice(0, 5).map(at => cut(text.slice(Math.max(0, at - 40), at + exact.length + 40)).trim()));
 }
 
 async function pdfPage(bytes: Uint8Array, number: number): Promise<PdfText[] | null> {
@@ -60,8 +70,8 @@ async function pdfPage(bytes: Uint8Array, number: number): Promise<PdfText[] | n
   } finally { await task.destroy(); }
 }
 
-/** Call after the reader's access to the version has been checked. */
-export async function prepareCommentEvidence(site: Site, version: Version, anchor: CommentAnchor) {
+/** Call after the reader's access to the version has been checked. With `uniqueQuote`, throws unless the page has the quote exactly once. */
+export async function prepareCommentEvidence(site: Site, version: Version, anchor: CommentAnchor, uniqueQuote = false) {
   if (version.siteId !== site.id) fail(400, "Version does not belong to site");
   const kind = version.packageMeta ? "package" : "website", storage = getStorage(kind), files = version.packageMeta?.files;
   // The preview hides the same files.
@@ -73,6 +83,11 @@ export async function prepareCommentEvidence(site: Site, version: Version, ancho
     },
     read: async ({ path, size }, limit = size) =>
       size > limit ? (await storage.readRange(site.id, version.id, path, 0, limit - 1)).bytes : storage.read(site.id, version.id, path),
-    html, pdfPage, digest: bytes => createHash("sha256").update(bytes).digest("hex"),
+    html(source) {
+      const page = html(source);
+      if (uniqueQuote && anchor.kind === "html") assertOnce(page.readings[1], anchor.quote?.exact ?? "");
+      return page;
+    },
+    pdfPage, digest: bytes => createHash("sha256").update(bytes).digest("hex"),
   }, anchor, site.kind === "document" ? version : null);
 }
