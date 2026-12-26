@@ -12,18 +12,27 @@ export interface Artifact {
 }
 export interface Version {
   id: string; number: number; createdAt: number; entry: string; capabilities: object;
-  packageMeta?: { archive?: { name: string } };
+  packageMeta?: { files: { size: number }[]; archive?: { name: string; size: number } };
 }
 
 export const artifact = (slug: string) => "/api/v1/artifacts/" + encodeURIComponent(slug);
-export const metadata = (slug: string) => artifact(slug) + "?view=metadata&controls=reader";
+const metadata = (slug: string) => artifact(slug) + "?view=metadata&controls=reader";
 export async function read<T>(ask: Ask, path: string): Promise<T> {
   const answer = await ask(path);
   if (!answer.ok) throw Object.assign(new Error("Could not read artifact"), { status: answer.status });
   return await answer.json() as T;
 }
-export const history = async (ask: Ask, slug: string) =>
-  (await read<{ versions: Version[] }>(ask, artifact(slug) + "/versions")).versions;
+export async function readSite(ask: Ask, slug: string) {
+  const site = await read<Artifact>(ask, metadata(slug));
+  if (!site?.version?.id || !site.kind || typeof site.permissions?.canEditContent !== "boolean" || !site.details)
+    throw new Error("Missing artifact metadata");
+  return site;
+}
+export async function history(ask: Ask, slug: string) {
+  const result = await read<{ versions: Version[] }>(ask, artifact(slug) + "/versions");
+  if (!Array.isArray(result?.versions)) throw new Error("Missing artifact versions");
+  return result.versions;
+}
 
 export const digest = async (blob: Blob) => createHash("sha256").update(new Uint8Array(await blob.arrayBuffer())).digest("hex");
 
@@ -52,6 +61,8 @@ export async function contentOf(ask: Ask, slug: string, kind: Artifact["kind"], 
   const content = unpack(), hashes = [];
   for (const { path, file } of content.files) hashes.push([path, await digest(file)]);
   if (content.folder?.directories.some(path => !isSafePath(path))) throw new Error("Invalid directory");
-  const signature = createHash("sha256").update(JSON.stringify([kind, entry, capabilities, content.folder, hashes.sort()])).digest("hex");
+  // Staging a single page can turn it into a one-file site.
+  const folder = content.folder ?? { directories: [], site: true };
+  const signature = createHash("sha256").update(JSON.stringify([entry, capabilities, folder, hashes.sort()])).digest("hex");
   return { content, capabilities, signature };
 }
