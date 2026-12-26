@@ -28,6 +28,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-access` | With `expected_access=<workspace id>:<audience>` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact only if it goes to that workspace and opens to that audience. For a new version, there and at `POST /api/v1/artifacts/<slug>/versions`, `expected_access=<audience>` names who can open the artifact now. It excludes `visibility`. Otherwise they answer 409 with `access_changed`, and a package that already waits in the background fails with it |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
+| `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. A server without this name only has the old ones |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 | `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
@@ -56,6 +57,21 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 - Within `v1`, never remove a name or give it a new meaning. If the behavior changes, add another name.
 
 **Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
+
+**Old and new names.** A `site` is an artifact and a `tenant` is a workspace. Since 0.4 an answer has both names with the same content, and a request may use either. Read and send the new ones in what you write now, if the server has `new-names`. A later release leaves the old ones out.
+
+| Old | New |
+| --- | --- |
+| `site`, `sites` | `artifact`, `artifacts` |
+| `siteId`, `siteIds`, `siteTitle`, `siteCount`, `site_count` | `artifactId`, `artifactIds`, `artifactTitle`, `artifactCount`, `artifact_count` |
+| `anonymousSites`, `deletedSites`, `takenDownSites`, `pinnedSites` | `anonymousArtifacts`, `deletedArtifacts`, `takenDownArtifacts`, `pinnedArtifacts` |
+| `sitesFiled`, `sitesSkipped` | `artifactsFiled`, `artifactsSkipped` |
+| `tenantId`, `tenant_id`, `tenantName`, `tenantPolicy` | `workspaceId`, `workspace_id`, `workspaceName`, `workspacePolicy` |
+| `tenants`, `defaultTenant` | `workspaces`, `defaultWorkspace` |
+
+- If a request has both names with different values, the answer is `400` with `two_names`.
+- `siteId` in the `scope`, `space` or `discussion` of a comment has no second name yet, because released apps refuse a scope with another field.
+- Values such as `"audience": "tenant"` and the addresses under `/api/v1/tenants` are the same as before.
 
 ### Say which account a request is for
 
