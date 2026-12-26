@@ -1,7 +1,7 @@
 import { anonymousEditToken } from "@/lib/anonymous-access";
 import { config } from "@/lib/config";
 import { safeEqual, sha256hex } from "@/lib/crypto";
-import { oauthAccessTokenFromRequest, publishTokenFromRequest } from "@/lib/publish-token";
+import { oauthAccessTokenFromRequest, personalTokenIdOf, publishTokenFromRequest } from "@/lib/publish-token";
 import { policy } from "@/lib/settings";
 import { bearer } from "@/lib/sign-in/credentials";
 import { AuthError, rejectBearer, TokenRejectedError } from "@/lib/sign-in/errors";
@@ -38,7 +38,7 @@ export async function assertTokenNotEnded(request: Request) {
   const personal = publishTokenFromRequest(request);
   if (!personal) return;
   const { getPublishToken } = await import("@/lib/db-accounts");
-  const row = await getPublishToken(sha256hex(personal));
+  const row = await getPublishToken(personalTokenIdOf(personal));
   if (row?.expiresAt != null && row.revokedAt == null && row.expiresAt <= Date.now()) rejectBearer(true, "expired");
 }
 
@@ -62,7 +62,7 @@ export async function assertPresentedBearerAlive(request: Request, session: Sess
   const personal = publishTokenFromRequest(request);
   if (personal) {
     const { getPublishToken } = await import("@/lib/db-accounts");
-    const row = await getPublishToken(sha256hex(personal));
+    const row = await getPublishToken(personalTokenIdOf(personal));
     if (row && row.revokedAt == null) await assertAccountAdmitted(row.userId);
     rejectBearer(true, row?.revokedAt != null ? "revoked" : "unknown");
   }
