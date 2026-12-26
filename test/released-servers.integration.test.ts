@@ -100,7 +100,8 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
     // My side, first without a server: nothing is lost, and the repeat adds one version.
     const push = ["push", mine, "--expected-version", published[1]];
     await server.offline(async () => {
-      expect((await reslope(server, "owner", ...push)).code).not.toBe(0);
+      const { code, err } = await reslope(server, "owner", ...push);
+      expect([code, JSON.parse(err)]).toMatchObject([1, { error: { code: "failed" } }]);
       expect(files(mine)).toEqual(before);
     });
     await cli(0, ...push);
@@ -108,7 +109,9 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
 
     // The other folder takes the server's side.
     write(theirs, "Theirs again");
+    const edited = files(theirs);
     await cli(4, "pull", theirs);
+    expect(files(theirs)).toEqual(edited);
     await cli(0, "pull", theirs, "--take-server");
     expect(files(theirs)["index.html"]).toBe("Mine");
     expect(await cli(0, "status", theirs)).toMatchObject({ state: "same" });
@@ -183,10 +186,11 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
       await server.database.pool.query("UPDATE sessions SET revoked_at=$1 WHERE revoked_at IS NULL", [Date.now()]);
     });
 
-    const [first, second] = [await (await publish()).json(), await (await publish()).json()];
-    expect(second.slug).toBe(first.slug);
-    const { rows } = await server.database.pool.query("SELECT owner_id FROM sites WHERE title=$1", ["Late on " + role]);
-    expect(rows).toEqual([{ owner_id: server.actors.owner.id }]);
+    const answers = [await publish(), await publish()];
+    expect(answers.map(({ ok }) => ok)).toEqual([true, true]);
+    const { rows } = await server.database.pool.query("SELECT slug, owner_id FROM sites WHERE title=$1", ["Late on " + role]);
+    expect(rows).toEqual([{ slug: expect.any(String), owner_id: server.actors.owner.id }]);
+    for (const answer of answers) expect((await answer.json()).slug).toBe(rows[0].slug);
     expect(app.leaks).toEqual([]);
   });
 });
