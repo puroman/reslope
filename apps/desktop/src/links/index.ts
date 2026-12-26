@@ -221,6 +221,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       // A single page created in parts is a one-file site on the other side.
       const kind = site.kind === "single" && kindThere === "folder" ? "folder" : site.kind;
       const { content, capabilities, signature } = await contentOf(from, receiving ? link.there! : link.here, kind, next);
+      // A local checkpoint can survive a failed library request. Clear the prior server warning only on success.
+      if (to === mac && existing?.link.notChecked) link.notChecked = existing.link.notChecked;
       if (!destination) record.creating ??= creation(site);
       const result = await publish(to, accountId, { content, capabilities, version: destination, title: record.creating?.metadata.title },
         record.creating, async job => {

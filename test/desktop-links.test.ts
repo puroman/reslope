@@ -658,6 +658,8 @@ it("does not retry Keep mine against a server edit made while publishing", async
 it("throws when the library session ends during Get and settles its lost answer on restart", async () => {
   const { target, first, other } = await pair();
   const newest = await publish(page("Changed"), other, undefined, remote);
+  api.refuse(x => x.path === artifact(other.slug), 429);
+  expect(await (await open()).check(target)).toMatchObject({ notChecked: "busy" });
   const here = local, ended = new RequestError({ ok: false, reason: "signed-out" }, true);
   local = async (address, init) => {
     const response = await here(address, init);
@@ -667,7 +669,7 @@ it("throws when the library session ends during Get and settles its lost answer 
   await expect((await open()).get(target)).rejects.toBe(ended);
   local = here;
   const restarted = await open();
-  expect(restarted.list(target.here)[0].notChecked).toBeUndefined();
+  expect(restarted.list(target.here)[0].notChecked).toBe("busy");
   expect(await restarted.get(target)).toMatchObject({ state: "same", pair: { there: newest.versionId } });
   expect(await history(first.slug, local)).toHaveLength(2);
 });
