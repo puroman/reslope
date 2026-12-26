@@ -9,10 +9,11 @@ type Message = { method?: string; headers?: Record<string, string>; body?: Blob 
 export interface UploadBrowser {
   /** Status 0 means that no answer arrived. The server may have acted on the request all the same. */
   send(path: string, message?: Message): Promise<Answer>;
+  now(): number;
   wait(ms: number): Promise<void>;
   /** SHA-256 in hex, or null where the browser offers none, as on plain HTTP. */
   digest(data: Blob): Promise<string | null>;
-  /** Remembers interrupted archives across reloads. */
+  /** Outlives the app, and belongs to one account. Holds only uploads whose outcome is not known. */
   saved: { get(key: string): string | null; set(key: string, value: string): void; delete(key: string): void };
   newKey(): string;
 }
@@ -36,23 +37,31 @@ export interface Published { slug: string; versionId: string }
 /** A new page made from a package is published in the background, so only its job is known. */
 export type UploadResult = Published | { job: string } | null;
 
-interface Attempt { key?: string; session?: string; sent: Set<string>; committed?: boolean }
+interface Attempt {
+  key?: string; session?: string; sent: Set<string>;
+  /** What it is saved under, until when, and whether it was only found by its size. */
+  name?: string | null; until?: number; unsure?: boolean;
+}
 
 const CHUNK = 4 * 1024 * 1024;
+/** The server forgets the outcome of an upload six hours after it was opened. */
+const REMEMBERED = 5 * 60 * 60 * 1000;
 const POLL = 2000;
 const isOk = ({ status }: Answer) => status >= 200 && status < 300;
 const isPassing = ({ status }: Answer) => [0, 408, 409, 425, 429].includes(status) || status >= 500;
 const jobIn = ({ data }: Answer) =>
   ["queued", "processing", "failed", "completed"].includes(String(data.status)) ? data as unknown as PackageJobStatus : undefined;
+const archiveIn = (content: Picked) => packageFor(content)?.source === "archive" ? content.files[0].file : null;
 const json = (body: object) => ({ headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /**
  * Publishes new pages and new versions.
  *
  * Every publication carries a key, and the server publishes one key once. When the outcome is unknown, the attempt
- * is kept: the same upload, chosen again, continues it and gets the earlier result if there was one.
+ * is kept: the same upload, chosen again, continues it and gets the earlier result if there was one. A new page is also
+ * saved, for an app that was closed in between. Without a digest only an archive is, because the server can compare it.
  */
-export function createUploads({ send, wait, digest, saved, newKey }: UploadBrowser, t: Translator) {
+export function createUploads({ send, now, wait, digest, saved, newKey }: UploadBrowser, t: Translator) {
   let unfinished: { signature: string; attempt: Attempt } | null = null;
   const unconfirmed = t("It is not clear whether the upload arrived. Try again to check.");
   const interrupted = t("The upload stopped. Choose the same file again to go on.");
@@ -81,6 +90,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
 
   async function publishOnce(path: string, attempt: Attempt, message: Message) {
     const key = attempt.key ??= newKey();
+    remember(attempt);
     const post = () => send(path, { ...message, method: "POST", headers: { ...message.headers, "idempotency-key": key } });
     const answer = await post();
     if (answer.data.code !== "identity_required") return answer;
@@ -177,42 +187,55 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     return true;
   }
 
-  /** Checks the size of an archive, then names it so that a new page can be resumed after a reload. */
-  async function archiveMemory({ title, official, draft, version }: Upload, file: File) {
-    const { user, uploadLimits } = accept(await send("/api/v1/auth/me"), t("Could not start the upload")) as { user?: { id: string }; uploadLimits?: { archiveMaxBytes?: number } };
-    if (file.size > (uploadLimits?.archiveMaxBytes || DEFAULT_ARCHIVE_MAX_BYTES)) throw new UploadProblem("refused", t("This archive is larger than the server accepts."));
-    if (version) return null;
-    const hashes = [];
-    for (let offset = 0; offset < file.size; offset += CHUNK) hashes.push(await digest(file.slice(offset, offset + CHUNK)));
-    const whole = await digest(new Blob([JSON.stringify([file.size, hashes])]));
-    return { exact: whole !== null, key: `${user?.id || "anonymous"}:${whole ?? `server-verified:${file.size}`}:${JSON.stringify([title ?? "", Boolean(official), file.name, ...(draft ? ["draft"] : [])])}` };
+  async function checkSize(archive: File) {
+    const { uploadLimits } = accept(await send("/api/v1/auth/me"), t("Could not start the upload")) as { uploadLimits?: { archiveMaxBytes?: number } };
+    if (archive.size > (uploadLimits?.archiveMaxBytes || DEFAULT_ARCHIVE_MAX_BYTES)) throw new UploadProblem("refused", t("This archive is larger than the server accepts."));
+  }
+
+  function remember({ name, key = "", session = "", ...attempt }: Attempt) {
+    if (name) saved.set(name, [attempt.until, key, session].join(" "));
+  }
+  function forget({ name }: Attempt) { if (name) saved.delete(name); }
+  /** Finds what an earlier run of the app left of this upload. */
+  async function recall({ content, title, official, draft }: Upload, archive: File | null): Promise<Attempt> {
+    const choices = [title ?? "", Boolean(official), ...(archive ? [archive.name] : []), ...(draft ? ["draft"] : [])], files = [];
+    for (const { path, file } of content.files) {
+      const hashes = [];
+      for (let offset = 0; offset < file.size; offset += CHUNK) hashes.push(await digest(file.slice(offset, offset + CHUNK)));
+      files.push([path, file.size, hashes]);
+    }
+    const exact = await digest(new Blob([JSON.stringify([choices, content.folder, files])]));
+    const name = exact ?? (archive && `server-verified:${archive.size}:${JSON.stringify(choices)}`);
+    const [until, key, session] = name && saved.get(name)?.split(" ") || [];
+    return Number(until) > now() ? { name, until: Number(until), key: key || undefined, session: session || undefined, unsure: !exact, sent: new Set() }
+      : { name, until: now() + REMEMBERED, sent: new Set() };
   }
 
   async function sendParts(upload: Upload, attempt: Attempt, events: UploadEvents): Promise<UploadResult> {
     const { content, title, official, draft, version } = upload, options = packageFor(content), total = sizeOf(content);
-    const archive = options?.source === "archive" ? content.files[0].file : null;
-    const remembered = archive && await archiveMemory(upload, archive);
+    const archive = archiveIn(content);
     const progress = (done: number) => events.progress?.(done, total);
-    const startOver = () => { Object.assign(attempt, { key: undefined, session: undefined, committed: false }); attempt.sent.clear(); };
+    const startOver = () => {
+      forget(attempt);
+      Object.assign(attempt, { key: undefined, session: undefined, unsure: false, until: now() + REMEMBERED });
+      attempt.sent.clear();
+    };
     const finish = (session: string) => version ? processed(session, upload, events) : { job: session };
     progress(0);
 
-    const known = Boolean(attempt.session);
-    attempt.session ??= remembered && saved.get(remembered.key) || undefined;
     if (attempt.session) {
       const answer = await statusOf(attempt.session), job = jobIn(answer);
       if (job) {
-        const mine = known || remembered?.exact || await events.confirmPrevious?.();
+        const mine = !attempt.unsure || await events.confirmPrevious?.();
         if (mine == null) return null;
-        if (remembered) saved.delete(remembered.key);
         if (mine) {
           if (version && job.status === "failed" && job.retryable) await ask(`/api/v1/uploads/${attempt.session}/retry`, t("Could not confirm the new version. Try again to check."), { method: "POST" });
           return finish(attempt.session);
         }
         startOver();
       } else {
-        if (attempt.committed) {
-          const { data } = await ask(`/api/v1/operations/${encodeURIComponent(attempt.key!)}`, unconfirmed);
+        if (attempt.key) {
+          const { data } = await ask(`/api/v1/operations/${encodeURIComponent(attempt.key)}`, unconfirmed);
           if (data.status === "completed") return published((data.result ?? {}) as Record<string, unknown>, upload);
           if (data.status === "running") throw new UploadProblem("unknown", t("The server is still working on this upload. Try again in a moment."));
         }
@@ -224,18 +247,16 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
       if (!attempt.session) {
         const opened = accept(await open({ slug: version?.slug, title: title || options?.name, package: options }), t("Could not start the upload"));
         attempt.session = String(opened.versionId);
-        if (remembered) saved.set(remembered.key, attempt.session);
+        remember(attempt);
       }
       if (archive ? await sendArchive(attempt.session, archive, progress) : await sendFiles(content, attempt, progress)) break;
       startOver();
     }
 
     const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(options && { async: "1" }) });
-    attempt.committed = true;
     const answer = await publishOnce(`/api/v1/uploads/${attempt.session}/commit?${query}`, attempt, json({ official: Boolean(official), draft: draft || undefined }));
     const data = accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Could not finish the upload"));
     if (!jobIn(answer)) return published(data, upload);
-    if (remembered) saved.delete(remembered.key);
     return finish(attempt.session);
   }
 
@@ -246,15 +267,24 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
       if (!content.files.every(({ path }) => isSafePath(path))) {
         throw new UploadProblem("refused", t("Upload paths must be relative and cannot contain parent-directory segments."));
       }
-      const signature = JSON.stringify({ ...upload, content: [content.folder, content.files.map(({ path, file }) => [path, file.size, file.lastModified])] });
-      if (unfinished?.signature !== signature) unfinished = { signature, attempt: { sent: new Set() } };
+      const archive = archiveIn(content);
+      if (archive) await checkSize(archive);
+      const before: Attempt = upload.version ? { sent: new Set() } : await recall(upload, archive);
+      const signature = JSON.stringify({ ...upload, name: before.name, content: [content.folder, content.files.map(({ path, file }) => [path, file.size, file.lastModified])] });
+      if (unfinished?.signature !== signature) unfinished = { signature, attempt: before };
       const { attempt } = unfinished;
       try {
         const result = whole ? published(await sendWhole(upload, attempt), upload) : await sendParts(upload, attempt, events);
         unfinished = null;
+        if (result) forget(attempt);
         return result;
       } catch (problem) {
-        if (problem instanceof UploadProblem && problem.kind !== "unknown") unfinished = null;
+        if (problem instanceof UploadProblem && problem.kind !== "unknown") {
+          unfinished = null;
+          // The server still has the parts of a refused archive, so another try need not send them again.
+          if (archive && attempt.session) remember({ ...attempt, key: undefined });
+          else forget(attempt);
+        }
         throw problem;
       }
     },
