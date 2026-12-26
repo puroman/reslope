@@ -108,9 +108,10 @@ export function ListHeading({ view, searching, onSearch, add, menu }: {
   menu: ReactNode;
 }) {
   const t = useT();
-  return <div className="comment-panel-heading relative z-1 flex min-h-10 flex-wrap items-center justify-between gap-x-2 pe-[calc(var(--panel-tools)-var(--space-3))]">
+  return <div className="comment-panel-heading flex min-h-10 flex-wrap items-center justify-between gap-x-2 pe-[calc(var(--panel-tools)-var(--space-3))]">
     <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
-    <div className={cn("ms-auto flex", touchRow)}>
+    {/* The buttons go before the tabs below, whose touch area reaches up here. */}
+    <div className={cn("ms-auto flex [&_button]:z-1", touchRow)}>
       {add}
       {view !== "activity" && <Button variant="ghost" size="sm" iconOnly className="comment-search-toggle" aria-label={t("Search")} aria-pressed={searching} onClick={onSearch}><Search /></Button>}
       {menu}
