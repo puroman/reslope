@@ -7,8 +7,8 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, afterEach, before, it } from "node:test";
-import electron from "electron";
 import type { LocalState } from "../src/local/watch";
+import { quietElectron } from "./quiet-electron.mts";
 
 /** A short path, so that the sockets are in it too, and go with it. */
 const temporary = realpathSync(mkdtempSync("/tmp/reslope-")), parts = join(import.meta.dirname, "dist/local");
@@ -47,7 +47,7 @@ const written = (data: string) => { try { return readFileSync(join(data, "log.tx
 function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_000 }: { from?: string; pauses?: string; rival?: number } = {}) {
   mkdirSync(data, { recursive: true });
   const earlier = written(data).length;
-  const child = spawn(String(electron), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: temporary, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(quietElectron(), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: temporary, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
   const states: LocalState[] = [], proofs: string[] = [], pid = child.pid!;
   let cookie = "", errors = "", at = 0;
   seen.add(pid);
@@ -232,6 +232,28 @@ it("waits for an app that is still ending, also when that takes long", async () 
   kill("SIGCONT", database);
   await next.next("running");
   assert.ok(next.states.every(state => state.is !== "stopped" && (state.is !== "starting" || state.restart === 0)), JSON.stringify(next.states));
+  await intact(next);
+  await next.quit();
+});
+
+it("loses nothing when the person starts it again while the database repairs itself", async () => {
+  const app = await start();
+  await intact(app);
+  // Much that only the log of the database has, so that the repair takes a moment.
+  const large = "<h1>Tides</h1>" + Array.from({ length: 60_000 }, () => crypto.randomUUID()).join(" ");
+  for (let count = 0; count < 8; count++) {
+    const made = await app.ask("/artifacts", { mode: "paste", title: "Large", html: large });
+    assert.equal(made.status, 200, app.log());
+    pages.push((await made.json() as { slug: string }).slug);
+  }
+  const { all } = app.programs();
+  kill("SIGKILL", app.pid, ...all);
+  await app.ended();
+  const next = open(data);
+  await next.logged(/automatic recovery in progress/);
+  next.say("start");
+  await next.next("running");
+  assert.equal(next.log().split("The database is ready").length, 2, "The repair was over before: " + next.log());
   await intact(next);
   await next.quit();
 });
