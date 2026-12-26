@@ -365,7 +365,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {(word || move?.word) && <div className="reader-state mb-0.5 flex min-h-10 items-center justify-between gap-4 border-b border-border px-3.5 text-sm/5 font-medium whitespace-nowrap" title={status?.lifecycle.reason}>
           <span className="flex-none text-(--color-text-secondary)">{word}{word && move?.word && " · "}{move?.word && <span className={cn(move.word.loud && "text-warning-foreground")}>{move.word.text}</span>}</span>
           {wayOut && <VersionLink className="reader-way-out min-w-0 truncate underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}>{wayOut.label}</VersionLink>}
-          {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 h-8! px-3! underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
+          {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 h-8! px-3! text-sm! underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
         </div>}
         <div className="flex flex-wrap justify-center">
           {phone && back}
