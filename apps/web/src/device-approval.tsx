@@ -13,7 +13,9 @@ import { loginPath, mountedPath } from "./paths";
 
 type DeviceProps = { identity: BrowserIdentity; initialCode: string; basename: string; t: Translator };
 /** The extra powers that a program asked for. The server approves them only when they come back. */
-type Powers = { name: string | null; scopes: string[]; expiresAt: number };
+type Powers = { name: string | null; scopes: string[]; expiresAt: number | null };
+/** The other thing it can ask for, alone: a token that only reads and does not end. */
+const readsOnly = (scopes: string[]) => scopes.length === 1 && scopes[0] === "read";
 type Submission = { state: "ready"; error?: string } | { state: "sending" | "confirm"; powers?: Powers } | { state: "approved" };
 
 async function submitCode(endpoint: string, code: string, t: Translator, powers?: Powers): Promise<Submission> {
@@ -28,7 +30,7 @@ async function submitCode(endpoint: string, code: string, t: Translator, powers?
       const answer = await response.json().catch(() => null);
       if (answer?.code === "role_required") return { state: "ready", error: t("This program asks for more than your account can do.") };
       // A power that this page cannot name is never offered.
-      if (answer?.code === "confirm_scopes" && answer.scopes.every((scope: string) => power(scope, t))) return { state: "confirm", powers: answer };
+      if (answer?.code === "confirm_scopes" && (readsOnly(answer.scopes) || answer.scopes.every((scope: string) => power(scope, t)))) return { state: "confirm", powers: answer };
     }
     switch (response.status) {
       case 400: return { state: "ready", error: t("Enter the eight characters from your terminal.") };
@@ -58,17 +60,20 @@ function Confirmation({ t }: { t: Translator }) {
 function PowersCard({ powers, account, pending, onBack, onAllow, t }: {
   powers: Powers; account: string; pending: boolean; onBack(): void; onAllow(event: FormEvent<HTMLFormElement>): void; t: Translator;
 }) {
-  const date = new Intl.DateTimeFormat(useUi().locale, { dateStyle: "long" }).format(powers.expiresAt);
-  return <FocusCard title={t("Allow this program to do more as you?")} description={<>
+  const { locale } = useUi(), reads = readsOnly(powers.scopes);
+  const date = powers.expiresAt === null ? null : new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(powers.expiresAt);
+  return <FocusCard title={reads ? t("Allow this program to read as you?") : t("Allow this program to do more as you?")} description={<>
     {powers.name && <>{insert(name => t("It calls itself \"{name}\".", { name }), <bdi className="wrap-anywhere">{powers.name}</bdi>)} </>}
-    {insert(name => t("It can publish as {name}, and it also asks to:", { name }), <b>{account}</b>)}
+    {insert(name => reads ? t("It can read the artifacts, comments and data that {name} can open. It cannot change or delete anything.", { name })
+      : t("It can publish as {name}, and it also asks to:", { name }), <b>{account}</b>)}
   </>}>
-    <Rows aria-label={t("Requested permissions")} className="w-full">
+    {!reads && <Rows aria-label={t("Requested permissions")} className="w-full">
       {powers.scopes.map(scope => <Row key={scope} {...power(scope, t)} />)}
-    </Rows>
+    </Rows>}
     <form className={focusStack} method="post" onSubmit={onAllow}>
       <Banner icon={<TriangleAlert size={16} />} tone="warning">
-        {t("Only allow a program that you started yourself just now. Access ends on {date}, or when you revoke it in Settings.", { date })}
+        {date === null ? t("Only allow a program that you started yourself just now. You can revoke it in Settings at any time.")
+          : t("Only allow a program that you started yourself just now. Access ends on {date}, or when you revoke it in Settings.", { date })}
       </Banner>
       <div className={focusActions}>
         <Button autoFocus disabled={pending} onClick={onBack} size="lg" variant="ghost">{t("Back")}</Button>
