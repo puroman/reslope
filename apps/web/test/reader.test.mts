@@ -92,12 +92,12 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
 
 test("each reader sees only what they may do", async t => {
   const { api, page, open } = await start(t);
-  const everyone = ["Versions", "Pin", "Download"];
+  const everyone = ["Versions", "Pin", "Download"], signedIn = ["Versions", "Pin", "Open in the app", "Download"];
   for (const [account, expected, upload] of [
-    ["owner", [...everyone, "Rename", "Delete", "Connections"], true],
-    ["editor", [...everyone, "Rename"], true],
-    ["commenter", everyone, false],
-    ["viewer", everyone, false],
+    ["owner", [...signedIn, "Rename", "Delete", "Connections"], true],
+    ["editor", [...signedIn, "Rename"], true],
+    ["commenter", signedIn, false],
+    ["viewer", signedIn, false],
     [undefined, everyone, false],
   ] as const) {
     await open("/s/q3?version=ver-prior", account);
@@ -120,6 +120,25 @@ test("each reader sees only what they may do", async t => {
   await revealReader(page);
   assert.deepEqual(await shareName(page), ["Share", "Share", ""], "no level while nobody knows it");
   assert.equal(await page.$eval(".reader-share svg", icon => icon.classList.contains("lucide-share")), true);
+});
+
+test("the menu hands an open artifact to the desktop app, and only where that app can be", async t => {
+  const { api, page, open } = await start(t);
+  const link = () => page.$eval(`${readerMenu} a[role=menuitem]`, item => (item as HTMLAnchorElement).href);
+  await open("/s/q3?version=ver-prior&tab=2", "owner");
+  await openReaderMore(page);
+  const given = new URL(await link()), target = new URL(given.searchParams.get("url")!);
+  assert.equal(given.protocol + given.pathname, "dev.reslope.desktop:/open");
+  assert.equal(target.origin + target.pathname, api.apiUrl + "/s/q3");
+  assert.equal(target.searchParams.get("version"), "ver-prior");
+  assert.equal(target.searchParams.has("tab"), false);
+  assert.ok(given.searchParams.get("account"));
+
+  await page.setUserAgent({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1" });
+  await page.setViewport({ width: 390, height: 800 });
+  await open("/s/q3", "owner");
+  await openReaderMore(page);
+  assert.equal((await lines(page)).includes("Open in the app"), false);
 });
 
 test("the button says what is special about the open version and leads out of it", async t => {
