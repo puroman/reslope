@@ -62,6 +62,21 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect([unusable, await failure()]).toEqual([["Could not start the download."], ["Could not start the download."]]);
   });
 
+  it("lets the reader give up a download that does not start", async () => {
+    const slow = hold();
+    answers["GET /download"] = { wait: slow.wait };
+    for (const leave of [() => press("Cancel"), () => page.keyboard.press("Escape")]) {
+      await open("download"); await page.locator("[data-ui-action=download]").click();
+      const dropped = new Promise<void>(resolve => { page.on("requestfailed", request => { if (request.url().includes("/download?")) resolve(); }); });
+      await page.locator('dialog button[type="submit"]').click();
+      await page.waitForSelector('dialog button[type="submit"]:disabled');
+      await leave();
+      await page.waitForSelector("dialog", { hidden: true });
+      await dropped;
+    }
+    slow.release();
+  });
+
   it("shows each version with its author, its age and how it was made, and marks the open and the official one", async () => {
     await openHistory();
     expect(await text(".ver-row small")).toEqual(["You · 3 days ago · Uploaded", "Mei · 7 days ago · Restored"]);
@@ -81,6 +96,23 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect(await text(alert)).toEqual(["The artifact changed"]);
     await press("Restore version 3");
     await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("3 is restored");
+    expect(bodies).toEqual([{ versionId: "id3" }, { versionId: "id3" }]);
+  });
+
+  it("takes a restore whose answer was lost for done when the new version is there", async () => {
+    const { versions } = (answers["GET /versions"] as Answer).body as { versions: unknown[] };
+    const added = (own: boolean) => ({ body: { currentVersionId: "id8", versions: [version(8, { current: true, source: "rollback", actor: { name: "Ada", own } }), ...versions] } });
+    const lose = async (own: boolean) => {
+      answers["GET /versions"] = { body: { versions, currentVersionId: "id7" } };
+      answers["POST /rollback"] = () => { answers["GET /versions"] = added(own); return { status: 502, body: {} }; };
+      await openHistory("?version=id3");
+      await press("Restore version 3");
+    };
+    await lose(true);
+    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("3 is restored");
+    // Somebody else may have restored something at the same moment.
+    await lose(false);
+    await page.waitForSelector(alert);
     expect(bodies).toEqual([{ versionId: "id3" }, { versionId: "id3" }]);
   });
 

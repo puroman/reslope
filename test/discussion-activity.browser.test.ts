@@ -39,6 +39,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser
     expect(await page.$(".indicator-badge")).not.toBeNull();
   }, 20_000);
 
+  it("counts every new comment in the dot, also those the list has not loaded", async () => {
+    api.lookedAt(60);
+    for (let n = 1; n <= 40; n++) api.add("u-ben", `Comment ${n}`, { minutesAgo: n / 2 });
+    await arrive("dot");
+    await page.waitForSelector(".peek-more");
+    expect(await page.$eval(".peek-more", node => node.textContent)).toBe("+37 more");
+  });
+
   it("keeps a long name inside the notice on a phone, over a solid surface, and the dots in the middle", async () => {
     await page.setViewport({ width: 390, height: 844 });
     await page.evaluateOnNewDocument(() => localStorage.setItem("reslope:reader-indicator", '{"side":"left","height":0.6}'));

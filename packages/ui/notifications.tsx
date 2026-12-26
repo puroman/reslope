@@ -7,7 +7,7 @@ import { smallText } from "./design/overlay";
 import { relTime } from "./rel-time";
 import { useUi } from "./runtime";
 
-const rowClass = "grid min-h-30 items-start border-b border-border px-4 py-3 wrap-anywhere";
+const rowClass = "min-h-30 border-b border-border px-4 py-3 wrap-anywhere";
 const columnsClass = "grid-cols-[auto_minmax(0,1fr)_auto] justify-items-start gap-3";
 const detailClass = cn("text-muted-foreground", smallText);
 
@@ -131,8 +131,8 @@ function NotificationList() {
           {t("When you follow a discussion, its replies appear here.")}
         </EmptyState>
       </div>}
-      {page?.items.map(item => <div key={item.id} className={cn("notification-row grid-cols-[minmax(0,1fr)_auto] gap-2 hover:bg-accent data-[unread=true]:bg-muted data-[unread=true]:hover:bg-accent", rowClass)} data-unread={item.available && !item.readAt}>
-        {item.available ? <Entry item={item} /> : <p className="my-1 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("You can no longer open this discussion.")}</p>}
+      {page?.items.map(item => <div key={item.id} className={cn("notification-row flex flex-wrap content-start items-start justify-end gap-2 hover:bg-accent data-[unread=true]:bg-muted data-[unread=true]:hover:bg-accent", rowClass)} data-unread={item.available && !item.readAt}>
+        {item.available ? <Entry item={item} /> : <p className="my-1 min-w-0 flex-1 basis-44 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("You can no longer open this discussion.")}</p>}
         <div className="notification-read min-w-20 text-end">
           {!item.readAt && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void mark(item.id)}>{t("Mark read")}</Button>}
         </div>
@@ -146,7 +146,7 @@ function Entry({ item }: { item: Extract<NotificationItem, { available: true }> 
   const { t, locale, path } = useUi();
   const author = item.author || t("Participant"), place = item.shared ? item.shareLabel || t("Share discussion") : t("Main discussion");
   const query = new URLSearchParams({ message: item.messageId, notification: item.id });
-  return <a className={cn("grid rounded-sm text-inherit no-underline", columnsClass)} href={path(`/notifications/${encodeURIComponent(item.id)}?${query}`)}>
+  return <a className={cn("grid min-w-0 flex-1 basis-44 rounded-sm text-inherit no-underline", columnsClass)} href={path(`/notifications/${encodeURIComponent(item.id)}?${query}`)}>
     <Avatar name={author} size="md" decorative />
     <div className="notification-content">
       <strong className="text-base/6 font-medium sm:text-sm/5">{author} {item.agent && <small className={detailClass}>{t("Agent")}</small>} ·{" "}{t(item.mentioned ? "mentioned you in a comment" : "replied to a discussion you follow")}</strong>

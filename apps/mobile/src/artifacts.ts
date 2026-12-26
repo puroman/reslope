@@ -171,6 +171,15 @@ function pictureType(bytes: Uint8Array) {
   return start.startsWith("RIFF") && start.endsWith("WEBP") ? "image/webp" : undefined;
 }
 
+/** A picture that a server sent, or nothing if it refuses, sends too much or sends something else. */
+export async function readPicture(response: Response, size: number) {
+  const bytes = response.status === 200 ? await readBytes(response, size) : undefined, type = bytes && pictureType(bytes);
+  return type && { bytes, type };
+}
+
+/** An address of a picture that is kept nowhere but in this text. */
+export const inMemory = ({ bytes, type }: { bytes: Uint8Array; type: string }) => `data:${type};base64,${base64(bytes)}`;
+
 /** An address of the picture on this phone, never one of a server. Throws if there was no answer. */
 export async function loadCover(library: Library, artifact: Artifact, signal: AbortSignal) {
   const { slug, cover = "" } = artifact;
@@ -178,11 +187,11 @@ export async function loadCover(library: Library, artifact: Artifact, signal: Ab
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });
     // The server has only the newest picture and answers with that, whatever the address says.
     if ((response.headers.get("x-thumbnail-version") ?? cover) !== cover) return;
-    const bytes = response.status === 200 ? await readBytes(response, coverSize) : undefined, type = bytes && pictureType(bytes);
-    if (!type) return;
+    const picture = await readPicture(response, coverSize);
+    if (!picture) return;
     // A picture of shared data is only good for now, so it stays in memory.
     const passing = /no-store/i.test(response.headers.get("cache-control") ?? "");
-    return (passing ? undefined : keepCover(library, artifact, bytes)) ?? `data:${type};base64,${base64(bytes)}`;
+    return (passing ? undefined : keepCover(library, artifact, picture.bytes)) ?? inMemory(picture);
   });
 }
 

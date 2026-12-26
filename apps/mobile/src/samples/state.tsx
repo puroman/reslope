@@ -131,16 +131,16 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-none": { screen: <Current searchFor="inventory" />, tap: [search, "No results for “inventory”"] },
   // Short, so that the end is on the screen.
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
-  "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls", "Back"] },
-  "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls", "Back"] },
+  "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls, 2 unread", "Back"] },
+  "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls, 2 unread", "Back"] },
   "reader-official": { screen: report("v3"), data: preview(served), tap: ["Q3 revenue review", "Official · v3. Versions"] },
   "reader-older": { screen: report("v2"), data: preview(served), tap: ["Q3 revenue review", "Older · v2. Versions"] },
   "reader-versions": { screen: report("v3"), data: preview(served), tap: ["Official · v3. Versions", "Version 4, You, 2 hours ago"] },
-  "reader-versions-noanswer": { screen: report("v3"), data: { ...preview(served), readVersions: async () => ({ ok: false, reason: "unreachable" }) }, tap: ["Show controls", "More"] },
+  "reader-versions-noanswer": { screen: report("v3"), data: { ...preview(served), readVersions: async () => ({ ok: false, reason: "unreachable" }) }, tap: ["Show controls, 2 unread", "More"] },
   // Without an address there is no page to show either.
   "reader-stopped": { screen: <ArtifactView address="" page="" onLink={() => {}} onFail={() => {}} /> },
   // A tap on the page does nothing here. The picture waits for the button then.
-  "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Show controls"] },
+  "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Show controls, 2 unread"] },
   "reader-missing": unopened("missing"),
   "reader-unreachable": unopened("unreachable"),
   "reader-problem": unopened("problem"),
@@ -158,6 +158,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-thread": { screen: <Reader state="comments-thread" thread="split" /> },
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
+  "comments-picture": { screen: <Reader state="comments-picture" height="full" thread="picture" />, data: { commentServer: () => sampleComments("long") } },
   "comments-long": { screen: <Reader state="comments-long" height="full" />, data: { commentServer: () => sampleComments("long") } },
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },

@@ -22,7 +22,12 @@ import { isVisitor, type HomePage, type Presentation } from "./presentation";
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const { path } = useUi();
   const [params, setParams] = useSearchParams();
-  const { view, setView } = useFeedView(params.get("view"));
+  const { view, setView: keepView } = useFeedView(params.get("view"));
+  /** A choice here replaces the one in the address, or a reload would bring that back. */
+  function setView(next: typeof view) {
+    keepView(next);
+    if (params.has("view")) setParams(shown => { shown.delete("view"); return shown; }, { replace: true, preventScrollReset: true });
+  }
   const { confirm } = useConfirm();
   const { revalidate } = useRevalidator();
   const navigate = useNavigate();

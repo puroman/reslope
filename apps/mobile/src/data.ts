@@ -132,6 +132,8 @@ export interface CommentServer extends Pick<DiscussionSource, "access" | "list" 
   unread(scope: CommentScope): Promise<Unread>;
   /** Records what this person has read, and gives the rest. */
   markRead(scope: CommentScope, userId: string, read: ReadMark): Promise<Unread>;
+  /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. */
+  picture(id: string, signal: AbortSignal): Promise<string | undefined>;
 }
 
 /** A folder in which this person has put artifacts. Everybody has their own. */

@@ -149,6 +149,21 @@ describe("polling", () => {
     expect(source.list).toHaveBeenCalledTimes(1);
     expect(feed.getState().problem).toBeNull();
   });
+  it("looks again soon after the first failure, until it knows what the reader may do", async () => {
+    const { feed, source, start } = setup();
+    source.access.mockRejectedValueOnce(new TypeError("offline"));
+    source.access.mockRejectedValueOnce(new TypeError("offline"));
+    feed.show(main, everything);
+    start();
+    await tick();
+    expect(feed.getState()).toMatchObject({ access: null, problem: { from: "read" } });
+    await tick(3_000);
+    expect(source.access).toHaveBeenCalledTimes(2);
+    await tick(39_999);
+    expect(source.access).toHaveBeenCalledTimes(2);
+    await tick(1);
+    expect(feed.getState()).toMatchObject({ access: reader, problem: null });
+  });
   it("rests in a hidden tab and catches up once on return", async () => {
     const { feed, source, hide } = await started("ada", [row("a")]);
     hide(true);
