@@ -37,6 +37,7 @@ export async function classifyRefusal(ask: Ask, error: UploadProblem, { packageM
   const files = packageMeta?.files.map(file => file.size) ?? sizes;
   const over = (size: number, limit = 0) => Number.isFinite(limit) && limit > 0 && size > limit;
   if (error.uploadStatus === 413 || limits && (over(files.length, limits.maxFiles) ||
+    over(files.length + (packageMeta?.directories?.length ?? 0), 2 * limits.maxFiles) ||
     files.some(size => over(size, limits.maxFileBytes)) ||
     over(files.reduce((sum, size) => sum + size, 0), limits.maxBytes) ||
     over(packageMeta?.archive?.size ?? 0, limits.archiveMaxBytes)))
@@ -90,7 +91,7 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
         const limit = whole ? room - FORM_LINES : inlineLimit;
         if (file.size > limit) {
           const message = t("The Office file {name} is too large to copy. The maximum is {limit} bytes.", { name: file.name, limit });
-          throw Object.assign(new UploadProblem("refused", message), { reason: "too-large" });
+          throw Object.assign(new UploadProblem("refused", message), { reason: "too-large", office: { name: file.name, size: file.size, limit } });
         }
         payload = new FormData();
         payload.set("publication", publication({}));
