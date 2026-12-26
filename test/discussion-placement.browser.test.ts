@@ -284,6 +284,23 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await notices()).toEqual([]);
   });
 
+  it("returns to the page that was still loading, also when a second comment on it was opened meanwhile", async () => {
+    const first = comment("First", { file: "docs/notes.html" }), second = comment("Second", { file: "docs/notes.html" }), old = comment("Long ago", { version: "v1", at: "file" });
+    await desk.open();
+    await shows("index.html in v2");
+    holdPreviews();
+    await follow(first);
+    await opened("First");
+    await follow(second);
+    await opened("Second");
+    await follow(old);
+    await original("Long ago");
+    previews.release();
+    await shows("index.html in v1");
+    await desk.press("Return to current version");
+    await shows("docs/notes.html in v2");
+  });
+
   it("stays on the current version when the older one is no longer available", async () => {
     await link(comment("Long ago", { version: "v1", available: false }));
     await opened("Long ago");
