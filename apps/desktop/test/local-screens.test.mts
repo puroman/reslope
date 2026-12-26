@@ -53,7 +53,8 @@ async function lines() {
 const inFront = async () => (await app.ask<number[]>("order").catch(() => [])).at(-1);
 async function quit() {
   app.kill();
-  assert.deepEqual(await app.gone, [0, null]);
+  const [code, signal] = await app.gone;
+  assert.equal(code, 0, `The app ended with ${code ?? signal}\n${log()}`);
 }
 const key = process.platform === "darwin" ? "⌘" : "Ctrl+";
 
