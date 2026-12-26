@@ -9,7 +9,7 @@ import type { Session } from "./cli.js";
 import type { DeviceApproval, DeviceStart, Me, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { approval, interruptible, tokensPage, type Ask } from "./login.js";
-import { answer, CliError, describe, EXIT } from "./outcome.js";
+import { answer, CliError, describe, EXIT, NOT_ADMITTED } from "./outcome.js";
 
 const POWERS = {
   "admin": "the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded",
@@ -97,7 +97,7 @@ export async function allowPowers(session: Session, words: Power[], ask: Ask) {
   const features = await c.features();
   if (!features.includes("token-scopes"))
     throw new CliError(t("{base} cannot give extra powers: its version is too old. Until it is updated, only its operator token administers it from the command line.", { base: baseUrl }), EXIT.failed, { code: "not_supported" });
-  const { user: person } = await client(token).me().catch(error => { throw answer(error)?.status === 401 ? signInFirst(error) : error; });
+  const { user: person } = await client(token).me().catch(error => { const { status, code } = answer(error) ?? {}; throw status === 401 && code !== NOT_ADMITTED ? signInFirst(error) : error; });
   if (!person) throw signInFirst();
 
   // An older server refuses the whole request for a word that it does not know.
