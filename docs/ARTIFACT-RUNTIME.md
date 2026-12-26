@@ -123,7 +123,8 @@ Uploaded documents and packages cannot be changed this way.
 ## Downloads
 
 Call `save({filename, data})` when the visitor clicks. `data` is text, a `Blob`, an `ArrayBuffer` or a typed
-array of at most 10 MiB. The reader shows the name and size and asks before it saves.
+array of at most 10 MiB. The reader shows the name and size and asks before it saves. An `.html` file made from
+the page's own `outerHTML` is saved without what Reslope added to the page for this visitor.
 
 These extensions work: `csv`, `docx`, `epub`, `gif`, `html`, `jpeg`, `jpg`, `json`, `md`, `mp4`, `pdf`, `png`,
 `pptx`, `svg`, `ttf`, `txt`, `webm`, `webp`, `xlsx`, `zip`.

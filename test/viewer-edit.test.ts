@@ -152,7 +152,7 @@ it("lets only sharing managers choose for an artifact and only administrators fo
   expect(await (await choose(owner, { viewerAccess: "view", visibility: "unlisted" })).json())
     .toMatchObject({ access: "unlisted", viewerAccess: { choice: "view", effective: "view", source: "artifact" } });
   expect((await rights(member, site)).canEditContent).toBe(false);
-  const tenant = { params: Promise.resolve({ tenantId: site.tenantId }) };
+  const tenant = { params: Promise.resolve({ workspaceId: site.tenantId }) };
   expect((await tenantRead(member.request(), tenant)).status).toBe(403);
   expect((await tenantWrite(member.request("PUT", { viewerAccess: "view" }), tenant)).status).toBe(403);
   await putTenantAdmin(sql, site.tenantId, owner.id, true, null);

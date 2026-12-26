@@ -9,20 +9,20 @@ separateAccounts();
 
 const paste = { mode: "paste", title: "Survey", html: "<title>Survey</title><h1>Harbour depths</h1>" };
 const elsewhere = { origin: "http://elsewhere.example.org" };
-const one = "tenants/{tenantId}", members = one + "/members", defaults = one + "/sharing-defaults", viewers = one + "/viewer-access";
+const one = "workspaces/{workspaceId}", members = one + "/members", defaults = one + "/sharing-defaults", viewers = one + "/viewer-access";
 
 it("answers of workspace operations match their description", async () => {
   const [root, boss, user] = [await member(), await member(), await member()];
   serverAdmins(root);
   const fields = { slug: "maps", name: "Maps", adminUserId: boss.id };
-  const { id } = await call("POST", "tenants", [], { as: root, body: fields, status: 201 });
-  await call("POST", "tenants", [], { as: root, body: fields, status: 409 });
-  await call("POST", "tenants", [], { as: root, body: { ...fields, slug: "init" }, status: 400 });
-  await call("POST", "tenants", [], { as: root, headers: elsewhere, body: fields, status: 401 });
-  await call("POST", "tenants", [], { headers: (await token(root, "workspaces")).headers, body: fields, status: 403 });
-  expect((await call("GET", "tenants", [], { as: root })).tenants[0].role).toBe("platform-admin");
-  expect((await call("GET", "tenants", [], { as: user })).tenants).toHaveLength(1);
-  await call("GET", "tenants", [], { status: 401 });
+  const { id } = await call("POST", "workspaces", [], { as: root, body: fields, status: 201 });
+  await call("POST", "workspaces", [], { as: root, body: fields, status: 409 });
+  await call("POST", "workspaces", [], { as: root, body: { ...fields, slug: "init" }, status: 400 });
+  await call("POST", "workspaces", [], { as: root, headers: elsewhere, body: fields, status: 401 });
+  await call("POST", "workspaces", [], { headers: (await token(root, "workspaces")).headers, body: fields, status: 403 });
+  expect((await call("GET", "workspaces", [], { as: root })).tenants[0].role).toBe("platform-admin");
+  expect((await call("GET", "workspaces", [], { as: user })).tenants).toHaveLength(1);
+  await call("GET", "workspaces", [], { status: 401 });
 
   await call("PUT", members, [id], { as: boss, body: { email: user.email, role: "member" } });
   await call("PUT", members, [id], { as: boss, body: { email: user.email, role: "member" }, status: 409 });
@@ -63,7 +63,7 @@ it("answers a connected app as described", async () => {
   const boss = await member();
   await administers(boss);
   const reader = (await appToken(boss, "artifacts:read")).headers, writer = (await appToken(boss, "artifacts:read artifacts:write")).headers;
-  await call("GET", "tenants", [], { headers: reader });
+  await call("GET", "workspaces", [], { headers: reader });
   await call("GET", one, ["init"], { headers: writer, status: 403 });
   await call("PATCH", one, ["init"], { headers: writer, body: { name: "Shared" }, status: 403 });
   await call("PUT", defaults, ["init"], { headers: reader, body: { audience: "tenant", comments: true }, status: 403 });
