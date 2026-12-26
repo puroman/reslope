@@ -124,7 +124,7 @@ it("signs out before it goes to the login for another account", async () => {
 
 type Answer = { status?: number; body: unknown } | "none";
 const workspace = { id: "studio", name: "Studio", disabledAt: null };
-const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };
+const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true, revision: "one" };
 const nothing: Record<string, Answer> = {
   "/uploads/jobs": { body: { jobs: [] } }, "/me/adopt": { body: { sites: [] } },
   "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace] } },
@@ -222,13 +222,13 @@ const choose = (value: string) => act(async () => {
 it("saves who can open new artifacts at once, and shows no old value after a failure", async () => {
   const { calls, change } = await settings();
   expect(host.textContent).toContain("Workspace default: ");
-  change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
+  change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false, revision: "two" } } });
   await choose("private");
-  expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true } }]]);
+  expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true }, expectedRevision: "one" }]]);
   expect(host.textContent).toContain("Only you and administrators.");
-  change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
+  change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false, revision: "two" } } });
   await choose("inherit");
-  expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null }]);
+  expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null, expectedRevision: "two" }]);
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save");
   change({ "/me/sharing/preferences": refused });
   await choose("private");
@@ -263,6 +263,18 @@ it.each([
   expect(calls).toEqual([]);
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("changed somewhere else");
   expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe(own.body.inherited ? "inherit" : own.body.policy.audience);
+});
+
+it("saves nothing once a shared library decides, or when the default changed just before it was saved", async () => {
+  const { calls, change } = await settings();
+  change({ "PUT /me/sharing/preferences": { status: 409, body: {} } });
+  await choose("private");
+  expect(calls).toHaveLength(1);
+  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("changed somewhere else");
+  change({ "/me/sharing/scopes": { body: { enabled: true, policy: { audience: "anyone", comments: true } } } });
+  await choose("private");
+  expect(calls).toHaveLength(1);
+  expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/changed somewhere else.*Your shared library decides this.*Anyone with the link/);
 });
 
 it("offers no choice while a shared library decides, and says when a shared folder does", async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
 import { Banner, Button } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
+import { allowReload, nameAccount, reloadForAccount, watchAccount } from "./account-watch";
 
 export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDigest: string; children: ReactNode }) {
   const { request, t } = useUi();
@@ -10,7 +10,8 @@ export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDig
   useEffect(() => {
     let controller: AbortController | undefined;
     let identityUnconfirmed = false;
-    const check = async () => {
+    const check = async (certain = false) => {
+      identityUnconfirmed ||= certain;
       controller?.abort();
       const current = new AbortController();
       controller = current;
@@ -26,9 +27,10 @@ export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDig
           throw new Error("Missing identity");
         }
         if (user === null || identityDigest !== feedIdentityDigest) {
-          setState("checking");
-          window.location.reload();
+          setState(reloadForAccount() ? "checking" : "error");
         } else {
+          allowReload();
+          nameAccount(user.id);
           identityUnconfirmed = false;
           setState("ready");
         }
@@ -36,24 +38,15 @@ export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDig
         if (!current.signal.aborted && identityUnconfirmed) setState("error");
       }
     };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== AUTH_CHANGE_KEY) return;
-      identityUnconfirmed = true;
-      void check();
-    };
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("focus", check);
-    window.addEventListener("pageshow", check);
+    const stop = watchAccount(certain => void check(certain));
     void check();
     return () => {
       controller?.abort();
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("focus", check);
-      window.removeEventListener("pageshow", check);
+      stop();
     };
   }, [feedIdentityDigest, attempt, request]);
   return <>
-    {state === "error" && <Banner tone="warning" announce="assertive" actions={<Button size="sm" onClick={() => setAttempt(n => n + 1)}>{t("Try again")}</Button>}>
+    {state === "error" && <Banner tone="warning" announce="assertive" actions={<Button size="sm" onClick={() => { allowReload(); setAttempt(n => n + 1); }}>{t("Try again")}</Button>}>
       {t("Could not check who is signed in.")}</Banner>}
     {state === "checking" && <p role="status" className="sr-only">{t("Loading…")}</p>}
     {state === "ready" && children}
