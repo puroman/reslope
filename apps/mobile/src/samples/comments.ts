@@ -1,4 +1,5 @@
 import type { CommentAnchor, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { Draft } from "@reslope/ui/comments/core/drafts";
 import type { CommentServer } from "@/data";
 
 const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
@@ -65,6 +66,7 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
   const fresh = those.filter(({ unread }) => unread).map(({ id, said }) => ({ id: `${id}-${said.length - 1}`, threadId: id, createdAt: Date.now() - said.at(-1)![1] }));
   const left = () => ({ initialized: true, since: Date.now() - day, snapshotAt: Date.now(), hasMore: false, messages: fresh.filter(({ id }) => !read.has(id)) });
   const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
+  let drafts: Draft[] = [];
   return {
     who: async () => ({ siteId: scope.siteId, userId: me }),
     access: async () => ({
@@ -83,6 +85,15 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       threads[at] = { ...before, thread: { ...before.thread, revision: before.thread.revision + 1, resolution } };
       return threads[at].thread;
     },
+    async send({ kind, thread: { thread: { id } }, ...edit }, { body, format, mentions }) {
+      const { messages } = threads.find(each => each.thread.id === id)!, content = { state: "visible", body, format, mentions } as const;
+      const old = kind === "edit" && "message" in edit ? messages.items.find(each => each.id === edit.message.id) : undefined;
+      if (old) return Object.assign(old, { content, revision: old.revision + 1 });
+      const [message] = [{ ...messages.items[0]!, id: `${id}-${messages.items.length}`, isRoot: false, createdAt: Date.now(), authorUserId: me, authorDisplayName: nameOf("You"), attachments: undefined, content }];
+      messages.items = [...messages.items, message];
+      return message;
+    },
+    drafts: () => ({ read: () => drafts, write(next) { drafts = next; } }),
     unread: async () => left(),
     async markRead(_scope, _userId, { messageIds = [] }) {
       messageIds.forEach(id => read.add(id));
