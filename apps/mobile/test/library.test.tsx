@@ -16,6 +16,7 @@ import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { DataProvider, type Data } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
+import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { createFeed } from "../src/screens/feed.ts";
 import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
@@ -384,7 +385,7 @@ describe("the page of a library", () => {
   let page = <Start />, world: Partial<Data> = {};
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
