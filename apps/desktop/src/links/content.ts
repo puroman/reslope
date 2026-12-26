@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
+import type { PackageMeta } from "@reslope/contracts/package-contract";
 import { isSafePath, pickedFiles, type Picked } from "@reslope/ui/upload/core/files";
 
 export type Ask = (address: string, init?: RequestInit) => Promise<{
@@ -12,7 +13,7 @@ export interface Artifact {
 }
 export interface Version {
   id: string; number: number; createdAt: number; entry: string; capabilities: object;
-  packageMeta?: { archive?: { name: string } };
+  packageMeta?: PackageMeta;
 }
 
 export const artifact = (slug: string) => "/api/v1/artifacts/" + encodeURIComponent(slug);

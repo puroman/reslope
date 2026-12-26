@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { DEFAULT_INLINE_BODY_MAX_BYTES } from "@reslope/contracts/upload-contract";
+import { DEFAULT_INLINE_BODY_MAX_BYTES, type UploadLimits } from "@reslope/contracts/upload-contract";
 import { quotaDetails, UploadProblem } from "@reslope/ui/upload/core/problem";
 import { createUploads, type Published, type Upload, type UploadBrowser } from "@reslope/ui/upload/core/publish";
-import { digest, read, type Artifact, type Ask } from "./content";
+import { digest, read, type Artifact, type Ask, type Version } from "./content";
 
 export interface Creation {
   key: string;
@@ -18,10 +18,28 @@ interface Job {
 
 const t = translatorFor("en");
 function checkLimit(status: number, body: Record<string, unknown> = {}) {
-  const quota = quotaDetails(body);
-  const reason = status === 507 || body.code === "quota_exceeded" ? "no-space" : status === 413 ? "too-large" : undefined;
-  if (reason) throw Object.assign(new UploadProblem(quota ? "quota" : "refused",
-    String(body.error || (reason === "no-space" ? t("Insufficient space") : t("Upload too large"))), quota), { reason });
+  if (status === 507 || body.code === "quota_exceeded") {
+    const quota = quotaDetails(body);
+    throw Object.assign(new UploadProblem(quota ? "quota" : "refused",
+      String(body.error || t("Insufficient space")), quota), { reason: "no-space" });
+  }
+  if ((status === 400 || status === 413) && body.code !== "inline_upload_too_large")
+    throw Object.assign(new UploadProblem("refused", String(body.error || (status === 413 ? t("Upload too large") : t("Upload failed")))), { uploadStatus: status });
+}
+
+/** A 400 alone does not distinguish a version over the limit from a bad request. */
+export async function classifyRefusal(ask: Ask, error: UploadProblem, { packageMeta }: Version, sizes: number[]) {
+  if (!("uploadStatus" in error)) return;
+  const info = await read<{ uploadLimits?: UploadLimits }>(ask, "/api/v1/auth/me").catch(() => undefined);
+  const limits = info?.uploadLimits;
+  // Package metadata lists the unpacked files, including for a failed job found after restart.
+  const files = packageMeta?.files.map(file => file.size) ?? sizes;
+  const over = (size: number, limit = 0) => Number.isFinite(limit) && limit > 0 && size > limit;
+  if (error.uploadStatus === 413 || limits && (over(files.length, limits.maxFiles) ||
+    files.some(size => over(size, limits.maxFileBytes)) ||
+    over(files.reduce((sum, size) => sum + size, 0), limits.maxBytes) ||
+    over(packageMeta?.archive?.size ?? 0, limits.archiveMaxBytes)))
+    Object.assign(error, { reason: "too-large" });
 }
 
 const wait = (ms: number, signal?: AbortSignal) => pause(ms, undefined, { signal });
@@ -64,7 +82,8 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
     if (first && commit) {
       const file = form?.file as File | undefined;
       if (file && inlineLimit !== undefined && file.size > inlineLimit) {
-        checkLimit(413, { error: t("The Office file {name} is too large to copy. The maximum is {limit} bytes.", { name: file.name, limit: inlineLimit }) });
+        const message = t("The Office file {name} is too large to copy. The maximum is {limit} bytes.", { name: file.name, limit: inlineLimit });
+        throw Object.assign(new UploadProblem("refused", message), { reason: "too-large" });
       }
       path = "/api/v1/publications";
       headers = { ...headers, "content-type": "application/json" };
