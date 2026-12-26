@@ -37,7 +37,8 @@ export function createLocal(parts: string, data: string, changed: () => void, op
     requests.opened({ address, owner: await open(address, proof), serves });
   } }), { say, changed });
   /** SECURITY: Bun reads no `.env`, `bunfig.toml`, `tsconfig.json` or `jsconfig.json` of the folder that the agent works in, or of one above it. Those could make it run other code, which would get the token. */
-  const command = [join(parts, "bin/bun"), "--no-env-file", "--config=/dev/null", "--tsconfig-override=/dev/null", join(parts, "server/app/local/agent-bridge.mjs")];
+  // On macOS Bun otherwise sends a report to its makers when it crashes. Every agent can start it this way, whatever its settings can say about the environment.
+  const command = ["/usr/bin/env", "DO_NOT_TRACK=1", join(parts, "bin/bun"), "--no-env-file", "--config=/dev/null", "--tsconfig-override=/dev/null", join(parts, "server/app/local/agent-bridge.mjs")];
   return {
     ...local,
     /** The agents that may use it. */
@@ -49,6 +50,8 @@ export function createLocal(parts: string, data: string, changed: () => void, op
     /** What the app itself asks the library. See requests.ts. */
     fetch: requests.fetch,
     log: log.path,
+    /** Writes into that log. */
+    say,
     folder,
     /** Whether a first start has made one. */
     exists: () => readdir(folder).then(names => names.some(name => /^database-\d+$/.test(name)), () => false),

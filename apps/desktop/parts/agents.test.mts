@@ -72,7 +72,9 @@ it("lets each connected agent into the library until the person disconnects it, 
     const name = process.platform === "darwin" ? "reslope-this-mac" : "reslope-this-computer", claude = wordsOf(list[0].text, temporary), codex = wordsOf(list[1].text, temporary);
     assert.deepEqual([claude.before, codex.before], [["mcp", "add", "--scope", "user", name], ["mcp", "add", name]]);
     const { command, args } = JSON.parse(list[2].text).mcpServers[name];
-    assert.deepEqual([claude.start[0], claude.start.at(-1), command, args.at(-1)], [join(parts, "bin/bun"), kept("claude"), join(parts, "bin/bun"), kept("cursor")]);
+    // Without the setting, Bun sends a report to its makers when it crashes. An agent keeps the command, so the app cannot correct it later.
+    const own = ["/usr/bin/env", "DO_NOT_TRACK=1", join(parts, "bin/bun")];
+    assert.deepEqual([claude.start.slice(0, 3), claude.start.at(-1), [command, ...args].slice(0, 3), args.at(-1)], [own, kept("claude"), own, kept("cursor")]);
 
     // The folder that an agent works in is somebody else's, and Bun would run what it says there.
     const one = makeProject(join(temporary, "one"), "tsconfig.json"), two = makeProject(join(temporary, "two"), "jsconfig.json");
@@ -80,6 +82,8 @@ it("lets each connected agent into the library until the person disconnects it, 
     for (const [start, cwd, env] of [[claude.start, one.folder, { HTTP_PROXY: through, http_proxy: through, ALL_PROXY: through }], [codex.start, two.folder, {}], [[command, ...args], one.below, {}]] as const)
       agents.push(await startAgent([...start], { cwd, env }));
     const [first, second, third] = agents;
+    const bridge = first.child.pid, given = process.platform === "linux" ? readFileSync(`/proc/${bridge}/environ`, "utf8") : execFileSync("ps", ["-Eww", "-o", "command=", "-p", String(bridge)], { encoding: "utf8" }).split(kept("claude"))[1];
+    assert.match(given, /DO_NOT_TRACK=1/);
     assert.ok(!one.ran() && !two.ran());
     const made = await first.call("reslope_publish", { title: "Tide table", html: "<h1>Low water at noon</h1>" });
     assert.equal(made.failed, false, made.text);

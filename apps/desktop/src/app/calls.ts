@@ -114,11 +114,11 @@ export interface Calls {
   copyAddress(): Promise<void>;
   /** Ends the sign-in on the screen. Nothing listens for the browser any more. */
   stopSignIn(): Promise<void>;
-  /** Presses in the window about Get and Send. `value` is the account for "new" and "send", or the row for "pick", and otherwise empty. `state` is the one that the button of a Send was drawn for. */
-  move(act: Act, value: string, state: string): Promise<void>;
+  /** Presses in the window about Get and Send. `value` is the account of a move, or the row for "pick", and otherwise empty. `state` and `seen` are what the button of a move was drawn for: the state, and with a choice also the version of the server, or the version here that is skipped. `here` is the newest version from here that the window counted. */
+  move(act: Act, value: string, state: string, seen: string, here: string): Promise<void>;
 }
 
-const acts: readonly Act[] = ["new", "send", "stop", "compare", "pick", "split", "open", "file", "close"];
+const acts: readonly Act[] = ["first-get", "new", "send", "get", "keep", "take", "skip", "mine", "here", "stop", "compare", "pick", "split", "open", "file", "close"];
 
 export interface Bridge extends Calls {
   onState(listener: (state: State) => void): void;
@@ -135,7 +135,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
-  move: [value => acts.includes(value as Act), id, id],
+  move: [value => acts.includes(value as Act), id, id, id, id],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {
