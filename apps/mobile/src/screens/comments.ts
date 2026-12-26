@@ -1,7 +1,7 @@
-import type { CommentScope } from "@reslope/contracts/discussions/contracts";
-import { createDiscussionFeed, isRefused, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
+import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { createDiscussionFeed, isRefused, statusOf, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
-import { openOnes } from "@reslope/ui/comments/core/view";
+import { openOnes, type ReaderAccess } from "@reslope/ui/comments/core/view";
 import { useEffect, useMemo } from "react";
 import { AppState } from "react-native";
 import { useData, type CommentServer, type Library } from "@/data";
@@ -28,6 +28,8 @@ export interface Discussion {
 
 /** Ends a question whose answer no longer counts. */
 const ended = new Error("Ended");
+/** For one thread a 404 says no more than that it is not there. */
+const isForbidden = (cause: unknown) => isRefused(cause) && statusOf(cause) !== 404;
 const notYet = async () => { throw new Error("This version of the app only reads comments"); };
 
 /** Follows the comments of an artifact while it is on the screen. What is unread is asked all that time, the lists only while somebody looks at them. */
@@ -38,6 +40,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let server: CommentServer, discussion: Discussion = {}, about: { scope: CommentScope; userId: string };
   /** Stops asking what is unread. Each time that begins again it is another one. */
   let stopAsking: (() => void) | undefined, looking = false;
+  /** Ends the wait for more replies, which belongs to the thread that is open. */
+  let leaveThread = () => {};
 
   function set(next: Discussion) {
     discussion = next;
@@ -77,15 +81,35 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const made = createDiscussionFeed({
       ...server, setStatus: notYet, remove: notYet, react: notYet,
       list: (...asked) => heard(server.list(...asked)),
-      access: scope => heard(server.access(scope), ({ canRead, userId }) => canRead && userId === about.userId),
+      access: scope => heard(server.access(scope), mayRead),
+      thread: id => heard(server.thread(id), undefined, isForbidden),
+      // Only the person makes it busy, with "Load more replies".
+      replies: (id, cursor) => made.getState().busy ? Promise.race([more(id, cursor), new Promise<never>((_, end) => { leaveThread = () => end(ended); })]) : heard(server.replies(id, cursor), undefined, isForbidden),
     }, clock, about.userId);
+    async function more(id: string, cursor: string) {
+      try { return await heard(server.replies(id, cursor), undefined, isForbidden); } catch (cause) {
+        if (statusOf(cause) !== 404) throw cause;
+        // Either this thread is gone, or the person may not read any more.
+        await heard(server.access(about.scope), mayRead);
+        if (made.getState().selected?.thread.id === id) { made.select(null); void made.refresh(); }
+        throw ended;
+      }
+    }
     made.show(about.scope, { ...openOnes, status, sort: "activity" });
     // What is new is offered only above open ones that somebody reads. Otherwise the list draws itself anew.
     made.subscribe(() => {
       const { arrived, rows, loading, problem } = made.getState();
-      if (arrived && !loading && !problem && (status === "resolved" || !rows.length)) void made.refresh();
+      if (problem?.cause === ended) made.clearProblem();
+      else if (arrived && !loading && !problem && (status === "resolved" || !rows.length)) void made.refresh();
     });
     return made;
+  }
+
+  /** Opens a thread of a list, or goes back to the list. What went wrong before that, or is still awaited, was about something else. */
+  function choose(list: DiscussionFeed, row: CommentThreadDetail | null) {
+    leaveThread();
+    list.clearProblem();
+    list.select(row);
   }
 
   /** An answer changes nothing once the artifact was left or the app went away, and nothing more is asked. */
@@ -94,14 +118,16 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     try { return await answer; } finally { if (run !== stopAsking) throw ended; }
   }
 
+  const mayRead = ({ canRead, userId }: ReaderAccess) => canRead && userId === about.userId;
+
   /** The answer to a list. A no counts even if that list was stopped meanwhile: the list itself forgets it then. */
-  async function heard<T>(answer: Promise<T>, yes = (_: T) => true) {
+  async function heard<T>(answer: Promise<T>, yes = (_: T) => true, isNo = isRefused) {
     try {
       const value = await need(answer);
       if (!yes(value)) refuse();
       return value;
     } catch (cause) {
-      if (isRefused(cause)) refuse();
+      if (isNo(cause)) refuse();
       throw cause;
     }
   }
@@ -160,11 +186,12 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     },
     /** Asks again at once whether the person may read them. By itself that waits longer after every failure. */
     again: () => enter().then(may => { if (!may) refuse(); }, () => {}),
+    choose,
     /** The person opens or closes the comments. */
     look(on: boolean) {
       looking = on;
       unread.poll.watched(on);
-      if (!on) for (const list of [discussion.open, discussion.resolved]) list?.select(null);
+      if (!on) for (const list of [discussion.open, discussion.resolved]) if (list) choose(list, null);
       set(on ? discussion : { ...discussion, withResolved: false });
       if (on) drawAnew(discussion.open);
     },
