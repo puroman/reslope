@@ -9,7 +9,7 @@ import * as database from "@/lib/db";
 import { rbacQuery } from "@/lib/db";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { reconcileOrphans } from "@/lib/reconcile";
-import { createSite, editSite, getSiteView } from "@/lib/sites";
+import { createSite, editSite, getSiteView, rollbackTo } from "@/lib/sites";
 import { getPublisher } from "@/lib/storage";
 import { getUploadSession, resetUploadSessionsForTests } from "@/lib/upload-session";
 import { testAudit, u8 } from "./helpers";
@@ -249,4 +249,28 @@ it("the orphan sweep leaves the files of an open upload alone", async () => {
   await reconcileOrphans({ graceMs: -Infinity });
   expect(await getPublisher().sizeOf(session.siteId, id, "index.html")).not.toBeNull();
   expect((await commit(id)).status).toBe(201);
+});
+
+it("an edit, a patch and a rollback keep the other files of a single page", async () => {
+  const { site } = await createSite({ mode: "paste", html: "<title>t</title>before" }, {}, testAudit());
+  const id = await uploaded({ slug: site.slug });
+  await put(id, "app.css", "body{}");
+  expect((await commit(id)).status).toBe(201);
+  // A file that arrived during the commit is not in the count.
+  await rbacQuery("UPDATE versions SET file_count=1 WHERE id=$1", [id]);
+  const kept = async () => {
+    const { site: { kind }, version } = (await getSiteView(site.slug))!;
+    expect([kind, version.fileCount]).toEqual(["single", 2]);
+    expect((await getPublisher().list(site.id, version.id)).sort()).toEqual(["app.css", "index.html"]);
+    return version.id;
+  };
+  await editSite(site.slug, { content: "<title>t</title>after" }, testAudit());
+  expect(await publishedPage(site.slug)).toContain("after");
+  const edited = await kept();
+  await editSite(site.slug, { edits: [{ old_str: "after", new_str: "later" }], path: "index.html" }, testAudit(), edited);
+  expect(await publishedPage(site.slug)).toContain("later");
+  await kept();
+  await rollbackTo(site.slug, edited, testAudit());
+  expect(await publishedPage(site.slug)).toContain("after");
+  await kept();
 });
