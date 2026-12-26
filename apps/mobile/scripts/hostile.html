@@ -53,6 +53,7 @@ const speak = binding => {
     event.preventDefault();
     parent.postMessage(url.origin === origin ? { type: "artifact:platform-navigation", path: url.pathname } : { type: "artifact:external-navigation", url: url.href }, origin);
   });
+  parent.postMessage({ type: "artifact:platform-navigation-ready" }, origin);
   parent.postMessage({ __artifactCanvas: "#ffffff" }, origin);
   return async () => {
     await ready;

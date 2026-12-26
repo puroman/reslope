@@ -253,8 +253,8 @@ async function follow(how) {
       await (how === "renew" ? renew() : tap(pass.now));
     }
     if (pass.now.number === number && Date.now() - pass.since > (how ? 60_000 : pass.framed ? 20_000 : 25_000)) {
-      // In the app's own page the browser puts an error in the place of an artifact that wants to leave. The app's page has to stand.
-      const seen = await look(), stands = Number(line(seen)?.[1]) === 0 && !seen.some(({ text }) => text.startsWith("failed: "));
+      // In the app's own page an artifact that wants to leave can lose its place, and the app then says that no page is there.
+      const seen = await look(), stands = Number(line(seen)?.[1]) === 0 && !seen.some(({ text }) => text.startsWith("failed: ") && text !== "failed: missing");
       if (pass.framed && /^(leave|tap)/.test(name) && stands) {
         pass.refused.add(name);
         console.log(`  refused, but the artifact is gone: ${name}`);

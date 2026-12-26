@@ -20,6 +20,12 @@ declare global {
 const frame = document.querySelector("iframe")!, clock = document.querySelector("i")!;
 const calls = new Map<number, (answer: Answer) => void>();
 let nonce = "", last = 0, address = "", renewed = "", below = false, shown = false;
+/** A page of the artifact has begun, and has not loaded yet. */
+let begun = false;
+/** The frame has loaded, and no page of the artifact said that it began. */
+let silent = false;
+/** When the policy last refused to load something in the frame. */
+let refused = -Infinity;
 
 function tell(message: FromPage) {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ nonce, id: ++last, ...message }));
@@ -78,8 +84,12 @@ window.addEventListener("message", ({ source, data }) => {
   } else if (data.type === FRAME_MESSAGES.stays) {
     below = data.stays === true;
     makeRoom();
-  } else if (data.type === "artifact:platform-navigation-ready") post({ type: "artifact:platform-navigation-enabled" });
-  else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
+  } else if (data.type === "artifact:platform-navigation-ready") {
+    // Every page of the artifact says this once, at its start. A short one can have loaded before the word is here.
+    begun = true;
+    if (silent) frame.dispatchEvent(new Event("load"));
+    post({ type: "artifact:platform-navigation-enabled" });
+  } else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
   else if (data.type === "artifact:platform-navigation") {
     // A page of the server, seen from where that is mounted.
     const path = platformDestination(data.path);
@@ -87,14 +97,31 @@ window.addEventListener("message", ({ source, data }) => {
   }
 });
 
+/**
+ * A load without a word is no page of the artifact: the server's 404, a plain file, or a move that the policy refused. An iPhone leaves
+ * the artifact where it is then, so the host does not hear of it and goes on answering.
+ */
+function onLoad(event: Event) {
+  silent = !begun;
+  begun = false;
+  if (!silent) return;
+  event.stopImmediatePropagation();
+  const left = performance.now() - refused < 1000;
+  setTimeout(() => {
+    if (silent) tell({ op: "empty", left });
+    silent = false;
+  }, 300);
+}
+
+document.addEventListener("securitypolicyviolation", ({ effectiveDirective }) => { if (effectiveDirective === "frame-src") refused = performance.now(); });
+
 window.artifactPage = message => {
   if ("start" in message) {
     ({ nonce, address } = message.start);
+    frame.addEventListener("load", onLoad); // before the host's own
     // The app knows the artifact and the version, and takes neither from here.
     bindArtifactHost(frame, { binding: message.start.binding, slug: "this", versionId: "this" }, request);
     new ResizeObserver(makeRoom).observe(clock);
-    // Something came that is no page of an artifact, such as the server's 404. Without an answer there may be no word of it at all.
-    frame.addEventListener("load", () => { setTimeout(() => { if (!shown) tell({ op: "empty" }); }, 1000); });
     frame.src = address;
   } else if ("renew" in message) {
     renewed = message.renew;

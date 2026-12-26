@@ -91,6 +91,12 @@ const TAP = { within: 1000, points: 10 };
 /** What the first answer may take, in milliseconds. */
 const SLOW = 20_000;
 
+/** How long the status of an answer counts for what the frame loads next, in milliseconds. */
+const RECENT = 5000;
+
+/** Without a status there was no answer. */
+const failureOf = (status: number) => !status ? "unreachable" : status === 404 || status === 410 ? "missing" : "problem";
+
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
     is in a frame of the app's own page, which answers it. */
 export function ArtifactView({ address, page, shared, onLink, onFail, onShow, onEdges, onStop }: Props) {
@@ -209,7 +215,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
         onFileDownload={() => fail("problem")}
         // Both tell of the page itself, never of a picture or a script in it.
         onError={() => fail("unreachable")}
-        onHttpError={({ nativeEvent: { statusCode } }) => fail(statusCode === 404 || statusCode === 410 ? "missing" : "problem")}
+        onHttpError={({ nativeEvent: { statusCode } }) => fail(failureOf(statusCode))}
         onContentProcessDidTerminate={onStop}
         onRenderProcessGone={onStop}
       />
@@ -236,12 +242,26 @@ function Framed({ uri, version, shared, onLink, onFail, onShow, onEdges, onStop 
     onShow?.();
     if (edges.current) onEdges?.(edges.current);
   });
-  // Only a new address tells whether the artifact is there.
-  const late = useEffectEvent(() => onFail("missing"));
+  /** Only the first word counts, as for every page. */
+  const told = useRef(false);
+  const fail = useEffectEvent<Props["onFail"]>(why => {
+    if (told.current) return;
+    told.current = true;
+    onFail(why);
+  });
+  const answer = useRef({ status: 0, at: -Infinity });
+  const empty = useEffectEvent((left: boolean) => {
+    // An iPhone leaves the artifact where it is.
+    if (left && Platform.OS === "android") fail("missing");
+    // The system tells of no answer to a plain file, so that stays.
+    else if (!left && Date.now() - answer.current.at < RECENT) fail(failureOf(answer.current.status));
+  });
   useEffect(() => {
     const opened = bridge.current = openBridge({
       baseUrl, slug, address: { url: first, versionId: version, binding }, nonce: Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join(""),
-      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onShow: () => show(), onLate: () => late(),
+      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onShow: () => show(),
+      // Only a new address tells whether the artifact is there.
+      onLate: () => fail("missing"), onEmpty: left => empty(left),
     });
     return () => opened.close();
   }, [baseUrl, slug, version, binding, first]);
@@ -274,6 +294,8 @@ function Framed({ uri, version, shared, onLink, onFail, onShow, onEdges, onStop 
         }}
         // The page needs no network, so with the patch only Android says this, for a web view that is too old.
         onError={onUnable}
+        // With the patch, about pages in a frame. It can be one of the artifact's own, so this alone says nothing.
+        onHttpError={({ nativeEvent: { statusCode } }) => { answer.current = { status: statusCode, at: Date.now() }; }}
         // Without this an iPhone would show a download in the frame.
         onFileDownload={() => {}}
         onContentProcessDidTerminate={onStop}

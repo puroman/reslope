@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6fa361e30
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,143 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.AlertDialog
@@ -21,6 +21,7 @@ index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6
 +import androidx.webkit.WebViewCompat
 +import androidx.webkit.WebViewFeature
 +import com.facebook.react.bridge.Arguments
++import com.reactnativecommunity.webview.events.TopHttpErrorEvent
 +import com.reactnativecommunity.webview.events.TopOpenWindowEvent
 +import java.io.ByteArrayInputStream
 +import java.util.concurrent.atomic.AtomicBoolean
@@ -56,6 +57,22 @@ index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6
 +      expected.set(true)
 +      web.loadDataWithBaseURL(address, html, "text/html", "UTF-8", null)
 +    }
++  }
++
++  override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
++    super.onReceivedHttpError(view, request, response)
++    tellOfFrame(request, response.statusCode)
++  }
++  override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
++    super.onReceivedError(view, request, error)
++    tellOfFrame(request, 0)
++  }
++
++  /** The library tells only of the main frame. Around an artifact the app needs to know that a page in the frame did not come. Pictures and
++      scripts come here too, and ask for something else than a page. */
++  private fun tellOfFrame(request: WebResourceRequest, status: Int) {
++    if (!ownPage || request.isForMainFrame || request.requestHeaders?.get("Accept")?.startsWith("text/html") != true) return
++    web.dispatchEvent(web, TopHttpErrorEvent(RNCWebViewWrapper.getReactTagFromWebView(web), Arguments.createMap().apply { putInt("statusCode", status) }))
 +  }
 +
 +  private fun refuses(request: WebResourceRequest) =
@@ -680,7 +697,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1391,65 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1391,66 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -729,7 +746,8 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
 +/** The main frame loads only the address from the app and what lies beside or under it, and only by GET. */
 +- (BOOL)refuses:(WKNavigationAction *)action
 +{
-+  if (action.targetFrame && !action.targetFrame.isMainFrame) return NO;
++  // Opening another app would leave this one.
++  if (action.targetFrame && !action.targetFrame.isMainFrame) return _ownPage && ![@[@"http", @"https", @"about", @"blob", @"data"] containsObject:action.request.URL.scheme.lowercaseString];
 +  // The app's own page comes once and stays. Its policy keeps the artifact's frame to previews of the server.
 +  if (_ownPage) return _loaded || !action.targetFrame || ![action.request.URL.absoluteString isEqual:_source[@"baseUrl"]];
 +  // A place in the open page loads nothing, and that page keeps its old address when it gets a new one. It does load
@@ -746,7 +764,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1477,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1478,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -763,7 +781,16 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1478,7 +1603,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1459,7 +1585,7 @@ - (void)                    webView:(WKWebView *)webView
+   if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
+     NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
+     NSInteger statusCode = response.statusCode;
+-    if (_onHttpError && navigationResponse.forMainFrame) {
++    if (_onHttpError && (navigationResponse.forMainFrame || _ownPage)) { // Around an artifact the app needs to know of the page in the frame.
+       if (statusCode >= 400) {
+         NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
+         [httpErrorEvent addEntriesFromDictionary: @{
+@@ -1478,7 +1604,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -774,7 +801,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1842,8 +1969,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1842,8 +1970,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
    [self writeCookiesToWebView:cookies completion:completion];
  }
  

@@ -348,8 +348,8 @@ describe("an artifact with shared data", () => {
     await draw();
     const { source: _uri, ref: _ref, onOpenWindow: _window, onLoadStart: _begun, onLoadProgress: _progress, onHttpError: _status, onLoad: _load, onError: _error, onFileDownload: _file, onPageEdges: _edges, onContentProcessDidTerminate: _end, onRenderProcessGone: _gone, ...same } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
     await open();
-    const { source, ref: _view, onMessage, onLoad, onError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone, ...told } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
-    for (const handler of [onMessage, onLoad, onError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone]) assert.equal(typeof handler, "function");
+    const { source, ref: _view, onMessage, onLoad, onError, onHttpError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone, ...told } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
+    for (const handler of [onMessage, onLoad, onError, onHttpError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone]) assert.equal(typeof handler, "function");
     assert.deepEqual(told, same);
     assert.deepEqual(source, { html: pageAround(baseUrl), baseUrl: "https://team.example.test/" });
     await open(next);
@@ -417,7 +417,7 @@ describe("an artifact with shared data", () => {
   it("is empty and says so if nothing of the artifact came, soon or after 20 seconds", async () => {
     await open();
     await loads();
-    await says({ op: "empty" });
+    await says({ op: "empty", left: false });
     assert.deepEqual([fails, page(), shows], [["missing"], null, 0]);
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
@@ -427,6 +427,55 @@ describe("an artifact with shared data", () => {
       assert.deepEqual([fails, page()], [["missing", "missing"], null]);
     } finally {
       mock.timers.reset();
+    }
+  });
+
+  const answers = (statusCode: number) => act(async () => webView.told.onHttpError!({ nativeEvent: { statusCode } } as never));
+  const empties = (left = false) => says({ op: "empty", left });
+
+  it("says why a later page of the artifact did not come, once", async () => {
+    for (const [status, why] of [[404, "missing"], [410, "missing"], [503, "problem"], [0, "unreachable"]] as const) {
+      fails.length = 0;
+      await act(async () => root.render(null));
+      ids = 0;
+      await comes();
+      await answers(status);
+      // It can be about a frame in the artifact.
+      assert.deepEqual(fails, []);
+      const { nonce } = start(), told = webView.told;
+      await act(async () => { for (const id of [8, 9]) told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id, op: "empty", left: false }) } } as never); });
+      assert.deepEqual([fails, page()], [[why], null]);
+    }
+  });
+
+  it("leaves a plain file of the artifact on the screen, also after an answer of long ago", async () => {
+    await comes();
+    await empties();
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    try {
+      await answers(404);
+      mock.timers.tick(6000);
+      await empties();
+    } finally {
+      mock.timers.reset();
+    }
+    assert.deepEqual(fails, []);
+    assert.ok(page());
+  });
+
+  it("gives up an artifact that left its place, and not on an iPhone, which leaves it there", async () => {
+    const was = Platform.OS;
+    try {
+      for (const [os, expected] of [["ios", []], ["android", ["missing"]]] as const) {
+        Platform.OS = os;
+        await act(async () => root.render(null));
+        ids = 0;
+        await comes();
+        await empties(true);
+        assert.deepEqual(fails, expected);
+      }
+    } finally {
+      Platform.OS = was;
     }
   });
 
