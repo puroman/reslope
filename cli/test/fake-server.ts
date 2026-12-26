@@ -1566,7 +1566,11 @@ export class Library {
     const given = creates && !auth && !sent ? this.key("anon_") : undefined;
     const reply = await this.route(request, url, identity, sent ?? given);
     if (given) reply.headers.append("set-cookie", `reslope_anon=${given}; Path=/; HttpOnly`);
-    if (key && request.method === "POST" && !url.pathname.includes("/comments") && reply.ok) this.receipts.set(key, await reply.clone().json());
+    if (key && request.method === "POST" && !url.pathname.includes("/comments") && reply.ok) {
+      const answer = await reply.clone().json(), page = this.sites.get(answer.slug);
+      // With a first publication, the access is saved too.
+      this.receipts.set(key, { ...page?.versions.length === 1 && { visibility: page.visibility }, ...answer });
+    }
     return reply;
   }
 }
