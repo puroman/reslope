@@ -1,5 +1,5 @@
 import { COMMENT_LIMITS, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import type { Composer } from "@reslope/ui/comments/core/composer";
+import { scopeOf, type Composer } from "@reslope/ui/comments/core/composer";
 import { statusOf, type DiscussionFeed } from "@reslope/ui/comments/core/feed";
 import { typedMention } from "@reslope/ui/comments/core/mentions";
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
@@ -13,24 +13,27 @@ import { People, usePeople } from "@/screens/people";
 interface Props {
   comments: ReturnType<typeof createComments>;
   composer: Composer;
-  thread: CommentThreadDetail;
+  /** Without it this is a new comment. */
+  thread?: CommentThreadDetail;
+  /** Whether the person may still write here. */
+  may: boolean;
   feed: DiscussionFeed;
   /** Somebody has deleted the thread. */
-  gone: boolean;
+  gone?: boolean;
 }
 
-/** What the person answers in a thread. It is kept as it is typed. Where they may not answer any more it can still be copied. */
-export function ReplyField({ comments, composer, thread: { thread: { id }, permissions, space }, feed, gone }: Props) {
+/** What the person answers in a thread, or a new comment. It is kept as it is typed. Where they may not answer any more it can still be copied. */
+export function ReplyField({ comments, composer, thread, may, feed, gone = false }: Props) {
   const { target, text, sending, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
-  const { body } = text, cause = unsent?.threadId === id && unsent.body === body ? unsent.cause : undefined, status = statusOf(cause);
-  const over = gone ? t("This thread is gone.") : !permissions.canReply ? t("You can’t reply here any more.") : undefined;
-  const line = over ?? (conflict ? t("This reply was changed somewhere else.") : cause ? status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
+  const { body } = text, label = thread ? t("Reply") : t("Add a comment"), cause = unsent && unsent.threadId === thread?.thread.id && unsent.body === body ? unsent.cause : undefined, status = statusOf(cause);
+  const over = gone ? t("This thread is gone.") : !may ? thread ? t("You can’t reply here any more.") : t("You can’t comment here any more.") : undefined;
+  const line = over ?? (conflict ? thread ? t("This reply was changed somewhere else.") : t("This comment was changed somewhere else.") : cause ? status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
     : unkept && !saved && body ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
   useEffect(() => { if (line) AccessibilityInfo.announceForAccessibility(line); }, [line]);
   const mayType = target && !sending, maySend = mayType && !busy && !over && !conflict && body.trim() !== "";
   const [caret, setCaret] = useState<number>(), moveTo = useRef<number>(null), at = mayType && text.mentions.length < 20 ? typedMention(body, caret ?? body.length) : null;
-  const people = usePeople(comments.people, space, at?.query);
+  const people = usePeople(comments.people, target && scopeOf(target), at?.query);
   function name(person: Person) {
     moveTo.current = composer.mention(person, at!.from, caret ?? body.length);
     // An iPhone does not say where the caret is after a change that nobody typed.
@@ -53,12 +56,12 @@ export function ReplyField({ comments, composer, thread: { thread: { id }, permi
       {people.length > 0 && <People people={people} onChoose={name} />}
       {/* The space around the text belongs to the field, or long text would run under its border. So all of it takes the tap. */}
       <Pressable accessible={false} onPress={() => field.current?.focus()} className={`flex-row items-end rounded-[26px] border py-3 pl-5 android:bg-bg-active ${focused ? "border-ring" : "border-border-field android:border-transparent"}`}>
-        <TextInput ref={field} accessibilityLabel={t("Reply")} placeholder={t("Reply")} placeholderTextColorClassName="accent-muted-foreground" multiline maxLength={COMMENT_LIMITS.body} value={body}
+        <TextInput ref={field} accessibilityLabel={label} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline maxLength={COMMENT_LIMITS.body} value={body}
           // Without this the keyboard would close while the reply is on its way.
           onChangeText={next => {
             if (!mayType) return;
             composer.type(next);
-            // What follows an erased new wording is a reply of its own.
+            // What follows an erased new wording is a comment of its own.
             if (target.kind === "edit" && !next.trim()) void comments.decide(false);
           }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
           className="max-h-35 flex-1 p-0 text-[16px] text-foreground" />

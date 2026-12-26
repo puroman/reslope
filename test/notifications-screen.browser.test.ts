@@ -101,6 +101,17 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     await shows("Ada", "Ben", "Cleo");
   });
 
+  it("goes on with the first new notification after Load more", async () => {
+    api.setup({ pageSize: 1 });
+    await open();
+    await shows("Ada");
+    for (const name of ["Ben", "Cleo"]) {
+      await page.focus(".notification-list > button");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(name => document.activeElement?.matches(".notification-row") && document.activeElement.querySelector("a")?.pathname.endsWith(name), {}, name);
+    }
+  });
+
   it("never shows one filter's notifications under the other", async () => {
     await open();
     await shows("Ada", "Ben", "Cleo", "hidden");
