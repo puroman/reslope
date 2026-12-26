@@ -11,7 +11,7 @@ import { check } from "../parts/files.mjs";
 import { macIcon } from "./icon.mjs";
 import { checkSignature, contents, signing } from "./sign.mjs";
 
-/** The name of the app for macOS. After the first signed release it can never change. No file or folder of a person has it in its name. */
+/** The name of the app for macOS, which never changes: with another one, macOS takes a new version for a different app. No file or folder of a person has it in its name. */
 export const identifier = "dev.reslope.desktop";
 const desktop = resolve(import.meta.dirname, ".."), root = resolve(desktop, "../.."), dist = join(import.meta.dirname, "dist"), parts = join(desktop, "parts/dist/local");
 const { platform, arch } = process, mac = platform === "darwin";

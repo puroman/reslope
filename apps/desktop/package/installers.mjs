@@ -102,7 +102,8 @@ async function deb(folder, work, out, version) {
   run("dpkg-deb", "--root-owner-group", "-Zxz", "--build", tree, join(out, `reslope_${version}_${processor}.deb`));
 }
 
-async function forMac(folder, work, out, version) {
+/** Says the name of both files, without its ending. */
+export async function forMac(folder, work, out, version) {
   const app = join(folder, "Reslope.app"), name = join(out, `Reslope-${version}-mac-${process.arch}`), image = join(work, "image");
   // Only ditto keeps the links inside the frameworks. What this Mac has noted about each file stays here, and the signature does not need it.
   const bare = ["--norsrc", "--noextattr"];
@@ -112,6 +113,7 @@ async function forMac(folder, work, out, version) {
   // People drag the app onto this.
   await symlink("/Applications", join(image, "Applications"));
   run("hdiutil", "create", "-quiet", "-volname", "Reslope", "-srcfolder", image, "-fs", "APFS", "-format", "ULFO", name + ".dmg");
+  return name;
 }
 
 /** An older app would get the name of this version. */

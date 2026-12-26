@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
@@ -14,8 +14,13 @@ import { checkSignature, contents } from "./sign.mjs";
 
 const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const folder = join(import.meta.dirname, "dist/app", `Reslope-${process.platform}-${process.arch}`), { program, resources } = inside(folder);
-/** A short path, for the sockets. */
-const newProfile = () => realpathSync(mkdtempSync("/tmp/reslope-")), profile = newProfile(), older = newProfile();
+/** A short path, for the sockets. The app in it asks GitHub for no newer version. */
+function newProfile() {
+  const path = realpathSync(mkdtempSync("/tmp/reslope-"));
+  writeFileSync(join(path, "updates.json"), `{ "on": false }`);
+  return path;
+}
+const profile = newProfile(), older = newProfile();
 let tried = "";
 before(async () => { tried = await pack({ test: true }); });
 after(() => { for (const path of [profile, older, tried]) rmSync(path, { recursive: true, force: true }); });
@@ -88,6 +93,14 @@ it("notices a changed file, a program with more rights or fewer rules, and anoth
     "Contents/MacOS/Reslope is not as it was signed: /Contents/MacOS/Reslope: a sealed resource is missing or invalid", `${local}bin/bun may do ${own}cs.allow-jit, … and not ${ours}`,
     `${local}bin/keeper may do nothing and not ${own}cs.disable-library-validation`, local + "bin/keeper has no hardened runtime",
   ]);
+  // Apple's answer about a signed app. In an app without a developer, nobody has put it there.
+  const ticket = "Contents/CodeResources has changed";
+  writeFileSync(join(copy, "Contents/CodeResources"), "");
+  assert.ok(faults().includes(ticket));
+  assert.ok(!checkSignature(copy, made, "TEAM").includes(ticket));
+  // A program for two processors, as those of macOS itself are.
+  copyFileSync("/usr/bin/true", join(copy, local, "bin/keeper"));
+  assert.throws(() => contents(copy), /^Error: Contents\/Resources\/local\/bin\/keeper: for another processor$/);
   rmSync(copy, { recursive: true });
 });
 

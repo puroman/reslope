@@ -710,7 +710,7 @@ async function withVersions(work: (address: string, asked: string[], say: (versi
 const openSettings = () => app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
 const looks = `document.querySelector("[data-id=look] .sw")`;
 
-it("looks for a newer version only when the person wants it, and installs it after the library has stopped", () => withVersions(async (list, asked, say) => {
+it("looks for a newer version until the person turns that off, and installs it after the library has stopped", () => withVersions(async (list, asked, say) => {
   const page = "https://github.com/puroman/reslope/releases/tag/v99.0.0", installs: number[] = [], opened: string[] = [], open = (...more: string[]) => {
     app = openApp(profile, parts, "--versions=" + list, ...more);
     app.on("message", (message: { installs?: number; opened?: string }) => {
@@ -722,17 +722,22 @@ it("looks for a newer version only when the person wants it, and installs it aft
   await says("Welcome to Reslope");
   await openSettings();
   await says("Look for updates");
-  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "false");
-  assert.deepEqual(asked, []);
+  // On, before the person has touched it.
+  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "true");
+  await says(/Could not look for a newer version at \d/);
+  assert.equal(asked.length, 1);
+  await app.ask("run", 0, `${looks}.click()`);
+  await until(() => app.ask("run", 0, `${looks}.ariaChecked === "false"`), "It is still on");
   await app.ask("run", 0, `[...document.querySelectorAll("button")].find(button => button.innerText === "Look now").focus()`);
   await app.ask("enter", 0);
+  await until(() => asked.length === 2, "It does not look");
   await says(/Could not look for a newer version at \d/);
   assert.equal(await focused(), "Look now");
   say("0.0.1");
   await press("Look now");
   await says(/No newer version at \d/);
   // Never a cookie, and nothing about the computer.
-  assert.deepEqual(asked, ["Reslope en without cookies", "Reslope en without cookies"]);
+  assert.deepEqual(asked, Array(3).fill("Reslope en without cookies"));
 
   say("99.0.0");
   await app.ask("run", 0, `${looks}.click()`);
@@ -754,7 +759,8 @@ it("looks for a newer version only when the person wants it, and installs it aft
     await until(async () => await inFront() === 1, "The page is not there");
     await press("Update");
     assert.equal(await focused(), "Restart to update");
-    await app.ask("enter", 0);
+    // The app quits when the key goes down, and its page can be gone before the key is up again.
+    app.ask("enter", 0).catch(() => {});
     assert.deepEqual(await app.gone, [0, null]);
     assert.deepEqual(installs, [0]);
     assert.match(log(), /Stopped[^\n]*\n*$/);
