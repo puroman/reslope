@@ -60,6 +60,8 @@ function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_0
   const log = () => written(data).slice(earlier);
   const app = {
     pid, states, proofs, log, programs: () => programs(pid),
+    /** Waits for a line. The app writes them in the background, so a state can come before its line. Whatever must not be in the log is only certain after a quit. */
+    logged: (line: RegExp) => until(() => line.test(log()), () => `${line}\n${log()}`),
     say: (word: string) => child.stdin.write(word + "\n"),
     state: () => states.at(-1),
     /** The next state like this, after those that an earlier call has found. */
@@ -169,7 +171,7 @@ it("kills a server that hangs, and starts again", async () => {
   app.say("start");
   await app.next("running");
   assert.ok(!alive(server));
-  assert.match(app.log(), /The server hangs and is killed/);
+  await app.logged(/The server hangs and is killed/);
   await intact(app);
   await app.quit();
 });
@@ -364,10 +366,10 @@ it("copies the database before a new version opens it, and puts the copy back if
   const next = open(data, { from: failing, pauses: "1,1,1" }), stopped = await next.next("stopped");
   assert.deepEqual([stopped.reason, stopped.before, stopped.restarts], ["failed", release, 3], next.log());
   assert.ok(next.states.some(state => state.is === "starting" && state.step === "copy"));
-  // Only one copy, from before the first try.
-  assert.equal(next.log().split("Copied the database before the update").length, 2);
   assert.deepEqual(inside(), withCopy);
   await next.quit();
+  // Only one copy, from before the first try.
+  assert.equal(next.log().split("Copied the database before the update").length, 2);
   const old = open(data), refused = await old.next("stopped");
   assert.deepEqual([refused.reason, refused.before], ["newer", release]);
   // The version that made the copy just goes on with it.
@@ -398,8 +400,8 @@ it("keeps the copy when nobody can read which version opened the library", async
     next.say("start");
     assert.equal((await next.next("stopped")).before, "", damaged);
   }
-  assert.equal(next.log().split("Copied the database before the update").length, 2);
   await next.quit();
+  assert.equal(next.log().split("Copied the database before the update").length, 2);
   const old = open(data);
   assert.equal((await old.next("stopped")).reason, "newer");
   old.say("put-back");
@@ -419,7 +421,7 @@ it("does not count half a copy, and goes on when the app ended while the copy wa
   const next = open(data, { from: version("9.1.0") });
   await next.next("running");
   await intact(next);
-  assert.match(next.log(), /Copied the database before the update/);
+  await next.logged(/Copied the database before the update/);
   assert.deepEqual(inside(), whole);
   await next.quit();
   // The database was away already, and the copy not yet in its place.
@@ -429,9 +431,9 @@ it("does not count half a copy, and goes on when the app ended while the copy wa
   await last.next("running");
   await intact(last);
   assert.deepEqual(inside(), whole);
+  await last.quit();
   // It is the same version, so there is nothing to copy.
   assert.doesNotMatch(last.log(), /Copied the database/);
-  await last.quit();
 });
 
 /** A version whose server does not start, until `repair` gives it the real one. */
@@ -554,10 +556,10 @@ it("opens a library after a first start that had too little space, however littl
     rmSync(fill);
     if (first.is === "stopped") app.say("start");
     await app.next("running");
-    // Nobody has opened it yet, so there is nothing to copy.
-    assert.doesNotMatch(app.log(), /copy of the database|Copied the database/);
     assert.equal((await app.ask("/feed")).status, 200);
     await app.quit();
+    // Nobody has opened it yet, so there is nothing to copy.
+    assert.doesNotMatch(app.log(), /copy of the database|Copied the database/);
     rmSync(folder, { recursive: true });
   }
 }));
@@ -581,7 +583,7 @@ it("says that there is too little space for a copy, before it begins one", onMac
   // This kind of disk cannot share the bytes of two files.
   const next = open(disk, { from: version("9.4.0") }), stopped = await next.next("stopped");
   assert.deepEqual([stopped.reason, stopped.restarts], ["no-room", 0], next.log());
-  assert.match(next.log(), /There is no copy of the database: It takes \d+ bytes, and only \d+ are free/);
+  await next.logged(/There is no copy of the database: It takes \d+ bytes, and only \d+ are free/);
   rmSync(fill);
   next.say("no-copy");
   await next.next("running");
