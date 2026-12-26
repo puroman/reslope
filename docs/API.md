@@ -24,6 +24,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+| `comments-unique-quote` | With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique` |
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
@@ -97,6 +98,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - **What each one opens** is listed [below](#give-a-token-extra-powers). Everything else works as with an ordinary token.
 - The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` one of the server, and `artifacts` either of them. A server without the feature `workspace-admin-sharing` wants an administrator of the server for `artifacts` too.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
+- A personal or app token that was revoked or that the server does not know gets `401` with `token_revoked` or `token_unknown`, or `session_ended` if it also names an account, wherever the request would otherwise be refused or the artifact not found. Public pages can still be read with it. Servers up to 0.3.9 often answer `403` or `404` instead.
 - The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
 
 ### Artifacts
@@ -125,6 +127,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
+
+The addresses with `<slug>` answer the same for an artifact you cannot open as for one that does not exist, usually `404`. This includes its comments. If you can
+open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some changes to an artifact you cannot open with `403`.
 
 ### Find and organise
 
@@ -378,7 +383,7 @@ While an artifact is taken down, only the operator token can change who can open
 | Answer | Meaning |
 | --- | --- |
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
-| `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
+| `401` | You don't administer this server, or a change with a web session came without the right `Origin`. For a personal or app token that no longer works, `code` says why |
 | `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download`, `versions` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
 | `429` | Too many requests, except when setting the default workspace or checking a workspace slug |

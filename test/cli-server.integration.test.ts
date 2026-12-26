@@ -227,7 +227,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
   it("comments on an exact place, with pictures, a mention and the version that answers", async () => {
     const folder = join(dir, "places"), chart = join(folder, "chart.png"), saved = join(dir, "saved.png"), comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args);
-    const source = "<!doctype html><html><head><title>Tide table</title></head><body><h1>Tide table</h1><p>Low <b>water</b>, at noon.</p><p><button>Copy</button> Unique words</p><ul><li>High water at six.<li>Low water at midnight.</ul>";
+    const source = "<!doctype html><html><head><title>Tide table</title></head><body><h1>Tide table</h1><p>Low <b>water</b>, at noon.</p><p><button>Copy</button> Unique words</p><p>Fresh H<sub>2</sub>O</p><p>Old: Total <button>Copy</button> cost today</p><p>New: Total cost tomorrow</p><p hidden>Secret words</p><ul><li>High water at six.<li>Low water at midnight.</ul>";
     mkdirSync(folder);
     writeFileSync(join(folder, "index.html"), source);
     writeFileSync(join(folder, "guide.pdf"), buildCommentPdf(3));
@@ -237,8 +237,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const read = async (id: string) => (await comments("owner", "read", slug, id)).thread;
 
     // The passage comes back, and the code of the reader finds exactly these words with it.
-    // The reader leaves out the button, and the text of the server has it.
-    for (const quote of ["High water at six", "at noon.", "Unique words", "words High", "Low water at"]) {
+    for (const quote of ["High water at six", "Low water, at noon.", "Unique words", "words Fresh H2O", "Low water at", "Tide table", "New: Total cost"]) {
       const { threadId, passage } = await comments("team", "add", slug, "Unit?", "--file", "index.html", "--quote", quote), { anchor, context } = await read(threadId);
       expect([passage, context.excerpt]).toEqual([quote, quote]);
       const { window } = new JSDOM(source);
@@ -247,9 +246,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       vi.unstubAllGlobals();
       expect(range?.toString().replace(/\s/g, "")).toBe(quote.replace(/\s/g, ""));
     }
-    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "Tide table")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("2 times") });
-    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "tide")).toMatchObject({ code: 1, value: undefined });
-    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "water, at noon")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "Total cost")).toMatchObject({ code: 2, value: undefined, err: expect.stringMatching(/2 times[^]*Old: Total cost today/) });
+    for (const quote of ["tide", "Secret words", "Copy"]) expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", quote), quote).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not have this passage") });
     const point = await comments("team", "add", slug, "Here", "--file", "chart.png", "--at", "40,25");
     expect((await read(point.threadId)).anchor).toEqual({ kind: "image", schemaVersion: 1, filePath: "chart.png", region: { kind: "point", point: { x: .4, y: .25 } } });
     expect((await read((await comments("team", "add", slug, "Old", "--file", "guide.pdf", "--page", "2")).threadId)).context).toMatchObject({ excerpt: "Page 2 of 3", rendition: { filePath: "guide.pdf" } });
@@ -596,6 +594,26 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await done("owner", "folders", "share", folder, "--audience", "login", "--yes");
     expect(await reslope("owner", "publish", page, "--title", "Shared tide", "--folder", folder)).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
     expect((await done("owner", "find", "Shared", "--sort", "title")).artifacts).toEqual([]);
+  }, 60_000);
+
+  it("publish refuses a key that was used for an update, and finds its own publication, however it was sent", async () => {
+    const folder = join(dir, "spring"), forget = () => rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    mkdirSync(folder);
+    for (const file of ["index.html", "about.html"]) writeFileSync(join(folder, file), "<!doctype html><title>Spring</title><p>Spring</p>");
+    for (const [way, source, limit, ...access] of [["page", page, undefined], ["folder", folder, undefined], ["upload", folder, "1"], ["shared", folder, "1", "--visibility", "team"]] as const) {
+      vi.stubEnv("RESLOPE_ONE_SHOT_LIMIT", limit);
+      try {
+        const create = ["publish", source, "--title", "Spring tide", "--operation-key", "spring " + way, ...access], { slug } = await done("owner", ...create);
+        forget();
+        expect((await done("owner", ...create)).slug, way).toBe(slug);
+        const { currentVersionId: versionId, versions } = await done("owner", "versions", slug);
+        expect(versions).toHaveLength(1);
+        const key = ["--operation-key", "spring update " + way], update = await done("owner", "update", slug, source, "--expected-version", versionId, ...key);
+        expect(update.versionId).not.toBe(versionId);
+        forget();
+        expect(await reslope("owner", "publish", source, ...key), way).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("already used to update " + slug) });
+      } finally { vi.stubEnv("RESLOPE_ONE_SHOT_LIMIT", undefined); }
+    }
   }, 60_000);
 
   it("uploads finds a publication by the key that publish takes", async () => {

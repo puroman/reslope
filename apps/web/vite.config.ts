@@ -23,5 +23,5 @@ export default defineConfig(({ isSsrBuild }) => ({
     manifest: !isSsrBuild,
     rolldownOptions: { input: isSsrBuild ? undefined : "src/entry.client.tsx" },
   },
-  ssr: { noExternal: ["@reslope/client", "@reslope/contracts", "@reslope/ui"] },
+  ssr: { noExternal: ["@reslope/artifact-host", "@reslope/client", "@reslope/contracts", "@reslope/ui"] },
 }));

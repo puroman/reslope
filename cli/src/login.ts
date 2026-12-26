@@ -16,6 +16,8 @@ export interface LoginWaitOptions {
   identify?: (token: string) => Promise<string | undefined>;
   /** Gets the extra powers that are forgotten here because another or an unknown person signed in. */
   gone?: Forgotten[];
+  /** Ends a new token on the server when it cannot be stored here. */
+  end?: (token: string) => Promise<boolean>;
 }
 
 /** Starts a sign-in, shows its link and opens the browser. */
@@ -76,6 +78,9 @@ export async function loginWait(client: ReslopeClient, start: DeviceStart, optio
   const reply = await approval(client, start, options);
   const email = reply.user?.email;
   const id = await options.identify?.(reply.token).catch(() => undefined);
-  const { connection, earlier } = await renewed(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email }, options.gone);
+  const { connection, earlier } = await renewed(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email }, options.gone).catch(async (error: Error) => {
+    throw new Error(error.message + "\n" + (await options.end?.(reply.token) ? t("The sign-in could not be stored, so the new token was ended.")
+      : t("The sign-in could not be stored, and the new token may still work on the server. End it in the browser: {page}", { page: tokensPage(client.baseUrl) })), { cause: error });
+  });
   return { token: reply.token, email, connection, earlier };
 }

@@ -1,12 +1,14 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { chmod, lstat, mkdir, mkdtemp, open as openFile, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { chmod, copyFile, lstat, mkdir, mkdtemp, open as openFile, readdir, readFile, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { replaceFile } from "../store";
 import type { Log } from "./log";
 import { firstLine, run, within, type Program } from "./programs";
+import { spaceOf } from "./space";
 import { Ended, type Start } from "./watch";
 
 const socketName = ".s.PGSQL.5432";
@@ -16,11 +18,15 @@ const patience = 15_000;
 const serverPatience = 6000;
 /** Names below this one always lead to this computer. index.ts tells Chromium that it is the address 127.0.0.1, where the server listens, and not ::1, where another program can. */
 export const domain = "reslope.localhost";
+/** What has to stay free beside a copy of the database, or the new version could not start for that. */
+const reserve = 100e6;
+
+const noRoom = (error: unknown) => error instanceof Ended ? error.reason === "disk-full" : ["ENOSPC", "EDQUOT"].includes((error as NodeJS.ErrnoException).code!);
 
 interface Options {
   /** The folder that parts/pack.mjs has made. */
   parts: string;
-  /** The library: the database, the files and the address. Only the first start makes something in it, and nothing here repairs or removes any of it. */
+  /** The library: the database, the files and the address. Only the first start makes something in it, and nothing here repairs or removes any of it, except for the copy before an update. */
   folder: string;
   log: Log;
   /** Takes the proof to the browser session of this library. It is not written anywhere else. `serves` says at any time whether this server still has the address: not from the moment when it has ended or is asked to end, although the rest can take long to stop. */
@@ -77,12 +83,77 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
   /** Nothing of the person's environment reaches the programs. */
   const env = { PATH: "/usr/bin:/bin", LC_ALL: "C", TZ: "UTC", TMPDIR: tmpdir() };
 
-  return async (progress, signal) => {
+  /** Does something while no other app and no database can be in the folder. */
+  async function alone(data: string, signal: AbortSignal, work: () => Promise<void>) {
+    const keeper = run("db", log, join(parts, "bin/keeper"), [data], { env }), leave = () => keeper.child.stdin!.end();
+    signal.addEventListener("abort", leave);
+    try {
+      signal.throwIfAborted();
+      await firstLine(keeper, keeper.child.stdout);
+      await work();
+    } finally {
+      signal.removeEventListener("abort", leave);
+      leave();
+      await keeper.end;
+    }
+  }
+
+  /** Gives a folder a name that says nothing. A removal can be cut off, and half a folder must never have the name of a whole one. */
+  const putAside = async (data: string, path: string) => rename(path, await mkdtemp(data + ".copy-"));
+  /** Those that were not finished, and with `copy` also the one that nobody needs any more. What cannot be removed only takes space, so nothing ends for it. */
+  async function removeCopies(data: string, copy?: string) {
+    const left = (error: unknown) => say(`An old copy of the database is still there: ${error}`);
+    try {
+      if (copy && (await names(folder)).includes(basename(copy))) {
+        await putAside(data, copy);
+        await keep(folder);
+      }
+      for (const name of await names(folder)) if (name.startsWith(basename(data) + ".copy-")) await rm(join(folder, name), { recursive: true, force: true }).catch(left);
+    } catch (error) { left(error); }
+  }
+
+  /** Whether a copy beside the database shares its bytes until one of the two changes. */
+  async function sharesBytes(data: string, next: string) {
+    // Node.js cannot ask for that on macOS, and cp says nothing when it is not possible. The disk of the system can always do it.
+    if (process.platform === "darwin") return (await statfs(data)).type === (await statfs("/")).type;
+    return copyFile(join(data, "PG_VERSION"), join(next, "PG_VERSION"), constants.COPYFILE_FICLONE_FORCE).then(() => true, () => false);
+  }
+
+  /** Made beside its place like a new database, so that half a copy never counts as one. */
+  async function makeCopy(data: string, copy: string, signal: AbortSignal) {
+    const began = Date.now(), step = async (file: string, values: string[]) => {
+      signal.throwIfAborted();
+      const program = run("db", log, file, values, { env }), leave = () => program.child.kill();
+      signal.addEventListener("abort", leave);
+      try { if (await program.end !== 0) throw await program.failure; } finally { signal.removeEventListener("abort", leave); }
+    };
+    // A copy of a link still leads to the files that the next version changes, and a link cannot make room for a copy that is put back.
+    for (const path of [data, join(data, "pg_wal")]) if ((await lstat(path).catch(() => null))?.isSymbolicLink()) throw new Ended("linked", `There is no copy of the database: ${path} is a link`);
+    await removeCopies(data, copy);
+    const next = await mkdtemp(data + ".copy-");
+    try {
+      const { used = 0, free = Infinity } = await sharesBytes(data, next) ? {} : await spaceOf(data);
+      if (used + reserve > free) throw Object.assign(Error(`It takes ${used} bytes, and only ${free} are free`), { code: "ENOSPC" });
+      // Shares the bytes where the disk can do that, and makes a full copy elsewhere.
+      await step("/bin/cp", [...process.platform === "darwin" ? ["-cRp"] : ["-a", "--reflink=auto"], data + "/.", next]);
+      await step(join(parts, "postgres/bin/initdb"), ["--sync-only", "-D", next]);
+      await keep(next);
+      await rename(next, copy);
+      await keep(folder);
+      say(`Copied the database before the update, ${Date.now() - began} ms`);
+    } catch (error) {
+      await removeCopies(data);
+      signal.throwIfAborted();
+      throw new Ended(noRoom(error) ? "no-room" : "no-copy", `There is no copy of the database: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+
+  return async (progress, signal, choice) => {
     const began = Date.now(), aborted = new Promise<never>((_done, failed) => signal.addEventListener("abort", () => failed(signal.reason)));
     aborted.catch(() => {});
     /** Waits for one step of the start, but not after a quit. */
     const unlessStopped = <T>(step: Promise<T>) => Promise.race([step, aborted]);
-    let database: Program | undefined, server: Program | undefined, answers = false, ending = false;
+    let database: Program | undefined, server: Program | undefined, answers = false, ending = false, before: string | undefined;
 
     /** The server first, because it still writes to the database. */
     async function stop() {
@@ -177,24 +248,63 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
     }
 
     try {
-      const { postgres: version } = await readFile(join(parts, "version.json"), "utf8").then(JSON.parse).catch(() => { throw new Ended("parts", "The app has no parts for a library"); });
-      const major = parseInt(version), data = join(folder, "database-" + major), there = await names(folder), first = !there.includes("database-" + major);
+      const { postgres: version, release } = await readFile(join(parts, "version.json"), "utf8").then(JSON.parse).catch(() => { throw new Ended("parts", "The app has no parts for a library"); });
+      const major = parseInt(version), data = join(folder, "database-" + major), copy = data + ".before-update", opened = join(folder, "opened-by.json");
+      // The end of the app can come while the copy takes the place of the database.
+      if (!(await names(folder)).includes(basename(data))) await rename(copy, data).then(() => keep(folder), error => { if (error.code !== "ENOENT") throw error; });
+      const unread = { release: null, copy: true }, there = await names(folder), first = !there.includes(basename(data)),
+        // Nothing here means that no version has opened it yet, for example after a first start that failed. Then there is nothing to go back to.
+        // `copy` says that the copy which is there is from before the next version. One without it is from an earlier update, or this app has ended while it made it. If nobody can read the file, the copy stays: a new one could be of a database that the next version has changed.
+        kept: { release: string | null; copy?: boolean } | undefined = await readFile(opened, "utf8").then(JSON.parse).then(({ release, copy }) => release ? { release, copy } : unread).catch(error => error.code === "ENOENT" ? undefined : unread),
+        last = kept?.release;
+      const remember = async (now: typeof kept) => {
+        await replaceFile(opened, JSON.stringify(now));
+        await keep(folder);
+      };
       progress("folder", first);
       if (there.some(name => Number(/^database-(\d+)$/.exec(name)?.[1]) > major)) throw new Ended("newer", "The library has a newer database");
       // A new database would hide that the old one is lost, and nothing would lead to the files any more.
       if (first && there.includes("files")) throw new Ended("failed", `The library has files, but no database-${major}`);
       await mkdir(folder, { recursive: true, mode: 0o700 });
       await chmod(folder, 0o700);
+      let copied = !!kept?.copy && there.includes(basename(copy));
+      if (copied && choice === "put-back") {
+        await alone(data, signal, async () => {
+          await putAside(data, data);
+          await rename(copy, data);
+          await keep(folder);
+          await removeCopies(data);
+        });
+        copied = false;
+        say("The copy from before the update is the database again");
+        if (last !== release) throw Object.assign(new Ended("put-back", "This version has not opened it again"), { before: String(last ?? "") });
+      }
+      // One that is there is from the last version that could open the library, and this one can have changed the database since.
+      if (!first && !copied && last !== undefined && last !== release) {
+        if (choice === "no-copy") {
+          // From here on the database can be another one, and a copy at the next try would not be from before the update.
+          await remember({ release });
+        } else {
+          progress("copy", first);
+          await alone(data, signal, () => makeCopy(data, copy, signal));
+          await remember({ release: last, copy: true });
+          copied = true;
+        }
+      }
+      if (copied) before = String(last ?? "");
       progress("database", first);
       if (first) await create(data);
       const url = await startDatabase(data);
       progress("library", first);
       const address = await startServer(url);
+      // Now this version has opened it, and the way back would lose what the person does from here on.
+      if (last !== release || kept?.copy) await remember({ release });
+      await removeCopies(data, copy);
       return { address, stop, ended: Promise.race([database!.failure, server!.failure]) };
     } catch (error) {
       await stop();
-      const { code, syscall } = error as NodeJS.ErrnoException;
-      throw code === "ENOSPC" || code === "EDQUOT" ? new Ended("disk-full", `${syscall}: ${code}`) : error;
+      const ended = noRoom(error) ? new Ended("disk-full", (error as Error).message) : error;
+      throw ended instanceof Ended && before !== undefined ? Object.assign(ended, { before }) : ended;
     }
   };
 }

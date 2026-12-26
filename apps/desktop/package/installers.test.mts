@@ -1,6 +1,6 @@
 /** Opens what installers.mjs has made and compares it with the app inside: `bun run --cwd apps/desktop installers` does both. Nothing is installed. */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -56,6 +56,22 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
   run("dpkg-deb", "--raw-extract", file, tree);
   const home = join(tree, linuxHome), share = join(tree, "usr/share"), profile = join(home, "resources/apparmor-profile");
   assert.match(readFileSync(profile, "utf8"), /^profile reslope \/usr\/lib\/reslope\/reslope flags=\(unconfined\) \{\n {2}userns,$/m);
+  assert.match(readFileSync(profile, "utf8"), /^# .* Changes of your own go in \/etc\/apparmor\.d\/local\/reslope\.\n/);
+  // The script of the package with a system of its own: whether AppArmor can read the profile, and whether the kernel asks for one.
+  const system = join(work, "system"), etc = join(system, "etc"), asks = join(system, "asks"), script = readFileSync(join(tree, "DEBIAN/postinst"), "utf8");
+  mkdirSync(etc, { recursive: true });
+  const install = (reads: boolean, needs: boolean) => {
+    writeFileSync(join(system, "apparmor_parser"), `#!/bin/sh\n${reads ? "exit 0" : "echo syntax error >&2; exit 1"}\n`, { mode: 0o755 });
+    writeFileSync(join(system, "aa-enabled"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    writeFileSync(asks, needs ? "1\n" : "0\n");
+    rmSync(join(etc, "reslope"), { force: true });
+    const own = script.replaceAll(linuxHome, home).replaceAll("/etc/apparmor.d", etc).replaceAll("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", asks);
+    const { status, stderr } = spawnSync("sh", ["-c", own, "postinst", "configure"], { encoding: "utf8", env: { PATH: system + ":/usr/bin:/bin" } });
+    return [status, existsSync(join(etc, "reslope")), stderr.split(".")[0]];
+  };
+  assert.deepEqual(install(true, true), [0, true, ""]);
+  assert.deepEqual(install(false, true), [0, false, "Reslope may not start, because its AppArmor profile could not be loaded"]);
+  assert.deepEqual(install(false, false), [0, false, ""]);
   rmSync(profile);
   run("diff", "--recursive", "--no-dereference", app, home);
   const programs = (folder: string) => execFileSync("find", [".", "-type", "f", "-perm", "-100"], { cwd: folder, encoding: "utf8" }).split("\n").sort();

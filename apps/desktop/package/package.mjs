@@ -61,6 +61,8 @@ export async function pack({ test = false } = {}) {
       dir: app, out, platform, arch, name: productName, executableName: mac ? productName : "reslope", overwrite: true, quiet: true, prune: false, asar: true,
       electronVersion: devDependencies.electron, download: { checksums: await json(join(root, "node_modules/electron/checksums.json")) },
       appBundleId: identifier, appVersion: version, icon: mac ? join(work, "icon.icns") : undefined, extraResource: parts,
+      // Without it macOS also installs an older app when the list says that it is a newer one.
+      extendInfo: mac ? { ElectronSquirrelPreventDowngrades: true } : undefined,
       osxSign: mac && await signing("-", work),
       // Electron's own terms lie beside the app, and there nobody would keep them.
       afterCopyExtraResources: [async ({ buildPath }) => {

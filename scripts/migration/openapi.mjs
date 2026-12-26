@@ -22,8 +22,13 @@ for (const name of readdirSync(join(root, "routes")).filter(name => name.endsWit
     [document.components.securitySchemes, fragment.securitySchemes],
   ]) {
     for (const [key, value] of Object.entries(items ?? {})) {
-      assert(!Object.hasOwn(target, key), `Duplicate contract entry ${key} in ${name}`);
-      target[key] = value;
+      // Two files may describe different methods of one path.
+      const shared = target === document.paths && Object.hasOwn(target, key);
+      for (const method of shared ? Object.keys(value) : []) {
+        assert(!Object.hasOwn(target[key], method), `Duplicate contract entry ${method} ${key} in ${name}`);
+      }
+      assert(shared || !Object.hasOwn(target, key), `Duplicate contract entry ${key} in ${name}`);
+      target[key] = shared ? { ...target[key], ...value } : value;
     }
   }
 }
@@ -154,5 +159,6 @@ document.paths["/api/v1/artifacts/{slug}/text"] = {
   },
 };
 const output = JSON.stringify(document, null, 2) + "\n";
-const path = join(root, "openapi.json");
-writeFileSync(path, output);
+// Tests import the description and must not write the file that others read at the same time.
+if (process.argv[1] === fileURLToPath(import.meta.url)) writeFileSync(join(root, "openapi.json"), output);
+export default document;

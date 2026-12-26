@@ -4,7 +4,7 @@ import { existsSync, promises, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
 
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
@@ -38,6 +38,14 @@ BaseWindow.prototype.show = function () {
 let login = "not-registered";
 app.getLoginItemSettings = () => ({ status: login, openAtLogin: login === "enabled", wasOpenedAtLogin: process.argv.includes("--at-login") });
 app.setLoginItemSettings = ({ openAtLogin }) => { login = !openAtLogin ? "not-registered" : process.argv.includes("--wants-approval") ? "requires-approval" : process.argv.includes("--refuses-login") ? login : "enabled"; };
+/** macOS replaces only an app that a developer has signed, so nothing is downloaded or installed here. The test says what comes of it with the action "updater". */
+app.isInApplicationsFolder = () => !process.argv.includes("--from-downloads");
+autoUpdater.setFeedURL = options => note("list", { options });
+autoUpdater.checkForUpdates = () => note("downloads");
+autoUpdater.quitAndInstall = () => {
+  process.send({ installs: BaseWindow.getAllWindows().length });
+  app.quit();
+};
 /** The free space of the disk is another one at each look, as it can be on a busy computer. */
 let looks = 0;
 promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
@@ -193,6 +201,11 @@ const actions = {
   ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
+  updater: (event, text) => {
+    // As macOS's updater does, so that Electron no longer quits for this signal.
+    if (event === "update-downloaded") process.on("SIGTERM", () => {});
+    autoUpdater.emit(event, text && new Error(text));
+  },
   /** File > Close window. On macOS the system does what the item says, so this is its method. */
   shut: () => { BaseWindow.getAllWindows()[0].close(); },
   /** From now on the window says that it fills the screen, until the app ends that. A real change would show on the screen of the person at this computer. */

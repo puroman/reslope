@@ -155,7 +155,8 @@
       "get": {
         "operationId": "listOpenUploads",
         "summary": "List the caller’s open uploads, newest first",
-        "security": [{}, { "ArtifactSession": [] }, { "ArtifactBearer": [] }],
+        "description": "Without an account, send the cookie that opening an upload set. Otherwise the list is empty.",
+        "security": [{}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "ArtifactSession": [] }, { "ArtifactBearer": [] }],
         "responses": {
           "200": {
             "description": "Up to 50 uploads that have not been submitted or expired. Files count once complete. Bytes include unfinished chunks. Times are Unix milliseconds.",
@@ -199,8 +200,9 @@
       "get": {
         "operationId": "listUploadJobs",
         "summary": "List recent package processing tasks visible to this browser or account",
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the list is empty.",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           {
             "SessionCookie": []
           },
@@ -258,8 +260,9 @@
       "delete": {
         "operationId": "cancelUpload",
         "summary": "Give up an open upload",
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise nothing is cancelled.",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           {
             "ArtifactSession": []
           },
@@ -832,6 +835,12 @@
         "slug"
       ],
       "properties": {
+        "kind": {"type": "string"},
+        "visibility": {"enum": ["private", "team", "unlisted", "public"]},
+        "editToken": {"type": "string"},
+        "expiresAt": {"type": ["integer", "null"]},
+        "officialVersionId": {"type": ["string", "null"]},
+        "officialRevision": {"type": "integer"},
         "slug": {
           "type": "string"
         },
