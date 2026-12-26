@@ -209,7 +209,7 @@ describe("Upload capacity and retirement", () => {
     await reserve(38);
     const results = await Promise.allSettled([put(), put()]);
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    expect(results.find(r => r.status === "rejected")?.reason).toMatchObject({ statusCode: 429 });
+    expect(results.find(r => r.status === "rejected")?.reason).toMatchObject({ statusCode: 429, code: "image_limit" });
     const active = await sql("SELECT id FROM comment_attachments WHERE owner_id=$1 AND deleted_at IS NULL", [author.id]);
     expect(active).toHaveLength(40);
     vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
