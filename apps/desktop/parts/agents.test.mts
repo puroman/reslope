@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { build } from "../build.mjs";
 import type { LibraryFacts } from "../src/app/calls";
-import { startAgent, wordsOf } from "./agent.mts";
+import { makeProject, startAgent, wordsOf } from "./agent.mts";
 import { openApp, type App } from "./open-app.mts";
 
 /** A short path for the sockets, and with spaces, as on a Mac. */
@@ -75,15 +75,12 @@ it("lets each connected agent into the library until the person disconnects it, 
     assert.deepEqual([claude.start[0], claude.start.at(-1), command, args.at(-1)], [join(parts, "bin/bun"), kept("claude"), join(parts, "bin/bun"), kept("cursor")]);
 
     // The folder that an agent works in is somebody else's, and Bun would run what it says there.
-    const project = join(temporary, "project");
-    mkdirSync(project);
-    writeFileSync(join(project, "bunfig.toml"), `preload = ["./other.js"]\n`);
-    writeFileSync(join(project, "other.js"), `require("node:fs").writeFileSync(${JSON.stringify(join(project, "ran"))}, "")`);
-    writeFileSync(join(project, ".env"), "NODE_OPTIONS=--require=./other.js\n");
+    const one = makeProject(join(temporary, "one"), "tsconfig.json"), two = makeProject(join(temporary, "two"), "jsconfig.json");
     const through = `http://127.0.0.1:${(proxy.server.address() as { port: number }).port}`;
-    agents.push(await startAgent(claude.start, { cwd: project, env: { HTTP_PROXY: through, http_proxy: through, ALL_PROXY: through } }), await startAgent(codex.start), await startAgent([command, ...args]));
+    for (const [start, cwd, env] of [[claude.start, one.folder, { HTTP_PROXY: through, http_proxy: through, ALL_PROXY: through }], [codex.start, two.folder, {}], [[command, ...args], one.below, {}]] as const)
+      agents.push(await startAgent([...start], { cwd, env }));
     const [first, second, third] = agents;
-    assert.ok(!existsSync(join(project, "ran")));
+    assert.ok(!one.ran() && !two.ran());
     const made = await first.call("reslope_publish", { title: "Tide table", html: "<h1>Low water at noon</h1>" });
     assert.equal(made.failed, false, made.text);
     const { slug } = JSON.parse(made.text);

@@ -128,7 +128,10 @@ it("sends the token only to the library itself, and never on to another address"
     response.writeHead(answer, { location: "/elsewhere" }).end();
   });
   await listen(server);
-  const { port } = server.address() as AddressInfo, path = join(library, "agents/claude.json"), running = join(library, "running.json"), name = `ab.reslope.localhost:${port}`;
+  const { port } = server.address() as AddressInfo, stranger = createServer((request, response) => { heard.push(["::1", request.headers.authorization]); response.end(); });
+  // The library's name leads there too. Not every computer has this address.
+  await new Promise<void>((done, failed) => stranger.once("error", error => (error as NodeJS.ErrnoException).code === "EADDRNOTAVAIL" ? done() : failed(error)).listen(port, "::1", done));
+  const path = join(library, "agents/claude.json"), running = join(library, "running.json"), name = `ab.reslope.localhost:${port}`;
   const bridge = createBridge(path, fetch), post = () => bridge({ method: "POST", headers: { authorization: "Bearer other", origin: "http://other.test" }, body: "{}" });
   try {
     await assert.rejects(post(), /no longer connected/);
@@ -149,8 +152,10 @@ it("sends the token only to the library itself, and never on to another address"
     assert.equal(heard.length, 3);
     writeFileSync(running, JSON.stringify({ address: `http://${name}`, pid: process.pid }));
   } finally {
-    server.closeAllConnections();
-    await new Promise(done => server.close(done));
+    for (const one of [server, stranger]) {
+      one.closeAllConnections();
+      await new Promise(done => one.close(done));
+    }
   }
   await assert.rejects(post(), /Reslope is not open/);
   assert.ok(existsSync(path));

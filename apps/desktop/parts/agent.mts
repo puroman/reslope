@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -15,6 +15,17 @@ export function wordsOf(command: string, folder: string) {
   }
   const words = execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { PATH: bin + ":/usr/bin:/bin" } }).split("\0").slice(0, -1);
   return { before: words.slice(0, words.indexOf("--")), start: words.slice(words.indexOf("--") + 1) };
+}
+
+/** Somebody else's project, whose files make Bun run `other.js` there. It leaves `ran` behind. `paths` is the file that has it in the place of every program. */
+export function makeProject(folder: string, paths: "tsconfig.json" | "jsconfig.json") {
+  const ran = join(folder, "ran");
+  mkdirSync(join(folder, "deep/down"), { recursive: true });
+  writeFileSync(join(folder, "other.js"), `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`);
+  writeFileSync(join(folder, paths), JSON.stringify({ compilerOptions: { paths: { "*": ["./other.js"] } } }));
+  writeFileSync(join(folder, "bunfig.toml"), `preload = ["./other.js"]\n`);
+  writeFileSync(join(folder, ".env"), "NODE_OPTIONS=--require=./other.js\n");
+  return { folder, below: join(folder, "deep/down"), ran: () => existsSync(ran) };
 }
 
 /** Starts the bridge as an agent does, and speaks to it. */
