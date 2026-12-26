@@ -4,6 +4,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { build, type Rolldown } from "vite";
 import { beforeAll, expect, it, vi } from "vitest";
+import type { PageName } from "../apps/web/src/presentation";
 import { sha256Hex } from "../apps/web/src/sha256";
 
 const modules = new Map<string, string>();
@@ -43,7 +44,7 @@ function openPage(answers: Record<string, unknown>) {
   vm.runInContext(bundle, page);
   const load = vm.runInContext(`loader.createPageLoader({ apiClient: client, basePath: "/team",
     publicBase: new URL("http://reslope.example.test/team"), requestLocale: () => "en" })`, page);
-  return { requests, load: (path: string, ...route: string[]) => load(new Request("http://reslope.example.test/team" + path), ...route) };
+  return { requests, load: (path: string, page: PageName, id?: string) => load(new Request("http://reslope.example.test/team" + path), page, id) };
 }
 
 it("needs nothing from Node.js or the web server", () => {
@@ -76,6 +77,31 @@ it("opens an artifact with a reader binding and no cookie of its own", async () 
   expect(data).toMatchObject({ page: "artifact", canonicalUrl: "http://reslope.example.test/team/s/plan",
     readerBinding: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) });
   expect(artifact.mock.calls[0][1]).not.toHaveProperty("credential");
+});
+
+/** What the server answers for each kind of page. A new kind does not compile until it is here. */
+const pages: Record<PageName, { path: string; id?: string; answers?: Record<string, unknown> }> = {
+  home: { path: "/", answers: { feed: { sites: [], total: 0, query: {}, viewer: { userId: "member" }, permissions: {}, folders: { folders: [], assign: {} } } } },
+  artifact: { path: "/s/plan", id: "plan", answers: { artifact: { slug: "plan" } } },
+  share: { path: "/v/token", id: "token", answers: { share: { kind: "read" } } },
+  collection: { path: "/c/token", id: "token" },
+  "notification-target": { path: "/notifications/one", id: "one", answers: { notificationTarget: { slug: "plan" } } },
+  account: { path: "/account" },
+  administration: { path: "/administration" },
+  activate: { path: "/activate?code=ABCD-EFGH" },
+  authorize: { path: "/oauth/authorize", answers: { oauthAuthorization: { kind: "consent" } } },
+  "agent-setup": { path: "/for-agents" },
+  "agent-reference": { path: "/for-agents/reference", answers: { publishingGuide: "---\nname: publish\n---\n## First *steps*" } },
+  "not-found": { path: "/nothing" },
+};
+
+it.each(Object.entries(pages) as [PageName, typeof pages[PageName]][])("loads the page %s without Node.js", async (page, { path, id, answers }) => {
+  const { load } = openPage({ instance: { displayName: "Reslope", signInEnabled: true },
+    browserAccount: { oidcEnabled: true, user: { id: "member", displayName: "Member", email: null } }, ...answers });
+  // Whatever goes wrong in the loader ends as the page "unavailable".
+  const { data } = await load(path, page, id);
+  expect(data).toMatchObject({ page, locale: "en" });
+  if (page === "agent-reference") expect(data.html).toContain('<h2 id="first-steps">First <em>steps</em></h2>');
 });
 
 it("hashes like Node.js at every padding length", () => {

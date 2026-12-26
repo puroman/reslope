@@ -48,7 +48,7 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
     if (admin) return { title: (await admin.artifact()).title, link: await admin.mainLink() };
     const link = await c.mainLink(slug).catch(refused(slug));
     const [{ title }, { permissions }] = await Promise.all([c.siteTitle(slug), c.permissions(slug)]).catch(refused(slug));
-    if (!permissions.canManageSharing) throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: t(cannotChange) }), EXIT.failed, { code: "forbidden" });
+    if (!permissions.canManageSharing) throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: t(cannotChange) }), EXIT.failed, { code: "forbidden", denied: true });
     return { link, title };
   }
   /** Writes and shows the passcode. `saved` says that a change came before it. */
@@ -141,7 +141,7 @@ export function mainLinkChanges({ client, emit, confirmation }: Session, access:
     .action(async (slug: string, flags: MainLinkFlags) => {
       const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug), { link, title } = found, { links, members } = link;
       if (!link.canStop) await admin?.changeable();
-      if (!link.canStop) throw new CliError(t("Nothing was changed. {slug}: only its owner and administrators of its workspace or of the server can stop all sharing.", { slug }), EXIT.failed, { code: "forbidden" });
+      if (!link.canStop) throw new CliError(t("Nothing was changed. {slug}: only its owner and administrators of its workspace or of the server can stop all sharing.", { slug }), EXIT.failed, { code: "forbidden", denied: true });
       if (link.policy.audience === "private" && !links && !members && !["folder", "all"].includes(link.source)) return unchanged(slug, title, link, flags.dryRun)();
       await change(c, slug, found, { action: "stop", after: byHand({ audience: "private", comments: false }), head: t("Stop all sharing of {slug}", { slug }), details: { linksEnded: links, rolesRemoved: members }, effects: [
         t("Independent links that stop working: {n}", { n: links }), t("People and groups that lose their role: {n}", { n: members }),

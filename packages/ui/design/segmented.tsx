@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 type Option = { value: string; label: string; icon?: ReactNode; iconOnly?: boolean; disabled?: boolean };
 
 export function Segmented({ options, value, onValueChange, ...props }: Pick<RadioGroup.Props<string>,
-  "aria-label" | "aria-labelledby" | "name" | "disabled" | "required"> & {
+  "aria-label" | "aria-labelledby" | "aria-describedby" | "name" | "disabled" | "required"> & {
   options: readonly Option[];
   value: string;
   onValueChange: (value: string) => void;
