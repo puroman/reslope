@@ -28,6 +28,7 @@ interface RecordOfLink {
 
 const key = ({ here, baseUrl }: Target) => JSON.stringify([here, baseUrl]);
 const missing = (error: unknown) => [403, 404].includes(Object(error).status);
+class LibraryFailure extends Error {}
 function reason(error: unknown): Link["notChecked"] {
   if (error instanceof RequestError) {
     const { reason } = error.failure;
@@ -112,6 +113,10 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     throw error;
   });
   let records: RecordOfLink[] = JSON.parse(contents);
+  if (!Array.isArray(records) || records.some(item => {
+    const link = item?.link;
+    return !link || typeof link.here !== "string" || typeof link.baseUrl !== "string" || typeof link.accountId !== "string";
+  })) throw new Error("Invalid links file");
   const running = new Map<string, { action: Move; accountId: string; work: Promise<Link | undefined> }>();
   let writing = Promise.resolve();
 
@@ -129,7 +134,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
 
   async function run(move: Move, target: Target, { signal, progress }: SendOptions): Promise<Link | undefined> {
     const id = key(target), existing = records.find(item => key(item.link) === id);
-    if (existing && existing.link.accountId !== target.accountId) throw new Error("Linked to a different account");
+    if (existing && existing.link.accountId !== target.accountId) throw Object.assign(new Error("Linked to a different account"), { code: "wrong-account" });
     if (move === "split") { await save(id); return; }
     if (!existing && move !== "first") return;
     const { here, baseUrl, accountId } = target;
@@ -137,10 +142,10 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     const { link } = record;
     const persist = () => save(id, record);
     const there = forAccount({ baseUrl, accountId });
-    const request = (ask: Ask | undefined, base = ""): Ask => async (path, init) => {
+    const server: Ask = async (path, init) => {
       signal?.throwIfAborted();
-      if (!ask) throw new RequestError({ ok: false, reason: "signed-out" });
-      const answer = await ask(base + path, { ...init, signal }).catch(error => {
+      if (!there) throw new RequestError({ ok: false, reason: "signed-out" });
+      const answer = await there(baseUrl + path, { ...init, signal }).catch(error => {
         if (init?.method === "POST" && error instanceof RequestError && !error.unconfirmed) delete record.pending;
         if (error instanceof TypeError) throw new RequestError({ ok: false, reason: "offline" }, init?.method === "POST");
         throw error;
@@ -148,7 +153,16 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       if ([401, 429].includes(answer.status)) throw Object.assign(new Error("Request refused"), { status: answer.status });
       return answer;
     };
-    const server = request(there, baseUrl), mac = request(local);
+    const mac: Ask = async (path, init) => {
+      signal?.throwIfAborted();
+      try {
+        const answer = await local(path, { ...init, signal });
+        if ([401, 429].includes(answer.status) || answer.status >= 500) {
+          throw Object.assign(new Error("Library request failed"), { status: answer.status });
+        }
+        return answer;
+      } catch (cause) { throw new LibraryFailure("Library request failed", { cause }); }
+    };
     let version: Version | undefined;
     try {
       const versions = await history(mac, here).catch(error => {
@@ -160,12 +174,14 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       let kindThere: Artifact["kind"] | undefined;
       if (link.pair) {
         kindThere = await check(record, versions, server, signal);
-        await persist();
         if (move === "first" && link.state === "gone-there") {
           delete link.there;
           delete link.pair;
           delete record.pending;
-        } else if (link.state !== "not-sent" || !link.maySend) return link;
+        } else if (move === "check" || link.state !== "not-sent" || !link.maySend) {
+          await persist();
+          return link;
+        }
       }
       if (move === "check") return link;
       const site = await read<Artifact>(mac, metadata(here));
@@ -199,6 +215,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       return link;
     } catch (error) {
       signal?.throwIfAborted();
+      if (error instanceof LibraryFailure) throw error.cause;
       if (error instanceof UploadProblem && error.kind === "conflict") {
         delete record.pending;
         link.state = "both-changed";

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync } from "fflate";
@@ -107,12 +107,16 @@ it.each([["page", page], ["archive", archive]] as const)("survives a restart bef
     __resetRateLimitForTests();
     library = join(directory, String(cut) + after);
     const start = (await api.publishedTitles()).length;
-    let n = 0;
+    let n = 0, libraryFailure: RequestError | undefined;
     const interrupt = (ask: typeof fetch, server: boolean): typeof fetch => async (input, init) => {
       expect(String(input).startsWith(server ? home + "/api/v1/" : "/api/v1/")).toBe(true);
       expect(init?.credentials).not.toBe("omit");
       const i = ++n;
-      const lost = () => { throw new RequestError({ ok: false, reason: "offline" }, !!init?.method); };
+      const lost = () => {
+        const failure = new RequestError({ ok: false, reason: "offline" }, !!init?.method);
+        if (!server) libraryFailure = failure;
+        throw failure;
+      };
       if (cut && (i > cut || i === cut && !after)) return lost();
       const answer = await ask(input, init);
       if (i === cut) return lost();
@@ -121,7 +125,7 @@ it.each([["page", page], ["archive", archive]] as const)("survives a restart bef
     local = interrupt(here, false);
     remote = interrupt(there, true);
     const links = await open();
-    await links.firstSend(target);
+    await links.firstSend(target).catch(error => { expect(error).toBe(libraryFailure); });
     local = here;
     remote = there;
     if (!cut) count = n;
@@ -306,7 +310,7 @@ it("checks the immediate successor after a lost version answer without another P
 it("refuses to send across an account change or a missing local artifact", async () => {
   const { first, links, target } = await pair();
   api.reset();
-  await expect(links.send({ ...target, accountId: "another" })).rejects.toThrow(/account/);
+  await expect(links.send({ ...target, accountId: "another" })).rejects.toMatchObject({ code: "wrong-account" });
   expect(api.log).toHaveLength(0);
   api.refuse(x => x.path === artifact(first.slug) + "/versions", 404);
   expect(await links.send(target)).toMatchObject({ state: "unknown-here" });
@@ -389,4 +393,32 @@ it("names the oversized Office file and its maximum before publishing", async ()
     kind: "refused", version: 1, message: expect.stringMatching(/notes\.docx.*maximum.*\d+ bytes/i),
   });
   expect(api.count(isPost("/api/v1/publications"))).toBe(0);
+});
+
+it.each(["signed-out", "offline"] as const)("throws a local %s without changing the last server check", async reason => {
+  const { links, target } = await pair();
+  api.refuse(x => x.path === artifact(links.list(target.here)[0].there!), 429);
+  const previous = await links.check(target);
+  expect(previous).toMatchObject({ notChecked: "busy" });
+  const failure = new RequestError({ ok: false, reason });
+  local = async () => { throw failure; };
+  await expect((await open()).send(target)).rejects.toBe(failure);
+  expect((await open()).list(target.here)).toEqual([previous]);
+});
+
+it.each(["{}", "null", "[{}]", "[null]", "{"])("rejects a malformed links file and leaves it intact (%s)", async text => {
+  const path = join(library, "links.json");
+  await writeFile(path, text);
+  await expect(open()).rejects.toThrow();
+  expect(await readFile(path, "utf8")).toBe(text);
+});
+
+it("preserves a failed server check if the library stops during a download", async () => {
+  const { links, target, first, other } = await pair();
+  await publish(page("New"), first);
+  api.refuse(x => x.path === artifact(other.slug), 429);
+  const previous = await links.check(target);
+  api.refuse(x => x.path === artifact(first.slug) + "/download", 503);
+  await expect(links.send(target)).rejects.toMatchObject({ status: 503 });
+  expect((await open()).list(target.here)).toEqual([previous]);
 });
