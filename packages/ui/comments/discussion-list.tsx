@@ -5,6 +5,7 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, EmptyState, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
+import { useNextRow } from "../next-row";
 import { usePhone } from "../use-phone";
 import { usePanelPlace } from "./activity-panel";
 import { bodyText, headingText, quietText, touchRow } from "./classes";
@@ -193,12 +194,12 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
 
 export function LoadMore({ feed, state }: { feed: DiscussionFeed; state: FeedState }) {
   const t = useT();
+  const remember = useNextRow(".comment-panel-content", "[data-thread-id]", state.loading);
   // The button stays focusable while it works, so the keyboard keeps its place in the list.
-  return state.hasMore && <Button className="comment-more mt-2 w-full" busy={state.loading} aria-disabled={state.loading || undefined} onClick={async event => {
+  return state.hasMore && <Button className="comment-more mt-2 w-full" busy={state.loading} aria-disabled={state.loading || undefined} onClick={event => {
     if (state.loading) return;
-    const list = event.currentTarget.closest<HTMLElement>(".comment-panel-content");
-    await feed.loadMore();
-    if (!feed.getState().hasMore) list?.focus({ preventScroll: true });
+    remember(event);
+    void feed.loadMore();
   }}>{t("Load more comments")}</Button>;
 }
 
