@@ -45,7 +45,7 @@ it("says that a good token belongs to an account that the server does not admit"
   vi.stubEnv("RESLOPE_SIGN_IN_POLICY", "restricted");
   vi.stubEnv("RESLOPE_SIGN_IN_EMAILS", "ann@example.org");
   for (const { headers } of [personal, app]) {
-    expect(await ask(headers)).toEqual([401, "account_not_admitted"]);
+    expect(await ask(headers)).toEqual([401, "token_not_admitted"]);
     expect((await send("PUT", `/api/v1/artifacts/${slug}/tags`, headers, { tags: ["tide"] })).text).toMatch(/does not admit its account.*Ask an administrator/);
     expect((await send("GET", `/api/v1/artifacts/${slug}`, headers)).status).toBe(200);
   }

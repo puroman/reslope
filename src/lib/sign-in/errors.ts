@@ -26,9 +26,10 @@ export class RoleRequiredError extends EditForbiddenError {
   constructor(readonly scope: string) { super("This account does not have the role that this power needs"); }
 }
 
+/** Every code begins with `token_`: by that the command line knows that the token is the reason. */
 export class TokenRejectedError extends AuthError {
   name = "TokenRejectedError";
-  constructor(readonly code: "token_expired" | "token_revoked" | "token_unknown" | "account_not_admitted", message: string) { super(message); }
+  constructor(readonly code: "token_expired" | "token_revoked" | "token_unknown" | "token_not_admitted", message: string) { super(message); }
 }
 
 export function rejectBearer(personal: boolean, status: string): never {
