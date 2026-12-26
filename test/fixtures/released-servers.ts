@@ -50,16 +50,23 @@ export async function startRelease(release: string, dir: string, databaseUrl?: s
   const stop = async () => { try { await api?.stop(); } finally { await database.close(); } };
   try {
     const port = await freePort(), base = `http://127.0.0.1:${port}`;
-    api = await startApi({
+    const env = {
       NODE_ENV: "production", RESLOPE_API_HOST: "127.0.0.1", RESLOPE_API_PORT: String(port), RESLOPE_PUBLIC_URL: base,
       RESLOPE_DATABASE_URL: database.url, RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: join(dir, "data"),
       RESLOPE_CREATE_POLICY: "login", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_RATE_LIMIT: "off",
       RESLOPE_SIGN_IN_POLICY: "open", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
       // Nobody signs in with the provider here. The server only has to know that sign-in is possible.
       RESLOPE_OIDC_ISSUER: "https://login.example.test", RESLOPE_OIDC_CLIENT_ID: "released", RESLOPE_OIDC_CLIENT_SECRET: randomBytes(24).toString("hex"),
-    }, entry);
+    };
+    const start = async () => { api = await startApi(env, entry); };
+    await start();
     const { actors } = await seedFeedFixture(database.pool);
-    return { release, base, actors, database, stop };
+    /** Nobody answers at the address while the work runs. The server then starts again with the same data. */
+    const offline = async (work: () => Promise<void>) => {
+      await api!.stop();
+      try { await work(); } finally { await start(); }
+    };
+    return { release, base, actors, database, offline, stop };
   } catch (error) {
     await stop();
     throw error;
