@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";
 import { isGuestUser } from "@/lib/guest";
-import { startMainLink } from "@/lib/main-link";
+import { assertExpectedAccess, getSiteSharing, startMainLink } from "@/lib/main-link";
 import {
   createId, SlugConflictError, toSite, type InsertAuditInput, type InsertSiteInput, type InsertVersionInput,
 } from "@/lib/metadata-model";
@@ -109,6 +109,8 @@ export async function writePublicationCreation(
   await finishPublication(q, await load(), version, context, now, { creating: true, changed });
   if (!authorized) return;
   await startLink();
+  const site = await load();
+  await assertExpectedAccess(context.request, site.tenantId, () => getSiteSharing(site, q));
   await recordPublishedVersion(q, input.id, version.id, true);
 }
 

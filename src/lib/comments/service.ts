@@ -22,6 +22,7 @@ import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getVersion } from "@/lib/db-sites";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { resolveSession, csrfSafe } from "@/lib/session";
+import { readableVersionFilter } from "@/lib/share";
 import { checkRateLimit, clientKey } from "@/lib/ratelimit";
 import { prepareCommentEvidence } from "./evidence";
 import { detachMainLink } from "@/lib/main-link";
@@ -42,14 +43,17 @@ export async function getCommentPermissions(request: Request, slug: string, scop
 }
 
 export async function getCommentPermissionsForSite(request: Request, site: Site, scope: CommentScope) {
-  const access = await facts(request, site, scope, await resolveSession(request));
+  const session = await resolveSession(request);
+  const access = await facts(request, site, scope, session);
   if (!access.canReadArtifact) return fail(404, "Artifact not found");
-  const { userId, accountRole, managementRole, mainPolicy, shareMode } = access;
+  const { userId, mainPolicy, shareMode } = access;
+  const readable = await readableVersionFilter(request, site, session);
   const acceptsLogin = scope.entry.kind === "main"
     ? access.canReadMainArtifact && mainPolicy !== "off"
     : shareMode === "comment" || shareMode === "edit";
   return {
-    ...describeCommentPermissions(access), canReadVersions: Boolean(accountRole || managementRole),
+    ...describeCommentPermissions(access), // Only the right to the whole history accepts a version that nobody was given.
+    canReadVersions: readable(""),
     isAuthenticated: Boolean(userId), userId, needsLogin: !userId && acceptsLogin,
   };
 }
