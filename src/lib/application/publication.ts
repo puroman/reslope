@@ -203,6 +203,17 @@ export async function publishArtifact(
   return { result: await applyPublicationEffects(request, saved, effects, dispatch, journal), replayed: false };
 }
 
+/** JSON, or a form whose file comes as it is: base64 makes one a third larger, and a request has a limit. Both name the same operation. */
+async function readInput(request: Request): Promise<PublicationInput> {
+  const body = await readBodyWithinUploadLimit(request);
+  if (!body.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) return publicationInput.parse(await body.json());
+  const form = await body.formData(), text = form.get("publication"), sent = form.getAll("file"), [file] = sent;
+  if (typeof text !== "string" || sent.length !== 1 || !(file instanceof File)) throw new BadRequestError("A form has the JSON in the field `publication` and one file in the field `file`");
+  const input = publicationInput.parse(JSON.parse(text));
+  if (input.files) throw new BadRequestError("Provide exactly one of html, files or upload_id");
+  return { ...input, files: [{ path: file.name, encoding: "base64", content: Buffer.from(await file.arrayBuffer()).toString("base64") }] };
+}
+
 export async function POST(request: Request): Promise<Response> {
   const cookies: string[] = [];
   const observe = (response: Response) => { cookies.push(...response.headers.getSetCookie()); };
@@ -210,7 +221,7 @@ export async function POST(request: Request): Promise<Response> {
     const session = await resolveSession(request);
     await assertPresentedBearerAlive(request, session);
     if (!session && !isAdmin(request)) throw new AuthError("Sign in or use a publishing credential");
-    const input = publicationInput.parse(await (await readBodyWithinUploadLimit(request)).json());
+    const input = await readInput(request);
     const target = input.slug ? await getSiteBySlug(input.slug) : null;
     await assertMutationOrigin(request, target ?? undefined);
     const { result } = await publishArtifact(request, input, { dispatch: { http: true, observe } });
