@@ -8,7 +8,7 @@ import { CryptoDigestAlgorithm, digest, getRandomValues } from "expo-crypto";
 import type { Checked } from "@/data";
 import { jsonFile } from "@/files";
 import { ask, sender } from "@/request";
-import { secrets } from "@/secrets";
+import { keepSecretsOf, secrets } from "@/secrets";
 import { allowsHttp } from "@/settings";
 
 // One of each for the whole app. A second one could renew the same tokens, and that ends the sign-in.
@@ -25,6 +25,15 @@ export const connections = createConnections({
   secrets: secrets<Secret>("tokens"),
   createId: () => uuid.v4(),
 });
+
+/** Removes the secrets that no connection names, if the whole list can be read. They are left if the app ends while it saves a sign-in, because the list comes last. */
+export async function dropUnnamedSecrets() {
+  try {
+    // Not `connections.list`: that leaves out what it cannot read. No file is no empty list either: the phone says the same of one that it may not read.
+    const { version, connections: all }: { version: number; connections: { id: string }[] } = JSON.parse(file.read() ?? "null");
+    if (version === 1 && all.every(({ id }) => typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id))) await keepSecretsOf(all.map(({ id }) => id));
+  } catch { /* Such a list says nothing about anybody. The next start tries again. */ }
+}
 
 export const signIn = createSignIn({
   connections,
