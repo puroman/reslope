@@ -14,6 +14,7 @@ const replacements = new Map([
   [at("src/approval.tsx"), desktop + "approval.tsx"],
   [at("src/device-approval.tsx"), desktop + "device-approval.tsx"],
   [at("src/passcode-submit.ts"), desktop + "passcode-submit.ts"],
+  [at("src/moves.ts"), desktop + "moves.tsx"],
   [at("src/sidebar-controls.tsx"), desktop + "sidebar-controls.tsx"],
   [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
   [at("../../packages/ui/reader/new-tabs.ts"), desktop + "new-tabs.ts"],
