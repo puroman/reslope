@@ -24,11 +24,11 @@ const element = (exact: string) => ({
 } as const);
 const point = { kind: "point", point: { x: .5, y: .5 } } as const;
 const save = (html: string, path = entry) => files.set(path, new TextEncoder().encode(html));
-function inspect(anchor: CommentAnchor, options: { paths?: string[]; foreign?: boolean; office?: boolean } = {}) {
+function inspect(anchor: CommentAnchor, options: { paths?: string[]; foreign?: boolean; office?: boolean; unique?: boolean } = {}) {
   const site = { id: "gallery", kind: options.office ? "document" : "single" } as Site;
   const packageMeta = options.paths && { files: options.paths.map(path => ({ path })) };
   const version = { id: "print", siteId: options.foreign ? "cafe" : site.id, entry, packageMeta } as Version;
-  return prepareCommentEvidence(site, version, anchor);
+  return prepareCommentEvidence(site, version, anchor, options.unique);
 }
 
 describe("The preview determines which files can supply evidence", () => {
@@ -114,6 +114,30 @@ describe("Quotes require support in the stored page", () => {
   it("can verify a caption fifty thousand elements deep", async () => {
     save("<div>".repeat(50_000) + "Deep");
     expect((await inspect(element("Deep"))).excerpt).toBe("Deep");
+  });
+});
+
+describe("A quote that nobody selected has to stand in the page once", () => {
+  const once = (html: string, quote: string) => { save(html); return inspect(element(quote), { unique: true }); };
+  it.each([
+    ["<p>H<sub>2</sub>O rises</p>", "H2O rises"], ["<p>Low <b>water</b>, at noon.</p>", "Low water, at noon."],
+    ["<p>Read <a>the guide<svg><path/></svg></a>, then go</p>", "the guide, then"],
+    ["<title>Tide table</title><h1>Tide\n table</h1>", "Tide  table"], ["<p>One.</p><p>Two.</p>", "One. Two."], ["<p>One<br>two</p>", "One two"],
+    // The words around the button are not together on the page as the reader sees them.
+    ["<p>Old: Total <button>Copy</button> price today</p><p>New: Total cost tomorrow</p>", "Total cost"],
+  ])("takes it from %s", async (html, quote) => {
+    expect((await once(html, quote)).excerpt).toBe(quote.replace(/\s+/g, " "));
+  });
+  it.each([
+    ["<p>Tide table</p>", "tide table"], ["<p>High water</p>", "Highwater"], ["<title>Tide</title><p>Low</p>", "Tide"], ["<p>Low</p>", " "],
+    ["<button>Copy</button>", "Copy"], ["<p hidden>Low</p>", "Low"], ["<form>Low</form>", "Low"], ["<p contenteditable>Low</p>", "Low"],
+  ])("finds nothing in %s for %j", async (html, quote) => {
+    await expect(once(html, quote)).rejects.toMatchObject({ statusCode: 422, code: "quote_not_found", count: 0, places: [] });
+  });
+  it("counts each place, also where the reader joins the words around a button, and shows the first five", async () => {
+    await expect(once("<p>Old: Total <button>Copy</button> cost today</p><p>New: Total cost tomorrow</p>", "Total cost"))
+      .rejects.toMatchObject({ code: "quote_not_unique", count: 2, places: ["Old: Total cost today New: Total cost tomorrow", "Old: Total cost today New: Total cost tomorrow"] });
+    await expect(once("<p>aaaaaaaa</p>", "aa")).rejects.toMatchObject({ count: 7, places: Array(5).fill("aaaaaaaa") });
   });
 });
 
