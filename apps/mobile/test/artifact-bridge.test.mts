@@ -175,6 +175,12 @@ describe("a new version that the page publishes", () => {
     assert.equal(publishes, 4);
   });
 
+  it("gives the page the server's own reason when that is busy", async () => {
+    answer = async () => { throw new RequestError({ ok: false, reason: "busy", retryAfter: 9 }, true); };
+    await say(publish);
+    assert.deepEqual(told.at(-1), { id: last, status: 429, headers: { "retry-after": "9" }, body: '{"code":"resource_exhausted","error":"Too many requests; please try again later"}' });
+  });
+
   it("is one at a time, and tells the app nothing once the page is gone", async () => {
     let done = () => {};
     answer = () => new Promise(resolve => { done = () => resolve(Response.json({ versionId: "v2" })); });

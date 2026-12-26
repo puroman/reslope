@@ -13,7 +13,7 @@ import { isPreview, web } from "./web-address";
 const { maxSubscriptions, dbDisabledHeader } = dataRuntimeProtocol;
 /** A document of the largest size, with its path and what goes around it. */
 const longestMessage = MAX_DOCUMENT_BYTES + 8 * 1024;
-/** A new version with all its text, as long as a file may be. */
+/** A new version with all its text, as long as a file may be. It counts characters and only spares the phone's memory: the page counts the bytes. */
 const longestVersion = downloadLimits.maxBytes + 8 * 1024;
 const largestAnswer = 8 * 1024 * 1024;
 /** How much of a file comes in one message: as base64 it is as long as a document. */
@@ -24,6 +24,8 @@ const most = 2 * maxSubscriptions + 2;
 const slow = 20_000;
 
 const paths = { discover: "/data", read: "/data/read", write: "/data/write", freshness: "/data/freshness", runtime: "/data/runtime", publish: "/data/runtime/publish", events: "/events" };
+/** What the server says if it is busy. Only to a publication the page's host passes that on, in the server's words. */
+const busy = { publish: '{"code":"resource_exhausted","error":"Too many requests; please try again later"}', other: '{"code":"rate_limited"}' };
 /** All that the page's host reads. */
 const answerHeaders = [dataPageWriteHeader, dbDisabledHeader, "retry-after"];
 const runtimeActions = ["permissions", "roles", "metadata", "me", "can", "profiles", "search", "connector_status", "connector_run"];
@@ -202,7 +204,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
     } catch (error) {
       const failure = error instanceof RequestError ? error.failure : undefined;
       // These two are answers of the server, which the app's requests report as failures without what it said.
-      reply(failure?.reason === "busy" ? { status: 429, headers: { "retry-after": `${failure.retryAfter}` }, body: '{"code":"rate_limited"}' } : failure?.reason === "signed-out" ? { status: 401 } : {});
+      reply(failure?.reason === "busy" ? { status: 429, headers: { "retry-after": `${failure.retryAfter}` }, body: op === "publish" ? busy.publish : busy.other } : failure?.reason === "signed-out" ? { status: 401 } : {});
     } finally {
       if (running.get(id) === stop) running.delete(id);
       // Ends what is still coming in.
