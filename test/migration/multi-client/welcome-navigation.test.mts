@@ -72,6 +72,8 @@ for (const mount of ["", "/migration"]) {
         throw new Error("Expected Back to " + url + ", observed " + JSON.stringify(actual), { cause: error });
       }
     };
+    // A page from the back/forward cache can show its address after goBack has returned.
+    const expectAddress = (url: string) => owner.waitForFunction(address => location.href === address, {}, url);
     const native = async (url: any) => {
       await owner.evaluate(href => {
         const a = document.createElement("a");
@@ -100,14 +102,14 @@ for (const mount of ["", "/migration"]) {
     await native(fork);
     await expectBack(pinned);
     await owner.goBack({ waitUntil: "domcontentloaded" });
-    assert.equal(owner.url(), pinned);
+    await expectAddress(pinned);
     await expectBack(listing);
     await owner.goForward({ waitUntil: "domcontentloaded" });
-    assert.equal(owner.url(), fork);
+    await expectAddress(fork);
     await expectBack(pinned);
     const followBack = async (target: any) => {
       await owner.evaluate(selector => (document.querySelector(selector)! as HTMLElement).click(), back);
-      await owner.waitForFunction(url => location.href === url, {}, target);
+      await expectAddress(target);
     };
     await followBack(pinned);
     await expectBack(listing);

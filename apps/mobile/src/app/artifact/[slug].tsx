@@ -4,11 +4,11 @@ import { useData } from "@/data";
 import { ArtifactPage } from "@/screens/artifact";
 
 export default function Artifact() {
-  const { slug, title, version } = useLocalSearchParams<{ slug: string; title: string; version?: string }>(), { current } = useData().accounts;
+  const { slug, title, kind, version } = useLocalSearchParams<{ slug: string; title: string; kind?: string; version?: string }>(), { current } = useData().accounts;
   // The artifact belongs to the account that was open when the person tapped it.
   const [library] = useState(current);
   return library && library.id === current?.id && !current.expired
-    ? <ArtifactPage library={library} slug={slug} title={title} version={version} onBack={() => router.dismissTo("/")} onLeave={router.back} /> : <Home />;
+    ? <ArtifactPage library={library} slug={slug} title={title} kind={kind} version={version} onBack={() => router.dismissTo("/")} onLeave={router.back} /> : <Home />;
 }
 
 /** The first page says why the library cannot be shown. */

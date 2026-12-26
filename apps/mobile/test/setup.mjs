@@ -10,6 +10,8 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
   if (window[name]) globalThis[name] ??= window[name];
 }
 const web = await import("react-native-web");
+// As a phone names it.
+window.HTMLTextAreaElement.prototype.setSelection = window.HTMLTextAreaElement.prototype.setSelectionRange;
 /** What was read aloud. */
 globalThis.announced = [];
 /** Whether a screen reader is on, who waits to hear that, and what it was sent to last. */
@@ -93,6 +95,7 @@ mock.module("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   digest: (algorithm, bytes) => crypto.subtle.digest(algorithm, bytes),
   getRandomValues: bytes => crypto.getRandomValues(bytes),
+  randomUUID: () => crypto.randomUUID(),
 }));
 mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
 const at = (folder, ...names) => [folder.name ?? folder, ...names].join("/");
