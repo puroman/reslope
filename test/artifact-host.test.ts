@@ -32,7 +32,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, shareTo
   discovery?: Response;
   pageWrites?: boolean;
   shareToken?: string;
-  account?: string;
+  account?: string | null;
   commentComposer?: Parameters<typeof bindArtifactHost>[1]["commentComposer"];
   confirmDownload?: Parameters<typeof bindArtifactHost>[1]["confirmDownload"];
 } = {}) {
@@ -130,7 +130,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, shareTo
   return { frame, reads, events, accounts, times, replies, emit, connect, subscribe, send, visibility, feedResponses, load: () => frame.dispatchEvent(new Event("load")), disconnect: () => stream.close(), unbind: () => dispose?.() };
 }
 
-it.each([["person-1", "person-1"], [undefined, null]])("names the person that the view was opened for (%s) in every request", async (account, sent) => {
+it.each([["person-1", "person-1"], [null, "visitor"], [undefined, null]])("names the person that the view was opened for (%s) in every request", async (account, sent) => {
   const { subscribe, send, accounts } = fixture({ account, pageWrites: true, runtime: () => Response.json({}) });
   await subscribe(1);
   send({ id: 5, method: "db.get", params: { action: "get", path: "scores/open" } });

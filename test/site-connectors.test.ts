@@ -268,3 +268,10 @@ it("offers the Live panel in reader metadata to the owner while the current vers
   await publish(capabilities);
   expect([await reader(f.owner.cookie), await reader(editor.cookie)]).toEqual([true, undefined]);
 });
+
+it("lets the owner set up a connector behind a proxy whose password the browser sends along", async () => {
+  const f = await fixture(), authorization = "Basic " + btoa("office:door");
+  const { declarationHash } = await status(await f.request());
+  expect((await f.request("PUT", "/connectors/events/secret", { key, declarationHash }, { authorization })).status).toBe(204);
+  expect((await f.request("DELETE", "/connectors/events/secret", undefined, { authorization })).status).toBe(204);
+});

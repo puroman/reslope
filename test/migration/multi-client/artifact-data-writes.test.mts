@@ -222,7 +222,9 @@ for (const mount of ["", "/migration"]) {
     await otherTab.close();
     await writer.evaluate(() => { window.writeTest.hold = false; window.writeTest.resume(); });
     // The page was opened for the collaborator, so it ends here, and nothing of it is written as somebody else.
-    assert.deepEqual(await active!.evaluate(() => window.oldEdits), ["unavailable", "unavailable"]);
+    // Whether the server's refusal or the end of the page reaches an edit first is open.
+    const refusals = await active!.evaluate(() => window.oldEdits);
+    assert.ok(refusals.length === 2 && refusals.every((code: string) => ["not_granted", "unavailable"].includes(code)), String(refusals));
     assert.equal(await writer.evaluate(() => window.writeTest.calls.length), writesBeforeRotation + 1);
     await snapshot(observer!, "live", 5);
     assert.equal(await active!.evaluate(() => window.operations.set(8).catch((error: any) => error.code)), "unavailable");
