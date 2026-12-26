@@ -110,6 +110,15 @@ describe("delivery of the device credential", () => {
     expect(await response.json()).not.toHaveProperty("token");
     expect(await grants.listPublishTokens(owner.id)).toEqual([]);
   });
+  it("refuses an approval that arrives while the account is disabled, also after it is enabled again", async () => {
+    const owner = await member(), { device_code, user_code } = await invite();
+    await grants.setUserDisabled(owner.id, Date.now(), "Lost laptop");
+    expect(await grants.approveDeviceGrant(user_code, owner.id)).toBe(false);
+    await grants.setUserDisabled(owner.id, null, null);
+    expect(await (await collect(device_code)).json()).not.toHaveProperty("token");
+    expect(await grants.listPublishTokens(owner.id)).toEqual([]);
+    expect(await grants.approveDeviceGrant(user_code, owner.id)).toBe(true);
+  });
   it("rolls back consumption if saving a token fails", async () => {
     const { id: userId } = await member();
     const { device_code, user_code } = await invite();
