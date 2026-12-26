@@ -1130,7 +1130,7 @@ Send `DELETE shares/<shareId>/grants?userId=…` or use `?email=…`. This remov
 
 ### Choose a sharing default
 
-`GET /api/v1/me/sharing/preferences?tenantId=…` reads your choice for new artifacts. To set it, `PUT` to the same address without the query and send `{"tenantId":"…","policy":{"audience":"private","comments":true}}`. Use `"policy":null` to clear it. Both give 404 outside your active workspaces. This leaves existing links alone.
+`GET /api/v1/me/sharing/preferences?tenantId=…` reads your choice for new artifacts. To set it, `PUT` to the same address without the query and send `{"tenantId":"…","policy":{"audience":"private","comments":true}}`. Use `"policy":null` to clear it. Add the last `revision` as `expectedRevision` to guard the change: if the default is another one by now, the answer is 409 and nothing is saved. Both give 404 outside your active workspaces. This leaves existing links alone.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -1138,6 +1138,7 @@ Send `DELETE shares/<shareId>/grants?userId=…` or use `?email=…`. This remov
 | `tenantPolicy` | object | Workspace policy, or the server default if the workspace has none |
 | `inherited` | boolean | True when you have no choice of your own |
 | `configured` | boolean | Whether you, the workspace or the server set a default |
+| `revision` | string | Names this answer. It changes with `policy`, `tenantPolicy` and `inherited` |
 
 ### Summarize sharing
 

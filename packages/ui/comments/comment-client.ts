@@ -1,3 +1,5 @@
+import { pageFetch } from "../page-account";
+
 export function commentHeaders(shareToken?: string): Headers {
   const headers = new Headers({ "content-type": "application/json" });
   if (shareToken) headers.set("x-artifact-share", shareToken);
@@ -26,7 +28,7 @@ export async function commentRequest<T>(url: string, shareToken?: string, init?:
   };
   announce("start");
   try {
-    const response = await fetch(url, { ...init, headers: commentHeaders(shareToken), cache: "no-store" });
+    const response = await pageFetch(url, { ...init, headers: commentHeaders(shareToken), cache: "no-store" });
     if (response.ok) return await response.json() as T;
     const { code } = await response.json().catch(() => null) ?? {};
     throw new CommentRequestError(response.status, code === "image_unavailable" ? code : undefined);
