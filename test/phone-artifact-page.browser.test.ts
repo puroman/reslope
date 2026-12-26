@@ -254,6 +254,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const added = async () => (await fetch((await addressOf(owner, slug)).url).then(reply => reply.text())).split("data-artifact-").length, before = await added();
     for (const count of [1, 2]) {
       const { frame, reads } = await open(owner, slug, { as });
+      await frame().waitForFunction(() => "db" in window);
       await vote(frame(), `votes/${count}`, true);
       await reads(count === 1 ? "1=true" : "1=true,2=true");
       made.push(await next(frame, `<!doctype html>${await frame().evaluate(() => document.documentElement.outerHTML)}`));
