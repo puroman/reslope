@@ -21,11 +21,15 @@ export function check(tag, root) {
   return { version, notes: unsigned + section.slice(section.indexOf("\n")).trim() + "\n" };
 }
 
-/** Adds the SHA-256 of each file, if the folder has all of them and nothing else. */
+/** Where an app finds the newest version. src/updates.ts reads the first field, and Squirrel, which replaces the app on macOS, reads the others. */
+const list = version => ({ currentRelease: version, releases: [{ version, updateTo: { version, url: `https://github.com/puroman/reslope/releases/download/v${version}/Reslope-${version}-mac-arm64.zip` } }] });
+
+/** Adds the SHA-256 of each file and the list for the apps, if the folder has all files and nothing else. */
 export function gather(version, folder) {
   const there = readdirSync(folder).sort(), expected = files(version).sort();
   if (there.join() !== expected.join()) throw Error(`The files are ${there.join(", ") || "missing"}, and not ${expected.join(", ")}`);
   writeFileSync(join(folder, "SHA256SUMS"), there.map(name => `${createHash("sha256").update(readFileSync(join(folder, name))).digest("hex")}  ${name}\n`).join(""));
+  writeFileSync(join(folder, "releases.json"), JSON.stringify(list(version), null, 2) + "\n");
 }
 
 if (import.meta.main) {

@@ -21,7 +21,7 @@ it("takes a tag only for the version of its code, with the notes of that version
   assert.throws(() => check("v0.4.1", work), /nothing about 0\.4\.1/);
 });
 
-it("writes the sums only when every file is there and no other", () => {
+it("writes the sums and the list of versions only when every file is there and no other", () => {
   const folder = join(work, "files"), names = files("0.4.0");
   mkdirSync(folder);
   for (const name of names.slice(1)) writeFileSync(join(folder, name), name);
@@ -32,7 +32,11 @@ it("writes the sums only when every file is there and no other", () => {
   const sums = readFileSync(join(folder, "SHA256SUMS"), "utf8");
   assert.equal(sums.split("\n").length, names.length + 1);
   assert.ok(sums.startsWith("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  " + names[0] + "\n"), sums);
-  assert.throws(() => gather("0.4.0", folder), /SHA256SUMS/);
+  const list = JSON.parse(readFileSync(join(folder, "releases.json"), "utf8")), [{ version, updateTo }] = list.releases;
+  assert.deepEqual([list.currentRelease, version, updateTo.version], ["0.4.0", "0.4.0", "0.4.0"]);
+  // The address of a file in a release. The name is one of those that are there.
+  assert.equal(updateTo.url, "https://github.com/puroman/reslope/releases/download/v0.4.0/" + names.find(name => name.endsWith(".zip")));
+  assert.throws(() => gather("0.4.0", folder), /SHA256SUMS, .*releases\.json/);
 });
 
 it("builds a release with free computers, pinned actions and no secrets, and starts only by hand", () => {
@@ -52,7 +56,7 @@ it("builds a release with free computers, pinned actions and no secrets, and sta
       if (writes) assert.ok(!job.steps!.some(({ uses, run }) => uses?.includes("checkout") || run?.includes("bun ")), title);
       for (const { uses } of [job, ...job.steps ?? []]) if (uses) assert.match(uses, /^\.\/|@[0-9a-f]{40}$/, title);
       // A shell would run what somebody has typed there.
-      for (const { run } of job.steps ?? []) assert.doesNotMatch(run ?? "", /\$\{\{\s*inputs/, title);
+      for (const { run } of job.steps ?? []) assert.doesNotMatch(run ?? "", /\$\{\{[^}]*\binputs\b/, title);
     }
   }
 });

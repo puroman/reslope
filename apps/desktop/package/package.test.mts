@@ -46,7 +46,7 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   assert.deepEqual(wire, Object.fromEntries(Object.entries(fuses).map(([fuse, on]) => [fuse, (on ? "1" : "0").charCodeAt(0)])));
   if (!mac) return;
   const about = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(resources, "../Info.plist")], { encoding: "utf8" }));
-  assert.deepEqual([about.CFBundleIdentifier, about.CFBundleName, about.CFBundleShortVersionString, about.LSMinimumSystemVersion], [identifier, "Reslope", version, "13.0"]);
+  assert.deepEqual([about.CFBundleIdentifier, about.CFBundleName, about.CFBundleShortVersionString, about.LSMinimumSystemVersion, about.ElectronSquirrelPreventDowngrades], [identifier, "Reslope", version, "13.0", true]);
   // macOS itself says on an Intel Mac that the app is not supported there, because no part of it is for that processor.
   // Electron compares the archive with this at the start, and each part of it when it reads that.
   const bytes = readFileSync(join(resources, "app.asar")), hash = createHash("sha256").update(bytes.subarray(16, 16 + bytes.readUInt32LE(12))).digest("hex");
