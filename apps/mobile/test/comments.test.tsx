@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { CommentScope } from "@reslope/contracts/discussions/contracts";
+import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { FeedClock } from "@reslope/ui/comments/core/feed";
 import { accountsNow, loadAccounts } from "../src/accounts.ts";
 import { commentServer } from "../src/comments.ts";
@@ -61,6 +61,10 @@ describe("the comments on a server", () => {
     says = row;
     assert.equal((await server.thread("t/1")).messages.items[0]!.authorDisplayName, "Mei Tanaka");
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/t%2F1"]);
+    says = { ...row.thread, revision: 5, resolution: { status: "resolved", resolvedBy: "alex", resolvedByDisplayName: "Alex\u202e", resolvedAt: 7 } };
+    const { revision, resolution } = await server.setStatus({ ...row, thread: { ...row.thread, id: "t/1", revision: 4 } } as unknown as CommentThreadDetail, "resolved");
+    assert.deepEqual([revision, resolution], [5, { status: "resolved", resolvedBy: "alex", resolvedByDisplayName: "Alex", resolvedAt: 7 }]);
+    assert.deepEqual(was(), ["alex", "PATCH", "a%20b/comments/t%2F1/status", { expectedRevision: 4, status: "resolved" }]);
     says = { items: [message], nextCursor: null, permissions: { m1: { canEdit: true } } };
     assert.deepEqual((await server.replies("t1", "c")).permissions, { m1: { canEdit: true, canDelete: false } });
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/t1/messages?cursor=c"]);
@@ -427,6 +431,23 @@ describe("the comments of the artifact on the screen", () => {
       show("visible");
       fails = {};
     }
+  });
+
+  it("are resolved also if the app goes away before the answer, and the lists tell when it is back", async () => {
+    const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
+    open({ ...sample, async setStatus(...given) { await promise; return sample.setStatus(...given); } });
+    await pass(0);
+    comments.look(true);
+    await pass(0);
+    const list = comments.now().open!, row = list.getState().rows[1]!;
+    comments.choose(list, row);
+    void comments.end(list, row, true);
+    show("hidden");
+    resolve();
+    assert.deepEqual([await pass(3600), list.getState().selected, list.getState().busy], ["", null, false]);
+    show("visible");
+    await pass(0);
+    assert.deepEqual([rows("open"), list.getState().counts], [["vienna", "board", "cycle"], { open: 3, resolved: 3 }]);
   });
 
   it("are not there before the first one", async () => {
