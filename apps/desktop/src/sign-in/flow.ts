@@ -22,6 +22,8 @@ export interface SigningIn {
   /** Who signed in. */
   account?: string;
   release?: string;
+  /** With `offline`: the error that the server answered with, if it did. */
+  status?: number;
 }
 
 export interface Host {
@@ -32,7 +34,7 @@ export interface Host {
   canKeep(): boolean;
   /** How many changes of the list of servers could not be written so far. */
   unsaved(): number;
-  /** What the server can do. Fails if it gives no answer. */
+  /** What the server can do. Fails if it gives no answer, or an error with its `status`. */
   ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "too-new" | "busy"; release?: string }>;
   /** Waits for the browser at an address of this computer. `arrive` says whether the return was the right one. */
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
@@ -57,7 +59,7 @@ function ended(failure: Failure, nameOf: Host["nameOf"], unsaved: boolean): Part
   const { reason } = failure;
   // The connection was removed while the browser was open, or the server took the sign-in back.
   const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason === "storage" && unsaved ? "unsaved" : reason;
-  return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
+  return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }), ...("status" in failure && { status: failure.status }) };
 }
 
 /** The secret that comes back with the browser. While the person chooses an account, it is in the address that follows. */
@@ -88,8 +90,11 @@ export function createSignInFlow(host: Host) {
     const before = host.unsaved(), failed = (failure: Failure) => ended(failure, host.nameOf, host.unsaved() > before);
     host.changed();
     if (!host.canKeep()) return set({ step: "storage" });
-    const server = await host.ask(target).catch(() => null);
-    if (server?.can !== "ready") return set({ step: server?.can ?? "offline", release: server?.release });
+    const server = await host.ask(target).catch(({ status = 0 }: { status?: number }) => ({ can: "offline" as const, release: undefined, ...(status >= 500 && { status }) }));
+    if (server.can !== "ready") {
+      const { can: step, ...more } = server;
+      return set({ step, ...more });
+    }
 
     let attempt: Attempt | null = null, accepted = false;
     const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
@@ -120,7 +125,7 @@ export function createSignInFlow(host: Host) {
         const opened = now === mine ? await Promise.race([cancelled, host.open(connection, target, added)]) : null;
         if (opened?.ok && now === mine) {
           await host.show(connection);
-          if (now === mine) return set({ step: "done", account: host.nameOf(connection.account), release: server?.release });
+          if (now === mine) return set({ step: "done", account: host.nameOf(connection.account), release: server.release });
         }
         if (opened && !opened.ok) failure = opened;
       } catch { failure = { ok: false, reason: "storage" }; }

@@ -81,7 +81,11 @@ app.on("session-created", session => session.on("will-download", (event, item) =
 const ended = new Set(), cleared = [];
 /** One cookie arrives after the first clearing, like one that the page wrote just before its end. */
 app.on("session-created", session => {
-  const clear = session.clearData.bind(session);
+  const clear = session.clearData.bind(session), closeAll = session.closeAllConnections.bind(session);
+  session.closeAllConnections = () => {
+    note("begins to clear");
+    return closeAll();
+  };
   let late = true;
   session.clearData = async () => {
     cleared.push(ended.has(session));
@@ -131,6 +135,8 @@ const spoken = [];
 let late = process.argv.includes("--late-answer"), messages = 0;
 /** The messages about the state that the app's own view gets only after the next message about something else. */
 let missed = null;
+/** The number of the newest state that the app's own view has got. */
+let newest = 0;
 app.on("web-contents-created", (_event, contents) => {
   // Pages in a transparent window still count as visible. Nobody at this computer has to see it.
   if (process.platform === "darwin" && !views.length) {
@@ -148,11 +154,15 @@ app.on("web-contents-created", (_event, contents) => {
       for (const sent = messages; sent === messages;) await new Promise(done => setTimeout(done, 100));
       note("late answer");
     }
+    if (name === "state") newest = Math.max(newest, result.number);
     spoken.push(JSON.stringify([name, values, result]));
     return result;
   });
   contents.send = (...values) => {
-    if (values[0] === "state") messages++;
+    if (values[0] === "state") {
+      messages++;
+      newest = Math.max(newest, values[1].number);
+    }
     spoken.push(JSON.stringify(values));
     if (missed && values[0] === "state") return void missed.push(values);
     send.apply(contents, values);
@@ -281,9 +291,9 @@ const actions = {
   close: view => views[view].close(),
   address: view => views[view].getURL(),
   preload: view => views[view]._getPreloadScript()?.filePath ?? null,
-  /** Sends the app's own view the message that the main process sends when something changed. */
-  sendState: state => views[0].send("state", state),
-  /** The same with one that is not true any more, as when the main process is still busy with what has changed. */
+  /** Sends the app's own view the message that the main process sends when something changed. It counts as the newest one, unless the test has another number for it. */
+  sendState: (state, number = newest) => views[0].send("state", { ...state, number }),
+  /** One that is not true any more, as when the main process is still busy with what has changed. */
   sendOldState: state => {
     actions.sendState(state);
     missed = [];

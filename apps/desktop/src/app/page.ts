@@ -43,7 +43,7 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
+let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
@@ -51,13 +51,13 @@ let form: { address: string; problem?: Problem | "unsaved"; shown?: string; rele
 let toast = "", toasted: ReturnType<typeof setTimeout> | undefined;
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
-/** How often the main process has sent the state by itself. */
-let told = 0;
-/** Asks for the state. Electron can deliver a message before an answer that is older, so a message that came meanwhile counts. */
-async function refresh() {
-  const before = told, next = await app.state();
-  if (before === told) state = next;
+/** Takes a state unless a newer one is here already. */
+function take(next: State) {
+  if (next.number < state.number) return false;
+  state = next;
+  return true;
 }
+const refresh = async () => take(await app.state());
 
 const current = () => state.servers.find(server => server.current);
 const signingIn = () => form.starting ?? state.signingIn;
@@ -106,7 +106,7 @@ async function tryAgain() {
   if (mine !== turn) return;
   form = { address: "" };
   clearTimeout(toasted);
-  toast = !ready && state.trouble === "down" ? t("{name} still can’t be reached", { name: current()?.name ?? "" }) : "";
+  toast = ready || state.trouble !== "down" ? "" : state.status ? t("{name} still answers with error {status}", { name: current()?.name ?? "", status: state.status }) : t("{name} still can’t be reached", { name: current()?.name ?? "" });
   if (toast) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
   draw();
   if (document.activeElement === document.body) focusFirst();
@@ -176,11 +176,14 @@ const insecureText = () => state.mac
   ? t("Anyone on the network between this Mac and the server can read your pages and your sign-in. Use an https:// address if the server has one.")
   : t("Anyone on the network between this computer and the server can read your pages and your sign-in. Use an https:// address if the server has one.");
 
+/** The server answers, but only with an error. */
+const errorTitle = (address: string, status: number) => t("{address} answers with error {status}", { address, status });
+const errorText = t("The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.");
+
 function message(problem: Problem | "unsaved") {
-  const { status } = form, [name, title, text] = !status ? problems[problem]
-    : ["circle-alert", t("{address} answers with error {status}", { status }), t("The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.")];
+  const { status, shown = "" } = form, [name, title, text] = status ? ["circle-alert", errorTitle(shown, status), errorText] : problems[problem];
   return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert" }, icon(name),
-    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: form.shown ?? "" })), h("span", {}, problem === "insecure" ? insecureText() : text)));
+    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: shown })), h("span", {}, problem === "insecure" ? insecureText() : text)));
 }
 
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
@@ -210,7 +213,7 @@ function addScreen() {
 }
 
 /** What a sign-in that did not work, or a session that cannot be used, looks like. `declined` and `expired` are one screen in the prototype. */
-function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, isNew, there }: Omit<SigningIn, "step">): Child[] {
+function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, status, isNew, there }: Omit<SigningIn, "step">): Child[] {
   const say = (drawing: string, tone: string, title: string, text: string) => [glyph(drawing, tone), h("h1", {}, title), h("p", {}, text)];
   const added = isNew ? " " + t("Nothing was added.") : "";
   switch (step) {
@@ -222,7 +225,7 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "already-signed-in": return there?.ended
       ? say("key-round", "warn", t("Your sign-in as {account} has ended", { account }), t("This account on {name} is already in the app. Sign in to it again, or choose another one in the browser.", { name }))
       : say("user-round-check", "warn", t("You’re already signed in as {account}", { account }), t("This account on {name} is already in the app. In the browser, choose Switch account and sign in as the other one.", { name }));
-    case "offline": return say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
+    case "offline": return status ? say("circle-alert", "warn", errorTitle(address, status), errorText) : say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
     case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), busyText());
     case "too-old": return say("circle-arrow-up", "warn", oldTitle(release), oldText);
     case "too-new": return say("circle-arrow-up", "warn", newTitle, newText);
@@ -297,7 +300,7 @@ function signInScreen() {
   if (step === "already-signed-in") {
     const other = (look: string, first: boolean) => button(t("Try another account"), look, () => void app.signInAgain(), { "data-first": first });
     return card(...reason(step, now), h("div", { class: "acts" }, ...there?.ended
-      ? [button(t("Sign in again"), "btn primary", () => void signIn(() => app.signIn(there.id)), { "data-first": true }), other("btn", false)]
+      ? [button(t("Sign in again"), "btn primary", () => void signIn(() => app.signIn(there.id), state.servers.find(({ id }) => id === there.id)), { "data-first": true }), other("btn", false)]
       : [other("btn primary", true), there && button(t("Open {name}", { name }), "btn", () => openServer(there.id))]));
   }
   const again = !["too-old", "too-new", "off"].includes(step);
@@ -437,7 +440,8 @@ const screens = {
   loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
   ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, current()?.here ? t("This can happen when the computer runs out of memory. Your library isn’t affected.") : t("This can happen when the computer runs out of memory. The server isn’t affected.")),
     h("div", { class: "acts" }, retryButton(t("Reload page")))),
-  down: () => card(glyph("cloud-off", "warn"), h("h1", {}, current()?.here ? t("The library doesn’t answer.") : t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
+  down: () => card(...state.status ? [glyph("circle-alert", "warn"), h("h1", {}, errorTitle(current()?.address ?? "", state.status)), h("p", {}, errorText)]
+    : [glyph("cloud-off", "warn"), h("h1", {}, current()?.here ? t("The library doesn’t answer.") : t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back."))],
     h("div", { class: "acts" }, retryButton(t("Try again")), current()?.here && button(t("Show log"), "btn", () => void app.showLog()))),
   "signed-out": () => signedOut(false),
   expired: () => signedOut(true),
@@ -673,8 +677,7 @@ for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end,
 
 app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
 app.onState(next => {
-  told++;
-  state = next;
+  if (!take(next)) return;
   // A form keeps what was typed in it. Its screen does not depend on the list.
   if (screen === "add") return;
   const focused = document.activeElement !== document.body;
