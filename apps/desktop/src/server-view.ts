@@ -4,7 +4,7 @@ import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createSidebar, type PageSidebar } from "./sidebar";
-import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, serverOf, wantsSession } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -32,6 +32,8 @@ interface Host {
   switchAccount(): void;
   /** The interface asks for the window about Get and Send of this artifact. */
   move(artifact: string): void;
+  /** The interface has read this artifact for its reader. */
+  onRead(artifact: string): void;
 }
 
 export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
@@ -41,6 +43,8 @@ export interface ServerView {
   sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** Runs a script in the page now, and in each page after it. The same one again does nothing. */
+  tell(script: string): void;
   /** Opens an artifact of this server. */
   show(artifact: string): void;
   /** Goes back with -1 and forward with 1. */
@@ -54,7 +58,7 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -133,6 +137,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (result !== "down" && mine === turn) settle(result);
     return false;
   }
+  let told = "";
+  const say = () => { if (told && drawn && !contents.isDestroyed()) contents.mainFrame.executeJavaScript(told).catch(() => {}); };
   /** Runs when the interface seems to be signed out. */
   async function checkSession() {
     const mine = turn, result = await check();
@@ -151,7 +157,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     void signOut().then(person => { if (person && !contents.isDestroyed()) settle("signed-out"); });
   });
   own.webRequest.onCompleted(details => {
-    const { statusCode, url } = details;
+    const { statusCode, url, method } = details;
+    const artifact = statusCode === 200 && fromInterface(details, server) && readArtifact(method, url, server);
+    if (artifact) onRead(artifact);
     if (statusCode !== 401 || !fromInterface(details, server) || !mayInterfaceRequest(url, server) || trouble && trouble !== "loading") return;
     // The page stays, and what it asks for next gets its answer.
     sure.until = 0;
@@ -231,6 +239,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
     drawn = true;
+    say();
     sidebar.page(true);
     show();
   });
@@ -292,5 +301,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
+  return { view, sidebar, reload, tell: script => {
+    if (script === told) return;
+    told = script;
+    say();
+  }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }
