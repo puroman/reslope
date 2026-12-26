@@ -422,6 +422,47 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(agreed).toEqual(["a:private", "a:anyone"]);
     });
 
+    it.each(["{}", ""])("does not go on without a readable answer about who can open it: %j", async body => {
+      let broken = true;
+      page.removeAllListeners("request");
+      page.on("request", request => {
+        const url = new URL(request.url()), answer = (text: string) => void request.respond({ status: 200, contentType: "application/json", body: text });
+        if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
+        else if (url.pathname.endsWith("/scopes")) answer("{}");
+        else if (url.searchParams.has("tenantId")) answer(JSON.stringify({ policy: { audience: own } }));
+        else { answer(broken ? body : JSON.stringify({ defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] })); broken = false; }
+      });
+      await pick(() => page.click(".home-upload-trigger"), await save("unreadable.html", "<h1>Who</h1>"));
+      await page.waitForSelector('[role="dialog"] [role="alert"]');
+      expect(await page.$eval(upload, button => (button as HTMLButtonElement).disabled)).toBe(true);
+      await page.click('[role="dialog"] .ds-banner button');
+      await says("Only you and administrators will be able to open it.");
+    });
+
+    it("keeps the reason of a refusal when the button is pressed twice", async () => {
+      await page.setViewport({ width: 375, height: 800, hasTouch: true, isMobile: true });
+      page.removeAllListeners("request");
+      page.on("request", request => {
+        if (request.method() === "POST") void request.respond({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Not allowed" }) });
+        else if (request.url().endsWith("/scopes")) void request.respond({ status: 200, contentType: "application/json", body: "{}" });
+        else if (request.url().includes("tenantId")) void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ policy: { audience: own } }) });
+        else if (request.url().includes("/me/sharing/")) void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] }) });
+        else void request.continue();
+      });
+      await pick(() => page.$eval(".home-upload-trigger", trigger => (trigger as HTMLElement).click()), await save("twice.html", "<h1>Twice</h1>"));
+      await page.waitForSelector(upload + ":enabled");
+      const { x, y } = await (await page.$(upload))!.clickablePoint();
+      await page.touchscreen.tap(x, y);
+      await failed();
+      const under = await page.evaluate((x, y) => document.elementFromPoint(x, y)?.closest("button")?.ariaLabel, x, y);
+      expect(under).toBe("Close");
+      await page.touchscreen.tap(x, y);
+      await new Promise(resolve => setTimeout(resolve, 600));
+      expect(await page.$eval(".inline-upload-feedback [role=alert]", alert => alert.textContent)).toContain("Not allowed");
+      await page.touchscreen.tap(x, y);
+      await page.waitForSelector(".inline-upload-feedback", { hidden: true });
+    });
+
     it("does not take a key that is held down on Try again for a yes", async () => {
       known = false;
       await pick(() => page.click(".home-upload-trigger"), await save("held.html", "<h1>Held</h1>"));
@@ -532,6 +573,15 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
     });
 
+    it("replaces a folder that is one page with a page, as a page sent in parts becomes", async () => {
+      const site = await open({ mode: "folder", files: folderFiles({ "report.html": "<h1>First</h1>" }) });
+      await choose(await save("shorter.html", "<h1>Second</h1>"));
+      expect(await page.$eval("input[type=file]", input => (input as HTMLInputElement).accept)).toBe(".html,.zip,.rar,.7z,.tar,.tar.gz,.tgz");
+      await confirm();
+      await ready(2);
+      expect((await rbacQuery("SELECT entry,file_count AS files FROM versions WHERE site_id=$1 ORDER BY created_at DESC LIMIT 1", [site.id]))[0]).toMatchObject({ entry: "report.html", files: 1 });
+    });
+
     describe.each(["page", "archive"])("when others can open the artifact by now: %s", kind => {
       const opensTo = async (id: string, audience: string) => {
         await rbacQuery("UPDATE sites SET visibility=$1 WHERE id=$2", [audience === "anyone" ? "unlisted" : "private", id]);
@@ -555,6 +605,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
         await confirm();
         await ready(2);
         expect(await versions(site.id)).toBe(2);
+        // The refused package does not stay behind as a failed upload.
+        const kept = () => rbacQuery("SELECT state FROM package_jobs WHERE target_slug=$1", [site.slug]);
+        await expect.poll(kept).toEqual(kind === "page" ? [] : [{ state: "completed" }]);
       });
 
       it("asks once for both when someone also published a version", async () => {

@@ -1,7 +1,7 @@
 import { run } from "../cli/src/cli";
 import { revokeShare, updateSiteVisibility } from "./fixtures/stored";
 import { ReslopeClient } from "../cli/src/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { unzipSync, zipSync } from "fflate";
 import { PACKAGE_ORIGINAL } from "@reslope/contracts/package-contract";
 import { DatabaseSync } from "node:sqlite";
@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
 import { drainAfterResponseWork } from "@/lib/deferred-work";
-import { readFeed } from "../apps/api/src/directory";
+import { cardTimeBudget, readFeed } from "../apps/api/src/directory";
 import { accountRoutes } from "../apps/api/src/http/account-routes";
 import { listenBun } from "../apps/api/src/http/bun";
 import { publicationRoutes } from "../apps/api/src/http/publication-routes";
@@ -46,6 +46,8 @@ const origin = "https://data-http.test";
 const app = publicationRoutes(new AbortController().signal);
 const set = (path: string, data = { value: 1 }) => ({ action: "set" as const, path, data });
 isolatePostgres();
+// Enough for a busy machine. Only the test of the limit itself lowers it.
+beforeEach(() => { cardTimeBudget.ms = 20_000; });
 afterEach(async () => {
   await closeSiteEventsForTests();
   __resetRateLimitForTests();
@@ -1336,12 +1338,13 @@ it("returns cards when an optional cold snapshot is still loading", async () => 
   });
   const feed = () => readFeed(new Request(`${origin}/api/v1/feed?controls=cards`, { headers: { cookie: f.owner.cookie } }));
   vi.stubEnv("ARTIFACT_PERF_LOG_MS", "250");
+  cardTimeBudget.ms = 50;
   const log = vi.spyOn(console, "info").mockImplementation(() => {});
   const pending = feed();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await started.promise;
-    const result = await Promise.race([pending, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 400); })]);
+    const result = await Promise.race([pending, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 10_000); })]);
     expect(result).not.toBeNull();
     expect((await json(result!)).sites[0]).not.toHaveProperty("dataUpdatedAt");
   } finally {
@@ -1352,6 +1355,7 @@ it("returns cards when an optional cold snapshot is still loading", async () => 
   }
   const entry = log.mock.calls.find(([prefix, line]) => prefix === "[performance]" && line.includes("feed.cardTimes"));
   expect(JSON.parse(entry![1])).toMatchObject({ candidates: 1, completed: 0, deadlineMisses: 1, timestamps: 0 });
+  cardTimeBudget.ms = 20_000;
   expect((await json(await feed())).sites[0]).toHaveProperty("dataUpdatedAt");
 });
 

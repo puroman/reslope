@@ -235,9 +235,9 @@ test("packed and installed CLI publication over the standalone API", { timeout: 
       const partial = await runSmall(...args);
       saved = result(partial, 5);
       assert.match(saved.visibilityError, /saved|retry/i);
-      assert.equal(result(await run("visibility", "--", slug)).visibility, "private");
+      assert.equal(result(await run("access", "--", slug)).visibility, "private");
       assert.deepEqual(await storedVersions(database.pool, slug), [first, saved.versionId]);
-      assert.equal(result(await run("description", "--", slug)).description, description);
+      assert.equal(result(await run("info", "--", slug)).description, description);
       assert.deepEqual(result(await run("tags", "--", slug)).tags, [tag]);
       savedPreview = result(await run("preview", "--", slug));
       assert.equal(savedPreview.source, initialPreview.source);
@@ -252,8 +252,8 @@ test("packed and installed CLI publication over the standalone API", { timeout: 
     assert.equal(recovered.slug, slug);
     assert.equal(recovered.versionId, saved.versionId);
     assert.equal(recovered.visibilityError, undefined);
-    assert.equal(result(await run("visibility", "--", slug)).visibility, "unlisted");
-    assert.equal(result(await run("description", "--", slug)).description, description);
+    assert.equal(result(await run("access", "--", slug)).visibility, "unlisted");
+    assert.equal(result(await run("info", "--", slug)).description, description);
     assert.deepEqual(result(await run("tags", "--", slug)).tags, [tag]);
     assert.deepEqual(result(await run("preview", "--", slug)), savedPreview);
     assert.deepEqual(await storedVersions(database.pool, slug), [first, saved.versionId]);
@@ -279,8 +279,8 @@ test("packed and installed CLI publication over the standalone API", { timeout: 
     assert.equal(published.route, "chunked");
     assert.equal(published.share, null);
     assert.deepEqual(await storedVersions(database.pool, published.slug), [published.versionId]);
-    assert.equal(result(await run("visibility", "--", published.slug)).visibility, "unlisted");
-    assert.equal(result(await run("description", "--", published.slug)).description, "Package publication description");
+    assert.equal(result(await run("access", "--", published.slug)).visibility, "unlisted");
+    assert.equal(result(await run("info", "--", published.slug)).description, "Package publication description");
     const requests = gateway.traffic.slice(before);
     const publication = requests.find(record => record.method === "POST" && record.path === mount + "/api/v1/publications");
     assert.equal(publication?.status, 202);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
 import { useUi } from "@reslope/ui/runtime";
+import { allowReload, nameAccount, reloadForAccount, watchAccount } from "./account-watch";
 
 /**
  * Loads the page again when someone else has signed in, or the viewer has signed out. It looks when the window gets the focus,
@@ -13,16 +13,17 @@ export function useSameViewer(viewer: { userId?: string | null } | null | undefi
   useEffect(() => {
     if (!watching) return;
     let active = true;
+    nameAccount(userId);
     const check = async () => {
       const answer = await request("/api/v1/auth/me", { cache: "no-store" }).catch(() => null);
       const body = answer?.ok ? await answer.json().catch(() => null) : null; // A temporary failure changes nothing.
-      if (active && body && (body.user?.id ?? null) !== userId) window.location.reload();
+      if (!active || !body) return;
+      if ((body.user?.id ?? null) === userId) allowReload();
+      else reloadForAccount();
     };
-    const onStorage = (event: StorageEvent) => { if (event.key === AUTH_CHANGE_KEY) void check(); };
     look.current = check;
-    window.addEventListener("focus", check);
-    window.addEventListener("storage", onStorage);
-    return () => { active = false; look.current = undefined; window.removeEventListener("focus", check); window.removeEventListener("storage", onStorage); };
+    const stop = watchAccount(() => void check());
+    return () => { active = false; look.current = undefined; stop(); };
   }, [watching, userId, request]);
   return useCallback<typeof fetch>(async (...args) => {
     const answer = await request(...args);

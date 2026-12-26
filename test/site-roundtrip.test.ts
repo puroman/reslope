@@ -7,9 +7,11 @@ import { POST as edit } from "@/lib/application/edit";
 import { POST as upload } from "@/lib/application/versions";
 import { closeDbForTests } from "@/lib/db";
 import { getSite, getVersion, listVersions, softDeleteSite } from "@/lib/db-sites";
-import { createSite, editSite, exportSiteZip, replaceSiteContent } from "@/lib/sites";
-import { __resetStorageForTests, getCleanup } from "@/lib/storage";
+import { commitUploadedVersion, createSite, editSite, exportSiteZip, replaceSiteContent } from "@/lib/sites";
+import { __resetStorageForTests, getCleanup, getPublisher } from "@/lib/storage";
+import { resolveUploadTarget } from "@/lib/submission";
 import type { Site } from "@/lib/types";
+import { createUploadSession, recordUploadedFile } from "@/lib/upload-session";
 import { committed, minimalPdf, testAudit } from "./helpers";
 
 beforeEach(async () => {
@@ -105,6 +107,59 @@ it("refuses to turn a folder into a pasted page", async () => {
   const paste = { mode: "paste" as const, html: html("single now?") };
   await expect(replaceSiteContent(site.slug, paste, actor)).rejects.toThrow(/shape cannot change/);
   await checkStored(site, version.id);
+});
+
+/** What a page over the request limit becomes: it arrives in parts, as a folder with one file. */
+const largePage = (path: string) => createSite({ ...tree({ [path]: html("large") }), title: "Large page" }, {}, actor);
+
+it.each(["report.html", "index.html"])("replaces a folder that is only %s with a pasted page and keeps the name", async path => {
+  const { site, version } = await largePage(path);
+  expect(site.kind).toBe("folder");
+  const saved = committed(await replaceSiteContent(site.slug, { mode: "paste", html: html("small") }, actor));
+  expect(saved.version).toMatchObject({ entry: path, fileCount: 1 });
+  expect(saved.site.kind).toBe("folder");
+  await checkStored(site, saved.version.id, version.id);
+  await checkExport(site, saved.version.id, { [path]: html("small") });
+
+  const again = await post(site, "versions", { mode: "paste", html: html("smaller") }, version.id);
+  expect(again.status).toBe(409);
+  await checkStored(site, saved.version.id, version.id);
+});
+
+it("does not put a pasted page over files that arrive while it is saved", async () => {
+  const { site, version } = await largePage("report.html");
+  const storage = getPublisher(), write = storage.writeVersionFiles.bind(storage);
+  let more = "";
+  const spy = vi.spyOn(storage, "writeVersionFiles").mockImplementationOnce(async (...args) => {
+    more = committed(await replaceSiteContent(site.slug, tree(original), actor)).version.id;
+    return write(...args);
+  });
+  const late = await replaceSiteContent(site.slug, { mode: "paste", html: html("small") }, actor);
+  spy.mockRestore();
+  expect(late).toEqual({ conflict: true, currentVersionId: more });
+  await checkStored(site, more, version.id);
+  await checkExport(site, more, original);
+});
+
+it("keeps refusing a pasted page once the folder has a second file", async () => {
+  const { site, version } = await largePage("report.html");
+  const more = committed(await replaceSiteContent(site.slug, tree(original), actor));
+  await expect(replaceSiteContent(site.slug, { mode: "paste", html: html("small") }, actor, more.version.id)).rejects.toThrow(/shape cannot change/);
+  await checkStored(site, more.version.id, version.id);
+});
+
+it("accepts a page that grew over the request limit and arrives in parts", async () => {
+  const { site, version } = await single("small");
+  const session = await createUploadSession({ ownerKey: "a:agent", siteId: site.id, targetSlug: site.slug });
+  const bytes = Buffer.from(html("large"));
+  await getPublisher().writeFileToVersion(site.id, session.versionId, "index.html", bytes);
+  await recordUploadedFile(session, "index.html", bytes.length);
+  const target = resolveUploadTarget(["index.html"], site.kind);
+  const saved = await commitUploadedVersion(new Request("https://x/"), { session, ctx: actor, ...target });
+  expect(saved.kind).toBe("single");
+  await checkStored(site, session.versionId, version.id);
+  const small = committed(await replaceSiteContent(site.slug, { mode: "paste", html: html("small again") }, actor));
+  await checkExport(site, small.version.id, { "index.html": html("small again") });
 });
 
 it("refuses a document as a replacement for an HTML tree", async () => {

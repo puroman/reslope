@@ -27,7 +27,7 @@ export function Menu({ trigger, children, side = "bottom", align = "start", side
   return <BaseMenu.Root {...props}>
     <BaseMenu.Trigger render={trigger} />
     <BaseMenu.Portal>
-      <BaseMenu.Positioner className={popupPositioner} anchor={anchor} side={side} align={align}
+      <BaseMenu.Positioner {...popupPositioner} anchor={anchor} side={side} align={align}
         sideOffset={sideOffset} alignOffset={alignOffset}>
         <BaseMenu.Popup className={popupVariants({ content: "menu", className })}>{children}</BaseMenu.Popup>
       </BaseMenu.Positioner>
