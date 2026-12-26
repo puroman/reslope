@@ -73,9 +73,25 @@ it("builds a release with free computers and pinned actions, and gives the secre
       assert.equal(jobs.gather.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.pattern, "installers-*");
       assert.equal(jobs.sign.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.name, "unsigned-macOS-ARM64");
       const lines = (title: string) => jobs[title].steps!.flatMap(({ run }) => run?.trim().split("\n").map(line => line.trim()) ?? []);
+      const uses = (title: string) => jobs[title].steps!.flatMap(({ uses }) => uses ?? []);
       assert.ok(lines("check").includes(`git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$TAG is not on main"; exit 1; }`));
-      assert.deepEqual(lines("draft").filter(line => line.includes("gh release create")), [`"") gh release create "$TAG" --draft --verify-tag --title "Reslope ${"${TAG#v}"}" --notes "" --latest=false ;;`]);
+      // The only job that may write. None of this publishes the draft, and a new line or action has to be a decision.
+      assert.deepEqual(uses("draft"), ["actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"]);
+      assert.deepEqual(lines("draft").filter(line => /\b(gh|curl|wget)\b/.test(line)), [
+        `[ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }`,
+        `drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')`,
+        `"") gh release create "$TAG" --draft --verify-tag --title "Reslope \${TAG#v}" --notes "" --latest=false ;;`,
+        `gh release upload "$TAG" --clobber files/*`,
+        `gh release view "$TAG" --json assets --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | sort | diff built -`,
+        `echo "The draft: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"`,
+      ]);
       // Everything that runs beside the secrets. A new line here has to be a decision.
+      assert.deepEqual(uses("sign"), [
+        "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+        "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+        "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+      ]);
       assert.deepEqual(lines("sign"), [
         "bun install --frozen-lockfile --ignore-scripts",
         "bun apps/desktop/package/release-mac.mjs unsigned/*.zip signed",
