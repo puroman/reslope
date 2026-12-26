@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { gzipSync, zipSync } from "fflate";
+import sharp from "sharp";
 import { expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
@@ -12,6 +15,7 @@ import { schemaProblems } from "./fixtures/openapi-schema";
 separateAccounts();
 
 const covered = new Set<string>();
+type Operation = { operationId: string; responses?: Record<string, { content?: object }> };
 
 type Options = { as?: Member; body?: unknown; headers?: Record<string, string>; query?: string; status?: number; sent?: { cookie?: string } };
 
@@ -170,9 +174,138 @@ it("an upload without an account belongs to the cookie it was given", async () =
   expect(publisher.cookie).toContain("reslope_anon=");
 });
 
-it("has sent a request for every operation of publishing.json", () => {
-  const added = JSON.parse(readFileSync(new URL("../packages/contracts/routes/publishing.json", import.meta.url), "utf8"));
-  const ids = Object.values(added.paths as Record<string, Record<string, { operationId: string }>>)
-    .flatMap(item => Object.values(item).map(operation => operation.operationId));
+it("answers of sharing operations match their description", async () => {
+  const [as, colleague] = [await member(), await member()];
+  const { slug, versionId } = await call("POST", "artifacts", [], { as, body: paste });
+  const main = "artifacts/{slug}/sharing", links = "artifacts/{slug}/shares", link = links + "/{shareId}";
+
+  await call("PUT", main, [slug], { as, body: { viewerAccess: "view" } });
+  await call("PUT", main, [slug], { as, body: { visibility: "private" } });
+  await call("PUT", main, [slug], { as, body: { visibility: "private", expectedRevision: 99 }, status: 409 });
+  await call("PUT", main, [slug], { as, body: {}, status: 400 });
+  await call("GET", main, [slug], { as: colleague, status: 404 });
+  await call("PUT", main, [slug], { as, body: { visibility: "public" } });
+  await call("GET", main, [slug], { as: colleague, status: 403 });
+  await call("GET", main, [slug], { status: 403 });
+  await call("GET", main, [slug], { as, headers: { [ACCOUNT_HEADER]: colleague.id }, status: 401 });
+  await call("GET", main, [slug], { as });
+  await call("GET", main, [slug], { as, query: "?summary=1" });
+  await rbacQuery(
+    "INSERT INTO role_bindings(id,subject_type,subject_user_id,resource_type,resource_site_id,role_id,created_at,updated_at) SELECT 'rb_reader','user',$1,'site',id,'viewer',1,1 FROM sites WHERE slug=$2",
+    [colleague.id, slug]);
+  expect((await call("GET", main, [slug], { as, query: "?summary=1" })).members).not.toEqual([]);
+  expect((await call("GET", main, [slug], { as, query: "?panel=1" })).bindings).not.toEqual([]);
+  expect((await call("GET", main, [slug], { as, query: "?panel=1&q=" + colleague.email })).members).not.toEqual([]);
+  await call("GET", main, [slug], { as, query: "?panel=1&cursor=next", status: 400 });
+
+  // Without a body: a link with no end date and no passcode.
+  const open = await call("POST", links, [slug], { as, status: 201 });
+  expect([open.share.expiresAt, open.passcode]).toEqual([null, undefined]);
+  const terms = { policy: "passcode", expiresInDays: 7, versionId, label: "March", source: "publish" };
+  const coded = await call("POST", links, [slug], { as, body: terms, status: 201 });
+  expect(coded.passcode).toBeDefined();
+  await call("POST", links, [slug], { as, body: { policy: "nobody" }, status: 400 });
+  expect((await call("PATCH", link, [slug, open.share.id], { as, body: { policy: "passcode" } })).passcode).toBeDefined();
+  const guests = [{ email: "reader@example.org" }, { userId: colleague.id }];
+  await call("PATCH", link, [slug, coded.share.id], { as, body: { policy: "people", grants: guests } });
+  await call("PATCH", link, [slug, coded.share.id], { as, body: { expectedRevision: 99 }, status: 409 });
+  await call("PATCH", link, [slug, "shr_absent"], { as, body: {}, status: 404 });
+  await call("DELETE", link, [slug, open.share.id], { as });
+  await call("DELETE", link, [slug, open.share.id], { as });
+  await call("PATCH", link, [slug, open.share.id], { as, body: {}, status: 409 });
+  await rbacQuery("UPDATE site_shares SET expires_at=1 WHERE id=$1", [coded.share.id]);
+  const { shares } = await call("GET", links, [slug], { as });
+  expect(shares.map((share: { status: string }) => share.status).sort()).toEqual(["expired", "revoked"]);
+});
+
+it("the creator of an artifact without an account manages its sharing", async () => {
+  const sent: { cookie?: string } = {};
+  const { slug, editToken } = await call("POST", "artifacts", [], { body: paste, sent });
+  for (const headers of [{ cookie: sent.cookie! }, { "x-edit-token": editToken }] as Record<string, string>[]) {
+    await call("PUT", "artifacts/{slug}/sharing", [slug], { headers, body: { visibility: "unlisted" } });
+    await call("GET", "artifacts/{slug}/sharing", [slug], { headers });
+    const { share } = await call("POST", "artifacts/{slug}/shares", [slug], { headers, body: { policy: "public" }, status: 201 });
+    await call("GET", "artifacts/{slug}/shares", [slug], { headers });
+    await call("PATCH", "artifacts/{slug}/shares/{shareId}", [slug, share.id], { headers, body: { label: "Field" } });
+    await call("DELETE", "artifacts/{slug}/shares/{shareId}", [slug, share.id], { headers });
+  }
+});
+
+it("answers of comment operations match their description", async () => {
+  const [as, stranger] = [await member(), await member()];
+  const { slug, versionId } = await call("POST", "artifacts", [], { as, body: paste });
+  await call("PUT", "artifacts/{slug}/sharing", [slug], { as, body: { visibility: "private" } });
+  const { siteId } = await call("GET", "artifacts/{slug}/sharing", [slug], { as });
+  const scope = { siteId, versionId, entry: { kind: "main" } };
+  const anchor = { kind: "document", schemaVersion: 1, filePath: "index.html" };
+  const send = async (path: string, body: BodyInit, type?: string) => {
+    const reply = await routes("", new AbortController().signal).request(`${home}/api/v1/artifacts/${slug}/comments${path}`, {
+      method: "POST", headers: { ...as.headers, ...(type && { "content-type": type }) }, body,
+    });
+    expect(reply.status).toBe(201);
+    return reply.json();
+  };
+  const start = (more: object) => send("", JSON.stringify({ scope, clientRequestId: randomUUID(), anchor, body: "Check the depth", ...more }), "application/json");
+
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#336699" } }).png().toBuffer();
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array(png)], "chart.png", { type: "image/png" }));
+  form.set("scope", JSON.stringify(scope));
+  const image = await send("/attachments", form);
+  const plain = (await start({})).thread.id, pictured = (await start({ attachmentIds: [image.id] })).thread.id;
+
+  const one = "artifacts/{slug}/comments/{threadId}", messages = one + "/messages", result = one + "/result";
+  const context = one + "/agent-context", list = "artifacts/{slug}/comments/agent-list";
+  expect((await call("GET", one, [slug, plain], { as })).messages.items[0].attachments).toEqual([]);
+  expect((await call("GET", one, [slug, pictured], { as })).messages.items[0].attachments).toHaveLength(1);
+  await call("GET", one, [slug, plain], { as: stranger, status: 404 });
+  await call("GET", one, [slug, plain], { as, query: "?page=2", status: 400 });
+
+  const reply = { clientRequestId: randomUUID(), body: "Measured twice", bodyFormat: "lightweight" };
+  await call("POST", messages, [slug, plain], { as, body: reply });
+  await call("POST", messages, [slug, plain], { as, body: reply });
+  await call("POST", messages, [slug, plain], { as, body: { ...reply, body: "Once" }, status: 409 });
+  await call("POST", messages, [slug, plain], { body: reply, status: 401 });
+  await call("POST", messages, [slug, plain], { as, body: { ...reply, body: "x".repeat(70_000) }, status: 413 });
+  const first = await call("GET", messages, [slug, plain], { as, query: "?limit=1" });
+  await call("GET", messages, [slug, plain], { as, query: "?cursor=" + first.nextCursor });
+  await call("GET", messages, [slug, pictured], { as });
+
+  await call("GET", result, [slug, plain], { as });
+  await call("GET", result, [slug, plain], { status: 404 });
+  const linked = await call("PATCH", result, [slug, plain], { as, body: { expectedRevision: 1, versionId } });
+  expect(linked.resultVersionNumber).toBe(1);
+  await call("PATCH", result, [slug, plain], { as, body: { expectedRevision: 1, versionId: null }, status: 409 });
+  await call("PATCH", result, [slug, plain], { as, body: { expectedRevision: 2, versionId: "ver_absent" }, status: 404 });
+  expect((await call("GET", one, [slug, plain], { as })).thread.resultVersionId).toBe(versionId);
+  await call("GET", context, [slug, plain], { as });
+  await call("PATCH", result, [slug, plain], { as, body: { expectedRevision: 2, versionId: null } });
+  await call("GET", context, [slug, pictured], { as });
+  await call("GET", list, [slug], { as, query: "?limit=1" });
+  await call("GET", list, [slug], { as, query: "?aggregate=true&allVersions=true" });
+  await call("GET", list, [slug], { as, query: "?shareId=shr_absent", status: 400 });
+
+  // A thread on a share link, read through its token, and one whose first message is gone.
+  const { share, token } = await call("POST", "artifacts/{slug}/shares", [slug], { as, body: { mode: "comment" }, status: 201 });
+  const shared = (await start({ scope: { ...scope, entry: { kind: "share", shareId: share.id } } })).thread.id;
+  await call("GET", one, [slug, shared], { as });
+  await call("GET", list, [slug], { as, headers: { "x-artifact-share": token } });
+  await call("GET", list, [slug], { as, query: "?aggregate=true" });
+  const [root] = (await call("GET", messages, [slug, pictured], { as })).items;
+  await routes("", new AbortController().signal).request(`${home}/api/v1/artifacts/${slug}/comments/${pictured}/messages/${root.id}`, {
+    method: "DELETE", headers: { ...as.headers, "content-type": "application/json" }, body: JSON.stringify({ expectedRevision: 1 }),
+  });
+  expect((await call("GET", context, [slug, pictured], { as })).threads[0].messages.items[0].content.state).toBe("deleted");
+  await call("GET", one, [slug, pictured], { as });
+  await call("GET", list, [slug], { as });
+});
+
+it("has sent a request for every operation whose answer is described", () => {
+  const ids = ["publishing", "sharing", "discussions"].flatMap(name => {
+    const added = JSON.parse(readFileSync(new URL(`../packages/contracts/routes/${name}.json`, import.meta.url), "utf8"));
+    return Object.values(added.paths as Record<string, Record<string, Operation>>).flatMap(item => Object.values(item))
+      .filter(operation => Object.entries(operation.responses ?? {}).some(([status, answer]) => status < "300" && answer.content))
+      .map(operation => operation.operationId);
+  });
   expect(ids.filter(id => !covered.has(id))).toEqual([]);
 });
