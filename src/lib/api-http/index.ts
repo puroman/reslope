@@ -4,6 +4,7 @@ import { RoleRequiredError } from "../sign-in/errors";
 import { limits } from "../config";
 import { CommentImageError, CommentQuoteError, QuotaExceededError, SourceChangedError, UploadConflictError } from "../errors";
 import { SKILL_VERSION_HEADER, getSkillVersion } from "../publish-skill";
+import { withRetryAfter } from "../ratelimit";
 import { PayloadTooLargeError, expectedVersion } from "../requests/limits";
 import { SharingRuleError } from "../sharing/links";
 
@@ -37,7 +38,7 @@ export function errorResponse(cause: unknown) {
     const status = cause.statusCode;
     if (typeof status === "number") {
       const error = cause instanceof Error ? cause.message : String(cause);
-      return json({ error, ...details(cause) }, status);
+      return withRetryAfter(json({ error, ...details(cause) }, status), cause);
     }
   }
   if (cause instanceof SyntaxError) return json({ error: "invalid request body: " + cause.message }, 400);

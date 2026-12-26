@@ -974,7 +974,9 @@ it("bounds actual body bytes and budgets writes by caller and by artifact", asyn
   vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "1");
   vi.stubEnv("RESLOPE_RATE_LIMIT_PER_MIN", "1");
   await json(await f.request("/write", set("docs/one")));
-  expect(await json(await f.request("/write", set("docs/two")), 429)).toMatchObject({ code: "resource_exhausted" });
+  const limited = await f.request("/write", set("docs/two"));
+  expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(await json(limited, 429)).toMatchObject({ code: "resource_exhausted" });
   for (let i = 0; i < 4; i++) {
     const editor = await account();
     await putUserSiteRole(rbacQuery, f.site.id, editor.user.id, "editor", null);
