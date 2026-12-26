@@ -133,13 +133,31 @@ it("opens the first server left after the current one is removed", async () => {
 });
 
 it("stays where it is when a server is removed while it opens", async () => {
-  const servers = await createServers(nameOf, memoryStores().store);
-  await servers.add(found("Team"));
-  await servers.add(found("Studio"));
+  const { store } = memoryStores(), servers = await createServers(nameOf, store);
+  for (const name of ["Team", "Brief", "Studio"]) await servers.add(found(name));
   const team = (await servers.connections())[0].id;
   const [opened] = await Promise.all([servers.open(team), servers.remove(team)]);
   assert.equal(opened, null);
-  assert.deepEqual(await names(servers), ["Studio*"]);
+  assert.deepEqual(await names(servers), ["Brief", "Studio*"]);
+  await servers.forget(team);
+  // The next start shows the same one.
+  assert.deepEqual(await names(await createServers(nameOf, store)), ["Brief", "Studio*"]);
+});
+
+it("opens a server also when the list cannot be written, but adds none then", async () => {
+  const { store } = memoryStores();
+  let full = false;
+  const servers = await createServers(nameOf, { read: store.read, write: async text => {
+    if (full) throw new Error("The disk is full");
+    await store.write(text);
+  } });
+  await servers.add(found("Team"));
+  await servers.add(found("Studio"));
+  full = true;
+  assert.equal((await servers.openAt(1))?.label, "Team");
+  assert.deepEqual(await names(servers), ["Team*", "Studio"]);
+  for (const name of ["Brief", "Studio"]) await assert.rejects(servers.add(found(name)));
+  assert.deepEqual(await names(servers), ["Team*", "Studio"]);
 });
 
 it("does not list a server whose removal the last start did not finish", async () => {

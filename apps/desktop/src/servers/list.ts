@@ -23,23 +23,28 @@ export async function createServers(nameOf: (account: Account) => string | undef
   const last = await kept.current();
   let currentId = here?.shown ? here.connection.id : (last && leaving.has(last.id) ? (await connections())[0] : last)?.id ?? null;
 
-  async function open(id: string): Promise<Connection | null> {
+  /** Notes for the next start which server is shown. Only a caller with `mustSave` hears that it could not, because the server can be shown all the same. */
+  async function open(id: string, mustSave = false): Promise<Connection | null> {
+    const save = async (id: string) => { if (await isKept(id)) await kept.setCurrent(id).catch(error => { if (mustSave) throw error; }); };
     if (here && id === here.connection.id) {
       currentId = id;
       return here.connection;
     }
     const connection = (await connections()).find(item => item.id === id);
     if (!connection) return null;
-    if (await isKept(id)) await kept.setCurrent(id);
-    // It can have been removed meanwhile.
-    if (leaving.has(id)) return null;
+    await save(id);
+    // It can have been removed meanwhile, and then the one from before stays on the screen.
+    if (leaving.has(id)) {
+      if (currentId) await save(currentId);
+      return null;
+    }
     currentId = id;
     return connection;
   }
 
   /** Opens a server that is in the list for good. One of this run at the same address is `replaced`, as by `remove`. Other accounts on the server stay. */
   async function settle({ id, baseUrl }: Connection) {
-    const opened = !!await open(id), temporary = opened && (await forThisRun.list()).find(item => item.baseUrl === baseUrl && !leaving.has(item.id));
+    const opened = !!await open(id, true), temporary = opened && (await forThisRun.list()).find(item => item.baseUrl === baseUrl && !leaving.has(item.id));
     if (temporary) leaving.add(temporary.id);
     return { opened, replaced: temporary ? temporary.id : undefined };
   }
@@ -50,7 +55,7 @@ export async function createServers(nameOf: (account: Account) => string | undef
     keptAt,
     connections,
     settle,
-    open,
+    open: (id: string) => open(id),
     current: async () => here && currentId === here.connection.id ? here.connection : (await connections()).find(item => item.id === currentId) ?? null,
 
     entries: async (): Promise<Entry[]> => {

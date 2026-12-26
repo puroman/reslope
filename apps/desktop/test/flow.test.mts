@@ -69,7 +69,7 @@ it("listens on this computer only, for one address, and only for the return it w
 
 it("says how each sign-in ended, and stops listening", async () => {
   for (const [failure, step, more] of [
-    [{ reason: "declined" }, "declined"], [{ reason: "expired" }, "expired"], [{ reason: "signed-out" }, "expired"], [{ reason: "offline" }, "offline"],
+    [{ reason: "declined" }, "declined"], [{ reason: "expired" }, "expired"], [{ reason: "signed-out" }, "expired"], [{ reason: "offline" }, "offline"], [{ reason: "offline", status: 503 }, "offline", { status: 503 }],
     [{ reason: "busy", retryAfter: 60 }, "busy"], [{ reason: "storage" }, "storage"], [{ reason: "too-old", release: "0.3.0" }, "too-old", { release: "0.3.0" }],
     [{ reason: "wrong-account", account: { email: "ben@example.test" } }, "wrong-account", { account: "ben@example.test" }],
   ] as [Omit<Failure, "ok">, string, object?][]) {
@@ -90,7 +90,7 @@ it("says how each sign-in ended, and stops listening", async () => {
 it("undoes a sign-in whose session does not open or that cannot be stored, and says why", async () => {
   const full = async () => { throw new Error("The disk is full"); };
   for (const [open, step, more] of [
-    [async () => ({ ok: false, reason: "busy", retryAfter: 60 }), "busy"], [async () => ({ ok: false, reason: "offline" }), "offline"],
+    [async () => ({ ok: false, reason: "busy", retryAfter: 60 }), "busy"], [async () => ({ ok: false, reason: "offline" }), "offline"], [async () => ({ ok: false, reason: "offline", status: 503 }), "offline", { status: 503 }],
     [async () => ({ ok: false, reason: "signed-out" }), "expired"], [async () => ({ ok: false, reason: "too-old", release: "0.3.0" }), "too-old", { release: "0.3.0" }],
     [full, "storage"], [undefined, "storage"],
   ] as [Host["open"] | undefined, string, object?][]) {

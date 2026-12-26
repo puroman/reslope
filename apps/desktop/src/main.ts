@@ -96,6 +96,8 @@ async function start() {
   const troubles = new Map<string, Trouble>();
   /** Until when a server wants no more requests for a session, by its address. */
   const waits = new Map<string, number>();
+  /** The errors that servers answered with when they could not be used, by connection. */
+  const errors = new Map<string, number>();
   /** The accounts that a server did not sign in any more when the app last asked. */
   const expired = new Set<string>();
   /** On macOS the app goes on without its window, which is only hidden. Electron's isVisible() is also false for a window behind another one. */
@@ -103,7 +105,7 @@ async function start() {
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
   let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
-  let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
+  let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -313,12 +315,19 @@ async function start() {
     return result;
   }
 
+  /** Remembers the error that a server answered with, or that it gave no answer at all. */
+  function down(id: string, status?: number): SessionState {
+    if (status) errors.set(id, status);
+    else errors.delete(id);
+    return "down";
+  }
+
   /** Whether the server answers, and if so, which side is too old for the other. */
-  async function reached(baseUrl: string): Promise<SessionState> {
+  async function reached({ id, baseUrl }: Pick<Connection, "id" | "baseUrl">): Promise<SessionState> {
     // Another program can have its address.
     if (baseUrl === library.baseUrl && !hereAnswers()) return "down";
     const result = await checkServer(baseUrl, true, read);
-    return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
+    return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : down(id, result.status);
   }
 
   async function openSession({ id, baseUrl }: Pick<Connection, "id" | "baseUrl">, send: Send = fetchIn(partition({ id }, true))) {
@@ -351,13 +360,13 @@ async function start() {
     switch (result.reason) {
       // It lacks what the app asks for, which can also be because it is newer.
       case "too-old": {
-        const now = await reached(connection.baseUrl);
+        const now = await reached(connection);
         return now === "ready" ? "too-old" : now;
       }
       case "busy": case "storage": return result.reason;
       // Not by the person, who is asked above.
       case "signed-out": case "wrong-account": return "expired";
-      default: return "down";
+      default: return down(id, result.reason === "offline" ? result.status : undefined);
     }
   }
 
@@ -373,7 +382,7 @@ async function start() {
       // The app finds out here that a sign-in has ended, also of an account that nobody opens.
       if (failure?.reason === "signed-out" || failure?.reason === "wrong-account") {
         if (await sessionOf(id) === "expired") ownView.sendState(await state());
-      } else if (await reached(baseUrl) === "down") throw error;
+      } else if (await reached({ id, baseUrl }) === "down") throw error;
       return null;
     }
   }
@@ -399,6 +408,7 @@ async function start() {
   }
 
   async function state() {
+    const number = ++states;
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
@@ -406,7 +416,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(),
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(),
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
@@ -509,7 +519,7 @@ async function start() {
       const server: ServerView = createServerView(isolated, { ...current }, id === here ? herePartition : partition(current, kept), {
         inFront: () => server.view === front(),
         there: () => id !== here || hereAnswers(),
-        reached: () => reached(current.baseUrl),
+        reached: () => reached(current),
         session: () => id === here ? hereSession() : sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,
@@ -528,6 +538,7 @@ async function start() {
           if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);
           else troubles.delete(id);
+          if (trouble !== "down") errors.delete(id);
           if (server.view === shown) arrange();
           watchSidebar();
           void state().then(ownView.sendState);
@@ -579,7 +590,8 @@ async function start() {
       if (!(await servers.connections()).some(item => item.id === id)) return;
       // First, so that the next start removes it even if the list cannot be written now.
       await cleanUp.add(id, "remove");
-      await servers.remove(id);
+      // Another removal of it can have begun meanwhile.
+      if (!await servers.remove(id)) return;
       const forgotten = leave(id, finish(id, "remove"));
       try { await update(); } finally { await forgotten; }
     })());
@@ -834,8 +846,11 @@ else {
 function failed(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   console.error(message);
+  // The packed app has no console that somebody sees.
   if (message === "Unsupported connection list version") {
     dialog.showErrorBox(t("Reslope can’t open your list of servers"), t("A newer version of the app wrote it. Update the app, then start it again."));
+  } else if (message === "Invalid server URL") {
+    dialog.showErrorBox(t("Reslope can’t open this server"), t("The address after --server has to start with https://, for example https://team.example.test."));
   }
   app.exit(1);
 }
