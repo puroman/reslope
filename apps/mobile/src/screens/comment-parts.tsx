@@ -1,21 +1,24 @@
 import { participantTone } from "@reslope/contracts/directory";
 import { countText } from "@reslope/contracts/i18n";
-import type { CommentMessage, CommentThread } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, CommentMessage, CommentThread } from "@reslope/contracts/discussions/contracts";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { t } from "@/i18n";
 
 const tones = ["bg-avatar-0", "bg-avatar-1", "bg-avatar-2", "bg-avatar-3", "bg-avatar-4", "bg-avatar-5", "bg-avatar-6", "bg-avatar-7"];
-/** A quote can be long, and only one line of it is shown. */
-const oneLine = (text: string) => text.slice(0, 300).replace(/\s+/g, " ").trim();
+/** A quote can be long, and only one line of it is shown, without the characters that change the direction of what follows. */
+const oneLine = (text: string) => text.slice(0, 300).replace(/[\s\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
 
 /** The place in the artifact that a comment is about. Nothing if it is about all of it. */
-export function spotOf({ anchor, context }: CommentThread) {
+export function spotOf({ anchor, context }: Pick<CommentThread, "anchor"> & Partial<CommentThread>) {
   if (anchor.kind === "document") return;
   const quote = anchor.kind === "image" ? undefined : anchor.quote, excerpt: unknown = context?.excerpt;
   return oneLine(typeof excerpt === "string" ? excerpt : "") || oneLine(quote?.exact ?? "")
     || (anchor.kind === "pdf" ? t("Page {page}", { page: anchor.page }) : t("Part of the page"));
 }
+
+/** What a new comment is about, if that is not the whole artifact. */
+export const aboutOf = (anchor: CommentAnchor) => spotOf({ anchor }) ?? oneLine(anchor.filePath);
 
 /** Who wrote something. The reader has "(you)" behind the name, as on the web, so that nobody else can pass for them. */
 export function authorOf(message: CommentMessage | undefined, reader?: string | null) {

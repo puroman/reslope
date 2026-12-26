@@ -168,6 +168,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-unsent": { screen: <Reader state="comments-unsent" thread="split" text={written} sends />, data: comments({ send: async () => { throw new Error("No route"); } }) },
   "comments-no-reply": { screen: <Reader state="comments-no-reply" thread="split" text={written} sends />, data: comments({ send: async () => { throw new ArtifactApiError(403, "Replies are not allowed"); } }) },
   "comments-new": { screen: <Reader state="comments-new" text="Ready to go from my side." /> },
+  "comments-new-place": { screen: <Reader state="comments-new-place" text="Is this before or after refunds?" about="Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter" /> },
   "comments-new-unsent": { screen: <Reader state="comments-new-unsent" text="Ready to go from my side." sends />, data: comments({ create: async () => { throw new Error("No route"); } }) },
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
