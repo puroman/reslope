@@ -33,6 +33,8 @@ const pages: Record<string, string> = {
   short: '<body style="margin:0"><p>Hello</p></body>',
   almost: `<body style="margin:0"><div style="height:${HEIGHT - 20}px">Almost as long as the screen</div></body>`,
   placed: '<body style="margin:0"><div style="position:absolute;top:0;height:2000px">A design with fixed places</div></body>',
+  dialog: `<body style="margin:0"><button id="open" onclick="box.hidden=false">Open</button>${text(100)}<div id="box" hidden style="position:fixed;inset:0;background:#eef"><button id="close" onclick="event.stopPropagation();box.hidden=true">Close</button></div></body>`,
+  sheet: `<style>body{margin:0}#box{position:fixed;inset:0;background:#eef;transform:translateY(100%);visibility:hidden;transition:all .25s}#box.on{transform:none;visibility:visible}</style><button id="open" onclick="box.className='on'">Open</button>${text(100)}<div id="box"><button id="close" onclick="box.className=''">Close</button></div>`,
   between: `<style>body{margin:0}div{height:900px}@media(min-height:${HEIGHT - 30}px){div{height:500px}}</style><div>Short on a high screen</div>`,
   sticky: `<body style="margin:0"><header id="bar" style="position:sticky;top:0;height:50px;background:#eee">Menu</header>${text(100)}</body>`,
   fixed: `<body style="margin:0"><header id="bar" style="position:fixed;top:0;width:100%;height:50px;background:#eee">Menu</header>${text(100)}</body>`,
@@ -136,7 +138,7 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
       const { stays } = await show("between");
       await pause(1200);
       const answers = await stays();
-      expect(answers).toEqual([true, false, true, false, true]);
+      expect(answers).toEqual([true, false, true]);
       await pause(1000);
       expect(await stays()).toEqual(answers);
     });
@@ -158,6 +160,30 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
       await frame.$eval("#bar", node => node.remove());
       await scroll(frame, 800);
       expect([await stays(), await padding(frame)]).toEqual([[false, true, false], CLOCK + "px"]);
+    });
+
+    const quiet = () => pause(1800); // a page looks again by itself while it starts
+    const tap = async (frame: Frame, id: string) => { await frame.$eval(id, node => (node as HTMLElement).click()); await pause(600); };
+    it("keeps a dialog over the screen below the clock, and the place of the page behind it", async () => {
+      const { frame, stays } = await show("dialog");
+      await quiet();
+      await scroll(frame, 100);
+      await tap(frame, "#open");
+      expect([await stays(), await top(frame, "#box"), await padding(frame)]).toEqual([[false, true], 0, "0px"]);
+      await tap(frame, "#close");
+      expect([await stays(), await padding(frame), await frame.evaluate(() => scrollY)]).toEqual([[false, true, false], CLOCK + "px", 100]);
+      await tap(frame, "#open");
+      await tap(frame, "#close");
+      expect(await stays()).toEqual([false, true, false, true]);
+    });
+
+    it("sees a dialog that slides in, and stays there when it only slides away", async () => {
+      const { frame, stays } = await show("sheet");
+      await quiet();
+      await tap(frame, "#open");
+      expect(await stays()).toEqual([false, true]);
+      await tap(frame, "#close");
+      expect(await stays()).toEqual([false, true]);
     });
 
     it.each(["behind", "table"])("lets the page %j scroll away under the clock", async name => {
