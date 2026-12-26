@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { translatorFor } from "@reslope/contracts/i18n";
+import { DEFAULT_INLINE_BODY_MAX_BYTES } from "@reslope/contracts/upload-contract";
 import { UploadProblem } from "@reslope/ui/upload/core/problem";
 import { createUploads, type Published, type Upload, type UploadBrowser } from "@reslope/ui/upload/core/publish";
-import { digest, read, type Ask } from "./content";
+import { digest, read, type Artifact, type Ask } from "./content";
 
 export interface Creation {
   key: string;
@@ -34,6 +35,12 @@ export async function jobResult(ask: Ask, id: string, signal?: AbortSignal) {
 /** Only the first commit goes through publications. It makes the copy private even on a public-by-default server. */
 export async function publish(ask: Ask, accountId: string, upload: Upload, first: Creation | undefined,
   checkpoint: (job?: string) => Promise<void>, signal?: AbortSignal) {
+  const t = translatorFor("en");
+  const publication = (source: object) => JSON.stringify({ ...source, ...first?.metadata, visibility: "private", capabilities: upload.capabilities });
+  const inline = (name: string, content: string) => publication({ files: [{ path: name, encoding: "base64", content }] });
+  const single = first && upload.content.files[0];
+  // Each four available base64 characters hold three bytes. Count the actual metadata in UTF-8.
+  const inlineLimit = single ? 3 * Math.floor((DEFAULT_INLINE_BODY_MAX_BYTES - Buffer.byteLength(inline(single.file.name, ""))) / 4) : undefined;
   let dirty = false;
   const saved: UploadBrowser["saved"] = {
     get: name => first?.saved?.name === name ? first.saved.value : null,
@@ -47,11 +54,12 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
     let payload: BodyInit | undefined = body;
     if (first && commit) {
       const file = form?.file as File | undefined;
-      const source = file ? { files: [{ path: file.name, encoding: "base64", content: Buffer.from(await file.arrayBuffer()).toString("base64") }] }
-        : { upload_id: session };
+      if (file && inlineLimit !== undefined && file.size > inlineLimit) {
+        throw new UploadProblem("refused", t("The Office file {name} is too large for the first Send. The maximum is {limit} bytes.", { name: file.name, limit: inlineLimit }));
+      }
       path = "/api/v1/publications";
       headers = { ...headers, "content-type": "application/json" };
-      payload = JSON.stringify({ ...source, ...first.metadata, visibility: "private", capabilities: upload.capabilities });
+      payload = file ? inline(file.name, Buffer.from(await file.arrayBuffer()).toString("base64")) : publication({ upload_id: session });
     } else if (form) {
       payload = new FormData();
       for (const [name, value] of Object.entries(form)) payload.set(name, value);
@@ -62,10 +70,10 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
     if (answer.status === 507) throw new UploadProblem("refused", String(data?.error || "Insufficient space"));
     return { status: !data && answer.ok ? 0 : answer.status, data: data ?? {} };
   };
-  const uploads = createUploads({ send, saved, digest, account: () => accountId, now: Date.now,
-    newKey: () => first?.key ?? randomUUID(), wait: ms => wait(ms, signal) }, translatorFor("en"));
+  const uploads = createUploads({ send, saved, digest, inlineLimit, account: () => accountId, now: Date.now,
+    newKey: () => first?.key ?? randomUUID(), wait: ms => wait(ms, signal) }, t);
   const result = await uploads.publish(upload);
   const done = result && ("job" in result ? await jobResult(ask, result.job, signal) : result);
   if (!done?.slug || !done.versionId) throw new UploadProblem("unknown", "Missing publication result");
-  return done;
+  return done as Published & { kind?: Artifact["kind"] };
 }
