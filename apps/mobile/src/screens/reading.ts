@@ -109,9 +109,9 @@ export function createReading(ask: Ask, version?: string) {
     if (!answer) return;
     if (!answer.ok) return answer.reason === "missing" ? fail("missing") : wait(minute / 2);
     keep(answer.address);
-    // The person goes on with what is there. The new version comes with the first link that leads nowhere.
+    // The person goes on with what is there, and also with how it is shown. The new version comes with the first link that leads nowhere.
     replaced = answer.address.versionId !== address.versionId;
-    if (!replaced) set({ ...reading, address: answer.address });
+    if (!replaced) set({ ...reading, address: { ...answer.address, uses: address.uses } });
   }
 
   return {
@@ -144,12 +144,12 @@ export function createReading(ask: Ask, version?: string) {
     },
     /** Another version takes the place of the page as soon as the server has said where it is. Otherwise the page stays, and
         this gives what the server said. Nothing if the page went on by itself meanwhile. */
-    async choose(id: string, opens: (address: PreviewAddress) => boolean) {
+    async choose(id: string) {
       // The list still takes taps while it slides away. What brings the page back goes on.
       if (!reading.address) return;
       const answer = await question({ version: id });
       if (!answer) return;
-      if (answer.ok && opens(answer.address)) {
+      if (answer.ok) {
         version = id;
         again = false;
         return begin(answer);
