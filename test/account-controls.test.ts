@@ -226,17 +226,22 @@ it("saves who can open new artifacts at once, and shows no old value after a fai
   await choose("private");
   expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true } }]]);
   expect(host.textContent).toContain("Only you and administrators.");
-  change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences": refused });
+  change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
   await choose("inherit");
   expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null }]);
+  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save");
+  change({ "/me/sharing/preferences": refused });
+  await choose("private");
+  expect(calls).toHaveLength(2);
   expect(host.querySelector("#new-artifacts select")).toBeNull();
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save");
 });
 
 it("shows no value after a change without an answer until the server says what is true", async () => {
   const { change, timeUp } = await settings();
-  change({ "PUT /me/sharing/preferences": "none", "/me/sharing/preferences": "none" });
+  change({ "PUT /me/sharing/preferences": "none" });
   await choose("private");
+  change({ "/me/sharing/preferences": "none" });
   await timeUp();
   expect(host.querySelector("#new-artifacts select")).toBeNull();
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("No answer from the server.");
@@ -245,6 +250,19 @@ it("shows no value after a change without an answer until the server says what i
   change(nothing);
   await click("Try again");
   expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe("inherit");
+});
+
+it.each([
+  ["the audience", { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } }, {}],
+  ["back to the workspace default", { body: defaults }, {}],
+  ["the workspace", { body: { ...defaults, policy: { audience: "anyone", comments: true }, inherited: false } }, { "/me/sharing/preferences": { body: { defaultTenant: { id: "lab", name: "Lab", disabledAt: null }, tenants: [{}] } } }],
+])("saves nothing when another tab has changed %s, and shows that first", async (_what, own, elsewhere) => {
+  const { calls, change } = await settings({ "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "anyone", comments: true }, inherited: false } } });
+  change({ "/me/sharing/preferences?tenantId=studio": own, "/me/sharing/preferences?tenantId=lab": own, ...elsewhere });
+  await act(async () => host.querySelector<HTMLElement>("#new-artifacts [role=switch]")!.click());
+  expect(calls).toEqual([]);
+  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("changed somewhere else");
+  expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe(own.body.inherited ? "inherit" : own.body.policy.audience);
 });
 
 it("offers no choice while a shared library decides, and says when a shared folder does", async () => {

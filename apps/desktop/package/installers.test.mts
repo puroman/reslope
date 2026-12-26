@@ -1,13 +1,14 @@
 /** Opens what installers.mjs has made and compares it with the app inside: `bun run --cwd apps/desktop installers` does both. Nothing is installed. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, it } from "node:test";
 import sharp from "sharp";
-import { checkApp, linuxHome } from "./installers.mjs";
-import { inside } from "./package.mjs";
+import { linuxHome } from "./installers.mjs";
+import { checkApp, inside } from "./mac.mjs";
+import { developerIn, refused, withKeychain } from "./release-mac.mjs";
 import { checkSignature, contents } from "./sign.mjs";
 
 const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -41,6 +42,29 @@ it("has a disk image and a ZIP with the signed app as it was made", { skip: !mac
     assert.equal(readlinkSync(join(image, "Applications")), "/Applications");
     assert.deepEqual(checkSignature(join(image, "Reslope.app"), made), []);
   } finally { run("hdiutil", "detach", "-quiet", image); }
+  // No developer has signed them, so the check of a release must not let them through.
+  for (const path of [join(work, "zip/Reslope.app"), join(files, name + ".dmg")]) assert.match(refused(path) ?? "", /^Gatekeeper: rejected/);
+});
+
+// It changes the list of keychains for a moment, so never on the computer of a person.
+it("has the certificate in a keychain only while it signs, and takes none that is not from Apple", { skip: !mac || !process.env.GITHUB_ACTIONS }, async () => {
+  const at = (name: string) => join(work, name), program = at("program"), keychains = () => run("security", "list-keychains", "-d", "user"), before = keychains();
+  writeFileSync(at("request"), "[req]\nprompt = no\ndistinguished_name = name\nx509_extensions = use\n[name]\nCN = Developer ID Application: Nobody (AAAAAAAAAA)\n[use]\nkeyUsage = critical, digitalSignature\nextendedKeyUsage = critical, codeSigning\n");
+  run("/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config", at("request"), "-keyout", at("key"), "-out", at("certificate"));
+  run("/usr/bin/openssl", "pkcs12", "-export", "-inkey", at("key"), "-in", at("certificate"), "-passout", "pass:one", "-out", at("both"));
+  const both = readFileSync(at("both"), "base64"), used: string[] = [];
+  copyFileSync(join(inside(app).resources, "local/bin/keeper"), program);
+  await withKeychain(both, "one", async (keychain: string) => {
+    used.push(keychain);
+    assert.throws(() => developerIn(keychain), /^Error: DESKTOP_CERT_P12 has no valid certificates/);
+    const [, identity] = run("security", "find-identity", "-p", "codesigning", keychain).match(/\) ([\dA-F]{40}) "Developer ID Application: Nobody/)!;
+    run("codesign", "--sign", identity, "--keychain", keychain, "--force", "--timestamp=none", program);
+  });
+  assert.match(spawnSync("codesign", ["-dvv", program], { encoding: "utf8" }).stderr, /^Authority=Developer ID Application: Nobody \(AAAAAAAAAA\)$/m);
+  await assert.rejects(withKeychain(both, "two", async (keychain: string) => { used.push(keychain); }), /^Error: security import: /);
+  assert.equal(used.length, 1);
+  assert.ok(!existsSync(used[0]));
+  assert.equal(keychains(), before);
 });
 
 it("has a package with the app, its icon and its place in the menu", { skip: mac }, async () => {
@@ -81,9 +105,10 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
   const programs = (folder: string) => execFileSync("find", [".", "-type", "f", "-perm", "-100"], { cwd: folder, encoding: "utf8" }).split("\n").sort();
   assert.deepEqual(programs(home), programs(app));
   assert.ok(programs(home).includes("./reslope"));
-  assert.equal(realpathSync(join(tree, "usr/bin/reslope")), join(home, "reslope"));
+  assert.deepEqual(readdirSync(join(tree, "usr/bin")), ["reslope-app"]);
+  assert.equal(realpathSync(join(tree, "usr/bin/reslope-app")), join(home, "reslope"));
   const entry = readFileSync(join(share, "applications/reslope.desktop"), "utf8");
-  for (const line of ["Name=Reslope", "Exec=reslope", "Icon=reslope"]) assert.ok(entry.split("\n").includes(line), line);
+  for (const line of ["Name=Reslope", "Exec=reslope-app", "Icon=reslope"]) assert.ok(entry.split("\n").includes(line), line);
   const icons = join(share, "icons/hicolor");
   for (const folder of readdirSync(icons).filter(folder => folder !== "scalable")) {
     const { width, height } = await sharp(join(icons, folder, "apps/reslope.png")).metadata();
