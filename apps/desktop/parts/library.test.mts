@@ -7,8 +7,8 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, afterEach, before, it } from "node:test";
-import electron from "electron";
 import type { LocalState } from "../src/local/watch";
+import { quietElectron } from "./quiet-electron.mts";
 
 /** A short path, so that the sockets are in it too, and go with it. */
 const temporary = realpathSync(mkdtempSync("/tmp/reslope-")), parts = join(import.meta.dirname, "dist/local");
@@ -47,7 +47,7 @@ const written = (data: string) => { try { return readFileSync(join(data, "log.tx
 function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_000 }: { from?: string; pauses?: string; rival?: number } = {}) {
   mkdirSync(data, { recursive: true });
   const earlier = written(data).length;
-  const child = spawn(String(electron), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: temporary, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(quietElectron(), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: temporary, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
   const states: LocalState[] = [], proofs: string[] = [], pid = child.pid!;
   let cookie = "", errors = "", at = 0;
   seen.add(pid);

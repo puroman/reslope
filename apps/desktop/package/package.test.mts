@@ -140,7 +140,7 @@ it("runs a library with the parts inside, without a switch, and lets a connected
       for (const part of ["bin/keeper", "bin/bun"]) assert.ok(commands.some(line => line.includes(join(inside(tried).resources, "local", part))), part + " is not from the app\n" + commands.join("\n"));
       if (first) {
         const { agents: [{ text }] } = await app.ask<{ agents: { text: string }[] }>("run", 0, `reslope.connectAgent("claude").then(() => reslope.library())`), { start } = wordsOf(text, profile);
-        assert.equal(start[0], join(inside(tried).resources, "local/bin/bun"));
+        assert.equal(start[2], join(inside(tried).resources, "local/bin/bun"));
         const project = makeProject(join(profile, "project"), "tsconfig.json");
         agent = await startAgent(start, { cwd: project.folder });
         assert.ok(!project.ran());

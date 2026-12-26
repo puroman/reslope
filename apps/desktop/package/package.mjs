@@ -57,7 +57,8 @@ export async function pack({ test = false } = {}) {
       electronVersion: devDependencies.electron, download: { checksums: await json(join(root, "node_modules/electron/checksums.json")) },
       appBundleId: identifier, appVersion: version, icon: mac ? join(work, "icon.icns") : undefined, extraResource: parts,
       // Without it macOS also installs an older app when the list says that it is a newer one.
-      extendInfo: mac ? { ElectronSquirrelPreventDowngrades: true } : undefined,
+      // The one for tests has no place in the Dock and does not come to the front (parts/quiet-electron.mts).
+      extendInfo: mac ? { ElectronSquirrelPreventDowngrades: true, ...test && { LSUIElement: true } } : undefined,
       osxSign: mac && await signing("-", work),
       // Electron's own terms lie beside the app, and there nobody would keep them.
       afterCopyExtraResources: [async ({ buildPath }) => {
