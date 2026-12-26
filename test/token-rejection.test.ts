@@ -33,7 +33,7 @@ it.each([false, true])("a saved personal key identifies its owner (short = %s)",
 });
 
 it("the command line recognizes each token that this server does not accept", async () => {
-  const refusal = (token: string) => new ReslopeClient({ baseUrl: home, token, fetch: async (url, init) => account(new Request(url, init)) }).refusal();
+  const refusal = (token: string) => new ReslopeClient({ baseUrl: home, token, fetch: async (url, init) => account(new Request(url, init)) }).standing().then(({ refused }) => refused);
   const { owner, secret, id } = await issue();
   expect(await refusal(secret)).toBeNull();
   await revokePublishToken(id, owner.id);
