@@ -31,7 +31,7 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
   const progress = ({ percent, problem }: Upload) => problem ? t(problems[problem]) : percent === 100 ? t("Processing image…") : t("Uploading {percent}%", { percent });
   return <>
     {imageRefusal && <p role="alert" className={cn("comment-error basis-full px-2", errorText)}>{t(refusals[imageRefusal])}</p>}
-    {images.length + uploads.length > 0 && <div className="my-2 flex basis-full flex-wrap gap-2 px-1">
+    {images.length + uploads.length > 0 && <div className="my-2 flex basis-full flex-wrap gap-2 px-1 max-sm:max-h-[calc(var(--comment-viewport-height,100dvh)*.2)] max-sm:overflow-auto max-sm:pt-2">
       {images.map(image => <div key={image.id} className="comment-upload-item relative pointer-coarse:grid pointer-coarse:grid-cols-[auto_44px] pointer-coarse:items-start pointer-coarse:gap-1">
         <CommentImage attachment={image} endpoint={endpoint} shareToken={shareToken} />
         {resized.includes(image.id) && <small role="status" className={cn("mt-1 block max-w-28 text-muted-foreground pointer-coarse:col-span-full pointer-coarse:row-start-2", microText)}>{t("Made smaller to fit the limit")}</small>}
