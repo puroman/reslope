@@ -251,50 +251,26 @@ it("the orphan sweep leaves the files of an open upload alone", async () => {
   expect((await commit(id)).status).toBe(201);
 });
 
-describe("several files for a single page", () => {
-  const page = () => createSite({ mode: "paste", html: "<title>t</title>before" }, {}, testAudit());
-  const versions = async (id: string) => (await rbacQuery("SELECT id FROM versions WHERE site_id=$1 ORDER BY created_at", [id])).map(row => row.id);
-
-  it("are refused, and nothing of the upload stays", async () => {
-    const { site, version } = await page(), id = await uploaded({ slug: site.slug });
-    expect((await put(id, "app.css", "body{}")).status).toBe(200);
-    const refused = await commit(id);
-    expect(refused.status).toBe(400);
-    expect((await refused.json()).error).toContain("shape cannot change");
-    expect(await versions(site.id)).toEqual([version.id]);
-    expect((await getSiteView(site.slug))!.version.id).toBe(version.id);
-    expect(await getUploadSession(id)).toBeNull();
-    expect(await getPublisher().list(site.id, id)).toEqual([]);
-    expect(await publishedPage(site.slug)).toContain("before");
-  });
-
-  it("are refused from an agent too", async () => {
-    const { site, version } = await page(), id = await uploaded({ slug: site.slug });
-    await put(id, "app.css", "body{}");
-    await expect(commitFromMcp(new Request(`${origin}/mcp`, { method: "POST", headers: token }), id)).rejects.toThrow("shape cannot change");
-    expect(await versions(site.id)).toEqual([version.id]);
-  });
-
-  it("stay after an edit, a patch and a rollback when an earlier server took them", async () => {
-    const files = [["index.html", "<title>t</title>before"], ["app.css", "body{}"]].map(([relpath, text]) => ({ relpath, bytes: Buffer.from(text) }));
-    const { site, version } = await createSite({ mode: "folder", files }, {}, testAudit());
-    await rbacQuery("UPDATE sites SET kind='single' WHERE id=$1", [site.id]);
-    // A file that arrived during the commit is not in the count.
-    await rbacQuery("UPDATE versions SET file_count=1 WHERE id=$1", [version.id]);
-    const kept = async () => {
-      const { site: { id }, version } = (await getSiteView(site.slug))!;
-      expect(version.fileCount).toBe(2);
-      expect((await getPublisher().list(id, version.id)).sort()).toEqual(["app.css", "index.html"]);
-      return version.id;
-    };
-    await editSite(site.slug, { content: "<title>t</title>after" }, testAudit());
-    expect(await publishedPage(site.slug)).toContain("after");
-    const edited = await kept();
-    await editSite(site.slug, { edits: [{ old_str: "after", new_str: "later" }], path: "index.html" }, testAudit(), edited);
-    expect(await publishedPage(site.slug)).toContain("later");
-    await kept();
-    await rollbackTo(site.slug, version.id, testAudit());
-    expect(await publishedPage(site.slug)).toContain("before");
-    expect((await getPublisher().list(site.id, (await getSiteView(site.slug))!.version.id)).length).toBe(2);
-  });
+it("an edit, a patch and a rollback keep the other files of a single page", async () => {
+  const { site } = await createSite({ mode: "paste", html: "<title>t</title>before" }, {}, testAudit());
+  const id = await uploaded({ slug: site.slug });
+  await put(id, "app.css", "body{}");
+  expect((await commit(id)).status).toBe(201);
+  // A file that arrived during the commit is not in the count.
+  await rbacQuery("UPDATE versions SET file_count=1 WHERE id=$1", [id]);
+  const kept = async () => {
+    const { site: { kind }, version } = (await getSiteView(site.slug))!;
+    expect([kind, version.fileCount]).toEqual(["single", 2]);
+    expect((await getPublisher().list(site.id, version.id)).sort()).toEqual(["app.css", "index.html"]);
+    return version.id;
+  };
+  await editSite(site.slug, { content: "<title>t</title>after" }, testAudit());
+  expect(await publishedPage(site.slug)).toContain("after");
+  const edited = await kept();
+  await editSite(site.slug, { edits: [{ old_str: "after", new_str: "later" }], path: "index.html" }, testAudit(), edited);
+  expect(await publishedPage(site.slug)).toContain("later");
+  await kept();
+  await rollbackTo(site.slug, edited, testAudit());
+  expect(await publishedPage(site.slug)).toContain("after");
+  await kept();
 });

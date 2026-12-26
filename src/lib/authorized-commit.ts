@@ -4,7 +4,7 @@ import { config } from "@/lib/config";
 import type { StagedForkData } from "@/lib/data/fork";
 import { rbacTransaction } from "@/lib/db";
 import { connectionLives } from "@/lib/db-accounts";
-import { BadRequestError, SourceChangedError } from "@/lib/errors";
+import { SourceChangedError } from "@/lib/errors";
 import { toSite, type InsertAuditInput, type InsertSiteInput, type InsertVersionInput, type VersionCommit } from "@/lib/metadata-model";
 import { translateSlugConflict, writePublicationCreation, writePublicationVersion } from "@/lib/publication-commit";
 import type { Permission } from "@/lib/rbac";
@@ -74,10 +74,6 @@ export async function commitAuthorizedVersion(id: string, version: InsertVersion
   const action = version.official ? "site.version.official.manage" : audit.action === "rollback" ? "site.version.rollback" : "site.content.edit";
   return withPermissionCommit<VersionCommit>(request, id, action, async (q, site, session, viewerEdit) => {
     if (expected && expected !== site.currentVersionId) return "stale";
-    // An edit of a single page writes one file, so the others would be lost. A rollback brings back what was there.
-    if (site.kind === "single" && version.source === "upload" && version.fileCount > 1) {
-      throw new BadRequestError("A site's shape cannot change: this is a single-file site, so the new version must also be a single HTML file");
-    }
     await audit.authorizeCommit?.(site, session);
     await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session), keepCapabilities: viewerEdit });
     return "applied";
