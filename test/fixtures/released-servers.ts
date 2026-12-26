@@ -45,10 +45,12 @@ export type ReleasedServer = Awaited<ReturnType<typeof startRelease>>;
 
 /** The real server of a release with a database, files and an address of its own. */
 export async function startRelease(release: string, dir: string, databaseUrl?: string) {
-  const [entry, port, database] = await Promise.all([build(release, dir), freePort(), disposableDatabase(databaseUrl)]);
-  const base = `http://127.0.0.1:${port}`;
+  const entry = await build(release, dir), database = await disposableDatabase(databaseUrl);
+  let api: Awaited<ReturnType<typeof startApi>> | undefined;
+  const stop = async () => { try { await api?.stop(); } finally { await database.close(); } };
   try {
-    const api = await startApi({
+    const port = await freePort(), base = `http://127.0.0.1:${port}`;
+    api = await startApi({
       NODE_ENV: "production", RESLOPE_API_HOST: "127.0.0.1", RESLOPE_API_PORT: String(port), RESLOPE_PUBLIC_URL: base,
       RESLOPE_DATABASE_URL: database.url, RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: join(dir, "data"),
       RESLOPE_CREATE_POLICY: "login", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_RATE_LIMIT: "off",
@@ -57,11 +59,9 @@ export async function startRelease(release: string, dir: string, databaseUrl?: s
       RESLOPE_OIDC_ISSUER: "https://login.example.test", RESLOPE_OIDC_CLIENT_ID: "released", RESLOPE_OIDC_CLIENT_SECRET: randomBytes(24).toString("hex"),
     }, entry);
     const { actors } = await seedFeedFixture(database.pool);
-    return { release, base, actors, database, log: api.log, async stop() {
-      try { await api.stop(); } finally { await database.close(); }
-    } };
+    return { release, base, actors, database, stop };
   } catch (error) {
-    await database.close();
+    await stop();
     throw error;
   }
 }

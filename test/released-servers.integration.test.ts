@@ -37,10 +37,9 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
   }, 240_000);
   afterAll(async () => {
     vi.unstubAllEnvs();
-    try { await Promise.allSettled(Object.values(servers).map(server => server.stop())); }
-    finally {
-      try { await postgres?.close(); } finally { rmSync(dir, { recursive: true, force: true }); }
-    }
+    const stopped = await Promise.allSettled(Object.values(servers).map(server => server.stop()));
+    try { await postgres?.close(); } finally { rmSync(dir, { recursive: true, force: true }); }
+    for (const result of stopped) if (result.status === "rejected") throw result.reason;
   }, 60_000);
 
   async function reslope(server: ReleasedServer, account: "owner" | "team", ...args: string[]) {
@@ -67,7 +66,7 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
     // Other content, because the same update again only returns the first answer.
     writeFileSync(page, "<!doctype html><title>Tide</title><p>Too late</p>");
     expect((await reslope(server, "owner", "update", slug, page, "--expected-version", first)).code).toBe(4);
-    expect((await reslope(server, "team", "info", slug)).code).not.toBe(0);
+    expect(JSON.parse((await reslope(server, "team", "info", slug)).err)).toMatchObject({ error: { code: "not_found" } });
   });
 
   it.each(roles)("an app is told whether it can work with the server: %s", async role => {
@@ -109,7 +108,9 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
     const [leaving, staying] = [people.filter(({ account }) => account === "team"), people.filter(({ account }) => account === "owner")];
     for (const { id, call } of leaving) {
       expect(await app.requests.signOut(id)).toMatchObject({ ok: true });
-      await expect(call("/api/v1/auth/me")).rejects.toBeInstanceOf(RequestError);
+      const refused = await call("/api/v1/auth/me").catch(error => error);
+      expect(refused).toBeInstanceOf(RequestError);
+      expect(refused.failure).toEqual({ ok: false, reason: "signed-out" });
     }
     await Promise.all(staying.map(works));
     for (const { server, account, title } of leaving) {
