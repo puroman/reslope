@@ -1,0 +1,50 @@
+import { ArtifactApiError, createArtifactClient } from "@reslope/client";
+import { RequestError } from "@reslope/connections/requests";
+import type { CommentScope } from "@reslope/contracts/discussions/contracts";
+import { scopeQuery } from "@reslope/ui/comments/core/view";
+import { fetchFor } from "@/accounts";
+import { readBytes } from "@/answer";
+import { within } from "@/artifacts";
+import { readAccess, readReplies, readThread, readThreads, readUnread } from "@/comment-answers";
+import type { CommentServer, Library } from "@/data";
+
+/** 30 comments with their first replies, each at most 10,000 characters long. */
+const answerSize = 8 * 1024 * 1024;
+
+/** The comments of one artifact on its server, until the signal ends. A refused question rejects with its HTTP status. */
+export function commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer {
+  const artifact = `${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/comments`;
+
+  async function asked<T>(work: (signal: AbortSignal) => Promise<T>) {
+    try { return await within(20_000, signal, work); } catch (error) {
+      // Nobody is signed in any more, which no server had to say.
+      if (error instanceof RequestError && error.failure.reason === "signed-out") throw new ArtifactApiError(401, "Signed out");
+      throw error;
+    }
+  }
+  const ask = <T>(path: string, read: (said: unknown) => T, query: Record<string, string> = {}, body?: object) => asked(async stop => {
+    const response = await fetchFor(library.id)(`${artifact}${path}?${new URLSearchParams(query)}`.replace(/\?$/, ""), {
+      signal: stop, headers: { accept: "application/json", ...(body && { "content-type": "application/json" }) }, ...(body && { method: "POST", body: JSON.stringify(body) }),
+    });
+    if (response.status !== 200) throw new ArtifactApiError(response.status, "The server refused a question about comments");
+    // One that is too long comes back empty, which is no JSON.
+    return read(JSON.parse(new TextDecoder().decode(await readBytes(response, answerSize))));
+  });
+  const thread = (id: string) => `/${encodeURIComponent(id)}`;
+  const history = ({ versionId }: CommentScope) => ({ versionId, history: "true" });
+
+  return {
+    who: () => asked(async stop => {
+      const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+      const { siteId, userId } = (await client.artifact(slug, { controls: "reader", signal: stop })).discussion ?? {};
+      if (!siteId || !userId) throw new ArtifactApiError(404, "The server names no discussion");
+      return { siteId, userId };
+    }),
+    access: scope => ask("/permissions", readAccess, scopeQuery(scope)),
+    list: ({ query }, cursor) => ask("", readThreads, { ...query, ...(cursor && { cursor }) }),
+    thread: id => ask(thread(id), readThread),
+    replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
+    unread: scope => ask("/unread", readUnread, history(scope)),
+    markRead: (scope, readerId, read) => ask("/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
+  };
+}

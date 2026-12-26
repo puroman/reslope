@@ -1,0 +1,65 @@
+import type { CommentAnchor, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentServer } from "@/data";
+
+const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
+const me = "alex", scope = { siteId: "report", versionId: "v4", entry: { kind: "main" } } as const;
+
+type Said = [author: string, age: number, text: string];
+interface Sample { id: string; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[] }
+/** Those of the prototype's report. */
+const samples: Sample[] = [
+  { id: "vienna", spot: "Central Europe", unread: true, said: [["Sam Okafor", 25 * minute, "@Alex does this include the Vienna office?"]] },
+  { id: "split", spot: "Net revenue closed at $4.82M", unread: true, said: [
+    ["Priya Nair", 2 * hour, "Can we split expansion from new business here? The board will ask which one moved."],
+    ["You", hour, "Yes. I will put both numbers in this line."],
+    ["Priya Nair", 40 * minute, "@Alex thanks. Rounded to one decimal is enough."],
+  ] },
+  { id: "board", said: [["Jonas Weber", day, "Can this go to the board on Friday? If so, let’s settle the open numbers first."]] },
+  { id: "cycle", spot: "41 days", said: [["Mei Tanaka", day + hour, "The approval step alone is nine of these days."], ["Jonas Weber", day + minute, "I can show that as its own bar."]] },
+  { id: "title", spot: "Monthly revenue, thousand dollars", resolved: ["You", 2 * day], said: [["Lena Fischer", 3 * day, "Say the currency in the title, not on every bar."], ["You", 2 * day, "Done in version 3."]] },
+  { id: "plan", spot: "9% above plan", resolved: ["Priya Nair", 5 * day], said: [["Priya Nair", 6 * day, "Which plan is this, the one from March?"], ["You", 5 * day, "Yes, the approved one from March."]] },
+];
+
+const idOf = (name: string) => name === "You" ? me : name.toLowerCase().replace(" ", "-");
+const nameOf = (name: string) => name === "You" ? "Alex Morgan" : name;
+
+function thread({ id, spot, resolved, said }: Sample): CommentThreadDetail {
+  const now = Date.now(), createdAt = now - said[0]![1], base = { schemaVersion: 1, filePath: "index.html" } as const;
+  const anchor: CommentAnchor = spot ? { ...base, kind: "html", selector: "p", quote: { exact: spot }, viewport: { width: 390, height: 844 } } : { ...base, kind: "document" };
+  const items = said.map(([author, age, body], place): CommentMessage => ({
+    id: `${id}-${place}`, threadId: id, isRoot: !place, revision: 1, createdAt: now - age, editedAt: null, authorUserId: idOf(author), authorDisplayName: nameOf(author),
+    content: { state: "visible", body, mentions: body.startsWith("@Alex") ? [{ userId: me, label: "Alex", start: 0, end: 5 }] : [] },
+  }));
+  return {
+    space: { ...scope, id: "main", createdAt },
+    thread: {
+      id, revision: 1, createdAt, spaceId: "main", createdBy: idOf(said[0]![0]), updatedAt: items.at(-1)!.createdAt, anchor,
+      context: { schemaVersion: 1, excerpt: spot ?? null, originalFilePath: null, rendition: null, assetIds: [] },
+      resolution: resolved ? { status: "resolved", resolvedBy: idOf(resolved[0]), resolvedByDisplayName: nameOf(resolved[0]), resolvedAt: now - resolved[1] } : { status: "open" },
+    },
+    messages: { items, nextCursor: null }, permissions: { canReply: true, canResolve: true, canReopen: true, messages: {} },
+  };
+}
+
+/** Answers from memory. `none`: nobody has commented yet. */
+export function sampleComments({ none = false } = {}): CommentServer {
+  const threads = none ? [] : samples.map(thread), read = new Set<string>();
+  const fresh = none ? [] : samples.filter(({ unread }) => unread).map(({ id, said }) => ({ id: `${id}-${said.length - 1}`, threadId: id, createdAt: Date.now() - said.at(-1)![1] }));
+  const left = () => ({ initialized: true, since: Date.now() - day, snapshotAt: Date.now(), hasMore: false, messages: fresh.filter(({ id }) => !read.has(id)) });
+  const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
+  return {
+    who: async () => ({ siteId: scope.siteId, userId: me }),
+    access: async () => ({
+      canRead: true, canCreate: true, canReply: true, canAggregate: false, canManageSettings: false, canModerate: false, canResolveAny: true,
+      userId: me, isAuthenticated: true, needsLogin: false, canReadVersions: true,
+    }),
+    list: async ({ query }) => ({ items: all(query.status), nextCursor: null, total: all(query.status).length, counts: { open: all("open").length, resolved: all("resolved").length } }),
+    thread: async id => threads.find(each => each.thread.id === id)!,
+    replies: async () => ({ items: [], nextCursor: null, permissions: {} }),
+    unread: async () => left(),
+    async markRead(_scope, _userId, { messageIds = [] }) {
+      messageIds.forEach(id => read.add(id));
+      return left();
+    },
+  };
+}

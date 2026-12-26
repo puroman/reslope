@@ -1,7 +1,10 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
+import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
+import type { DiscussionSource } from "@reslope/ui/comments/core/feed";
+import type { ReadMark, Unread } from "@reslope/ui/comments/core/unread";
 import { createContext, useContext } from "react";
 import type { Send } from "@/answer";
 
@@ -121,6 +124,16 @@ export interface Version {
 /** Whom an artifact's link lets in. People can be invited besides, which the server does not tell a reader. */
 export type Audience = SharingPolicy["audience"];
 
+/** The comments of one artifact on its server: its own discussion, not those of its share links. A refused question rejects with an error
+    that has the HTTP `status`. Names are safe to show. Texts are as people wrote them. */
+export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies"> {
+  /** What the server calls the artifact, and the person who reads. */
+  who(): Promise<{ siteId: string; userId: string }>;
+  unread(scope: CommentScope): Promise<Unread>;
+  /** Records what this person has read, and gives the rest. */
+  markRead(scope: CommentScope, userId: string, read: ReadMark): Promise<Unread>;
+}
+
 /** A folder in which this person has put artifacts. Everybody has their own. */
 export interface Folder {
   id: string;
@@ -185,6 +198,8 @@ export interface Data {
   readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
   /** Who can open the artifact, or `undefined` if the server does not say it now. Never throws. */
   readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined>;
+  /** Asks nothing by itself. The signal ends what is on its way. */
+  commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer;
   /** Opens a page in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */

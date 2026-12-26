@@ -1,4 +1,5 @@
 import type { Artifact, Data, Library, Version, Where } from "@/data";
+import { sampleComments } from "@/samples/comments";
 
 /** The servers of the approved prototype. */
 export const servers = {
@@ -102,6 +103,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   sendFor: () => async () => { throw new Error("There is no server"); },
   readVersions: async () => ({ ok: true, versions: versions() }),
   readAudience: async () => "tenant",
+  commentServer: () => sampleComments(),
   openInBrowser() {},
   openLink() {},
 };
