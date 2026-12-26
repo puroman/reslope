@@ -4,6 +4,7 @@ import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
+import { Again } from "./again";
 import { Picture } from "./picture";
 import { Round } from "./round";
 import { fit, zoom, type Place, type Point, type Size } from "./zoom";
@@ -19,12 +20,13 @@ export interface FullPictureProps {
 
 /** One picture over the whole screen, also over a sheet. Two fingers make it larger, one moves it, and two taps do both. */
 export function FullPicture({ onClose, ...picture }: FullPictureProps) {
-  const { top } = useSafeAreaInsets(), [room, setRoom] = useState<Size>();
+  const { top } = useSafeAreaInsets(), [room, setRoom] = useState<Size>(), [failed, setFailed] = useState(false);
   return (
     <Modal animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <View collapsable={false} onAccessibilityEscape={onClose} onLayout={({ nativeEvent: { layout: { width, height } } }) => setRoom({ width, height })} className="flex-1 bg-background">
-          {room && <Zoomed key={`${room.width} ${room.height}`} {...picture} room={room} />}
+          {failed ? <View className="flex-1 justify-center"><Again text={t("Picture")} onPress={() => setFailed(false)} /></View>
+            : room && <Zoomed key={`${room.width} ${room.height}`} {...picture} room={room} onError={() => setFailed(true)} />}
           <View className="absolute right-4" style={{ top: top + 8 }}><Round icon="close" label={t("Close")} onPress={onClose} /></View>
         </View>
       </GestureHandlerRootView>
@@ -32,7 +34,7 @@ export function FullPicture({ onClose, ...picture }: FullPictureProps) {
   );
 }
 
-function Zoomed({ address, label, size, room }: Omit<FullPictureProps, "onClose"> & { room: Size }) {
+function Zoomed({ address, label, size, room, onError }: Omit<FullPictureProps, "onClose"> & { room: Size; onError: () => void }) {
   const fitted = fit(size, room), density = PixelRatio.get();
   // An iPhone keeps only as many pixels as the place of a picture has. So it is laid out with all of its own and drawn smaller.
   const drawn = Math.max(fitted.width, size.width / density), layout = { width: drawn, height: drawn * size.height / size.width }, most = Math.max(4, drawn / fitted.width);
@@ -49,6 +51,8 @@ function Zoomed({ address, label, size, room }: Omit<FullPictureProps, "onClose"
   });
   const taps = useTapGesture({
     numberOfTaps: 2,
+    // From the first tap to the end of the second. Without it two quick drags count too.
+    maxDistance: 30,
     onActivate: ({ x, y }) => {
       const at = { x: x - room.width / 2, y: y - room.height / 2 }, now = place.get();
       place.set(withTiming(zoom(now, now.scale > 1 ? 0 : 2.5, at, at, fitted, room, most)));
@@ -58,7 +62,7 @@ function Zoomed({ address, label, size, room }: Omit<FullPictureProps, "onClose"
   return (
     <GestureDetector gesture={useSimultaneousGestures(pinch, pan, taps)}>
       <View collapsable={false} accessible accessibilityRole="image" accessibilityLabel={label} className="flex-1 items-center justify-center overflow-hidden">
-        <Animated.View style={[{ flexShrink: 0 }, layout, look]}><Picture address={address} resizeMethod="none" style={{ width: "100%", height: "100%", backgroundColor: "#ffffff" }} /></Animated.View>
+        <Animated.View style={[{ flexShrink: 0 }, layout, look]}><Picture address={address} resizeMethod="none" onError={onError} style={{ width: "100%", height: "100%", backgroundColor: "#ffffff" }} /></Animated.View>
       </View>
     </GestureDetector>
   );

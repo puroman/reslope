@@ -1,6 +1,6 @@
 import { BottomSheet, Button, Host, HStack, Image, Menu, RNHostView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import { accessibilityAddTraits, accessibilityLabel, buttonBorderShape, buttonStyle, controlSize, disabled, font, foregroundStyle, frame, ignoreSafeArea, lineLimit, menuOrder, menuStyle, padding, presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, type PresentationDetent } from "@expo/ui/swift-ui/modifiers";
-import { useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from "react";
+import { useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Dimensions, Keyboard, Platform, ScrollView, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
@@ -27,8 +27,8 @@ export interface SheetProps {
   over?: { onBack: () => void; back: string; content: ReactNode; button?: { label: string; onPress: () => void; busy?: boolean } };
   /** A short message over the bottom of what a resizable sheet holds. It would lie behind the sheet on the page. */
   message?: ReactNode;
-  /** What came to the top of a resizable sheet through its person. For each new one it scrolls there. */
-  top?: string;
+  /** What a resizable sheet holds scrolls with this. */
+  scroll?: Ref<ComponentRef<typeof ScrollView>>;
   testID?: string;
   children: ReactNode;
 }
@@ -53,10 +53,9 @@ function Footer({ children }: { children: ReactNode }) {
 }
 
 /** The system's sheet over the bottom of the page. Keep it drawn while it is closed, so that it can slide away. */
-export function Sheet({ open, onClose, title, count, button, resizable, footer, over, message, top, testID, children }: SheetProps) {
+export function Sheet({ open, onClose, title, count, button, resizable, footer, over, message, scroll, testID, children }: SheetProps) {
   const colors = useColors();
-  const { height } = useWindowDimensions(), list = useRef<ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => { if (top) list.current?.scrollTo({ y: 0 }); }, [top]);
+  const { height } = useWindowDimensions();
   const start = resizable === "full" ? "large" : half;
   const [detent, setDetent] = useState<PresentationDetent>(start);
   const [wasOpen, setWasOpen] = useState(open);
@@ -102,7 +101,7 @@ export function Sheet({ open, onClose, title, count, button, resizable, footer, 
               <View testID={testID} collapsable={false} className="flex-1">
                 {/* The list lies outside the flow. Otherwise its full height becomes the least height of the sheet. */}
                 <View className="flex-1">
-                  <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll ref={list} footer={Boolean(footer)}>{children}</SheetScroll></View>
+                  <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll ref={scroll} footer={Boolean(footer)}>{children}</SheetScroll></View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
                   {message}
                 </View>
