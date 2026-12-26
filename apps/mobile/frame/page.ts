@@ -45,7 +45,7 @@ const request = ((asked: string, { body, headers, signal }: RequestInit = {}) =>
   const op = operations[asked.replace(/^\/api\/v1\/artifacts\/[^/?]+|\?.*$/g, "")], sent = new Headers(headers);
   if (!op) throw new TypeError("The app does not do this");
   // The app would not even read it.
-  if (op === "publish" && String(body).length > downloadLimits.maxBytes) return resolve(Response.json({ code: "quota_exceeded", error: "The app publishes at most 10 MB of text" }, { status: 413 }));
+  if (op === "publish" && new Blob([String(body)]).size > downloadLimits.maxBytes) return resolve(Response.json({ code: "quota_exceeded", error: "The app publishes at most 10 MB of text" }, { status: 413 }));
   let events: ReadableStreamDefaultController | undefined;
   const id = tell({ op, ...body != null && { body: JSON.parse(String(body)) }, ...op === "write" && { binding: sent.get(dataPageWriteHeader), key: sent.get("idempotency-key") } });
   const done = () => { calls.delete(id); signal?.removeEventListener("abort", stop); };

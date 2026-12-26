@@ -55,7 +55,7 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
   const opened = useRef(false);
   /** The server is asked for another version. The page waits below, in case that does not open. */
   const [choosing, setChoosing] = useState(false), seen = shown && !choosing;
-  const { answer, audience, again, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
+  const { answer, audience, doubt, again, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
   // Without the page there is nothing to choose a version for. A new one has taken its place then, or comes.
   if (list && !there) setList(false);
   if (talk && !there) setTalk(false);
@@ -64,7 +64,7 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
   if (open && said && !said.waits) setSaid(undefined);
   const say = (text: string, waits?: boolean) => setSaid({ text, key: Date.now(), waits });
   // The plain link always opens the newest version, whatever that is by then. An older or the official one has its own.
-  const named = (known ? !known.current || known.official : chosen) && address?.versionId, page = `/s/${encodeURIComponent(slug)}${named ? `?version=${encodeURIComponent(named)}` : ""}`;
+  const named = (doubt || (known ? !known.current || known.official : chosen)) && address?.versionId, page = `/s/${encodeURIComponent(slug)}${named ? `?version=${encodeURIComponent(named)}` : ""}`;
   // The server offers a document as a download only if it could not make pages of it.
   const uses = address?.uses ?? [], unreadable = kind === "document" && uses.includes("downloads"), edges = seen && !unreadable ? colors : undefined;
   // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
@@ -138,7 +138,7 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
         </View>
       )}
       {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={tagOf(known)} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-        comments={comments} open={open} setOpen={now => { opened.current = true; setOpen(now); }} onComments={() => setTalk(true)} onVersions={() => setList(true)} onLeave={onLeave} />}
+        comments={comments} open={open} setOpen={now => { opened.current = true; setOpen(now); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
       <Comments library={library} comments={comments} open={talk} onClose={() => setTalk(false)} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
       <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />

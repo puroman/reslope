@@ -9,7 +9,7 @@ import { __setSafeFetchTransportForTests } from "@/lib/safe-fetch";
 import { closeSiteEventsForTests, notifySiteVersion } from "@/lib/site-events";
 import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { createRequests, type SessionCookie } from "@reslope/connections/requests";
+import { createRequests, RequestError, type SessionCookie } from "@reslope/connections/requests";
 import { createSignIn, type Send as SignInSend } from "@reslope/connections/sign-in";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { PreviewAddress } from "@reslope/contracts/browser";
@@ -230,11 +230,16 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   it("publishes the next version for who may edit, stays with its own, and hears why another one is refused", async () => {
     const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner, votes, { artifact: {} });
     await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "viewer", null);
-    const { page, frame, reads, published, asked } = await open(owner, slug, { as: await app(owner) }), theirs = await open(guest, slug, { as: await app(guest) });
+    const send = await app(owner), busy: Fetch = (address, init) => tooMany && address.includes("/publish") ? Promise.reject(new RequestError({ ok: false, reason: "busy", retryAfter: 9 }, true)) : send(address, init);
+    let tooMany = true;
+    const { page, frame, reads, published, asked } = await open(owner, slug, { as: busy }), theirs = await open(guest, slug, { as: await app(guest) });
     await reads("");
     await theirs.reads("");
+    expect(await next(frame, "<h1>Mine</h1>")).toBe("refused resource_exhausted");
+    tooMany = false;
     expect(await next(theirs.frame, "<h1>Theirs</h1>")).toBe("refused not_writer");
     expect(await next(frame, "a".repeat(10 * 1024 * 1024))).toBe("refused quota_exceeded");
+    expect(await next(frame, "é".repeat(6 * 1024 * 1024))).toBe("refused quota_exceeded");
     expect(await next(frame, [{ path: "more.html", content: "New", ifMatch: "0".repeat(64) }])).toBe("refused conflict");
     const at = page.url(), long = `<!doctype html><html><head></head><body><h1>${"é".repeat(500 * 1024)}</h1></body></html>`, id = await next(frame, [{ path: "more.html", content: long }]);
     const { versionId, url } = await addressOf(owner, slug), file = (path: string) => fetch(url + path).then(reply => reply.text());
@@ -246,7 +251,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await reads("one=true");
     expect(await next(frame, "<h1>Again</h1>")).toBe("refused conflict");
     expect((await addressOf(owner, slug)).versionId).toBe(id);
-    expect([page.url(), published(), theirs.published(), asked.filter(each => each.includes("/publish")).length]).toEqual([at, 3, 1, 3]);
+    expect([page.url(), published(), theirs.published(), asked.filter(each => each.includes("/publish")).length]).toEqual([at, 4, 1, 4]);
   });
 
   it("publishes a page that sends its own HTML, and again from the version that this made", async () => {
