@@ -56,7 +56,7 @@ const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--
 /* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */
 const popup = { side: "top", align: "end", sideOffset: 8 } as const;
 const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
-const backClass = "size-10 rounded-full hover:bg-foreground/7 max-sm:size-11 [&>svg]:size-5";
+const backClass = "size-10 sm:w-10 rounded-full hover:bg-foreground/7 max-sm:size-11 [&>svg]:size-5";
 const noteClass = "text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4";
 const comparisonClass = "reader-comparison fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-muted p-0 text-foreground open:flex";
 
