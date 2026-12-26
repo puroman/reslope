@@ -36,6 +36,7 @@ export async function classifyRefusal(ask: Ask, error: UploadProblem, { packageM
   const files = packageMeta?.files.map(file => file.size) ?? sizes;
   const over = (size: number, limit = 0) => Number.isFinite(limit) && limit > 0 && size > limit;
   if (error.uploadStatus === 413 || limits && (over(files.length, limits.maxFiles) ||
+    over(files.length + (packageMeta?.directories?.length ?? 0), 2 * limits.maxFiles) ||
     files.some(size => over(size, limits.maxFileBytes)) ||
     over(files.reduce((sum, size) => sum + size, 0), limits.maxBytes) ||
     over(packageMeta?.archive?.size ?? 0, limits.archiveMaxBytes)))
