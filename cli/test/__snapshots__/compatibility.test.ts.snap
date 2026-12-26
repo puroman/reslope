@@ -2234,8 +2234,10 @@ Options:
   --no-open         do not try to open the browser
   --allow <powers>  add powers for 30 days to the sign-in you have, with commas
                     or repeated: admin, workspaces, sign-ins, artifacts
+  --read-only       sign in with a token that can only read, for example for an
+                    agent that should change nothing
   -h, --help        display help for command
---allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers. --read-only replaces the sign-in you have on this computer and ends its extra powers. A plain login gives full access again.",
   "reslope logout": "Usage: reslope logout [options]
 
 Forget the stored tokens for this server, and end them there
@@ -2675,9 +2677,10 @@ Arguments:
 
 Options:
   --out <file>  write the token to this new file, which only you can read
+  --read-only   make a token that can only read
   --no-open     do not try to open the browser
   -h, --help    display help for command
-The token does what your everyday sign-in does, without extra powers, and has no end. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke.",
+The token publishes and changes what you can, without extra powers, and has no end, also if the sign-in here can only read. With --read-only it reads what you can read and changes nothing. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke.",
   "reslope tokens list": "Usage: reslope tokens list [options]
 
 Show my tokens with their last use, what they may do, their end, and which of
