@@ -10,11 +10,11 @@ here=$(cd "$(dirname "$0")" && pwd); desktop=$(dirname "$(dirname "$here")"); ou
 say() { echo "$(date +%H:%M:%S) $*"; }
 
 if [ "$1" = gui ]; then
-  shift; name=dev.reslope.mac-run; plist=$out/$name.plist
+  shift; name=dev.reslope.mac-run; plist=$(mktemp -d)/$name.plist # launchd takes none from an external disk
   launchctl print "gui/$(id -u)/$name" > /dev/null 2>&1 && { launchctl print "gui/$(id -u)/$name" | grep -q "state = running" && { echo "A run is on already"; exit 1; }; launchctl bootout "gui/$(id -u)/$name"; }
   words=; for word in "$here/run.sh" "$@"; do words="$words<string>$word</string>"; done
   echo "<plist version=\"1.0\"><dict><key>Label</key><string>$name</string><key>ProgramArguments</key><array><string>/bin/bash</string>$words</array><key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string></dict><key>RunAtLoad</key><true/><key>ProcessType</key><string>Interactive</string><key>StandardOutPath</key><string>$out/run.log</string><key>StandardErrorPath</key><string>$out/run.log</string></dict></plist>" > "$plist"
-  : > "$out/run.log"; launchctl bootstrap "gui/$(id -u)" "$plist" && echo "Started. Its words: $out/run.log"; exit
+  : > "$out/run.log"; launchctl bootstrap "gui/$(id -u)" "$plist" && echo "Started. Its words: $out/run.log"; code=$?; rm -r "$(dirname "$plist")"; exit $code
 fi
 
 from=1; [ "$1" = from ] && from=$2
