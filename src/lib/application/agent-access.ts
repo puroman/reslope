@@ -1,6 +1,6 @@
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse } from "@/lib/api-http";
-import { InsufficientScopeError, isAdmin } from "@/lib/auth";
+import { assertPresentedBearerAlive, InsufficientScopeError, isAdmin, TokenRejectedError } from "@/lib/auth";
 import { rateLimit } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { bearerChallenge, issuerFor } from "@/lib/bearer";
@@ -10,13 +10,22 @@ import { checkRateLimit, clientKey } from "@/lib/ratelimit";
 import { isSameOrigin, resolveSession } from "@/lib/session";
 
 function challenge(request: Request, status: number, body: { error: string; code: string; scope?: string }, scopes?: readonly string[]) {
-  const params: Parameters<typeof bearerChallenge>[1] = scopes ? { error: "insufficient_scope", scope: artifactConsentScope(scopes) } : body.code === "invalid_token" ? { error: body.code } : {};
+  const params: Parameters<typeof bearerChallenge>[1] = scopes ? { error: "insufficient_scope", scope: artifactConsentScope(scopes) } : ["invalid_token", "token_not_admitted"].includes(body.code) ? { error: "invalid_token" } : {};
   return Response.json(body, { status, headers: { "www-authenticate": bearerChallenge(issuerFor(request), params), "cache-control": "no-store" } });
 }
 
 export function agentError(request: Request, error: unknown) {
   if (!(error instanceof InsufficientScopeError)) return errorResponse(error);
   return challenge(request, 403, { error: error.message, code: error.code, scope: error.scope }, error.grantedScopes);
+}
+
+/** Connecting again helps with every refused token but this one, so only this one gets its own reason. */
+async function refusal(identity: Request) {
+  try { await assertPresentedBearerAlive(identity, null); } catch (error) {
+    if (!(error instanceof TokenRejectedError)) throw error;
+    if (error.code === "token_not_admitted") return { code: error.code, error: error.message };
+  }
+  return { code: "invalid_token", error: "The Bearer token is invalid, expired or revoked" };
 }
 
 export async function admitAgent(request: Request) {
@@ -30,7 +39,7 @@ export async function admitAgent(request: Request) {
   for (const key of [ACCOUNT_HEADER, "host", "x-forwarded-proto"]) if (headers.has(key)) identity.headers.set(key, headers.get(key)!);
   const operator = isAdmin(identity);
   const session = operator ? null : await resolveSession(identity);
-  if (!operator && !session) return challenge(request, 401, { code: "invalid_token", error: "The Bearer token is invalid, expired or revoked" });
+  if (!operator && !session) return challenge(request, 401, await refusal(identity));
   type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown } } } | null;
   return (body: Message | Message[]) => {
     const tools = [body].flat().map(message => message?.method === "tools/call" ? message.params : undefined); // A batch gets the same checks as separate calls.

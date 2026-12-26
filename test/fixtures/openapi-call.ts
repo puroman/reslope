@@ -51,9 +51,9 @@ export async function call(method: string, path: string, params: string[] = [], 
 }
 
 /** The access of a connected app. */
-export async function appToken({ id: userId }: Member, scope: string) {
+export async function appToken({ id: userId }: Member, scope: string, resource = home + "/api") {
   const secret = "aho_" + randomBytes(24).toString("base64url"), grantId = createId("grant"), now = Date.now(), until = now + 3_600_000;
-  const row = { grantId, userId, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope, resource: home + "/api",
+  const row = { grantId, userId, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope, resource,
     grantCreatedAt: now, createdAt: now, expiresAt: until, absoluteExpiresAt: until, lastUsedAt: null, revokedAt: null };
   // A connection that can be renewed has both, and only such a one opens a browser session.
   await insertOauthTokens([{ ...row, id: sha256hex(secret), kind: "access" }, { ...row, id: createId("refresh"), kind: "refresh" }]);
