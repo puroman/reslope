@@ -5,7 +5,7 @@ const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
 const me = "alex", scope = { siteId: "report", versionId: "v4", entry: { kind: "main" } } as const;
 
 type Said = [author: string, age: number, text: string];
-interface Sample { id: string; also?: Partial<CommentMessage>; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[] }
+interface Sample { id: string; also?: Partial<CommentMessage>; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[]; /** What comes only on demand. */ rest?: Said[] }
 /** Those of the prototype's report. */
 const samples: Sample[] = [
   { id: "vienna", spot: "Central Europe", unread: true, said: [["Sam Okafor", 25 * minute, "@Alex does this include the Vienna office?"]] },
@@ -23,7 +23,8 @@ const samples: Sample[] = [
 const sentence = "The totals in this table and the ones on the first page are not the same, and I cannot tell which of them the board has seen. ";
 /** Not in the prototype: what is longer than its place, and what a comment can be besides a text. */
 const long: Sample[] = [
-  { id: "long", spot: "Revenue by region, by product and by the month in which the work was delivered to the customer", unread: true, said: [["Maximiliane-Charlotte von Hohenberg-Wittelsbach", minute, sentence.repeat(20)], ["You", minute, "I will look."]] },
+  { id: "long", spot: "Revenue by region, by product and by the month in which the work was delivered to the customer", unread: true, said: [["Maximiliane-Charlotte von Hohenberg-Wittelsbach", minute, sentence.repeat(8)], ["You", minute, "The rule is in [the handbook](https://handbook.example.test/totals), and `total(q3)` follows it."],
+    ["Sam Okafor", minute, "Is it https://handbook.example.test/totals or https://hаndbook.example.test/totals? The second one has another а in it."]], rest: [["Priya Nair", minute, "The first one."]] },
   { id: "word", said: [["Sam Okafor", hour, "https://team.example.test/" + "revenue-by-region-".repeat(12)]] },
   { id: "marks", said: [["Priya Nair", 40 * day, "@Alex see [the plan](https://team.example.test/plan) and run `total(q3)` again."]] },
   { id: "picture", spot: "41 days", said: [["Mei Tanaka", day, ""]], also: { attachments: [{ id: "a", name: "chart.png", mimeType: "image/png", byteSize: 1, width: 1, height: 1 }] } },
@@ -34,14 +35,15 @@ const long: Sample[] = [
 const idOf = (name: string) => name === "You" ? me : name.toLowerCase().replace(" ", "-");
 const nameOf = (name: string) => name === "You" ? "Alex Morgan" : name;
 
-function thread({ id, spot, resolved, said, also }: Sample): CommentThreadDetail {
+const messages = (id: string, said: Said[], first = 0) => said.map(([author, age, body], at): CommentMessage => ({
+  id: `${id}-${first + at}`, threadId: id, isRoot: first + at === 0, revision: 1, createdAt: Date.now() - age, editedAt: null, authorUserId: idOf(author), authorDisplayName: nameOf(author),
+  content: { state: "visible", body, format: "lightweight", mentions: body.startsWith("@Alex") ? [{ userId: me, label: "Alex", start: 0, end: 5 }] : [] },
+}));
+
+function thread({ id, spot, resolved, said, also, rest }: Sample): CommentThreadDetail {
   const now = Date.now(), createdAt = now - said[0]![1], base = { schemaVersion: 1, filePath: "index.html" } as const;
   const anchor: CommentAnchor = spot ? { ...base, kind: "html", selector: "p", quote: { exact: spot }, viewport: { width: 390, height: 844 } } : { ...base, kind: "document" };
-  const items = said.map(([author, age, body], place): CommentMessage => ({
-    id: `${id}-${place}`, threadId: id, isRoot: !place, revision: 1, createdAt: now - age, editedAt: null, authorUserId: idOf(author), authorDisplayName: nameOf(author),
-    content: { state: "visible", body, format: "lightweight", mentions: body.startsWith("@Alex") ? [{ userId: me, label: "Alex", start: 0, end: 5 }] : [] },
-    ...(!place && also),
-  }));
+  const items = messages(id, said).map((message, at) => at ? message : { ...message, ...also });
   return {
     space: { ...scope, id: "main", createdAt },
     thread: {
@@ -49,7 +51,7 @@ function thread({ id, spot, resolved, said, also }: Sample): CommentThreadDetail
       context: { schemaVersion: 1, excerpt: spot ?? null, originalFilePath: null, rendition: null, assetIds: [] },
       resolution: resolved ? { status: "resolved", resolvedBy: idOf(resolved[0]), resolvedByDisplayName: nameOf(resolved[0]), resolvedAt: now - resolved[1] } : { status: "open" },
     },
-    messages: { items, nextCursor: null }, permissions: { canReply: true, canResolve: true, canReopen: true, messages: {} },
+    messages: { items, nextCursor: rest ? id : null }, permissions: { canReply: true, canResolve: true, canReopen: true, messages: {} },
   };
 }
 
@@ -67,7 +69,10 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
     }),
     list: async ({ query }) => ({ items: all(query.status), nextCursor: null, total: all(query.status).length, counts: { open: all("open").length, resolved: all("resolved").length } }),
     thread: async id => threads.find(each => each.thread.id === id)!,
-    replies: async () => ({ items: [], nextCursor: null, permissions: {} }),
+    async replies(id) {
+      const { said, rest = [] } = those.find(each => each.id === id)!;
+      return { items: messages(id, rest, said.length), nextCursor: null, permissions: {} };
+    },
     unread: async () => left(),
     async markRead(_scope, _userId, { messageIds = [] }) {
       messageIds.forEach(id => read.add(id));

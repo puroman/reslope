@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ScrollView, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Comments } from "@/screens/comment-list";
@@ -7,9 +7,17 @@ import { team } from "./data";
 import { useMarker } from "./marker";
 
 /** The comments over a plain page. In the app nothing opens them yet. */
-export function Reader({ state, height, resolved = false, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; tap?: [button: string, item: string] }) {
+export function Reader({ state, height, resolved = false, thread, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; tap?: [button: string, item: string] }) {
   const comments = useComments(team, "q3-revenue-review", "v4"), [open, setOpen] = useState(true), inSheet = useMarker(state, tap);
   useEffect(() => comments.showResolved(resolved), [comments, resolved]);
+  const { open: list, resolved: old } = useSyncExternalStore(comments.subscribe, comments.now), feed = resolved ? old : list;
+  useEffect(() => {
+    const stop = thread && feed?.subscribe(() => {
+      const row = feed.getState().rows.find(each => each.thread.id === thread);
+      if (row && stop) { stop(); feed.select(row); }
+    });
+    return stop || undefined;
+  }, [feed, thread]);
   return (
     <>
       <Report />
