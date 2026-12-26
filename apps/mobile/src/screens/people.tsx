@@ -11,7 +11,7 @@ export function usePeople(ask: (scope: CommentScope, word: string) => Promise<Pe
   useEffect(() => {
     if (word === undefined) return;
     let current = true;
-    const timer = setTimeout(() => void ask(scope, word).then(people => { if (current) setLast({ word, people }); }, () => {}), 180);
+    const timer = setTimeout(() => void ask(scope, word).catch(() => []).then(people => { if (current) setLast({ word, people }); }), 180);
     return () => { current = false; clearTimeout(timer); };
     // A thread that was read again has the same place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
