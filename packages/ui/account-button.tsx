@@ -81,7 +81,9 @@ export default function AccountButton({ account, variant, configured, path, hasS
     const label = t("Sign in or sign up");
     const link = <span className="account-trigger inline-flex items-center">
       <ButtonLink href={loginHref()} variant={avatar ? "primary" : "secondary"} size={avatar ? "sm" : "md"} aria-label={label}>
-        <LogIn aria-hidden="true" size={16} /> {label}
+        <LogIn aria-hidden="true" size={16} />
+        {/* A phone 320px wide has no room for all of it beside the name of the place. */}
+        <span className="max-[22.4375rem]:hidden">{label}</span><span className="min-[22.4375rem]:hidden">{t("Sign in")}</span>
       </ButtonLink>
     </span>;
     return avatar ? <span className={slot}>{link}</span> : link;

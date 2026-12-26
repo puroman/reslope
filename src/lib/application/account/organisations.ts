@@ -47,10 +47,10 @@ export const create = endpoint(async request => {
     slug: z.unknown(), name: z.string().trim().min(1).max(100), adminEmail: z.string().optional(), adminUserId: z.string().optional(),
   }).parse(await request.json());
   const slug = identifier(input.slug), id = createId("tenant");
-  const manager = input.adminEmail !== undefined ? await getUserByVerifiedEmail(input.adminEmail.trim())
-    : input.adminUserId !== undefined ? await getUser(input.adminUserId) : null;
-  if (!manager || manager.disabledAt) throw new BadRequestError("Select an active account to administer this workspace");
   return platformWrite(request, async (store, actor) => {
+    const manager = input.adminEmail !== undefined ? await getUserByVerifiedEmail(input.adminEmail.trim())
+      : input.adminUserId !== undefined ? await getUser(input.adminUserId) : null;
+    if (!manager || manager.disabledAt) throw new BadRequestError("Select an active account to administer this workspace");
     const created = await register(store, id, slug, input.name, manager.id);
     await recordAdminAction(request, actor, "tenant.create", { kind: "tenant", id }, `${input.name} (${slug}), administered by ${manager.id}`);
     return created;
@@ -116,8 +116,8 @@ export const changeMember = endpoint(async (request, route: Route) => {
   // Before the lookup, so that a request which cannot succeed says nothing about the account.
   const { role } = membership(byEmail ? input.email : input.userId, input.role);
   if (byEmail) checkMembershipChange("add", false, role === null);
-  const user = byEmail ? (await getUserByVerifiedEmail(input.email.trim(), expected))?.id : input.userId;
-  if (byEmail && !user) return json({ code: "user_not_found", error: `No verified account matches that address${expected === undefined ? "" : " and ID"}` }, 404);
-  await changeTenantMember(request, tenantId, user, role, byEmail ? "add" : "change");
+  const account = byEmail ? async () => (await getUserByVerifiedEmail(input.email.trim(), expected))?.id : input.userId;
+  const user = await changeTenantMember(request, tenantId, account, role, byEmail ? "add" : "change");
+  if (user === null) return json({ code: "user_not_found", error: `No verified account matches that address${expected === undefined ? "" : " and ID"}` }, 404);
   return { ok: true, userId: user };
 });
