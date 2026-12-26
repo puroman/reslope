@@ -5,9 +5,8 @@ import { createUploads, type UploadBrowser } from "./core/publish";
 /** Private browsing and blocked storage only cost the memory of interrupted uploads. */
 const optional = <T>(step: () => T) => { try { return step(); } catch { return null; } };
 
-/** `account` tells the people who use one browser apart. */
-export function uploadBrowser(request: typeof fetch, base = "", account: () => string | undefined = () => undefined): UploadBrowser {
-  const name = (key: string) => `archive-upload:${base}:${account() ?? "anonymous"}:${key}`;
+export function uploadBrowser(request: typeof fetch, base = "", account: UploadBrowser["account"] = () => null): UploadBrowser {
+  const name = (key: string) => `archive-upload:${base}:${key}`;
   return {
     async send(path, message) {
       const response = await request(path, message).catch(() => null);
@@ -22,6 +21,7 @@ export function uploadBrowser(request: typeof fetch, base = "", account: () => s
       const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", await data.arrayBuffer()));
       return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
     },
+    account,
     saved: {
       get: key => optional(() => localStorage.getItem(name(key))),
       set: (key, value) => { optional(() => localStorage.setItem(name(key), value)); },
@@ -32,5 +32,5 @@ export function uploadBrowser(request: typeof fetch, base = "", account: () => s
 }
 
 /** The upload core of one screen. */
-export const browserUploads = (request: typeof fetch, t: Translator, base: string, account: () => string | undefined) =>
+export const browserUploads = (request: typeof fetch, t: Translator, base: string, account: UploadBrowser["account"]) =>
   createUploads(uploadBrowser(request, base.replace(/\/$/, ""), account), t);

@@ -13,7 +13,9 @@ export interface UploadBrowser {
   wait(ms: number): Promise<void>;
   /** SHA-256 in hex, or null where the browser offers none, as on plain HTTP. */
   digest(data: Blob): Promise<string | null>;
-  /** Outlives the app, and belongs to one account. Holds only uploads whose outcome is not known. */
+  /** The person signed in, null for nobody, undefined while that is not known. Then nothing is saved. */
+  account(): string | null | undefined;
+  /** Outlives the app. Holds only uploads whose outcome is not known. */
   saved: { get(key: string): string | null; set(key: string, value: string): void; delete(key: string): void };
   newKey(): string;
 }
@@ -39,8 +41,12 @@ export type UploadResult = Published | { job: string } | null;
 
 interface Attempt {
   key?: string; session?: string; sent: Set<string>;
-  /** What it is saved under, until when, and whether it was only found by its size. */
-  name?: string | null; until?: number; unsure?: boolean;
+  /** Tells its content and choices from others. */
+  content?: string | null;
+  /** What it is saved under, and until when. */
+  name?: string | null; until?: number;
+  /** How it was found in what an earlier run of the app saved. */
+  found?: "content" | "size";
 }
 
 const CHUNK = 4 * 1024 * 1024;
@@ -61,7 +67,7 @@ const json = (body: object) => ({ headers: { "content-type": "application/json" 
  * is kept: the same upload, chosen again, continues it and gets the earlier result if there was one. A new page is also
  * saved, for an app that was closed in between. Without a digest only an archive is, because the server can compare it.
  */
-export function createUploads({ send, now, wait, digest, saved, newKey }: UploadBrowser, t: Translator) {
+export function createUploads({ send, now, wait, digest, account, saved, newKey }: UploadBrowser, t: Translator) {
   let unfinished: { signature: string; attempt: Attempt } | null = null;
   const unconfirmed = t("It is not clear whether the upload arrived. Try again to check.");
   const interrupted = t("The upload stopped. Choose the same file again to go on.");
@@ -80,9 +86,9 @@ export function createUploads({ send, now, wait, digest, saved, newKey }: Upload
     return answer.data;
   }
   /** A question about an earlier attempt. Whatever goes wrong here says nothing about that attempt. */
-  async function ask(path: string, fallback: string, message?: Message) {
+  async function ask(path: string, fallback: string, message?: Message, ours = true) {
     const answer = await send(path, message);
-    if (isOk(answer) || answer.status === 404) return answer;
+    if (isOk(answer) || answer.status === 404 || !ours && !isPassing(answer)) return answer;
     throw new UploadProblem("unknown", failure(answer, fallback).message);
   }
   const statusOf = (session: string) => ask(`/api/v1/uploads/${session}`, t("Could not start the upload"));
@@ -198,17 +204,18 @@ export function createUploads({ send, now, wait, digest, saved, newKey }: Upload
   function forget({ name }: Attempt) { if (name) saved.delete(name); }
   /** Finds what an earlier run of the app left of this upload. */
   async function recall({ content, title, official, draft }: Upload, archive: File | null): Promise<Attempt> {
-    const choices = [title ?? "", Boolean(official), ...(archive ? [archive.name] : []), ...(draft ? ["draft"] : [])], files = [];
+    const person = account(), choices = [title ?? "", Boolean(official), ...(archive ? [archive.name] : []), ...(draft ? ["draft"] : [])], files = [];
     for (const { path, file } of content.files) {
       const hashes = [];
       for (let offset = 0; offset < file.size; offset += CHUNK) hashes.push(await digest(file.slice(offset, offset + CHUNK)));
       files.push([path, file.size, hashes]);
     }
     const exact = await digest(new Blob([JSON.stringify([choices, content.folder, files])]));
-    const name = exact ?? (archive && `server-verified:${archive.size}:${JSON.stringify(choices)}`);
+    const known = exact ?? (archive && `server-verified:${archive.size}:${JSON.stringify(choices)}`);
+    const name = person !== undefined && known ? `${person ?? "anonymous"}:${known}` : null;
     const [until, key, session] = name && saved.get(name)?.split(" ") || [];
-    return Number(until) > now() ? { name, until: Number(until), key: key || undefined, session: session || undefined, unsure: !exact, sent: new Set() }
-      : { name, until: now() + REMEMBERED, sent: new Set() };
+    return Number(until) > now() ? { content: known, name, until: Number(until), key: key || undefined, session: session || undefined, found: exact ? "content" : "size", sent: new Set() }
+      : { content: known, name, until: now() + REMEMBERED, sent: new Set() };
   }
 
   async function sendParts(upload: Upload, attempt: Attempt, events: UploadEvents): Promise<UploadResult> {
@@ -217,7 +224,7 @@ export function createUploads({ send, now, wait, digest, saved, newKey }: Upload
     const progress = (done: number) => events.progress?.(done, total);
     const startOver = () => {
       forget(attempt);
-      Object.assign(attempt, { key: undefined, session: undefined, unsure: false, until: now() + REMEMBERED });
+      Object.assign(attempt, { key: undefined, session: undefined, found: undefined, until: now() + REMEMBERED });
       attempt.sent.clear();
     };
     const finish = (session: string) => version ? processed(session, upload, events) : { job: session };
@@ -226,7 +233,7 @@ export function createUploads({ send, now, wait, digest, saved, newKey }: Upload
     if (attempt.session) {
       const answer = await statusOf(attempt.session), job = jobIn(answer);
       if (job) {
-        const mine = !attempt.unsure || await events.confirmPrevious?.();
+        const mine = attempt.found !== "size" || await events.confirmPrevious?.();
         if (mine == null) return null;
         if (mine) {
           if (version && job.status === "failed" && job.retryable) await ask(`/api/v1/uploads/${attempt.session}/retry`, t("Could not confirm the new version. Try again to check."), { method: "POST" });
@@ -235,7 +242,7 @@ export function createUploads({ send, now, wait, digest, saved, newKey }: Upload
         startOver();
       } else {
         if (attempt.key) {
-          const { data } = await ask(`/api/v1/operations/${encodeURIComponent(attempt.key)}`, unconfirmed);
+          const { data } = await ask(`/api/v1/operations/${encodeURIComponent(attempt.key)}`, unconfirmed, undefined, !attempt.found);
           if (data.status === "completed") return published((data.result ?? {}) as Record<string, unknown>, upload);
           if (data.status === "running") throw new UploadProblem("unknown", t("The server is still working on this upload. Try again in a moment."));
         }
@@ -270,7 +277,7 @@ export function createUploads({ send, now, wait, digest, saved, newKey }: Upload
       const archive = archiveIn(content);
       if (archive) await checkSize(archive);
       const before: Attempt = upload.version ? { sent: new Set() } : await recall(upload, archive);
-      const signature = JSON.stringify({ ...upload, name: before.name, content: [content.folder, content.files.map(({ path, file }) => [path, file.size, file.lastModified])] });
+      const signature = JSON.stringify({ ...upload, known: before.content, content: [content.folder, content.files.map(({ path, file }) => [path, file.size, file.lastModified])] });
       if (unfinished?.signature !== signature) unfinished = { signature, attempt: before };
       const { attempt } = unfinished;
       try {

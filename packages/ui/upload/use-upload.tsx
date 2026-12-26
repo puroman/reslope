@@ -43,7 +43,7 @@ type Question = { content: Picked; version?: NextVersion; overtaken?: boolean };
 /** Uploads a new artifact or the next version of one: the choice of a file, the question, the progress and the outcome.
     `published` is only called while this page is still open. */
 export function useUpload({ request, guest, account, published, renderJob }: {
-  request: typeof fetch; guest?: boolean; /** The person signed in. Only new artifacts need it. */ account?: string; published: (slug: string, version?: NextVersion) => void; renderJob?: (versionId: string) => ReactNode;
+  request: typeof fetch; guest?: boolean; /** The person signed in, null for nobody. Without it no upload is remembered. */ account?: string | null; published: (slug: string, version?: NextVersion) => void; renderJob?: (versionId: string) => ReactNode;
 }) {
   const { t, path } = useUi();
   const person = useRef(account);

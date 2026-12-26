@@ -113,7 +113,7 @@ describe("an app that was closed before the outcome was known", () => {
     expect(api.log.map(({ path }) => path)).toEqual(["/api/v1/artifacts"]);
     await lose({ content: folder() });
     const entries = [...saved].map(entry => entry.join(" "));
-    expect(entries).toEqual([expect.stringMatching(/^[0-9a-f]{64} \d+ [\w-]+ $/), expect.stringMatching(/^[0-9a-f]{64} \d+ [\w-]+ ver_\w+$/)]);
+    expect(entries).toEqual([expect.stringMatching(/^anonymous:[0-9a-f]{64} \d+ [\w-]+ $/), expect.stringMatching(/^anonymous:[0-9a-f]{64} \d+ [\w-]+ ver_\w+$/)]);
   });
 
   it("forgets the upload before the server does", async () => {
@@ -131,6 +131,37 @@ describe("an app that was closed before the outcome was known", () => {
       expect(saved.size).toBe(0);
       expect(await screen(changes).publish({ content: page() })).toMatchObject({ slug: expect.any(String) });
     }
+  });
+
+  it("belongs to the person who sent it, also when that becomes known on the way", async () => {
+    let person: string | null | undefined = null;
+    const uploads = screen({ account: () => person }), sent = api.hold(PAGE), first = uploads.publish({ content: page() });
+    await sent.arrived;
+    expect([...saved.keys()]).toEqual([expect.stringMatching(/^anonymous:/)]);
+    person = "ann";
+    sent.release();
+    await first;
+    expect(saved.size).toBe(0);
+  });
+
+  it("is not remembered while the person is not known, but goes on in the open app", async () => {
+    let person: string | undefined;
+    const uploads = screen({ account: () => person });
+    api.loseAnswer(PAGE);
+    await expect(uploads.publish({ content: page() })).rejects.toEqual(problem("unknown"));
+    expect(saved.size).toBe(0);
+    person = "ann";
+    await uploads.publish({ content: page() });
+    expect(await api.publishedTitles()).toEqual(["Report"]);
+    expect(saved.size).toBe(0);
+  });
+
+  it("starts anew when a visitor whose cookies were cleared finds what the last one left", async () => {
+    await lose({ content: big() });
+    request = api.visitor();
+    expect(await screen().publish({ content: big() })).toMatchObject({ slug: expect.any(String) });
+    expect(await api.publishedTitles()).toHaveLength(2);
+    expect(saved.size).toBe(0);
   });
 
   it.each([["a page", page], ["a large page", big], ["a folder", folder], ["an archive", archive]])("keeps two people who send %s in one browser apart", async (_name, content) => {
