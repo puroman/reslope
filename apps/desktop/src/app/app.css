@@ -209,6 +209,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .choice input { flex: none; width: 16px; height: 16px; margin: 0; }
 .option .main b { white-space: normal; }
 .banner { display: flex; gap: 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--muted); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.banner .link { display: block; margin-top: 6px; }
 .banner svg { margin-top: 2px; color: var(--muted-foreground); }
 .banner b { display: block; color: var(--foreground); font-weight: 500; }
 .banner[data-tone="bad"] { background: light-dark(color-mix(in oklch, var(--destructive) 8%, transparent), color-mix(in oklch, var(--destructive) 16%, transparent)); }
