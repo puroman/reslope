@@ -1,6 +1,6 @@
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { DiscussionFeed } from "@reslope/ui/comments/core/feed";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
 import { ActivityIndicator, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { ago } from "@/ago";
 import { useData } from "@/data";
@@ -20,15 +20,17 @@ export function hold(before: string[], seen: CommentMessage[]) {
 }
 
 /** One thread with all that was said in it. What was on the screen for a moment counts as read. */
-export function Thread({ row: { thread, messages: { items, nextCursor } }, feed, onSee, load }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture }) {
+export function Thread({ row: { thread, messages: { items, nextCursor } }, feed, onSee, load, footer, sent }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture; /** Something is below it. */ footer: boolean; /** The last reply of this person. The thread goes to its end once it is there. */ sent?: string }) {
   const [held, setHeld] = useState<string[]>([]);
   const see = (ids: string[]) => { onSee(ids); setHeld(before => hold(before, items.filter(({ id }) => ids.includes(id)))); };
   const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onTouch, onBox, onScroll, onThing } = useSights(see, items.map(({ id }) => id));
   const { openLink } = useData(), spot = spotOf(thread), { resolution } = thread;
+  const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), [before] = useState(sent), came = sent !== before && items.some(({ id }) => id === sent);
+  useEffect(() => { if (came) scroll.current?.scrollToEnd(); }, [came, sent]);
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
     <View onLayout={onBox} onTouchStart={onTouch} className="flex-1">
-      <SheetScroll onScroll={onScroll} scrollEventThrottle={100}>
+      <SheetScroll ref={scroll} footer={footer} onScroll={onScroll} scrollEventThrottle={100}>
         {spot && <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>}
         {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onLink={address => void behind(openLink(address))} onLayout={onThing(message.id)} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
