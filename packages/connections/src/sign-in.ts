@@ -55,7 +55,7 @@ export interface Start {
   redirectUri: string;
   /** Sign in again to this connection. */
   connectionId?: string;
-  /** The name of a new connection, for example the server's. One that is there already keeps its own. */
+  /** The name of a new connection, for example the server's. It is cleaned like the names of people. A connection that is there already keeps its own. */
   label?: string;
   /** Let the person choose another account than the one the browser uses. */
   chooseAccount?: boolean;
@@ -258,7 +258,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       // A connection without a person takes the first one who signs in, unless that person has one already.
       const known = subject ? wanted : rows.find(row => row.account.subject === account.subject) ?? wanted;
       if (!known) {
-        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account: readable(account), label }, tokens, unlessCancelled), added: true });
+        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account: readable(account), label: cleanName(label ?? "") || undefined }, tokens, unlessCancelled), added: true });
       }
       return inTurn(known.id, async () => {
         const previous = await connections.readTokens(known.id);

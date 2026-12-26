@@ -465,6 +465,9 @@ it("saves a new connection under the name it is given, and leaves an older one i
   expect(await app.connections.get(id)).toMatchObject({ label: "Field office", account: { email: ada.email } });
   expect(rename).not.toHaveBeenCalled();
   expect(await app.connect(ada, { label: "Another name" })).toMatchObject({ id, label: "Field office" });
+  const ben = await server.person("Ben"), eve = await server.person("Eve");
+  expect(await app.connect(ben, { label: " \u202eoffice\n2 " })).toMatchObject({ label: "office 2" });
+  expect(await app.connect(eve, { label: "\u200b" })).toMatchObject({ label: eve.email });
 });
 
 it("says how long to wait when the server is busy", async () => {
