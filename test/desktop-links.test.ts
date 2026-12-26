@@ -1151,3 +1151,66 @@ it("does not create another copy when the first Send is still running", async ()
   expect(api.log.every(x => x.method === "GET")).toBe(true);
   expect((await links.firstGet(source(there)))?.here).toBe(first.slug);
 });
+
+it("does not reopen a gone artifact while getting another one", async () => {
+  const { first, links, target, other } = await pair(), there = remote;
+  const elsewhere = await publish(page("Something else"), undefined, undefined, there);
+  await publish(page("Private"), first);
+  let gone = true;
+  remote = async (url, init) => {
+    if (gone && String(url).includes(artifact(other.slug))) return Response.json({}, { status: 404 });
+    if (gone && String(url).endsWith("/publications")) throw new RequestError({ ok: false, reason: "offline" }, true);
+    return there(url, init);
+  };
+  await links.check(target);
+  expect(await (await open()).firstSend(target)).toMatchObject({ state: "gone-there", notChecked: "offline" });
+  gone = false;
+  const restarted = await open();
+  expect((await restarted.firstGet(source(elsewhere.slug)))?.state).toBe("same");
+  expect(restarted.list(first.slug)[0]).toMatchObject({ state: "gone-there", maySend: false });
+  await restarted.send(target);
+  expect(await history(other.slug, there)).toHaveLength(1);
+  // The person's own check shows that it is back. Only then may a Send reach it.
+  expect((await restarted.check(target))?.state).toBe("not-sent");
+});
+
+it.each([["page", page], ["folder", site]] as const)("recognises a Send of a %s that the server finished after a 504", async (_, make) => {
+  const first = await publish(make("One")), target = key(first.slug), there = remote;
+  await (await open()).firstSend(target);
+  await publish(make("Two"), first);
+  let late: (() => Promise<unknown>) | undefined;
+  remote = async (url, init) => {
+    if (late || init?.method !== "POST" || !/versions|commit/.test(String(url))) return there(url, init);
+    late = () => there(url, init);
+    return Response.json({}, { status: 504 });
+  };
+  await (await open()).send(target);
+  await late!();
+  await api.publishedTitles();
+  expect((await (await open()).check(target))?.state).toBe("same");
+});
+
+it("recognises a Get that this library finished after a lost answer", async () => {
+  const { target, other } = await pair(), here = local;
+  await publish(page("Theirs"), other, undefined, remote);
+  let late: (() => Promise<unknown>) | undefined;
+  local = async (url, init) => {
+    if (late || init?.method !== "POST" || !/versions|commit/.test(String(url))) return here(url, init);
+    late = () => here(url, init);
+    throw new RequestError({ ok: false, reason: "offline" }, true);
+  };
+  await expect((await open()).get(target)).rejects.toThrow();
+  local = here;
+  expect((await (await open()).check(target))?.state).toBe("newer-there");
+  await late!();
+  expect((await (await open()).check(target))?.state).toBe("same");
+});
+
+it("does not block a first Get when the artifact of an unfinished first Send has a new owner", async () => {
+  const first = await publish(page("One")), shared = await publish(page("Shared"), undefined, undefined, remote);
+  const back = cutServer(/publications$/);
+  await (await open()).firstSend(key(first.slug));
+  back();
+  await rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug NOT IN ($2,$3)", [(await member()).id, first.slug, shared.slug]);
+  expect(await (await open()).firstGet(source(shared.slug))).toMatchObject({ state: "same" });
+});
