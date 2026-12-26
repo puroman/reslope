@@ -2,8 +2,9 @@ import { cva } from "class-variance-authority";
 import type { ReactNode } from "react";
 import { Tile } from "./tile";
 
+/* With large text on a phone a label takes two lines, so that the page is never wider than the screen. */
 const focusCardVariants = cva(
-  "ds-focus-card grid min-w-0 justify-items-center gap-5 text-center wrap-anywhere transition-opacity duration-(--duration-slow) ease-out starting:opacity-0",
+  "ds-focus-card grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-center gap-5 text-center wrap-anywhere [&_.ds-button]:max-w-full [&_.ds-button]:whitespace-normal transition-opacity duration-(--duration-slow) ease-out starting:opacity-0",
   {
     variants: {
       size: {
@@ -24,7 +25,7 @@ export function FocusCard({ title, description, glyph, children, context, titleI
   size?: "compact" | "wide";
 }) {
   return <section aria-labelledby={titleId}
-    className="ds-focus-surface box-border grid min-h-[var(--focus-height,100dvh)] place-items-center bg-background px-4 py-8 text-base text-foreground sm:text-sm">
+    className="ds-focus-surface box-border grid min-h-[var(--focus-height,100dvh)] grid-cols-[minmax(0,1fr)] place-items-center bg-background px-4 py-8 text-base text-foreground sm:text-sm">
     <div className={focusCardVariants({ size })} data-size={size}>
       {glyph == null ? <Tile size="lg" /> : <span aria-hidden="true"
         className="box-border grid size-10 place-items-center rounded-[calc(var(--radius)+2px)] border border-border bg-muted text-(--color-text-secondary)">{glyph}</span>}
