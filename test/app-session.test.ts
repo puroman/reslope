@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, it, vi } from "vitest";
+import { disableUser, enableUser } from "@/lib/admin";
 import { prepareAuthorization } from "@/lib/application/identity/consent";
 import { openAppSession } from "@/lib/application/identity/app-session";
 import { register, revoke, token } from "@/lib/application/identity/exchange";
@@ -7,11 +8,13 @@ import { disconnect } from "@/lib/application/identity/linked-accounts";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
-import { insertPublishToken, listOauthConnections, pruneOauth, repeatOauthRefreshToken, touchOauthToken } from "@/lib/db-accounts";
+import {
+  approveOauthAuthorization, insertPublishToken, listOauthConnections, pruneOauth, redeemOauthCode, repeatOauthRefreshToken, touchOauthToken,
+} from "@/lib/db-accounts";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
-import { apps, base, callback, notebook } from "./fixtures/oauth-app";
+import { apps, base, callback, notebook, promptFor } from "./fixtures/oauth-app";
 
 separateAccounts();
 apps();
@@ -364,4 +367,20 @@ it("a repeat helps no other client, no disabled account and no connection that e
   expect(await renewed(ended)).toBeNull();
   await rbacQuery("UPDATE users SET disabled_at=1 WHERE id=$1", [user.id]);
   expect(await renewed(disabled)).toBeNull();
+});
+
+it("a disabled account's unused approvals stay dead when it is enabled again", async () => {
+  const user = await member(), other = await approve(await member());
+  const { fields: used } = await connect(user), unused = await approve(user), page = await promptFor(user, ask("x".repeat(43)));
+  const admin = { kind: "token", userId: null } as const, request = new Request(url("/api/v1/admin/users"), { headers: bearer("fixture-admin") });
+  vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "fixture-admin");
+  await disableUser(request, admin, user.id, "Lost laptop");
+  await enableUser(request, admin, user.id, null);
+  const refused = await send("/oauth/token", unused);
+  expect([refused.status, await refused.json()]).toMatchObject([400, { error: "invalid_grant" }]);
+  // The answer to a page that was open when the account was disabled.
+  expect(await approveOauthAuthorization(page, user.id, { codeHash: "late", grantId: "late", expiresAt: Date.now() + minute })).toBe(false);
+  expect(await listOauthConnections(user.id)).toEqual([]);
+  expect(await redeemOauthCode(sha256hex(used.code))).toMatchObject({ reused: true });
+  expect((await send("/oauth/token", other)).status).toBe(200);
 });
