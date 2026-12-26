@@ -808,8 +808,9 @@ async function start() {
   }
 
   // Without this view there is no strip. A new one starts without a menu or a screen. The pause keeps a view that always fails from using all the time.
-  ownView.view.webContents.on("render-process-gone", () => setTimeout(async () => {
+  ownView.view.webContents.on("render-process-gone", (_event, { reason, exitCode }) => setTimeout(async () => {
     if (window.isDestroyed()) return;
+    local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
     covered = false;
     moves?.close();
     flow.stop();
