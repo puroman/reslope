@@ -78,7 +78,8 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
 };
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
 const Modal = props => createElement(web.Modal, { ...props, animationType: "none" });
-mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
+mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
+  Share: { sharedAction: "sharedAction", share: (...asked) => phone.sheet(...asked) } }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -101,6 +102,9 @@ mock.module("expo-crypto", () => ({
   getRandomValues: bytes => crypto.getRandomValues(bytes),
   randomUUID: () => crypto.randomUUID(),
 }));
+/** What a test makes the systems do with a file: Android's question for a place, and the iPhone's sheet. */
+Object.assign(phone, { place: async () => ({ resultCode: 0 }), sheet: async () => ({ action: "dismissedAction" }) });
+mock.module("expo-intent-launcher", () => ({ startActivityAsync: (...asked) => phone.place(...asked) }));
 mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
 const at = (folder, ...names) => [folder.name ?? folder, ...names].join("/");
 mock.module("expo-file-system", () => ({
@@ -116,12 +120,19 @@ mock.module("expo-file-system", () => ({
     }
   },
   File: class {
-    constructor(folder, name) { Object.assign(this, { path: at(folder, name), name }); }
+    // An address of the system stands for a file outside the app.
+    constructor(folder, name) { Object.assign(this, { path: name ? at(folder, name) : folder, name }); }
     get uri() { return `file:///${this.path}`; }
+    // Android looks only at a name without spaces.
+    get type() { return /^[^\s#]+\.csv$/.test(this.name) ? "text/csv" : ""; }
     // Expo says the same of a file that it may not read.
     get exists() { return !phone.unreadable && !phone.unseen?.test(this.path) && phone.files.has(this.path); }
     textSync() { return phone.files.get(this.path); }
-    writeSync(text) {
+    async bytes() { return Buffer.from(this.textSync()); }
+    async write(bytes) { this.writeSync(String(bytes)); }
+    writeSync(text, { encoding, append } = {}) {
+      if (encoding) text = Buffer.from(text, encoding).toString();
+      if (append) text = (this.textSync() ?? "") + text;
       if (phone.unreadable) throw new Error("No access");
       if (phone.full) {
         phone.files.set(this.path, text.slice(0, 1));

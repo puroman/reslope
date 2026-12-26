@@ -1,4 +1,4 @@
-import { defaultTreeAdapter, parse } from "parse5";
+import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5";
 import { dataRuntimeBootstrap } from "@/lib/artifact-data-runtime";
 import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment-bridge";
 import { previewCanvasBootstrap, previewFrameBootstrap } from "@/lib/preview-canvas";
@@ -119,6 +119,34 @@ export function framePage(html: string, { root, mount, reader, path, base = root
   return insertInHead(html,
     pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader) + (forApp ? previewFrameBootstrap(reader, root) : "") +
     previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
+}
+
+/** The parts that the server and its scripts add to a page. The server's `<base>` stands right before its first script. */
+const ADDED = "data-artifact-bootstrap", READER_THEME = "data-artifact-theme", ADDED_TO_ROOT = [READER_THEME, "data-artifact-comment-select"];
+
+/** The source of a page that publishes itself, usually its own `outerHTML`, without everything that was added to it for one reader. */
+export function authoredSource(html: string): string {
+  if (!html.includes("data-artifact-")) return html;
+  const cuts: { startOffset: number; endOffset: number }[] = [];
+  const pending: DefaultTreeAdapterTypes.ParentNode[] = [parse(html, { sourceCodeLocationInfo: true })];
+  const added = (node?: DefaultTreeAdapterTypes.ChildNode) => !!node && defaultTreeAdapter.isElementNode(node) && node.attrs.some(attr => attr.name === ADDED);
+  while (pending.length) {
+    const { childNodes } = pending.pop()!;
+    for (const [index, node] of childNodes.entries()) {
+      if (!defaultTreeAdapter.isElementNode(node)) continue;
+      const place = node.sourceCodeLocation, attrs = place?.attrs ?? {};
+      if (added(node) || (node.tagName === "base" && added(childNodes[index + 1]))) {
+        if (place) cuts.push(place);
+        continue;
+      }
+      pending.push(node);
+      if (node.tagName !== "html") continue;
+      for (const name of attrs[READER_THEME] ? ["data-theme", ...ADDED_TO_ROOT] : ADDED_TO_ROOT) {
+        if (attrs[name]) cuts.push({ startOffset: attrs[name].startOffset - 1, endOffset: attrs[name].endOffset });
+      }
+    }
+  }
+  return cuts.sort((a, b) => b.startOffset - a.startOffset).reduce((text, cut) => text.slice(0, cut.startOffset) + text.slice(cut.endOffset), html);
 }
 
 /** Completes an entry page written without a doctype or root element. Returns null for a page that has either. */

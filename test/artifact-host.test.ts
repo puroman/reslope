@@ -27,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture({ pageWrites = false, commentComposer, confirmDownload, shareToken, account, runtime, discovery }: {
+function fixture({ pageWrites = false, commentComposer, confirmDownload, save, shareToken, account, runtime, discovery }: {
   runtime?: (url: URL, init: RequestInit) => Response;
   discovery?: Response;
   pageWrites?: boolean;
@@ -35,6 +35,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, shareTo
   account?: string | null;
   commentComposer?: Parameters<typeof bindArtifactHost>[1]["commentComposer"];
   confirmDownload?: Parameters<typeof bindArtifactHost>[1]["confirmDownload"];
+  save?: Parameters<typeof bindArtifactHost>[1]["save"];
 } = {}) {
   let receive: ((event: MessageEvent) => void) | undefined;
   const host = {
@@ -106,7 +107,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, shareTo
   };
   async function connect(name: RuntimeCapability) {
     const reader = bindArtifactHost(frame as unknown as HTMLIFrameElement, {
-      binding, slug: "site", versionId: "version", commentComposer, confirmDownload, shareToken, account,
+      binding, slug: "site", versionId: "version", commentComposer, confirmDownload, save, shareToken, account,
     }, request);
     dispose = reader.dispose;
     frame.dispatchEvent(new Event("load"));
@@ -342,6 +343,19 @@ it("serializes downloads on the bound port and cancels a pending confirmation on
   await tick();
   expect(signal.aborted).toBe(true);
   expect(replies().at(-1)).toMatchObject({ id: 3 });
+});
+
+it("waits for a save that asks the viewer again, and passes on what came of it", async () => {
+  const save = vi.fn<(data: Blob, filename: string) => Promise<boolean>>();
+  const { reads, replies, send, subscribe } = fixture({ confirmDownload: async () => true, save });
+  await subscribe(0, false);
+  for (const [id, came, reply] of [[2, async () => true, { result: { status: "saved" } }], [3, async () => false, { error: { data: { code: "declined" } } }], [4, async () => { throw new Error("No space"); }, { error: { data: { code: "unavailable" } } }]] as const) {
+    save.mockImplementationOnce(came);
+    send({ id, method: "downloads.save", params: { filename: "notes.txt", data: new Blob(["hello"]) } }, true);
+    for (const _check of ["before", "after"]) { reads.at(-1)!.resolve(Response.json({ downloads: "granted" })); await tick(); }
+    expect(replies().at(-1)).toMatchObject({ id, ...reply });
+  }
+  expect(save).toHaveBeenLastCalledWith(expect.any(Blob), "notes.txt");
 });
 
 it("saves nothing once the page is gone, even when the viewer agreed", async () => {
