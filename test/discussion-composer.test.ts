@@ -130,6 +130,18 @@ describe("writing", () => {
     expect(stored[0].mentions).toEqual([]);
   });
 
+  it("names a person in place of another one, and next to one", () => {
+    const composer = start(), named = () => composer.getState().text.mentions.map(({ userId, start, end }) => [userId, start, end]);
+    composer.open(reply);
+    composer.type("@A and Bo");
+    composer.mention({ userId: "ann", label: "Ann" }, 0, 2);
+    composer.mention({ userId: "lee", label: "Ann Lee" }, 0, 4);
+    expect([composer.getState().text.body, named()]).toEqual(["@Ann Lee   and Bo", [["lee", 0, 8]]]);
+    composer.type("@@Ann Lee   and Bo");
+    composer.mention({ userId: "ann", label: "Ann" }, 0, 1);
+    expect([composer.getState().text.body, named()]).toEqual(["@Ann @Ann Lee   and Bo", [["lee", 5, 13], ["ann", 0, 4]]]);
+  });
+
   it("refuses to grow past the longest comment", () => {
     const composer = start();
     composer.open(reply);
@@ -179,17 +191,19 @@ describe("adding images", () => {
   it("tries a refused image again and never adds one that was removed", async () => {
     const composer = start();
     composer.open(comment());
-    composer.addImages([file("one.png"), file("two.png")]);
+    composer.addImages([file("one.png"), file("two.png"), file("three.png")]);
     uploads[0].refuse("image_too_large");
     uploads[1].refuse("anything else");
+    uploads[2].refuse("image_limit");
     await settled();
-    const [one, two] = composer.getState().uploads;
-    expect([one.problem, two.problem]).toEqual(["image_too_large", "failed"]);
+    const [one, two, three] = composer.getState().uploads;
+    expect([one.problem, two.problem, three.problem]).toEqual(["image_too_large", "failed", "image_limit"]);
+    composer.cancelUpload(three.id);
     composer.retryUpload(one.id);
     composer.cancelUpload(two.id);
     expect(composer.getState().uploads).toMatchObject([{ name: "one.png", problem: null }]);
     composer.cancelUpload(one.id);
-    uploads[2].accept(image("late"));
+    uploads[3].accept(image("late"));
     await settled();
     expect(composer.getState()).toMatchObject({ uploads: [], text: { images: [] } });
   });
@@ -468,6 +482,37 @@ describe("after a lost answer", () => {
     expect(new Set(sentIds())).toEqual(new Set(["request-1", "request-2", "request-3"]));
     // The last one changed the comment that was there.
     expect(outbox.send.mock.lastCall![0]).toMatchObject({ kind: "edit" });
+  });
+
+  it("forgets a refused request also after the reader left, but only that one", async () => {
+    for (const other of [false, true]) {
+      stored = [];
+      let refuse!: (cause: Error) => void;
+      outbox.send.mockImplementationOnce(() => new Promise((_, no) => { refuse = no; }));
+      const composer = start();
+      composer.open(reply);
+      composer.type("Monday");
+      const sending = composer.send();
+      composer.stop();
+      if (other) stored = [{ ...stored[0]!, body: "Another", requestId: "other" }];
+      refuse(refusal(429));
+      await expect(sending).rejects.toMatchObject({ status: 429 });
+      expect(stored.map(({ body, requestId }) => [body, requestId])).toEqual([other ? ["Another", "other"] : ["Monday", null]]);
+    }
+  });
+
+  it("never sends a text that was erased, and what follows it is another comment", async () => {
+    const composer = start();
+    fate = ["before", 503];
+    composer.open(reply);
+    composer.type("Wrong");
+    await failing(composer);
+    composer.type(" ");
+    composer.type("Right");
+    await failing(composer);
+    await composer.send();
+    expect(visible()).toEqual(["Right"]);
+    expect(sentIds()).toEqual(["request-1", "request-2", "request-2"]);
   });
 
   it("keeps the new text when only the change fails", async () => {
