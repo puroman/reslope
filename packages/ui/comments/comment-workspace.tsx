@@ -13,7 +13,7 @@ import { ActivityDot } from "./activity-dot";
 import { ActivityFeed } from "./activity-feed";
 import { ActivityPanel } from "./activity-panel";
 import { AgentHandoff } from "./agent-handoff";
-import { barButton, bodyText, cardSurface, errorText, quietText, sheetPlace } from "./classes";
+import { barButton, bodyText, cardSurface, errorText, givesWay, quietText, sheetPlace } from "./classes";
 import { commentRequest, CommentRequestError } from "./comment-client";
 import { CommentDestination } from "./comment-destination";
 import { CommentPins } from "./comment-pins";
@@ -377,6 +377,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       const by = done.thread.resolution.status === "resolved" && done.thread.resolution.resolvedByDisplayName;
       showSuccess(!resolving ? t("Already reopened") : by ? t("Already resolved by {name}", { name: by }) : t("Already resolved"));
     } else if (resolving) showSuccess(t("Comment resolved"), { label: t("Undo"), run: () => void undoResolve(here) });
+    // Nothing is left to undo.
+    else if (notice.action) setNotice("");
     if (!resolving) return;
     if (!here) {
       // The row took the keyboard with it.
@@ -681,8 +683,10 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   };
 
   const inThread = target && target.kind !== "create" && target.thread.thread.id === selected?.thread.id ? target : null;
+  /** A comment on the whole page, written under the list. */
+  const onPage = target?.kind === "create" && !pinned && !low;
   /** A reply or a new comment is written in a sheet above the keyboard. */
-  const typing = visible && sheet && keyboard && (pinned !== null || inThread?.kind === "reply");
+  const typing = visible && sheet && keyboard && (pinned !== null || inThread?.kind === "reply" || onPage);
   useRoomToWrite(typing, () => {
     const marker = pinned ? { threadId: DRAFT_PLACE, anchor: pinned } : selected && { threadId: selected.thread.id, anchor: selected.thread.anchor };
     if (marker && places?.getState().some(({ threadId }) => threadId === marker.threadId)) props.onRevealPlace?.(marker);
@@ -698,7 +702,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         {viewerUserId && <FollowDiscussion key={selected.thread.id} endpoint={`${endpoint}/${selected.thread.id}`} shareToken={shareToken} />}
         {props.renderThreadActions?.(selected, Boolean(access?.canAggregate))}
       </>} />
-    <div className="thread-scroll min-h-0 flex-auto in-data-[detent=typing]:max-h-28 overflow-auto overscroll-contain px-3 pt-3 pb-1 focus-visible:outline-0" ref={threadRef} tabIndex={-1}>
+    <div className={cn("thread-scroll min-h-0 flex-auto in-data-[detent=typing]:max-h-28 overflow-auto overscroll-contain px-3 pt-3 pb-1 focus-visible:outline-0", givesWay)} ref={threadRef} tabIndex={-1}>
       {error && !target && <p className={cn("comment-error mb-3", errorText)} role="alert">{error}</p>}
       <ThreadView key={selected.thread.id} detail={selected} unreadReplies={unreadReplies} elsewhere={selected.space.versionId !== previewVersion}
         userId={viewerUserId || undefined} busy={busy} endpoint={endpoint} shareToken={shareToken} query={filters.search}
@@ -757,10 +761,10 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
           onClick={() => { if (selecting) cancel(); else startComment(); }}><MessageSquarePlus /></Button>}
         menu={<ListMenu view={view} filters={filters} change={changeFilters} everyDiscussion={overviewAllowed}
           pins={pins} setPins={setPins} unread={{ any: unread.any, markAllRead: () => void unread.markAllRead().catch(feed.report) }} />} />
-      {!low && bar}
+      {!low && !typing && bar}
     </div>
-    {!low && saved}
-    <div className="comment-panel-content min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 focus-visible:outline-0" tabIndex={-1} ref={listRef}
+    {!low && !typing && saved}
+    <div className={cn("comment-panel-content min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 focus-visible:outline-0", givesWay, typing && !low && "hidden")} tabIndex={-1} ref={listRef}
       onScroll={event => { listTop.current = event.currentTarget.scrollTop; }}>
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
@@ -829,7 +833,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         <Button variant="secondary" size="sm" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
       </div>}</Exit>
       <Exit hidden={!visible}>{panel && <ActivityPanel typing={typing} thread={inside ? selected.thread.id : null} close={closePanel}>
-        <aside id="artifact-comments" className="comment-panel flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain" aria-label={t("Comments")}>{inside ? conversation : list}</aside>
+        <aside id="artifact-comments" className="comment-panel flex min-h-0 flex-1 in-data-[mode=sheet]:basis-auto flex-col overflow-hidden overscroll-contain" aria-label={t("Comments")}>{inside ? conversation : list}</aside>
       </ActivityPanel>}</Exit>
       <Exit hidden={!visible}>{selected && !inside && !pinned && <PlaceCard places={places} id={selected.thread.id} label={t("Comment thread")} stays={inThread !== null}
         onReturn={onLocateThread && (() => onLocateThread(selected))}>{conversation}</PlaceCard>}</Exit>
