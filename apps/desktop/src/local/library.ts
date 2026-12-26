@@ -102,13 +102,14 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
   const putAside = async (data: string, path: string) => rename(path, await mkdtemp(data + ".copy-"));
   /** Those that were not finished, and with `copy` also the one that nobody needs any more. What cannot be removed only takes space, so nothing ends for it. */
   async function removeCopies(data: string, copy?: string) {
+    const left = (error: unknown) => say(`An old copy of the database is still there: ${error}`);
     try {
       if (copy && (await names(folder)).includes(basename(copy))) {
         await putAside(data, copy);
         await keep(folder);
       }
-      for (const name of await names(folder)) if (name.startsWith(basename(data) + ".copy-")) await rm(join(folder, name), { recursive: true, force: true });
-    } catch (error) { say(`An old copy of the database is still there: ${error}`); }
+      for (const name of await names(folder)) if (name.startsWith(basename(data) + ".copy-")) await rm(join(folder, name), { recursive: true, force: true }).catch(left);
+    } catch (error) { left(error); }
   }
 
   /** Whether a copy beside the database shares its bytes until one of the two changes. */
@@ -126,6 +127,8 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       signal.addEventListener("abort", leave);
       try { if (await program.end !== 0) throw await program.failure; } finally { signal.removeEventListener("abort", leave); }
     };
+    // A copy of a link still leads to the files that the next version changes, and a link cannot make room for a copy that is put back.
+    for (const path of [data, join(data, "pg_wal")]) if ((await lstat(path).catch(() => null))?.isSymbolicLink()) throw new Ended("linked", `There is no copy of the database: ${path} is a link`);
     await removeCopies(data, copy);
     const next = await mkdtemp(data + ".copy-");
     try {

@@ -366,14 +366,14 @@ function librarySection({ id, name }: Account) {
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
-const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "put-back"].includes(reason);
+const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "linked", "put-back"].includes(reason);
 
 /** The library on this computer while it does not run. */
 function hereScreen() {
   const now = state.here, name = current()?.name ?? "";
   if (now?.is === "stopped") {
     const time = clock(now.at), { reason, restarts, before } = now, log = button(t("Show log"), "btn", () => void app.showLog());
-    if (reason === "no-room" || reason === "no-copy") return card(glyph("copy", "warn"), h("h1", { "data-say": true }, t("Your library is not open yet")), h("p", { "data-say": true }, reasons[reason]),
+    if (reason === "no-room" || reason === "no-copy" || reason === "linked") return card(glyph("copy", "warn"), h("h1", { "data-say": true }, t("Your library is not open yet")), h("p", { "data-say": true }, reasons[reason]),
       h("div", { class: "acts" }, mainButton(t("Try again"), () => void tryAgain()), button(t("Open without a copy"), "btn", () => void app.startWith("no-copy")), log),
       h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("The copy is your way back")), h("span", {}, (reason === "no-room" && facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "")
         + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))));
@@ -410,7 +410,7 @@ const moment = (time: number) => new Date(time).toDateString() === new Date().to
 function updatesSection(updates: Updates) {
   const { on, version } = updates;
   const about = updates.is === "looking" ? t("Looking for a newer version…") : updates.is === "newest" ? t("No newer version at {time}", { time: moment(updates.at) })
-    : updates.is === "silent" ? t("Could not look for a newer version at {time}", { time: moment(updates.at) }) : updates.is === "loading" ? t("Downloading version {version}. It is installed when you quit the app.", { version: updates.next })
+    : updates.is === "silent" ? t("Could not look for a newer version at {time}", { time: moment(updates.at) }) : updates.is === "loading" ? t("Downloading version {version}. After the download, it is installed when you quit the app.", { version: updates.next })
     : updates.is === "failed" ? t("Version {version} could not be downloaded.", { version: updates.next }) : updates.is === "ready" ? t("Version {version} is ready. It is installed when you quit the app.", { version: updates.next })
     : updates.is === "found" ? (state.mac ? t("There is version {version}. To let the app update itself, move it to the Applications folder.", { version: updates.next }) : t("There is version {version}. Install it over this one.", { version: updates.next })) : "";
   const get = (updates.is === "found" || updates.is === "failed") && button(t("Get version {version}", { version: updates.next }), "btn sm primary", () => void app.getUpdate(), { id: "update" });
@@ -421,7 +421,7 @@ function updatesSection(updates: Updates) {
     h("div", { class: "rows" },
       h("div", { class: "row", "data-id": "version" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Version {version}", { version })), about && h("small", { role: "status" }, about)), act, get),
       h("div", { class: "row", "data-id": "look" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Look for updates")), h("small", {}, (state.mac ? t("At its start and once a day, the app asks GitHub for the newest version and downloads it.") : t("At its start and once a day, the app asks GitHub for the newest version."))
-        + " " + t("GitHub sees your internet address, but nothing about you or your servers."))),
+        + " " + t("GitHub sees your internet address, but nothing about your servers."))),
         h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(on), "aria-label": t("Look for updates"), click: () => void app.lookByItself(!on) }))));
 }
 
