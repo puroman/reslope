@@ -5,12 +5,12 @@ import { cleanName } from "@reslope/connections/names";
 import { RequestError } from "@reslope/connections/requests";
 import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
+import { readBytes } from "@/answer";
 import { keepCover, tidyCovers } from "@/covers";
 import type { Artifact, Audience, Data, Folder, Library, Page, Unopened, Version, Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
-import { readBytes } from "@/request";
 
 const pageSize = 24;
 /** Titles can be longer than names. */
