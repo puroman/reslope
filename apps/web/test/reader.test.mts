@@ -212,6 +212,7 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     await open("/s/q3" + from, "owner");
     await chooseNext(t, page, "next.html");
     await page.waitForSelector(".version-list", { hidden: true });
+    await page.waitForSelector(question + " button[data-variant=primary]:not(:disabled)");
     assert.match(await page.$eval(question, dialog => dialog.textContent!), /It becomes version 4 of “.+”\. .*The owner and everyone it is shared with will be able to open it\./);
     await page.keyboard.press("Escape");
     await page.waitForSelector(question, { hidden: true });
@@ -249,6 +250,7 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     if (stays) await page.waitForSelector(".reader-way-out ::-p-text(Open version 4)");
     await page.waitForSelector(`[data-artifact-version="${stays ? "ver-prior" : "ver-new"}"]`);
     assert.equal(new URL(address).searchParams.get("expected_version"), "ver-current", "also from an older version");
+    assert.equal(new URL(address).searchParams.get("expected_access"), "private", "the readers that the question named");
     assert.equal(new URL(page.url()).search, stays);
   });
 }

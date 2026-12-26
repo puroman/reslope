@@ -67,11 +67,11 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
   const text = <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{[
-    changed && readers.text,
+    repeated && readers.text,
     version && t("It becomes version {n} of “{title}”.", { n: version.number, title: version.title }),
     version && overtaken && t("Version {n}, published since you chose this file, stays in the list.", { n: version.number - 1 }),
     version?.official && t("Version {n} stays the official one.", { n: version.official }),
-    !changed && readers.text,
+    !repeated && readers.text,
   ].filter(Boolean).join(" ")}</p>;
   return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
     title={t(changed ? "Who can open it has changed" : overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
