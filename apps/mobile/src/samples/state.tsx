@@ -6,6 +6,7 @@ import { Uniwind } from "uniwind";
 import { DataProvider, useData, type Appearance, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
+import { addresses, texts, wrongLinks } from "@/samples/comment-links";
 import { library, sampleData, servers, studio, team } from "@/samples/data";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
@@ -48,6 +49,17 @@ const expired = { accounts: only({ ...team, expired: true }) };
 const two = { accounts: { libraries: [team, studio], current: team } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
+
+/** The rules for links in comments, tried on the engine of this phone. */
+function CommentLinks() {
+  const { top } = useSafeAreaInsets(), wrong = wrongLinks();
+  return (
+    <ScrollView contentContainerClassName="px-5" contentContainerStyle={{ paddingTop: top + 24 }}>
+      <Text accessibilityRole="header" className="text-xl font-semibold text-foreground">{`${addresses.length + texts.length} cases, ${wrong.length} wrong`}</Text>
+      {wrong.map(line => <Text key={line} className="mt-3 text-base text-foreground">{line}</Text>)}
+    </ScrollView>
+  );
+}
 
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
@@ -133,6 +145,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-list": { screen: <Reader sheet="half" /> },
   "comments-full": { screen: <Reader sheet="full" /> },
   "header-and-icons": { screen: <HeaderAndIcons /> },
+  "comment-links": { screen: <CommentLinks /> },
   "hostile-page": { screen: <Hostile /> },
 };
 
