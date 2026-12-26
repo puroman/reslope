@@ -138,7 +138,10 @@ Write what they can do now or what stopped going wrong, and link the PR. Skip re
 2. Set the same version everywhere. `test/changelog.test.ts` names any place you missed.
 3. State a speed or memory gain only with a measurement in [the benchmarks](docs/BENCHMARKS.md).
    Report what got worse too.
-4. After the merge and a green `main`, tag that commit `vX.Y.Z` and paste the section into the
-   GitHub release. Never move a tag after people have started using it.
-5. The desktop app does not belong to a release yet. How its files are made, after
-   the tag and before the release is published, is in [its README](apps/desktop/README.md#for-a-release).
+4. After the merge and a green `main`, tag that commit `vX.Y.Z` and push the tag. Never move a tag
+   after people have started using it.
+5. The tag starts a [workflow](apps/desktop/README.md#for-a-release) that makes the files of the
+   desktop app and leaves a draft of the release with them. Wait for it. Without the draft, do not
+   publish: every desktop app looks for `releases.json` in the latest release, and finds no
+   update when it is not there. Only until the first release with the app you can publish without it.
+6. Paste the section of the changelog into the draft, mark it as the latest release and publish it.
