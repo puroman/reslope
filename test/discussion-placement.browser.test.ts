@@ -593,6 +593,17 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().waitForSelector(".comment-pin:not([data-faint]) [data-pin]");
   });
 
+  it("takes the pin of a deleted comment away before the overview is read again", async () => {
+    const id = comment("Not for everybody");
+    await desk.open();
+    await desk.page().waitForSelector("[data-pin]");
+    api.refuse(503, ({ path }) => path.endsWith("/comments/overview"), 100);
+    api.remove(id);
+    await desk.comeBack();
+    await desk.page().waitForSelector("[data-pin]", { hidden: true, timeout: 5000 });
+    expect(await desk.page().content()).not.toContain("Not for everybody");
+  });
+
   it("leaves a mark at the place of a text that was not sent", async () => {
     const page = desk.page();
     await arrive();
