@@ -106,6 +106,20 @@ it("charges two positions for a pair of tools in one request", async () => {
   expect((await post(headers, messages[2])).status).toBe(429);
 });
 
+it("says that a batch can never pass instead of asking to wait, and charges nothing for it", async () => {
+  const headers = { ...streamHeaders, ...bearer((await account()).token) };
+  metered(2);
+  const messages = [21, 22, 23].map(id => rpc("folders", {}, id));
+  const refused = await post(headers, messages);
+  expect([refused.status, refused.headers.get("retry-after"), await refused.json()]).toEqual([400, null, { code: "batch_too_large", error: expect.stringContaining("at most 2 at a time") }]);
+  expect((await post(headers, messages.slice(0, 2))).status).toBe(200);
+  // File parts have twelve times the room.
+  const parts = Array.from({ length: 3 }, (_, id) => rpc("upload_write", {}, id + 31));
+  expect((await post(headers, parts)).status).toBe(200);
+  vi.stubEnv("RESLOPE_RATE_LIMIT", "off");
+  expect((await post(headers, messages)).status).toBe(200);
+});
+
 it("accounts for a dispatched search exactly once", async () => {
   const { ok, invoke } = await member();
   metered(2);
