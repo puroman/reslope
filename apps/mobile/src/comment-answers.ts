@@ -67,5 +67,6 @@ export const readUnread = (said: unknown) => unread.parse(said);
 export const readThread = (said: unknown) => row.parse(said);
 /** The same without what was said in it. */
 export const readStatus = (said: unknown) => thread.parse(said);
+export const readMessage = (said: unknown) => message.parse(said);
 export const readThreads = (said: unknown): CommentPage<CommentThreadDetail> => pageOf(row).parse(said);
 export const readReplies = (said: unknown) => pageOf(message).extend({ permissions: grants }).parse(said);

@@ -79,6 +79,27 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", history: true, readerId: "alex", messageIds: ["m1"] }]);
   });
 
+  it("take a reply and a new wording of it, also after the artifact was left, and only an answer to that", async () => {
+    const thread = row as unknown as CommentThreadDetail, text = { body: "Yes", format: "lightweight", mentions: [], images: [] } as const, id = crypto.randomUUID();
+    const send = (edit?: object) => server.send(edit ? { kind: "edit", thread, message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);
+    says = { ...message, id: "m/2", isRoot: false };
+    stop.abort();
+    assert.equal((await send()).id, "m/2");
+    assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/t1/messages", { body: "Yes", bodyFormat: "lightweight", mentions: [], clientRequestId: id }]);
+    assert.equal((await send({ id: "m/2", revision: 3 })).id, "m/2");
+    assert.deepEqual(was(), ["alex", "PATCH", "a%20b/comments/t1/messages/m%2F2", { body: "Yes", bodyFormat: "lightweight", mentions: [], expectedRevision: 3 }]);
+    await assert.rejects(send({ id: "m3", revision: 1 }), { status: 502 });
+    says = { ...message, threadId: "t2" };
+    await assert.rejects(send(), { status: 502 });
+    for (status of [401, 403, 404, 409]) await assert.rejects(send(), { status });
+  });
+
+  it("keep what this person has begun to write for the account", () => {
+    const draft = { kind: "reply", scope, threadId: "t1", body: "Half", requestId: null, updatedAt: Date.now() } as const;
+    server.drafts("alex", "site").write([draft]);
+    assert.deepEqual([server.drafts("alex", "site").read(), server.drafts("mei", "site").read()], [[draft], []]);
+  });
+
   it("bring nothing of another host and no name that hides something, and one that cannot be read leaves the others", async () => {
     const resolution = { status: "resolved", resolvedBy: "x", resolvedByDisplayName: "\u202e\n", resolvedAt: 7 }, place = { ...row.thread, id: "t2", anchor: { kind: "hologram" }, resolution };
     const picture = { id: "../p", name: "a", mimeType: "image/svg+xml", byteSize: 1, width: 1, height: 1 }, mentions = [{ userId: "a b", label: "", start: 0, end: 1 }];
@@ -184,7 +205,7 @@ describe("the comments of the artifact on the screen", () => {
     document.dispatchEvent(new window.Event("visibilitychange"));
   }
   function open(answers = sampleComments()) {
-    server = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, async (...given: unknown[]) => {
+    server = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, name === "drafts" ? answer : async (...given: unknown[]) => {
       const query = (given[0] as { query?: { status?: string } })?.query;
       asked.push(query ? `${name}-${query.status}` : name);
       if (fails[name as keyof CommentServer]) throw fails[name as keyof CommentServer];
@@ -492,6 +513,20 @@ describe("the comments of the artifact on the screen", () => {
     comments.choose(list!, list!.getState().rows[0]!);
     comments.choose(resolved!, resolved!.getState().rows[0]!);
     assert.deepEqual([list!.getState().selected, resolved!.getState().selected?.thread.id], [null, "title"]);
+  });
+
+  it("have what somebody began to write on the phone as soon as the app goes away", async () => {
+    const sample = sampleComments(), kept = () => sample.drafts("alex", "report").read().map(({ body }) => body);
+    open(sample);
+    await pass(0);
+    comments.look(true);
+    await pass(0);
+    const list = comments.now().open!;
+    comments.choose(list, list.getState().rows[1]!);
+    comments.now().composer!.type("Half");
+    assert.deepEqual(kept(), []);
+    show("hidden");
+    assert.deepEqual(kept(), ["Half"]);
   });
 
   it("are resolved also if the app goes away before the answer, and the lists tell when it is back", async () => {
