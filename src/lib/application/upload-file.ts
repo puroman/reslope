@@ -63,7 +63,7 @@ async function storeFile(upload: UploadSession, relpath: string, body: ReadableS
   const received = meter(cap, tooLarge);
   const checked = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, out) { received.add(chunk); out.enqueue(chunk); },
-    flush: () => admitUploadedFile(upload, relpath, received.bytes()),
+    flush: () => admitUploadedFile(upload, relpath, received.bytes(), !!packageOptions),
   }));
   const bytes = await getUploads(packageOptions ? "package" : "website").writeStreamToVersion(siteId, versionId, relpath, checked);
   await recordUploadedFile(upload, relpath, bytes, received.sha256());
