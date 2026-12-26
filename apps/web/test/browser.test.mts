@@ -394,6 +394,22 @@ for (const basePath of ["", "/team/artifacts"]) {
   });
 }
 
+test("pages with one question fit a small phone with text twice as large", { timeout: 60_000 }, async t => {
+  const api = await startFixtureApi(t, { signInProvider: "google" });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t), page = await browser.newPage();
+  await page.setViewport({ width: 320, height: 640, hasTouch: true, isMobile: true });
+  await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  for (const [account, address] of [[, "/"], [, "/v/share-passcode"], [, "/v/share-login"], [, "/v/share-gone"], [, "/activate?code=ABCD-1234"],
+    ["member", "/activate?code=ABCD-1234"], ["member", "/oauth/authorize?client_id=fixture&state=state"]] as const) {
+    await browser.deleteCookie(...await browser.cookies());
+    if (account) await browser.setCookie({ name: "reslope_session", value: account, domain: "127.0.0.1" });
+    await page.goto(api.apiUrl + address);
+    await page.waitForSelector(".ds-focus-card");
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [320, 320], `${account ?? "signed out"} ${address}`);
+  }
+});
+
 test("a visitor without an account is offered only what works in the public library", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));

@@ -27,11 +27,11 @@ async function type(text: string) {
 }
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
 
-let root: Root, show: (open: boolean) => void, refresh: () => void;
+let root: Root, show: (open: boolean) => void, refresh: () => void, comments: ReturnType<typeof useComments>;
 function Page({ version = "v4" }: { version?: string }) {
-  const comments = useComments(team, "q3-revenue-review", version), [open, setOpen] = useState(true);
-  useEffect(() => { show = setOpen; refresh = () => void comments.now().open!.refresh(); }, [comments]);
-  return <Comments library={team} comments={comments} open={open} onClose={() => setOpen(false)} />;
+  const own = useComments(team, "q3-revenue-review", version), [open, setOpen] = useState(true);
+  useEffect(() => { comments = own; show = setOpen; refresh = () => void own.now().open!.refresh(); }, [own]);
+  return <Comments library={team} comments={own} open={open} onClose={() => setOpen(false)} />;
 }
 async function open(server: CommentServer, version?: string) {
   await act(async () => root.render(<DataProvider value={{ ...sampleData, commentServer: () => server } as unknown as Data}><Page version={version} /></DataProvider>));
@@ -489,6 +489,27 @@ describe("a reply", () => {
     assert.match(sheet(), /The first one\..*Thanks$/);
   });
 
+  it("does not move the thread under a picture, also not once that is closed", async () => {
+    const sample = sampleComments("long"), { promise, resolve } = Promise.withResolvers<void>();
+    await open({ ...sample, list: async asked => structuredClone(await sample.list(asked)), async send(...given) { await promise; return sample.send(...given); } });
+    await press(row("Mei Tanaka"));
+    await settle(850);
+    const picture = document.querySelector("[role=dialog] [aria-label='Picture, chart.png']")!, above: Element[] = [];
+    for (let each = picture.parentElement; each; each = each.parentElement) {
+      above.push(each);
+      Object.defineProperty(each, "scrollHeight", { value: 2000 });
+      each.scrollTop = 60;
+    }
+    await type("Thanks");
+    await press(button("Send"));
+    await press(picture);
+    await act(async () => resolve());
+    await settle();
+    assert.match(sheet(), /Thanks/);
+    await press(document.querySelector("[aria-modal=true] [aria-label=Close]"));
+    assert.ok(above.every(each => each.scrollTop === 60));
+  });
+
   it("says so if the phone has no space for it", async () => {
     const sample = sampleComments();
     await open({ ...sample, drafts: () => ({ read: () => [], write() { throw new Error("No space"); } }) });
@@ -551,7 +572,8 @@ describe("somebody named in a reply", () => {
     for (let count = 0; count < 20; count++) {
       await type(field()!.value.replace("mei@tanaka", "") + "@Mei");
       await point(field()!.value.length);
-      await settle(190);
+      // After the first time they are offered at once.
+      if (!count) await settle(190);
       await press(button("Mention Mei Tanaka"));
     }
     asked.length = 0;
@@ -618,8 +640,8 @@ describe("a new comment", () => {
   type Create = CommentServer["create"];
   /** A server whose answer to a new comment the test gives, and what it was sent. */
   function creating(create: (sample: CommentServer, ...given: Parameters<Create>) => ReturnType<Create> = (sample, ...given) => sample.create(...given), change: Partial<CommentServer> = {}) {
-    const sample = sampleComments(), sent: { version: string; id: string; body: string }[] = [];
-    const server: CommentServer = { ...sample, ...change, create(...given) { sent.push({ version: given[0].scope.versionId, id: given[2], body: given[1].body }); return create(sample, ...given); } };
+    const sample = sampleComments(), sent: { version: string; id: string; body: string; anchor: Parameters<Create>[0]["anchor"] }[] = [];
+    const server: CommentServer = { ...sample, ...change, create(...given) { sent.push({ version: given[0].scope.versionId, id: given[2], body: given[1].body, anchor: given[0].anchor }); return create(sample, ...given); } };
     return { sample, sent, server };
   }
   const label = () => field()?.getAttribute("aria-label"), drafts = (server: CommentServer) => server.drafts("alex", "report").read().map(({ kind, body }) => `${kind} ${body}`);
@@ -638,6 +660,49 @@ describe("a new comment", () => {
     await type("Another");
     await press(button("Send"));
     assert.notEqual(sent[1]!.id, sent[0]!.id);
+  });
+
+  it("is brought into sight where the list has it, which a reply and one that was not sent are not", async () => {
+    // Every row says that it is here.
+    viewSize = { ...viewSize, y: 70 };
+    let fails = true;
+    await open(creating(async (sample, ...given) => { if (fails) throw refusal(500); return sample.create(...given); }).server);
+    const above: Element[] = [], top = () => above.some(each => each.scrollTop === 70);
+    for (let each = row("Jonas Weber")?.parentElement; each; each = each.parentElement) above.push(each);
+    for (const each of above) each.scrollTop = 300;
+    await type("Ship it");
+    await press(button("Send"));
+    assert.equal(top(), false);
+    await press(row("Priya Nair"));
+    await type("Yes");
+    await press(button("Send"));
+    await press(button("Back to comments"));
+    assert.equal(top(), false);
+    fails = false;
+    await press(button("Send"));
+    assert.equal(top(), true);
+    viewSize = { ...viewSize, y: 0 };
+  });
+
+  it("is brought into sight once, and not again when more of the list loads", async () => {
+    const sample = sampleComments();
+    await open({ ...sample, async list(asked, cursor) {
+      const { items, ...page } = await sample.list(asked), start = Number(cursor ?? 0);
+      return { ...page, items: structuredClone(items.slice(start, start + 3)), nextCursor: items.length > start + 3 ? String(start + 3) : null };
+    } });
+    await type("Ship it");
+    await press(button("Send"));
+    await act(async () => show(false));
+    for (const id of ["1", "2", "3"]) await sample.create({ kind: "create", scope: { siteId: "report", versionId: "v4", entry: { kind: "main" } }, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } }, { body: `Later ${id}`, format: "lightweight", mentions: [], images: [] }, id);
+    await act(async () => show(true));
+    await settle();
+    const more = button("Load more comments")!, above: Element[] = [];
+    for (let each = more.parentElement; each; each = each.parentElement) above.push(each);
+    for (const each of above) each.scrollTop = 800;
+    assert.doesNotMatch(sheet(), /Ship it/);
+    await press(more);
+    assert.match(sheet(), /Ship it/);
+    assert.ok(above.every(each => each.scrollTop === 800));
   });
 
   it("is kept apart from every reply, also after the artifact was left", async () => {
@@ -715,6 +780,195 @@ describe("a new comment", () => {
     }
   });
 
+  it("is about the version on the screen once what the server may have in the other one was erased", async () => {
+    let lost = true;
+    const { server, sent } = creating((sample, ...given) => { if (lost) { lost = false; return Promise.reject(new Error("No answer")); } return sample.create(...given); });
+    await open(server);
+    await type("Ship it");
+    await press(button("Send"));
+    await leave();
+    await open(server, "v5");
+    await type(" ");
+    await type("About v5");
+    await press(button("Send"));
+    assert.deepEqual(sent.map(({ version, body }) => `${version} ${body}`), ["v4 Ship it", "v5 About v5"]);
+    assert.notEqual(sent[0]!.id, sent[1]!.id);
+  });
+
+  it("stays below the list as a new wording of the one that the server has, and is never a reply in its thread", async () => {
+    for (const left of [false, true]) {
+      let step = 0, first: Awaited<ReturnType<Create>>;
+      const sample = sampleComments(), edits: string[] = [];
+      const { server } = creating(async (_, ...given) => {
+        if (step++) return first;
+        first = await sample.create(...given);
+        throw new Error("No answer");
+      }, { ...sample, async send(target, text, id) {
+        edits.push(`${target.kind} ${text.body}`);
+        if (edits.length === 1) throw new Error("No route");
+        return sample.send(target, text, id);
+      } });
+      await open(server);
+      await type("Ship it");
+      await press(button("Send"));
+      await type("Ship it on Friday");
+      await press(button("Send"));
+      assert.match(sheet(), /Not sent/);
+      await type("Ship it on Monday");
+      if (left) {
+        await leave();
+        await open(server);
+      }
+      await act(async () => refresh());
+      await settle();
+      await press(row("Alex Morgan"));
+      assert.deepEqual([label(), field()!.value], ["Reply", ""]);
+      await type("One more thing");
+      await press(button("Send"));
+      await press(button("Back to comments"));
+      assert.deepEqual([label(), field()!.value], ["Add a comment", "Ship it on Monday"]);
+      await press(button("Send"));
+      assert.deepEqual(edits, ["edit Ship it on Friday", "reply One more thing", "edit Ship it on Monday"]);
+      assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Ship it on Monday", "One more thing"]);
+      assert.equal(field()!.value, "");
+      await leave();
+      assert.deepEqual(drafts(server), []);
+    }
+  });
+
+  it("keeps its new wording after the first one was in the field again", async () => {
+    let first: Awaited<ReturnType<Create>> | undefined;
+    const sample = sampleComments(), { server } = creating(async (_, ...given) => {
+      if (first) return first;
+      first = await sample.create(...given);
+      throw new Error("No answer");
+    }, { ...sample, async send() { throw new Error("No route"); } });
+    await open(server);
+    for (const text of ["Friday", "Friday at noon"]) {
+      await type(text);
+      await press(button("Send"));
+    }
+    // It is written to the phone a moment after each change.
+    for (const [text, kept] of [["Friday", []], ["Friday at six", ["create Friday at six"]]] as const) {
+      await type(text);
+      await settle(270);
+      assert.deepEqual(drafts(server), kept);
+    }
+    await leave();
+    await open(server);
+    assert.equal(field()!.value, "Friday at six");
+  });
+
+  it("is not taken away by the late answer to another one with the same words", async () => {
+    let first: Awaited<ReturnType<Create>> | undefined;
+    const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>(), { server } = creating(async (_, ...given) => {
+      if (first) return first;
+      first = await sample.create(...given);
+      throw new Error("No answer");
+    }, { ...sample, async send(...given) { await promise; return sample.send(...given); } });
+    await open(server);
+    for (const text of ["Friday", "Friday at noon"]) {
+      await type(text);
+      await press(button("Send"));
+    }
+    await leave();
+    await open(server, "v5");
+    for (const text of ["", "Friday at noon"]) await type(text);
+    await leave();
+    await act(async () => resolve());
+    await settle();
+    assert.deepEqual(drafts(server), ["create Friday at noon"]);
+  });
+
+  it("is sent also if the phone has no space for its new wording", async () => {
+    let first: Awaited<ReturnType<Create>> | undefined;
+    const sample = sampleComments(), { server } = creating(async (_, ...given) => {
+      if (first) return first;
+      first = await sample.create(...given);
+      throw new Error("No answer");
+    }, { ...sample, drafts: () => ({ read: () => [], write() { throw new Error("No space left"); } }) });
+    await open(server);
+    for (const text of ["Friday", "Friday at noon"]) {
+      await type(text);
+      await press(button("Send"));
+    }
+    assert.deepEqual([field()!.value, sheet().includes("Not sent")], ["", false]);
+    assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Friday at noon"]);
+  });
+
+  it("does not come back if its new wording arrived after the artifact was left, which takes nothing else away", async () => {
+    for (const [next, kept] of [[[], []], [["Ship it on Monday"], ["create Ship it on Monday"]], [["", "Another one"], ["create Another one"]]]) {
+      let first: Awaited<ReturnType<Create>> | undefined;
+      const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
+      const { server } = creating(async (_, ...given) => {
+        if (first) { await promise; return first; }
+        first = await sample.create(...given);
+        throw new Error("No answer");
+      }, { ...sample });
+      await open(server);
+      await type("Ship it");
+      await press(button("Send"));
+      await type("Ship it on Friday");
+      await press(button("Send"));
+      await press(row("Priya Nair"));
+      await type("Ship it on Friday");
+      await leave();
+      await open(server);
+      for (const text of next!) await type(text);
+      await leave();
+      await act(async () => resolve());
+      await settle();
+      assert.deepEqual(drafts(server).sort(), [...kept!, "reply Ship it on Friday"]);
+      assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Ship it on Friday"]);
+    }
+  });
+
+  it("still says why it was not sent after a reply went out, until it is on its way again", async () => {
+    let answer: () => ReturnType<Create> = async () => { throw refusal(429); };
+    await open(creating(() => answer()).server);
+    await type(" ");
+    assert.equal(field()!.value, " ");
+    await type("Ship it");
+    await press(button("Send"));
+    await press(row("Priya Nair"));
+    assert.doesNotMatch(sheet(), /Not sent/);
+    await type("Yes");
+    await press(button("Send"));
+    await press(button("Back to comments"));
+    assert.equal(field()!.value, "Ship it");
+    assert.match(sheet(), /Not sent\. Try again\./);
+    answer = () => new Promise(() => {});
+    await press(button("Send"));
+    assert.doesNotMatch(sheet(), /Not sent/);
+  });
+
+  it("is not said to be sent if the comments do not load after a no", async () => {
+    let offline = false;
+    const { server, sample } = creating(async () => { offline = true; throw refusal(403); });
+    await open({ ...server, async list(...asked) { if (offline) throw new Error("No route"); return sample.list(...asked); } });
+    await type("Ship it");
+    await press(button("Send"));
+    assert.match(sheet(), /Not sent/);
+    assert.doesNotMatch(sheet(), /was sent/);
+  });
+
+  it("goes out below the list after the open thread is gone", async () => {
+    let gone = false;
+    const sample = sampleComments(), { server, sent } = creating(undefined, {
+      async list(...asked) { const page = await sample.list(...asked); return gone ? { ...page, items: page.items.filter(({ thread }) => thread.id !== "split") } : page; },
+      async thread(id) { if (gone) throw refusal(404); return sample.thread(id); },
+    });
+    await open(server);
+    await press(row("Priya Nair"));
+    gone = true;
+    await act(async () => refresh());
+    await settle();
+    assert.equal(label(), "Add a comment");
+    await type("New topic");
+    await press(button("Send"));
+    assert.deepEqual([sent.map(({ body }) => body), field()!.value], [["New topic"], ""]);
+  });
+
   it("says over another thread that it was not sent, and is still below the list", async () => {
     const { promise, reject } = Promise.withResolvers<never>();
     await open(creating(() => promise).server);
@@ -757,5 +1011,163 @@ describe("a new comment", () => {
     await press(button("Mention Jonas Weber"));
     await press(button("Send"));
     assert.deepEqual(texts.map(({ body, mentions }) => [body, mentions.map(({ userId }) => userId)]), [["@Jonas Weber", ["jonas-weber"]]]);
+  });
+
+  describe("that the artifact's page asks for", () => {
+    const chart = { kind: "html", schemaVersion: 1, selector: "#chart", quote: { exact: "Net \u202erevenue\nby region" }, viewport: { width: 390, height: 700 } } as const, table = { ...chart, selector: "table", quote: { exact: "By product" } };
+    const whole = "Comment on the whole artifact", asks = async (target?: typeof chart | typeof table, file = "index.html") => {
+      let opens = false;
+      await act(async () => { show(false); });
+      await act(async () => { opens = comments.place(file, target as typeof chart); if (opens) show(true); });
+      await settle();
+      return opens;
+    };
+    const send = () => press(button("Send")), about = (sent: { body: string; anchor: { selector?: string; kind: string; filePath: string } }[]) => sent.map(({ body, anchor }) => `${body}: ${anchor.selector ?? anchor.kind} in ${anchor.filePath}`);
+
+    it("says which place it is about, goes there, and the next one is about the whole artifact", async () => {
+      const { server, sent } = creating();
+      await open(server);
+      assert.equal(button(whole), undefined);
+      assert.equal(await asks(chart, "more/a.html"), true);
+      assert.match(sheet(), /Net revenue by region/);
+      assert.equal(field()!.value, "");
+      await type("Which one?");
+      await send();
+      assert.deepEqual([about(sent), button(whole)], [["Which one?: #chart in more/a.html"], undefined]);
+      await type("All good");
+      await send();
+      assert.equal(about(sent)[1], "All good: document in index.html");
+      // A whole file is named too, if it is not the first one.
+      await asks(undefined, "more/a.html");
+      assert.match(sheet(), /more\/a\.html/);
+      await asks();
+      assert.equal(button(whole), undefined);
+    });
+
+    it("shows the file beside the words of the place if the artifact does not open with it", async () => {
+      await open(creating().server);
+      const long = { ...chart, quote: { exact: "Net revenue ".repeat(40) } };
+      for (const [target, file, shown] of [[chart, "index.html", false], [chart, "a.html", true], [chart, "b.html", true], [long, "a.html", true], [undefined, "b.html", true]] as const) {
+        await asks(target as typeof chart, file);
+        assert.equal(sheet().includes(file), shown);
+      }
+    });
+
+    it("stays about the whole artifact once the person has said so, also after the artifact was left", async () => {
+      const { server, sent } = creating();
+      await open(server);
+      await asks(chart);
+      await type("Moved");
+      await press(button(whole));
+      await leave();
+      await open(server);
+      assert.deepEqual([field()!.value, button(whole)], ["Moved", undefined]);
+      await send();
+      assert.deepEqual(about(sent), ["Moved: document in index.html"]);
+    });
+
+    it("waits for the server to say whether the person may write, and gives them no field if not", async () => {
+      for (const canCreate of [true, false]) {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const { server } = creating(undefined, { access: async () => { await promise; return rights({ canCreate }); } });
+        await open(server);
+        assert.equal(await asks(chart), true);
+        await act(async () => resolve());
+        await settle();
+        assert.deepEqual([Boolean(field()), sheet().includes("Net revenue by region")], [canCreate, canCreate]);
+        await leave();
+      }
+    });
+
+    it("leaves what was begun about something else as it was, also after the artifact was left", async () => {
+      const { server, sent } = creating();
+      await open(server);
+      await type("About all");
+      await asks(chart);
+      assert.equal(field()!.value, "");
+      await type("About the chart");
+      await asks(table);
+      await type("About the table");
+      await asks(chart);
+      assert.equal(field()!.value, "About the chart");
+      await leave();
+      await open(server);
+      for (const text of ["About the chart", "About the table", "About all"]) {
+        await settle();
+        const { value } = field()!;
+        assert.ok(value, text);
+        await send();
+      }
+      assert.deepEqual(about(sent).sort(), ["About all: document in index.html", "About the chart: #chart in index.html", "About the table: table in index.html"]);
+      assert.deepEqual([field()!.value, drafts(server)], ["", []]);
+    });
+
+    it("keeps its place while the person erases and writes, until they leave the place or close the comments with nothing written", async () => {
+      const { server, sent } = creating();
+      await open(server);
+      await asks(chart);
+      await type("Oh");
+      await type("");
+      assert.match(sheet(), /Net revenue by region/);
+      await type("Move this");
+      await press(button(whole));
+      assert.deepEqual([field()!.value, button(whole)], ["Move this", undefined]);
+      await send();
+      assert.deepEqual(about(sent), ["Move this: document in index.html"]);
+      await asks(chart);
+      await act(async () => show(false));
+      await act(async () => show(true));
+      await settle();
+      assert.deepEqual([button(whole), field()!.readOnly], [undefined, false]);
+      await type("All of it");
+      await send();
+      assert.equal(about(sent)[1], "All of it: document in index.html");
+    });
+
+    it("stays at its place if the server may have it there, and is sent once with another text beside it", async () => {
+      let step = 0;
+      const first: Awaited<ReturnType<Create>>[] = [], edits: string[] = [], sample = sampleComments();
+      const { server } = creating(async (_, ...given) => {
+        if (step++ === 0) { first.push(await sample.create(...given)); throw new Error("No answer"); }
+        return given[0].anchor.kind === "html" ? first[0]! : sample.create(...given);
+      }, { ...sample, async send(target, text, id) {
+        edits.push(`${target.kind} ${text.body}`);
+        if (edits.length === 1) throw new Error("No route");
+        return sample.send(target, text, id);
+      } });
+      await open(server);
+      await type("About all");
+      await asks(chart);
+      await type("Ship it");
+      await send();
+      assert.deepEqual([/Net revenue by region/.test(sheet()), button(whole)], [true, undefined]);
+      await type("Ship it on Friday");
+      await send();
+      // Another place has to wait: this is a new wording of a comment that is there.
+      assert.equal(await asks(table), true);
+      assert.equal(field()!.value, "Ship it on Friday");
+      await leave();
+      assert.deepEqual(drafts(server).sort(), ["create About all", "create Ship it on Friday"]);
+      await open(server);
+      assert.equal(field()!.value, "Ship it on Friday");
+      await send();
+      assert.deepEqual(edits, ["edit Ship it on Friday", "edit Ship it on Friday"]);
+      assert.equal(field()!.value, "About all");
+      await leave();
+      assert.deepEqual(drafts(server), ["create About all"]);
+    });
+
+    it("does not open while the last one is on its way, nor for somebody who may not read the comments", async () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      await open(creating(async (sample, ...given) => { await promise; return sample.create(...given); }).server);
+      await type("Ship it");
+      await act(async () => button("Send")!.click());
+      assert.equal(await asks(chart), false);
+      await act(async () => resolve());
+      await settle();
+      await leave();
+      await open(creating(undefined, { access: () => rights({ canRead: false }) }).server);
+      assert.equal(await asks(chart), false);
+    });
   });
 });
