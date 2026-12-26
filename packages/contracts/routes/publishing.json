@@ -1620,13 +1620,14 @@
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           }
         },
-        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404."
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404. Takes no body."
       }
     },
     "/api/v1/uploads/{versionId}/handoff": {
       "post": {
         "operationId": "createUploadTicket",
         "summary": "Get a one-time ticket to send an archive from a shell",
+        "description": "Takes no body.",
         "security": [
           {"SessionCookie": []},
           {"DevelopmentSessionCookie": []},

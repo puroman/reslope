@@ -536,13 +536,34 @@
             }
           },
           "400": {
-            "description": "Invalid or already answered request."
+            "description": "A page: unknown, expired or answered request, one of another account, or a body over 16 KiB.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "A page: no browser session, or no Origin header of this server.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
-          "403": {
-            "description": "The caller lacks the required permissions."
+          "429": {
+            "description": "A page: too many requests.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -560,10 +581,8 @@
                     "type": "string"
                   },
                   "decision": {
-                    "enum": [
-                      "allow",
-                      "deny"
-                    ]
+                    "type": "string",
+                    "description": "`allow` approves. Anything else declines."
                   }
                 }
               }
@@ -591,10 +610,70 @@
         "operationId": "registerOauthClient",
         "responses": {
           "201": {
-            "description": "Client identifier and registered metadata."
+            "description": "The client as registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "client_name",
+                    "redirect_uris",
+                    "client_id",
+                    "client_id_issued_at",
+                    "token_endpoint_auth_method",
+                    "scope",
+                    "response_types",
+                    "grant_types"
+                  ],
+                  "properties": {
+                    "client_name": {
+                      "type": "string"
+                    },
+                    "redirect_uris": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "client_id": {
+                      "type": "string"
+                    },
+                    "client_id_issued_at": {
+                      "type": "integer",
+                      "description": "Seconds since 1970."
+                    },
+                    "token_endpoint_auth_method": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "response_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "grant_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "client_secret": {
+                      "type": "string",
+                      "description": "Only for a method other than `none`. Shown this once."
+                    },
+                    "client_secret_expires_at": {
+                      "const": 0
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid client metadata.",
+            "description": "`invalid_client_metadata` or `invalid_redirect_uri`. `invalid_request` for a body over 16 KiB.",
             "content": {
               "application/json": {
                 "schema": {
@@ -605,6 +684,16 @@
           },
           "404": {
             "description": "Dynamic registration is disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`temporarily_unavailable`: too many requests.",
             "content": {
               "application/json": {
                 "schema": {
@@ -624,16 +713,46 @@
                   "redirect_uris"
                 ],
                 "properties": {
-                  "client_name": {
-                    "type": "string"
-                  },
-                  "token_endpoint_auth_method": {
-                    "type": "string"
-                  },
                   "redirect_uris": {
                     "type": "array",
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "https, http on this computer, or the scheme of an app."
+                  },
+                  "client_name": {
+                    "type": "string",
+                    "description": "Cut to 100 characters. Without it, the host of the first address."
+                  },
+                  "token_endpoint_auth_method": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "client_secret_basic",
+                      "client_secret_post"
+                    ],
+                    "default": "none"
+                  },
+                  "grant_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "authorization_code",
+                        "refresh_token"
+                      ]
+                    }
+                  },
+                  "response_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "code"
+                      ]
                     }
                   }
                 }
@@ -641,7 +760,8 @@
             }
           }
         },
-        "security": []
+        "security": [],
+        "description": "Registration by any program. The body is read as JSON whatever its content type."
       }
     },
     "/oauth/token": {
@@ -732,10 +852,30 @@
         "operationId": "revokeOauthToken",
         "responses": {
           "200": {
-            "description": "Revocation confirmed, including unknown tokens."
+            "description": "An empty answer, also for an unknown token or one of another client."
           },
           "401": {
-            "description": "Client authentication failed.",
+            "description": "`invalid_client`: unknown client, or a wrong or missing secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: JSON that cannot be read, or a body over 16 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`temporarily_unavailable`: too many requests.",
             "content": {
               "application/json": {
                 "schema": {
@@ -751,25 +891,48 @@
             "application/x-www-form-urlencoded": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "token"
-                ],
                 "properties": {
                   "client_id": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Needed without HTTP Basic."
                   },
                   "client_secret": {
                     "type": "string"
                   },
                   "token": {
+                    "type": "string",
+                    "description": "Without it nothing is ended."
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_id": {
+                    "type": "string",
+                    "description": "Needed without HTTP Basic."
+                  },
+                  "client_secret": {
                     "type": "string"
+                  },
+                  "token": {
+                    "type": "string",
+                    "description": "Without it nothing is ended."
                   }
                 }
               }
             }
           }
         },
-        "security": []
+        "security": [
+          {},
+          {
+            "ClientBasic": []
+          }
+        ],
+        "description": "Ends a token of this client. A client with a secret sends it as HTTP Basic or as `client_secret`; one without sends `client_id` only. JSON with the same fields is accepted too."
       }
     },
     "/oauth/userinfo": {
@@ -845,13 +1008,24 @@
           },
           "403": {
             "description": "The caller lacks the required permissions."
+          },
+          "429": {
+            "description": "`temporarily_unavailable`: too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
           }
         },
         "security": [
           {
             "AppBearer": []
           }
-        ]
+        ],
+        "description": "Takes no body."
       }
     },
     "/.well-known/oauth-authorization-server": {
@@ -2153,6 +2327,11 @@
       "type": "http",
       "scheme": "bearer",
       "description": "The OAuth access token of a connected app. A personal token and the operator token are refused."
+    },
+    "ClientBasic": {
+      "type": "http",
+      "scheme": "basic",
+      "description": "The ID and secret of an OAuth client."
     }
   }
 }

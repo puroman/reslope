@@ -375,6 +375,23 @@ it("answers of comment lists, changes, images and likes match their description"
   expect(sent.cookie).toBeDefined();
 });
 
+it("answers of main link, invitation and visit operations match their description", async () => {
+  const [as, friend] = [await member(), await member()];
+  const { slug } = await call("POST", "artifacts", [], { as, body: { mode: "paste", title: "Survey", html: "<h1>Harbour depths</h1>" } });
+  const item = "artifacts/{slug}", main = item + "/main-sharing", grants = item + "/shares/{shareId}/grants";
+  const elsewhere = { origin: "http://elsewhere.example.org" };
+  await call("GET", main, [slug], { as });
+  await call("PUT", main, [slug], { as, headers: elsewhere, body: { action: "stop" }, status: 401 });
+  await call("PUT", main, [slug], { as, body: { action: "custom", policy: { audience: "login", comments: true } } });
+  const share = (await call("POST", item + "/shares", [slug], { as, body: { policy: "people" }, status: 201 })).share.id;
+  await call("POST", grants, [slug, share], { as, body: { userId: friend.id } });
+  await call("POST", grants, [slug, share], { as, body: { email: "later@example.org" } });
+  await call("POST", grants, [slug, share], { as, headers: elsewhere, body: { userId: friend.id }, status: 401 });
+  await call("DELETE", grants, [slug, share], { as, query: "?userId=" + friend.id });
+  await call("GET", item + "/views", [slug], { as, query: "?limit=-1" });
+  await call("GET", item + "/views", [slug], { as: friend, status: 403 });
+});
+
 it("has sent a request for every operation whose answer is described", () => {
   const ids = ["publishing", "sharing", "discussions"].flatMap(name => {
     const added = JSON.parse(readFileSync(new URL(`../packages/contracts/routes/${name}.json`, import.meta.url), "utf8"));

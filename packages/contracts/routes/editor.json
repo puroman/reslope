@@ -15,7 +15,16 @@
           }
         ],
         "security": [
-          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "EditToken": [] },
+          {},
+          {
+            "AnonymousCookie": []
+          },
+          {
+            "DevelopmentAnonymousCookie": []
+          },
+          {
+            "EditToken": []
+          },
           {
             "SessionCookie": []
           },
@@ -37,11 +46,42 @@
         ],
         "responses": {
           "200": {
-            "description": "Read effective artifact permissions."
+            "description": "What you may do with this artifact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "permissions"
+                  ],
+                  "properties": {
+                    "permissions": {
+                      "$ref": "#/components/schemas/ArtifactPermissions"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
+          "401": {
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Artifact or revision unavailable."
+            "description": "No such artifact, a deleted one, one without a version, or one that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
         }
       },
@@ -90,13 +130,53 @@
         ],
         "responses": {
           "200": {
-            "description": "Resolve permissions and exchange an anonymous management receipt for its site cookie."
+            "description": "The same answer. A valid edit token also becomes a cookie for this artifact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "permissions"
+                  ],
+                  "properties": {
+                    "permissions": {
+                      "$ref": "#/components/schemas/ArtifactPermissions"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Only for a valid edit token of an unowned artifact.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
-          "401": { "description": "The token no longer works, the account that the request names is signed out, or a browser with a sign-in or an anonymous cookie sent no same-site origin." },
+          "401": {
+            "description": "A token or session that has ended, another account than the request names, or no Origin header of this server. A token or a valid edit token needs no Origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Artifact or revision unavailable."
+            "description": "No such artifact, a deleted one, one without a version, or one that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Takes no body. The edit token is in `X-Edit-Token` or the `t` query parameter."
       }
     }
   }

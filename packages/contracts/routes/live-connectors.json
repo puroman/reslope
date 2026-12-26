@@ -139,25 +139,74 @@
             "description": "Change saved."
           },
           "401": {
-            "description": "An owner browser session and same-origin request are required."
+            "description": "A browser session and an Origin header of this server are required. A request with an Authorization header is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Only the active artifact owner may make this change."
+            "description": "Only the active artifact owner may make this change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The artifact or connector was not found."
+            "description": "The artifact or connector was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid connector request."
+            "description": "Invalid body, a key of spaces or with control characters, `confirm_host`, or a connector that uses Google or Linear authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "The declaration changed since it was reviewed."
+            "description": "`declaration_conflict`: the declaration changed. Reload it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "413": {
-            "description": "The request exceeds 32 KiB."
+            "description": "A body over 32 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "503": {
-            "description": "A master key is required for key storage."
+            "description": "Connector key storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
         }
       },
@@ -179,6 +228,9 @@
           },
           {
             "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "parameters": [
@@ -201,11 +253,11 @@
           {
             "name": "Origin",
             "in": "header",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             },
-            "description": "Must match the public deployment origin."
+            "description": "Required with a session cookie. Must match the public deployment origin."
           }
         ],
         "responses": {
@@ -213,15 +265,37 @@
             "description": "Change saved."
           },
           "401": {
-            "description": "An owner browser session and same-origin request are required."
+            "description": "An owner browser session and same-origin request, or a personal token. Apps and the operator token are refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Only the active artifact owner may make this change."
+            "description": "Only the active artifact owner may make this change. A token without the scope `sign-ins` gets `insufficient_scope`, one whose person is not the owner `role_required`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The artifact or connector was not found."
+            "description": "The artifact or connector was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "The one change that a personal token may make, with the scope `sign-ins`, for an artifact of its own person."
       }
     },
     "/api/v1/artifacts/{slug}/connectors/{name}/approve": {
@@ -287,19 +361,64 @@
             "description": "Change saved."
           },
           "401": {
-            "description": "An owner browser session and same-origin request are required."
+            "description": "A browser session and an Origin header of this server are required. A request with an Authorization header is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Only the active artifact owner may make this change."
+            "description": "Only the active artifact owner may make this change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The artifact or connector was not found."
+            "description": "The artifact or connector was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid connector request."
+            "description": "Invalid body, or `confirm_host`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "The declaration changed since it was reviewed."
+            "description": "`declaration_conflict`: the declaration changed. Reload it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A body over 32 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
         }
       }
@@ -409,7 +528,8 @@
           "502": {
             "description": "The provider refused the key or the connector run failed."
           }
-        }
+        },
+        "description": "Takes no body."
       }
     },
     "/api/v1/artifacts/{slug}/connectors/{name}/google": {
@@ -540,7 +660,8 @@
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
             }
           },
           {
@@ -548,7 +669,8 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Over 4096 characters the outcome is `failed`."
           },
           {
             "name": "error",
@@ -560,7 +682,7 @@
         ],
         "responses": {
           "303": {
-            "description": "Return to the reader with the authorization outcome.",
+            "description": "Return to the reader. `google_docs` in the address is `connected`, `canceled`, `failed` or `changed`.",
             "headers": {
               "Location": {
                 "schema": {
@@ -571,13 +693,34 @@
             }
           },
           "400": {
-            "description": "The OAuth attempt is invalid, expired, already used, or bound to a different session or declaration."
+            "description": "The attempt is invalid, expired, already used, or bound to a different session or declaration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "An owner browser session is required."
+            "description": "An owner browser session is required. A request with an Authorization header is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Only the active artifact owner may make this change."
+            "description": "Only the active artifact owner may make this change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
         }
       }
@@ -710,7 +853,8 @@
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
             }
           },
           {
@@ -718,7 +862,8 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Over 4096 characters the outcome is `failed`."
           },
           {
             "name": "error",
@@ -730,7 +875,7 @@
         ],
         "responses": {
           "303": {
-            "description": "Return to the reader with the authorization outcome.",
+            "description": "Return to the reader. `__artifact_linear_oauth` in the address is `connected`, `canceled`, `failed` or `changed`.",
             "headers": {
               "Location": {
                 "schema": {
@@ -741,13 +886,34 @@
             }
           },
           "400": {
-            "description": "The OAuth attempt is invalid, expired, already used, or bound to a different session or declaration."
+            "description": "The attempt is invalid, expired, already used, or bound to a different session or declaration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "An owner browser session is required."
+            "description": "An owner browser session is required. A request with an Authorization header is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Only the active artifact owner may make this change."
+            "description": "Only the active artifact owner may make this change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
           }
         }
       }
