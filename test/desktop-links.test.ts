@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync } from "fflate";
-import { beforeEach, expect, it, onTestFinished } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { RequestError } from "@reslope/connections/requests";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { uploadBrowser } from "@reslope/ui/upload/browser-uploads";
@@ -42,7 +42,9 @@ async function publish(content: Picked, previous?: Published, capabilities?: obj
   const upload: Upload = { content, capabilities, version: previous && { slug: previous.slug, expected: previous.versionId } };
   const result = await createUploads({ ...uploadBrowser(ask), wait: async () => {} }, translatorFor("en")).publish(upload);
   if (result && "slug" in result) return result;
-  const job = await (await ask("/api/v1/uploads/" + result!.job)).json();
+  const status = async () => (await ask("/api/v1/uploads/" + result!.job)).json();
+  let job = await status();
+  while (job.status === "queued" || job.status === "processing") job = await status();
   expect(job.status).toBe("completed");
   return job.result;
 }
@@ -1150,6 +1152,298 @@ it("does not create another copy when the first Send is still running", async ()
   expect(await links.firstGet(source(there))).toMatchObject({ notChecked: "offline" });
   expect(api.log.every(x => x.method === "GET")).toBe(true);
   expect((await links.firstGet(source(there)))?.here).toBe(first.slug);
+});
+
+const folder = (text: string) => tree({ "index.html": text, "notes.txt": text });
+const tooLarge = (item: Published, version: number) => ({ id: item.versionId, version, reason: "too-large" });
+const commitOf = (slug: string, kind: string) => isPost(kind === "page" ? artifact(slug) + "/versions" : /\/uploads\/[^/]+\/commit$/);
+
+it.each([["page", page], ["folder", folder]] as const)("skips the refused first %s after a restart and uses a fresh creation key", async (_, content) => {
+  const first = await publish(content("Large")), target = key(first.slug);
+  const next = await publish(content("Small"), first);
+  const create = isPost("/api/v1/publications");
+  api.reset();
+  api.refuse(create, 413);
+  await expect((await open()).firstSend(target)).rejects.toMatchObject(tooLarge(first, 1));
+  const stop = new AbortController();
+  await expect((await open()).firstSend(target, { skip: first.versionId, signal: stop.signal, progress: () => stop.abort() }))
+    .rejects.toMatchObject({ name: "AbortError" });
+  const restarted = await open();
+  expect(restarted.list(first.slug)[0]).toMatchObject({ state: "not-sent", notSent: 1 });
+  const done = (await restarted.firstSend(target))!;
+  expect(done).toMatchObject({ state: "same", pair: { here: next.versionId } });
+  expect(new Set(api.log.filter(create).map(x => x.key)).size).toBe(2);
+  expect((await contents(remote, done.there!)).versions).toEqual((await contents(local, first.slug)).versions.slice(0, 1));
+});
+
+it.each([["page", page], ["folder", folder]] as const)("skips a middle %s, recovers a lost answer and gets the next server version", async (kind, content) => {
+  const first = await publish(content("First")), target = key(first.slug), links = await open();
+  const slug = (await links.firstSend(target))!.there!;
+  const middle = await publish(content("Large"), first), next = await publish(content("Small"), middle);
+  const post = commitOf(slug, kind);
+  api.refuse(post, 413);
+  await expect(links.send(target)).rejects.toMatchObject(tooLarge(middle, 2));
+  api.reset();
+  api.loseAnswer(post);
+  const done = (await (await open()).send(target, { skip: middle.versionId }))!;
+  expect(done).toMatchObject({ state: "same", notSent: 0, pair: { here: next.versionId } });
+  expect(api.count(post)).toBe(1);
+  expect(await history(slug)).toHaveLength(2);
+  const newest = await publish(content("Later"), await last(slug, remote), undefined, remote);
+  expect(await (await open()).get(target)).toMatchObject({ state: "same", pair: { there: newest.versionId } });
+  expect(await history(first.slug, local)).toHaveLength(4);
+});
+
+it("never skips the newest version or a wrong, stale or unrefused id", async () => {
+  const { links, first, target, other } = await pair();
+  const second = await publish(page("Large"), first);
+  const post = commitOf(other.slug, "page");
+  api.refuse(post, 413);
+  await expect(links.send(target)).rejects.toMatchObject(tooLarge(second, 2));
+  api.reset();
+  expect(await links.send(target, { skip: second.versionId })).toMatchObject({ state: "not-sent", notSent: 1 });
+  const third = await publish(page("Larger"), second);
+  await publish(page("Small"), third);
+  for (const skip of [first.versionId, third.versionId, "wrong"]) await links.send(target, { skip });
+  expect(api.count(post)).toBe(0);
+  api.refuse(post, 413);
+  await expect(links.send(target, { skip: second.versionId })).rejects.toMatchObject(tooLarge(third, 3));
+  await (await open()).send(target, { skip: second.versionId });
+  expect(api.count(post)).toBe(1);
+  expect(await (await open()).send(target, { skip: third.versionId })).toMatchObject({ state: "same" });
+  expect(await history(other.slug)).toHaveLength(2);
+});
+
+it("remembers an explicit skip when stopped before the next version and leaves the original here", async () => {
+  const { links, first, target, other } = await pair();
+  const middle = await publish(page("Large"), first);
+  await publish(page("Small"), middle);
+  api.refuse(commitOf(other.slug, "page"), 413);
+  await expect(links.send(target)).rejects.toMatchObject(tooLarge(middle, 2));
+  const stop = new AbortController();
+  await expect(links.send(target, { skip: middle.versionId, signal: stop.signal, progress: () => stop.abort() }))
+    .rejects.toMatchObject({ name: "AbortError" });
+  const restarted = await open();
+  expect(await restarted.check(target)).toMatchObject({ state: "not-sent", notSent: 1 });
+  expect(await restarted.send(target)).toMatchObject({ state: "same" });
+  expect(await history(other.slug)).toHaveLength(2);
+  expect(await history(first.slug, local)).toHaveLength(3);
+});
+
+it("skips only the named version in Keep mine and uses the accepted server parent", async () => {
+  const { links, mine, target, other, theirs } = await diverge();
+  const skip = (await history(mine.slug, local))[1].id;
+  api.refuse(commitOf(other.slug, "page"), 413);
+  await expect(links.keepMine(target, theirs.versionId)).rejects.toMatchObject({ id: skip, reason: "too-large" });
+  expect(await (await open()).keepMine(target, theirs.versionId, { skip })).toMatchObject({ state: "same", pair: { here: mine.versionId } });
+  const versions = await history(other.slug);
+  expect(versions).toHaveLength(3);
+  expect(versions[1].id).toBe(theirs.versionId);
+});
+
+const fullQuota = { code: "quota_exceeded", details: { kind: "bytes", limit: 50, used: 40, requested: 20 } };
+it.each([[507, {}], [403, fullQuota], [400, { error: "Too large" }], [422, { error: "Too large" }]] as const)("never skips a version after a %i refusal", async (status, body) => {
+  const { links, first, target, other } = await pair();
+  const second = await publish(page("Second"), first);
+  await publish(page("Third"), second);
+  const post = commitOf(other.slug, "page");
+  api.refuse(post, status, body);
+  const error = await links.send(target).catch(error => error);
+  if (status === 400 || status === 422) {
+    expect(error).not.toHaveProperty("reason");
+    expect(error).not.toHaveProperty("id");
+  } else expect(error).toMatchObject({ version: 2, id: second.versionId, reason: "no-space" });
+  api.reset();
+  await links.send(target, { skip: second.versionId });
+  expect(api.count(post)).toBe(0);
+});
+
+it.each([413, 507, 403])("classifies a failed package job (%i) for a new copy and a new version", async status => {
+  const first = await publish(folder("Large")), target = key(first.slug);
+  const failure = { status, body: status === 403 ? fullQuota : { error: "Refused" } };
+  const reason = status === 413 ? "too-large" : "no-space";
+  // A failed package keeps the operation reserved. Both status endpoints must see the same job.
+  const there = remote;
+  const failJob: typeof remote = async (url, init) => {
+    if (!init?.method && String(url).includes("/uploads/")) {
+      await rbacQuery("UPDATE package_jobs SET state='failed',stage='failed',error=$1 WHERE state='queued'", [JSON.stringify(failure)]);
+    }
+    return there(url, init);
+  };
+  const links = await open();
+  remote = failJob;
+  await expect(links.firstSend(target)).rejects.toMatchObject({ reason, id: first.versionId, version: 1 });
+  remote = there;
+  expect(await links.firstSend(target)).toMatchObject({ state: "same" });
+  const next = await publish(folder("Larger"), first);
+  remote = failJob;
+  await expect(links.send(target)).rejects.toMatchObject({ reason, id: next.versionId, version: 2 });
+});
+
+it("recognises the archive limit before uploading", async () => {
+  const first = await publish(archive("Large"));
+  api.refuse(x => x.path === "/api/v1/auth/me", 200, { uploadLimits: { archiveMaxBytes: 1 } });
+  await expect((await open()).firstSend(key(first.slug))).rejects.toMatchObject(tooLarge(first, 1));
+});
+
+it.each([400, 413])("names a refused package after a restart on Check (%i)", async status => {
+  const first = await publish(folder("One")), target = key(first.slug);
+  await (await open()).firstSend(target);
+  const second = await publish(folder("Large"), first);
+  await publish(folder("Small"), second);
+  const there = remote, stop = new AbortController();
+  remote = async (input, init) => {
+    if (String(input).includes("/commit?")) stop.abort();
+    stop.signal.throwIfAborted();
+    return there(input, init);
+  };
+  await expect((await open()).send(target, { signal: stop.signal })).rejects.toMatchObject({ name: "AbortError" });
+  remote = there;
+  api.refuse(x => x.path.startsWith("/api/v1/uploads/"), 200, { status: "failed", failure: { status, body: {} } });
+  api.refuse(x => x.path === "/api/v1/auth/me", 200, { uploadLimits: { maxFileBytes: 4 } });
+  const links = await open();
+  await expect(links.check(target)).rejects.toMatchObject(tooLarge(second, 2));
+  expect(await links.send(target, { skip: second.versionId })).toMatchObject({ state: "same" });
+});
+
+it("never skips the newest folder version, even on first Send", async () => {
+  const first = await publish(folder("Too big")), target = key(first.slug);
+  api.refuse(isPost("/api/v1/publications"), 413);
+  const links = await open();
+  await expect(links.firstSend(target)).rejects.toMatchObject(tooLarge(first, 1));
+  api.reset();
+  expect(await links.firstSend(target, { skip: first.versionId })).toMatchObject({ state: "not-sent", notSent: 1 });
+  expect(api.log.every(x => x.method === "GET")).toBe(true);
+});
+
+it("keeps the original during a refused replacement and skips only for the new private copy", async () => {
+  const { links, first, target, other } = await pair();
+  await publish(page("Small"), first);
+  api.refuse(x => x.path === artifact(other.slug), 404, {}, 3);
+  await links.check(target);
+  api.refuse(isPost("/api/v1/publications"), 413);
+  await expect(links.firstSend(target)).rejects.toMatchObject(tooLarge(first, 1));
+  const restarted = await open();
+  expect(restarted.list(first.slug)[0]).toMatchObject({ state: "gone-there", there: other.slug });
+  const replacement = (await restarted.firstSend(target, { skip: first.versionId }))!;
+  expect(replacement.there).not.toBe(other.slug);
+  expect(await history(other.slug)).toHaveLength(1);
+  expect(await history(replacement.there!)).toHaveLength(1);
+  expect(await textOf(replacement.there!, remote)).toContain("Small");
+});
+
+it("does not offer to skip a full server after the archive size check succeeds", async () => {
+  const first = await publish(archive("Fits")), target = key(first.slug);
+  await publish(archive("Another"), first);
+  api.refuse(isPost("/api/v1/uploads"), 507);
+  const links = await open();
+  await expect(links.firstSend(target)).rejects.toMatchObject({ id: first.versionId, reason: "no-space" });
+  api.reset();
+  await links.firstSend(target, { skip: first.versionId });
+  expect(api.log.every(x => x.method === "GET")).toBe(true);
+});
+
+const journal = async () => JSON.parse(await readFile(join(library, "links.json"), "utf8"))[0];
+const archiveLimit = (ask: typeof fetch): typeof fetch => async (url, init) => String(url).endsWith("/api/v1/auth/me")
+  ? Response.json({ uploadLimits: { archiveMaxBytes: 1 } }) : ask(url, init);
+
+it.each([
+  ["page, MAX_BYTES", "RESLOPE_MAX_BYTES", "1000000", page("Small"), page("p".repeat(1_400_000))],
+  ["page, MAX_FILE_BYTES", "RESLOPE_MAX_FILE_BYTES", "1000000", page("Small"), page("p".repeat(1_400_000))],
+  ["folder, MAX_BYTES", "RESLOPE_MAX_BYTES", "1000000", folder("s"), folder("f".repeat(700_000))],
+  ["folder, MAX_FILE_BYTES", "RESLOPE_MAX_FILE_BYTES", "1000000", folder("s"), folder("f".repeat(1_400_000))],
+  ["folder, MAX_FILES", "RESLOPE_MAX_FILES", "2", folder("s"), tree({ "a.txt": "a", "b.txt": "b", "c.txt": "c" })],
+  ["archive, MAX_FILE_BYTES", "RESLOPE_MAX_FILE_BYTES", "1000000", archive("s"), archive("z".repeat(1_400_000))],
+  ["archive, MAX_BYTES", "RESLOPE_MAX_BYTES", "1000000", archive("s"), archive("z".repeat(1_400_000))],
+])("G1 a real size refusal can be skipped (%s)", async (_, name, value, small, large) => {
+  const first = await publish(small), links = await open(), target = key(first.slug);
+  await links.firstSend(target);
+  const big = await publish(large, first);
+  await publish(small, big);
+  vi.stubEnv(name, value);
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  await expect(links.send(target)).rejects.toMatchObject({ reason: "too-large", id: big.versionId });
+  expect(await links.send(target, { skip: big.versionId })).toMatchObject({ state: "same" });
+});
+
+it("G2 a refused replacement of a link saved as not-sent leaves the old artifact alone", async () => {
+  const { first, links, target, other } = await pair();
+  await publish(page("Private"), first);
+  expect((await links.check(target))?.state).toBe("not-sent");
+  api.refuse(x => x.path === artifact(other.slug), 404);
+  api.refuse(isPost("/api/v1/publications"), 413);
+  await expect(links.firstSend(target)).rejects.toMatchObject({ reason: "too-large" });
+  await (await open()).send(target);
+  expect(await history(other.slug)).toHaveLength(1);
+});
+
+it("G3 a refusal by this library does not let a version be left out on the server", async () => {
+  const first = await publish(archive("One")), links = await open(), target = key(first.slug);
+  const link = (await links.firstSend(target))!;
+  const mine = await publish(archive("Mine"), first);
+  const theirs = await publish(archive("Theirs"), { slug: link.there!, versionId: link.pair!.there }, undefined, remote);
+  const there = remote, here = local;
+  remote = async (url, init) => {
+    if (/commit/.test(String(url))) throw new RequestError({ ok: false, reason: "offline" }, true);
+    return there(url, init);
+  };
+  await links.keepMine(target, theirs.versionId);
+  remote = there;
+  local = archiveLimit(here);
+  await expect((await open()).takeTheirs(target, theirs.versionId)).rejects.toThrow(/larger/);
+  local = here;
+  expect((await journal()).refused).toBeUndefined();
+  await publish(archive("After"), mine);
+  await (await open()).keepMine(target, theirs.versionId, { skip: mine.versionId });
+  expect(await history(link.there!)).toHaveLength(2);
+});
+
+it("G4 a request limit cannot authorize skipping a version", async () => {
+  const { links, target, first } = await pair();
+  const big = await publish(page("p".repeat(1_400_000)), first);
+  await publish(page("After"), big);
+  vi.stubEnv("RESLOPE_INLINE_UPLOAD_MAX_BYTES", "1000000");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const error = await links.send(target).catch(error => error);
+  expect(error).toMatchObject({ kind: "refused" });
+  expect(error).not.toHaveProperty("reason");
+  expect((await journal()).refused).toBeUndefined();
+  api.reset();
+  await links.send(target, { skip: big.versionId });
+  expect(api.log.every(x => x.method === "GET")).toBe(true);
+});
+
+it("G3 records a server refusal after an interrupted Take", async () => {
+  const first = await publish(archive("One")), target = key(first.slug);
+  const link = (await (await open()).firstSend(target))!;
+  const mine = await publish(archive("Mine"), first);
+  const theirs = await publish(archive("Theirs"), { slug: link.there!, versionId: link.pair!.there }, undefined, remote);
+  const here = local;
+  local = async (url, init) => {
+    if (/commit/.test(String(url))) throw new RequestError({ ok: false, reason: "offline" }, true);
+    return here(url, init);
+  };
+  await expect((await open()).takeTheirs(target, theirs.versionId)).rejects.toThrow();
+  local = here;
+  remote = archiveLimit(remote);
+  await expect((await open()).keepMine(target, theirs.versionId)).rejects.toMatchObject(tooLarge(mine, 2));
+  expect((await journal()).refused).toBe(mine.versionId);
+});
+
+it.each([true, false])("G5 keeps a skip only for the same replacement (access returned: %s)", async recovered => {
+  const { first, links, target, other } = await pair();
+  await publish(page("Small"), first);
+  api.refuse(x => x.path === artifact(other.slug), 404, {}, 2);
+  api.refuse(isPost("/api/v1/publications"), 413);
+  await expect(links.firstSend(target)).rejects.toMatchObject(tooLarge(first, 1));
+  const stop = new AbortController();
+  await expect(links.firstSend(target, { skip: first.versionId, signal: stop.signal, progress: () => stop.abort() }))
+    .rejects.toMatchObject({ name: "AbortError" });
+  const restarted = await open();
+  if (recovered) expect((await restarted.check(target))?.state).toBe("not-sent");
+  api.refuse(x => x.path === artifact(other.slug), 404);
+  const replacement = (await restarted.firstSend(target))!;
+  expect(await history(replacement.there!)).toHaveLength(recovered ? 2 : 1);
 });
 
 it("does not reopen a gone artifact while getting another one", async () => {
