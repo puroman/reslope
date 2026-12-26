@@ -9,12 +9,12 @@ const HEIGHT = 700, CLOCK = 59, MOUNT = "/team", OLD = `${MOUNT}/api/preview/tri
 type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; apply: () => void };
 
 /** The app's own page, as docs/API.md describes it: it keeps the clock free in one of two ways, whichever the artifact's page needs. */
-const outer = (src: string, answers: boolean) => `<!doctype html><style>html,body{margin:0;height:100%}iframe{border:0;display:block;width:100%;height:100%;box-sizing:border-box}</style>
+const outer = (src: string, answers: boolean) => `<!doctype html><style>html,body{margin:0;height:100%}body{box-sizing:border-box}iframe{border:0;display:block;width:100%;height:100%}</style>
 <iframe sandbox="allow-scripts allow-forms allow-modals" src="${src}"></iframe><script>
   const frame = document.querySelector("iframe"); let below = false; window.clock = ${CLOCK}; window.stays = []; window.heard = [];
   window.apply = () => {
     const above = below ? clock : 0;
-    frame.style.marginTop = above + "px"; frame.style.height = "calc(100% - " + above + "px)";
+    document.body.style.paddingTop = above + "px";
     frame.contentWindow.postMessage({ type: "${FRAME_MESSAGES.space}", inside: clock - above, above }, "*");
   };
   addEventListener("message", ({ source, data }) => {
@@ -33,6 +33,7 @@ const pages: Record<string, string> = {
   short: '<body style="margin:0"><p>Hello</p></body>',
   almost: `<body style="margin:0"><div style="height:${HEIGHT - 20}px">Almost as long as the screen</div></body>`,
   placed: '<body style="margin:0"><div style="position:absolute;top:0;height:2000px">A design with fixed places</div></body>',
+  between: `<style>body{margin:0}div{height:900px}@media(min-height:${HEIGHT - 30}px){div{height:500px}}</style><div>Short on a high screen</div>`,
   sticky: `<body style="margin:0"><header id="bar" style="position:sticky;top:0;height:50px;background:#eee">Menu</header>${text(100)}</body>`,
   fixed: `<body style="margin:0"><header id="bar" style="position:fixed;top:0;width:100%;height:50px;background:#eee">Menu</header>${text(100)}</body>`,
   behind: `<body style="margin:0"><div style="position:fixed;inset:0;z-index:-1;background:#eef"></div>${text(100)}</body>`,
@@ -119,6 +120,25 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
       for (const message of [{ type: FRAME_MESSAGES.space }, { type: FRAME_MESSAGES.space, inside: CLOCK }, null, "59"]) await send(message);
       await pause();
       expect([await padding(frame), await stays()]).toEqual(["0px", []]);
+    });
+
+    it("comes back after the page has set its own style sheets", async () => {
+      const { frame, page } = await show("long");
+      await frame.evaluate(() => { const own = new CSSStyleSheet(); own.replaceSync("body{color:rgb(1,2,3)}"); document.adoptedStyleSheets = [own]; });
+      await pause();
+      expect([await top(frame, "#text"), await frame.evaluate(() => getComputedStyle(document.body).color)]).toEqual([CLOCK, "rgb(1, 2, 3)"]);
+      await frame.evaluate(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, 1); });
+      await page.evaluate(() => { const app = window as unknown as Outer; app.clock = 40; app.apply(); });
+      expect([await top(frame, "#text"), await frame.evaluate(() => getComputedStyle(document.body).color)]).toEqual([40, "rgb(1, 2, 3)"]);
+    });
+
+    it("settles for the frame below the clock if the page is short in one layout and long in the other", async () => {
+      const { stays } = await show("between");
+      await pause(1200);
+      const answers = await stays();
+      expect(answers).toEqual([true, false, true, false, true]);
+      await pause(1000);
+      expect(await stays()).toEqual(answers);
     });
 
     it.each(["screen", "short", "almost", "placed", "fixed"])("says once that the page %j needs the frame below the clock", async name => {
