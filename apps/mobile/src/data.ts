@@ -9,6 +9,7 @@ import type { DiscussionSource } from "@reslope/ui/comments/core/feed";
 import type { ReadMark, Unread } from "@reslope/ui/comments/core/unread";
 import { createContext, useContext } from "react";
 import type { Send } from "@/answer";
+import type { Saving } from "@/artifact-bridge";
 import type { Person } from "@/comment-answers";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
@@ -218,6 +219,8 @@ export interface Data {
   /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */
   /** Ends when the browser over the app is closed, or on Android as soon as it is there. */
   openLink(address: string): Promise<void>;
+  /** Makes room for a file of an artifact, once the person has agreed to it. Throws if the phone has none. */
+  beginSave(name: string): Saving;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
