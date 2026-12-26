@@ -141,6 +141,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pinned = pins.isPinned(slug);
   const audienceText = useAudienceText();
   const [message, setMessage] = useState("");
+  const togglePin = async () => {
+    if (await pins.toggle(slug) === pinned) setMessage(t(pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
+  };
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => setMessage(""), 3000);
@@ -297,7 +300,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <MenuItem label={t("Versions")} icon={<History size={16} />} onClick={pick("versions")} />
     {directoryAction}
     {!shareToken && <>
-      <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => void pins.toggle(slug)} />
+      <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => void togglePin()} />
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
       {permissions?.canRename && <MenuItem label={t("Rename")} icon={<Pencil size={16} />} onClick={pick("rename")} />}
       {permissions?.canDelete && <MenuItem label={t("Delete")} tone="danger" icon={<Trash2 size={16} />} onClick={pick("delete")} />}
@@ -307,8 +310,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   </>;
   const upload = useUpload({ request, published(_, version) {
     // An unsent comment keeps its version open, and so does an address that names one: there the reader offers the new version.
-    if (isLive) requestArtifactRefresh(slug, true);
-    else window.dispatchEvent(new Event(OFFICIAL_CHANGED));
+    if (!isLive) window.dispatchEvent(new Event(OFFICIAL_CHANGED));
+    else if (!requestArtifactRefresh(slug, true)) return;
     setMessage(t("Version {n} is ready", { n: version!.number }));
   } });
   const versionList = <VersionHistory slug={slug} list={list} expected={artifact.visit?.versionCount} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
@@ -326,7 +329,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {tracker}
     <PreviewNavigation frameRef={frameRef} />
     {downloadQuestion}
-    {isLive && <SiteVersionWatcher key={slug} slug={slug} versionId={version.id} frameRef={frameRef} autoRefresh={permissions?.canEditContent} />}
+    {isLive && <SiteVersionWatcher key={slug} slug={slug} versionId={version.id} frameRef={frameRef} autoRefresh={permissions?.canEditContent} quiet={Boolean(message)} />}
     <div className={stageWrapClass}>
       <div className="fs-stage">
         {preview}

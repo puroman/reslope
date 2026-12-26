@@ -2,7 +2,7 @@ import { z } from "zod";
 import { InsufficientScopeError, TokenRejectedError } from "../auth";
 import { RoleRequiredError } from "../sign-in/errors";
 import { limits } from "../config";
-import { CommentImageError, CommentQuoteError, QuotaExceededError, SourceChangedError, UploadConflictError } from "../errors";
+import { AccessChangedError, CommentImageError, CommentQuoteError, QuotaExceededError, SourceChangedError, UploadConflictError } from "../errors";
 import { SKILL_VERSION_HEADER, getSkillVersion } from "../publish-skill";
 import { withRetryAfter } from "../ratelimit";
 import { PayloadTooLargeError, expectedVersion } from "../requests/limits";
@@ -22,7 +22,7 @@ export const privateJson = (data: unknown, status = 200) => reply(data, status, 
 // Only these errors publish fields beyond their message.
 function details(cause: object) {
   if (cause instanceof UploadConflictError || cause instanceof SourceChangedError) return { code: cause.code, retryable: cause.retryable };
-  if (cause instanceof CommentImageError || cause instanceof TokenRejectedError) return { code: cause.code };
+  if (cause instanceof AccessChangedError || cause instanceof CommentImageError || cause instanceof TokenRejectedError) return { code: cause.code };
   if (cause instanceof CommentQuoteError) return { code: cause.code, count: cause.count, places: cause.places };
   if (cause instanceof QuotaExceededError) return { code: cause.code, details: cause.details };
   if (cause instanceof InsufficientScopeError || cause instanceof RoleRequiredError) return { code: cause.code, scope: cause.scope };
