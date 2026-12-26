@@ -18,8 +18,9 @@ export function Reader({ state, height, resolved = false, thread, text, sends, t
       stop();
       if (row) comments.choose(feed, row);
       if (!text) return;
-      (row ? comments.now().composer : fresh)!.type(text);
-      if (sends) void comments.send();
+      const composer = (row ? comments.now().composer : fresh)!;
+      composer.type(text);
+      if (sends) void comments.send(composer);
     });
     return stop || undefined;
   }, [comments, feed, thread, text, sends]);
