@@ -198,6 +198,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   })) throw new Error("Invalid links file");
   const running = new Map<string, { action: Move; accountId: string; work: Promise<Link | undefined> }>();
   let writing = Promise.resolve();
+  const life = new AbortController();
 
   // Each move edits its own copy. Serialize just the replacement of the shared file.
   function save(id: string, record?: RecordOfLink) {
@@ -206,6 +207,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       // After a lost first Get the local artifact may already have a link of its own.
       const taken = record && next.some(item => key(item.link) === key(record.link));
       if (record && !taken) next.push(structuredClone(record));
+      // Somebody can have put a backup in its place since.
+      life.signal.throwIfAborted();
       await replaceFile(path, JSON.stringify(next));
       records = next;
       if (taken) throw Object.assign(new Error("Already linked to another artifact"), { code: "already-linked" });
@@ -461,7 +464,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   function move(action: Move, target: Link, options: Options = {}): Promise<Link | undefined> {
     const id = key(target), current = running.get(id);
     if (current?.action === action && current.accountId === target.accountId) return current.work;
-    const start = () => run(action, target, options);
+    const signal = options.signal ? AbortSignal.any([options.signal, life.signal]) : life.signal, start = () => run(action, target, { ...options, signal });
     const work = (current ? current.work.then(start, start) : start()).finally(() => {
       if (running.get(id)?.work === work) running.delete(id);
     });
@@ -471,7 +474,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
 
   const checkLink = (target: Target, signal?: AbortSignal, automatic = false) => move("check", target, { signal, automatic });
   return {
-    list: (here: string) => records.filter(item => item.link.here === here).map(item => structuredClone(item.link)),
+    /** Without an artifact: all links, in one call. */
+    list: (here?: string) => records.filter(item => here === undefined || item.link.here === here).map(item => structuredClone(item.link)),
     check: (target: Target, signal?: AbortSignal) => checkLink(target, signal),
     firstGet: (source: Source, options?: SendOptions) => move("first-get", resolveSource(source), options),
     get: (target: Target, options?: SendOptions) => move("get", target, options),
@@ -480,5 +484,10 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     firstSend: (target: Target, options?: SendOptions) => move("first", target, options),
     send: (target: Target, options?: SendOptions) => move("send", target, options),
     splitOff: (target: Target) => move("split", target),
+    /** Stops all moves. The file is never written again once this has resolved, also if an answer comes late. */
+    close() {
+      life.abort();
+      return writing;
+    },
   };
 }
