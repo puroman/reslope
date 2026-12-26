@@ -210,7 +210,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       forgetUpload(id);
     } catch (cause) {
       const code = typeof cause === "object" && cause !== null && "code" in cause ? cause.code : null;
-      if (uploading.has(id)) patchUpload(id, { problem: code === "image_too_large" || code === "image_invalid" ? code : "failed" });
+      if (uploading.has(id)) patchUpload(id, { problem: code === "image_too_large" || code === "image_invalid" || code === "image_limit" ? code : "failed" });
     }
   }
   /**

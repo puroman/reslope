@@ -179,17 +179,19 @@ describe("adding images", () => {
   it("tries a refused image again and never adds one that was removed", async () => {
     const composer = start();
     composer.open(comment());
-    composer.addImages([file("one.png"), file("two.png")]);
+    composer.addImages([file("one.png"), file("two.png"), file("three.png")]);
     uploads[0].refuse("image_too_large");
     uploads[1].refuse("anything else");
+    uploads[2].refuse("image_limit");
     await settled();
-    const [one, two] = composer.getState().uploads;
-    expect([one.problem, two.problem]).toEqual(["image_too_large", "failed"]);
+    const [one, two, three] = composer.getState().uploads;
+    expect([one.problem, two.problem, three.problem]).toEqual(["image_too_large", "failed", "image_limit"]);
+    composer.cancelUpload(three.id);
     composer.retryUpload(one.id);
     composer.cancelUpload(two.id);
     expect(composer.getState().uploads).toMatchObject([{ name: "one.png", problem: null }]);
     composer.cancelUpload(one.id);
-    uploads[2].accept(image("late"));
+    uploads[3].accept(image("late"));
     await settled();
     expect(composer.getState()).toMatchObject({ uploads: [], text: { images: [] } });
   });
