@@ -49,7 +49,7 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
   function draw() {
     const view = moves.view()!;
     return moveWindow(view, { mac: true, act: (act, value, state, seen) => {
-      if (act === "new" || act === "send" || act === "get" || act === "keep" || act === "take") moves.begin(act, state as Link["state"], value, seen);
+      if (act === "first-get" || act === "new" || act === "send" || act === "get" || act === "keep" || act === "take") moves.begin(act, state as Link["state"], value, seen);
       else if (act === "skip") moves.skip(state as Link["state"], value, seen);
       else if (act === "compare") void moves.compare();
       else if (act === "pick") void moves.pick(value ? Number(value) : undefined);
@@ -956,4 +956,189 @@ it("skips a refused version after Keep mine, for the version of the server that 
   moves.press("Skip version 2");
   await moves.until({ at: "link", link: { state: "same" } as never });
   expect([await countHere(slug), await countThere(moves)]).toEqual([3, 3]);
+});
+
+/** The window above the page of the server, about an artifact that only the server has. */
+async function atServer(moves: ReturnType<typeof open>, there: string, ready = async () => true) {
+  await moves.showThere("acme", there, ready);
+  return JSON.stringify(["get", home, there]);
+}
+const onServer: typeof fetch = (path, init) => remote(home + path, init);
+const listHere = async () => (await createLinks(library, local, () => remote)).list();
+
+it("gets an artifact of the server for the first time, and is about the artifact here from then on", async () => {
+  const moves = open(), there = await make(3, undefined, onServer);
+  await atServer(moves, there);
+  expect(moves.view()).toMatchObject({ at: "get", title: "Plan", server: "Acme", press: { move: "first-get", place: "acme" } });
+  expect(moves.text()).toContain("Get “Plan” to This Mac");
+  expect(moves.text()).toContain("Only the newest version comes");
+  expect(moves.wordsThere(place)).toEqual({});
+  // Only with the account of this page.
+  moves.begin("first-get", undefined, "other");
+  moves.begin("get", "newer-there", "acme");
+  expect(moves.view()!.at).toBe("get");
+  moves.press("Get to This Mac");
+  expect(moves.view()).toMatchObject({ at: "run", move: "first-get" });
+  expect(moves.wordsThere(place)).toEqual({ [there]: { server: "Acme", move: "first-get", n: 1, total: 1 } });
+  expect(moves.words()).toEqual({});
+  await moves.until({ at: "link", ending: { is: "got" }, link: { state: "same" } as never });
+  const [link] = await listHere();
+  expect(moves.here()).toBe(link.here);
+  expect(await countHere(link.here)).toBe(1);
+  expect(moves.text()).toContain("The newest version is on This Mac.");
+  expect(moves.button("Open on This Mac")).toBeTruthy();
+  expect(moves.wordsThere(place)).toEqual({ [there]: { server: "Acme", state: "same", maySend: true } });
+  // Another account on this server hears nothing of it.
+  expect(moves.wordsThere({ ...place, accountId: "second" })).toEqual({});
+  expect(JSON.stringify(moves.wordsThere(place))).not.toMatch(new RegExp([place.accountId, home, link.here].join("|")));
+  moves.close();
+  await atServer(moves, there);
+  expect(moves.view()).toMatchObject({ at: "link", onServer: true, link: { state: "same" } });
+});
+
+it.each([
+  ["offline", () => { throw new RequestError({ ok: false, reason: "offline" }); }, "Acme did not answer", "Try again"],
+  ["busy", () => new Response(null, { status: 429 }), "Acme is busy", "Try again"],
+  ["signed-out", () => new Response(null, { status: 401 }), "You are signed out of Acme", "Sign in to Acme"],
+])("says why the first Get did not reach the server: %s", async (why, answer, title, label) => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  await atServer(moves, there);
+  intercept = answer;
+  moves.press("Get to This Mac");
+  await moves.until({ at: "problem", ending: { is: "away", why } as never });
+  expect(moves.text()).toContain(title);
+  expect(moves.text()).toContain("The artifact is not on This Mac yet.");
+  expect(moves.button(label)).toBeTruthy();
+  // The link has no artifact here yet, so no page gets to hear of it.
+  expect([moves.words(), moves.wordsThere(place)]).toEqual([{}, {}]);
+  intercept = () => {};
+  moves.begin("first-get", undefined, "acme");
+  await moves.until({ at: "link", ending: { is: "got" } });
+  expect(await listHere()).toHaveLength(1);
+});
+
+it("does not start a first Get before the person has read what comes", async () => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  intercept = () => new Response(null, { status: 429 });
+  await atServer(moves, there);
+  expect(moves.view()).toMatchObject({ at: "problem", title: "", ending: { is: "away", why: "busy" } });
+  intercept = () => {};
+  moves.press("Try again");
+  await moves.until({ at: "get", title: "Plan" });
+  expect(await listHere()).toEqual([]);
+});
+
+it("says that the artifact cannot be opened there any more", async () => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  await atServer(moves, there);
+  intercept = () => new Response(null, { status: 404 });
+  moves.press("Get to This Mac");
+  await moves.until({ at: "problem", ending: { is: "gone" } });
+  expect(moves.text()).toContain("You cannot open it on Acme any more");
+});
+
+it("tells the library's failure from the server's in a first Get", async () => {
+  const moves = open(), there = await make(1, undefined, onServer), plain = local;
+  const refuse = (status: number, error: string): typeof fetch => async (path, init) => isWrite(String(path), init?.method ?? "GET") ? Response.json({ error }, { status }) : plain(path, init);
+  await atServer(moves, there);
+  local = refuse(507, "No space left");
+  moves.press("Get to This Mac");
+  await moves.until({ at: "problem", ending: { is: "refused" } as never });
+  expect(moves.text()).toContain("This Mac did not take the artifact");
+  local = refuse(500, "Broken");
+  moves.press("Get again");
+  await moves.until({ at: "problem", ending: { is: "library" } });
+  local = plain;
+  moves.press("Try again");
+  await moves.until({ at: "get" });
+  moves.press("Get to This Mac");
+  await moves.until({ at: "link", ending: { is: "got" } });
+  expect(await listHere()).toHaveLength(1);
+});
+
+it("stops a first Get and makes nothing here", async () => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  await atServer(moves, there);
+  let hold!: () => void;
+  const held = new Promise<void>(done => { hold = done; });
+  intercept = (path, _method, signal) => {
+    if (!path.includes("/versions")) return;
+    hold();
+    return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  };
+  moves.press("Get to This Mac");
+  await held;
+  intercept = () => {};
+  moves.stop();
+  await moves.until({ at: "get", ending: { is: "stopped" } as never });
+  expect(moves.text()).toContain("Stopped. Nothing was changed.");
+  expect(moves.button("Get to This Mac")).toBeTruthy();
+  expect(await listHere()).toEqual([]);
+});
+
+it("names the account that has the artifact here, and goes on after an unfinished Get of another one", async () => {
+  const moves = open(), there = await make(1, undefined, onServer), second = { ...place, id: "second", accountId: "second", account: "billing@acme.com" };
+  places = [place, second];
+  await atServer(moves, there);
+  // This one gets no further than to a link without an artifact here.
+  intercept = () => { throw new RequestError({ ok: false, reason: "offline" }); };
+  moves.press("Get to This Mac");
+  await moves.until({ at: "problem" });
+  intercept = () => {};
+  await moves.showThere("second", there, async () => true);
+  moves.press("Get to This Mac");
+  await moves.until({ at: "link", ending: { is: "got" } });
+  await atServer(moves, there);
+  expect(moves.view()).toMatchObject({ at: "problem", ending: { is: "other-account", account: "billing@acme.com" } });
+  expect(moves.wordsThere(place)).toEqual({});
+  moves.press("Use billing@acme.com");
+  await moves.until({ at: "link", account: "billing@acme.com" });
+  expect(await listHere()).toHaveLength(1);
+});
+
+it("keeps the window open while the library starts for it, and says when it does not", async () => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  let runs!: (up: boolean) => void;
+  const shown = atServer(moves, there, () => new Promise(done => { runs = done; }));
+  expect(moves.view()).toMatchObject({ at: "loading" });
+  moves.start();
+  expect(moves.view()).toMatchObject({ at: "loading" });
+  runs(true);
+  await shown;
+  expect(moves.view()).toMatchObject({ at: "get", title: "Plan" });
+  moves.libraryStopped();
+  expect(moves.view()).toBeNull();
+  await atServer(moves, there, async () => false);
+  expect(moves.view()).toMatchObject({ at: "problem", ending: { is: "library" } });
+});
+
+it.each(["arrives", "fails"])("keeps a first Get to the account that began it, also when it %s", async how => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  places = [place, { ...place, id: "second", accountId: "second", account: "billing@acme.com" }];
+  let go!: () => void, held!: () => void;
+  const waits = new Promise<void>(done => { held = done; }), free = new Promise<void>(done => { go = done; });
+  await atServer(moves, there);
+  intercept = async path => {
+    if (!path.includes("/versions")) return;
+    held();
+    await free;
+    if (how === "fails") throw new RequestError({ ok: false, reason: "offline" });
+  };
+  moves.press("Get to This Mac");
+  await waits;
+  moves.close();
+  const look = () => moves.showThere("second", there, async () => true);
+  await look();
+  // Neither the running Get nor a second one.
+  expect(moves.view()).toMatchObject({ at: "problem", account: "billing@acme.com", ending: { is: "other-gets", account: "maya@acme.com" } });
+  expect(moves.text()).toContain("maya@acme.com is getting it now.");
+  moves.stop();
+  moves.begin("first-get", undefined, "second");
+  expect(moves.view()!.at).toBe("problem");
+  go();
+  if (how === "arrives") await moves.until({ at: "problem", account: "billing@acme.com", ending: { is: "other-account", account: "maya@acme.com" } });
+  else await moves.until({ at: "get", account: "billing@acme.com" });
+  expect(moves.here()).toBeUndefined();
+  expect(moves.view()!.ending?.is).not.toBe("away");
+  expect((await listHere()).filter(({ here }) => here)).toHaveLength(how === "arrives" ? 1 : 0);
 });

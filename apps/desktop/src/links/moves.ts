@@ -2,7 +2,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { RequestError } from "@reslope/connections/requests";
 import { UploadProblem } from "@reslope/ui/upload/core/problem";
 import { artifact, read, readSite, type Ask } from "./content";
-import type { Account, createLinks, Link, Target } from "./index";
+import { reason, type Account, type createLinks, type Link, type Source, type Target } from "./index";
 
 type Engine = Awaited<ReturnType<typeof createLinks>>;
 /** An account that the app knows. `id` is its connection. */
@@ -29,6 +29,16 @@ export type Ending =
   /** `reason` is the text of the side that refused. `nothing` says that nothing of a first Send is there for sure. */
   | { is: "refused"; reason: string; version?: number; first: boolean; nothing: boolean; skip?: Skip }
   | { is: "too-large"; name: string; size: number; limit: number; version?: number; skip?: Skip }
+  /** The first Get could not reach the server. */
+  | { is: "away"; why: NonNullable<Link["notChecked"]> }
+  /** The account cannot open the artifact on the server any more. */
+  | { is: "gone" }
+  /** The artifact here belongs to another account of the same server. */
+  | { is: "other-account"; account?: string }
+  /** Another account of the same server gets the artifact at this moment. */
+  | { is: "other-gets"; account?: string }
+  /** The copy that a lost first Get had made has a link of its own now. */
+  | { is: "linked-elsewhere" }
   /** The library on this computer failed, the file with the links cannot be read, a write here got no clear answer, or something else went wrong. */
   | { is: "library" | "file" | "unsure" | "failed" };
 
@@ -38,7 +48,10 @@ export type Problem = Exclude<Ending, { is: "stopped" | "back" | "got" | "change
 export interface MoveView {
   title: string;
   versions: number;
-  at: "loading" | "links" | "choose" | "link" | "run" | "problem";
+  /** "get" is about an artifact of a server that is not here yet. */
+  at: "loading" | "links" | "choose" | "get" | "link" | "run" | "problem";
+  /** The window is above the page of the server. */
+  onServer?: boolean;
   /** With "choose": the accounts that it can go to. */
   places?: Pick<Place, "id" | "server" | "account" | "signedIn">[];
   /** With "links": one for each server that it is on. */
@@ -64,8 +77,8 @@ export interface MoveView {
   ending?: Ending;
 }
 
-/** "new" makes a private artifact there, "send" adds versions to the one that is linked, "get" takes its newest version, and "keep" and "take" are the two choices when both sides changed. `seen` is the version of the server that the person chose about. `place` is the account that it goes to, and is missing while the person still chooses one. */
-export interface Press { move: "new" | "send" | "get" | "keep" | "take"; state?: Link["state"]; place?: string; seen?: string }
+/** "first-get" makes a private artifact here of one on the server, "new" makes a private artifact there, "send" adds versions to the one that is linked, "get" takes its newest version, and "keep" and "take" are the two choices when both sides changed. `seen` is the version of the server that the person chose about. `place` is the account that it goes to, and is missing while the person still chooses one. */
+export interface Press { move: "first-get" | "new" | "send" | "get" | "keep" | "take"; state?: Link["state"]; place?: string; seen?: string }
 
 /** What the interface of this computer may know about an artifact: the state, the server's name, and what runs. */
 export interface Word { server: string; state?: Link["state"]; maySend?: boolean; move?: Press["move"]; n?: number; total?: number }
@@ -84,14 +97,21 @@ interface Host {
   /** How long a server can take for one comparison. */
   patience?: number;
 }
-interface Run { target: Target; move: Press["move"]; n: number; total: number; control: AbortController }
+interface Run { target: Target; /** With a first Get, which has no artifact here yet. */ there?: string; move: Press["move"]; n: number; total: number; control: AbortController }
 interface Shown {
-  slug: string; at: "loading" | "links" | "choose" | "link" | "file" | "library"; title: string; versions: number;
+  slug: string; at: "loading" | "links" | "choose" | "get" | "link" | "file" | "library"; title: string; versions: number;
   target?: Target; here?: Change; there?: Change & { id: string }; comparing?: boolean;
   /** The comparison that runs. */
   asking?: Promise<unknown>;
   /** A Send in this window found the account signed out. */
   signedOut?: boolean;
+  onServer?: boolean;
+  /** The artifact of a server that is not here yet. `slug` is only a key then, and `target` has no artifact here. */
+  from?: Source;
+  /** Opens this window anew. */
+  again?(): Promise<void>;
+  /** It opens as soon as the library runs, so a start of the library does not close it. */
+  waits?: boolean;
 }
 
 const same = (one: Account, other: Account) => one.baseUrl === other.baseUrl && one.accountId === other.accountId;
@@ -100,7 +120,7 @@ const nothingThere = (link?: Link) => !link || !link.notChecked && (link.state =
 const isBack = (before?: Link, now?: Link) => before?.state === "gone-there" && now?.there === before.there && now?.state !== "gone-there";
 const isChoice = (link?: Link) => link?.state === "both-changed" || link?.state === "unknown-here";
 /** These write to this computer. */
-const comes = (move: Press["move"]) => move === "get" || move === "take";
+const comes = (move: Press["move"]) => move === "first-get" || move === "get" || move === "take";
 /** These need a window of their own. The others say something above the state. */
 const isProblem = (ending: Ending): ending is Problem => !["stopped", "back", "got", "changed-here", "taken", "moved-on"].includes(ending.is);
 const targetOf = ({ here, baseUrl, accountId }: Target): Target => ({ here, baseUrl, accountId });
@@ -109,6 +129,14 @@ const idOf = ({ here, baseUrl }: Target) => JSON.stringify([here, baseUrl]);
 const order: Link["state"][] = ["both-changed", "unknown-here", "gone-there", "newer-there", "not-sent", undefined, "same"];
 const byNeed = (one: Link, other: Link) => order.indexOf(one.state) - order.indexOf(other.state);
 
+/** Why the server did not give an artifact that is not here yet. */
+function refusalOf(error: unknown): Ending | undefined {
+  const { status, code, name } = Object(error);
+  if (status === 403 || status === 404) return { is: "gone" };
+  if (code === "already-linked") return { is: "linked-elsewhere" };
+  const why = reason(error) ?? (error instanceof TypeError || name === "TimeoutError" ? "offline" : undefined);
+  return why && { is: "away", why };
+}
 function endingOf(error: unknown, move: Press["move"], left?: Link): Ending {
   const first = move === "new";
   if (error instanceof UploadProblem && error.kind !== "unknown") {
@@ -150,7 +178,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     ended = Promise.all([ended, engine?.close()]);
     if (!over) life = new AbortController();
     engine = opening = undefined;
-    shown = null;
+    if (!shown?.waits) shown = null;
     runs.clear();
     endings.clear();
     looked.clear();
@@ -165,6 +193,9 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   const placeOf = (account: Account) => known.find(place => same(place, account));
   const nameOf = (account: Account) => (placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl))?.server ?? new URL(account.baseUrl).host;
   const linksOf = (slug: string) => (engine?.list(slug) ?? []).sort(byNeed);
+  /** The first Get of the same artifact by another account. */
+  const rivalOf = (from: Source) => [...runs.values()].find(({ target, there }) => there === from.there && target.baseUrl === from.baseUrl && !same(target, from));
+  const linkFrom = ({ baseUrl, there }: Source) => engine?.list().find(link => link.baseUrl === baseUrl && link.there === there);
   const linkOf = (target: Target) => linksOf(target.here).find(link => same(link, target));
   const pressOf = (link?: Link, to?: Target): Press => ({ move: !link?.pair || link.state === "gone-there" ? "new" : link.state === "newer-there" ? "get" : isChoice(link) ? "take" : "send", state: link?.state, place: to && placeOf(to)?.id,
     ...isChoice(link) && { seen: link?.latestThere } });
@@ -192,8 +223,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     mine.at = mine.target ? "link" : now.length && !target ? "links" : "choose";
   }
 
-  async function show(slug: string) {
-    const mine: Shown = shown = { slug, at: "loading", title: "", versions: 0 };
+  async function show(slug: string, target?: Target, onServer?: boolean) {
+    const mine: Shown = shown = { slug, at: "loading", title: "", versions: 0, target, onServer };
     changed();
     const opened = await links();
     let at: Shown["at"] | undefined = opened ? undefined : "file";
@@ -206,6 +237,36 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     else settle(mine);
     changed();
     if (mine.at === "link") await compare(mine);
+  }
+
+  /** The window about an artifact of the server whose page is in front. `ready` starts the library if nobody has, and says whether it runs. */
+  async function showThere(placeId: string, there: string, ready: () => Promise<boolean>) {
+    const mine: Shown = shown = { slug: "", at: "loading", title: "", versions: 0, onServer: true, waits: true, again: () => showThere(placeId, there, ready) };
+    changed();
+    const up = await ready();
+    mine.waits = false;
+    const opened = up && await links();
+    await refresh().catch(() => {});
+    if (mine !== shown) return;
+    const place = known.find(({ id }) => id === placeId);
+    if (!opened || !place) {
+      mine.at = up && !opened ? "file" : "library";
+      return changed();
+    }
+    const from = mine.from = { baseUrl: place.baseUrl, accountId: place.accountId, there }, link = linkFrom(from);
+    if (link?.here && same(link, from)) return show(link.here, targetOf(link), true);
+    mine.slug = JSON.stringify(["get", from.baseUrl, from.accountId, there]);
+    mine.target = { here: "", baseUrl: from.baseUrl, accountId: from.accountId };
+    if (!runs.has(mine.slug)) endings.delete(mine.slug);
+    if (link?.here) endings.set(mine.slug, { is: "other-account", account: placeOf(link)?.account, target: mine.target });
+    else try { mine.title = (await readSite((path, init) => server(from)(from.baseUrl + path, { ...init, signal: patient() }), there)).title; } catch (error) {
+      if (mine !== shown || !mine.from) return;
+      if (!runs.has(mine.slug)) endings.set(mine.slug, { ...refusalOf(error) ?? { is: "failed" }, target: mine.target });
+    }
+    // A Get that ran meanwhile can have made it an artifact of this computer.
+    if (mine !== shown || !mine.from) return;
+    mine.at = "get";
+    changed();
   }
 
   /** Asks both sides. What was known before stays on the screen meanwhile. */
@@ -306,6 +367,52 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     changed();
   }
 
+  /** Makes a private artifact here of the newest version there. */
+  function firstGet(slug: string, target: Target, from: Source) {
+    if (!engine || runs.has(slug) || rivalOf(from) || life.signal.aborted) return;
+    const control = new AbortController(), end = life.signal, signal = AbortSignal.any([control.signal, end]);
+    endings.delete(slug);
+    runs.set(slug, { target, there: from.there, move: "first-get", n: 1, total: 1, control });
+    async function go(engine: Engine): Promise<Ending | undefined> {
+      const before = linkFrom(from);
+      try {
+        // Another account has begun this, and nothing of it is linked here.
+        if (before && !before.here && !same(before, from)) await engine.splitOff(before);
+        const link = await engine.firstGet(from, { signal });
+        if (!link?.here) return link?.notChecked ? { is: "away", why: link.notChecked } : { is: "failed" };
+        return isBack(before, link) ? { is: "back" } : link.state === "same" ? { is: "got" } : undefined;
+      } catch (error) {
+        if (end.aborted) return;
+        // It can have arrived all the same.
+        const unfinished: Link = { ...target, there: from.there };
+        await engine.check(unfinished, patient()).catch(() => {});
+        const link = linkFrom(from);
+        if (link?.here) return same(link, from) ? link.state === "same" ? { is: "got" } : undefined : { is: "other-account", account: placeOf(link)?.account };
+        if (control.signal.aborted) return { is: "stopped", n: 0, total: 1, first: true };
+        // The engine throws what this computer's library did. What the server did not answer is in the link.
+        const refusal = refusalOf(error);
+        return refusal && refusal.is !== "away" ? refusal : endingOf(error, "first-get");
+      }
+    }
+    void go(engine).then(async ending => {
+      if (end.aborted) return;
+      runs.delete(slug);
+      const link = linkFrom(from), arrived = link?.here && same(link, from) ? targetOf(link) : undefined;
+      if (ending) endings.set(arrived?.here ?? slug, { ...ending, target: arrived ?? target, move: arrived ? "get" : "first-get" });
+      const mine = shown;
+      if (arrived && mine?.slug === slug) {
+        // From now on the window is about the artifact here.
+        Object.assign(mine, { slug: arrived.here, target: arrived, at: "link", from: undefined, again: undefined });
+        changed();
+        await facts(mine, link);
+      }
+      // Another account waited for this in its own window.
+      if (mine?.from && mine.slug !== slug && mine.from.there === from.there && mine.from.baseUrl === from.baseUrl) return mine.again!();
+      changed();
+    });
+    changed();
+  }
+
   /** Compares the links of one artifact at once, or takes a round through all that nobody has compared for a while. An account that cannot be asked now is left out for the rest of the round. */
   function look(slug = "") {
     const end = life.signal;
@@ -339,12 +446,15 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
 
   function view(): MoveView | null {
     if (!shown) return null;
-    const { slug, at, title, versions, target, here, there, comparing } = shown, about = aboutOf(shown);
-    const run = runs.get(slug), base = { title, versions }, { target: _, gone: _gone, seen: _seen, move, ...ended } = endings.get(slug) ?? {}, ending = "is" in ended ? ended : undefined;
+    const { slug, at, title, versions, target, here, there, comparing, from, onServer } = shown, about = aboutOf(shown);
+    const run = runs.get(slug), base = { title, versions, ...onServer && { onServer } }, { target: _, gone: _gone, seen: _seen, move, ...ended } = endings.get(slug) ?? {}, ending = "is" in ended ? ended : undefined;
     if (at === "loading") return { ...base, at };
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
     const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
     if (run) return { ...base, ...place, server: nameOf(run.target), at: "run", move: run.move, n: run.n, total: run.total };
+    const rival = from && rivalOf(from);
+    if (rival) return { ...base, ...place, at: "problem", move: "first-get", ending: { is: "other-gets", account: placeOf(rival.target)?.account } };
+    if (from) return { ...base, ...place, at: ending && isProblem(ending) ? "problem" : "get", move: "first-get", ending, press: { move: "first-get", place: place?.place } };
     if (problemOf(slug)) return { ...base, ...place, at: "problem", move, ending, press: about && pressOf(linkOf(about), about) };
     if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link) })), more: free(slug).length > 0 };
     if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, account, signedIn }) => ({ id, server, account, signedIn })), ending, press: pressOf() };
@@ -374,7 +484,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       halt();
     },
     look,
-    show,
+    show: (slug: string) => show(slug),
+    showThere,
     view,
     close() {
       if (shown && !runs.has(shown.slug)) endings.delete(shown.slug);
@@ -384,6 +495,12 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     /** Starts a move with this account, which the person has chosen or which the button was about. If the window is about something else now than its button said, nothing starts, and the window shows what is. */
     begin(move: Press["move"], state?: Link["state"], placeId?: string, seen?: string, skip?: string) {
       if (!shown || shown.at === "loading" || shown.at === "file" || shown.at === "library") return;
+      const { from } = shown;
+      if (from) {
+        if (move === "first-get" && placeId && placeOf(from)?.id === placeId) firstGet(shown.slug, shown.target!, from);
+        return changed();
+      }
+      if (move === "first-get") return changed();
       const { slug, versions, at } = shown, about = aboutOf(shown), place = known.find(({ id }) => id === placeId);
       if (!place || !(about ? same(about, place) : at === "choose" && free(slug).includes(place))) return changed();
       const to = { here: slug, baseUrl: place.baseUrl, accountId: place.accountId };
@@ -412,6 +529,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     stop() { if (shown) runs.get(shown.slug)?.control.abort(); },
     async compare() {
       if (!shown) return;
+      if (shown.again) return shown.again();
       if (shown.at === "file" || shown.at === "library") return show(shown.slug);
       endings.delete(shown.slug);
       changed();
@@ -421,6 +539,11 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     async pick(index?: number) {
       const mine = shown;
       if (!mine || runs.has(mine.slug)) return;
+      if (mine.from) {
+        // The artifact here, with the account that it belongs to.
+        const link = linkFrom(mine.from);
+        return link?.here ? show(link.here, targetOf(link), true) : mine.again!();
+      }
       endings.delete(mine.slug);
       const link = index === undefined ? undefined : linksOf(mine.slug)[index];
       Object.assign(mine, { target: link && targetOf(link), at: link ? "link" : "choose", there: undefined });
@@ -439,6 +562,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     },
     /** The artifact here that Take theirs made of the version from here. */
     saved: () => shown?.target && linkOf(shown.target)?.savedHere,
+    /** The artifact here that the window is about. */
+    here: () => shown?.from ? undefined : shown?.slug,
     /** Where the artifact of the window is on its server. */
     there() {
       const link = shown?.target && linkOf(shown.target);
@@ -448,7 +573,14 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     words(): Record<string, Word> {
       const words: Record<string, Word> = {};
       for (const link of (engine?.list() ?? []).sort(byNeed)) if (link.here && link.state) words[link.here] ??= { server: nameOf(link), state: link.state, maySend: link.maySend };
-      for (const [slug, { target, move, n, total }] of runs) words[slug] = { server: nameOf(target), move, n, total };
+      for (const [slug, { target, move, n, total }] of runs) if (target.here) words[slug] = { server: nameOf(target), move, n, total };
+      return words;
+    },
+    /** The same for the page of a server, by its own artifacts, and only those that this account has here. */
+    wordsThere(account: Account): Record<string, Word> {
+      const words: Record<string, Word> = {}, server = nameOf(account);
+      for (const link of engine?.list() ?? []) if (link.there && link.here && link.state && same(link, account)) words[link.there] = { server, state: link.state, maySend: link.maySend };
+      for (const { target, there = linkOf(target)?.there, move, n, total } of runs.values()) if (there && same(target, account)) words[there] = { server, move, n, total };
       return words;
     },
     /** Ends what runs, for a quit. A later start goes on only when the person asks for it. */

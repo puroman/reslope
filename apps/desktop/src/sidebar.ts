@@ -19,8 +19,9 @@ export const scripts = {
     void dispatchEvent(new Event("reslope:toggle-sidebar"));
   }`,
   // Two times JSON, so that no name in it can be anything but text.
-  moves: (words: Record<string, Word>) => `{
-    window.reslopeMoves = JSON.parse(${JSON.stringify(JSON.stringify(words))});
+  // With `here`, the name of this computer, it is for the page of a server. Null takes the words back.
+  moves: (words: Record<string, Word> | null, here = "") => `{
+    [window.reslopeMoves, window.reslopeHere] = JSON.parse(${JSON.stringify(JSON.stringify([words, here]))});
     void dispatchEvent(new Event("reslope:moves"));
   }`,
 };

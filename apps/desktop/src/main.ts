@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { Connection } from "@reslope/connections";
 import { createRequests, RequestError } from "@reslope/connections/requests";
@@ -68,7 +69,8 @@ async function start() {
   const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
   const placeFile = join(data, "window.json"), before = readPlace(placeFile);
   /** The library on this computer, as one more server in the list. Its address comes with each start. */
-  const library: Connection = { id: here, label: mac ? t("This Mac") : t("This computer"), baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
+  const hereName = mac ? t("This Mac") : t("This computer");
+  const library: Connection = { id: here, label: hereName, baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
   const store = fileStore(join(data, "servers.json"));
   const servers = await createServers(nameOf, store, secrets, removed, parts ? { connection: library, about: t("Local library"), shown: before.here === true } : undefined);
   const signIn = createSignIn({ connections: servers.kept, platform });
@@ -105,9 +107,12 @@ async function start() {
   const places = async () => Promise.all((await servers.kept.list()).flatMap(({ id, baseUrl, label, account }) => account.subject && cleanUp.get(id) !== "remove" ? [{ id, baseUrl, server: label, accountId: account.subject, account: nameOf(account) ?? "" }] : [])
     .map(async place => ({ ...place, signedIn: await isSignedIn(place.id) })));
   const moves = local ? createMoves({ open: () => createLinks(local.folder, local.fetch, asAccount), library: local.fetch, server: asAccount, places, changed: () => {
-    tellMoves();
+    void tellMoves();
     void state().then(ownView.sendState);
   } }) : null;
+
+  /** The connection whose page has asked for the window about Get and Send. */
+  let movesOn = here, tellings = 0;
 
   const views = new Map<string, ServerView>();
   const troubles = new Map<string, Trouble>();
@@ -262,19 +267,21 @@ async function start() {
     stopSignIn: async () => stopSignIn(),
     move: async (act, value, state, seen) => {
       switch (act) {
+        case "first-get":
         case "new":
         case "send":
         case "get":
         case "keep":
         case "take": return moves?.begin(act, state as Link["state"] || undefined, value || undefined, seen || undefined);
         case "skip": return moves?.skip(state as Link["state"] || undefined, value || undefined, seen);
-        case "mine": {
-          const saved = moves?.saved();
-          if (!saved) return;
+        case "mine":
+        case "here": {
+          const artifact = act === "mine" ? moves?.saved() : moves?.here();
+          if (!artifact) return;
           await servers.open(here);
           await update();
           moves?.close();
-          return views.get(here)?.show(saved);
+          return views.get(here)?.show(artifact);
         }
         case "stop": return moves?.stop();
         case "compare": return moves?.compare();
@@ -431,7 +438,10 @@ async function start() {
       if (failure?.reason === "busy") return failure;
       // The app finds out here that a sign-in has ended, also of an account that nobody opens.
       if (failure?.reason === "signed-out" || failure?.reason === "wrong-account") {
-        if (await sessionOf(id) === "expired") ownView.sendState(await state());
+        if (await sessionOf(id) === "expired") {
+          void tellMoves();
+          ownView.sendState(await state());
+        }
       } else if (await reached({ id, baseUrl }) === "down") throw error;
       return null;
     }
@@ -564,7 +574,8 @@ async function start() {
     const current = await servers.current(), kept = !!current && !!await servers.kept.get(current.id);
     if (window.isDestroyed()) return;
     onHere = current?.id === here;
-    if (!onHere) moves?.close();
+    // The window belongs to the page that asked for it.
+    if (current?.id !== movesOn) moves?.close();
     if (onHere && local?.state().is === "off") void local.start();
     // Nothing waits from here until the view is in `views`. Else two updates at once would open the server twice.
     if (current && !views.has(current.id) && !(onHere && !hereRuns())) {
@@ -581,7 +592,7 @@ async function start() {
         },
         switchAccount: () => { if (server.view === front() && id !== here) ownView.show("switch-account"); },
         move: artifact => {
-          if (server.view === front() && id === here) void askMove(artifact);
+          void askMove(id, artifact, () => server.view === front());
         },
         onRead: artifact => { if (id === here) void moves?.look(artifact); },
         openHere: address => openHere(address, () => server.view === front()),
@@ -599,6 +610,8 @@ async function start() {
           if (trouble !== "down") errors.delete(id);
           if (server.view === shown) arrange();
           watchSidebar();
+          // The account can be signed in again, or no more.
+          void tellMoves();
           void state().then(ownView.sendState);
         },
       });
@@ -623,7 +636,7 @@ async function start() {
       });
       troubles.set(id, "loading");
       views.set(id, server);
-      if (id === here) tellMoves();
+      void tellMoves();
       window.contentView.addChildView(view, 0);
     }
     shown = current ? views.get(current.id)?.view : undefined;
@@ -637,11 +650,36 @@ async function start() {
     void unread.look(true);
   }
 
-  /** Only the page of the library on this computer hears which of its artifacts are on a server. */
-  function tellMoves() { if (moves) views.get(here)?.tell(scripts.moves(moves.words())); }
-  /** Without any account there is nothing to choose, so the person first adds a server. */
-  async function askMove(artifact: string) {
-    if ((await places()).length) await moves?.show(artifact);
+  /** The page of the library on this computer hears which of its artifacts are on a server. The page of a server hears it only about its own, as soon as there is a library here and while its account is signed in. */
+  async function tellMoves() {
+    if (!moves) return;
+    const turn = ++tellings;
+    views.get(here)?.tell(scripts.moves(moves.words()));
+    const accounts = await hereExists() ? await places() : [];
+    // Somebody can have signed out meanwhile, and a later call has said so.
+    if (turn !== tellings) return;
+    for (const [id, page] of views) {
+      const place = accounts.find(place => place.id === id);
+      if (id !== here) page.tell(scripts.moves(place?.signedIn ? moves.wordsThere(place) : null, hereName));
+    }
+  }
+  /** The library starts with its page. A Get from the page of a server can come before that. */
+  async function libraryReady() {
+    if (!local) return false;
+    if (["off", "stopped"].includes(local.state().is)) void local.start();
+    while (local.state().is === "starting") await pause(100);
+    return hereRuns();
+  }
+  const hereExists = async () => hereRuns() || !!await local?.exists();
+  async function askMove(id: string, artifact: string, inFront: () => boolean) {
+    // Only the person's visit to its page makes a library.
+    if (!inFront() || id !== here && !await hereExists() || !inFront()) return;
+    movesOn = id;
+    if (id !== here) return moves?.showThere(id, artifact, libraryReady);
+    // Without any account there is nothing to choose, so the person first adds a server.
+    const any = (await places()).length;
+    if (!inFront()) return;
+    if (any) await moves?.show(artifact);
     else ownView.show("add");
   }
 
@@ -683,6 +721,7 @@ async function start() {
     const noted = (async () => {
       if (!(await servers.kept.get(id))?.account.subject) return false;
       await cleanUp.add(id, ending);
+      void tellMoves();
       return true;
     })();
     return { noted, ended: leave(id, noted.then(async person => { if (person) await finish(id, ending); })) };
