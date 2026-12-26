@@ -87,6 +87,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(await text()).not.toContain("because the link");
   });
 
+  it.each([[375, 760], [874, 402]])("fits %i by %i with text twice as large", async (width, height) => {
+    await page.setViewport({ width, height, isMobile: true, hasTouch: true });
+    await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+    await open();
+    const [sideways, body, end] = await page.$eval('[role="dialog"]', dialog => {
+      const box = dialog.querySelector(".ds-dialog-head + div")!;
+      return [box.scrollWidth - box.clientWidth, box.clientHeight, dialog.querySelector(".ds-dialog-foot")!.getBoundingClientRect().bottom - dialog.getBoundingClientRect().bottom];
+    });
+    expect(sideways).toBe(0);
+    expect(body).toBeGreaterThan(100);
+    expect(end).toBeLessThanOrEqual(0);
+  });
+
   it("adds View on Enter when the workspace link is the only access", async () => {
     await open();
     await page.type(SEARCH, "Dana");

@@ -1,24 +1,21 @@
 /** The parts of the release workflow that can be tried without GitHub, and its rules. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, it } from "node:test";
 import { check, files, gather } from "./release.mjs";
+import { takeSecrets } from "./release-mac.mjs";
 
 const work = mkdtempSync(join(tmpdir(), "reslope-")), root = resolve(import.meta.dirname, "../../..");
 after(() => rmSync(work, { recursive: true, force: true }));
 
-it("takes a tag only for the version of its code, with the notes of that version", () => {
+it("takes a tag only for the version of its code", () => {
   writeFileSync(join(work, "package.json"), `{ "version": "0.4.0" }`);
-  writeFileSync(join(work, "CHANGELOG.md"), "# Changelog\n\nIntro.\n\n## 0.4.0 (2027-01-02)\n\nNew.\n\n### Added\n\n- One.\n\n## 0.3.9 (2026-12-25)\n\nOld.\n");
-  const { version, notes } = check("v0.4.0", work);
-  assert.equal(version, "0.4.0");
-  assert.ok(notes.endsWith("\n\nNew.\n\n### Added\n\n- One.\n"), notes);
+  assert.equal(check("v0.4.0", work), "0.4.0");
   assert.throws(() => check("v0.3.9", work), /has the version 0\.4\.0/);
   assert.throws(() => check("0.4.0", work), /has the version 0\.4\.0/);
-  writeFileSync(join(work, "package.json"), `{ "version": "0.4.1" }`);
-  assert.throws(() => check("v0.4.1", work), /nothing about 0\.4\.1/);
 });
 
 it("writes the sums and the list of versions only when every file is there and no other", () => {
@@ -39,24 +36,98 @@ it("writes the sums and the list of versions only when every file is there and n
   assert.throws(() => gather("0.4.0", folder), /SHA256SUMS, .*releases\.json/);
 });
 
-it("builds a release with free computers, pinned actions and no secrets, and starts only by hand", () => {
-  type Job = { uses?: string; permissions?: unknown; steps?: { uses?: string; run?: string }[] };
-  type Workflow = { on: object; permissions: unknown; jobs: Record<string, Job> };
+it("signs nothing without all five secrets, and hands them to no other program", () => {
+  const env: Record<string, string | undefined> = { PATH: "/bin", DESKTOP_CERT_P12: "1", DESKTOP_CERT_PASSWORD: " ", NOTARY_KEY_P8: "3", NOTARY_KEY_ID: "4" };
+  assert.throws(() => takeSecrets({ ...env }), /^Error: The environment desktop-release has no DESKTOP_CERT_PASSWORD, no NOTARY_ISSUER_ID\. /);
+  Object.assign(env, { DESKTOP_CERT_PASSWORD: "2", NOTARY_ISSUER_ID: "5" });
+  assert.deepEqual(takeSecrets(env), ["1", "2", "3", "4", "5"]);
+  assert.deepEqual(env, { PATH: "/bin" });
+});
+
+it("loads nothing from npm before the secrets are out of the environment", () => {
+  // A copy where npm has only the two packages that sign, and each of them says what it sees.
+  const copy = join(work, "copy"), desktop = join(copy, "apps/desktop");
+  for (const folder of ["package", "parts"]) cpSync(join(root, "apps/desktop", folder), join(desktop, folder), { recursive: true, filter: path => !/\/(dist|licenses)$/.test(path) });
+  for (const name of ["notarize", "osx-sign"]) {
+    mkdirSync(join(copy, "node_modules/@electron", name), { recursive: true });
+    writeFileSync(join(copy, "node_modules/@electron", name, "index.js"), `console.log("${name}", JSON.stringify(process.env).includes("a secret")); export const notarize = 0, sign = 0;`);
+  }
+  const secrets = Object.fromEntries(["DESKTOP_CERT_P12", "DESKTOP_CERT_PASSWORD", "NOTARY_KEY_P8", "NOTARY_KEY_ID", "NOTARY_ISSUER_ID"].map(name => [name, "a secret"]));
+  // It ends there, because the copy has no version.
+  const { stdout, stderr } = spawnSync(process.execPath, ["--no-install", join(desktop, "package/release-mac.mjs"), "app.zip", "signed"], { cwd: copy, encoding: "utf8", env: { PATH: "/usr/bin:/bin", GITHUB_ACTIONS: "true", ...secrets } });
+  assert.deepEqual(stdout.trim().split("\n").sort(), ["notarize false", "osx-sign false"], stderr);
+});
+
+it("builds a release with free computers and pinned actions, and gives the secrets only to the step that signs", () => {
+  type Step = { uses?: string; run?: string; env?: Record<string, string>; with?: { name?: string; pattern?: string } };
+  type Job = { uses?: string; needs?: string | string[]; permissions?: unknown; environment?: unknown; secrets?: unknown; steps?: Step[] };
+  type Workflow = { on: Record<string, unknown>; permissions: unknown; jobs: Record<string, Job> };
+  const secrets = ["DESKTOP_CERT_P12", "DESKTOP_CERT_PASSWORD", "NOTARY_KEY_P8", "NOTARY_KEY_ID", "NOTARY_ISSUER_ID"];
   for (const name of ["desktop-release.yml", "desktop-postgres.yml", "desktop-mac.yml"]) {
     const text = readFileSync(join(root, ".github/workflows", name), "utf8"), { on, permissions, jobs } = Bun.YAML.parse(text) as Workflow, release = name === "desktop-release.yml";
-    if (release) assert.deepEqual(Object.keys(on), ["workflow_dispatch"]);
+    if (release) {
+      assert.deepEqual(Object.keys(on).sort(), ["push", "workflow_dispatch"]);
+      assert.deepEqual(on.push, { tags: ["v*"] });
+      // What was tried and signed goes into the draft, and the app without a developer does not.
+      assert.deepEqual([jobs.gather.needs, jobs.draft.needs], [["check", "build", "sign"], ["check", "gather"]]);
+      assert.equal(jobs.gather.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.pattern, "installers-*");
+      assert.equal(jobs.sign.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.name, "unsigned-macOS-ARM64");
+      const lines = (title: string) => jobs[title].steps!.flatMap(({ run }) => run?.trim().split("\n").map(line => line.trim()) ?? []);
+      const uses = (title: string) => jobs[title].steps!.flatMap(({ uses }) => uses ?? []);
+      assert.ok(lines("check").includes(`git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$TAG is not on main"; exit 1; }`));
+      // The only job that may write. None of this publishes the draft, and a new line or action has to be a decision.
+      assert.deepEqual(uses("draft"), ["actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"]);
+      assert.deepEqual(lines("draft").filter(line => /\b(gh|curl|wget)\b/.test(line)), [
+        `[ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }`,
+        `drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')`,
+        `"") gh release create "$TAG" --draft --verify-tag --title "Reslope \${TAG#v}" --notes "" --latest=false ;;`,
+        `gh release upload "$TAG" --clobber files/*`,
+        `gh release view "$TAG" --json assets --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | sort | diff built -`,
+        `echo "The draft: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"`,
+      ]);
+      // Everything that runs beside the secrets. A new line here has to be a decision.
+      assert.deepEqual(uses("sign"), [
+        "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+        "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+        "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+      ]);
+      assert.deepEqual(lines("sign"), [
+        "bun install --frozen-lockfile --ignore-scripts",
+        "bun apps/desktop/package/release-mac.mjs unsigned/*.zip signed",
+        `hdiutil attach -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" signed/*.dmg`,
+        `ditto "$RUNNER_TEMP/image/Reslope.app" /Applications/Reslope.app`,
+        `hdiutil detach -quiet "$RUNNER_TEMP/image"`,
+        "cd apps/desktop",
+        "bun test --timeout 60000 ./package/installed.test.mts",
+        `RESLOPE_PARTS=/Applications/Reslope.app/Contents/Resources/local bun test --timeout 60000 ./parts/parts.test.mts -t "^(reads every kind of archive|runs the server with nothing but the folder)$"`,
+      ]);
+    }
+    if (name === "desktop-postgres.yml") {
+      const kept = jobs.build.steps!.filter(({ uses }) => uses?.includes("upload-artifact"));
+      assert.deepEqual(kept.map(step => step.with!.name), ["${{ runner.os == 'macOS' && 'unsigned' || 'installers' }}-${{ runner.os }}-${{ runner.arch }}"]);
+    }
     assert.deepEqual(permissions, { contents: "read" }, name);
-    assert.doesNotMatch(text, /\bsecrets\b|pull_request_target|self-hosted/, name);
+    assert.doesNotMatch(text, /pull_request_target|self-hosted/, name);
+    // Each secret once, by its name, in one step of one job. GitHub gives them only to a job in the environment.
+    assert.deepEqual([...text.matchAll(/\bsecrets\b[^\s}]*/g)].map(([word]) => word), release ? secrets.map(secret => "secrets." + secret) : [], name);
     for (const [image, digest] of text.matchAll(/\bubuntu:[\w.]+(@sha256:[0-9a-f]{64})?/g)) assert.ok(digest, `${name}: ${image}`);
     for (const [runner] of text.matchAll(/\b(ubuntu|macos|windows)-[\w.-]+/g)) assert.ok(["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"].includes(runner), `${name}: ${runner}`);
     for (const [title, job] of Object.entries(jobs)) {
       // Only the last job may write, and it runs nothing from the repository.
-      const writes = release && title === "draft";
+      const writes = release && title === "draft", signs = release && title === "sign";
       assert.deepEqual(job.permissions, writes ? { contents: "write" } : undefined, title);
       if (writes) assert.ok(!job.steps!.some(({ uses, run }) => uses?.includes("checkout") || run?.includes("bun ")), title);
+      assert.equal(job.environment, signs ? "desktop-release" : undefined, title);
+      if (signs) {
+        const [step, ...others] = job.steps!.filter(({ env }) => env);
+        assert.deepEqual(others, []);
+        assert.deepEqual(step.env, Object.fromEntries(secrets.map(secret => [secret, `\${{ secrets.${secret} }}`])));
+        assert.equal(step.run, "bun apps/desktop/package/release-mac.mjs unsigned/*.zip signed");
+      }
       for (const { uses } of [job, ...job.steps ?? []]) if (uses) assert.match(uses, /^\.\/|@[0-9a-f]{40}$/, title);
-      // A shell would run what somebody has typed there.
-      for (const { run } of job.steps ?? []) assert.doesNotMatch(run ?? "", /\$\{\{[^}]*\binputs\b/, title);
+      // A shell would run what somebody has typed there, or what a tag is called.
+      for (const { run } of job.steps ?? []) assert.doesNotMatch(run ?? "", /\$\{\{[^}]*\b(inputs|ref_name|secrets)\b/, title);
     }
   }
 });
