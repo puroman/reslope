@@ -93,6 +93,8 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       messages.items = [...messages.items, message];
       return message;
     },
+    people: async (_scope, word) => ["Jonas Weber", "Johanna Lind", "Priya Nair", "Sam Okafor", "Mei Tanaka", "Lena Fischer"]
+      .filter(label => label.toLowerCase().includes(word.toLowerCase())).map(label => ({ userId: idOf(label), label })),
     drafts: () => ({ read: () => drafts, write(next) { drafts = next; } }),
     unread: async () => left(),
     async markRead(_scope, _userId, { messageIds = [] }) {

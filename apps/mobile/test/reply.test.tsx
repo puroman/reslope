@@ -16,6 +16,9 @@ const row = (name: string) => [...document.querySelectorAll("[role=dialog] [role
 const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
 const field = () => document.querySelector("textarea") as unknown as HTMLTextAreaElement | null;
 const canSend = () => button("Send")!.getAttribute("aria-disabled") !== "true";
+const offered = () => [...document.querySelectorAll("[role=button][aria-label^='Mention ']")].map(each => each.textContent!.slice(1));
+/** The person puts the caret somewhere. A phone says so too after every letter. */
+const point = (at: number) => act(async () => { field()!.focus(); field()!.setSelectionRange(at, at); field()!.dispatchEvent(new window.Event("keyup", { bubbles: true })); });
 async function type(text: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field(), text);
@@ -134,6 +137,9 @@ describe("a reply", () => {
       assert.ok(sheet().includes(words), sheet());
       assert.doesNotMatch(sheet(), /didn’t load/);
       assert.equal(field()!.value, "Yes");
+      await type("Yes!");
+      assert.doesNotMatch(sheet(), /Not sent/);
+      await type("Yes");
       fails = false;
       await press(button("Send"));
       assert.equal(sent[0]!.id === sent[1]!.id, again);
@@ -453,5 +459,86 @@ describe("a reply", () => {
     await press(button("Send"));
     assert.match(sheet(), /\(you\)Just nowYes/);
     assert.doesNotMatch(sheet(), /no space/);
+  });
+});
+
+describe("somebody named in a reply", () => {
+  /** A server that says for which words it was asked, and what it was sent. */
+  function naming(people?: CommentServer["people"]) {
+    const sample = sampleComments(), asked: string[] = [], sent: Parameters<CommentServer["send"]>[1][] = [];
+    return { asked, sent, server: { ...sample, people(scope, word) { asked.push(word); return (people ?? sample.people)(scope, word); }, send(...given) { sent.push(given[1]); return sample.send(...given); } } as CommentServer };
+  }
+
+  it("is found by a part of the name once the person stops typing, and goes along with the reply", async () => {
+    const { server, asked, sent } = naming();
+    await open(server);
+    await press(row("Priya Nair"));
+    await type("Ask @J");
+    await settle(100);
+    await type("Ask @Jo");
+    assert.deepEqual([asked, offered()], [[], []]);
+    await settle(200);
+    assert.deepEqual([asked, offered()], [["Jo"], ["Jonas Weber", "Johanna Lind"]]);
+    await type("Ask @Joh");
+    assert.deepEqual([asked, offered()], [["Jo"], ["Johanna Lind"]]);
+    await press(button("Mention Johanna Lind"));
+    assert.deepEqual([field()!.value, field()!.selectionStart, offered()], ["Ask @Johanna Lind ", 18, []]);
+    await settle(200);
+    assert.deepEqual(asked, ["Jo"]);
+    await press(button("Send"));
+    assert.equal(sent[0]!.body, "Ask @Johanna Lind");
+    assert.deepEqual(sent[0]!.mentions.map(({ label, start, end }) => [label, start, end]), [["Johanna Lind", 4, 17]]);
+  });
+
+  it("can stand in the middle, where the caret is, and leaves it right after the name", async () => {
+    await open(naming().server);
+    await press(row("Priya Nair"));
+    await type("Hi @me, thanks");
+    await point(6);
+    await settle(200);
+    await press(button("Mention Mei Tanaka"));
+    assert.deepEqual([field()!.value, field()!.selectionStart], ["Hi @Mei Tanaka , thanks", 15]);
+  });
+
+  it("is not looked for in an address, while the reply is on its way or once there are twenty", async () => {
+    const { server, asked } = naming(), never = new Promise<never>(() => {});
+    await open({ ...server, send: () => never });
+    await press(row("Priya Nair"));
+    await type("mei@tanaka");
+    await settle(200);
+    assert.deepEqual(asked, []);
+    for (let count = 0; count < 20; count++) {
+      await type(field()!.value.replace("mei@tanaka", "") + "@Mei");
+      await point(field()!.value.length);
+      await settle(190);
+      await press(button("Mention Mei Tanaka"));
+    }
+    asked.length = 0;
+    await type(field()!.value + "@Mei");
+    await point(field()!.value.length);
+    await settle(200);
+    assert.deepEqual([asked, offered()], [[], []]);
+    await type("@Mei");
+    await press(button("Send"));
+    await settle(200);
+    assert.deepEqual([asked, offered()], [[], []]);
+  });
+
+  it("is not offered after a late answer for another word, nor without an answer", async () => {
+    const answers: Record<string, PromiseWithResolvers<{ userId: string; label: string }[]>> = {};
+    await open(naming((_scope, word) => (answers[word] = Promise.withResolvers()).promise).server);
+    await press(row("Priya Nair"));
+    await type("@a");
+    await settle(200);
+    await type("@b");
+    await settle(200);
+    await act(async () => answers.a!.resolve([{ userId: "abe", label: "Abe" }]));
+    assert.deepEqual(offered(), []);
+    await act(async () => answers.b!.reject(new Error("No route")));
+    assert.deepEqual([offered(), /Not sent/.test(sheet())], [[], false]);
+    await type("@bo");
+    await settle(200);
+    await act(async () => answers.bo!.resolve([{ userId: "bo", label: "Bo" }]));
+    assert.deepEqual(offered(), ["Bo"]);
   });
 });
