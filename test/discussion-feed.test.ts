@@ -337,34 +337,62 @@ describe("the open discussion", () => {
   });
   it.each([401, 403])("shows nothing any more when more replies are refused with %s, also after the feed was stopped", async status => {
     for (const stopped of [false, true]) for (const access of [reader, { ...reader, userId: "ben" }, null]) {
-      const { feed, source, start, identityChanged, holdReplies } = setup();
+      const { feed, source, start, identityChanged, hold, holdReplies } = setup();
       source.list.mockResolvedValue({ items: [row("a", { more: "next" }), row("b")], nextCursor: null });
       feed.show(main, everything);
       const stop = start();
       await tick();
+      await feed.setEnded(feed.getState().rows[1], true);
+      await tick();
       feed.select(feed.getState().rows[0]);
       const refuse = holdReplies(), asked = feed.loadReplies();
       if (stopped) stop();
-      if (access) source.access.mockResolvedValue(access); else source.access.mockRejectedValue(new Error("No route"));
+      source.access.mockClear();
+      const answer = access ? hold("access") : undefined;
+      if (!access) source.access.mockRejectedValue(new Error("No route"));
       refuse(status);
+      // Nobody waits for the question that follows.
       expect(await asked).toBe(false);
-      expect(feed.getState().busy).toBe(false);
-      if (access?.userId === "ben" && !stopped) expect(identityChanged).toHaveBeenCalledWith("ben");
-      else expect(feed.getState()).toMatchObject({ rows: [], selected: null, access: null, denied: true });
+      await tick();
+      expect(feed.getState()).toMatchObject({ rows: [], selected: null, undo: null, access: null, denied: true, busy: false, problem: { cause: { status }, from: "read" } });
+      expect(source.access).toHaveBeenCalledTimes(stopped ? 0 : 1);
+      await answer?.(access!);
+      expect(identityChanged.mock.calls).toEqual(access?.userId === "ben" && !stopped ? [["ben"]] : []);
+      expect(feed.getState().rows).toHaveLength(access === reader && !stopped ? 2 : 0);
       stop();
     }
   });
-  it("asks again after replies were refused, also when a poll was under way", async () => {
-    const { feed, source, hold, ids } = await started("ada", [row("a", { more: "next" })]);
+  it("shows nothing that a poll had asked for before replies were refused", async () => {
+    const { feed, source, hold } = await started("ada", [row("a", { more: "next" })]);
     feed.select(feed.getState().rows[0]);
     const poll = hold("list");
     await tick(10_000);
     source.replies.mockRejectedValueOnce(refusal(403));
+    source.access.mockRejectedValueOnce(new Error("No route"));
     await feed.loadReplies();
     await poll({ items: [row("a")], nextCursor: null });
-    expect(feed.getState()).toMatchObject({ rows: [], loading: false });
-    await tick(20_000);
-    expect(ids()).toEqual(["a"]);
+    expect(feed.getState()).toMatchObject({ rows: [], loading: false, denied: true });
+  });
+  it("can be reopened no more once a poll was refused", async () => {
+    const { feed, source } = await started("ada", [row("a"), row("b")]);
+    await feed.setEnded(feed.getState().rows[0], true);
+    await tick();
+    expect(feed.getState().undo).not.toBeNull();
+    source.list.mockRejectedValueOnce(refusal(403));
+    await tick(10_000);
+    expect(feed.getState()).toMatchObject({ rows: [], undo: null, denied: true });
+  });
+  it("does not stop a poll that learns that access is gone when its replies are gone", async () => {
+    const { feed, source, hold, holdReplies } = await started("ada", [row("a", { more: "next" }), row("b")]);
+    feed.select(feed.getState().rows[0]);
+    const refuse = holdReplies(), asked = feed.loadReplies(), poll = hold("access");
+    await tick(10_000);
+    source.access.mockRejectedValue(new Error("No route"));
+    refuse(404);
+    await asked;
+    await poll({ ...reader, canRead: false });
+    expect(feed.getState()).toMatchObject({ rows: [], access: { canRead: false } });
+    expect(source.access).toHaveBeenCalledTimes(3);
   });
   it("goes alone when its replies are gone, whether it is still open or not", async () => {
     for (const left of [false, true]) {

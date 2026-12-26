@@ -53,7 +53,7 @@ export interface FeedState {
   problem: { cause: unknown; from: "read" | "change" } | null;
 }
 
-const empty = { rows: [] as CommentThreadDetail[], total: 0, counts: null, hasMore: false, drawn: false, arrived: 0, selected: null };
+const empty = { rows: [] as CommentThreadDetail[], total: 0, counts: null, hasMore: false, drawn: false, arrived: 0, selected: null, undo: null };
 const IDLE = 10_000;
 const LONGEST_IDLE = 30_000;
 const LONGEST_RETRY = 120_000;
@@ -93,7 +93,7 @@ export async function threadWith(source: Pick<DiscussionSource, "thread" | "repl
  */
 export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock, viewerId: string | null) {
   const listeners = new Set<() => void>();
-  let state: FeedState = { access: null, denied: false, ...empty, loading: false, undo: null, busy: false, problem: null };
+  let state: FeedState = { access: null, denied: false, ...empty, loading: false, busy: false, problem: null };
   let view: { scope: CommentScope; filters: ListFilters; key: string } | null = null;
   /** Present while the feed runs. */
   let page: FeedPage | null = null;
@@ -143,6 +143,19 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     turn = null;
   }
 
+  /** Nobody waits any more for the replies that the reader asked for. */
+  function leaveReplies() {
+    if (!replies) return {};
+    replies.live = false;
+    replies = null;
+    return { busy: false };
+  }
+
+  /** The server refused this reader, so nothing of what they saw stays. */
+  function deny(cause: unknown) {
+    update({ access: null, denied: true, loading: false, ...empty, ...leaveReplies(), problem: { cause, from: "read" } });
+  }
+
   /** The server knows this discussion no more. */
   function lose(id: string, cause: unknown) {
     const isOpen = state.selected?.thread.id === id;
@@ -150,8 +163,6 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     checkedAt.delete(id);
     update({ rows: state.rows.filter(row => row.thread.id !== id), ...(isOpen && { selected: null }) });
     if (isOpen) page?.selectionLost(cause);
-    discardRead();
-    schedule(0);
   }
 
   /** What is left to say after a good read: a failed change stays until the reader acts. */
@@ -289,15 +300,10 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       // The session may have ended between two requests of the same read.
       const access = await source.access(view.scope).catch(() => null);
       if (!own.live) return;
-      if (access && access.userId !== viewerId) {
-        const around = page;
-        stop();
-        // A feed that was stopped has nobody to hand over to.
-        if (around) { around.identityChanged(access.userId); return; }
-      }
+      if (access && access.userId !== viewerId) { const around = page; stop(); around?.identityChanged(access.userId); return; }
     }
-    if (refused) update({ access: null, denied: true, loading: false, ...empty });
-    if (refused || awaited) update({ problem: { cause, from: "read" } });
+    if (refused) deny(cause);
+    else if (awaited) update({ problem: { cause, from: "read" } });
   }
 
   function beginChange() {
@@ -386,9 +392,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     },
     /** Opens a discussion, or none. That ends the wait for replies of another one, but never a change under way. */
     select(row: CommentThreadDetail | null) {
-      const leaves = replies !== null && replies.id !== row?.thread.id;
-      if (replies && leaves) { replies.live = false; replies = null; }
-      update({ selected: row, ...(leaves && { busy: false }) });
+      update({ selected: row, ...(replies?.id !== row?.thread.id && leaveReplies()) });
     },
     clearProblem() { if (state.problem) update({ problem: null }); },
 
@@ -406,16 +410,14 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
         return true;
       } catch (cause) {
         // A refusal counts also after the reader has left the discussion, or the feed was stopped.
-        if (statusOf(cause) === 404) lose(id, cause);
-        else if (isRefused(cause)) {
-          discardRead();
-          stopTimer();
-          await readFailed(cause, true, true, { live: true });
-          if (!turn) scheduleNext();
+        if (isRefused(cause)) {
+          // A read under way may still learn that access is gone. After a refusal it could only bring back what it saw before.
+          if (statusOf(cause) === 404) lose(id, cause); else { discardRead(); deny(cause); }
+          void read(false);
         } else if (own.live) update({ problem: { cause, from: "read" } });
         return false;
       } finally {
-        if (own.live) { replies = null; update({ busy: false }); }
+        if (own.live) update(leaveReplies());
       }
     },
     react: (row: CommentThreadDetail, message: CommentMessage, emoji: string, reacted: boolean) => change(async () => {

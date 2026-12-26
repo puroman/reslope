@@ -90,11 +90,14 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 | **Requests** of the interface | Its own files, and the server's `/api/` | Everything else |
 | **Requests** of an uploaded page | The server's own address, and `https:` and `wss:` to names on the internet | IP addresses, `localhost`, names of a local network, other ports on the server's host name, and plain `http:` |
 | **Leaving the page** | The pages of the interface, from the app's files. An uploaded page may embed a page from another site, such as a video | New windows, and any other address in the view or in the reader. An uploaded page that sends itself elsewhere ends as an empty frame |
+| **Links to another server** in your list | An artifact or a collection opens in the app, at that server, one for each click, Enter or Space. If you have several accounts there, one that is signed in opens it | Every other address there follows the next row |
 | **Links to other sites** | Open in the system browser, one for each click, Enter or Space | Links that a page opens by itself, links to local addresses or to the server's host name, and links with a user name or password in them |
 | **Permissions** | Copying to the clipboard and full screen, for the interface, because “Copy link” and the reader's full screen need them | Everything else, and everything for uploaded pages: notifications, location, camera, microphone, reading the clipboard, devices |
 | **Downloads** | From the page in front | From a page behind another one, or behind a menu or a screen of the app |
 | **Dialogs** | None | `alert` and `confirm` do nothing, in uploaded pages too, because a dialog would cover the whole window. Electron has no `prompt` |
 | **Asking before leaving** | None | A page cannot ask "Leave without saving?" or stop a reload, its removal or the end of the app. Text that was not saved is lost |
+
+The app has no tabs. A link of the interface that asks for one opens in the same view, and **Back** leads back.
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
@@ -107,7 +110,6 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 ## What is not there yet
 
 - **"Switch account" on a page that you may not open.** It signs you out first, as in the browser. The one in the menu under your picture does not.
-- **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
 - **Full screen inside an uploaded page or document.** Use the reader's own button.
 - **A download.** No release has the app yet.
@@ -129,6 +131,8 @@ bun run --cwd apps/desktop test:electron
 ```
 
 `test:electron` starts the app several times and opens a real window each time. It takes a few minutes. In `electron.test.mts` the servers have only an API, and it fails when the app asks one for anything else. A hostile page tries to get out, as an upload in the reader and as if it were the interface itself. Then the test adds servers, switches between them, removes one, ends the processes of pages and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. Two tests there need Openbox, a window manager.
+
+`open.test.mts` opens every kind of artifact, and links between two real servers. It needs PostgreSQL like the next one.
 
 `sign-in.test.mts` signs in to a real server from this checkout, with the API's test identity provider. It needs Docker for PostgreSQL 18, or the address of one in `RESLOPE_TRANSPORT_TEST_DATABASE_URL`. The tests never use your keychain: on Linux they use Chromium's password store for tests, and elsewhere a key of their own takes its place.
 
@@ -228,7 +232,7 @@ It takes only a tag on `main`. It builds the app from that tag on GitHub's own M
 
 Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
 
-On macOS the workflow does not run `sign-in.test.mts`, which needs Docker. Run that on a Mac yourself, on the commit of the tag.
+On macOS the workflow does not run `sign-in.test.mts` and `open.test.mts`, which need Docker. Run them on a Mac yourself, on the commit of the tag.
 
 #### Signing for macOS
 
