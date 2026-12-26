@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { build } from "../build.mjs";
 import { openApp, type App } from "../parts/open-app.mts";
 import { pretend } from "./local-programs.mts";
@@ -57,6 +58,8 @@ async function press(label: string) {
   await app.ask("run", 0, `void ${find}.click()`);
 }
 const dialog = () => app.ask<string | null>("run", 0, `document.querySelector("[role=dialog]")?.innerText ?? null`);
+/** The app's own view hears of it a moment after the page has moved. */
+const closes = () => until(async () => await dialog() === null, "The window does not close");
 async function start() {
   opened = [];
   app = openApp(profile, join(profile, "parts"));
@@ -142,9 +145,11 @@ it("sends an artifact for the first time, later sends only what is new, and open
   assert.equal((await versionsThere(link.there)).length, 4);
   await press("Open on Reslope");
   await until(async () => (await app.ask<string>("address", (await app.ask<number[]>("order")).at(-1)!)) === `${acme.address}/s/${link.there}`, "It does not open there");
-  assert.equal(await dialog(), null);
+  await closes();
 });
 
+/** What the page in this view has heard about the links, which comes to it later than to the window. */
+const knows = (view: number, links: object) => until(async () => isDeepStrictEqual(await app.ask("run", view, "window.reslopeMoves"), links), "The page does not hear of it");
 /** Waits for the first element of the page with this selector and text, and presses it. */
 async function pressIn(view: number, selector: string, words = "") {
   const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(words)}))`;
@@ -167,7 +172,7 @@ it("shows in the library what is on a server, and opens the window from the menu
   await pressIn(view, card + " .ds-card-actions button");
   await until(() => app.ask("run", view, `document.querySelector("[role=menuitem]")?.innerText.replace(/\\s+/g, " ").trim() === "On Reslope Same on both"`), "The menu does not say where it is");
   // The page gets the server's name and the state, and neither an address nor an account.
-  assert.deepEqual(await app.ask("run", view, "window.reslopeMoves"), { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
+  await knows(view, { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
 
   await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
   await until(() => app.ask("run", view, `!!document.querySelector(".fs-viewer")`), "The reader does not open");
@@ -180,7 +185,7 @@ it("shows in the library what is on a server, and opens the window from the menu
   await says("1 version from " + name + " is not on Reslope yet.");
   // An artifact gets none of it, and the page of the server only what is about its own artifact.
   assert.equal(await app.ask("runInUpload", view, "let seen; try { seen = typeof top.reslopeMoves; } catch { seen = 'refused'; } [typeof window.reslopeMoves, seen].join()"), "undefined,refused");
-  assert.deepEqual(await app.ask("run", other, "window.reslopeMoves"), { [linkOf(plan.slug).slug]: { server: "Reslope", state: "not-sent", maySend: true } });
+  await knows(other, { [linkOf(plan.slug).slug]: { server: "Reslope", state: "not-sent", maySend: true } });
   await press("Close");
   await app.ask("run", view, `void location.assign("/")`);
   await until(async () => await word() === "Changes not sent", "The card does not say it");
@@ -211,7 +216,7 @@ it("gets an artifact from the page of a server, also when nobody has opened the 
   await says("The newest version is on " + name + ".");
   const [{ link }] = links();
   assert.equal(link.there, plan.slug);
-  assert.deepEqual(await app.ask("run", view, "window.reslopeMoves"), { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
+  await knows(view, { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
   await press("Open on " + name);
   await until(async () => {
     const front = (await app.ask<number[]>("order")).at(-1)!;
@@ -306,7 +311,7 @@ it("lets the person choose when both sides changed, saves mine before it takes t
   const { savedHere } = (links().find(({ link }) => link.here === plan.slug)!.link as { savedHere?: string });
   assert.ok(savedHere);
   await until(async () => (await app.ask<string>("address", view)).endsWith("/s/" + savedHere), "The saved version does not open");
-  assert.equal(await dialog(), null);
+  await closes();
   assert.equal(await count(library, savedHere), 1);
 });
 
