@@ -1,0 +1,2183 @@
+{
+  "paths": {
+    "/api/v1/artifacts": {
+      "post": {
+        "operationId": "createArtifact",
+        "summary": "Publish a new artifact from the uploaded content",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "X-Artifact-Tenant", "in": "header", "schema": {"type": "string"}, "description": "Workspace that owns the new artifact."},
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$"},
+            "description": "Repeating the key with the same request returns the saved answer. Keys expire after seven days."
+          },
+          {
+            "name": "X-Artifact-Operation-Input",
+            "in": "header",
+            "schema": {"type": "string"},
+            "description": "A client's own fingerprint of the arguments, stored with the key."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {"$ref": "#/components/schemas/PublishPaste"},
+                  {"$ref": "#/components/schemas/PublishFile"},
+                  {"$ref": "#/components/schemas/PublishFolder"},
+                  {"$ref": "#/components/schemas/PublishZip"}
+                ]
+              }
+            },
+            "multipart/form-data": {"schema": {"$ref": "#/components/schemas/PublishForm"}}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new artifact. An unowned one comes with its edit token.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreatedArtifact"}}},
+            "headers": {
+              "Set-Cookie": {
+                "schema": {"type": "string"},
+                "description": "The reslope_anon cookie, __Host-reslope_anon over HTTPS, set when the request brought none. Without an account, send it back on later calls: it is what makes an upload yours."
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "410": {"description": "No longer available.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "413": {
+            "description": "The body exceeds its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}": {
+      "patch": {
+        "operationId": "renameArtifact",
+        "summary": "Rename an artifact",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["title"], "properties": {"title": {"type": "string"}}}}}
+        },
+        "responses": {
+          "200": {
+            "description": "The saved title.",
+            "content": {
+              "application/json": {"schema": {"type": "object", "required": ["slug", "title"], "properties": {"slug": {"type": "string"}, "title": {"type": "string"}}}}
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      },
+      "delete": {
+        "operationId": "deleteArtifact",
+        "summary": "Delete an artifact",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "The artifact was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {"type": "object", "required": ["deleted", "slug"], "properties": {"deleted": {"type": "boolean"}, "slug": {"type": "string"}}}
+              }
+            }
+          },
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/versions": {
+      "get": {
+        "operationId": "listArtifactVersions",
+        "summary": "List the versions the caller may read, newest first",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {
+            "name": "activity",
+            "in": "query",
+            "schema": {"type": "string"},
+            "description": "Any value adds who published each version, for signed-in readers."
+          },
+          {"name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {"name": "share", "in": "query", "schema": {"type": "string"}, "description": "Token of a share link."}
+        ],
+        "responses": {
+          "200": {
+            "description": "Versions. The Official revision is named only to those who may change the Official version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["canManageOfficial", "versions", "currentVersionId"],
+                  "properties": {
+                    "officialRevision": {"type": "integer"},
+                    "canManageOfficial": {"type": "boolean"},
+                    "versions": {"type": "array", "items": {"$ref": "#/components/schemas/ListedVersion"}},
+                    "currentVersionId": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      },
+      "post": {
+        "operationId": "createArtifactVersion",
+        "summary": "Replace all files with a new version",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {
+            "name": "expected_version",
+            "in": "query",
+            "schema": {"type": "string", "pattern": "^ver_."},
+            "description": "Version the change is based on. A newer version is a conflict."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$"},
+            "description": "Repeating the key with the same request returns the saved answer. Keys expire after seven days."
+          },
+          {
+            "name": "X-Artifact-Operation-Input",
+            "in": "header",
+            "schema": {"type": "string"},
+            "description": "A client's own fingerprint of the arguments, stored with the key."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {"$ref": "#/components/schemas/PublishPaste"},
+                  {"$ref": "#/components/schemas/PublishFile"},
+                  {"$ref": "#/components/schemas/PublishFolder"},
+                  {"$ref": "#/components/schemas/PublishZip"}
+                ]
+              }
+            },
+            "multipart/form-data": {"schema": {"$ref": "#/components/schemas/PublishForm"}}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved version.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SavedVersion"}}},
+            "headers": {
+              "Set-Cookie": {
+                "schema": {"type": "string"},
+                "description": "The reslope_anon cookie, __Host-reslope_anon over HTTPS, set when the request brought none. Without an account, send it back on later calls: it is what makes an upload yours."
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "410": {"description": "No longer available.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "413": {
+            "description": "The body exceeds its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        },
+        "description": "The draft field is refused here. Change Draft through the lifecycle address."
+      }
+    },
+    "/api/v1/artifacts/{slug}/rollback": {
+      "post": {
+        "operationId": "rollbackArtifact",
+        "summary": "Restore an earlier version as a new version",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["versionId"], "properties": {"versionId": {"type": "string"}}}}}
+        },
+        "responses": {
+          "200": {
+            "description": "The restored version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["slug", "url", "versionId", "version", "capabilities"],
+                  "properties": {
+                    "slug": {"type": "string"},
+                    "url": {"type": "string"},
+                    "versionId": {"type": "string"},
+                    "version": {"$ref": "#/components/schemas/ArtifactVersion"},
+                    "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"},
+                    "capabilityWarnings": {"type": "array", "items": {"$ref": "#/components/schemas/CapabilityWarning"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "413": {
+            "description": "The body exceeds its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/fork": {
+      "get": {
+        "operationId": "readForkOptions",
+        "summary": "Read what a copy of the artifact can take with it",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "source_version_id", "in": "query", "schema": {"type": "string"}},
+          {"name": "version_id", "in": "query", "schema": {"type": "string"}, "description": "Version whose data schema the copy follows."},
+          {"name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {"name": "share", "in": "query", "schema": {"type": "string"}, "description": "Token of a share link."}
+        ],
+        "responses": {
+          "200": {
+            "description": "The state of the shared data. The owner also sees whether copying it is allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["state"],
+                      "properties": {"state": {"enum": ["empty", "disabled", "ready"]}, "documents": {"type": "integer"}, "collections": {"type": "integer"}}
+                    },
+                    "allowCopy": {"type": "boolean"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "503": {
+            "description": "Shared data is temporarily unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      },
+      "post": {
+        "operationId": "forkArtifact",
+        "summary": "Copy an artifact into a new one",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "X-Artifact-Tenant", "in": "header", "schema": {"type": "string"}, "description": "Workspace that owns the new artifact."},
+          {"name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {"name": "share", "in": "query", "schema": {"type": "string"}, "description": "Token of a share link."}
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {"data": {"enum": ["empty", "copy"], "default": "empty"}, "version_id": {"type": "string"}, "source_version_id": {"type": "string"}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The copy. An unowned one comes with its edit token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["slug", "status", "url", "title", "kind"],
+                  "properties": {
+                    "slug": {"type": "string"},
+                    "status": {"$ref": "#/components/schemas/ArtifactStatus"},
+                    "url": {"type": "string"},
+                    "title": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "editToken": {"type": "string"}
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {"type": "string"},
+                "description": "The reslope_anon cookie, __Host-reslope_anon over HTTPS, set when the request brought none. Without an account, send it back on later calls: it is what makes an upload yours."
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "413": {
+            "description": "The body exceeds its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "503": {
+            "description": "Shared data is temporarily unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      },
+      "patch": {
+        "operationId": "setForkDataCopy",
+        "summary": "Allow or stop copying of the shared data",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"type": "object", "required": ["allowCopy"], "additionalProperties": false, "properties": {"allowCopy": {"type": "boolean"}}}}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved choice.",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["allowCopy"], "properties": {"allowCopy": {"type": "boolean"}}}}}
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/download": {
+      "get": {
+        "operationId": "downloadArtifact",
+        "summary": "Download a version as it was uploaded",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "version_id", "in": "query", "schema": {"type": "string"}, "description": "Version id, read only with include_data."},
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {"type": "string"},
+            "description": "Version id. The default is the latest one the caller may read."
+          },
+          {"name": "v", "in": "query", "schema": {"type": "string"}, "description": "Short form of version."},
+          {"name": "delivery", "in": "query", "schema": {"enum": ["direct"]}},
+          {
+            "name": "include_data",
+            "in": "query",
+            "schema": {"enum": ["1"]},
+            "description": "Export the files together with the shared data."
+          },
+          {"name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {"name": "share", "in": "query", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": {"type": "string"},
+            "description": "Recorded in the audit log when a manager opens someone else's artifact."
+          },
+          {"name": "X-Management-Reason-Encoding", "in": "header", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The original archive or a ZIP of the files. With delivery=direct, a signed link where storage can make one.",
+            "content": {
+              "application/zip": {"schema": {"type": "string", "format": "binary"}},
+              "application/gzip": {"schema": {"type": "string", "format": "binary"}},
+              "application/x-tar": {"schema": {"type": "string", "format": "binary"}},
+              "application/vnd.rar": {"schema": {"type": "string", "format": "binary"}},
+              "application/x-7z-compressed": {"schema": {"type": "string", "format": "binary"}},
+              "application/json": {
+                "schema": {"type": "object", "required": ["url", "expiresIn"], "properties": {"url": {"type": "string"}, "expiresIn": {"type": "integer"}}}
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "410": {"description": "No longer available.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "503": {
+            "description": "Shared data is temporarily unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/official": {
+      "put": {
+        "operationId": "setOfficialVersion",
+        "summary": "Mark a version as Official",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"type": "object", "required": ["versionId"], "properties": {"versionId": {"type": "string"}, "expectedRevision": {"type": "integer"}}}
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "The saved designation.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OfficialChange"}}}},
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      },
+      "delete": {
+        "operationId": "clearOfficialVersion",
+        "summary": "Remove the Official mark",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": false,
+          "content": {"application/json": {"schema": {"type": "object", "required": [], "properties": {"expectedRevision": {"type": "integer"}}}}}
+        },
+        "responses": {
+          "200": {"description": "The saved designation.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OfficialChange"}}}},
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/tags": {
+      "get": {
+        "operationId": "getArtifactTags",
+        "summary": "Read the tags of an artifact",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {"name": "share", "in": "query", "schema": {"type": "string"}, "description": "Token of a share link."}
+        ],
+        "responses": {
+          "200": {
+            "description": "Its tags and the tag groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["tags", "groups"],
+                  "properties": {
+                    "tags": {"type": "array", "items": {"type": "string"}},
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "label", "position"],
+                        "properties": {"name": {"type": "string"}, "label": {"type": "string"}, "position": {"type": "integer"}}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      },
+      "put": {
+        "operationId": "setArtifactTags",
+        "summary": "Replace the tags of an artifact",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tags"],
+                "properties": {"tags": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 200}}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved tags, and those no other artifact uses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["tags", "newTags"],
+                  "properties": {"tags": {"type": "array", "items": {"type": "string"}}, "newTags": {"type": "array", "items": {"type": "string"}}}
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/description": {
+      "get": {
+        "operationId": "getArtifactDescription",
+        "summary": "Read the description",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {"name": "share", "in": "query", "schema": {"type": "string"}, "description": "Token of a share link."}
+        ],
+        "responses": {
+          "200": {
+            "description": "The description, or null.",
+            "content": {
+              "application/json": {"schema": {"type": "object", "required": ["description"], "properties": {"description": {"type": ["string", "null"]}}}}
+            }
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      },
+      "put": {
+        "operationId": "setArtifactDescription",
+        "summary": "Change or clear the description",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["description"],
+                "additionalProperties": false,
+                "properties": {"description": {"type": "string", "maxLength": 2000}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved description, or null.",
+            "content": {
+              "application/json": {"schema": {"type": "object", "required": ["description"], "properties": {"description": {"type": ["string", "null"]}}}}
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/preview": {
+      "get": {
+        "operationId": "getFeedPreview",
+        "summary": "Read the picture the feed shows",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {
+            "name": "publication_version",
+            "in": "query",
+            "schema": {"type": "string"},
+            "description": "A just published version id. The answer then says what to do next."
+          },
+          {"name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "Token of a share link."},
+          {"name": "share", "in": "query", "schema": {"type": "string"}, "description": "Token of a share link."}
+        ],
+        "responses": {
+          "200": {"description": "The chosen preview.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FeedPreview"}}}},
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        }
+      },
+      "put": {
+        "operationId": "setFeedPreview",
+        "summary": "Choose the picture the feed shows",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "expected_version", "in": "query", "schema": {"type": "string"}},
+          {"name": "expected_preview_revision", "in": "query", "schema": {"type": "integer", "minimum": 0}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": ["card"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "card": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "headline": {"type": "string", "minLength": 1, "maxLength": 90},
+                          "summary": {"type": "string", "maxLength": 220},
+                          "facts": {"type": "array", "maxItems": 4, "items": {"type": "string", "minLength": 1, "maxLength": 48}},
+                          "accent": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+                          "kind": {"type": "string", "maxLength": 32},
+                          "image": {"type": "string", "description": "Base64 PNG or JPEG, up to 512 KiB decoded."}
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": ["html"],
+                    "additionalProperties": false,
+                    "properties": {"html": {"type": "string", "minLength": 1, "description": "Up to 256 KiB."}}
+                  },
+                  {
+                    "type": "object",
+                    "required": ["png"],
+                    "additionalProperties": false,
+                    "properties": {"png": {"type": "string", "minLength": 1, "description": "Base64 PNG, up to 2 MiB decoded."}}
+                  },
+                  {"type": "object", "required": ["auto"], "additionalProperties": false, "properties": {"auto": {"const": true}}},
+                  {"type": "object", "required": ["page"], "additionalProperties": false, "properties": {"page": {"const": true}}}
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "The saved preview.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SavedFeedPreview"}}}},
+          "400": {
+            "description": "Invalid input, html over 256 KiB, png over 2 MiB or card.image over 512 KiB.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      },
+      "delete": {
+        "operationId": "resetFeedPreview",
+        "summary": "Go back to the automatic picture",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "expected_version", "in": "query", "schema": {"type": "string"}},
+          {"name": "expected_preview_revision", "in": "query", "schema": {"type": "integer", "minimum": 0}}
+        ],
+        "responses": {
+          "200": {"description": "The saved preview.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SavedFeedPreview"}}}},
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/ownership": {
+      "post": {
+        "operationId": "transferArtifactOwnership",
+        "summary": "Make another member the owner",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []}
+        ],
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["email"], "properties": {"email": {"type": "string"}}}}}
+        },
+        "responses": {
+          "200": {
+            "description": "The new owner.",
+            "content": {
+              "application/json": {"schema": {"type": "object", "required": ["ok", "ownerId"], "properties": {"ok": {"type": "boolean"}, "ownerId": {"type": "string"}}}}
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/operations/{key}": {
+      "get": {
+        "operationId": "getPublishOperation",
+        "summary": "Find out what a request with an Idempotency-Key did",
+        "security": [
+          {"AnonymousCookie": []},
+          {"DevelopmentAnonymousCookie": []},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "key", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "Running, or completed with its answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": ["status", "expiresAt"],
+                      "properties": {
+                        "status": {"enum": ["running"]},
+                        "expiresAt": {"type": "integer"},
+                        "upload": {
+                          "type": "object",
+                          "required": ["versionId", "status", "retryable"],
+                          "properties": {"versionId": {"type": "string"}, "status": {"type": "string"}, "retryable": {"type": "boolean"}}
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["status", "expiresAt", "httpStatus", "result"],
+                      "properties": {
+                        "status": {"enum": ["completed"]},
+                        "expiresAt": {"type": "integer"},
+                        "httpStatus": {"type": "integer"},
+                        "result": {
+                          "type": "object",
+                          "description": "The saved answer of the request that used the key.",
+                          "anyOf": [
+                            {"$ref": "#/components/schemas/CreatedArtifact"},
+                            {"$ref": "#/components/schemas/SavedVersion"},
+                            {"$ref": "#/components/schemas/CommittedUpload"},
+                            {
+                              "type": "object",
+                              "required": ["versionId"],
+                              "properties": {"versionId": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}}
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "410": {
+            "description": "The seven-day recovery window has expired.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        },
+        "description": "Without an account, send the cookie that came with the request that used the key."
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "operationId": "listTags",
+        "summary": "List the tags of the artifacts the caller can find",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "responses": {
+          "200": {
+            "description": "Tag groups, and tags with how often they are used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["groups", "tags"],
+                  "properties": {
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "label", "position"],
+                        "properties": {"name": {"type": "string"}, "label": {"type": "string"}, "position": {"type": "integer"}}
+                      }
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {"type": "object", "required": ["tag", "count"], "properties": {"tag": {"type": "string"}, "count": {"type": "integer"}}}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/uploads": {
+      "post": {
+        "operationId": "openUpload",
+        "summary": "Open an upload for large files or packages",
+        "security": [
+          {},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "X-Artifact-Tenant", "in": "header", "schema": {"type": "string"}, "description": "Workspace that owns the new artifact."},
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$"},
+            "description": "Repeating the key with the same request returns the saved answer. Keys expire after seven days."
+          },
+          {
+            "name": "X-Artifact-Operation-Input",
+            "in": "header",
+            "schema": {"type": "string"},
+            "description": "A client's own fingerprint of the arguments, stored with the key."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "slug": {"type": "string", "description": "Artifact to replace. Leave out for a new one."},
+                  "title": {"type": "string"},
+                  "package": {
+                    "type": "object",
+                    "required": ["source"],
+                    "properties": {
+                      "source": {"enum": ["folder", "archive"]},
+                      "name": {"type": "string", "maxLength": 255},
+                      "directories": {"type": "array", "maxItems": 4000, "items": {"type": "string", "maxLength": 1024}}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The id of the upload.",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["versionId"], "properties": {"versionId": {"type": "string"}}}}},
+            "headers": {
+              "Set-Cookie": {
+                "schema": {"type": "string"},
+                "description": "The reslope_anon cookie, __Host-reslope_anon over HTTPS, set when the request brought none. Without an account, send it back on later calls: it is what makes an upload yours."
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "410": {"description": "No longer available.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    },
+    "/api/v1/uploads/{versionId}": {
+      "get": {
+        "operationId": "getUpload",
+        "summary": "Read the progress of an upload or of its package job",
+        "security": [
+          {"AnonymousCookie": []},
+          {"DevelopmentAnonymousCookie": []},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "versionId", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "What has arrived, or the state of the submitted package.",
+            "content": {
+              "application/json": {"schema": {"oneOf": [{"$ref": "#/components/schemas/UploadProgress"}, {"$ref": "#/components/schemas/PackageJobStatus"}]}}
+            }
+          },
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        },
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404."
+      }
+    },
+    "/api/v1/uploads/{versionId}/files/{relpath}": {
+      "put": {
+        "operationId": "putUploadFile",
+        "summary": "Send one file of an upload",
+        "security": [
+          {"AnonymousCookie": []},
+          {"DevelopmentAnonymousCookie": []},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "versionId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {
+            "name": "relpath",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "string"},
+            "description": "Path of the file and may contain slashes. An archive upload uses original."
+          }
+        ],
+        "requestBody": {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
+        "responses": {
+          "200": {
+            "description": "The stored file.",
+            "content": {
+              "application/json": {
+                "schema": {"type": "object", "required": ["relpath", "bytes"], "properties": {"relpath": {"type": "string"}, "bytes": {"type": "integer"}}}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or the file or the project is over its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        },
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404."
+      }
+    },
+    "/api/v1/uploads/{versionId}/chunks": {
+      "put": {
+        "operationId": "putUploadChunk",
+        "summary": "Send one chunk of an archive",
+        "security": [
+          {"AnonymousCookie": []},
+          {"DevelopmentAnonymousCookie": []},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "versionId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {
+            "name": "index",
+            "in": "query",
+            "required": true,
+            "schema": {"type": "integer", "minimum": 0},
+            "description": "Position of the chunk, from 0."
+          },
+          {"name": "final", "in": "query", "required": true, "schema": {"enum": ["0", "1"]}, "description": "1 on the last chunk."}
+        ],
+        "requestBody": {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary", "description": "Up to 4 MiB."}}}},
+        "responses": {
+          "200": {
+            "description": "How far the file has arrived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["path", "nextIndex", "bytes", "complete"],
+                  "properties": {"path": {"type": "string"}, "nextIndex": {"type": "integer"}, "bytes": {"type": "integer"}, "complete": {"type": "boolean"}}
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "413": {
+            "description": "The body exceeds its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        },
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404."
+      }
+    },
+    "/api/v1/uploads/{versionId}/commit": {
+      "post": {
+        "operationId": "commitUpload",
+        "summary": "Publish what an upload has received",
+        "security": [
+          {"AnonymousCookie": []},
+          {"DevelopmentAnonymousCookie": []},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [
+          {"name": "versionId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {
+            "name": "expected_version",
+            "in": "query",
+            "schema": {"type": "string", "pattern": "^ver_."},
+            "description": "Version the change is based on. A newer version is a conflict."
+          },
+          {"name": "async", "in": "query", "schema": {"enum": ["1"]}, "description": "Process a package in the background."},
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$"},
+            "description": "Repeating the key with the same request returns the saved answer. Keys expire after seven days."
+          },
+          {
+            "name": "X-Artifact-Operation-Input",
+            "in": "header",
+            "schema": {"type": "string"},
+            "description": "A client's own fingerprint of the arguments, stored with the key."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "title": {"type": "string"},
+                  "official": {"type": "boolean"},
+                  "draft": {"type": "boolean"},
+                  "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"},
+                  "visibility": {"enum": ["private", "team", "unlisted", "public"]}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The state of a package job that had already completed.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageJobStatus"}}}
+          },
+          "201": {"description": "The published version.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CommittedUpload"}}}},
+          "202": {
+            "description": "The package job: queued, being processed or failed, as status says.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageJobStatus"}}}
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "410": {"description": "No longer available.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "413": {
+            "description": "The body exceeds its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        },
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404."
+      }
+    },
+    "/api/v1/uploads/{versionId}/retry": {
+      "post": {
+        "operationId": "retryUpload",
+        "summary": "Try a failed package job again",
+        "security": [
+          {"AnonymousCookie": []},
+          {"DevelopmentAnonymousCookie": []},
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []},
+          {"EditToken": []}
+        ],
+        "parameters": [{"name": "versionId", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "202": {
+            "description": "The job, queued again if it had failed.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageJobStatus"}}}
+          },
+          "400": {
+            "description": "This package cannot be retried. Correct the reported problem and upload again.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          }
+        },
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404."
+      }
+    },
+    "/api/v1/uploads/{versionId}/handoff": {
+      "post": {
+        "operationId": "createUploadTicket",
+        "summary": "Get a one-time ticket to send an archive from a shell",
+        "security": [
+          {"SessionCookie": []},
+          {"DevelopmentSessionCookie": []},
+          {"AutomaticSessionCookie": []},
+          {"DevelopmentAutomaticSessionCookie": []},
+          {"UserBearer": []},
+          {"OperatorBearer": []}
+        ],
+        "parameters": [{"name": "versionId", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "201": {
+            "description": "The ticket, the address and ready commands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["uploadId", "method", "url", "headers", "archiveName", "maxBytes", "expiresAt", "singleUse", "pack", "command"],
+                  "properties": {
+                    "uploadId": {"type": "string"},
+                    "method": {"enum": ["PUT"]},
+                    "url": {"type": "string"},
+                    "headers": {"type": "object", "required": ["X-Upload-Ticket"], "properties": {"X-Upload-Ticket": {"type": "string"}}},
+                    "archiveName": {"type": "string"},
+                    "maxBytes": {"type": "integer"},
+                    "expiresAt": {"type": "string"},
+                    "singleUse": {"type": "boolean"},
+                    "pack": {"type": "string"},
+                    "command": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}},
+          "401": {
+            "description": "A current credential and, for browsers, a same-site origin are required.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "403": {
+            "description": "The caller lacks permission.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      },
+      "put": {
+        "operationId": "putUploadByTicket",
+        "summary": "Send the archive with a one-time ticket",
+        "security": [{}],
+        "parameters": [
+          {"name": "versionId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {
+            "name": "X-Upload-Ticket",
+            "in": "header",
+            "required": true,
+            "schema": {"type": "string"},
+            "description": "The ticket. It is the only credential and works once."
+          }
+        ],
+        "requestBody": {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
+        "responses": {
+          "200": {
+            "description": "The archive arrived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["uploaded", "uploadId", "bytes", "sha256", "next"],
+                  "properties": {
+                    "uploaded": {"type": "boolean"},
+                    "uploadId": {"type": "string"},
+                    "bytes": {"type": "integer"},
+                    "sha256": {"type": ["string", "null"]},
+                    "next": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or the archive is over its size limit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "401": {
+            "description": "The ticket is unknown, used, replaced or expired.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "409": {
+            "description": "The current state conflicts with the request.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
+          },
+          "429": {"description": "Too many requests.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}}
+        }
+      }
+    }
+  },
+  "schemas": {
+    "CreatedArtifact": {
+      "type": "object",
+      "required": ["slug", "url", "title", "kind", "versionId", "capabilities", "visibility", "expiresAt"],
+      "properties": {
+        "slug": {"type": "string"},
+        "url": {"type": "string"},
+        "title": {"type": "string"},
+        "kind": {"type": "string"},
+        "versionId": {"type": "string"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"},
+        "capabilityWarnings": {"type": "array", "items": {"$ref": "#/components/schemas/CapabilityWarning"}},
+        "officialVersionId": {"type": ["string", "null"]},
+        "officialRevision": {"type": "integer"},
+        "visibility": {"enum": ["private", "team", "unlisted", "public"]},
+        "editToken": {"type": "string"},
+        "expiresAt": {"type": ["integer", "null"]},
+        "notice": {"type": "string"},
+        "dataNextSteps": {
+          "type": "array",
+          "description": "Optional advisory guidance for the saved version. Each entry names an MCP tool and the arguments to use.",
+          "items": {
+            "type": "object",
+            "required": ["code", "message", "tool", "arguments"],
+            "properties": {
+              "code": {"type": "string"},
+              "message": {"type": "string"},
+              "tool": {"type": "string"},
+              "arguments": {"type": "object", "additionalProperties": true}
+            }
+          }
+        },
+        "liveNextSteps": {
+          "type": "object",
+          "description": "Present when the saved version declares connectors. It carries the setup link to give the owner and the connectors still missing a key or an approval. It never carries a key.",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {"type": "string", "enum": ["live_setup"]},
+            "message": {"type": "string"},
+            "setupUrl": {"type": "string", "description": "The reader address with ?panel=live, which opens the Live setup panel."},
+            "connectors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "host", "state"],
+                "properties": {"name": {"type": "string"}, "host": {"type": "string"}, "state": {"type": "string", "enum": ["needs_key", "needs_approval"]}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "SavedVersion": {
+      "type": "object",
+      "required": ["slug", "url", "title", "kind", "versionId", "capabilities", "officialVersionId", "officialRevision"],
+      "properties": {
+        "slug": {"type": "string"},
+        "url": {"type": "string"},
+        "title": {"type": "string"},
+        "kind": {"type": "string"},
+        "versionId": {"type": "string"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"},
+        "capabilityWarnings": {"type": "array", "items": {"$ref": "#/components/schemas/CapabilityWarning"}},
+        "officialVersionId": {"type": ["string", "null"]},
+        "officialRevision": {"type": "integer"},
+        "dataNextSteps": {
+          "type": "array",
+          "description": "Optional advisory guidance for the saved version. Each entry names an MCP tool and the arguments to use.",
+          "items": {
+            "type": "object",
+            "required": ["code", "message", "tool", "arguments"],
+            "properties": {
+              "code": {"type": "string"},
+              "message": {"type": "string"},
+              "tool": {"type": "string"},
+              "arguments": {"type": "object", "additionalProperties": true}
+            }
+          }
+        },
+        "liveNextSteps": {
+          "type": "object",
+          "description": "Present when the saved version declares connectors. It carries the setup link to give the owner and the connectors still missing a key or an approval. It never carries a key.",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {"type": "string", "enum": ["live_setup"]},
+            "message": {"type": "string"},
+            "setupUrl": {"type": "string", "description": "The reader address with ?panel=live, which opens the Live setup panel."},
+            "connectors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "host", "state"],
+                "properties": {"name": {"type": "string"}, "host": {"type": "string"}, "state": {"type": "string", "enum": ["needs_key", "needs_approval"]}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "CommittedUpload": {
+      "type": "object",
+      "required": ["slug", "url", "title", "kind", "versionId", "capabilities"],
+      "properties": {
+        "slug": {"type": "string"},
+        "url": {"type": "string"},
+        "title": {"type": "string"},
+        "kind": {"type": "string"},
+        "versionId": {"type": "string"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"},
+        "capabilityWarnings": {"type": "array", "items": {"$ref": "#/components/schemas/CapabilityWarning"}},
+        "officialVersionId": {"type": ["string", "null"]},
+        "officialRevision": {"type": "integer"},
+        "visibility": {"enum": ["private", "team", "unlisted", "public"]},
+        "editToken": {"type": "string"},
+        "expiresAt": {"type": ["integer", "null"]},
+        "access": {"enum": ["private", "team", "unlisted", "public"]},
+        "mainAudience": {"type": "string"},
+        "audienceLabel": {"type": "string"},
+        "independentLinksUnchanged": {"type": "boolean"},
+        "accessApplied": {"type": "boolean"},
+        "visibilityError": {"type": "string"},
+        "dataNextSteps": {
+          "type": "array",
+          "description": "Optional advisory guidance for the saved version. Each entry names an MCP tool and the arguments to use.",
+          "items": {
+            "type": "object",
+            "required": ["code", "message", "tool", "arguments"],
+            "properties": {
+              "code": {"type": "string"},
+              "message": {"type": "string"},
+              "tool": {"type": "string"},
+              "arguments": {"type": "object", "additionalProperties": true}
+            }
+          }
+        },
+        "liveNextSteps": {
+          "type": "object",
+          "description": "Present when the saved version declares connectors. It carries the setup link to give the owner and the connectors still missing a key or an approval. It never carries a key.",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {"type": "string", "enum": ["live_setup"]},
+            "message": {"type": "string"},
+            "setupUrl": {"type": "string", "description": "The reader address with ?panel=live, which opens the Live setup panel."},
+            "connectors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "host", "state"],
+                "properties": {"name": {"type": "string"}, "host": {"type": "string"}, "state": {"type": "string", "enum": ["needs_key", "needs_approval"]}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "ArtifactVersion": {
+      "type": "object",
+      "required": ["id", "siteId", "createdAt", "source", "entry", "fileCount", "byteSize", "capabilities"],
+      "properties": {
+        "id": {"type": "string"},
+        "siteId": {"type": "string"},
+        "createdAt": {"type": "integer"},
+        "source": {"enum": ["upload", "edit", "fork", "rollback", "build"]},
+        "entry": {"type": "string"},
+        "fileCount": {"type": "integer"},
+        "byteSize": {"type": "integer"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"},
+        "packageMeta": {
+          "type": "object",
+          "required": ["source", "files", "directories", "ignored"],
+          "properties": {
+            "source": {"enum": ["folder", "archive"]},
+            "files": {
+              "type": "array",
+              "items": {"type": "object", "required": ["path", "size"], "properties": {"path": {"type": "string"}, "size": {"type": "integer"}}}
+            },
+            "directories": {"type": "array", "items": {"type": "string"}},
+            "ignored": {"type": "array", "items": {"type": "string"}},
+            "archive": {
+              "type": "object",
+              "required": ["name", "format", "size", "sha256"],
+              "properties": {
+                "name": {"type": "string"},
+                "format": {"enum": ["zip", "rar", "7z", "tar", "tar.gz"]},
+                "size": {"type": "integer"},
+                "sha256": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "ListedVersion": {
+      "type": "object",
+      "required": ["id", "siteId", "createdAt", "source", "entry", "fileCount", "byteSize", "capabilities", "number", "current", "official"],
+      "properties": {
+        "id": {"type": "string"},
+        "siteId": {"type": "string"},
+        "createdAt": {"type": "integer"},
+        "source": {"enum": ["upload", "edit", "fork", "rollback", "build"]},
+        "entry": {"type": "string"},
+        "fileCount": {"type": "integer"},
+        "byteSize": {"type": "integer"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"},
+        "packageMeta": {
+          "type": "object",
+          "required": ["source", "files", "directories", "ignored"],
+          "properties": {
+            "source": {"enum": ["folder", "archive"]},
+            "files": {
+              "type": "array",
+              "items": {"type": "object", "required": ["path", "size"], "properties": {"path": {"type": "string"}, "size": {"type": "integer"}}}
+            },
+            "directories": {"type": "array", "items": {"type": "string"}},
+            "ignored": {"type": "array", "items": {"type": "string"}},
+            "archive": {
+              "type": "object",
+              "required": ["name", "format", "size", "sha256"],
+              "properties": {
+                "name": {"type": "string"},
+                "format": {"enum": ["zip", "rar", "7z", "tar", "tar.gz"]},
+                "size": {"type": "integer"},
+                "sha256": {"type": "string"}
+              }
+            }
+          }
+        },
+        "number": {"type": "integer"},
+        "current": {"type": "boolean"},
+        "official": {"type": "boolean"},
+        "actor": {
+          "type": "object",
+          "required": ["name", "avatar", "own"],
+          "properties": {"name": {"type": ["string", "null"]}, "avatar": {"type": ["string", "null"]}, "own": {"type": "boolean"}}
+        }
+      }
+    },
+    "FeedPreview": {
+      "type": "object",
+      "required": ["source", "revision"],
+      "properties": {
+        "source": {"enum": ["default", "card", "auto", "html", "png", "page"]},
+        "revision": {"type": "integer"},
+        "updatedAt": {"type": "integer"},
+        "card": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "headline": {"type": "string"},
+            "summary": {"type": "string"},
+            "facts": {"type": "array", "items": {"type": "string"}},
+            "accent": {"type": "string"},
+            "kind": {"type": "string"}
+          }
+        },
+        "previewNextStep": {
+          "type": "object",
+          "required": ["tool", "arguments", "message", "skill"],
+          "properties": {
+            "tool": {"type": "string"},
+            "arguments": {
+              "type": "object",
+              "required": ["slug", "require_visual", "expected_version", "expected_preview_revision"],
+              "properties": {
+                "slug": {"type": "string"},
+                "require_visual": {"type": "boolean"},
+                "expected_version": {"type": "string"},
+                "expected_preview_revision": {"type": "integer"}
+              }
+            },
+            "message": {"type": "string"},
+            "skill": {"type": "string"}
+          }
+        }
+      }
+    },
+    "SavedFeedPreview": {
+      "type": "object",
+      "required": ["source", "revision", "thumbnail"],
+      "properties": {
+        "source": {"enum": ["default", "card", "auto", "html", "png", "page"]},
+        "revision": {"type": "integer"},
+        "updatedAt": {"type": "integer"},
+        "card": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "headline": {"type": "string"},
+            "summary": {"type": "string"},
+            "facts": {"type": "array", "items": {"type": "string"}},
+            "accent": {"type": "string"},
+            "kind": {"type": "string"}
+          }
+        },
+        "thumbnail": {"enum": ["scheduled"]},
+        "layout": {
+          "type": "object",
+          "required": ["checked"],
+          "properties": {"checked": {"type": "boolean"}, "problems": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"}}
+        }
+      }
+    },
+    "OfficialChange": {
+      "type": "object",
+      "required": ["slug", "currentVersionId", "officialVersionId", "officialRevision", "officialSetAt", "previousOfficialVersionId"],
+      "properties": {
+        "slug": {"type": "string"},
+        "currentVersionId": {"type": "string"},
+        "officialVersionId": {"type": ["string", "null"]},
+        "officialRevision": {"type": "integer"},
+        "officialSetAt": {"type": ["integer", "null"]},
+        "previousOfficialVersionId": {"type": ["string", "null"]}
+      }
+    },
+    "UploadProgress": {
+      "type": "object",
+      "required": [
+        "versionId",
+        "source",
+        "name",
+        "title",
+        "targetSlug",
+        "receivedFiles",
+        "receivedBytes",
+        "createdAt",
+        "expiresAt",
+        "status",
+        "files",
+        "partialFiles"
+      ],
+      "properties": {
+        "versionId": {"type": "string"},
+        "source": {"enum": ["folder", "archive", null]},
+        "name": {"type": ["string", "null"]},
+        "title": {"type": ["string", "null"]},
+        "targetSlug": {"type": ["string", "null"]},
+        "receivedFiles": {"type": "integer"},
+        "receivedBytes": {"type": "integer"},
+        "createdAt": {"type": "integer"},
+        "expiresAt": {"type": "integer"},
+        "status": {"enum": ["uploading"]},
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["relpath", "bytes", "sha256"],
+            "properties": {"relpath": {"type": "string"}, "bytes": {"type": "integer"}, "sha256": {"type": "string"}}
+          }
+        },
+        "partialFiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["chunks", "path", "nextIndex", "bytes", "sealed", "finalized"],
+            "properties": {
+              "chunks": {
+                "type": "array",
+                "items": {"type": "object", "required": ["bytes", "sha256"], "properties": {"bytes": {"type": "integer"}, "sha256": {"type": "string"}}}
+              },
+              "path": {"type": ["string", "null"]},
+              "nextIndex": {"type": "integer"},
+              "bytes": {"type": "integer"},
+              "sealed": {"type": "boolean"},
+              "finalized": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "PublishForm": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": {"enum": ["paste", "file", "folder", "zip"]},
+        "title": {"type": "string"},
+        "html": {"type": "string", "description": "For paste."},
+        "file": {"type": "string", "format": "binary", "description": "For file and zip."},
+        "files": {"type": "array", "items": {"type": "string", "format": "binary"}, "description": "For folder, one field for each file."},
+        "paths": {"type": "array", "items": {"type": "string"}, "description": "Paths of the folder files, in the same order."},
+        "official": {"enum": ["true", "false"]},
+        "draft": {"enum": ["true", "false"]},
+        "capabilities": {"type": "string", "description": "A capability declaration as JSON."}
+      }
+    },
+    "PublishPaste": {
+      "type": "object",
+      "required": ["mode", "html"],
+      "properties": {
+        "mode": {"enum": ["paste"]},
+        "html": {"type": "string"},
+        "title": {"type": "string"},
+        "official": {"type": "boolean"},
+        "draft": {"type": "boolean"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"}
+      }
+    },
+    "PublishFile": {
+      "type": "object",
+      "required": ["mode", "filename"],
+      "properties": {
+        "mode": {"enum": ["file"]},
+        "filename": {"type": "string"},
+        "content": {"type": "string"},
+        "base64": {"type": "string"},
+        "title": {"type": "string"},
+        "official": {"type": "boolean"},
+        "draft": {"type": "boolean"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"}
+      },
+      "oneOf": [{"required": ["content"]}, {"required": ["base64"]}]
+    },
+    "PublishFolder": {
+      "type": "object",
+      "required": ["mode", "files"],
+      "properties": {
+        "mode": {"enum": ["folder"]},
+        "files": {
+          "type": "array",
+          "items": {"type": "object", "required": ["path", "content"], "properties": {"path": {"type": "string"}, "content": {"type": "string"}}},
+          "minItems": 1
+        },
+        "title": {"type": "string"},
+        "official": {"type": "boolean"},
+        "draft": {"type": "boolean"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"}
+      }
+    },
+    "PublishZip": {
+      "type": "object",
+      "required": ["mode", "base64"],
+      "properties": {
+        "mode": {"enum": ["zip"]},
+        "base64": {"type": "string"},
+        "title": {"type": "string"},
+        "official": {"type": "boolean"},
+        "draft": {"type": "boolean"},
+        "capabilities": {"$ref": "#/components/schemas/CapabilityDeclaration"}
+      }
+    }
+  },
+  "securitySchemes": {
+    "AnonymousCookie": {"type": "apiKey", "in": "cookie", "name": "__Host-reslope_anon", "description": "Identifies a caller without an account over HTTPS."},
+    "DevelopmentAnonymousCookie": {
+      "type": "apiKey",
+      "in": "cookie",
+      "name": "reslope_anon",
+      "description": "Identifies a caller without an account over plain HTTP in development."
+    },
+    "EditToken": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "X-Edit-Token",
+      "description": "Edit token of an unowned artifact. The t query parameter carries it too."
+    }
+  }
+}
