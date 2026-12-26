@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { build } from "../../build.mjs";
 import { inside } from "../../package/mac.mjs";
 import { openApp, openProgram } from "../../parts/open-app.mts";
@@ -24,7 +25,7 @@ updatesOff(profile);
 const reports = () => (trial ? [] : readdirSync(join(homedir(), "Library/Logs/DiagnosticReports"))).filter(name => /^(Reslope|Electron|bun|postgres|keeper)/i.test(name)), had = new Set(reports());
 let app: any, opened: string[] = [], failed = 0;
 const text = () => app.ask("run", 0, "document.body.innerText").catch(() => "");
-async function until(ready: () => unknown, what: string, ms = 20_000) { for (const end = Date.now() + ms; !await Promise.race([Promise.resolve(ready()).catch(() => false), Bun.sleep(2000).then(() => false)]); await Bun.sleep(50)) if (Date.now() > end) throw Error(`${what}. The app shows: ${await Promise.race([text(), Bun.sleep(2000)])}`); }
+async function until(ready: () => unknown, what: string, ms = 20_000) { for (const end = Date.now() + ms; !await Promise.race([Promise.resolve(ready()).catch(() => false), pause(2000).then(() => false)]); await pause(50)) if (Date.now() > end) throw Error(`${what}. The app shows: ${await Promise.race([text(), pause(2000)])}`); }
 const says = (words: string) => until(async () => (await text()).replace(/\s+/g, " ").includes(words), `It does not say “${words}”`);
 async function press(label: string) {
   const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
@@ -110,9 +111,9 @@ try {
     for (let n = 0; n < 30; n++) {
       // At once, in the middle of the start of the library, with the library in front, and with the server in front.
       await start();
-      if (n % 4 === 1) await Bun.sleep(Math.random() * 1500);
+      if (n % 4 === 1) await pause(Math.random() * 1500);
       if (n % 4 > 1) await openLibrary();
-      if (n % 4 === 3) { await app.ask("menu", "Servers", (await app.ask("labels", "Servers")).find((label: string) => /Reslope/.test(label))); await Bun.sleep(300); }
+      if (n % 4 === 3) { await app.ask("menu", "Servers", (await app.ask("labels", "Servers")).find((label: string) => /Reslope/.test(label))); await pause(300); }
       try { await quit(); ended++; } catch (error) { faults.push(`${n}: ${String(error).slice(0, 200)}`); app.kill("SIGKILL"); await app.gone; }
     }
     const crashes = reports().filter(name => !had.has(name));
