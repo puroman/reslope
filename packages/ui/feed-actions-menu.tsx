@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentType } from "react";
+import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentType, type ReactNode } from "react";
 import { ArrowUpRight, Copy, Download, Ellipsis, Folder, FolderInput, Inbox, Link2, Pin, PinOff, Trash2, UserPlus } from "lucide-react";
 import { Button } from "./design/button";
 import { Menu, MenuGroup, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem } from "./design/menu";
@@ -8,9 +8,11 @@ import { useUi } from "./runtime";
 type ItemLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { slug: string; href: string }>;
 
 /** The one menu of a card. It offers what it gets a callback for. */
-export default function FeedActionsMenu({ slug, href, title, SiteLink, request, pinned, folderId, folders, download, onShare, onCopy, onPin, onFork, onFile, onDelete }: {
+export default function FeedActionsMenu({ slug, href, title, SiteLink, request, pinned, folderId, folders, download, first, onShare, onCopy, onPin, onFork, onFile, onDelete }: {
   slug: string; href: string; title: string; SiteLink: ItemLink; request: typeof fetch;
   pinned: boolean; folderId: string | null; folders: readonly { id: string; name: string }[];
+  /** A line of the host, above all others. */
+  first?: ReactNode;
   onShare?: (anchor: HTMLElement) => void; onPin?: () => void; onFile?: (folderId: string | null) => void; onDelete?: () => void;
   /** Without an account the menu also opens, copies the link and downloads. A download is always the current version,
       so `download` is off for an earlier one and for a link that someone shared. */
@@ -35,6 +37,7 @@ export default function FeedActionsMenu({ slug, href, title, SiteLink, request, 
             </MenuRadioGroup>
           </MenuGroup>
         </div> : <>
+          {first}
           {onCopy && <>
             <MenuLinkItem label={t("Open")} icon={<ArrowUpRight />} href={href} render={<SiteLink slug={slug} href={href} />} />
             <MenuItem label={t("Copy link")} icon={<Link2 />} onClick={onCopy} />

@@ -56,7 +56,7 @@ interface RecordOfLink {
 const key = ({ here, baseUrl, there }: Link) => JSON.stringify([here || [there], baseUrl]);
 const missing = (error: unknown) => [403, 404].includes(Object(error).status);
 class LibraryFailure extends Error {}
-function reason(error: unknown): Link["notChecked"] {
+export function reason(error: unknown): Link["notChecked"] {
   if (error instanceof RequestError) {
     const { reason } = error.failure;
     return reason === "busy" || reason === "offline" ? reason : "signed-out";
