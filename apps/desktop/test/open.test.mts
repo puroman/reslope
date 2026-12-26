@@ -276,3 +276,21 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   await press("Open Reslope");
   await until(async () => await app.ask<string>("address", await front()) === address, "The artifact does not open after the sign-in");
 });
+
+it("lets a person who is signed out sign in first, and then opens the artifact of the link", async () => {
+  const { slug } = await publish(acme, "After the sign-in"), address = `${acme.server.address}/s/${slug}`;
+  const other = await publish(acme, "Before the sign-out");
+  await go(acme, "/s/" + other.slug);
+  await run(acme.view, `void fetch("/api/v1/auth/logout", { method: "POST" })`);
+  await says("Signed out of");
+  await go(north, "/");
+  await app.ask("link", linkTo(address));
+  await says("Signed out of");
+  assert.deepEqual(opened, []);
+  await press("Sign in");
+  await until(() => opened.length, "The browser does not open");
+  assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => await app.ask<string>("address", await front()) === address, "The artifact does not open after the sign-in");
+  await until(async () => run(await front(), `document.body.innerText.includes("After the sign-in")`).catch(() => false), "The artifact is not there");
+});
