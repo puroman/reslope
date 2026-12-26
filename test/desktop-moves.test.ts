@@ -463,8 +463,9 @@ it("asks a silent server once in a round, and an opened artifact does not wait f
   expect(waiting).toHaveLength(1);
 });
 
+const again = "It is on Acme again. People who can open it there will see what you send.";
 it("shows the old artifact first when access to it comes back during a Send as a new one", async () => {
-  for (const how of ["refused", "stopped"]) {
+  for (const how of ["refused", "stopped", "before"]) {
     const { moves, slug, there, go, shown, writes } = await drawn("gone-there", true);
     go();
     await shown;
@@ -479,14 +480,17 @@ it("shows the old artifact first when access to it comes back during a Send as a
       }
       if (gone && path.includes(there)) return new Response(null, { status: 404 });
     };
+    if (how === "before") {
+      gone = false;
+      hold();
+    }
     moves.press("Send as new artifact");
     await held;
     if (how === "stopped") moves.stop();
     await moves.until({ at: "link", link: { state: "not-sent", notSent: 1 } as never });
-    expect(moves.view()!.ending).toBeUndefined();
-    expect(moves.text()).toContain("1 version from This Mac is not on Acme yet.");
+    expect(moves.text()).toContain(again + "1 version from This Mac is not on Acme yet.");
     expect(moves.button("Send again")).toBeUndefined();
-    expect(writes.length).toBeGreaterThan(0);
+    expect(writes.length > 0).toBe(how !== "before");
     expect(writes.filter(path => path.includes(there))).toEqual([]);
     expect(await linkIn(slug)).toMatchObject({ there, state: "not-sent" });
     await moves.end();
@@ -514,4 +518,22 @@ it("leaves an artifact that is gone out of a round, until the person opens it", 
   expect(asked.some(path => path.includes("there-" + gone))).toBe(false);
   await moves.look(gone);
   expect(asked.some(path => path.includes("there-" + gone))).toBe(true);
+});
+
+it("says that an artifact is there again when the window finds it, until the next press", async () => {
+  const { moves, slug, go, shown } = await drawn("gone-there", false);
+  expect(moves.text()).not.toContain(again);
+  go();
+  await shown;
+  expect(moves.text()).toContain(again);
+  moves.close();
+  await moves.show(slug);
+  expect(moves.text()).not.toContain(again);
+  await moves.end();
+  const other = await drawn("gone-there", false);
+  other.go();
+  await other.shown;
+  other.moves.press("Send 1 version");
+  await other.moves.until({ at: "link", link: { state: "same" } as never });
+  expect(other.moves.text()).not.toContain(again);
 });
