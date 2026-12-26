@@ -165,8 +165,9 @@ it("shows in the library what is on a server, and opens the window from the menu
   await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
   await until(() => app.ask("run", view, `!!document.querySelector(".fs-viewer")`), "The reader does not open");
   await publish(1, plan);
-  // The reader finds the new version by itself, and the app hears of it from what the reader asks for.
-  await until(() => app.ask("run", view, `!!document.querySelector(".reader-indicator .reader-word")?.innerText.includes("Changes not sent")`), "The reader does not say it", 40_000);
+  // A page that nobody sees does not wait for new versions, so it loads again. The app hears of the version from what the reader asks for.
+  await app.ask("run", view, "void location.reload()");
+  await until(() => app.ask("run", view, `!!document.querySelector(".reader-indicator .reader-word")?.innerText.includes("Changes not sent")`), "The reader does not say it", 15_000);
   await pressIn(view, ".reader-indicator");
   await pressIn(view, ".reader-state button", "Send");
   await says("1 version from " + name + " is not on Reslope yet.");
