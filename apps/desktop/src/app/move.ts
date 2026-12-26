@@ -47,7 +47,8 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   const option = (name: string, text: string, control: Child) => h("div", { class: "row option" }, h("div", { class: "main" }, h("b", {}, name), h("small", {}, text)), control);
   const banner = (tone: string, drawing: string, name: string | null, text: string, more?: Child) => h("div", { class: "banner", "data-tone": tone, role: tone === "bad" ? "alert" : "status" }, icon(drawing, 18), h("div", {}, name && h("b", {}, name), text, more));
 
-  const newer = t("{here} got a newer version, so nothing was sent. Look at what goes now, then send again.", names);
+  const newer = view.press?.seen === undefined ? t("{here} got a newer version, so nothing was sent. Look at what goes now, then send again.", names)
+    : t("{here} got a newer version, so nothing was sent. Look at both, then choose again.", names);
 
   function choose(): Parts {
     const places = view.places ?? [], place = places.find(({ id }) => id === chosen) ?? places.find(({ signedIn }) => signedIn) ?? places[0];
