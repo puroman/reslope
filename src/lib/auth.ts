@@ -46,7 +46,7 @@ export async function assertTokenNotEnded(request: Request) {
 async function assertAccountAdmitted(userId: string) {
   const { getUser } = await import("@/lib/db-accounts");
   if (judgeSignIn(await getUser(userId), signInRules()) === "refused")
-    throw new TokenRejectedError("account_not_admitted", "This server knows the token, but does not admit its account. " + signInRefusal());
+    throw new TokenRejectedError("token_not_admitted", "This server knows the token, but does not admit its account. " + signInRefusal());
 }
 
 export async function assertPresentedBearerAlive(request: Request, session: Session | null) {
