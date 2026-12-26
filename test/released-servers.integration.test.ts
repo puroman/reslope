@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { checkServer } from "@reslope/connections/check";
 import { RequestError } from "@reslope/connections/requests";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createLinks } from "../apps/desktop/src/links";
 import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
 import { disposableDatabase } from "../apps/api/test/fixture.mjs";
@@ -27,12 +28,11 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
     dir = mkdtempSync(join(tmpdir(), "reslope-released-"));
     postgres = await disposableDatabase();
     const releases: Record<Role, string> = { oldest: "v0.3.0", "oldest with app sign-in": "v0.3.1", newest: await newestRelease(), current: CURRENT };
-    const started = await Promise.allSettled(roles.map(async role => {
+    for (const role of roles) {
       const own = join(dir, role.replaceAll(" ", "-"));
       mkdirSync(own);
-      servers[role] = await startRelease(releases[role], own, postgres!.url);
-    }));
-    for (const result of started) if (result.status === "rejected") throw result.reason;
+      servers[role] = await startRelease(releases[role], own, postgres.url);
+    }
     vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile"));
     for (const key of ["RESLOPE_TENANT", "RESLOPE_SHARE_TOKEN"]) vi.stubEnv(key, undefined);
   }, 240_000);
@@ -51,6 +51,37 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
       (baseUrl, token) => new ReslopeClient({ baseUrl, token, sleep: async () => {} }));
     return { code, value: out.length ? JSON.parse(out.join("\n")) : undefined, err: err.join("\n") };
   }
+
+  it.each(roles.slice(0, 3))("desktop Get, Send and a change on both sides: %s", async role => {
+    const server = servers[role], here = servers.current;
+    // 0.3.0 predates app sign-in. The fixture has an owner credential on every release.
+    const asOwner = (side: ReleasedServer) => async (path: string, init?: RequestInit) => {
+      const url = new URL(path, side.base);
+      expect(url.origin).toBe(side.base);
+      const headers = new Headers(init?.headers);
+      headers.set("authorization", "Bearer " + side.actors.owner.token);
+      return fetch(url, { ...init, headers, redirect: "error" });
+    };
+    const publish = async (side: ReleasedServer, html: string, slug?: string, expected?: string) => {
+      const path = "/api/v1/artifacts" + (slug ? "/" + slug + "/versions?expected_version=" + expected : "");
+      const answer = await asOwner(side)(path, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "paste", html, title: "Notebook" }) });
+      expect(answer.ok, side.release + " " + answer.status).toBe(true);
+      return await answer.json() as { slug: string; versionId: string };
+    };
+    const first = await publish(server, "<p>Original</p>");
+    const links = await createLinks(join(dir, "links-" + role), asOwner(here), () => asOwner(server));
+    const link = (await links.firstGet({ baseUrl: server.base, accountId: server.actors.owner.id, there: first.slug }))!;
+    expect(link).toMatchObject({ state: "same", maySend: true, pair: { there: first.versionId } });
+    const edit = await publish(here, "<p>Local edit</p>", link.here, link.pair!.here);
+    const sent = (await links.send(link))!;
+    expect(sent).toMatchObject({ state: "same", pair: { here: edit.versionId } });
+    expect((await (await asOwner(server)("/api/v1/artifacts/" + first.slug)).json()).content).toContain("Local edit");
+    await publish(here, "<p>Mine</p>", link.here, edit.versionId);
+    const other = await publish(server, "<p>Theirs</p>", first.slug, sent.pair!.there);
+    expect(await links.get(link)).toMatchObject({ state: "both-changed", latestThere: other.versionId });
+    expect(await links.send(link)).toMatchObject({ state: "both-changed", pair: sent.pair });
+  });
 
   it.each(roles)("the command line publishes, updates and keeps an artifact private: %s", async role => {
     const server = servers[role], page = join(dir, "page.html");
