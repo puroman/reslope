@@ -6,7 +6,7 @@ import { useComments } from "@/screens/comments";
 import { team } from "./data";
 import { useMarker } from "./marker";
 
-/** The comments over a plain page. In the app nothing opens them yet. */
+/** The comments over a plain page. */
 export function Reader({ state, height, resolved = false, thread, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; tap?: [button: string, item: string] }) {
   const comments = useComments(team, "q3-revenue-review", "v4"), [open, setOpen] = useState(true), inSheet = useMarker(state, tap);
   useEffect(() => comments.showResolved(resolved), [comments, resolved]);
