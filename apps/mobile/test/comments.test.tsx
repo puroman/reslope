@@ -379,6 +379,38 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
+  it("go away with a no to a list that was stopped before the answer, unless the artifact was left", async () => {
+    const sample = sampleComments(), no = { canRead: false }, other = { userId: "somebody else" };
+    const stops = { filter: () => comments.showResolved(false), close: () => comments.look(false), away: () => show("hidden"), leave: () => leave() };
+    for (const [stop, end] of Object.entries(stops)) for (const [name, answer] of [["list", refusal(403)], ["access", refusal(401)], ["access", no], ["access", other]] as const) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      let holds = false;
+      const held = (question: "list" | "access") => async (...given: [never]) => {
+        const says = await sample[question](...given);
+        if (!holds || question !== name) return says;
+        await promise;
+        if (answer instanceof Error) throw answer;
+        return { ...says, ...answer };
+      };
+      open({ ...sample, list: held("list"), access: held("access") } as CommentServer);
+      await pass(0);
+      comments.look(true);
+      await pass(1);
+      holds = true;
+      comments.showResolved(true);
+      await pass(0);
+      end();
+      fails = { access: new Error("No route"), list: new Error("No route") };
+      const before = comments.now();
+      resolve();
+      await pass(0);
+      assert.deepEqual(comments.now(), stop === "filter" || stop === "close" ? { canRead: false } : before, `${stop} ${name}`);
+      leave();
+      show("visible");
+      fails = {};
+    }
+  });
+
   it("are not there before the first one", async () => {
     open(sampleComments("none"));
     comments.look(true);
