@@ -312,6 +312,7 @@ In a browser session, `POST /api/v1/me/tokens` with `{"name": "Reader", "access"
 - **Check for `token-read` first** in the features of the server. An older server ignores `access` and makes a token with full access.
 - **A change is refused** with `403` and `{"code": "insufficient_scope", "scope": "artifacts:write"}`. A few addresses answer with the `400` or `401` that they give to everybody who may not change something there.
 - **It sees the links** to your artifacts, also those that let a signed-in person edit. The token itself cannot edit with them, but keep it as safe as any other token.
+- **It sees the shared data that a viewer sees.** A document that a rule keeps for editors or the owner is not there for it, even when you are the owner.
 - **It cannot look up people** or have extra powers. It can end itself with `DELETE /api/v1/me/tokens/current`.
 - **After a return to an older server release** the token is refused. It works again after the update.
 
