@@ -99,6 +99,13 @@ make test-pg
 
 Set `E2E_CHROME` to the Chrome executable for browser and image checks.
 
+For a change to a phone screen of the web app, also run a few of them in Safari's engine. `bunx playwright-core@1.66.1 install webkit`
+gets it, and `E2E_WEBKIT` is the path of its `pw_run.sh`:
+
+```sh
+bun run --cwd apps/web build && bun run --cwd apps/web test:webkit
+```
+
 ```sh
 docker build --target api -t reslope-api:ci .
 docker build --target web -t reslope-web:ci .
