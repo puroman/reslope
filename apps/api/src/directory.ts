@@ -48,7 +48,7 @@ function feedSite(site: SiteSummary, relationship: FeedSite["relationship"] | un
 
 // Cold snapshots may require object storage. Bound optional work across requests,
 // including reads that are still warming the cache after the response.
-const CARD_TIME_BUDGET_MS = 200;
+export const cardTimeBudget = { ms: 200 };
 const MAX_CARD_READS = 4;
 let activeCardReads = 0;
 
@@ -56,6 +56,7 @@ async function cardTimes(request: Request, candidates: CardCandidate[]) {
   const times = new Map<string, number>();
   if (!candidates.length) return times;
   const count = candidates.length;
+  const budget = cardTimeBudget.ms;
   let completed = 0;
   let startedReads = 0;
   const readTime = cardTimeReader(request);
@@ -64,7 +65,7 @@ async function cardTimes(request: Request, candidates: CardCandidate[]) {
   }
   const skipped = count - candidates.length;
   const started = performance.now();
-  const expired = () => request.signal.aborted || performance.now() - started >= CARD_TIME_BUDGET_MS;
+  const expired = () => request.signal.aborted || performance.now() - started >= budget;
   async function load() {
     async function worker() {
       while (candidates.length && !expired() && activeCardReads < MAX_CARD_READS) {
@@ -84,7 +85,7 @@ async function cardTimes(request: Request, candidates: CardCandidate[]) {
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<void>(resolve => {
-    timer = setTimeout(resolve, CARD_TIME_BUDGET_MS);
+    timer = setTimeout(resolve, budget);
   });
   try {
     const loading = load().finally(() => {
@@ -92,7 +93,7 @@ async function cardTimes(request: Request, candidates: CardCandidate[]) {
       if (config.perfLogMs > 0 && (durationMs >= config.perfLogMs || completed + skipped < count)) {
         console.info("[performance]", JSON.stringify({ operation: "feed.cardTimes", durationMs,
           candidates: count, skipped, started: startedReads, completed, timestamps: times.size,
-          deadlineMisses: performance.now() - started >= CARD_TIME_BUDGET_MS ? count - skipped - completed : 0,
+          deadlineMisses: performance.now() - started >= budget ? count - skipped - completed : 0,
           aborted: request.signal.aborted }));
       }
     });
