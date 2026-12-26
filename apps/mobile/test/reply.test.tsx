@@ -540,7 +540,8 @@ describe("somebody named in a reply", () => {
     assert.deepEqual([field()!.value, field()!.selectionStart], ["Hi @Mei Tanaka , thanks", 15]);
   });
 
-  it("is not looked for in an address, while the reply is on its way or once there are twenty", async () => {
+  // Twenty names with a pause after each take 4 seconds alone, and more on a slow computer.
+  it("is not looked for in an address, while the reply is on its way or once there are twenty", { timeout: 20_000 }, async () => {
     const { server, asked } = naming(), never = new Promise<never>(() => {});
     await open({ ...server, send: () => never });
     await press(row("Priya Nair"));
