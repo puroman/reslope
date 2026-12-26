@@ -560,10 +560,11 @@ reslope comments result SLUG THREAD --version-id VERSION                   # thi
 
 - **`--quote`** must stand in the page exactly once. Write it as the page shows it; a line break counts as a space. If it is not there,
   the command exits with 1. If it is there more often, it exits with 2 and shows the surroundings of each, and you give a longer quote.
-  A quote can go on in the next paragraph. The website marks the passage by its words. It cannot mark text that the page hides, or keeps
-  in a form or a button, or that comes after the first 100,000 characters.
-  The server sees a space wherever formatting begins or ends. So leave out punctuation next to bold words and links, and words with
-  formatting inside them, such as H₂O with a small 2. `passage` in `--json` is what the server found on the page, or `null`.
+  A quote can go on in the next paragraph. Text in a form, a button or a hidden element does not count. The server does not see text
+  that a script writes, nor that a stylesheet moves words to a line of their own, and it reads the first 2 MB of a page. The website
+  marks the passage by its words. It cannot mark text that a stylesheet hides, or that comes after the first 100,000 characters.
+  Servers up to 0.3.9 see a space wherever formatting begins or ends. There, leave out punctuation next to bold words and links, and
+  words with formatting inside them, such as H₂O with a small 2. `passage` in `--json` is what the server found on the page, or `null`.
 - **`--at` and `--page`.** Percent count from the top left. In a folder, name the picture or PDF with `--file`. For a document, `--page` finds
   the PDF by itself. An option that does not fit the file exits with 2 and names the one that does.
 - **`--image`** takes up to 4 PNG, JPEG or WebP files of at most 5 MB. All are checked before anything is sent. If the comment is refused,
@@ -864,7 +865,7 @@ the app only. An ambiguous gateway error gives no such assurance.
    seven days sends the files again only if the server says that the upload is gone and that it has
    no result for the key. If the outcome is unknown, the command publishes nothing and `next` shows
    where to look. While a publication still runs, or the server answers 5xx, repeat it later.
-   `idempotency_conflict` (exit 4) means that the key stands for other files or options, or for an upload that was cancelled:
+   `idempotency_conflict` (exit 4) means that the key stands for other files or options, for another artifact, or for an upload that was cancelled:
    that attempt published nothing. `reslope uploads operation KEY` shows what the key published.
    Two rare limits: do not repeat a command on a machine with another `RESLOPE_ONE_SHOT_LIMIT`, or while the first attempt may
    still run after more than five minutes. The server may not recognize it then, and the files can be published twice.

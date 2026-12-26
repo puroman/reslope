@@ -52,6 +52,21 @@ describe("HTTP boundary", () => {
     expect((await submit()).status).toBe(400);
   });
 
+  it("starts a thread with uniqueQuote only if the page has the words once, and writes nothing otherwise", async () => {
+    const { author, main, params, slug } = await board();
+    const send = (exact: string, more: object = {}) => routes.threads.POST(post(author, { ...draft(main), uniqueQuote: true,
+      anchor: { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "body", viewport: { width: 1, height: 1 }, quote: { exact }, ...more } }), params);
+    const twice = await send("s");
+    expect(twice.status).toBe(422);
+    expect(await twice.json()).toEqual({ error: "The page has this quote 2 times", code: "quote_not_unique", count: 2, places: ["Atlas North shore", "Atlas North shore"] });
+    expect(await (await send("south")).json()).toMatchObject({ code: "quote_not_found", count: 0, places: [] });
+    for (const quote of [undefined, { exact: "North", end: "shore" }]) expect((await send("", { quote })).status).toBe(400);
+    expect((await service.listAggregate(visit(author), slug, { limit: 30 })).items).toEqual([]);
+    const taken = await send("North shore");
+    expect(taken.status).toBe(201);
+    expect((await taken.json()).thread.context.excerpt).toBe("North shore");
+  });
+
   it.each(["versionId=x", "tracking=1", "__proto__=x", "history=true&shareId=missing"])(
     "rejects invalid list parameters %s", async extra => {
       const { params, author, versionId } = await board();
