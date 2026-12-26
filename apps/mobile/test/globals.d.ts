@@ -7,6 +7,10 @@ declare const phone: {
   full?: boolean;
   /** No folder can be deleted now. */
   stuck?: boolean;
+  /** The app may not read or write its files now. Those that are there seem to be missing. */
+  unreadable?: boolean;
+  /** The files that seem to be missing, although the app can write them. */
+  unseen?: RegExp;
   /** The app is ended in the middle of moving a file. */
   ends?: boolean;
   /** The secure store by name, and whether it refuses everything. */

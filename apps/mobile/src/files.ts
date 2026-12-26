@@ -18,6 +18,13 @@ export function jsonFile(name: string) {
       next.writeSync(json);
       next.moveSync(place(name), { overwrite: true });
     },
+    /** Writes the first text on an iPhone. If there is a file, also one that seems to be missing because the app cannot read it, this fails and leaves it alone. */
+    claim(json: string) {
+      // Not the file beside, because `read` would take what a refused move leaves there. Not `create`, because it deletes a file that it cannot see.
+      const first = place(`${name}.claim`);
+      first.writeSync(json);
+      first.moveSync(place(name));
+    },
     /** Works on a phone without space too. */
     remove() {
       for (const file of [name, beside].map(place)) if (file.exists) file.delete();
