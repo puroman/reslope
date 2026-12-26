@@ -320,12 +320,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     });
     const sentence = async (wanted: string) => {
       await page.goto(origin + who);
-      const answered = own ? page.waitForResponse(response => response.url().includes("tenantId=")).catch(() => null) : page.waitForResponse(response => response.url().endsWith("/scopes"));
-      await pick(() => page.click(".home-upload-trigger"), file);
-      if (!who && !Object.keys(library).length) await answered;
+            await pick(() => page.click(".home-upload-trigger"), file);
       await page.waitForFunction(text => document.querySelector('[role="dialog"][data-open] [role=status]')?.textContent === text, {}, wanted);
     };
     await sentence("");
+    who = "/?account=ann";
     own = "private";
     await sentence("Only you and administrators will be able to open it.");
     own = "tenant";
@@ -336,49 +335,50 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     await sentence("Signed-in users will be able to open it.");
     who = "/?guest";
     await sentence("Only you and administrators will be able to open it.");
-    who = "";
+    who = "/?account=ann";
     library = { enabled: true, policy: { audience: "anyone" } };
     await sentence("Anyone with the link will be able to open it.");
   });
 
-  it("asks again when the access has changed since, and never uploads without knowing it", async () => {
-    const file = await save("audience.html", "<h1>Who</h1>"), upload = '[role="dialog"] .ds-dialog-foot button:last-child', cancel = '[role="dialog"] .ds-dialog-foot button';
-    let own = "private", works = true, held: (() => void) | undefined, hold = false;
+  it("asks again when the server says that the access has changed, and never uploads without knowing it", async () => {
+    const file = await save("audience.html", "<h1>Who</h1>"), upload = '[role="dialog"][data-open] .ds-dialog-foot button:last-child';
+    let own = "private", works = false;
+    const agreed: (string | null)[] = [];
     await page.setRequestInterception(true);
     page.on("request", request => {
-      const url = new URL(request.url());
-      if (!url.pathname.startsWith("/api/v1/me/sharing/")) return void request.continue();
-      const answer = () => void request.respond({ status: works ? 200 : 500, contentType: "application/json", body: JSON.stringify(url.pathname.endsWith("/scopes") ? {}
-        : url.searchParams.has("tenantId") ? { policy: { audience: own } } : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] }) });
-      if (hold && url.searchParams.has("tenantId")) held = answer; else answer();
+      const url = new URL(request.url()), answer = (status: number, body: unknown) => void request.respond({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (request.method() === "POST" && url.pathname === "/api/v1/artifacts") {
+        const access = url.searchParams.get("expected_access");
+        agreed.push(access);
+        if (!works) answer(503, { error: "Busy" });
+        else if (access === `a:${own}`) answer(201, { slug: "who", versionId: "one" });
+        else answer(409, { code: "access_changed", error: "Changed" });
+      } else if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
+      else answer(works ? 200 : 401, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
+        : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] });
     });
-    const says = (wanted: string) => page.waitForFunction(text => document.querySelector('[role="dialog"][data-open] [role=status]')?.textContent === text, {}, wanted);
-    const sent = () => api.count(exchange => exchange.method === "POST");
-    await page.goto(origin);
-    works = false;
+    const asks = (wanted: string) => page.waitForFunction(text => document.querySelector('[role="dialog"][data-open] [role=status]')?.textContent === text, {}, wanted);
+    await page.goto(origin + "/?account=ann");
     await pick(() => page.click(".home-upload-trigger"), file);
     await page.waitForSelector('[role="dialog"] [role="alert"]');
     expect(await page.$eval(upload, button => (button as HTMLButtonElement).disabled)).toBe(true);
     works = true;
-    await page.locator('[role="dialog"] [role="alert"] button, [role="dialog"] .ds-banner button').click();
-    await says("Only you and administrators will be able to open it.");
+    await page.locator('[role="dialog"] .ds-banner button').click();
+    await asks("Only you and administrators will be able to open it.");
+    await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, upload);
+    // The first try fails, and the access changes before the second.
+    works = false;
+    await page.keyboard.press("Enter");
+    await failed();
+    works = true;
     own = "anyone";
+    await page.locator(".inline-upload-feedback .ds-banner button").click();
+    await asks("Who can open it has changed. Anyone with the link will be able to open it.");
+    expect(await page.$(".inline-upload-feedback")).toBeNull();
+    expect(await page.$eval('[role="dialog"]', dialog => dialog.contains(document.activeElement))).toBe(true);
     await page.locator(upload).click();
-    await says("Who can open it has changed. Anyone with the link will be able to open it.");
-    expect(sent()).toBe(0);
-    // Cancel counts while the server is still being asked.
-    hold = true;
-    await page.locator(upload).click();
-    await expect.poll(() => Boolean(held)).toBe(true);
-    await page.click(cancel);
-    held!();
-    await page.waitForSelector('[role="dialog"]', { hidden: true });
-    expect(sent()).toBe(0);
-    hold = false;
-    await pick(() => page.click(".home-upload-trigger"), file);
-    await says("Anyone with the link will be able to open it.");
-    await page.locator(upload).click();
-    await page.waitForFunction(() => document.body.dataset.published);
+    await published();
+    expect(agreed).toEqual(["a:private", "a:private", "a:anyone"]);
   });
 
   it("leaves nothing behind when the person cancels before sending", async () => {
