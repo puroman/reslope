@@ -5,7 +5,8 @@ import { Avatar, Banner, Button, Input, Menu, MenuItem, MenuRadioGroup, MenuRadi
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
-import { opaque, small } from "./classes";
+import { opaque } from "../design/overlay";
+import { small } from "./classes";
 import { roleLabel, roleVerb, strongerAccess, writeShareBinding, type Sharing } from "./share-model";
 import type { SharingController } from "./use-sharing";
 import { isEmailLike, MIN_SEARCH_CHARS, useMemberSearch } from "./use-member-search";

@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import { Host } from "./host";
 import { Icon } from "./icon";
+import { Menu } from "./menu.android";
 import type { SheetProps } from "./sheet";
 
 /** Material's sheet. It is a window of its own that is there only while it is drawn, so it slides away first. */
@@ -64,7 +65,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, testID
         <Text accessibilityRole="header" className="flex-1 text-[22px]/[28px] text-foreground">
           {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
         </Text>
-        {button && (
+        {button?.menu ? <Menu icon={button.icon} label={button.label} groups={button.menu} /> : button && (
           <Pressable accessibilityRole="button" accessibilityLabel={button.label} onPress={button.onPress} android_ripple={{ borderless: true, color: colors["bg-active"] }} className="size-12 items-center justify-center">
             <Icon name={button.icon} />
           </Pressable>
