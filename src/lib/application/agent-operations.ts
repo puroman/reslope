@@ -1,5 +1,6 @@
 import type { PreviewCard } from "@/lib/site-preview";
 import { readCommentAttachment, COMMENT_ATTACHMENT_MAX_BYTES } from "@/lib/comments/attachments";
+import { forReaders } from "@/lib/comments/http";
 import { limits } from "@/lib/config";
 import { BadRequestError } from "@/lib/errors";
 import { recoverMcpOperation } from "@/lib/publish-operation";
@@ -137,7 +138,7 @@ export async function download(request: Request, base: string, { slug, version_i
 
 export async function image(request: Request, slug: string, id: string) {
   const source = apiRequest(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/comments/attachments/${encodeURIComponent(id)}`);
-  const { attachment, bytes } = await readCommentAttachment(source, slug, id);
+  const { attachment, bytes } = await forReaders(source, slug, () => readCommentAttachment(source, slug, id));
   const mime = attachment.mimeType;
   if (!bytes.length || bytes.length > COMMENT_ATTACHMENT_MAX_BYTES || (mime !== "image/png" && mime !== "image/jpeg")) throw new Error("Invalid stored comment image");
   return { attachment, bytes, mime } as const;
