@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { gzipSync, zipSync } from "fflate";
 import sharp from "sharp";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
 import { routes } from "../apps/api/src/http/listener";
@@ -298,6 +298,119 @@ it("answers of comment operations match their description", async () => {
   expect((await call("GET", context, [slug, pictured], { as })).threads[0].messages.items[0].content.state).toBe("deleted");
   await call("GET", one, [slug, pictured], { as });
   await call("GET", list, [slug], { as });
+});
+
+it("answers of comment lists, changes, images and likes match their description", async () => {
+  const [as, colleague, stranger] = [await member(), await member(), await member()];
+  await rbacQuery("UPDATE users SET display_name='Tide Reader' WHERE id=$1", [colleague.id]);
+  const { slug, versionId } = await call("POST", "artifacts", [], { as, body: paste });
+  await call("PUT", "artifacts/{slug}/sharing", [slug], { as, body: { visibility: "private" } });
+  const { siteId } = await call("GET", "artifacts/{slug}/sharing", [slug], { as });
+  await rbacQuery(
+    "INSERT INTO role_bindings(id,subject_type,subject_user_id,resource_type,resource_site_id,role_id,created_at,updated_at) VALUES('rb_colleague','user',$1,'site',$2,'viewer',1,1)",
+    [colleague.id, siteId]);
+  await call("POST", "artifacts/{slug}/shares", [slug], { as, body: { mode: "comment" }, status: 201 });
+
+  const list = "artifacts/{slug}/comments", one = list + "/{threadId}", message = one + "/messages/{messageId}";
+  const scope = { siteId, versionId, entry: { kind: "main" } };
+  const anchor = { kind: "document", schemaVersion: 1, filePath: "index.html" };
+  const here = "?versionId=" + versionId;
+
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#336699" } }).png().toBuffer();
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array(png)], "chart.png", { type: "image/png" }));
+  form.set("scope", JSON.stringify(scope));
+  const images = list + "/attachments", image = images + "/{id}";
+  const kept = await call("POST", images, [slug], { as, body: form, status: 201 });
+  const spare = await call("POST", images, [slug], { as, body: form, status: 201 });
+  await call("POST", images, [slug], { body: form, status: 401 });
+  await call("POST", images, [slug], { as: stranger, body: form, status: 403 });
+  await call("GET", image, [slug, spare.id], { as });
+  await call("GET", image, [slug, spare.id], { as: colleague, status: 404 });
+  await call("DELETE", image, [slug, spare.id], { as });
+  await call("DELETE", image, [slug, spare.id], { as, status: 404 });
+
+  const people = await call("GET", list + "/mentions", [slug], { as, query: here + "&q=Tide" });
+  const { userId, label } = people.items[0];
+  const input = {
+    scope, clientRequestId: randomUUID(), anchor, body: `@${label} check the depth`, attachmentIds: [kept.id],
+    mentions: [{ userId, label, start: 0, end: label.length + 1 }],
+  };
+  const { thread, messages } = await call("POST", list, [slug], { as, body: input, status: 201 });
+  const root = messages.items[0];
+  await call("POST", list, [slug], { as, body: input });
+  await call("POST", list, [slug], { as, body: { ...input, body: "Other", mentions: [] }, status: 409 });
+  await call("POST", list, [slug], { as, body: {}, status: 400 });
+  await call("POST", list, [slug], { body: input, status: 401 });
+  await call("POST", list, [slug], { as: stranger, body: { ...input, mentions: [] }, status: 404 });
+
+  const unread = list + "/unread", seen = { versionId, readerId: as.id };
+  await call("POST", unread, [slug], { as, body: { ...seen, through: Date.now() } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const answer = await call("POST", one + "/messages", [slug, thread.id], { as: colleague, body: { clientRequestId: randomUUID(), body: "Done" } });
+  const news = await call("GET", unread, [slug], { as, query: here });
+  expect(news.messages).toHaveLength(1);
+  await call("POST", unread, [slug], { as, body: { ...seen, messageIds: [answer.id] } });
+  await call("POST", unread, [slug], { as, body: { ...seen, readerId: colleague.id }, status: 409 });
+  await call("POST", unread, [slug], { body: seen, status: 401 });
+
+  const reactions = message + "/reactions", ids = [slug, thread.id, root.id];
+  expect(await call("PUT", reactions, ids, { as, body: { emoji: "👍", reacted: true } })).toHaveLength(1);
+  await call("PUT", reactions, ids, { as, body: { emoji: "up", reacted: true }, status: 400 });
+
+  const found = await call("GET", list, [slug], { as, query: here + "&q=depth" });
+  expect(found.items[0].searchMatch).toBeDefined();
+  expect(found.counts).toEqual({ open: 1, resolved: 0 });
+  await call("GET", list, [slug], { as, query: here + "&history=true&limit=1" });
+  await call("GET", list, [slug], { as, query: here + "&unread=true" });
+  await call("GET", list, [slug], { query: here + "&unread=true", status: 404 });
+  await call("GET", list, [slug], { as, status: 400 });
+  await call("GET", list + "/aggregate", [slug], { as, query: "?sort=oldest" });
+  await call("GET", list + "/aggregate", [slug], { as: stranger, status: 404 });
+  const choices = await call("GET", list + "/options", [slug], { as });
+  expect([choices.versions.length, choices.shares.length, choices.authors.length]).toEqual([1, 1, 1]);
+  expect((await call("GET", list + "/overview", [slug], { as, query: here })).items).toHaveLength(1);
+  await call("GET", list + "/overview", [slug], { as, query: here + "&aggregate=true&history=true", status: 400 });
+  await call("GET", list + "/permissions", [slug], { as, query: here });
+  await call("GET", list + "/permissions", [slug], { as: stranger, query: here, status: 404 });
+
+  const subscription = one + "/subscription";
+  await call("GET", subscription, [slug, thread.id], { as });
+  await call("GET", subscription, [slug, thread.id], { status: 401 });
+  await call("POST", subscription, [slug, thread.id], { as, body: { following: false } });
+  await call("POST", subscription, [slug, thread.id], { as, headers: { origin: "http://elsewhere.example.org" }, body: { following: true }, status: 403 });
+
+  const status = one + "/status";
+  await call("PATCH", status, [slug, thread.id], { as, body: { expectedRevision: 1, status: "resolved" } });
+  await call("PATCH", status, [slug, thread.id], { as, body: { expectedRevision: 1, status: "open" }, status: 409 });
+  await call("GET", list, [slug], { as, query: here + "&status=resolved" });
+
+  // An edit that names no mentions drops them, and keeps the images.
+  const edited = await call("PATCH", message, ids, { as, body: { expectedRevision: 1, body: "Check again" } });
+  expect([edited.content.mentions, edited.attachments.length]).toEqual([undefined, 1]);
+  await call("PATCH", message, ids, { as, body: { expectedRevision: 1, body: "Late" }, status: 409 });
+  await call("PATCH", message, ids, { as: colleague, body: { expectedRevision: 2, body: "Mine" }, status: 403 });
+  await call("DELETE", message, ids, { as, body: { expectedRevision: 2 } });
+  await call("DELETE", message, ids, { as, body: {}, status: 400 });
+  await call("GET", list + "/overview", [slug], { as, query: here + "&history=true" });
+
+  const settings = "artifacts/{slug}/comment-settings";
+  await call("GET", settings, [slug], { as });
+  await call("PATCH", settings, [slug], { as, body: { mainPolicy: "members" } });
+  await call("GET", settings, [slug], { as: stranger, status: 404 });
+  vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator-of-this-test");
+  const operator = { authorization: "Bearer operator-of-this-test", "x-management-reason": "Support request" };
+  await call("GET", settings, [slug], { headers: operator });
+  await call("PATCH", settings, [slug], { headers: operator, body: { mainPolicy: "off" }, status: 401 });
+
+  const likes = "artifacts/{slug}/likes", liked = { liked: true, activity: true };
+  expect((await call("PUT", likes, [slug], { as, body: liked })).activity).toHaveLength(1);
+  await call("GET", likes, [slug], { as, query: "?activity=1" });
+  await call("GET", likes, [slug], { status: 404 });
+  await call("PUT", "artifacts/{slug}/sharing", [slug], { as, body: { visibility: "public" } });
+  const sent: { cookie?: string } = {};
+  await call("PUT", likes, [slug], { body: { liked: true }, sent });
+  expect(sent.cookie).toBeDefined();
 });
 
 it("has sent a request for every operation whose answer is described", () => {

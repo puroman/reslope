@@ -3,72 +3,194 @@
     "/api/v1/artifacts/{slug}/comments": {
       "get": {
         "operationId": "getDiscussionThreads",
-        "summary": "Read discussion threads for a revision and entry",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "List the threads of one version's discussion",
         "security": [
           {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "versionId", "in": "query", "required": true, "schema": { "type": "string" } },
           {
-            "ArtifactSession": []
+            "name": "shareId",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "The discussion of one share link instead of the main one."
           },
           {
-            "ArtifactBearer": []
+            "name": "history",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "The main discussion of every version. Not with shareId."
+          },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["open", "resolved"] } },
+          { "name": "q", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": "Search in the messages." },
+          {
+            "name": "participated",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Threads that the caller wrote in."
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Threads with messages that the caller has not read."
+          },
+          { "name": "mentioned", "in": "query", "schema": { "type": "string", "enum": ["true"] }, "description": "Threads that mention the caller." },
+          {
+            "name": "answered",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Threads with a linked result version."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 2048 },
+            "description": "nextCursor of the page before, with the same filters."
+          },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 30 } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read discussion threads for a revision and entry."
+            "description": "A page of threads, last activity first.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentThreadPage" } } }
+          },
+          "400": {
+            "description": "Missing, unknown or repeated query parameter, a value out of range or an unusable cursor.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "The filters unread, participated and mentioned need an account. Also: the token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       },
       "post": {
         "operationId": "postDiscussionThreads",
-        "summary": "Create or update discussion threads for a revision and entry",
+        "summary": "Start a thread",
+        "description": "A message needs text or an image. Upload images first, at comments/attachments. Unknown fields are refused.",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
         "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["scope", "clientRequestId", "anchor", "body"],
+                "properties": {
+                  "scope": { "$ref": "#/components/schemas/CommentScope" },
+                  "clientRequestId": { "type": "string", "format": "uuid", "description": "Repeat it to retry without writing twice." },
+                  "anchor": { "$ref": "#/components/schemas/CommentAnchor" },
+                  "body": { "type": "string", "maxLength": 10000 },
+                  "mentions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["userId", "label", "start", "end"],
+                      "properties": {
+                        "userId": { "type": "string" },
+                        "label": { "type": "string", "maxLength": 100 },
+                        "start": { "type": "integer", "minimum": 0 },
+                        "end": { "type": "integer", "minimum": 1 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20
+                  },
+                  "bodyFormat": { "type": "string", "enum": ["plain", "lightweight"] },
+                  "attachmentIds": { "type": "array", "items": { "type": "string" }, "maxItems": 4, "uniqueItems": true }
+                },
+                "additionalProperties": false
+              }
             }
           }
-        ],
-        "security": [
-          {},
-          {
-            "ArtifactSession": []
-          },
-          {
-            "ArtifactBearer": []
-          }
-        ],
+        },
         "responses": {
           "201": {
-            "description": "Create or update discussion threads for a revision and entry."
-          },
-          "403": {
-            "description": "Insufficient permission for this discussion."
-          },
-          "404": {
-            "description": "The requested resource is unavailable."
+            "description": "The new thread.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentThreadDetail" } } }
           },
           "200": {
-            "description": "Replay of an existing request."
+            "description": "The thread that the same clientRequestId started before.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentThreadDetail" } } }
+          },
+          "400": {
+            "description": "Invalid thread, anchor, file or mention, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "403": {
+            "description": "The caller may not start a thread here, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "404": {
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "409": {
+            "description": "clientRequestId was used for other content, or an image is not available.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -76,35 +198,85 @@
     "/api/v1/artifacts/{slug}/comments/aggregate": {
       "get": {
         "operationId": "getDiscussionAggregate",
-        "summary": "Read authorized threads across discussions",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "List threads across discussions, for a manager of the artifact",
         "security": [
           {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "versionId", "in": "query", "schema": { "type": "string" }, "description": "Threads of one version only." },
+          { "name": "shareId", "in": "query", "schema": { "type": "string" }, "description": "Threads of one share link only. Not with entry." },
+          { "name": "entry", "in": "query", "schema": { "type": "string", "enum": ["main"] }, "description": "Threads of the main link only." },
+          { "name": "authorUserId", "in": "query", "schema": { "type": "string" }, "description": "Threads that this account started." },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["activity", "newest", "oldest"], "default": "activity" } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["open", "resolved"] } },
+          { "name": "q", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": "Search in the messages." },
           {
-            "ArtifactSession": []
+            "name": "participated",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Threads that the caller wrote in."
           },
           {
-            "ArtifactBearer": []
+            "name": "unread",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Threads with messages that the caller has not read."
+          },
+          { "name": "mentioned", "in": "query", "schema": { "type": "string", "enum": ["true"] }, "description": "Threads that mention the caller." },
+          {
+            "name": "answered",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Threads with a linked result version."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 2048 },
+            "description": "nextCursor of the page before, with the same filters."
+          },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 30 } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read authorized threads across discussions."
+            "description": "A page of threads.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentThreadPage" } } }
+          },
+          "400": {
+            "description": "Missing, unknown or repeated query parameter, a value out of range or an unusable cursor.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "The filters unread, participated and mentioned need an account. Also: the token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, or the caller may not read across its discussions.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -112,35 +284,100 @@
     "/api/v1/artifacts/{slug}/comments/options": {
       "get": {
         "operationId": "getDiscussionOptions",
-        "summary": "Read available versions, discussions and authors",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "List the versions, share links and authors to filter by",
         "security": [
           {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read available versions, discussions and authors."
+            "description": "What the caller may choose from.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["versions", "shares", "authors"],
+                  "properties": {
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "entry", "packagePaths", "createdAt", "number"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "entry": { "type": "string" },
+                          "packagePaths": { "type": "boolean" },
+                          "createdAt": { "type": "integer" },
+                          "number": { "type": "integer" }
+                        }
+                      },
+                      "description": "Newest first."
+                    },
+                    "shares": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "label", "source", "createdAt", "mode", "versionIds", "active"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "label": { "type": ["string", "null"] },
+                          "source": { "type": "string" },
+                          "createdAt": { "type": "integer" },
+                          "mode": { "type": "string", "enum": ["view", "comment", "edit"] },
+                          "versionIds": { "type": "array", "items": { "type": "string" } },
+                          "active": { "type": "boolean" }
+                        }
+                      }
+                    },
+                    "authors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "label"],
+                        "properties": { "id": { "type": "string" }, "label": { "type": ["string", "null"] } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query parameters are not accepted.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, or the caller may not read across its discussions.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -148,35 +385,110 @@
     "/api/v1/artifacts/{slug}/comments/overview": {
       "get": {
         "operationId": "getDiscussionOverview",
-        "summary": "Read where all open threads are, and how many there are of each status",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Place every open thread, and count the threads",
+        "description": "At most one of shareId, aggregate and history.",
         "security": [
           {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "versionId", "in": "query", "required": true, "schema": { "type": "string" } },
           {
-            "ArtifactSession": []
+            "name": "shareId",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "The discussion of one share link instead of the main one."
           },
           {
-            "ArtifactBearer": []
+            "name": "aggregate",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Across discussions, for a manager."
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "The main discussion of every version."
+          },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read where all open threads are, and how many there are of each status."
+            "description": "At most 300 open threads, last activity first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "counts"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "versionId", "anchor", "root", "replies", "answered", "canAssociateResult"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "versionId": { "type": "string" },
+                          "versionNumber": { "type": "integer" },
+                          "anchor": { "$ref": "#/components/schemas/CommentAnchor" },
+                          "root": {
+                            "type": "object",
+                            "required": ["authorUserId", "createdAt", "content"],
+                            "properties": {
+                              "authorUserId": { "type": "string" },
+                              "authorDisplayName": { "type": ["string", "null"] },
+                              "authorAvatarUrl": { "type": "string" },
+                              "createdAt": { "type": "integer" },
+                              "content": { "$ref": "#/components/schemas/CommentContent" }
+                            },
+                            "description": "The first message, with at most 280 characters of its text."
+                          },
+                          "replies": { "type": "integer" },
+                          "answered": { "type": "boolean" },
+                          "canAssociateResult": { "type": "boolean" }
+                        }
+                      }
+                    },
+                    "counts": { "$ref": "#/components/schemas/CommentCounts" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, unknown or repeated query parameter, or more than one of shareId, aggregate and history.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -184,35 +496,91 @@
     "/api/v1/artifacts/{slug}/comments/permissions": {
       "get": {
         "operationId": "getDiscussionPermissions",
-        "summary": "Read the effective discussion permissions",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Read what the caller may do in one discussion",
         "security": [
           {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "versionId", "in": "query", "required": true, "schema": { "type": "string" } },
           {
-            "ArtifactSession": []
+            "name": "shareId",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "The discussion of one share link instead of the main one."
+          },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read the effective discussion permissions."
+            "description": "The caller's rights.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "canRead",
+                    "canReply",
+                    "canCreate",
+                    "canAggregate",
+                    "canManageSettings",
+                    "canModerate",
+                    "canResolveAny",
+                    "canReadVersions",
+                    "isAuthenticated",
+                    "userId",
+                    "needsLogin"
+                  ],
+                  "properties": {
+                    "canRead": { "type": "boolean" },
+                    "canReply": { "type": "boolean" },
+                    "canCreate": { "type": "boolean" },
+                    "canAggregate": { "type": "boolean" },
+                    "canManageSettings": { "type": "boolean" },
+                    "canModerate": { "type": "boolean" },
+                    "canResolveAny": { "type": "boolean" },
+                    "canReadVersions": { "type": "boolean" },
+                    "isAuthenticated": { "type": "boolean" },
+                    "userId": { "type": ["string", "null"] },
+                    "needsLogin": { "type": "boolean", "description": "Signing in would let this caller take part." }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, unknown or repeated query parameter.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, or the caller may not open it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -220,69 +588,163 @@
     "/api/v1/artifacts/{slug}/comments/unread": {
       "get": {
         "operationId": "getDiscussionUnread",
-        "summary": "Read the discussion read position",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "List the unread messages of one discussion",
         "security": [
           {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "versionId", "in": "query", "required": true, "schema": { "type": "string" } },
           {
-            "ArtifactSession": []
+            "name": "shareId",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "The discussion of one share link instead of the main one."
           },
           {
-            "ArtifactBearer": []
+            "name": "aggregate",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true", "false"] },
+            "description": "Across discussions, for a manager."
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true", "false"] },
+            "description": "The main discussion of every version."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 0 },
+            "description": "For a reader without an account: when they last read, in milliseconds."
+          },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read the discussion read position."
+            "description": "The unread messages.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentUnread" } } }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       },
       "post": {
-        "operationId": "postDiscussionUnread",
-        "summary": "Create or update the discussion read position",
+        "operationId": "markDiscussionRead",
+        "summary": "Save what the caller has read",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
         "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["versionId", "readerId"],
+                "properties": {
+                  "versionId": { "type": "string" },
+                  "shareId": { "type": "string" },
+                  "aggregate": { "type": "boolean" },
+                  "history": { "type": "boolean" },
+                  "readerId": { "type": "string", "description": "The account that read the messages." },
+                  "messageIds": { "type": "array", "items": { "type": "string" }, "maxItems": 100, "description": "Messages that were read." },
+                  "through": { "type": "integer", "minimum": 0, "description": "Everything up to this time was read, in milliseconds." }
+                },
+                "additionalProperties": false
+              }
             }
           }
-        ],
-        "security": [
-          {},
-          {
-            "ArtifactSession": []
-          },
-          {
-            "ArtifactBearer": []
-          }
-        ],
+        },
         "responses": {
           "200": {
-            "description": "Create or update the discussion read position."
+            "description": "The messages that are still unread.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentUnread" } } }
+          },
+          "400": {
+            "description": "Invalid body, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "409": {
+            "description": "readerId is not the account that is signed in now.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -290,35 +752,73 @@
     "/api/v1/artifacts/{slug}/comments/mentions": {
       "get": {
         "operationId": "getDiscussionMentions",
-        "summary": "Read available mention recipients",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Find people to mention",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "versionId", "in": "query", "required": true, "schema": { "type": "string" } },
           {
-            "ArtifactSession": []
+            "name": "shareId",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "The discussion of one share link instead of the main one."
+          },
+          { "name": "q", "in": "query", "schema": { "type": "string", "maxLength": 100 }, "description": "Part of the name." },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read available mention recipients."
+            "description": "Up to 20 people who can open the discussion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "truncated"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["userId", "label"],
+                        "properties": { "userId": { "type": "string" }, "label": { "type": "string" } }
+                      }
+                    },
+                    "truncated": { "type": "boolean" }
+                  }
+                }
+              }
+            }
           },
+          "400": {
+            "description": "Missing, unknown or repeated query parameter.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": { "description": "Sign in first.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } } },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -326,121 +826,195 @@
     "/api/v1/artifacts/{slug}/comments/attachments": {
       "post": {
         "operationId": "postDiscussionAttachments",
-        "summary": "Create or update a draft image attachment",
+        "summary": "Upload an image for a comment",
+        "description": "The image is encoded again, which drops its metadata. A WebP becomes a PNG.",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
         "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file", "scope"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "scope": { "type": "string", "description": "A CommentScope as JSON." }
+                },
+                "additionalProperties": false
+              }
             }
           }
-        ],
-        "security": [
-          {},
-          {
-            "ArtifactSession": []
-          },
-          {
-            "ArtifactBearer": []
-          }
-        ],
+        },
         "responses": {
           "201": {
-            "description": "Create or update a draft image attachment."
+            "description": "The stored image. Name its id in attachmentIds within seven days.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentImage" } } },
+            "headers": { "x-artifact-image-resized": { "schema": { "type": "string" }, "description": "true if the image was made smaller." } }
+          },
+          "400": {
+            "description": "Not one static PNG, JPEG or WebP image and one scope, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "The caller may not reply in this discussion, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, or the scope belongs to another one.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "409": {
+            "description": "The upload expired.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The image is larger than 5 MB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many uploads, or 40 images already wait for their comment.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
     },
     "/api/v1/artifacts/{slug}/comments/attachments/{id}": {
       "get": {
-        "operationId": "getDiscussionAttachment",
-        "summary": "Read a discussion image attachment",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "getDiscussionAttachmentsId",
+        "summary": "Read a comment image",
         "security": [
           {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read a discussion image attachment."
+            "description": "The image.",
+            "content": {
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Query parameters are not accepted.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such image, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       },
       "delete": {
-        "operationId": "deleteDiscussionAttachment",
-        "summary": "Delete a discussion image attachment",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "deleteDiscussionAttachmentsId",
+        "summary": "Remove an image that is in no comment yet",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Delete a discussion image attachment."
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["deleted"], "properties": { "deleted": { "type": "boolean", "const": true } } }
+              }
+            }
+          },
+          "400": {
+            "description": "Query parameters are not accepted.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No image of the caller that waits for its comment has this id.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -448,43 +1022,76 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/status": {
       "patch": {
         "operationId": "patchDiscussionStatus",
-        "summary": "Update the resolution status of a thread",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "threadId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Resolve or reopen a thread",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "threadId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["expectedRevision", "status"],
+                "properties": {
+                  "expectedRevision": { "type": "integer", "minimum": 1, "description": "The revision that was read." },
+                  "status": { "type": "string", "enum": ["open", "resolved"] }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Update the resolution status of a thread."
+          "200": { "description": "The thread.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentThread" } } } },
+          "400": {
+            "description": "Invalid change, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "The caller may not resolve or reopen this thread, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "409": {
+            "description": "The thread has another revision.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -492,85 +1099,112 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/subscription": {
       "get": {
         "operationId": "getDiscussionSubscription",
-        "summary": "Read the caller\u2019s thread subscription",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "threadId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Read whether the caller follows a thread",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "threadId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {
           "200": {
-            "description": "Read the caller\u2019s thread subscription."
+            "description": "Whether the caller follows it.",
+            "content": {
+              "application/json": { "schema": { "type": "object", "required": ["following"], "properties": { "following": { "type": "boolean" } } } }
+            }
           },
+          "401": { "description": "Sign in first.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } } },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       },
       "post": {
         "operationId": "postDiscussionSubscription",
-        "summary": "Create or update the caller\u2019s thread subscription",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "threadId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Follow or unfollow a thread",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "threadId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["following"],
+                "properties": { "following": { "type": "boolean" } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Create or update the caller\u2019s thread subscription."
+            "description": "The new state.",
+            "content": {
+              "application/json": { "schema": { "type": "object", "required": ["following"], "properties": { "following": { "type": "boolean" } } } }
+            }
           },
+          "400": {
+            "description": "Invalid body, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": { "description": "Sign in first.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } } },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A browser request without a same-site origin, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact or discussion, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -578,101 +1212,179 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}": {
       "patch": {
         "operationId": "patchDiscussionMessage",
-        "summary": "Update a discussion message",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "threadId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "messageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Edit a message of your own",
+        "description": "This replaces the text. Without mentions the message has none afterwards, and without bodyFormat it is plain. Without attachmentIds it keeps its images.",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "threadId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "messageId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["expectedRevision", "body"],
+                "properties": {
+                  "expectedRevision": { "type": "integer", "minimum": 1, "description": "The revision that was read." },
+                  "body": { "type": "string", "maxLength": 10000 },
+                  "mentions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["userId", "label", "start", "end"],
+                      "properties": {
+                        "userId": { "type": "string" },
+                        "label": { "type": "string", "maxLength": 100 },
+                        "start": { "type": "integer", "minimum": 0 },
+                        "end": { "type": "integer", "minimum": 1 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20,
+                    "description": "All mentions of the new text. Left out: none."
+                  },
+                  "bodyFormat": { "type": "string", "enum": ["plain", "lightweight"], "default": "plain" },
+                  "attachmentIds": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "maxItems": 4,
+                    "uniqueItems": true,
+                    "description": "All images of the message. Left out: unchanged."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Update a discussion message."
+          "200": { "description": "The message.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentMessage" } } } },
+          "400": {
+            "description": "Invalid change or mention, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "Not the caller's message, it is deleted, the caller may no longer reply, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, discussion or message, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "409": {
+            "description": "The message has another revision, or an image is not available.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       },
       "delete": {
         "operationId": "deleteDiscussionMessage",
-        "summary": "Delete a discussion message",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "threadId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "messageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Delete a message",
+        "description": "The request has a body.",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "threadId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "messageId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["expectedRevision"],
+                "properties": { "expectedRevision": { "type": "integer", "minimum": 1, "description": "The revision that was read." } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Delete a discussion message."
+            "description": "The message, without its text and images.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentMessage" } } }
+          },
+          "400": {
+            "description": "Invalid body, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "The message is deleted already, the caller is neither its author who may still reply nor a moderator, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, discussion or message, or the caller may not see it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "409": {
+            "description": "The message has another revision.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -680,51 +1392,81 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions": {
       "put": {
         "operationId": "putDiscussionReactions",
-        "summary": "Set the caller\u2019s reaction to a message",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "threadId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "messageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Set or clear the caller's reaction to a message",
+        "description": "Repeating the request changes nothing.",
         "security": [
-          {},
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "threadId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "messageId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
           {
-            "ArtifactSession": []
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
           },
           {
-            "ArtifactBearer": []
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["emoji", "reacted"],
+                "properties": {
+                  "emoji": { "type": "string", "maxLength": 128, "description": "One Unicode emoji." },
+                  "reacted": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Set the caller\u2019s reaction to a message."
+            "description": "The reactions of the message.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CommentReaction" } } } }
+          },
+          "400": {
+            "description": "Not one emoji, an invalid body or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "Sign in, and from a browser send a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "The caller may not react here, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, discussion or message, or the caller may not see it. Also for a deleted message.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "409": {
+            "description": "The caller has 12 different reactions on the message already, or the message has 64.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -732,131 +1474,99 @@
     "/api/v1/artifacts/{slug}/likes": {
       "get": {
         "operationId": "getDiscussionLikes",
-        "summary": "Read the artifact like state",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "activity",
-            "in": "query",
-            "schema": {
-              "enum": [
-                "1"
-              ]
-            },
-            "description": "Include recent likes if permitted."
-          }
-        ],
+        "summary": "Read the likes of an artifact",
         "security": [
           {},
-          {
-            "SessionCookie": []
-          },
-          {
-            "DevelopmentSessionCookie": []
-          },
-          {
-            "AutomaticSessionCookie": []
-          },
-          {
-            "DevelopmentAutomaticSessionCookie": []
-          },
-          {
-            "UserBearer": []
-          }
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
+          { "name": "activity", "in": "query", "schema": { "enum": ["1"] }, "description": "Include recent likes if permitted." }
         ],
         "responses": {
           "200": {
-            "description": "Read the artifact like state."
+            "description": "The number of likes and whether the caller's is among them.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentLikes" } } }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "403": {
-            "description": "Insufficient permission for this discussion."
+            "description": "A connected app lacks the artifacts:read scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "The requested resource is unavailable."
+            "description": "No such artifact, or the caller may not read it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       },
       "put": {
         "operationId": "putDiscussionLikes",
-        "summary": "Set the artifact like state",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Like an artifact, or take the like back",
         "security": [
           {},
-          {
-            "SessionCookie": []
-          },
-          {
-            "DevelopmentSessionCookie": []
-          },
-          {
-            "AutomaticSessionCookie": []
-          },
-          {
-            "DevelopmentAutomaticSessionCookie": []
-          },
-          {
-            "UserBearer": []
-          }
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
         ],
-        "responses": {
-          "200": {
-            "description": "Set the artifact like state."
-          },
-          "403": {
-            "description": "Insufficient permission for this discussion."
-          },
-          "404": {
-            "description": "The requested resource is unavailable."
-          },
-          "400": {
-            "description": "Invalid like request."
-          },
-          "401": {
-            "description": "Invalid credential or origin."
-          },
-          "413": {
-            "description": "Request exceeds 64 KiB."
-          },
-          "429": {
-            "description": "Too many changes."
-          }
-        },
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "liked"
-                ],
+                "required": ["liked"],
                 "properties": {
-                  "liked": {
-                    "type": "boolean"
-                  },
-                  "activity": {
-                    "type": "boolean"
-                  }
-                }
+                  "liked": { "type": "boolean" },
+                  "activity": { "type": "boolean", "description": "Include recent likes if permitted." }
+                },
+                "additionalProperties": false
               }
             }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The number of likes and whether the caller's is among them.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentLikes" } } },
+            "headers": { "Set-Cookie": { "schema": { "type": "string" }, "description": "Remembers the like of a browser without an account." } }
+          },
+          "400": {
+            "description": "Invalid body, or query parameters.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "401": {
+            "description": "A token that no longer works, or a request with neither a token nor a same-site origin.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "403": {
+            "description": "The artifact is taken down, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "404": {
+            "description": "No such artifact, or the caller may not read it.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           }
         }
       }
@@ -901,7 +1611,7 @@
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "401": {
-            "description": "The token is not valid any more, or the account that the request names is signed out.",
+            "description": "The token no longer works, or the account that the request names is signed out.",
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "403": {
@@ -974,7 +1684,7 @@
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "401": {
-            "description": "The token is not valid any more, or the account that the request names is signed out.",
+            "description": "The token no longer works, or the account that the request names is signed out.",
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "403": {
@@ -1133,7 +1843,7 @@
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "401": {
-            "description": "The token is not valid any more, or the account that the request names is signed out.",
+            "description": "The token no longer works, or the account that the request names is signed out.",
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "403": {
@@ -1256,7 +1966,7 @@
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "401": {
-            "description": "The token is not valid any more, or the account that the request names is signed out.",
+            "description": "The token no longer works, or the account that the request names is signed out.",
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "403": {
@@ -1368,7 +2078,7 @@
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "401": {
-            "description": "The token or account is not valid any more, or participated was asked without an account.",
+            "description": "The token no longer works, the account that the request names is signed out, or participated was asked without an account.",
             "content": { "application/json": {"schema": {"$ref": "#/components/schemas/CommentError"}} }
           },
           "403": {
@@ -1595,41 +2305,9 @@
         "authorUserId": { "type": "string" },
         "authorDisplayName": { "type": ["string", "null"] },
         "authorAvatarUrl": { "type": "string" },
-        "content": {
-          "oneOf": [
-            {
-              "type": "object",
-              "required": ["state", "body"],
-              "properties": {
-                "state": { "type": "string", "const": "visible" },
-                "body": { "type": "string" },
-                "format": { "type": "string", "enum": ["plain", "lightweight"] },
-                "mentions": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": ["userId", "label", "start", "end"],
-                    "properties": { "userId": {"type": "string"}, "label": {"type": "string"}, "start": {"type": "integer"}, "end": {"type": "integer"} }
-                  }
-                }
-              }
-            },
-            {
-              "type": "object",
-              "required": ["state", "deletedAt", "deletedBy"],
-              "properties": { "state": {"type": "string", "const": "deleted"}, "deletedAt": {"type": "integer"}, "deletedBy": {"type": "string"} }
-            }
-          ]
-        },
-        "attachments": { "type": "array", "items": {"$ref": "#/components/schemas/CommentImage"} },
-        "reactions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["emoji", "count", "reacted"],
-            "properties": { "emoji": {"type": "string"}, "count": {"type": "integer"}, "reacted": {"type": "boolean"} }
-          }
-        }
+        "content": { "$ref": "#/components/schemas/CommentContent" },
+        "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/CommentImage" } },
+        "reactions": { "type": "array", "items": { "$ref": "#/components/schemas/CommentReaction" } }
       }
     },
     "CommentMessageRights": {
@@ -1646,7 +2324,10 @@
         "messages": {
           "type": "object",
           "required": ["items", "nextCursor"],
-          "properties": { "items": {"type": "array", "items": {"$ref": "#/components/schemas/CommentMessage"}}, "nextCursor": {"type": ["string", "null"]} },
+          "properties": {
+            "items": { "type": "array", "items": { "$ref": "#/components/schemas/CommentMessage" } },
+            "nextCursor": { "type": ["string", "null"] }
+          },
           "description": "The first 30. The rest are at messages."
         },
         "permissions": {
@@ -1670,13 +2351,19 @@
                 {
                   "type": "object",
                   "required": ["entry", "packagePaths"],
-                  "properties": { "entry": {"type": "string"}, "packagePaths": {"type": "boolean"} }
+                  "properties": { "entry": { "type": "string" }, "packagePaths": { "type": "boolean" } }
                 },
                 { "type": "null" }
               ]
             }
           },
           "description": "The version the thread is about. Not in the context for an agent."
+        },
+        "searchMatch": {
+          "type": "object",
+          "required": ["messageId", "excerpt"],
+          "properties": { "messageId": { "type": "string" }, "excerpt": { "type": "string" } },
+          "description": "With q: the first message that matches."
         }
       }
     },
@@ -1769,6 +2456,114 @@
         "scope": { "type": "string" },
         "issues": { "type": "array", "items": {"type": "object", "additionalProperties": true} }
       }
+    },
+    "CommentCounts": {
+      "type": "object",
+      "required": ["open", "resolved"],
+      "properties": { "open": { "type": "integer" }, "resolved": { "type": "integer" } }
+    },
+    "CommentThreadPage": {
+      "type": "object",
+      "required": ["items", "nextCursor", "permissions"],
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/components/schemas/CommentThreadDetail" } },
+        "total": { "type": "integer" },
+        "counts": { "$ref": "#/components/schemas/CommentCounts" },
+        "nextCursor": { "type": ["string", "null"] },
+        "permissions": {
+          "type": "object",
+          "required": ["canRead", "canReply", "canCreate", "canAggregate", "canManageSettings", "canModerate", "canResolveAny", "isAuthenticated"],
+          "properties": {
+            "canRead": { "type": "boolean" },
+            "canReply": { "type": "boolean" },
+            "canCreate": { "type": "boolean" },
+            "canAggregate": { "type": "boolean" },
+            "canManageSettings": { "type": "boolean" },
+            "canModerate": { "type": "boolean" },
+            "canResolveAny": { "type": "boolean" },
+            "isAuthenticated": { "type": "boolean" }
+          }
+        }
+      },
+      "description": "total and counts are left out after the first page and with unread."
+    },
+    "CommentUnread": {
+      "type": "object",
+      "required": ["since", "initialized", "snapshotAt", "hasMore", "messages"],
+      "properties": {
+        "since": { "type": "integer" },
+        "initialized": { "type": "boolean", "description": "False before the account's first saved progress." },
+        "snapshotAt": { "type": "integer" },
+        "hasMore": { "type": "boolean" },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "threadId", "createdAt"],
+            "properties": { "id": { "type": "string" }, "threadId": { "type": "string" }, "createdAt": { "type": "integer" } }
+          },
+          "description": "The oldest 1000 at most."
+        }
+      }
+    },
+    "CommentLikes": {
+      "type": "object",
+      "required": ["count", "liked"],
+      "properties": {
+        "count": { "type": "integer" },
+        "liked": { "type": "boolean" },
+        "activity": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "avatar", "createdAt", "own"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": ["string", "null"] },
+              "avatar": { "type": ["string", "null"] },
+              "createdAt": { "type": "integer" },
+              "own": { "type": "boolean" }
+            }
+          },
+          "description": "Up to 100, newest first. Only when asked for and permitted."
+        }
+      }
+    },
+    "CommentContent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["state", "body"],
+          "properties": {
+            "state": { "type": "string", "const": "visible" },
+            "body": { "type": "string" },
+            "format": { "type": "string", "enum": ["plain", "lightweight"] },
+            "mentions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["userId", "label", "start", "end"],
+                "properties": {
+                  "userId": { "type": "string" },
+                  "label": { "type": "string" },
+                  "start": { "type": "integer" },
+                  "end": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["state", "deletedAt", "deletedBy"],
+          "properties": { "state": { "type": "string", "const": "deleted" }, "deletedAt": { "type": "integer" }, "deletedBy": { "type": "string" } }
+        }
+      ]
+    },
+    "CommentReaction": {
+      "type": "object",
+      "required": ["emoji", "count", "reacted"],
+      "properties": { "emoji": { "type": "string" }, "count": { "type": "integer" }, "reacted": { "type": "boolean" } }
     }
   }
 }

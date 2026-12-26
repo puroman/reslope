@@ -199,6 +199,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
@@ -745,6 +748,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
@@ -832,6 +838,9 @@
               "application/json": {"schema": {"type": "object", "required": ["description"], "properties": {"description": {"type": ["string", "null"]}}}}
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
@@ -915,6 +924,7 @@
         ],
         "responses": {
           "200": {"description": "The chosen preview.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FeedPreview"}}}},
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}

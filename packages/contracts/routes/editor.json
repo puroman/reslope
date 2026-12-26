@@ -39,6 +39,7 @@
           "200": {
             "description": "Read effective artifact permissions."
           },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "404": {
             "description": "Artifact or revision unavailable."
           }
@@ -60,16 +61,38 @@
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "AnonymousCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentAnonymousCookie": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
+          },
+          {
+            "EditToken": []
           }
         ],
         "responses": {
           "200": {
             "description": "Resolve permissions and exchange an anonymous management receipt for its site cookie."
           },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "404": {
             "description": "Artifact or revision unavailable."
           }

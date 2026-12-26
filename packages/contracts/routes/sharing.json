@@ -8,6 +8,7 @@
         "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }, { "OperatorBearer": [] }],
         "responses": {
           "200": { "description": "Main link state, revision, passcode, viewer access and the rule the artifact could follow." },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "403": { "description": "Permission to manage sharing is required." },
           "404": { "description": "Artifact not found." }
         }
@@ -73,10 +74,46 @@
       "get": {
         "operationId": "readCommentSettings",
         "summary": "Read who may comment through the main link",
-        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
+        "parameters": [
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
         "responses": {
-          "200": { "description": "Main comment policy and reader access." },
+          "200": {
+            "description": "Main comment policy and reader access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["mainPolicy", "readerAccess"],
+                  "properties": {
+                    "mainPolicy": { "type": "string", "enum": ["off", "login", "members"] },
+                    "readerAccess": { "type": "boolean", "description": "Everyone who can open the artifact may read its main discussion." }
+                  }
+                }
+              }
+            }
+          },
           "400": { "description": "Query parameters are not accepted." },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "403": { "description": "Missing app scope." },
           "404": { "description": "Settings not found for this caller." }
         }
@@ -84,22 +121,58 @@
       "patch": {
         "operationId": "setCommentSettings",
         "summary": "Choose who may comment through the main link",
-        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] }
+        ],
+        "parameters": [
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object", "required": ["mainPolicy"], "additionalProperties": false,
+                "type": "object",
+                "required": ["mainPolicy"],
+                "additionalProperties": false,
                 "properties": { "mainPolicy": { "enum": ["off", "login", "members"] } }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Saved main comment policy and reader access." },
+          "200": {
+            "description": "Saved main comment policy and reader access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["mainPolicy", "readerAccess"],
+                  "properties": {
+                    "mainPolicy": { "type": "string", "enum": ["off", "login", "members"] },
+                    "readerAccess": { "type": "boolean", "description": "Everyone who can open the artifact may read its main discussion." }
+                  }
+                }
+              }
+            }
+          },
           "400": { "description": "Invalid change or query parameters." },
-          "401": { "description": "Sign in and use the correct browser origin." },
+          "401": { "description": "Sign in, and from a browser send a same-site origin." },
           "403": { "description": "Missing app scope." },
           "404": { "description": "Settings not found for this caller." },
           "413": { "description": "The body exceeds 64 KiB." },
@@ -118,6 +191,7 @@
         ],
         "responses": {
           "200": { "description": "Latest visits and audience summary." },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "403": { "description": "Permission to read the audit log is required." },
           "404": { "description": "Artifact not found." }
         }
