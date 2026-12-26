@@ -90,7 +90,7 @@ async function until(ready: () => boolean, ms: number) {
 }
 async function eventually<T>(read: () => Promise<T>, expected: T, ms = 10_000) {
   // The view can be there before its page.
-  const look = () => read().catch(error => { if (!error.message.includes("There is no page yet")) throw error; });
+  const look = async () => { try { return await read(); } catch (error: any) { if (!error.message.includes("There is no page yet")) throw error; } };
   let seen = await look();
   for (const end = Date.now() + ms; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await look()) await pause(50);
   assert.deepEqual(seen, expected);
