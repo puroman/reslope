@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { mountPath, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
+import { mountPath, openPage, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { Frame, Page } from "puppeteer-core";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
@@ -229,3 +229,38 @@ for (const mount of mounts) {
     assert.equal(await frame!.$eval("output", (el: any) => el.dataset.read), "unavailable");
   });
 }
+
+test("An open public artifact goes on as for a visitor after its reader's session was ended elsewhere", { timeout: 120_000 }, async t => {
+  const { browser, publicUrl } = await startClientHarness(t, "", { seedFeed: true });
+  const reader = await browser.newPage();
+  await signInAs(reader, publicUrl, "owner");
+  const post = (path: string, body: object) => reader.evaluate(async (url, body) => {
+    const headers = { "content-type": "application/json", "idempotency-key": crypto.randomUUID() };
+    const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+    if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+    return response.json();
+  }, publicUrl + path, body);
+  const site = await post("/api/v1/publications", {
+    title: "Public board", visibility: "public", html: html("Public board"), capabilities: { db: { rules: [{ path: "scores/owner", read: "owner" }] } },
+  });
+  await post(`/api/v1/artifacts/${site.slug}/data/write`, {
+    action: "batch", writes: ["live", "other", "owner"].map(path => ({ action: "set", path: "scores/" + path, data: { score: 42 } })),
+  });
+  const shown = async (query: string) => {
+    const frame = await (await reader.waitForSelector("main iframe.fs-frame"))!.contentFrame();
+    await frame!.waitForFunction(expected => {
+      const { query, live } = document.querySelector("output")!.dataset;
+      return query === expected && live === "42";
+    }, {}, query);
+  };
+  await openPage(reader, `${publicUrl}/s/${site.slug}`);
+  await shown("live,other,owner");
+
+  const cookie = (await browser.cookies()).filter(cookie => new URL(publicUrl).hostname === cookie.domain).map(({ name, value }) => `${name}=${value}`).join("; ");
+  const loaded = reader.waitForNavigation({ timeout: 60_000 });
+  // From outside this browser, so that no other tab says so and the window keeps its focus.
+  const ended = await fetch(publicUrl + "/api/v1/auth/logout", { method: "POST", headers: { cookie, origin: new URL(publicUrl).origin } });
+  assert.equal(ended.status, 200);
+  await loaded;
+  await shown("live,other");
+});
