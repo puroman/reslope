@@ -666,6 +666,53 @@ describe("a file that an artifact saves", () => {
   });
 });
 
+describe("a new version that an artifact publishes", () => {
+  const tag = () => document.querySelector("[aria-label$='. Versions']")?.textContent;
+
+  it("leaves the page as it is, which then says that it is an older one", async () => {
+    world = { sendFor: () => async () => { versions = [version(4, { current: true }), version(3, { official: false })]; return Response.json({ versionId: "v4" }); } };
+    const wants = await framed(), publish = { op: "publish", body: "<h1>Mine</h1>" }, view = document.querySelector("iframe");
+    assert.equal(tag(), undefined);
+    did = [];
+    assert.equal(await wants(publish), 200);
+    await act(settled);
+    assert.deepEqual([did, tag(), document.querySelector("iframe") === view], [["versions"], "Older · v3", true]);
+  });
+
+  it("trusts no earlier list of versions if there is no new one, shares the version on the screen, and asks again with the list", async () => {
+    [card, uses.v4] = [undefined, ["db"]];
+    const [before, after] = [[version(4, { current: true })], [version(5, { current: true }), version(4)]], link = "share Title of a https://team.example.test/s/a", share = async () => { did = []; await press("Show controls"); await press("Share"); return done(); };
+    versions = before;
+    const wants = await framed();
+    assert.deepEqual(await share(), [link]);
+    for (const reply of [Response.json({ versionId: "v5" }), Response.json({ code: "conflict" }, { status: 409 })]) {
+      world = { sendFor: () => async () => { versions = "unreachable"; return reply; } };
+      await draw();
+      await wants({ op: "publish", body: "<h1>Mine</h1>" });
+      await act(settled);
+      assert.deepEqual([tag(), await share()], [undefined, [`${link}?version=v4`]]);
+      did = [];
+      await press("Show controls");
+      await press("Versions");
+      assert.deepEqual([did, Boolean(named("Try again"))], [["versions"], true]);
+      await press("Close");
+      versions = after;
+      await press("Show controls");
+      await press("Versions");
+      assert.ok(named("Version 5, Mei Tanaka, 2 hours ago"));
+      await press("Close");
+      assert.equal(tag(), "Older · v4");
+    }
+    // What was known before a publication that brought nothing new is true again.
+    versions = before;
+    world = { sendFor: () => async () => Response.json({ code: "quota_exceeded" }, { status: 413 }) };
+    await draw();
+    await wants({ op: "publish", body: "<h1>Mine</h1>" });
+    await act(settled);
+    assert.deepEqual([tag(), await share()], [undefined, [link]]);
+  });
+});
+
 describe("the comments of an artifact", () => {
   const sheet = () => document.querySelector("[role=dialog]")?.textContent;
   /** The page, and what the server says about its comments. */
