@@ -31,7 +31,7 @@ async function refusal(identity: Request) {
 export async function admitAgent(request: Request) {
   const { headers } = request;
   if (headers.has("origin") && !isSameOrigin(request)) return Response.json({ error: "Cross-site request rejected" }, { status: 403 });
-  const charge = (key: string, scale: number) => checkRateLimit(request, Date.now(), "mcp-" + key, rateLimit.burst * scale, rateLimit.perMin * scale);
+  const charge = (key: string, scale: number, places = 1) => checkRateLimit(request, Date.now(), "mcp-" + key, rateLimit.burst * scale, rateLimit.perMin * scale, places);
   charge("admission:" + clientKey(request), 12);
   const authorization = headers.get("authorization");
   if (!authorization?.startsWith("Bearer ")) return challenge(request, 401, { code: "unauthorized", error: "A Bearer token is required: an OAuth access token, a personal token or the operator token" });
@@ -50,10 +50,15 @@ export async function admitAgent(request: Request) {
         code: "insufficient_scope", scope, error: `This connection was authorized for reading only; authorize it again with ${scope} to use this tool`,
       }, scopes);
     }
-    captureMcpMessage(request, session?.userId ?? null, body);
-    for (const tool of tools) {
-      const transfer = tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && typeof tool.arguments?.path === "string");
-      charge((transfer ? "transfer:" : "operation:") + sha256hex(authorization), transfer ? 12 : 1);
+    const transfers = tools.filter(tool => tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && typeof tool.arguments?.path === "string")).length;
+    const budgets = [["operation:", 1, tools.length - transfers, "messages"], ["transfer:", 12, transfers, "file parts"]] as const;
+    for (const [, scale, places, what] of budgets) {
+      // Such a batch would never pass, however long the client waits.
+      if (rateLimit.enabled && places > rateLimit.burst * scale) {
+        return Response.json({ code: "batch_too_large", error: `Too many ${what} in one request: send at most ${rateLimit.burst * scale} at a time` }, { status: 400, headers: { "cache-control": "no-store" } });
+      }
     }
+    captureMcpMessage(request, session?.userId ?? null, body);
+    for (const [budget, scale, places] of budgets) if (places) charge(budget + sha256hex(authorization), scale, places);
   };
 }
