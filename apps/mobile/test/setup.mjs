@@ -218,9 +218,11 @@ mock.module("@expo/ui", () => ({
 }));
 mock.module("@expo/ui/community/segmented-control", () => ({ SegmentedControl: ({ values, selectedIndex, onChange }) =>
   createElement("div", { role: "tablist" }, values.map((name, index) => createElement("button", { key: name, role: "tab", "aria-selected": index === selectedIndex, onClick: () => onChange({ nativeEvent: { selectedSegmentIndex: index } }) }, name))) }));
+/** As in SwiftUI, what it holds is made anew when it gets another modifier or loses one. */
+const stack = ({ modifiers = [], children }) => createElement("div", { ...Object.assign({}, ...modifiers), key: modifiers.length }, children);
 mock.module("@expo/ui/swift-ui", () => ({
   Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
-  Button: button, Form: box, Host: box, HStack: box, VStack: ({ modifiers = [], children }) => createElement("div", Object.assign({}, ...modifiers), children), RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
+  Button: button, Form: box, Host: box, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
   BottomSheet: ({ isPresented, children }) => isPresented && createElement("div", { role: "dialog" }, children),
@@ -230,7 +232,7 @@ mock.module("@expo/ui/swift-ui", () => ({
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
     "ignoreSafeArea", "lineLimit", "menuOrder", "menuStyle", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "multilineTextAlignment", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
-    .concat([["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
+    .concat([["disabled", (disabled = true) => ({ disabled })], ["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
        ["shapes", { rectangle: nothing, capsule: nothing }]])));
