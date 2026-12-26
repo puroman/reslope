@@ -45,8 +45,9 @@ afterEach(async () => {
   assert.deepEqual(app?.faults ?? [], []);
 });
 
+/** Asks again after two seconds. A question that comes while one page takes the place of another never gets an answer. */
 async function until(ready: () => unknown, what: string, ms = 8000) {
-  for (const end = Date.now() + ms; !await ready(); await pause(50)) if (Date.now() > end) throw new Error(`${what}. The app shows: ${await text()}`);
+  for (const end = Date.now() + ms; !await Promise.race([ready(), pause(2000, false)]); await pause(50)) if (Date.now() > end) throw new Error(`${what}. The app shows: ${await text()}`);
 }
 const text = () => app.ask<string>("run", 0, "document.body.innerText").catch(() => "");
 const says = (words: string) => until(async () => (await text()).replace(/\s+/g, " ").includes(words), `It does not say “${words}”`);
