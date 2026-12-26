@@ -102,6 +102,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     });
     phones.push({ phone, close: bridge.close });
     await page.setViewport({ width: 390, height: 700 });
+    // Without this Chrome takes the one of the computer.
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
     await page.exposeFunction("toApp", (text: string) => { said.push(text); bridge.hear(text); });
     await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
     await page.goto(`${base()}/page`);
@@ -249,6 +251,37 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(async () => { expect(await room()).toBe("59px"); });
     await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
     await vi.waitFor(async () => { expect([await room(), await page.evaluate(() => document.querySelector("iframe")!.getBoundingClientRect().top)]).toEqual(["0px", 59]); });
+  });
+
+  it("shows a file of the artifact below the clock and in the phone's own colors, and no refused move", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    await page.evaluate(() => { document.querySelector("i")!.style.height = "59px"; });
+    const look = () => page.evaluate(() => [document.querySelector("iframe")!.getBoundingClientRect().top, getComputedStyle(document.documentElement).backgroundColor]);
+    const seen = (top: number, color: string) => vi.waitFor(async () => { expect(await look()).toEqual([top, color]); });
+    const back = () => page.evaluate(() => { history.back(); });
+    await seen(0, "rgb(240, 253, 244)");
+    await frame().click("#notes");
+    await seen(59, "rgb(255, 255, 255)");
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+    // The same as the file in the frame has behind its text.
+    await seen(59, "rgb(18, 18, 18)");
+    await back();
+    await seen(0, "rgb(240, 253, 244)");
+    await reads("");
+    await frame().click("#settings");
+    await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
+    expect(await look()).toEqual([0, "rgb(240, 253, 244)"]);
+  });
+
+  it("takes the colors of a file away again for a page whose color it does not know", async () => {
+    const owner = await member(server.origin), { page, frame } = await open(owner, await publish(owner, `${quiet}<style>html{background:oklch(0.3 0.1 250)}</style><a href="notes.txt">Notes</a>`));
+    const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), none = ["rgba(0, 0, 0, 0)", "normal"];
+    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
+    await frame().click("a");
+    await vi.waitFor(async () => { expect(await colors()).toEqual(["rgb(255, 255, 255)", "light dark"]); });
+    await page.evaluate(() => { history.back(); });
+    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
   });
 
   it.each([["goes on", "the same person", "editor"], ["ends", "somebody else", "editor"], ["ends", "somebody who may only read", "viewer"]] as const)(
