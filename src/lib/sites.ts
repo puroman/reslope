@@ -440,7 +440,8 @@ export async function editSite(
       return { ...kept, packageMeta: meta, fileCount: base.fileCount, byteSize: base.byteSize };
     }
     const files = changes.map(({ path, content }) => ({ relpath: path, bytes: encode(content) }));
-    if (site.kind === "single") {
+    // Uploads in parts once gave single pages more files. An edit keeps those.
+    if (site.kind === "single" && base.fileCount <= 1) {
       await assertRoom(site, sizeOfFiles(files));
       return { ...kept, ...await storage.writeVersionFiles(site.id, versionId, files) };
     }
