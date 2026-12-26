@@ -127,6 +127,11 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       cut: () => { cut.abort(); cut = new AbortController(); } };
   }
   const vote = (frame: Frame, path: string, yes: boolean) => frame.evaluate((path, yes) => (window as unknown as Artifact).db.doc(path).set({ yes }), path, yes);
+  /** Publishes from the page: the new version, or why there is none. */
+  const next = (where: () => Frame, content: unknown) => where().evaluate(async content => {
+    const artifact = (await (window as unknown as Artifact).reslope.use("artifact"))!;
+    return artifact.publish!(content).then(done => (done as { versionId: string }).versionId, (error: { code: string }) => `refused ${error.code}`);
+  }, content);
 
   it("shows on one phone what another one writes", async () => {
     const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
@@ -228,10 +233,6 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const { page, frame, reads, published, asked } = await open(owner, slug, { as: await app(owner) }), theirs = await open(guest, slug, { as: await app(guest) });
     await reads("");
     await theirs.reads("");
-    const next = (where: typeof frame, content: unknown) => where().evaluate(async content => {
-      const artifact = (await (window as unknown as Artifact).reslope.use("artifact"))!;
-      return artifact.publish!(content).then(done => (done as { versionId: string }).versionId, (error: { code: string }) => `refused ${error.code}`);
-    }, content);
     expect(await next(theirs.frame, "<h1>Theirs</h1>")).toBe("refused not_writer");
     expect(await next(frame, "a".repeat(10 * 1024 * 1024))).toBe("refused quota_exceeded");
     expect(await next(frame, [{ path: "more.html", content: "New", ifMatch: "0".repeat(64) }])).toBe("refused conflict");
@@ -246,6 +247,20 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(await next(frame, "<h1>Again</h1>")).toBe("refused conflict");
     expect((await addressOf(owner, slug)).versionId).toBe(id);
     expect([page.url(), published(), theirs.published(), asked.filter(each => each.includes("/publish")).length]).toEqual([at, 3, 1, 3]);
+  });
+
+  it("publishes a page that sends its own HTML, and again from the version that this made", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { artifact: {} }), as = await app(owner), made = [(await addressOf(owner, slug)).versionId];
+    const added = async () => (await fetch((await addressOf(owner, slug)).url).then(reply => reply.text())).split("data-artifact-").length, before = await added();
+    for (const count of [1, 2]) {
+      const { frame, reads } = await open(owner, slug, { as });
+      await vote(frame(), `votes/${count}`, true);
+      await reads(count === 1 ? "1=true" : "1=true,2=true");
+      made.push(await next(frame, `<!doctype html>${await frame().evaluate(() => document.documentElement.outerHTML)}`));
+      expect((await addressOf(owner, slug)).versionId).toBe(made.at(-1));
+      expect(await added()).toBe(before);
+    }
+    expect(new Set(made).size).toBe(3);
   });
 
   it("asks for no comment once the page that wanted it is gone", async () => {
