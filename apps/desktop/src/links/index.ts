@@ -108,7 +108,7 @@ async function settle(record: RecordOfLink, ask: Ask, signal?: AbortSignal) {
     const { status, result } = await operation.json() as { status: string; result?: Published };
     if (result?.slug && result.versionId) { advance(record, result); return; }
     if (status !== "retryable" && status !== "failed") throw new UploadProblem("unknown", "Could not confirm creation");
-  } else if (operation.status !== 404 && operation.status !== 410) {
+  } else if (![403, 404, 410].includes(operation.status)) {
     throw Object.assign(new Error("Could not confirm creation"), { status: operation.status });
   }
   // A creation has no destination slug to inspect. Only a missing request may still arrive late.
@@ -151,13 +151,15 @@ async function check(record: RecordOfLink, versions: Version[], ask: Ask, mac: A
       count = sent;
     }
   }
-  delete record.pending;
+  // While the expected parent is still the newest version, the unanswered write may yet arrive.
+  if (record.pending && (record.pending.to ? versions[0]?.id !== pending!.here : newest !== (pending!.there ?? pair.there))) delete record.pending;
   state(link, count, newest !== link.pair!.there);
   return site;
 }
 
 type Move = "first" | "send" | "check" | "split" | "first-get" | "get" | "take" | "keep";
-type Options = SendOptions & { seen?: string };
+// "automatic" marks a check that the person did not ask for.
+type Options = SendOptions & { seen?: string; automatic?: boolean };
 
 /** One instance per running library. Local requests take paths, each account's requests take full addresses. */
 export async function createLinks(library: string, local: Ask, forAccount: (account: Account) => Ask | undefined) {
@@ -189,12 +191,12 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return saved;
   }
 
-  async function run(move: Move, target: Link, { signal, progress, seen }: Options): Promise<Link | undefined> {
+  async function run(move: Move, target: Link, { signal, progress, seen, automatic }: Options): Promise<Link | undefined> {
     if (move === "first-get" && !target.here) {
       // A first Send with a lost answer may already link this server artifact.
       for (const { link, creating, pending } of records) {
         if (!creating || !pending || pending.to || link.baseUrl !== target.baseUrl || link.accountId !== target.accountId) continue;
-        const checked = await checkLink(link, signal);
+        const checked = await checkLink(link, signal, true);
         if (checked?.notChecked) return { ...target, notChecked: checked.notChecked };
       }
       target = resolveSource({ ...target, there: target.there! });
@@ -286,6 +288,11 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       let remote: Artifact | undefined;
       if (link.pair) {
         remote = await check(record, versions, server, mac);
+        // Only the person may reopen a gone artifact. Otherwise their next Send would reach it unannounced.
+        if (automatic && existing?.link.state === "gone-there" && link.there === existing.link.there) {
+          link.state = "gone-there";
+          link.maySend = false;
+        }
         if (move === "first" && link.state === "gone-there") {
           // Save this state first. If the replacement stops and access returns, Send must not reach the old artifact.
           await persist();
@@ -347,7 +354,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         delete record.pending;
         if (seen) {
           await persist();
-          return run("check", target, { signal });
+          return run("check", target, { signal, automatic: true });
         }
         link.state = "both-changed";
       } else {
@@ -377,7 +384,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       }
       await persist();
       // An uncertain write warrants one read-only check, never another publication.
-      if (version && record.pending && link.notChecked === "offline") return run("check", target, { signal });
+      if (version && record.pending && link.notChecked === "offline") return run("check", target, { signal, automatic: true });
       return link;
     }
   }
@@ -398,10 +405,10 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return work;
   }
 
-  const checkLink = (target: Target, signal?: AbortSignal) => move("check", target, { signal });
+  const checkLink = (target: Target, signal?: AbortSignal, automatic = false) => move("check", target, { signal, automatic });
   return {
     list: (here: string) => records.filter(item => item.link.here === here).map(item => structuredClone(item.link)),
-    check: checkLink,
+    check: (target: Target, signal?: AbortSignal) => checkLink(target, signal),
     firstGet: (source: Source, options?: SendOptions) => move("first-get", resolveSource(source), options),
     get: (target: Target, options?: SendOptions) => move("get", target, options),
     keepMine: (target: Target, seen: string, options?: SendOptions) => move("keep", target, { ...options, seen }),
