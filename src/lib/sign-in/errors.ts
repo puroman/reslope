@@ -28,7 +28,7 @@ export class RoleRequiredError extends EditForbiddenError {
 
 export class TokenRejectedError extends AuthError {
   name = "TokenRejectedError";
-  constructor(readonly code: "token_expired" | "token_revoked" | "token_unknown", message: string) { super(message); }
+  constructor(readonly code: "token_expired" | "token_revoked" | "token_unknown" | "account_not_admitted", message: string) { super(message); }
 }
 
 export function rejectBearer(personal: boolean, status: string): never {

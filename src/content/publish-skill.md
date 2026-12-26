@@ -123,6 +123,7 @@ Personal publications belong to that account immediately and need no management 
 | Response | Next action |
 | --- | --- |
 | 401 `token_unknown` | This server doesn't recognize the token. It may belong to a different installation. Do NOT delete or overwrite the other server's token. Connect to this base and save separately. |
+| 401 `account_not_admitted` | The token is good, but this server doesn't admit its account. Do NOT request another token. Tell the user what the error text says: an administrator has to allow the account. |
 | 401 `token_revoked` | Reconnect here. The token may have been revoked or the account disabled. |
 | No personal credential | For native MCP use its OAuth flow. For direct HTTP use the device flow below. With `oidcEnabled:false` explain that sign-in needs operator setup or an existing credential. Offer a browser upload if allowed. |
 | Forbidden, network or server failure | Diagnose the cause before requesting another login. |
