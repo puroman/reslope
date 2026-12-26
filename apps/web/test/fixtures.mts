@@ -414,7 +414,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const creator = { name: "Jae Lee", avatar: null, own: false };
       const discussion = { siteId: "fixture-reader", filePath: "index.html", packagePaths: false,
         userId: actor ? readerUser : null, oidcEnabled: false };
-      const edits = Boolean(actor) && actor !== "viewer";
+      // As `capabilities` in src/lib/access/permissions.ts answers for each role. "member" owns the artifact.
+      const owns = actor === "member" || actor === "owner", edits = owns || actor === "editor", comments = edits || actor === "commenter";
       const requested = url.searchParams.get("version");
       const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       const route = url.pathname.slice(apiPath.length);
@@ -422,11 +423,11 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         description: readerDescription, artifactKind: "single", mode: "view", version, publicCard: false });
       if (route === "/api/v1/artifacts/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
         kind: "single", version, discussion,
-        ...(actor && liveSetup && { liveSetup: true }),
+        ...(owns && liveSetup && { liveSetup: true }),
         ...(edits && { management: { visibility: "private", viewerId: readerUser, emailDomains: [] } }),
         details: { visibility: "private", audience: "private", tags: [], tagGroups: [], pinned: false,
           participants: [{ name: "Jae Lee", role: "author", tone: 2 }, { name: "Ana Ruiz", role: "commenter", tone: 4 }] },
-        permissions: { canEditContent: edits, canReadSource: !!actor, canRename: edits, canRollback: edits, canReadAudit: edits, canDelete: actor === "owner" },
+        permissions: { canEditContent: edits, canReadSource: edits, canRename: edits, canRollback: edits, canReadAudit: edits, canManageLifecycle: edits, canDelete: owns },
         ...readerChange,
       });
       if (route === "/api/preview/q3/") {
@@ -440,7 +441,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
           currentVersionId: readerVersions[0].id, officialVersionId: readerVersions[0].id, canManage: false });
       }
       if (route === "/api/v1/artifacts/q3/comments/permissions") return read({
-        canRead: true, canCreate: !!actor, canReply: !!actor, canReadVersions: !!actor,
+        canRead: true, canCreate: comments, canReply: comments, canReadVersions: edits,
         userId: discussion.userId, isAuthenticated: !!actor, needsLogin: false,
       });
       if (route === "/api/v1/artifacts/q3/comments/unread") return read({
