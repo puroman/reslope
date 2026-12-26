@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import { runningFile, type Running } from "../agents/access";
 import { replaceFile } from "../store";
 import type { Log } from "./log";
 import { firstLine, run, within, type Program } from "./programs";
@@ -80,6 +81,8 @@ async function addressOf(folder: string, signal: AbortSignal) {
 /** Runs the library in `folder`: the keeper with the database, and then the server. */
 export function createLibrary({ parts, folder, log, open }: Options): Start {
   const postgres = join(parts, "postgres/bin/postgres"), say = (text: string) => log.write("app", text);
+  /** Tells the agents of this person where the server is. */
+  const running = runningFile(folder);
   /** Nothing of the person's environment reaches the programs. */
   const env = { PATH: "/usr/bin:/bin", LC_ALL: "C", TZ: "UTC", TMPDIR: tmpdir() };
 
@@ -153,11 +156,13 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
     aborted.catch(() => {});
     /** Waits for one step of the start, but not after a quit. */
     const unlessStopped = <T>(step: Promise<T>) => Promise.race([step, aborted]);
-    let database: Program | undefined, server: Program | undefined, answers = false, ending = false, before: string | undefined;
+    let database: Program | undefined, server: Program | undefined, answers = false, ending = false, announced = false, before: string | undefined;
 
     /** The server first, because it still writes to the database. */
     async function stop() {
       ending = true;
+      // First, because another program can have the address from the moment when the server has ended.
+      if (announced) await rm(running, { force: true }).catch(error => say(`Agents may still look for the library: ${error.message}`));
       if (!database) return;
       const start = Date.now(), left = () => patience - (Date.now() - start), faults: string[] = [];
       if (server) {
@@ -230,6 +235,8 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
     }
 
     async function startServer(url: string) {
+      // One that a crash has left. No other app has the library now.
+      await rm(running, { force: true }).catch(error => say(`Agents may look for the library at an old address: ${error.message}`));
       const address = await addressOf(folder, signal);
       signal.throwIfAborted();
       server = run("web", log, join(parts, "bin/bun"), ["app/local/local-server.mjs"], { cwd: join(parts, "server"), env: {
@@ -243,6 +250,8 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       // Not the error itself, because it quotes the line.
       try { ({ proof } = JSON.parse(line)); } catch { throw new Ended("failed", "The server did not say that it is ready"); }
       await unlessStopped(Promise.race([open(address, proof, serves), server.failure.then(ended => { throw ended; })]));
+      const now: Running = { address, pid: child.pid! };
+      await replaceFile(running, JSON.stringify(now)).then(() => { announced = true; }, error => say(`Agents cannot reach the library: ${error.message}`));
       say(`Running at ${address}, ${Date.now() - began} ms`);
       return address;
     }

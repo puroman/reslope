@@ -8,6 +8,7 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rea
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
+import { makeProject, startAgent, wordsOf } from "../parts/agent.mts";
 import { openApp, openProgram } from "../parts/open-app.mts";
 import { fuses, identifier, inside, pack } from "./package.mjs";
 import { checkSignature, contents } from "./sign.mjs";
@@ -101,9 +102,9 @@ it("ends before it shows anything when somebody wants to debug it from outside o
   }
 });
 
-it("runs a library with the parts inside, without a switch", async () => {
+it("runs a library with the parts inside, without a switch, and lets a connected agent in", async () => {
   const path = join(profile, "this-computer.log"), log = () => existsSync(path) ? readFileSync(path, "utf8") : "";
-  let address = "";
+  let address = "", agent: Awaited<ReturnType<typeof startAgent>> | undefined;
   for (const first of [true, false]) {
     // A packed app does not listen to the switch for other parts, and does not become a Node that runs any code.
     const begin = log().length, app = openProgram(inside(tried).program, profile, ["--local-parts=/nowhere"], { ELECTRON_RUN_AS_NODE: "1", ELECTRON_EXTRA_LAUNCH_ARGS: "--remote-debugging-port=0" }), said = () => log().slice(begin);
@@ -123,11 +124,24 @@ it("runs a library with the parts inside, without a switch", async () => {
       assert.ok(!existsSync(join(profile, "DevToolsActivePort")));
       const commands = execFileSync("ps", ["-axww", "-o", "ppid=,command="], { encoding: "utf8" }).split("\n").map(line => line.trim()).filter(line => line.startsWith(app.pid + " "));
       for (const part of ["bin/keeper", "bin/bun"]) assert.ok(commands.some(line => line.includes(join(inside(tried).resources, "local", part))), part + " is not from the app\n" + commands.join("\n"));
+      if (first) {
+        const { agents: [{ text }] } = await app.ask<{ agents: { text: string }[] }>("run", 0, `reslope.connectAgent("claude").then(() => reslope.library())`), { start } = wordsOf(text, profile);
+        assert.equal(start[0], join(inside(tried).resources, "local/bin/bun"));
+        const project = makeProject(join(profile, "project"), "tsconfig.json");
+        agent = await startAgent(start, { cwd: project.folder });
+        assert.ok(!project.ran());
+      }
+      // The same bridge, also after the restart of the app.
+      const answer = await agent!.call("reslope_find", { query: "tide" });
+      assert.ok(!answer.failed, answer.text);
       app.kill();
       assert.deepEqual(await app.gone, [0, null]);
       assert.match(said(), /Stopped after \d+ ms\n$/);
       assert.deepEqual(app.faults, []);
-    } finally { app.kill("SIGKILL"); }
+    } finally {
+      app.kill("SIGKILL");
+      if (!first || app.exitCode) agent?.child.kill("SIGKILL");
+    }
   }
   // Nothing was written into the app.
   assert.deepEqual(check(join(inside(tried).resources, "local"), root), []);
