@@ -377,12 +377,77 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     works = true;
     own = "anyone";
     await page.locator(".inline-upload-feedback .ds-banner button").click();
-    await asks("Who can open it has changed. Anyone with the link will be able to open it.");
+    await asks("Anyone with the link will be able to open it.");
+    expect(await page.$eval('[role="dialog"] h2', title => title.textContent)).toBe("Who can open it has changed");
     expect(await page.$(".inline-upload-feedback")).toBeNull();
     expect(await page.$eval('[role="dialog"]', dialog => dialog.contains(document.activeElement))).toBe(true);
     await page.locator(upload).click();
     await published();
     expect(agreed).toEqual(["a:private", "a:private", "a:anyone"]);
+  });
+
+  describe("when the access changes while the question is open", () => {
+    const upload = '[role="dialog"][data-open] .ds-dialog-foot button:last-child', status = '[role="dialog"][data-open] [role=status]';
+    let own: string, known: boolean, agreed: (string | null)[];
+    beforeEach(async () => {
+      [own, known, agreed] = ["private", true, []];
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      await page.setRequestInterception(true);
+      page.on("request", request => {
+        const url = new URL(request.url()), answer = (status: number, body: unknown) => void request.respond({ status, contentType: "application/json", body: JSON.stringify(body) });
+        if (request.method() === "POST" && url.pathname === "/api/v1/artifacts") {
+          agreed.push(url.searchParams.get("expected_access"));
+          if (agreed.at(-1) === `a:${own}`) answer(201, { slug: "who", versionId: "one" });
+          else answer(409, { code: "access_changed", error: "Changed" });
+        } else if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
+        else answer(known ? 200 : 500, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
+          : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] });
+      });
+      await page.goto(origin + "/?account=ann");
+    });
+    const says = (text: string) => page.waitForFunction((place, wanted) => document.querySelector(place)?.textContent === wanted, {}, status, text);
+
+    it("does not take the second press of a double tap for a yes", async () => {
+      await pick(() => page.click(".home-upload-trigger"), await save("private.html", "<h1>Private</h1>"));
+      await page.waitForSelector(upload + ":enabled");
+      own = "anyone";
+      const { x, y } = await (await page.$(upload))!.clickablePoint();
+      await page.mouse.click(x, y);
+      await says("Anyone with the link will be able to open it.");
+      for (let press = 0; press < 3; press++) { await page.mouse.click(x, y); await new Promise(resolve => setTimeout(resolve, 100)); }
+      expect(agreed).toEqual(["a:private"]);
+      await page.waitForSelector(upload + ":enabled");
+      await page.click(upload);
+      await published();
+      expect(agreed).toEqual(["a:private", "a:anyone"]);
+    });
+
+    it("does not take a key that is held down on Try again for a yes", async () => {
+      known = false;
+      await pick(() => page.click(".home-upload-trigger"), await save("held.html", "<h1>Held</h1>"));
+      await page.waitForSelector('[role="dialog"] .ds-banner button');
+      [known, own] = [true, "anyone"];
+      await page.focus('[role="dialog"] .ds-banner button');
+      for (let press = 0; press < 30; press++) { await page.keyboard.down("Enter"); await new Promise(resolve => setTimeout(resolve, 60)); }
+      await page.waitForFunction(place => document.activeElement === document.querySelector(place), {}, upload);
+      expect(agreed).toEqual([]);
+      await page.keyboard.up("Enter");
+      await page.keyboard.press("Enter");
+      await published();
+      expect(agreed).toEqual(["a:anyone"]);
+    });
+
+    it("shows who can open it now, also in a small window with large text", async () => {
+      await page.setViewport({ width: 320, height: 568 });
+      await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+      await pick(() => page.$eval(".home-upload-trigger", trigger => (trigger as HTMLElement).click()), await save("Review.html", "<h1>Review</h1>"));
+      await page.waitForSelector(upload + ":enabled");
+      own = "anyone";
+      await page.click(upload);
+      await says("Anyone with the link will be able to open it.");
+      await page.waitForSelector(upload + ":enabled");
+      expect(await page.$eval(status, text => { const { x, top } = text.getBoundingClientRect(); return document.elementFromPoint(x + 5, top + 5) === text; })).toBe(true);
+    });
   });
 
   it("leaves nothing behind when the person cancels before sending", async () => {
