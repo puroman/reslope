@@ -32,8 +32,8 @@ export interface MoveView {
   place?: string;
   server?: string;
   account?: string;
-  /** With "link". A link without a state is a first Send that did not get to its end. */
-  link?: Pick<Link, "state" | "notSent" | "maySend" | "notChecked" | "checkedAt">;
+  /** With "link". Without a state it is a first Send that did not get to its end. `there` says whether the server has any of it. */
+  link?: Pick<Link, "state" | "notSent" | "maySend" | "notChecked" | "checkedAt"> & { there: boolean };
   comparing?: boolean;
   here?: Change;
   there?: Change;
@@ -226,7 +226,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     const link = target && linkOf(target);
     if (!link) return { ...base, at: "loading" };
     const { state, notSent, maySend, notChecked, checkedAt } = link;
-    return { ...base, ...place, at, link: { state, notSent, maySend, notChecked, checkedAt }, comparing, here, there, more: free(slug).length > 0, ending };
+    return { ...base, ...place, at, link: { state, notSent, maySend, notChecked, checkedAt, there: !!link.pair }, comparing, here, there, more: free(slug).length > 0, ending };
   }
 
   return {

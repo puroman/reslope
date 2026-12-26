@@ -183,6 +183,17 @@ it("shows the state that needs a decision first, and lets the person pick among 
   expect(moves.words()[slug]).toMatchObject({ server: "Studio North" });
 });
 
+it("starts from the first version again when the server has none of them", async () => {
+  const slug = await make(2), moves = open();
+  await writeFile(join(library, "links.json"), JSON.stringify([{ link: { here: slug, baseUrl: home, accountId: place.accountId, state: "not-sent", notSent: 2 } }]));
+  await moves.show(slug);
+  expect(moves.view()).toMatchObject({ at: "link", link: { state: "not-sent", there: false } });
+  moves.send();
+  await moves.until({ at: "link", link: { state: "same", there: true } as never });
+  const { versions } = await (await remote(`/api/v1/artifacts/${moves.there()!.there}/versions`)).json();
+  expect(versions).toHaveLength(2);
+});
+
 it("compares a link again only after a rest", async () => {
   const slug = await make(1), moves = open(60_000);
   await moves.show(slug);
