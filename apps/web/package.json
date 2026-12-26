@@ -12,6 +12,7 @@
     "test:desktop": "bun run build:desktop && bun test --timeout 120000 ./test/desktop-files.test.mts ../../test/migration/desktop/interface.test.mts ../../test/migration/desktop/passcode.test.mts"
   },
   "dependencies": {
+    "@reslope/artifact-host": "0.0.0",
     "@reslope/client": "0.0.0",
     "@reslope/contracts": "0.0.0",
     "@reslope/ui": "0.0.0",

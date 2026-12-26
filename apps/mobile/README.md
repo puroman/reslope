@@ -167,7 +167,8 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **With a screen reader** each touch only explores, so there the controls stay until the person goes back once. The next time leaves the artifact.
 - **Readable over every page:** on an iPhone the glass is dark over a dark page and light over a light one, whatever the phone has. An iPhone only says which color is at the top. On Android the controls have a surface in the app's own color, with a line or a shadow where it ends.
 - **A link to another site** opens in the system's browser sheet over the app, which shows the host.
-- **The browser** opens what the app cannot show yet: a document, and an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as shared data.
+- **A document** is a page of the server like any other: it draws a PDF, a Word file or a slide deck with PDF.js, and the app only shows that page. The whole file comes at once, so a page far down needs no new address.
+- **The browser** opens what the app cannot show: an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as shared data, and a document that can only be downloaded, because the web view takes no downloads. The server says both in the `uses` of the page's address.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
 ## How it fits the repository

@@ -16,11 +16,12 @@ The web app renders pages and gets everything from the API. The API holds no sta
 
 | Folder | Contents | May import |
 | --- | --- | --- |
-| `apps/web` | Pages, server rendering, routes | `packages/client`, `packages/contracts`, `packages/ui` |
+| `apps/web` | Pages, server rendering, routes | `packages/artifact-host`, `packages/client`, `packages/contracts`, `packages/ui` |
 | `apps/api` | HTTP routes, startup, package worker | `packages/core`, `packages/contracts`, `src/lib` |
 | `src/lib` | The rules and their storage, and the MCP tools | `packages/core`, `packages/contracts` |
 | `packages/contracts` | Formats shared by server, browser and CLI | Portable libraries only |
 | `packages/client` | Calls to the API | `packages/contracts` |
+| `packages/artifact-host` | Answers the calls of an open artifact for shared data | `packages/contracts`, `packages/ui` |
 | `packages/ui` | Components in the browser | `packages/contracts` |
 | `packages/core` | Public information about the installation | `packages/contracts` |
 | `cli` | The `reslope` command and local MCP | Its own packages and generated copies of the contracts |
