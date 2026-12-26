@@ -29,7 +29,7 @@ const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> =
   "token-sign-out": "DELETE /api/v1/me/tokens/current",
   "upload-cancel": "DELETE /api/v1/uploads/:versionId",
   "upload-list": "GET /api/v1/uploads",
-  "workspace-artifacts": "GET /api/v1/tenants/:tenantId/artifacts",
+  "workspace-artifacts": "GET /api/v1/workspaces/:workspaceId/artifacts",
 };
 
 it("has a route behind every name", () => {

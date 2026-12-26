@@ -60,7 +60,7 @@ export async function library(headers: Headers) {
 export type Library = Awaited<ReturnType<typeof library>>;
 export const fill = (path: string, { slug, versionId, upload, share }: Library, user: string) => path.replace("uploads/:versionId", "uploads/" + upload)
   .replace(":slug", slug).replace(":versionId", versionId).replace("shares/:token", "shares/" + share).replace(/(users|members)\/:\w+/, "$1/" + user)
-  .replace(/tenants\/:\w+/, "tenants/" + INIT_TENANT).replace(/:\w+(?:\{[^}]*\})?/g, "x1");
+  .replace(/workspaces\/:\w+/, "workspaces/" + INIT_TENANT).replace(/:\w+(?:\{[^}]*\})?/g, "x1");
 
 /** Without what only differs between two artifacts, two tokens or two moments. */
 export const plain = (text: string, items: Library) => Object.entries(items).reduce((all, [name, value]) => all.replaceAll(value, name), text)

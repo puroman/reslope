@@ -10,7 +10,7 @@ import { putTenantAdmin } from "@/lib/role-bindings";
 const app = accountRoutes();
 const base = "https://account.example.test";
 const operator = { authorization: "Bearer fixture" };
-const path = "/api/v1/tenants";
+const path = "/api/v1/workspaces";
 const slug = () => "team-" + randomUUID();
 function call(route: string, headers: Record<string, string>, method = "GET", body?: object) {
   return app.request(base + route, { method, headers: { origin: base, ...headers }, body: JSON.stringify(body) });
@@ -96,7 +96,7 @@ it.each(["session", "role"])("checks the manager's %s again after waiting for th
 });
 
 it("protects slug checks and rejects reserved, malformed and overlong identifiers", async () => {
-  const check = "/api/v1/admin/tenants/availability?slug=";
+  const check = "/api/v1/admin/workspaces/availability?slug=";
   expect((await call(check + "valid", (await account()).headers)).status).toBe(401);
   for (const value of ["INIT", "anonymous", "a", "3a", "a_b", "a".repeat(64)]) {
     expect((await call(check + value, operator)).status).toBe(400);
@@ -122,7 +122,7 @@ it("keeps guests in the shared workspace even when an operator selects them", as
   const tenantId = team.slice(path.length + 1);
   vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "team.example.test");
   const guest = await account();
-  const target = "/api/v1/admin/users/" + guest.id + "/tenant";
+  const target = "/api/v1/admin/users/" + guest.id + "/workspace";
   const body = { name: "Team", slug: slug(), adminEmail: guest.email };
   expect((await call(path, operator, "POST", body)).status).toBe(400);
   expect((await call(target, operator, "PATCH", { tenantId })).status).toBe(400);

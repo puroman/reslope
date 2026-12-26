@@ -4,7 +4,7 @@ import { config } from "./config";
 
 export const appBasePath = () => config.basePath;
 export const localPath = (path: string) => paths.localPath(config.basePath, path);
-/** The path of a request inside the mount. An address from before 0.3 reads as today's. */
+/** The path of a request inside the mount. An address from before 0.4, such as /api/v1/tenants, reads as today's. */
 export const requestPath = (request: Request) => currentApiPath(localPath(new URL(request.url).pathname));
 export function appPath<T extends string | undefined>(path: T): T {
   return (path === undefined ? path : paths.mountPath(config.basePath, path)) as T;

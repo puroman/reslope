@@ -48,8 +48,8 @@ it("answers of server administration match their description", async () => {
   await call("POST", groups, [], { as: root, body: { name: "!" }, status: 400 });
   await call("DELETE", groups, [], { as: root, query: "?name=region" });
   await call("DELETE", groups, [], { as: root, query: "?name=region", status: 404 });
-  await call("GET", "admin/tenants/availability", [], { as: root, query: "?slug=atlas" });
-  await call("GET", "admin/tenants/availability", [], { as: root, query: "?slug=init", status: 400 });
+  await call("GET", "admin/workspaces/availability", [], { as: root, query: "?slug=atlas" });
+  await call("GET", "admin/workspaces/availability", [], { as: root, query: "?slug=init", status: 400 });
 });
 
 it("answers of the management of somebody else's artifact match their description", async () => {
