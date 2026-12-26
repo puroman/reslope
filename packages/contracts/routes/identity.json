@@ -1159,6 +1159,7 @@
                           "name",
                           "createdAt",
                           "lastUsedAt",
+                          "access",
                           "scopes",
                           "expiresAt"
                         ],
@@ -1180,6 +1181,14 @@
                               "null"
                             ],
                             "description": "Milliseconds since 1970. Null if never used."
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "read"
+                            ],
+                            "description": "What the token may do with the artifacts of its person: everything they may, or only read."
                           },
                           "scopes": {
                             "type": "array",
@@ -1260,7 +1269,8 @@
                   "type": "object",
                   "required": [
                     "token",
-                    "id"
+                    "id",
+                    "access"
                   ],
                   "properties": {
                     "token": {
@@ -1270,6 +1280,14 @@
                     "id": {
                       "type": "string",
                       "description": "Names the token in DELETE /api/v1/me/tokens/{id}."
+                    },
+                    "access": {
+                      "type": "string",
+                      "enum": [
+                        "full",
+                        "read"
+                      ],
+                      "description": "What the token may do with the artifacts of its person: everything they may, or only read."
                     }
                   }
                 }
@@ -1277,7 +1295,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON, no name or a name over 80 characters, or you already have 100 tokens that have not ended.",
+            "description": "Invalid JSON, an unknown `access`, no name or a name over 80 characters, or you already have 100 tokens that have not ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1359,6 +1377,15 @@
                     "minLength": 1,
                     "maxLength": 80,
                     "description": "Surrounding spaces are removed."
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "read"
+                    ],
+                    "default": "full",
+                    "description": "`read` makes a token that can only read. A server without `token-read` in its features ignores this and makes a token with full access."
                   }
                 }
               }
@@ -2130,6 +2157,7 @@
           "required": [
             "id",
             "name",
+            "access",
             "scopes",
             "expiresAt"
           ],
@@ -2140,13 +2168,22 @@
             "name": {
               "type": "string"
             },
+            "access": {
+              "type": "string",
+              "enum": [
+                "full",
+                "read"
+              ],
+              "description": "`read` if the token can only read."
+            },
             "scopes": {
               "type": "array",
               "items": {
                 "enum": [
                   "sign-ins",
                   "workspaces",
-                  "admin"
+                  "admin",
+                  "artifacts"
                 ]
               }
             },
