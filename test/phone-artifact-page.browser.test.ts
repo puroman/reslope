@@ -35,7 +35,7 @@ const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(24
 const quiet = "<!doctype html><html><head></head><body><h1>Quiet</h1></body></html>";
 /** What the page around the artifact has, and the artifact should not. */
 type Around = Window & { ReactNativeWebView?: { postMessage(text: string): void }; artifactPage: unknown; toApp(text: string): void };
-type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise<void>; get(): Promise<{ data(): unknown }> } }; user: { me(): Promise<{ id: string }> }; reslope: { use(name: string): Promise<Record<string, (...input: unknown[]) => Promise<unknown>> | null> } };
+type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise<void>; get(): Promise<{ data(): unknown }> } }; user: { me(): Promise<{ id: string }>; id(): Promise<string | null>; name(): Promise<string> }; reslope: { use(name: string): Promise<Record<string, (...input: unknown[]) => Promise<unknown>> | null> } };
 
 describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifact", () => {
   let server: ReturnType<typeof listenBun>, browser: Browser;
@@ -57,7 +57,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   const pause = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
   async function publish(owner: Member, html = votes) {
     const reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
-      title: "Trip", mode: "folder", capabilities: { db: {}, user: {} }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
+      title: "Trip", mode: "folder", capabilities: { db: {}, user: { scopes: ["profile"] } }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
     }) });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     return (await reply.json()).slug as string;
@@ -159,6 +159,30 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(await sessions(owner)).toEqual([true, false]);
   });
 
+  it("tells the artifact who is looking, the same after each renewal and when it is opened again", async () => {
+    const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
+    await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "viewer", null);
+    for (const [user, name] of [[owner, "Ada Lake"], [guest, "Ben Hill"]] as const) await rbacQuery("UPDATE users SET display_name=$1 WHERE id=$2", [name, user.id]);
+    const who = async ({ frame, reads }: Awaited<ReturnType<typeof open>>) => {
+      await reads("");
+      return frame().evaluate(async () => { const { user } = window as unknown as Artifact; return [await user.name(), await user.id()]; });
+    };
+    const as = await app(owner), phone = await open(owner, slug, { as }), [name, id] = await who(phone);
+    expect([name, typeof id]).toEqual(["Ada Lake", "string"]);
+    // The account's own ID stays with the app.
+    expect(id).not.toBe(owner.id);
+    await endSessions(owner);
+    expect(await who(phone)).toEqual([name, id]);
+    expect(await sessions(owner)).toEqual([true, false]);
+    expect(phone.bridge.renew(await addressOf(owner, slug, `?v=${phone.address.versionId}&binding=${phone.address.binding}`, as))).toBe(true);
+    await pause(100);
+    expect(await who(phone)).toEqual([name, id]);
+    expect(await who(await open(owner, slug, { as }))).toEqual([name, id]);
+    const [other, theirs] = await who(await open(guest, slug, { as: await app(guest) }));
+    expect(other).toBe("Ben Hill");
+    expect(theirs).not.toBe(id);
+  });
+
   it("goes on under a new address with what was typed and the data, and takes the color of the page", async () => {
     const owner = await member(server.origin), slug = await publish(owner), { page, bridge, address, frame, reads, shown } = await open(owner, slug);
     await reads("");
@@ -227,6 +251,10 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("Ready"); });
     await pause(600);
     expect(empty).toEqual(["here"]);
+    // The policy's word that it refused the move, after the load.
+    await load();
+    await page.evaluate(() => { document.dispatchEvent(new SecurityPolicyViolationEvent("securitypolicyviolation", { effectiveDirective: "frame-src" } as SecurityPolicyViolationEventInit)); });
+    await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
   });
 
   it("gives a tapped link to the app, and stays where it is", async () => {
