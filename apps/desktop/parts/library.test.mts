@@ -40,9 +40,11 @@ function programs(app: number) {
   return { all: all.map(({ pid }) => pid), keeper, database: all.find(({ parent }) => parent === keeper)?.pid ?? 0, server: one("local-server.mjs"), connection: one("reslope reslope [local]") };
 }
 
+const written = (data: string) => { try { return readFileSync(join(data, "log.txt"), "utf8"); } catch { return ""; } };
 /** Starts the app on a folder. */
 function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_000 }: { from?: string; pauses?: string; rival?: number } = {}) {
   mkdirSync(data, { recursive: true });
+  const earlier = written(data).length;
   const child = spawn(String(electron), [join(temporary, "app.mjs"), from, data, pauses, String(rival)], { env: { PATH: "/usr/bin:/bin", TMPDIR: temporary, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
   const states: LocalState[] = [], proofs: string[] = [], pid = child.pid!;
   let cookie = "", errors = "", at = 0;
@@ -54,7 +56,8 @@ function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_0
     if (said.is) states.push(said);
     else { cookie = said.cookie; proofs.push(said.proof); }
   });
-  const log = () => { try { return readFileSync(join(data, "log.txt"), "utf8"); } catch { return ""; } };
+  /** What this app has said. The file goes on from one start to the next. */
+  const log = () => written(data).slice(earlier);
   const app = {
     pid, states, proofs, log, programs: () => programs(pid),
     say: (word: string) => child.stdin.write(word + "\n"),
@@ -136,7 +139,7 @@ it("makes a library that only this person can read, and keeps its address", asyn
   assert.ok(next.states.every(state => state.is !== "starting" || !state.first));
   await intact(next);
   await next.quit();
-  for (const proof of [...app.proofs, ...next.proofs]) assert.ok(proof.length > 20 && !next.log().includes(proof));
+  for (const proof of [...app.proofs, ...next.proofs]) assert.ok(proof.length > 20 && !written(data).includes(proof));
 });
 
 it("leaves nothing running when the app is killed", async () => {
@@ -386,6 +389,28 @@ it("copies the database before a new version opens it, and puts the copy back if
   await last.quit();
 });
 
+it("keeps the copy when nobody can read which version opened the library", async () => {
+  // The one that changes the database for good.
+  const next = open(data, { from: join(temporary, "9.0.0"), pauses: "1" });
+  await next.next("stopped");
+  for (const damaged of ["{", "{}", "null"]) {
+    writeFileSync(join(library, "opened-by.json"), damaged);
+    next.say("start");
+    assert.equal((await next.next("stopped")).before, "", damaged);
+  }
+  assert.equal(next.log().split("Copied the database before the update").length, 2);
+  await next.quit();
+  const old = open(data);
+  assert.equal((await old.next("stopped")).reason, "newer");
+  old.say("put-back");
+  assert.equal((await old.next("stopped")).reason, "put-back");
+  old.say("start");
+  await old.next("running");
+  await intact(old);
+  assert.deepEqual(inside(), whole);
+  await old.quit();
+});
+
 it("does not count half a copy, and goes on when the app ended while the copy was put back", async () => {
   const half = join(library, "database-18.copy-abcdef");
   mkdirSync(half);
@@ -405,7 +430,7 @@ it("does not count half a copy, and goes on when the app ended while the copy wa
   await intact(last);
   assert.deepEqual(inside(), whole);
   // It is the same version, so there is nothing to copy.
-  assert.equal(last.log().split("Copied the database before the update").length, next.log().split("Copied the database before the update").length);
+  assert.doesNotMatch(last.log(), /Copied the database/);
   await last.quit();
 });
 

@@ -2,13 +2,13 @@ import { z } from "zod";
 import { InsufficientScopeError, TokenRejectedError } from "../auth";
 import { RoleRequiredError } from "../sign-in/errors";
 import { limits } from "../config";
-import { CommentImageError, QuotaExceededError, SourceChangedError, UploadConflictError } from "../errors";
+import { CommentImageError, CommentQuoteError, QuotaExceededError, SourceChangedError, UploadConflictError } from "../errors";
 import { SKILL_VERSION_HEADER, getSkillVersion } from "../publish-skill";
 import { PayloadTooLargeError, expectedVersion } from "../requests/limits";
 import { SharingRuleError } from "../sharing/links";
 
 export { PayloadTooLargeError };
-export { assertContentLengthWithinLimit, parseUploadInput, readBodyWithinUploadLimit, readRequestBytes } from "./body";
+export { assertContentLengthWithinLimit, parseUploadInput, readBodyWithinUploadLimit, readOptionalJson, readRequestBytes } from "./body";
 
 function reply(data: unknown, status: number, privateCache: boolean) {
   const headers = new Headers({ [SKILL_VERSION_HEADER]: getSkillVersion() });
@@ -22,6 +22,7 @@ export const privateJson = (data: unknown, status = 200) => reply(data, status, 
 function details(cause: object) {
   if (cause instanceof UploadConflictError || cause instanceof SourceChangedError) return { code: cause.code, retryable: cause.retryable };
   if (cause instanceof CommentImageError || cause instanceof TokenRejectedError) return { code: cause.code };
+  if (cause instanceof CommentQuoteError) return { code: cause.code, count: cause.count, places: cause.places };
   if (cause instanceof QuotaExceededError) return { code: cause.code, details: cause.details };
   if (cause instanceof InsufficientScopeError || cause instanceof RoleRequiredError) return { code: cause.code, scope: cause.scope };
   if (cause instanceof SharingRuleError) return { code: cause.code, revision: cause.revision };

@@ -6,7 +6,7 @@ import type { Connection } from "@reslope/connections";
 import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
@@ -15,7 +15,7 @@ import { listen } from "./listener";
 import { spaceOf } from "./local/space";
 import { createLocal, here, keepNamesHere, partition as herePartition } from "./local";
 import { nameOf } from "./names";
-import { askSignIn, fetchIn, platform } from "./network";
+import { askSignIn, askVersions, fetchIn, loadUpdate, platform } from "./network";
 import { read } from "./read";
 import { mayRequest, partition } from "./rules";
 import { secretFiles } from "./secrets";
@@ -25,6 +25,7 @@ import { createServers, type Entry } from "./servers/list";
 import { createSignInFlow, type Target } from "./sign-in/flow";
 import { fileStore, replaceFile } from "./store";
 import { createUnread, type Answer } from "./unread";
+import { createUpdates, looksByItself } from "./updates";
 import { fit, readPlace, smallest, type Place } from "./window-place";
 
 const t = translatorFor("en");
@@ -41,14 +42,22 @@ const background = (theme: Theme) => (theme === "system" ? nativeTheme.shouldUse
 // Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
 
-let quitting = false;
+/** `installing` says that the quit is for an update. */
+let quitting = false, installing = false;
 app.on("before-quit", () => { quitting = true; });
+
+/** What the person has said about looking for updates, if anything. */
+function readOn(path: string): boolean | undefined {
+  try { return JSON.parse(readFileSync(path, "utf8")).on === true; } catch { return undefined; }
+}
 
 async function start() {
   // From the source, the second value is the app itself.
-  const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" } }, strict: false });
+  const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" }, versions: { type: "string" } }, strict: false });
   // The packed app has the parts of a library inside. From the source, only a switch says where some are.
   const parts = app.isPackaged ? join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
+  // The same for the list of versions. An app that is run from its disk image or from the downloads cannot be replaced.
+  const versions = app.isPackaged ? releases + "/latest/download/releases.json" : typeof values.versions === "string" && values.versions, replaceable = mac && app.isInApplicationsFolder();
   if (parts) keepNamesHere();
   await app.whenReady();
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
@@ -75,6 +84,11 @@ async function start() {
     changed: () => void state().then(ownView.sendState),
   });
   const local = parts ? createLocal(parts, data, () => void hereChanged(), hereOpens) : null;
+  const updatesFile = join(data, "updates.json");
+  const updates = versions ? createUpdates({
+    version: app.getVersion(), on: readOn(updatesFile) ?? looksByItself, ask: () => askVersions(versions), load: replaceable ? () => loadUpdate(versions) : undefined,
+    changed: () => void state().then(ownView.sendState),
+  }) : null;
   const hereRuns = () => local?.state().is === "running", hereAnswers = () => !!local?.answers();
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
@@ -186,6 +200,18 @@ async function start() {
     getVersionBefore: async () => {
       const now = local?.state(), before = now?.is === "stopped" ? now.before : undefined;
       if (before !== undefined) await shell.openExternal(releases + (/^\d+\.\d+\.\d+$/.test(before) ? "/tag/v" + before : ""));
+    },
+    lookByItself: async on => {
+      updates?.turn(on);
+      await replaceFile(updatesFile, JSON.stringify({ on }));
+    },
+    lookForUpdate: async () => { void updates?.look(); },
+    getUpdate: async () => {
+      const now = updates?.state();
+      if (now?.is === "found" || now?.is === "failed") return shell.openExternal(`${releases}/tag/v${now.next}`);
+      if (now?.is !== "ready") return;
+      installing = true;
+      app.quit();
     },
     showFolder: async () => { if (local) shell.showItemInFolder(local.folder); },
     // Without a library there is nothing to open for.
@@ -380,7 +406,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(),
+    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(),
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
@@ -777,12 +803,16 @@ async function start() {
     void Promise.all([Promise.race([Promise.all(leaving.values()), new Promise(done => setTimeout(done, 3000))]), local?.stop()]).then(() => setImmediate(() => {
       // One step later, because Electron ignores this while it still handles a quit that a signal of the system started.
       finished = true;
-      app.quit();
+      if (!installing) return app.quit();
+      // This quits too, and opens the new version after it. Without a window nobody could quit any more.
+      autoUpdater.once("error", () => app.quit());
+      autoUpdater.quitAndInstall();
     }));
   });
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
   unread.start();
+  updates?.start();
   if (atLogin) void local?.start();
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
