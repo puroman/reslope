@@ -2,6 +2,7 @@ import { Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@ex
 import { animateContentSize, fillMaxHeight, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import { Host } from "./host";
@@ -10,6 +11,9 @@ import type { IconName } from "./icons";
 import { Menu } from "./menu.android";
 import type { SheetProps } from "./sheet";
 import { waiting } from "./waiting";
+
+/** Material keeps what a sheet holds above the bar at the bottom of the screen. */
+const none = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export const SheetScroll = (props: ScrollViewProps) => <ScrollView className="absolute inset-0" keyboardShouldPersistTaps="handled" nestedScrollEnabled {...props} />;
 
@@ -45,7 +49,7 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 
 /** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
     changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
-function Shown({ sheet, onClose, title, count, button, resizable, footer, over, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
+function Shown({ sheet, onClose, title, count, button, resizable, footer, over, message, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
@@ -76,6 +80,11 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, over, 
       )}
       <View className={`min-h-12 flex-row items-center gap-2 pr-3 ${over ? "pl-2" : "pl-6"}`}>
         {over && <Round icon="back" label={over.back} onPress={over.onBack} />}
+        {over?.button && (
+          <Pressable accessibilityRole="button" disabled={over.button.busy} onPress={over.button.onPress} android_ripple={{ color: colors["bg-active"] }} className="ml-auto min-h-12 justify-center overflow-hidden rounded-full bg-tone px-5 disabled:opacity-64">
+            <Text className="text-base font-medium text-foreground">{over.button.label}</Text>
+          </Pressable>
+        )}
         {!over && <Text accessibilityRole="header" className="flex-1 text-[22px]/[28px] text-foreground">
           {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
         </Text>}
@@ -95,6 +104,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, over, 
                 <View className="flex-1">
                   <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll>{children}</SheetScroll></View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
+                  <SafeAreaInsetsContext.Provider value={none}>{message}</SafeAreaInsetsContext.Provider>
                 </View>
                 {footer}
               </View>
