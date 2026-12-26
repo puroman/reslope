@@ -95,6 +95,8 @@ export async function revokeCredentials(q: RbacQuery, userId: string, now: numbe
     await q(`UPDATE ${table} SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, userId]);
   }
   await q("DELETE FROM device_grants WHERE user_id=$1 AND status='approved'", [userId]);
+  // Also requests nobody answered yet, so that an answer already on its way finds nothing to approve.
+  await q("DELETE FROM oauth_authorizations WHERE user_id=$1 AND consumed_at IS NULL", [userId]);
 }
 
 // Settings lists a connection while its refresh token is live. An app's session follows the same token,
