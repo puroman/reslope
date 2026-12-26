@@ -45,7 +45,7 @@ const buttonVariants = cva([
       /* Rows touch each other, so under a finger the row itself is 44px, and the ring stays inside it. */
       menu: "min-h-11 w-full justify-start gap-2 rounded-lg px-2 text-base/6 sm:min-h-8 sm:text-sm/5 pointer-coarse:min-h-11 focus-visible:-outline-offset-2 text-start font-normal wrap-anywhere whitespace-normal text-foreground hover:bg-accent active:enabled:scale-100 aria-[current=true]:bg-accent [&>svg]:text-(--color-text-secondary)",
     },
-    iconOnly: { true: "px-0", false: "" },
+    iconOnly: { true: "flex-none px-0", false: "" },
   },
   compoundVariants: [
     /* The icon of a labelled button is quieter than the label, until the button is on and takes a color of its own. */

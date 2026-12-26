@@ -29,7 +29,7 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
   // While one is open, an iPhone refuses another.
-  openLink: address => void openBrowserAsync(address).catch(() => {}),
+  openLink: address => openBrowserAsync(address).then(() => {}, () => {}),
   // Android has no field for a link. There the title is also the subject of a mail.
   share: (title, address) => void Share.share(Platform.OS === "ios" ? { message: title, url: address } : { title, message: `${title}\n${address}` }).catch(() => {}),
 };
