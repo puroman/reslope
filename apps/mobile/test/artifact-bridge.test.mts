@@ -38,7 +38,7 @@ describe("the operations", () => {
     [{ op: "events" }, "GET", "/events", { accept: "text/event-stream" }],
     ...[{ action: "get", path: "votes/me" }, { action: "list", path: "votes" }, { action: "query", path: "votes", where: [], limit: 5 }]
       .map((read): [object, string, string, object, object] => [{ op: "read", body: read }, "POST", "/data/read", body, read]),
-    ...["permissions", "roles", "metadata", "me"].map(action => ({ action })).concat({ action: "can", operation: "read", path: "votes" } as never, { action: "profiles", ids: ["u1"] } as never, { action: "search", query: "Zoë" } as never)
+    ...["permissions", "roles", "metadata", "me"].map(action => ({ action })).concat({ action: "connector_status" } as never, { action: "connector_run", name: "mail" } as never, { action: "can", operation: "read", path: "votes" } as never, { action: "profiles", ids: ["u1"] } as never, { action: "search", query: "Zoë" } as never)
       .map((asked): [object, string, string, object, object] => [{ op: "runtime", body: asked }, "POST", "/data/runtime", body, asked]),
     [{ op: "write", body: set, binding, key }, "POST", "/data/write", { ...body, "x-artifact-data-page-write": binding, "idempotency-key": key }, set],
   ];
@@ -56,6 +56,12 @@ describe("the operations", () => {
     assert.deepEqual(told, [{ id: 1, status: 403, headers: { "x-artifact-data-page-write": binding, "x-artifact-runtime-db-disabled": "1", "retry-after": "7" }, body: '{"document":"Zoë"}' }]);
   });
 
+  it("passes on why a connector did not run", async () => {
+    answer = async () => Response.json({ code: "budget_paused" }, { status: 409 });
+    await say({ op: "runtime", body: { action: "connector_run", name: "mail" } });
+    assert.deepEqual(told, [{ id: 1, status: 409, headers: {}, body: '{"code":"budget_paused"}' }]);
+  });
+
   it("passes on the names of events and nothing that comes with them", async () => {
     const parts = ['event: hello\ndata: {"secret":1}\n\nevent: da', "ta\ndata: {}\n\nevent: version\ndata: {}\n\n: note\n\n", "event: policy\n\n"];
     answer = async () => new Response(new ReadableStream({ start(stream) { for (const part of parts) stream.enqueue(new TextEncoder().encode(part)); stream.close(); } }), { headers: { "content-type": "text/event-stream; charset=utf-8" } });
@@ -66,7 +72,7 @@ describe("the operations", () => {
 
   it("says as the server would that it is busy or has signed the person out, and that nothing came for the rest", async () => {
     for (const [failure, said] of [
-      [{ ok: false, reason: "busy", retryAfter: 9 }, { status: 429, headers: { "retry-after": "9" } }], [{ ok: false, reason: "signed-out" }, { status: 401 }], [{ ok: false, reason: "offline" }, {}],
+      [{ ok: false, reason: "busy", retryAfter: 9 }, { status: 429, headers: { "retry-after": "9" }, body: '{"code":"rate_limited"}' }], [{ ok: false, reason: "signed-out" }, { status: 401 }], [{ ok: false, reason: "offline" }, {}],
     ] as const) {
       answer = async () => { throw new RequestError(failure); };
       await say({ op: "discover" });
@@ -85,7 +91,7 @@ describe("a message that is refused", () => {
     "another artifact": { ...get, slug: "other" }, "another version": { ...get, version: "v2" }, "another server": { ...get, baseUrl: "https://evil.test" }, "an address": { ...get, url: `${baseUrl}/api/v1/me` },
     "an account": { ...get, account: "somebody" }, "a header": { ...get, headers: { cookie: "x" } }, "a method": { ...get, method: "DELETE" }, "an argument that it does not take": { op: "discover", body: {} },
     "another operation": { op: "publish", body: "<h1>Mine</h1>" }, "a path as operation": { op: "/data/restore" }, "a name that every object has": { op: "constructor" },
-    connectors: { op: "runtime", body: { action: "connector_status" } }, "running a connector": { op: "runtime", body: { action: "connector_run", name: "mail" } },
+    "a connector with something else": { op: "runtime", body: { action: "connector_run", name: "mail", key: "x" } }, "a connector without a name": { op: "runtime", body: { action: "connector_run" } }, "a connector's key": { op: "runtime", body: { action: "connector_key", name: "mail" } },
     "something else in the body": { op: "read", body: { ...get.body, slug: "other" } }, "another level": { op: "read", body: { ...get.body, as_level: "owner" } }, "people as data": { op: "read", body: { action: "profiles" } },
     "a body that is text": { op: "read", body: JSON.stringify(get.body) }, "several writes": { ...write, body: { action: "batch", writes: [set] } },
     "a write without its binding": { ...write, binding: undefined }, "a binding of another form": { ...write, binding: `${binding}\r\ncookie: x` }, "a key of another form": { ...write, key: "a key" },

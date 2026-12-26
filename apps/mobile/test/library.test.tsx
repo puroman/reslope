@@ -420,9 +420,9 @@ describe("the page of a library", () => {
       ["Title of c", "Title of a, Priya Nair, 4 hours ago, Has an official version", "Title of b, You, 4 hours ago"]);
     assert.equal([...document.querySelectorAll("[role=heading]")].at(-1)!.textContent, "Pinned");
     await press("Title of a");
-    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"a","title":"Title of a","version":"v3"}}');
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"a","title":"Title of a","kind":"single","version":"v3"}}');
     await press("Title of c");
-    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"c","title":"Title of c"}}');
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"c","title":"Title of c","kind":"single"}}');
     assert.deepEqual(went, []);
   });
 
@@ -431,7 +431,7 @@ describe("the page of a library", () => {
     await add("alex");
     await draw();
     await press("Title of a");
-    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"a","title":"Title of a"}}');
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"a","title":"Title of a","kind":"document"}}');
     assert.deepEqual(went, []);
   });
 
@@ -526,65 +526,41 @@ describe("the page of a library", () => {
       }
     });
 
-    it("leaves to the browser what uses more of the server than the app can do, also a name that it does not know", async () => {
+    it("opens whatever an artifact uses of the server, and never the browser by itself", async () => {
       await add("alex");
-      const opens = async (names?: string[]) => {
-        phone.went.length = went.length = 0;
-        uses = names;
-        await visit(`slug=a&title=A&version=v3&${names}`);
-        const here = frame() ? ["the app"] : [];
-        await act(async () => root.render(null));
-        return [...here, ...went, ...phone.went];
-      };
-      for (const nothing of [undefined, []]) assert.deepEqual(await opens(nothing), ["the app"]);
-      for (const name of ["connectors", "downloads", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
-      // The one on the card is gone, and the plain link opens the newest.
-      refuses = { "a v3": 404 };
-      assert.deepEqual(await opens(["downloads"]), [`${team}/s/a`, "back"]);
-    });
-
-    it("shows an artifact with shared data in the app's own page, if the server knows how to be in one", async () => {
-      await add("alex");
-      const opens = async () => {
+      const opens = async (names?: string[], kind = "single") => {
         phone.went.length = went.length = asked.length = 0;
-        await visit(`slug=a&title=A&version=v3&${Math.random()}`);
-        const { html, baseUrl } = webView.told.source as { html?: string; baseUrl?: string }, here = document.querySelector("iframe") ? [html?.includes(`${team}/api/preview/`), baseUrl] : [];
+        uses = names;
+        await visit(`slug=a&title=A&version=v3&kind=${kind}&${names}`);
+        const { html, uri } = webView.told.source as { html?: string; uri?: string };
+        const here = !document.querySelector("iframe") ? text() : html ? "the app's own page" : /\/api\/preview\/a~key/.exec(uri!)?.[0];
         await act(async () => root.render(null));
-        return [...here, ...went, ...phone.went];
+        assert.deepEqual([went, phone.went], [[], []]);
+        return here;
       };
-      const elsewhere = [`${team}/s/a?version=v3`, "back"];
-      uses = ["db", "user"];
-      assert.deepEqual(await opens(), [true, `${team}/`]);
+      const plain = "/api/preview/a~key";
+      for (const nothing of [undefined, []]) assert.equal(await opens(nothing), plain);
+      // One that uses nothing needs nothing of the server, which is not asked then.
+      assert.ok(!asked.some(({ path }) => path === "/api/v1/instance"));
+      for (const names of [["db", "user"], ["connectors"], ["comments"], ["downloads"], ["artifact"], ["db", "something-new"]]) assert.equal(await opens(names), "the app's own page", `${names}`);
+      assert.equal(await opens(["downloads"], "document"), "AAThis file can’t be shown hereOpen in browser");
+      assert.equal(await opens(undefined, "document"), plain);
+      // An older server does not know how to be in the app's page.
       for (const old of [undefined, [], ["app-session"]]) {
         features = old;
-        assert.deepEqual(await opens(), elsewhere);
+        assert.equal(await opens(["db"]), plain);
       }
-      // One that uses nothing needs nothing of it, and the server is not asked.
-      uses = [];
-      assert.deepEqual(await opens(), [undefined, undefined]);
-      assert.ok(!asked.some(({ path }) => path === "/api/v1/instance"));
     });
 
-    it("leaves shared data to the browser on a server that has only an IPv6 number", async () => {
+    it("opens shared data as a plain page on a server that has only an IPv6 number", async () => {
       await add("alex", "https://[2001:db8::7]");
-      phone.went.length = went.length = 0;
+      went.length = 0;
       uses = ["db"];
       await visit("slug=a&title=A");
-      assert.deepEqual([document.querySelector("iframe"), went, phone.went], [null, ["https://[2001:db8::7]/s/a"], ["back"]]);
-    });
-
-    it("goes to the browser only while it is in front, and otherwise when the person is back", async () => {
-      await add("alex");
-      uses = ["downloads"];
-      phone.went.length = went.length = 0;
-      const { promise, resolve } = Promise.withResolvers<void>();
-      held["alex /api/v1/artifacts/a/preview-address"] = promise;
-      await visit("slug=a&title=A");
-      await act(async () => { window.dispatchEvent(new window.Event("leave")); });
-      await act(async () => { resolve(); await settled(); });
-      assert.deepEqual([went, phone.went], [[], []]);
-      await act(async () => { window.dispatchEvent(new window.Event("back")); });
-      assert.deepEqual([went, phone.went], [[`${team}/s/a`], ["back"]]);
+      assert.match(frame()!, /^https:\/\/\[2001:db8::7\]\/api\/preview\/a~key/);
+      await comes();
+      assert.match(text(), /Its live data needs the browser/);
+      assert.deepEqual(went, []);
     });
 
     it("leads back with VoiceOver's gesture on an iPhone, also from inside the page", async () => {
@@ -630,6 +606,7 @@ describe("the page of a library", () => {
           webView.scripts.length = 0;
           await act(async () => { webView.told.onLoad!({} as never); await settled(); });
           await says(1, { op: "shown" });
+          assert.doesNotMatch(text(), /needs the browser/);
           starts.add(/a~key\d+/.exec(webView.scripts.join())![0]);
           // Each time under an address of its own.
           assert.equal(starts.size, time);
