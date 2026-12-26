@@ -90,11 +90,11 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   async function open(user: Member, slug: string, { part = "", as = browserOf(user) } = {}) {
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
-    const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
+    const composes: unknown[][] = [], asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
     let cut = new AbortController();
     let shown = 0, late = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
       run: script => { heard.push(script); void page.evaluate(script).catch(() => {}); },
       async send(to, init = {}) {
         asked.push(`${init.method} ${String(to).replace(base(), "")}`);
@@ -114,7 +114,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
+    return { page, bridge, address, composes, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
@@ -169,6 +169,23 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       __setSafeFetchTransportForTests(null);
       vi.unstubAllEnvs();
     }
+  });
+
+  it("asks the app for a comment about a place in the page that is shown, and says whether that opened", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { frame, reads, composes, asked } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    const asks = (on?: string) => frame().evaluate(async on => {
+      const comments = (await (window as unknown as Artifact).reslope.use("comments"))!, target = on && await comments.anchorFor!(on);
+      return comments.openComposer!(...on ? [target] : []).then(() => "open", (error: { code: string }) => error.code);
+    }, on);
+    expect(await asks("h1")).toBe("open");
+    await frame().click("#more");
+    await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
+    expect(await asks()).toBe("open");
+    expect(await asks()).toBe("unavailable");
+    expect(composes).toMatchObject([["index.html", { kind: "html", quote: { exact: "Votes" }, viewport: { width: 390 } }], ["more.html", undefined], ["more.html", undefined]]);
+    expect(composes[0][1]).not.toHaveProperty("filePath");
+    expect(asked.filter(each => each.includes("comment"))).toEqual([]);
   });
 
   it("follows the data again after the connection broke off", async () => {

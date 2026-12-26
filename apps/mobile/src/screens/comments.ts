@@ -1,6 +1,6 @@
-import type { CommentAnchor, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, CommentComposerTarget, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { createComposer, type Composer } from "@reslope/ui/comments/core/composer";
-import type { Draft } from "@reslope/ui/comments/core/drafts";
+import { draftKey, type Draft } from "@reslope/ui/comments/core/drafts";
 import { createDiscussionFeed, isRefused, statusOf, threadWith, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
 import { openOnes, type ReaderAccess } from "@reslope/ui/comments/core/view";
@@ -68,6 +68,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let stopAsking: (() => void) | undefined;
   /** Somebody looks at the lists. Each time they are opened it is another one. */
   let looking: object | undefined;
+  /** What the next new comment is about, if the artifact's page has named it. */
+  let place: CommentAnchor | undefined;
 
   function set(next: Discussion) {
     discussion = next;
@@ -169,7 +171,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
         if (wording(own) === last) return;
         // A new comment whose answer was lost goes on as a new wording in the thread that it began. It is kept as the request that it was, and
         // so it is never taken for a reply in that thread. Asked again, the server says that it has the comment.
-        const all = drafts.read(), begun = all.find(isOwn);
+        const all = drafts.read(), begun = all.find(each => isOwn(each) && !own.some(other => draftKey(other) === draftKey(each)));
         // In a later visit the person may have changed it.
         if (!own.every(isOwn) && !(begun && isHere())) return;
         drafts.write([...all.filter(each => !isOwn(each)), ...own.map(each => isOwn(each) ? each : { ...begun!, body: each.body, mentions: each.mentions, updatedAt: each.updatedAt })]);
@@ -196,14 +198,20 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     return composer;
   }
 
-  /** The person writes a new comment about the whole artifact. What they began on another version goes on here, unless the server may have it there. */
+  /** The person writes a new comment, about the whole artifact if its page has not named a place. What they began before goes on: at its own
+      place in this version, and from another version here, unless the server may have it there. */
   function begin() {
-    const access = discussion.open?.getState().access, { scope, anchor } = about;
+    const access = discussion.open?.getState().access, { scope } = about, anchor = place ?? about.anchor;
     if (!access || !anchor) return;
-    const composer = discussion.fresh ?? write(), { target, sending, drafts } = composer.getState(), [draft] = drafts ?? [];
+    const composer = discussion.fresh ?? write(), { target, sending, drafts } = composer.getState(), draft = drafts?.reduce((last, each) => each.updatedAt > last.updatedAt ? each : last, drafts[0]!);
     if (composer !== discussion.fresh) set({ ...discussion, fresh: composer });
-    if (sending || target) return;
-    composer.open({ kind: "create", scope, anchor, ...(draft?.requestId && access.canReadVersions && { scope: draft.scope, anchor: draft.anchor! }) }, draft);
+    if (sending || target && !place) return;
+    const named = place;
+    place = undefined;
+    // A new wording of one that the server has goes first.
+    if (target?.kind === "edit") return;
+    if (named) composer.open({ kind: "create", scope, anchor });
+    else composer.open({ kind: "create", scope, anchor, ...draft?.anchor && (draft.scope.versionId === scope.versionId || draft.requestId && access.canReadVersions) && { scope: draft.scope, anchor: draft.anchor } }, draft);
   }
 
   /** The person writes in the thread that is open, or else a new comment. */
@@ -248,8 +256,27 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       composer.acceptConflict();
       return send(composer);
     }
+    const { target } = composer.getState();
+    // What the person writes in place of an erased text is about the same place.
+    if (target?.kind === "create" && target.scope.versionId === versionId) place = target.anchor;
     composer.discard();
     aim();
+  }
+
+  /** The place that a new comment is about, unless that is the whole artifact. `leave`: it is about the whole artifact after all. Not for one
+      that the server may have already. */
+  function spot(composer: Composer): { anchor: CommentAnchor; leave?: () => void } | undefined {
+    const { target, sending, drafts } = composer.getState();
+    if (target?.kind !== "create" || target.anchor.kind === "document" && target.anchor.filePath === about.anchor?.filePath) return;
+    const { scope, anchor } = about, asked = drafts?.some(each => each.requestId && draftKey(each) === draftKey(target));
+    return { anchor: target.anchor, ...anchor && !sending && !asked && { leave() { if (composer.reposition()) composer.open({ kind: "create", scope, anchor }); } } };
+  }
+
+  /** A place counts until the comments are closed, unless something was written about it. */
+  function forget() {
+    place = undefined;
+    const { fresh } = discussion, { target, text } = fresh?.getState() ?? {};
+    if (target?.kind === "create" && target.anchor !== about.anchor && !text!.body.trim()) fresh!.leave();
   }
 
   /** Shows a short message. */
@@ -374,7 +401,15 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     end,
     send,
     decide,
+    spot,
     hush,
+    /** The artifact's page names what a new comment is about: a place in one of its files, or all of that file. False if none can be written now. */
+    place(filePath: string, target?: CommentComposerTarget) {
+      if (discussion.canRead === false || discussion.fresh?.getState().sending) return false;
+      place = target ? { ...target, filePath } : { kind: "document", schemaVersion: 1, filePath };
+      if (discussion.canRead) begin();
+      return true;
+    },
     people(scope: CommentScope, word: string) {
       const sight = looking;
       return server.people(scope, word).catch(refused(isSignedOut, () => Boolean(sight) && looking === sight));
@@ -382,6 +417,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     /** The person opens or closes the comments. */
     look(on: boolean) {
+      if (!on && looking) forget();
       looking = on ? {} : undefined;
       unread.poll.watched(on);
       if (!on) for (const list of [discussion.open, discussion.resolved]) if (list) choose(list, null);

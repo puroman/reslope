@@ -8,6 +8,7 @@ import type { Person } from "@/comment-answers";
 import { t } from "@/i18n";
 import { Icon } from "@/parts/icon";
 import type { createComments } from "@/screens/comments";
+import { aboutOf, Spot } from "@/screens/comment-parts";
 import { People, usePeople } from "@/screens/people";
 
 interface Props {
@@ -26,7 +27,7 @@ interface Props {
 export function ReplyField({ comments, composer, thread, may, feed, gone = false }: Props) {
   const { target, text, sending, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
-  const { body } = text, label = thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.body === body ? failure.cause : undefined, status = statusOf(cause);
+  const place = comments.spot(composer), { body } = text, label = thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.body === body ? failure.cause : undefined, status = statusOf(cause);
   const over = gone ? t("This thread is gone.") : !may ? thread ? t("You can’t reply here any more.") : t("You can’t comment here any more.") : undefined;
   const line = over ?? (conflict ? thread ? t("This reply was changed somewhere else.") : t("This comment was changed somewhere else.") : cause ? status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
     : unkept && !saved && body ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
@@ -46,6 +47,12 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   return (
     <View className="gap-2 px-4 pt-2 pb-2">
       {line && <Text className={`px-1 text-[13px]/[18px] ${over ? "text-text-secondary" : "text-destructive"}`}>{line}</Text>}
+      {place && (
+        <View className="flex-row items-center gap-2 pl-1">
+          <View className="flex-1"><Spot>{aboutOf(place.anchor)}</Spot></View>
+          {place.leave && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on the whole artifact")} onPress={place.leave} className="size-11 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="muted-foreground" /></Pressable>}
+        </View>
+      )}
       {conflict && !over && (
         <View className="flex-row flex-wrap gap-x-5 px-1">
           {[{ label: t("Send mine"), mine: true }, { label: t("Keep the other"), mine: false }].map(({ label, mine }) => (

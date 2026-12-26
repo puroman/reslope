@@ -70,7 +70,8 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "apps/web/src/data-view.ts": ["@reslope/contracts/artifact-data-http"],
   "apps/web/src/live-view.ts": ["@reslope/contracts/capabilities", "@reslope/contracts/i18n"],
   "apps/mobile/src/artifact-bridge.ts": ["zod", "apps/mobile/src/answer.ts", "apps/mobile/src/artifact-page.ts", "apps/mobile/src/web-address.ts", "@reslope/connections/requests",
-    "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime", "@reslope/contracts/browser"],
+    "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime", "@reslope/contracts/browser",
+    "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/preview-path"],
   "packages/ui/reader/version-feed.ts": [], "packages/ui/reader/viewer-return.ts": [],
   "src/lib/comments/permissions.ts": ["src/lib/rbac.ts", "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/permissions"] };
 const guardedCore = file => Object.keys(guarded).find(directory => inside(file, directory));

@@ -7,9 +7,10 @@ import { team } from "./data";
 import { useMarker } from "./marker";
 
 /** The comments over a plain page. */
-export function Reader({ state, height, resolved = false, thread, text, sends, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; /** What is written in it or as a new comment, and whether it goes out. */ text?: string; sends?: boolean; tap?: [button: string, item: string] }) {
+export function Reader({ state, height, resolved = false, thread, text, sends, about, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; /** What is written in it or as a new comment, and whether it goes out. */ text?: string; sends?: boolean; /** The words in the artifact that a new comment is about. */ about?: string; tap?: [button: string, item: string] }) {
   const comments = useComments(team, "q3-revenue-review", "v4"), [open, setOpen] = useState(true), inSheet = useMarker(state, tap);
   useEffect(() => comments.showResolved(resolved), [comments, resolved]);
+  useEffect(() => { if (about) comments.place("index.html", { kind: "html", schemaVersion: 1, selector: "p", quote: { exact: about }, viewport: { width: 390, height: 844 } }); }, [comments, about]);
   const { open: list, resolved: old } = useSyncExternalStore(comments.subscribe, comments.now), feed = resolved ? old : list;
   useEffect(() => {
     const stop = (thread || text) && feed?.subscribe(() => {
