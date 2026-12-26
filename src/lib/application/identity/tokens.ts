@@ -1,21 +1,21 @@
 import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
 import { assertPresentedBearerAlive, AuthError, EditForbiddenError, InsufficientScopeError } from "@/lib/auth";
-import { sha256hex } from "@/lib/crypto";
 import * as accounts from "@/lib/db-accounts";
 import { scopeList } from "@/lib/delegation/token-scopes";
-import { createPublishTokenSecret } from "@/lib/publish-token";
+import { createPublishTokenSecret, personalTokenIdOf } from "@/lib/publish-token";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { personalTokens } from "@/lib/sign-in/accounts";
+import { tokenAccess } from "@/lib/sign-in/credentials";
 import { browserAccount, endSignIn, endSignInOf, signInsSession } from "./boundary";
 
-const create = personalTokens(accounts, createPublishTokenSecret, sha256hex, () => Date.now());
+const create = personalTokens(accounts, createPublishTokenSecret, personalTokenIdOf, () => Date.now());
 
 export async function GET(request: Request) {
   try {
     const rows = await accounts.listPublishTokens((await signInsSession(request)).userId);
     const tokens = rows.map(({ name, createdAt, lastUsedAt, id, scopes, expiresAt }) =>
-      ({ id, name, createdAt, lastUsedAt, scopes: scopeList(scopes), expiresAt }));
+      ({ id, name, createdAt, lastUsedAt, access: tokenAccess(scopes), scopes: scopeList(scopes), expiresAt }));
     return json({ tokens });
   } catch (error) { return errorResponse(error); }
 }
@@ -25,7 +25,8 @@ export async function POST(request: Request) {
     checkRateLimit(request);
     const owner = await browserAccount(request, true);
     const input = await readBodyWithinUploadLimit(request, 4096);
-    const result = await create(owner, (await input.json())?.name);
+    const { name, access } = await input.json() ?? {};
+    const result = await create(owner, name, access);
     if (result.error) return json(result, 400);
     const reply = json(result, 201);
     reply.headers.set("cache-control", "no-store");

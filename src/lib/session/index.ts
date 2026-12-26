@@ -12,13 +12,13 @@ import { isSecureRequest, requestCookies } from "@/lib/http";
 import { captureApiRequest } from "@/lib/product-analytics";
 import { requestBase } from "@/lib/public-base";
 import { cookie as readCookieField } from "@/lib/requests/address";
-import { oauthAccessTokenFromRequest, publishTokenFromRequest } from "@/lib/publish-token";
+import { oauthAccessTokenFromRequest, personalTokenIdOf, publishTokenFromRequest } from "@/lib/publish-token";
 import { judgeSignIn, signInRules, signInRulesKey, type SignInVerdict } from "@/lib/sign-in-policy";
 import { cookie } from "@/lib/sign-in/cookies";
 import { delegated, sessions } from "@/lib/sign-in/sessions";
 import type { Session } from "@/lib/types";
 
-const credentialsStore = sessions(accounts, () => Date.now(), secret, sha256hex);
+const credentialsStore = sessions(accounts, () => Date.now(), secret, sha256hex, personalTokenIdOf);
 export function mintSession(request: Request, userId: string, options?: Parameters<typeof credentialsStore.issue>[2]) {
   const stale = options?.automatic ? requestCookies(request).explicit : null;
   return credentialsStore.issue(isSecureRequest(request), userId, options, stale);
@@ -62,7 +62,7 @@ async function identify(request: Request, readOnly: boolean) {
   }
   const session = access
     ? delegated(await connections.access(access, issuerFor(request), acceptedOauthAudience(request)), request.method, readOnly)
-    : await credentialsStore.personal(personal!);
+    : await credentialsStore.personal(personal!, request.method, readOnly);
   if (session) captureApiRequest(request, session.userId);
   return session;
 }

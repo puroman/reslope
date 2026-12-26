@@ -21,6 +21,7 @@ export const serverFeatures = {
   "publication-file": "`POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file`",
   "sharing-confirmation": "`GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date",
   "token-notifications": "`GET` and `POST /api/v1/notifications` also accept a token of the person",
+  "token-read": "`access: \"read\"` in `POST /api/v1/me/tokens` makes a personal token that can only read. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name ignores the field and makes a token with full access",
   "token-scopes": "`scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin`",
   "token-sign-out": "`DELETE /api/v1/me/tokens/current` ends the personal token that the request carries",
   "upload-cancel": "`DELETE /api/v1/uploads/<versionId>` gives up an open upload",
