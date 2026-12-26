@@ -200,6 +200,9 @@ it("opens a new session when the old one is lost, without the browser and withou
 
 it("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
   try {
+    // A check that has begun with the cookie would still find the session.
+    await quiet();
+    await eventually(() => ofApp("/api/v1/auth/me").at(-1)?.status, 200);
     // The page itself waits 5 s in a browser.
     server.delay("/api/v1/auth/app-session", 5500);
     await ask("loseCookies", 1, server.address);
@@ -570,6 +573,11 @@ it("quits soon although the server does not answer, and finishes the sign-out at
     await ask("activate");
     await ask("theme", "dark");
     assert.equal((await ask("steps")).at(-1).step, "starts again");
+    // A link from the browser goes to the new app.
+    const link = "dev.reslope.desktop:/open?url=https%3A%2F%2Fteam.example.test%2Fs%2Fplan";
+    await ask("link", link);
+    const { step, args } = (await ask("steps")).at(-1);
+    assert.deepEqual([step, args.at(-1)], ["starts again", link]);
     await exit;
     const took = Date.now() - quit;
     assert.ok(took > 2500 && took < 8000, `It took ${took} ms`);
@@ -1596,6 +1604,8 @@ it("switches to another account without signing anybody out, and keeps the page 
   const asItWas = [true, true, "half a comment", "/", false];
   async function unchanged() {
     await eventually(() => shows("h1"), null);
+    // The menu takes a moment to go while its page is hidden.
+    await eventually(async () => (await page()).at(-1), false);
     assert.deepEqual([await page(), await personIn(1), listed().length], [asItWas, emails[0], 1]);
     await eventually(other.connections, theirs);
     assert.deepEqual(await owner.connections(), mine);
