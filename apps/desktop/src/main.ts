@@ -260,11 +260,21 @@ async function start() {
       if (address) clipboard.writeText(address);
     },
     stopSignIn: async () => stopSignIn(),
-    move: async (act, value, state) => {
+    move: async (act, value, state, seen) => {
       switch (act) {
         case "new":
         case "send":
-        case "get": return moves?.begin(act, state as Link["state"] || undefined, value || undefined);
+        case "get":
+        case "keep":
+        case "take": return moves?.begin(act, state as Link["state"] || undefined, value || undefined, seen || undefined);
+        case "mine": {
+          const saved = moves?.saved();
+          if (!saved) return;
+          await servers.open(here);
+          await update();
+          moves?.close();
+          return views.get(here)?.show(saved);
+        }
         case "stop": return moves?.stop();
         case "compare": return moves?.compare();
         case "pick": return moves?.pick(value ? Number(value) : undefined);
