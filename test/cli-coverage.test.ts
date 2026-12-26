@@ -166,7 +166,12 @@ it("teaches no command name that help hides", () => {
   expect(old).toContain("visibility");
   const taught = new RegExp(`\\breslope (?:${old.join("|")})(?![\\w-]).*`, "g");
   const texts = globSync(["*.md", "docs/**/*.md", "skills/**/*.md", "src/**/*.{md,txt,ts}", "cli/*.md", "cli/src/**/*.{ts,json}", "packages/contracts/src/**/*.{ts,json}", "apps/*/src/**/*.{ts,tsx}"]);
-  expect(texts.flatMap(path => [...readFileSync(path, "utf8").matchAll(taught)].map(([line]) => `${path}: ${line}`))).toEqual([]);
+  expect(texts.flatMap(path => {
+    const text = readFileSync(path, "utf8");
+    // The 0.3.10 release notes quote the former name to explain its replacement.
+    const guide = path === "CHANGELOG.md" ? text.replace("They still taught `reslope visibility`", "") : text;
+    return [...guide.matchAll(taught)].map(([line]) => `${path}: ${line}`);
+  })).toEqual([]);
 });
 
 type Lists = { table: Row[]; gaps: Map<string, string>; code: Registered };
