@@ -10,7 +10,7 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
-import { accountsFor, linkIn, readLink, wordsAgain, type BrowserLink } from "./browser-link";
+import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
@@ -137,10 +137,10 @@ async function start() {
   let hidden = false;
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
-  let shown: WebContentsView | undefined, onHere = false, covered = false, busy = false, movedFrom = [0, 0];
+  let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
-  /** A link from the browser while the person chooses the account for it, and one whose server is being added. */
-  let asked: { link: BrowserLink; accounts: string[] } | null = null, wanted: BrowserLink | null = null;
+  /** The artifact of a link from the browser, while the person adds its server. */
+  let wanted = "";
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -164,19 +164,18 @@ async function start() {
   });
   const ownView = createAppView(isolated, {
     state,
-    cover: async (on, asks) => {
+    cover: async on => {
       covered = on;
-      busy = asks;
-      // The person has left the form for the server of the link, or its sign-in.
-      if (!asks) wanted = null;
       arrange();
       // The menu and Settings say what is new.
       if (on) void unread.look(true);
     },
-    openLink: async id => {
-      const link = asked?.link, fits = !!asked?.accounts.includes(id);
-      asked = null;
-      if (link && fits) await goTo(id, link);
+    openLink: async (address, id) => {
+      if (!id) wanted = address;
+      else if (await servers.open(id)) {
+        await update();
+        await openLinked(address);
+      }
     },
     open: async id => {
       if (await servers.open(id)) await update();
@@ -321,6 +320,7 @@ async function start() {
   });
   function stopSignIn() {
     signIns++;
+    wanted = "";
     flow.stop();
   }
   async function signInTo(id: string, another = false) {
@@ -497,7 +497,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined, link: asked ? { address: asked.link.server.replace(/^https:\/\//, ""), accounts: asked.accounts } : undefined,
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined,
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
@@ -720,32 +720,27 @@ async function start() {
 
   /** Shows a server that was just added or signed in to. */
   async function settled({ replaced }: Awaited<ReturnType<typeof servers.settle>>) {
-    const link = wanted, now = await servers.current();
-    wanted = null;
+    const address = wanted;
+    wanted = "";
     if (replaced) void leave(replaced, forget(replaced));
     await update();
-    if (link && now && accountsFor({ ...link, account: undefined }, [now]).length) views.get(now.id)?.go(link.address);
+    if (address) await openLinked(address);
   }
-
-  async function goTo(id: string, { address }: BrowserLink) {
-    if (!await servers.open(id)) return;
-    await update();
-    views.get(id)?.go(address);
+  /** Only in the server on the screen, because the person can have gone on to another one meanwhile. */
+  async function openLinked(address: string) {
+    const now = await servers.current();
+    if (now && isArtifact(address, serverOf(now))) void views.get(now.id)?.openLink(address, () => ownView.offer({ address, server: now.baseUrl, accounts: [now.id], unfinished: true }));
   }
-  /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question, and never takes the place of another question. */
+  /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question. The app's own view decides, because it knows what is on the screen. */
   async function takeLink(text: string) {
     const link = readLink(text);
     if (window.isDestroyed()) return startAgain(link ? text : undefined);
     toFront();
-    if (!link || busy || asked) return;
+    if (!link) return;
     const accounts = accountsFor(link, await servers.connections()).map(({ id }) => id);
-    if (busy || asked) return;
-    // Closes a menu or Settings.
-    ownView.show(accounts.length ? null : { add: link.server });
-    if (accounts.length === 1) return goTo(accounts[0], link);
-    if (accounts.length) asked = { link, accounts };
-    else wanted = link;
+    // First, so that the view has all accounts of the link, and a window about Get and Send that has just opened.
     ownView.sendState(await state());
+    ownView.offer({ address: link.address, server: link.server, accounts });
   }
 
   /** Takes a server out of the list at once, then clears all that the app stored for it. */
@@ -924,6 +919,7 @@ async function start() {
     local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
     covered = false;
     moves?.close();
+    wanted = "";
     flow.stop();
     await ownView.load();
     arrange();

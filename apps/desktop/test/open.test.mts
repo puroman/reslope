@@ -241,15 +241,20 @@ it("asks which account opens the link, and takes the one that the page names", a
   await go(north, "/");
   await app.ask("link", linkTo(address));
   await says("Open with");
-  // Another link does not take the place of the question.
-  await app.ask("link", linkTo(address.replace(slug, "other"), user.id));
-  await pause(300);
-  await says("Open with");
+  // What the person was typing elsewhere does not choose.
+  assert.equal(await run(0, "document.activeElement.tagName"), "H2");
   await press("Close");
   await until(async () => await front() === north.view, "The page is not back");
-  await app.ask("link", linkTo(address));
+  // The later link to the same server takes the place of the first one, and one to another server does not.
+  await app.ask("link", linkTo(`${acme.server.address}/s/${(await publish(acme, "The first link")).slug}`));
   await says("Open with");
-  await run(0, `void [...document.querySelectorAll(".dialog .pick")].at(-1).click()`);
+  await app.ask("link", linkTo(address));
+  await app.ask("link", linkTo("https://evil.example.test/s/plan"));
+  const pick = () => run(0, `void [...document.querySelectorAll(".dialog .pick")].at(-1).click()`);
+  await pick();
+  await pause(1100);
+  await says("Open with");
+  await pick();
   await until(async () => await app.ask<string>("address", await front()) === address, "It does not open with the chosen account");
 
   await go(north, "/");
@@ -261,6 +266,8 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   const { slug } = await publish(acme, "On a new server"), address = `${acme.server.address}/s/${slug}`;
   await restart(true);
   acme.server.calls.length = 0;
+  await app.ask("link", linkTo(`${acme.server.address}/s/first`));
+  await says("Add a server");
   await app.ask("link", linkTo(address));
   await says(`A link in your browser leads to ${acme.server.address}.`);
   assert.equal(await run(0, `document.querySelector("#address").value`), acme.server.address);
@@ -268,6 +275,12 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   await app.ask("link", linkTo("https://evil.example.test/s/plan"));
   await pause(300);
   assert.equal(await run(0, `document.querySelector("#address").value`), acme.server.address);
+  // An Enter or a click that was meant for something else.
+  assert.equal(await run(0, "document.activeElement.tagName"), "H1");
+  await app.ask("link", linkTo(address));
+  await app.ask("enter", 0);
+  await press("Continue");
+  await pause(1100);
   assert.deepEqual(acme.server.calls, []);
   assert.deepEqual(opened, []);
   await press("Continue");
@@ -293,4 +306,45 @@ it("lets a person who is signed out sign in first, and then opens the artifact o
   await press("Open Reslope");
   await until(async () => await app.ask<string>("address", await front()) === address, "The artifact does not open after the sign-in");
   await until(async () => run(await front(), `document.body.innerText.includes("After the sign-in")`).catch(() => false), "The artifact is not there");
+});
+
+it("opens the artifact after its server was added, also when the link starts the app", async () => {
+  const { slug } = await publish(acme, "From the start"), address = `${acme.server.address}/s/${slug}`;
+  await restart(true, linkTo(address));
+  await says("Add a server");
+  await pause(1100);
+  await press("Continue");
+  await until(() => opened.length, "The browser does not open");
+  assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => await app.ask<string>("address", await front()) === address, "The artifact does not open after the sign-in");
+});
+
+it("drops a link that comes in the same moment as a question", async () => {
+  await go(north, "/");
+  await app.ask("together", ["show", "add"], ["link", linkTo("https://evil.example.test/s/plan")]);
+  await says("Enter the address you use for Reslope in the browser.");
+  await pause(300);
+  assert.equal(await run(0, `document.querySelector("#address").value`), "");
+});
+
+it("does not take away a page that holds something unfinished", async () => {
+  const { slug } = await publish(acme, "Waits"), address = `${acme.server.address}/s/${slug}`;
+  await go(acme, "/s/" + (await publish(acme, "Being written")).slug);
+  const before = await app.ask("address", acme.view);
+  await run(acme.view, `void addEventListener("beforeunload", event => { if (!window.finished) event.preventDefault(); })`);
+  // Chromium asks only pages that someone has used.
+  await click(acme.view, `document.querySelector("main")`);
+  await until(() => run(acme.view, "navigator.userActivation.hasBeenActive"), "Nobody has used the page");
+  await go(north, "/");
+  await app.ask("link", linkTo(address));
+  await says("The artifact was not opened");
+  await press("Close");
+  await until(async () => await front() === acme.view, "The page is not back");
+  await pause(500);
+  assert.equal(await app.ask("address", acme.view), before);
+  assert.equal(await run(acme.view, `document.body.innerText.includes("Being written")`), true);
+  await run(acme.view, "void (window.finished = true)");
+  await app.ask("link", linkTo(address));
+  await showsIn(acme, "/s/" + slug, "Waits");
 });
