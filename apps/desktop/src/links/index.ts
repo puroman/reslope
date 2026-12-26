@@ -25,7 +25,7 @@ export interface Link extends Target {
   maySend?: boolean;
   notChecked?: "offline" | "signed-out" | "busy";
 }
-export interface SendOptions { signal?: AbortSignal; progress?(n: number, total: number): void }
+export interface SendOptions { skip?: string; signal?: AbortSignal; progress?(n: number, total: number): void }
 // "here" is the local version being sent or saved, or the parent of the incoming version.
 // "there" pins the server version read by Get or explicitly accepted for Keep mine.
 interface Transfer {
@@ -37,6 +37,8 @@ interface RecordOfLink {
   link: Link;
   creating?: Creation;
   savedVersion?: string;
+  refused?: string;
+  skipped?: string; // Before the first successful creation there is no pair to advance.
   pending?: Transfer & { signature: string; job?: string };
 }
 
@@ -78,6 +80,8 @@ function advance(record: RecordOfLink, result: Published) {
   }
   delete record.pending;
   delete record.creating;
+  delete record.refused;
+  delete record.skipped;
 }
 
 function creation({ title, description, details }: Artifact, to: Transfer["to"]): Creation {
@@ -177,12 +181,13 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return saved;
   }
 
-  async function run(move: Move, target: Link, { signal, progress, seen }: Options): Promise<Link | undefined> {
+  async function run(move: Move, target: Link, { signal, progress, seen, skip }: Options): Promise<Link | undefined> {
     if (move === "first-get") target = resolveSource({ ...target, there: target.there! });
     const id = key(target), existing = records.find(item => key(item.link) === id);
     if (existing && existing.link.accountId !== target.accountId) throw Object.assign(new Error("Linked to a different account"), { code: "wrong-account" });
     if (move === "split") { await save(id); return; }
     if (!existing && move !== "first" && move !== "first-get") return;
+    if (skip !== undefined && skip !== existing?.refused) return structuredClone(existing?.link);
     // First Send can create a replacement, but only a fresh Send can append to a recovered link.
     const checkOnly = move === "first" ? !!existing?.link.pair
       : (move === "send" || move === "keep") && existing?.link.state === "gone-there";
@@ -190,7 +195,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     const record: RecordOfLink = structuredClone(existing ?? { link: { here, baseUrl, accountId, there: target.there } });
     const { link } = record;
     // Keep the old link with the new operation key until the replacement is confirmed.
-    const persist = () => save(id, !link.pair && record.creating && existing?.link.pair ? { ...record, link: existing.link } : record);
+    const persist = () => save(id, !link.pair && existing?.link.pair ? { ...record, link: existing.link } : record);
     const there = forAccount({ baseUrl, accountId });
     const server: Ask = async (path, init) => {
       signal?.throwIfAborted();
@@ -296,10 +301,21 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       }
       const site = await readSite(mac, here);
       // Only a missing local pair leaves the number of unsent versions unknown.
-      const queue = versions.slice(0, link.pair ? link.notSent ?? 1 : versions.length).reverse();
-      if (!link.pair && record.pending && record.pending.here !== queue[0]?.id) {
+      const count = link.pair ? link.notSent ?? 1 : record.skipped ? versions.findIndex(v => v.id === record.skipped) : versions.length;
+      const queue = versions.slice(0, count).reverse();
+      if (count < 0 || !link.pair && record.pending && record.pending.here !== queue[0]?.id) {
         state(link, -1, false);
         return finish();
+      }
+      if (!link.pair) { link.state = "not-sent"; link.notSent = count; }
+      if (skip !== undefined) {
+        if (queue.length < 2 || queue[0].id !== skip || record.pending) return finish();
+        queue.shift();
+        if (link.pair) link.pair.here = skip;
+        else record.skipped = skip;
+        delete record.refused;
+        link.notSent = queue.length;
+        await persist();
       }
       let kindThere = remote?.kind;
       for (const [index, next] of queue.entries()) {
@@ -327,14 +343,23 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         const why = reason(error);
         if (!why) {
           if (error instanceof UploadProblem) {
+            const pending = record.pending;
             // A package can fail after creating its artifact, for example while setting metadata.
             if (record.creating && record.pending?.job) {
               delete record.pending.job;
               await settle(record, record.pending.to ? mac : server, signal);
             }
+            if (!version && pending && !pending.to) version = (await history(mac, here)).find(v => v.id === pending.here);
             delete record.pending;
             delete record.creating;
-            if (link.pair) await persist();
+            if (pending ? !pending.to : move === "send" || move === "first" || move === "keep") {
+              delete record.refused;
+              if ("reason" in error && version) {
+                Object.assign(error, { id: version.id });
+                if (error.reason === "too-large") record.refused = version.id;
+              }
+            }
+            if (link.pair || record.refused || record.skipped) await persist();
             else if (error.kind === "refused" || error.kind === "quota") await save(id, existing?.link.pair ? { link: existing.link } : undefined);
             throw Object.assign(error, { version: version?.number });
           }
