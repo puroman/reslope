@@ -18,6 +18,7 @@ export const serverFeatures = {
   "expected-account": "A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused",
   "preview-address": "`GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app",
   "preview-frame": "In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages",
+  "publication-file": "`POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file`",
   "sharing-confirmation": "`GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date",
   "token-notifications": "`GET` and `POST /api/v1/notifications` also accept a token of the person",
   "token-scopes": "`scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin`",
