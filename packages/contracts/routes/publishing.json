@@ -1627,7 +1627,7 @@
       "post": {
         "operationId": "createUploadTicket",
         "summary": "Get a one-time ticket to send an archive from a shell",
-        "description": "Takes no body.",
+        "description": "Takes no body. The upload must have been started with a `package` whose `source` is `archive`, and a `name` for the archive.",
         "security": [
           {"SessionCookie": []},
           {"DevelopmentSessionCookie": []},

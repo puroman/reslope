@@ -5,6 +5,7 @@ import { rbacQuery } from "@/lib/db";
 import document from "../scripts/migration/openapi.mjs";
 import { bearer, home, member, separateAccounts, signInEnabled } from "./fixtures/agent-account";
 import { appToken, call, covered } from "./fixtures/openapi-call";
+import { schemaProblems } from "./fixtures/openapi-schema";
 import { app, send, token, type Headers } from "./fixtures/scoped-tokens";
 
 separateAccounts();
@@ -61,6 +62,7 @@ it("answers of OAuth operations match their description", async () => {
   const client = await registered.json(), described = responses("register")[201].content["application/json"].schema;
   expect(Object.keys(client).filter(name => !(name in described.properties))).toEqual([]);
   expect(described.required.filter((name: string) => !(name in client))).toEqual([]);
+  expect(schemaProblems(document, described, client)).toEqual([]);
   covered.add("registerOauthClient");
   expect((await raw("register", "{}", json)).status).toBe(400);
 
