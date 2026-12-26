@@ -197,7 +197,7 @@ it.each(["offline", "busy", "signed-out"] as const)("remembers a failed check (%
   expect((await open()).list(target.here)).toEqual([checked]);
 });
 
-it("joins moves, stops between versions and resumes from the saved pair without changing metadata", async () => {
+it("joins duplicate sends, stops between versions and resumes from the saved pair without changing metadata", async () => {
   const { links, first, other, target } = await pair();
   await change(first.slug, "PATCH", "", { title: "Renamed here" });
   await change(first.slug, "PUT", "/tags", { tags: ["changed"] });
@@ -210,7 +210,6 @@ it("joins moves, stops between versions and resumes from the saved pair without 
     if (n === 2) stop.abort();
   } });
   expect(links.send(target)).toBe(sending);
-  expect(links.splitOff(target)).toBe(sending);
   await expect(sending).rejects.toMatchObject({ name: "AbortError" });
   expect(seen).toEqual([[1, 2], [2, 2]]);
   expect(await history(other.slug)).toHaveLength(2);
@@ -332,4 +331,62 @@ it("does not accept a matching write by someone else after the session ended bef
   remote = there;
   await publish(page("Next"), other, undefined, remote);
   expect(await (await open()).check(target)).toMatchObject({ state: "both-changed" });
+});
+
+it("runs a Send queued behind Check and a split queued behind Send exactly once", async () => {
+  const { first, links, other, target } = await pair();
+  await publish(page("Second"), first);
+  const paused = api.hold(x => x.path === artifact(other.slug));
+  const checking = links.check(target);
+  await paused.arrived;
+  const sending = links.send(target), duplicate = links.send(target);
+  const splitting = links.splitOff(target);
+  paused.release();
+  expect(duplicate).toBe(sending);
+  expect(await checking).toMatchObject({ state: "not-sent" });
+  expect(await sending).toMatchObject({ state: "same" });
+  expect(await splitting).toBeUndefined();
+  expect(await history(other.slug)).toHaveLength(2);
+  expect((await open()).list(first.slug)).toEqual([]);
+});
+
+it("still splits after the preceding Send fails", async () => {
+  const { first, links, other, target } = await pair();
+  await publish(page("Second"), first);
+  api.refuse(isPost(artifact(other.slug) + "/versions"), 413);
+  const result = await Promise.allSettled([links.send(target), links.splitOff(target)]);
+  expect(result.map(item => item.status)).toEqual(["rejected", "fulfilled"]);
+  expect(links.list(first.slug)).toHaveLength(0);
+});
+
+it.each([["page", "report.html", "<title>Large</title>"], ["PDF", "map.pdf", "%PDF-1.7\nMap"]])(
+  "stages a 19 MiB %s on first Send and accepts smaller versions afterwards", async (_, name, start) => {
+    const data = start.padEnd(19 * 1024 * 1024);
+    const first = await publish(pickedFiles([file(name, data)]));
+    // A normal web upload still fits in one multipart request.
+    expect(api.count(isPost("/api/v1/artifacts"))).toBe(1);
+    const small = pickedFiles([file(name, start)]);
+    const second = await publish(small, first);
+    api.reset();
+    const target = key(first.slug), links = await open();
+    const link = (await links.firstSend(target))!;
+    expect(link.state).toBe("same");
+    expect(api.count(isPost("/api/v1/uploads"))).toBe(name === "map.pdf" ? 1 : 2);
+    expect(await (await remote(reader(link.there!))).json()).toMatchObject({ details: { visibility: "private" } });
+    const [, oldest] = await history(link.there!);
+    const answer = await remote(artifact(link.there!) + "/download?version=" + oldest.id);
+    const downloaded = unzipSync(new Uint8Array(await answer.arrayBuffer()));
+    expect(new TextDecoder().decode(downloaded[name === "map.pdf" ? name : "index.html"]) === data).toBe(true);
+    await publish(small, second);
+    expect(await (await open()).send(target)).toMatchObject({ state: "same" });
+    expect(await history(link.there!)).toHaveLength(3);
+  });
+
+it("names the oversized Office file and its maximum before publishing", async () => {
+  const first = await publish(pickedFiles([file("notes.docx", "PK\x03\x04".padEnd(20 * 1024 * 1024))]));
+  api.reset();
+  await expect((await open()).firstSend(key(first.slug))).rejects.toMatchObject({
+    kind: "refused", version: 1, message: expect.stringMatching(/notes\.docx.*maximum.*\d+ bytes/i),
+  });
+  expect(api.count(isPost("/api/v1/publications"))).toBe(0);
 });

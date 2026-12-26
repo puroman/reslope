@@ -99,6 +99,7 @@ async function check(record: RecordOfLink, versions: Version[], ask: Ask, signal
     }
   }
   state(link, count, newest !== link.pair!.there);
+  return site.kind;
 }
 
 type Move = "first" | "send" | "check" | "split";
@@ -111,7 +112,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     throw error;
   });
   let records: RecordOfLink[] = JSON.parse(contents);
-  const running = new Map<string, Promise<Link | undefined>>();
+  const running = new Map<string, { action: Move; accountId: string; work: Promise<Link | undefined> }>();
   let writing = Promise.resolve();
 
   // Each move edits its own copy. Serialize just the replacement of the shared file.
@@ -156,8 +157,9 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       });
       if (record.creating) version = versions.at(-1);
       await findCreation(record, server, signal);
+      let kindThere: Artifact["kind"] | undefined;
       if (link.pair) {
-        await check(record, versions, server, signal);
+        kindThere = await check(record, versions, server, signal);
         await persist();
         if (move === "first" && link.state === "gone-there") {
           delete link.there;
@@ -179,13 +181,16 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       for (const [index, next] of queue.entries()) {
         version = next;
         progress?.(index + 1, queue.length);
-        const { content, capabilities, signature } = await contentOf(mac, here, site.kind, next);
+        // A single page created in parts is a one-file site there. Its next versions must keep that shape.
+        const kind = site.kind === "single" && kindThere === "folder" ? "folder" : site.kind;
+        const { content, capabilities, signature } = await contentOf(mac, here, kind, next);
         const destination = link.pair && { slug: link.there!, expected: link.pair.there };
         const result = await publish(server, accountId, { content, capabilities, version: destination, title: record.creating?.metadata.title },
           record.creating, async job => {
             record.pending = { here: next.id, signature, job };
             await persist();
           }, signal);
+        kindThere = result.kind;
         advance(record, next.id, result);
         link.maySend = true;
         state(link, queue.length - index - 1, false);
@@ -219,9 +224,12 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
 
   function move(action: Move, target: Target, options: SendOptions = {}) {
     const id = key(target), current = running.get(id);
-    if (current) return current;
-    const work = run(action, target, options).finally(() => running.delete(id));
-    running.set(id, work);
+    if (current?.action === action && current.accountId === target.accountId) return current.work;
+    const start = () => run(action, target, options);
+    const work = (current ? current.work.then(start, start) : start()).finally(() => {
+      if (running.get(id)?.work === work) running.delete(id);
+    });
+    running.set(id, { action, accountId: target.accountId, work });
     return work;
   }
 
