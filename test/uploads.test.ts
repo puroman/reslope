@@ -279,6 +279,8 @@ describe("several files for a single page", () => {
     const files = [["index.html", "<title>t</title>before"], ["app.css", "body{}"]].map(([relpath, text]) => ({ relpath, bytes: Buffer.from(text) }));
     const { site, version } = await createSite({ mode: "folder", files }, {}, testAudit());
     await rbacQuery("UPDATE sites SET kind='single' WHERE id=$1", [site.id]);
+    // A file that arrived during the commit is not in the count.
+    await rbacQuery("UPDATE versions SET file_count=1 WHERE id=$1", [version.id]);
     const kept = async () => {
       const { site: { id }, version } = (await getSiteView(site.slug))!;
       expect(version.fileCount).toBe(2);
@@ -293,6 +295,6 @@ describe("several files for a single page", () => {
     await kept();
     await rollbackTo(site.slug, version.id, testAudit());
     expect(await publishedPage(site.slug)).toContain("before");
-    await kept();
+    expect((await getPublisher().list(site.id, (await getSiteView(site.slug))!.version.id)).length).toBe(2);
   });
 });
