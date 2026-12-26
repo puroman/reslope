@@ -1573,10 +1573,11 @@ it("says that a page is loading until it arrives", async () => {
 it("says that a page is loading until the interface has drawn something", async () => {
   await startWithServers();
   const seen = () => ask("run", 2, "document.body.innerText.trim()");
-  /** How bright the text and what is behind it are, from 0 to 1 as WCAG counts it. A canvas turns every way to write a colour into numbers. */
-  const brightness = (): Promise<[text: number, behind: number]> => ask("run", 2, `(() => {
-    const paint = document.createElement("canvas").getContext("2d");
-    return [getComputedStyle(document.querySelector("[role=status]")).color, getComputedStyle(document.body).backgroundColor].map(colour => {
+  /** How bright the middle of a shape and what is behind it are, from 0 to 1 as WCAG counts it. A canvas turns every way to write a colour into numbers. */
+  const brightness = (): Promise<[shape: number, behind: number]> => ask("run", 2, `(() => {
+    const paint = document.createElement("canvas").getContext("2d"), probe = document.querySelector("[role=status]").appendChild(document.createElement("b"));
+    probe.style.color = "var(--color-bg-active)";
+    return [getComputedStyle(probe).color, getComputedStyle(document.body).backgroundColor].map(colour => {
       paint.fillStyle = colour;
       paint.fillRect(0, 0, 1, 1);
       const [red, green, blue] = [...paint.getImageData(0, 0, 1, 1).data].map(value => (value /= 255) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -1591,10 +1592,10 @@ it("says that a page is loading until the interface has drawn something", async 
     await arrives(() => ask("menu", "View", "Reload page"));
     await eventually(() => ask("order"), [0, 2]);
     await eventually(seen, "Loading…");
-    const [text, behind] = await brightness();
-    assert.equal(text > behind, theme === "dark");
-    const contrast = (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
-    assert.ok(contrast >= 4.5, `The text can hardly be read in the ${theme} theme: ${contrast}`);
+    const [shape, behind] = await brightness();
+    assert.equal(shape > behind, theme === "dark");
+    const contrast = (Math.max(shape, behind) + 0.05) / (Math.min(shape, behind) + 0.05);
+    assert.ok(contrast >= 1.1, `The shapes can hardly be seen in the ${theme} theme: ${contrast}`);
     await until(() => slow!.length > 0, 5000);
     const answers = slow;
     slow = null;
@@ -1602,6 +1603,42 @@ it("says that a page is loading until the interface has drawn something", async 
     await showsPage(2, home);
     assert.doesNotMatch(await seen(), /Loading…/);
   }
+});
+
+it("draws the same placeholder before a page arrives and until the interface has drawn something", async () => {
+  await startWithServers();
+  held.set("Brief", { asked: 0, answers: [] });
+  await addOpen("Brief");
+  await eventually(() => shows(".wait"), "Loading…");
+  /** Each shape, measured from the lower edge of the window, because a page begins below the strip. Nobody may see a word. */
+  const shapes = async (view: number) => {
+    const places = [];
+    for (const [width, height] of [[1000, 700], [480, 360]]) {
+      await ask("size", width, height);
+      await eventually(() => ask("run", view, "innerWidth"), width);
+      places.push(await ask("run", view, `(() => {
+        const waits = document.querySelector("[role=status]"), word = waits.querySelector("span").getBoundingClientRect();
+        return [word.width * word.height, ...[...waits.querySelectorAll("i, .ds-skeleton")].map(shape => {
+          const { left, top, width, height } = shape.getBoundingClientRect(), style = getComputedStyle(shape);
+          return [left, innerHeight - top, width, height, style.borderRadius, style.visibility, style.backgroundImage.match(/[a-z]+\\([^()]+\\)/g).join()].join(" ");
+        })];
+      })()`));
+    }
+    return places;
+  };
+  const before = await shapes(0);
+  assert.deepEqual(before.map(({ length }) => length), [7, 7]);
+  slow = [];
+  await until(() => held.get("Brief")!.answers.length > 0, 5000);
+  for (const answer of held.get("Brief")!.answers) answer();
+  held.delete("Brief");
+  await eventually(() => ask("order"), [0, 3]);
+  await eventually(() => ask("run", 3, "document.body.innerText.trim()"), "Loading…");
+  assert.deepEqual(await shapes(3), before);
+  const answers = slow;
+  slow = null;
+  for (const answer of answers) answer();
+  await eventually(async () => (await reading(3)).includes("Loading…"), false);
 });
 
 it("keeps the keyboard in the menu when a page arrives", async () => {

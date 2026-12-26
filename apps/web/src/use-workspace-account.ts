@@ -5,6 +5,9 @@ import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
 import { useUi } from "@reslope/ui/runtime";
 import { sha256Hex } from "./sha256";
 
+/** The desktop app first makes sure that the person has a session, which takes a slow server several answers. */
+const timeLimit = import.meta.env.VITE_DESKTOP ? 30_000 : 10_000;
+
 /** `madeFor` is the digest of the account that the page itself was made for, or null for nobody. Without it the first answer counts. */
 export function useWorkspaceAccount(signInEnabled: boolean, madeFor?: string | null) {
   const { path } = useUi();
@@ -21,7 +24,7 @@ export function useWorkspaceAccount(signInEnabled: boolean, madeFor?: string | n
       const controller = new AbortController();
       pending = controller;
       try {
-        const current = await client.browserAccount({ signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) });
+        const current = await client.browserAccount({ signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeLimit)]) });
         if (controller.signal.aborted) return;
         const digest = current.user && sha256Hex(current.user.id);
         if (known !== undefined && known !== digest) { window.location.reload(); return; }
