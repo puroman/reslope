@@ -132,7 +132,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return saved;
   }
 
-  async function run(move: Move, target: Target, { signal, progress }: SendOptions): Promise<Link | undefined> {
+  async function run(move: Move, target: Target, { signal, progress }: SendOptions, replacing?: string): Promise<Link | undefined> {
     const id = key(target), existing = records.find(item => key(item.link) === id);
     if (existing && existing.link.accountId !== target.accountId) throw Object.assign(new Error("Linked to a different account"), { code: "wrong-account" });
     if (move === "split") { await save(id); return; }
@@ -140,7 +140,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     const { here, baseUrl, accountId } = target;
     const record: RecordOfLink = structuredClone(existing ?? { link: { here, baseUrl, accountId } });
     const { link } = record;
-    const persist = () => save(id, record);
+    // Keep the old link with the new operation key until the replacement is confirmed.
+    const persist = () => save(id, !link.pair && record.creating && existing?.link.pair ? { ...record, link: existing.link } : record);
     const there = forAccount({ baseUrl, accountId });
     const server: Ask = async (path, init) => {
       signal?.throwIfAborted();
@@ -174,11 +175,16 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       let kindThere: Artifact["kind"] | undefined;
       if (link.pair) {
         kindThere = await check(record, versions, server, signal);
+        // A recovered target must never receive the private replacement or inherit its key.
+        if (record.creating && link.state !== "gone-there") {
+          delete record.creating;
+          delete record.pending;
+        }
         if (move === "first" && link.state === "gone-there") {
           delete link.there;
           delete link.pair;
           delete record.pending;
-        } else if (move === "check" || link.state !== "not-sent" || !link.maySend) {
+        } else if (move === "check" || replacing === link.there || link.state !== "not-sent" || !link.maySend) {
           await persist();
           return link;
         }
@@ -223,9 +229,15 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         const why = reason(error);
         if (!why) {
           if (error instanceof UploadProblem) {
+            // A package can fail after creating its artifact, for example while setting metadata.
+            if (record.creating && record.pending?.job) {
+              delete record.pending.job;
+              await findCreation(record, server, signal);
+            }
             delete record.pending;
+            delete record.creating;
             if (link.pair) await persist();
-            else if (error.kind === "refused" || error.kind === "quota") await save(id);
+            else if (error.kind === "refused" || error.kind === "quota") await save(id, existing?.link.pair ? { link: existing.link } : undefined);
             throw Object.assign(error, { version: version?.number });
           }
           throw error;
@@ -242,7 +254,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   function move(action: Move, target: Target, options: SendOptions = {}) {
     const id = key(target), current = running.get(id);
     if (current?.action === action && current.accountId === target.accountId) return current.work;
-    const start = () => run(action, target, options);
+    const prior = action === "first" ? records.find(item => key(item.link) === id)?.link : undefined;
+    const start = () => run(action, target, options, prior?.state === "gone-there" ? prior.there : undefined);
     const work = (current ? current.work.then(start, start) : start()).finally(() => {
       if (running.get(id)?.work === work) running.delete(id);
     });
