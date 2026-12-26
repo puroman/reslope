@@ -332,9 +332,9 @@ for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as c
 
 describe("an artifact with shared data", () => {
   const baseUrl = "https://team.example.test/reslope", first = `${baseUrl}/api/preview/votes~key/`, next = `${baseUrl}/api/preview/votes~key2/`;
-  let composes: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
+  let composes: string[], saves: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
   const open = (to = first, { version = "ver_1", binding = "b1" } = {}) => act(async () => root.render(
-    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
+    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onSave={async name => { saves.push(name); return undefined; }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
       shared={{ baseUrl, slug: "votes", binding, onUnable: () => { unable++; }, send: (address, init) => { asked.push({ address: String(address), signal: init!.signal! }); return new Promise(() => {}); } }} />));
   /** What the app told its page. */
   const heard = () => webView.scripts.map(script => { let message; new Function("artifactPage", script)((each: ToPage) => { message = each; }); return message as unknown as ToPage; });
@@ -342,7 +342,7 @@ describe("an artifact with shared data", () => {
   const loads = () => act(async () => webView.told.onLoad!({} as never));
   const says = (message: FromPage, nonce = start().nonce) => act(async () => webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++ids, ...message }) } } as never));
   const comes = async () => { await open(); await loads(); await says({ op: "shown" }); };
-  beforeEach(() => { [composes, opens, unable, asked, ids] = [[], true, 0, [], 0]; });
+  beforeEach(() => { [composes, saves, opens, unable, asked, ids] = [[], [], true, 0, [], 0]; });
 
   it("tells the library as much as for every other page, and gives it the app's own page once", async () => {
     await draw();
@@ -364,7 +364,7 @@ describe("an artifact with shared data", () => {
     await loads();
     const { nonce, ...rest } = start();
     assert.match(nonce, /^[0-9a-f]{32}$/);
-    assert.deepEqual([rest, webView.scripts.length], [{ address: first, binding: "b1" }, 1]);
+    assert.deepEqual([rest, webView.scripts.length], [{ address: first, binding: "b1", part: 192 * 1024 }, 1]);
     await open(first, { version: "ver_2" });
     await loads();
     assert.notEqual(start().nonce, nonce);
@@ -496,6 +496,16 @@ describe("an artifact with shared data", () => {
     await says({ op: "link", address: link });
     await says({ op: "link", address: link });
     assert.deepEqual(links, [link]);
+  });
+
+  it("asks to save a file only after a tap, which then counts for nothing else", async () => {
+    await comes();
+    const asks = async () => { await says({ op: "save", name: "votes.csv", size: 9 }); return saves.length; };
+    assert.equal(await asks(), 0);
+    await tap();
+    assert.deepEqual([await asks(), await asks()], [1, 1]);
+    await says({ op: "compose", file: "index.html" });
+    assert.deepEqual(composes, []);
   });
 
   it("asks for a comment once for each tap of the last five seconds, whatever came of it", async () => {

@@ -20,7 +20,7 @@ declare global {
 
 const frame = document.querySelector("iframe")!, clock = document.querySelector("i")!;
 const calls = new Map<number, (answer: Answer) => void>();
-let nonce = "", last = 0, address = "", renewed = "", below = false, shown = false;
+let nonce = "", last = 0, address = "", renewed = "", part = 0, below = false, shown = false;
 /** A page of the artifact has begun, and has not loaded yet. */
 let begun = false;
 /** The frame has loaded, and no page of the artifact said that it began. */
@@ -69,10 +69,14 @@ const request = ((asked: string, { body, headers, signal }: RequestInit = {}) =>
 
 const post = (message: object) => frame.contentWindow!.postMessage(message, "*");
 
-/** Asks the app for something that needs a person's tap. */
-const allows = (message: FromPage) => new Promise<boolean>(resolve => {
+/** Asks the app itself for something, and gives the status of its answer. */
+const ask = (message: FromPage) => new Promise<number>((resolve, reject) => {
   const id = tell(message);
-  calls.set(id, answer => { calls.delete(id); resolve("status" in answer && answer.status === 200); });
+  calls.set(id, answer => {
+    calls.delete(id);
+    if ("status" in answer && answer.status) resolve(answer.status);
+    else reject(new TypeError("There was no answer"));
+  });
 });
 
 /** Which page of the artifact the frame shows, as the server's script for comments in it says. Nothing if it has none. */
@@ -93,8 +97,33 @@ const shownFile = () => new Promise<string | undefined>(resolve => {
 /** The app opens its comments for the place that the artifact names. */
 async function compose(target: CommentComposerTarget | undefined, signal: AbortSignal) {
   const file = await shownFile();
-  return file !== undefined && !signal.aborted && allows({ op: "compose", file, target });
+  return file !== undefined && !signal.aborted && await ask({ op: "compose", file, target }) === 200;
 }
+
+/** The last save that the app was asked for. */
+let saving = 0;
+
+/** The app asks the person. The signal comes with every end of the request, so also when the parts are not to follow. */
+function confirmDownload(name: string, size: number, signal: AbortSignal) {
+  const answer = ask({ op: "save", name, size }), id = saving = last;
+  signal.addEventListener("abort", () => tell({ op: "stop", call: id }));
+  return answer.then(status => status === 200);
+}
+
+/** The app gets the file in parts, the next one when it has the one before. It knows from the size which one is the last. */
+async function save(file: Blob) {
+  const id = saving;
+  let status = 202;
+  for (let at = 0; status === 202; at += part) status = await ask({ op: "part", save: id, at, data: await base64(file.slice(at, at + part)) });
+  return status === 200;
+}
+
+const base64 = (bytes: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(bytes);
+});
 
 /** What is behind the clock, and behind a page that has no color itself. */
 function paint(background: string, colorScheme = "") {
@@ -164,10 +193,10 @@ document.addEventListener("securitypolicyviolation", ({ effectiveDirective }) =>
 
 window.artifactPage = message => {
   if ("start" in message) {
-    ({ nonce, address } = message.start);
+    ({ nonce, address, part } = message.start);
     frame.addEventListener("load", onLoad); // before the host's own
     // The app knows the artifact and the version, and takes neither from here.
-    bindArtifactHost(frame, { binding: message.start.binding, slug: "this", versionId: "this", commentComposer: { current: compose } }, request);
+    bindArtifactHost(frame, { binding: message.start.binding, slug: "this", versionId: "this", commentComposer: { current: compose }, confirmDownload, save }, request);
     new ResizeObserver(makeRoom).observe(clock);
     frame.src = address;
   } else if ("renew" in message) {

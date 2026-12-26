@@ -563,6 +563,68 @@ describe("who can open an artifact", () => {
   });
 });
 
+/** The page asks for something after a tap. Gives the status of the app's answer, or nothing without one. */
+async function framed() {
+  uses.v3 = ["db"];
+  await draw();
+  await act(async () => webView.told.onLoad!({} as never));
+  let nonce = "", id = 0;
+  const heard = () => { let last; new Function("artifactPage", webView.scripts.at(-1)!)((said: unknown) => { last = said; }); return last! as { id?: number; status?: number; start: { nonce: string } }; };
+  ({ nonce } = heard().start);
+  const says = (message: object) => act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++id, ...message }) } } as never); await settled(); });
+  await says({ op: "shown" });
+  await act(settled);
+  return async (message: object) => {
+    await touch();
+    await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
+    await says(message);
+    const said = heard();
+    return said.id === id ? said.status : undefined;
+  };
+}
+
+describe("a file that an artifact saves", () => {
+  const question = () => document.querySelector("[role=alertdialog]")?.textContent, file = { op: "save", name: "My votes.csv", size: 2048 };
+  let began: string[], full: boolean;
+  beforeEach(() => {
+    [began, full] = [[], false];
+    world = { beginSave: name => { if (full) throw new Error("No space left"); began.push(name); return { add() {}, keep: async () => true, drop() {} }; } };
+  });
+
+  it("is named with its size in a question, and gets a place only after a yes", async () => {
+    const wants = await framed();
+    await wants(file);
+    assert.equal(question(), "Save this file?This artifact wants to save My votes.csv (2 KB).CancelSave");
+    await press("Cancel");
+    assert.deepEqual([question(), began, webView.scripts.at(-1)!.includes('"status":403')], [undefined, [], true]);
+    await wants({ ...file, name: "b.csv" });
+    await press("Save");
+    assert.deepEqual([question(), began, webView.scripts.at(-1)!.includes('"status":200')], [undefined, ["b.csv"], true]);
+  });
+
+  it("is not asked about over something that is open, and nothing opens over the question", async () => {
+    discussion = sampleComments();
+    const wants = await framed(), compose = { op: "compose", file: "index.html" };
+    assert.deepEqual([await wants(compose), await wants(file), question()], [200, 403, undefined]);
+    await press("Close");
+    await wants(file);
+    assert.ok(question());
+    assert.equal(await wants(compose), undefined);
+    assert.ok(!document.querySelector("[role=dialog]"));
+  });
+
+  it("goes with its page, and says so if the phone has no room", async () => {
+    const wants = await framed();
+    full = true;
+    await wants(file);
+    await press("Save");
+    assert.ok(!webView.scripts.at(-1)!.includes("status"));
+    await wants(file);
+    await act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); });
+    assert.deepEqual([question(), began], [undefined, []]);
+  });
+});
+
 describe("the comments of an artifact", () => {
   const sheet = () => document.querySelector("[role=dialog]")?.textContent;
   /** The page, and what the server says about its comments. */
@@ -586,20 +648,7 @@ describe("the comments of an artifact", () => {
 
   it("open for a place that the page names after a tap, and not over something else that is open", async () => {
     discussion = sampleComments();
-    uses.v3 = ["db"];
-    await draw();
-    await act(async () => webView.told.onLoad!({} as never));
-    let nonce = "", id = 0;
-    new Function("artifactPage", webView.scripts.at(-1)!)((said: { start: { nonce: string } }) => { ({ nonce } = said.start); });
-    const says = (message: object) => act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++id, ...message }) } } as never); await settled(); });
-    await says({ op: "shown" });
-    await act(settled);
-    const asks = async () => {
-      await touch();
-      await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
-      await says({ op: "compose", file: "index.html", target: { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: "By product" }, viewport: { width: 390, height: 700 } } });
-      return webView.scripts.at(-1)!.includes(`{"id":${id},"status":200}`);
-    };
+    const wants = await framed(), asks = async () => (await wants({ op: "compose", file: "index.html", target: { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: "By product" }, viewport: { width: 390, height: 700 } } })) === 200;
     const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
     assert.equal(await asks(), true);
     for (let each = 0; each < 20 && !sheet().includes("By product"); each++) await act(settled);
