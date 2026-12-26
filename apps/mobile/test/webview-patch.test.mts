@@ -56,7 +56,7 @@ it("keeps the main frame to the host and the folder of its address", async () =>
 });
 
 it("gives the way to the app to no page but the app's own", async () => {
-  const android = "android/src/main/java/com/reactnativecommunity/webview", all = (await readdir(join(library, android))).filter(file => /\.(kt|java)$/.test(file));
+  const android = "android/src/main/java/com/reactnativecommunity/webview", all = (await readdir(join(library, android))).filter(file => /\.(kt|java)$/.test(file)).sort();
   const sources = new Map(await Promise.all(all.map(async file => [file, await readFile(join(library, android, file), "utf8")] as const)));
   const inside = (what: string) => [...sources].flatMap(([file, text]) => text.split(what).slice(1).map(() => file));
   // The library's own way reaches every frame. It is still written there, and nothing calls it.
