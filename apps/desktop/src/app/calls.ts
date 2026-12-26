@@ -1,6 +1,8 @@
 import { names, type Access, type Agent } from "../agents/names";
 import type { Problem } from "../servers/check";
 import type { Choice, LocalState } from "../local/watch";
+import type { MoveView } from "../links/moves";
+import type { Act } from "./move";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
 import type { Unread } from "../unread";
@@ -50,6 +52,8 @@ export interface State {
   here?: Exclude<LocalState, { is: "running" }> | { is: "running"; since: number };
   /** What the app knows about newer versions of itself. Missing where nothing can look for them. */
   updates?: Updates;
+  /** The window about Get and Send of one artifact, while it is open. */
+  move?: MoveView;
   /** The name of the password store on Linux. */
   keychain?: string;
 }
@@ -110,7 +114,11 @@ export interface Calls {
   copyAddress(): Promise<void>;
   /** Ends the sign-in on the screen. Nothing listens for the browser any more. */
   stopSignIn(): Promise<void>;
+  /** Presses in the window about Get and Send. `value` is the account for "new" and "send", or the row for "pick", and otherwise empty. `state` is the one that the button of a Send was drawn for. */
+  move(act: Act, value: string, state: string): Promise<void>;
 }
+
+const acts: readonly Act[] = ["new", "send", "stop", "compare", "pick", "split", "open", "file", "close"];
 
 export interface Bridge extends Calls {
   onState(listener: (state: State) => void): void;
@@ -127,6 +135,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  move: [value => acts.includes(value as Act), id, id],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

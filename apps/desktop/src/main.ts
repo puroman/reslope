@@ -11,6 +11,8 @@ import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
+import { createLinks, type Link } from "./links";
+import { createMoves } from "./links/moves";
 import { listen } from "./listener";
 import { spaceOf } from "./local/space";
 import { createLocal, here, keepNamesHere, partition as herePartition } from "./local";
@@ -91,6 +93,17 @@ async function start() {
   }) : null;
   const hereRuns = () => local?.state().is === "running", hereAnswers = () => !!local?.answers();
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
+
+  const isSignedIn = async (id: string) => !cleanUp.get(id) && !expired.has(id) && await secrets.has(id);
+  /** Get and Send. It asks each server as the account that the link names, for as long as that account is signed in. */
+  const asAccount = ({ baseUrl, accountId }: { baseUrl: string; accountId: string }) => async (address: string, init?: RequestInit) => {
+    const place = (await places()).find(place => place.baseUrl === baseUrl && place.accountId === accountId);
+    if (!place?.signedIn) throw new RequestError({ ok: false, reason: "signed-out" });
+    return requests.fetchFor(place.id)(address, init);
+  };
+  const places = async () => Promise.all((await servers.kept.list()).flatMap(({ id, baseUrl, label, account }) => account.subject && cleanUp.get(id) !== "remove" ? [{ id, baseUrl, server: label, accountId: account.subject, account: nameOf(account) ?? "" }] : [])
+    .map(async place => ({ ...place, signedIn: await isSignedIn(place.id) })));
+  const moves = local ? createMoves({ open: () => createLinks(local.folder, local.fetch, asAccount), library: local.fetch, server: asAccount, places, changed: () => void state().then(ownView.sendState) }) : null;
 
   const views = new Map<string, ServerView>();
   const troubles = new Map<string, Trouble>();
@@ -243,6 +256,24 @@ async function start() {
       if (address) clipboard.writeText(address);
     },
     stopSignIn: async () => stopSignIn(),
+    move: async (act, value, state) => {
+      switch (act) {
+        case "new":
+        case "send": return moves?.send(act, state as Link["state"] || undefined, value || undefined);
+        case "stop": return moves?.stop();
+        case "compare": return moves?.compare();
+        case "pick": return moves?.pick(value ? Number(value) : undefined);
+        case "split": return moves?.split();
+        case "close": return moves?.close();
+        case "file": if (local) shell.showItemInFolder(join(local.folder, "links.json")); return;
+        case "open": {
+          const to = moves?.there();
+          if (!to?.id || !await servers.open(to.id)) return;
+          await update();
+          views.get(to.id)?.show(to.there);
+        }
+      }
+    },
   });
   function stopSignIn() {
     signIns++;
@@ -415,11 +446,11 @@ async function start() {
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
-      const signedIn = person ? !cleanUp.get(id) && !expired.has(id) && await secrets.has(id) : undefined;
+      const signedIn = person ? await isSignedIn(id) : undefined;
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(),
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined,
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
@@ -472,6 +503,8 @@ async function start() {
 
   /** The library on this computer has started, stopped or come a step further. */
   async function hereChanged() {
+    if (hereRuns()) moves?.start();
+    else moves?.libraryStopped();
     if (hereRuns()) {
       // The page can have found out that nothing answers, or that its session is lost.
       if (!["loading", undefined].includes(troubles.get(here))) void views.get(here)?.retry();
@@ -515,6 +548,7 @@ async function start() {
     const current = await servers.current(), kept = !!current && !!await servers.kept.get(current.id);
     if (window.isDestroyed()) return;
     onHere = current?.id === here;
+    if (!onHere) moves?.close();
     if (onHere && local?.state().is === "off") void local.start();
     // Nothing waits from here until the view is in `views`. Else two updates at once would open the server twice.
     if (current && !views.has(current.id) && !(onHere && !hereRuns())) {
@@ -530,6 +564,9 @@ async function start() {
           if (server.view === front()) ownView.show("sign-in");
         },
         switchAccount: () => { if (server.view === front() && id !== here) ownView.show("switch-account"); },
+        move: artifact => {
+          if (server.view === front() && id === here) void askMove(artifact);
+        },
         openHere: address => openHere(address, () => server.view === front()),
         onSidebar: () => {
           if (views.get(id) !== server || server.view !== shown) return;
@@ -580,6 +617,12 @@ async function start() {
     ownView.sendState(await state());
     // Also about the account that the person has just left, and may have read in.
     void unread.look(true);
+  }
+
+  /** Without any account there is nothing to choose, so the person first adds a server. */
+  async function askMove(artifact: string) {
+    if ((await places()).length) await moves?.show(artifact);
+    else ownView.show("add");
   }
 
   /** Opens an artifact of a server in the list, for an account that is signed in if there is one. If the page with the link is not in front any more, nothing opens, also not in the browser. */
@@ -775,6 +818,7 @@ async function start() {
   ownView.view.webContents.on("render-process-gone", () => setTimeout(async () => {
     if (window.isDestroyed()) return;
     covered = false;
+    moves?.close();
     flow.stop();
     await ownView.load();
     arrange();
@@ -829,6 +873,7 @@ async function start() {
   app.on("will-quit", event => {
     if (finished) return;
     event.preventDefault();
+    if (moves) void leave("moves", moves.end());
     // The library has a limit of its own.
     void Promise.all([Promise.race([Promise.all(leaving.values()), new Promise(done => setTimeout(done, 3000))]), local?.stop()]).then(() => setImmediate(() => {
       // One step later, because Electron ignores this while it still handles a quit that a signal of the system started.
