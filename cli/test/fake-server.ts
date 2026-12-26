@@ -306,6 +306,11 @@ export class Library {
     grant.token = this.token(email ?? "");
     if (email === null) this.tokens.set(grant.token, { id: this.loginId, email });
     if (grant.name) this.tokens.get(grant.token)!.name = grant.name;
+    if (grant.scopes?.join() === "read") {
+      const access = this.givenScopes ? "full" : "read";
+      this.tokens.get(grant.token)!.access = access;
+      return json({ user: { email }, status: "approved", token: grant.token, access, scopes: [], expiresAt: null });
+    }
     const scopes = grant.scopes && (this.givenScopes ?? grant.scopes), expiresAt = scopes?.length ? Date.now() + 30 * DAY_MS : null;
     if (scopes?.length) Object.assign(this.tokens.get(grant.token)!, { scopes, expiresAt });
     return json({ user: { email }, status: "approved", token: grant.token, scopes: scopes ?? [], expiresAt });

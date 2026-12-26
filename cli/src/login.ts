@@ -1,8 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { ApiError, type DevicePoll, type DeviceStart, type ReslopeClient } from "./client.js";
+import { ApiError, type DeviceApproval, type DevicePoll, type DeviceStart, type ReslopeClient } from "./client.js";
 import { renewed, type Forgotten } from "./accounts.js";
 import type { Session } from "./cli.js";
 import { t } from "./i18n.js";
+import { CliError, EXIT } from "./outcome.js";
 
 /** Where a person ends tokens in the browser. */
 export const tokensPage = (baseUrl: string) => baseUrl + "/account?tab=tokens";
@@ -16,6 +17,8 @@ export interface LoginWaitOptions {
   identify?: (token: string) => Promise<string | undefined>;
   /** Gets the extra powers that are forgotten here because another or an unknown person signed in. */
   gone?: Forgotten[];
+  /** The token has to be one that can only read. */
+  readOnly?: boolean;
   /** Ends a new token on the server when it cannot be stored here. */
   end?: (token: string) => Promise<boolean>;
 }
@@ -39,6 +42,15 @@ export async function interruptible<T>({ err }: Pick<Session, "err">, baseUrl: s
   process.once("SIGINT", stop);
   try { return await work(); }
   finally { process.off("SIGINT", stop); }
+}
+
+/** What asks for a token that can only read. An older server would give one with full access, so this stops before the browser opens. */
+export async function readRequest(c: ReslopeClient, name: string) {
+  if (!(await c.features()).includes("token-read")) throw new CliError(t("{base} cannot give a token that can only read: its version is too old. Nothing was asked for.", { base: c.baseUrl }), EXIT.failed, { code: "not_supported" });
+  return { name, scopes: ["read"] };
+}
+export function checkReads({ access }: DeviceApproval) {
+  if (access !== "read") throw new CliError("The server did not give a token that can only read.", EXIT.failed, { code: "other_access" });
 }
 
 export const loginStart = (client: ReslopeClient) => client.deviceStart();
@@ -78,9 +90,13 @@ export async function loginWait(client: ReslopeClient, start: DeviceStart, optio
   const reply = await approval(client, start, options);
   const email = reply.user?.email;
   const id = await options.identify?.(reply.token).catch(() => undefined);
-  const { connection, earlier } = await renewed(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email }, options.gone).catch(async (error: Error) => {
+  const store = async () => {
+    if (options.readOnly) checkReads(reply);
+    return renewed(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email }, options.gone, options.readOnly);
+  };
+  const { connection, earlier } = await store().catch(async (error: Error) => {
     throw new Error(error.message + "\n" + (await options.end?.(reply.token) ? t("The sign-in could not be stored, so the new token was ended.")
       : t("The sign-in could not be stored, and the new token may still work on the server. End it in the browser: {page}", { page: tokensPage(client.baseUrl) })), { cause: error });
   });
-  return { token: reply.token, email, connection, earlier };
+  return { token: reply.token, email, access: reply.access ?? "full", connection, earlier };
 }
