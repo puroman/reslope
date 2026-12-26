@@ -1596,7 +1596,7 @@ Every command follows this table.
 | 0 | Done | |
 | 1 | Failed. Also: not found, or not allowed | Read the message |
 | 2 | Wrong usage | Change the command |
-| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN` |
+| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN`. For `token_not_admitted`: ask an administrator of the server |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found, only from `admin diff` and `versions diff`. A result, so no error is printed | Read the differences |
