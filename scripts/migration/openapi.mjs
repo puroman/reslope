@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { findAnswerSchema, findRequestSchema, grepAnswerSchema, grepRecoveryErrorSchema, grepRequestSchema, patchAnswerSchema, patchRecoveryErrorSchema, patchRequestSchema, readAnswerSchema, readRequestSchema, retrievalErrorSchema } from "@reslope/contracts/retrieval";
 import { connectorsSchema } from "@reslope/contracts/capabilities";
+import { answersOldNames, KEPT, NEW_NAMES, takesOldNames } from "@reslope/contracts/api-names";
 import { artifactStatusSchema, lifecycleChangeSchema } from "@reslope/contracts/artifact-status";
 import { z } from "zod";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -162,6 +163,42 @@ document.paths["/api/v1/artifacts/{slug}/text"] = {
 const wait = { description: "Seconds to wait before the next try. Missing if waiting alone does not help.", schema: { type: "integer", minimum: 1 } };
 for (const path of Object.values(document.paths)) for (const { responses } of Object.values(path)) {
   if (responses?.[429]) responses[429] = { ...responses[429], headers: { "Retry-After": wait, ...responses[429].headers } };
+}
+// Answers have the old and the new names, and requests take either.
+const schemaOf = schema => schema.$ref ? document.components.schemas[schema.$ref.split("/").pop()] : schema;
+const renamed = new Set();
+function describeNames(schema, asked) {
+  if (!schema || typeof schema !== "object" || renamed.has(schema)) return;
+  if (schema.$ref) return schema.$ref.startsWith("#/components/schemas/") ? describeNames(schemaOf(schema), asked) : undefined;
+  renamed.add(schema);
+  for (const [name, field] of Object.entries(schema.properties ?? {})) {
+    if (!asked && !KEPT.includes(name)) describeNames(field, asked);
+    const next = Object.hasOwn(NEW_NAMES, name) && NEW_NAMES[name];
+    if (!next || schema.properties[next]) continue;
+    schema.properties[next] = field;
+    schema.properties[name] = { ...field, deprecated: true };
+    if (!schema.required?.includes(name)) continue;
+    if (!asked) schema.required.push(next);
+    else {
+      const needed = schema.required.filter(each => each !== name);
+      if (needed.length) schema.required = needed;
+      else delete schema.required;
+      schema.anyOf = [{ required: [next] }, { required: [name] }];
+    }
+  }
+  if (asked) return;
+  for (const part of [schema.items, schema.additionalProperties, ...schema.oneOf ?? [], ...schema.anyOf ?? [], ...schema.allOf ?? []]) describeNames(part, asked);
+}
+for (const [path, operations] of Object.entries(document.paths)) for (const operation of Object.values(operations)) {
+  const example = path.replace(/\{[^}]+\}/g, "x"), json = place => place?.content?.["application/json"]?.schema;
+  if (takesOldNames(example)) {
+    if (json(operation.requestBody)) describeNames(json(operation.requestBody), true);
+    for (const old of operation.parameters?.filter(each => each.in === "query" && NEW_NAMES[each.name]) ?? []) {
+      operation.parameters.push({ ...old, name: NEW_NAMES[old.name] });
+      old.deprecated = true;
+    }
+  }
+  if (answersOldNames(example)) for (const [status, answer] of Object.entries(operation.responses ?? {})) if (/^2/.test(status)) describeNames(json(answer), false);
 }
 const output = JSON.stringify(document, null, 2) + "\n";
 // Tests import the description and must not write the file that others read at the same time.
