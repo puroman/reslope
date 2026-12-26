@@ -11,7 +11,7 @@ const PAGES = 60;
 const OLDER = "delete Uint8Array.prototype.toHex; delete Uint8Array.fromBase64; delete Map.prototype.getOrInsertComputed; delete Math.sumPrecise;\n";
 
 describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
-  let browser: Browser, server: Server, origin: string, page: Page, stuck: boolean, older: boolean;
+  let browser: Browser, server: Server, origin: string, page: Page, stuck: boolean, older: boolean, linked: Uint8Array | undefined;
 
   beforeAll(async () => {
     const pdf = buildCommentPdf(PAGES);
@@ -28,7 +28,7 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
       } else if (pathname === "/app/") {
         response.setHeader("Content-Type", "text/html");
         response.end(refreshDocumentWrapper("", new TextDecoder().decode(viewer.bytes), false, true)!.replace("<head>", '<head><base href="/doc/">'));
-      } else if (pathname === "/doc/original/Report.pdf") response.end(pdf);
+      } else if (pathname === "/doc/original/Report.pdf") response.end(linked ?? pdf);
       else if (pathname.startsWith("/vendor/pdfjs/")) {
         if (stuck) return;
         response.setHeader("Content-Type", "text/javascript");
@@ -47,6 +47,7 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
   });
   beforeEach(async () => {
     stuck = older = false;
+    linked = undefined;
     page = await browser.newPage();
     page.setDefaultTimeout(15_000);
     await page.setViewport({ width: 1280, height: 800 });
@@ -126,6 +127,26 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     expect(await page.$eval("#errtitle", title => title.textContent)).toBe("Still loading");
     expect(await page.$eval("#errmsg", text => text.textContent)).toContain("You can download the original");
     expect(await page.$eval("#err a", link => link.getAttribute("href"))).toBe("original/Report.pdf?__artifact_download=1");
+  });
+
+  it.each([[0, [60, 72, 140, 30], [612, 792]], [90, [690, 60, 30, 140], [792, 612]]] as const)("opens the links of a page turned by %i degrees", async (rotation, box, [wide, high]) => {
+    linked = buildCommentPdf(5, rotation, [["60 690 200 720", "https://example.org/a?b=1"], ["60 600 200 630", 4], ["60 500 200 530", "mailto:ada@example.org"], ["60 400 200 430", "javascript:alert\\(1\\)"]]);
+    await open();
+    await page.waitForSelector("button.link");
+    expect(await page.$$eval(".link", all => all.map(link => [link.tagName, link.getAttribute("href"), link.getAttribute("rel"), link.ariaLabel]))).toEqual([["A", "https://example.org/a?b=1", "noopener noreferrer", "Page 1 of 5"], ["BUTTON", null, null, "Go to another place in this document"]]);
+    const [placed, hit] = await page.$eval("a.link", (link, w, h) => {
+      const sheet = document.querySelector("#stage canvas")!.getBoundingClientRect(), { left, top, width, height } = link.getBoundingClientRect(), scale = [w / sheet.width, h / sheet.height];
+      return [[(left - sheet.left) * scale[0], (top - sheet.top) * scale[1], width * scale[0], height * scale[1]].map(Math.round), document.elementFromPoint(left + width / 2, top + height / 2) === link];
+    }, wide, high);
+    expect(placed).toEqual(box);
+    expect(hit).toBe(true);
+    await page.click("button.link");
+    // The place is 400 points above the lower edge of page 4, or as far from the edge that turning put on top.
+    const offset = () => page.evaluate(() => {
+      const sheet = document.querySelectorAll("#stage canvas")[3].getBoundingClientRect();
+      return Math.round(100 * (document.querySelector(".bar")!.getBoundingClientRect().bottom + 12 - sheet.top) / sheet.height);
+    });
+    await expect.poll(offset).toBe(rotation ? 0 : 49);
   });
 
   it("shows one page at a time in the presentation and returns with Escape or Exit", async () => {

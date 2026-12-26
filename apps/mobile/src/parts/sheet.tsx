@@ -1,6 +1,6 @@
 import { BottomSheet, Button, Host, HStack, Image, Menu, RNHostView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import { accessibilityAddTraits, accessibilityLabel, buttonBorderShape, buttonStyle, controlSize, disabled, font, foregroundStyle, frame, ignoreSafeArea, lineLimit, menuOrder, menuStyle, padding, presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, type PresentationDetent } from "@expo/ui/swift-ui/modifiers";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Dimensions, Keyboard, Platform, ScrollView, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
@@ -32,7 +32,7 @@ export interface SheetProps {
 }
 
 /** What scrolls in a resizable sheet. A list with nothing below it goes on to the edge of the sheet. */
-export function SheetScroll({ footer = false, ...props }: ScrollViewProps & { footer?: boolean }) {
+export function SheetScroll({ footer = false, ...props }: ScrollViewProps & { footer?: boolean; ref?: Ref<ComponentRef<typeof ScrollView>> }) {
   const { bottom } = useSafeAreaInsets();
   return <ScrollView className="absolute inset-0" contentContainerStyle={footer ? undefined : { paddingBottom: bottom }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" {...props} />;
 }

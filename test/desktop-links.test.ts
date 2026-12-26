@@ -251,7 +251,7 @@ it("never rebases a move across an explicit conflict, even when the new bytes ma
 
 it.each(["different bytes", "different capabilities", "not adjacent"])("does not accept a false match after a lost answer (%s)", async difference => {
   const { links, first, other, target } = await pair();
-  await publish(page("Next"), first);
+  const next = await publish(page("Next"), first);
   const there = remote;
   let lost = false;
   remote = async (url, init) => {
@@ -268,7 +268,11 @@ it.each(["different bytes", "different capabilities", "not adjacent"])("does not
   const [{ id }] = await history(other.slug);
   await publish(page(difference === "different bytes" ? "Else" : "Next"), { slug: other.slug, versionId: id },
     difference === "different capabilities" ? caps : undefined, remote);
-  expect(await (await open()).send(target)).toMatchObject({ state: "both-changed", pair: { here: first.versionId } });
+  // Next to its parent it is ours, also below somebody else's version with the same bytes.
+  const arrived = difference === "not adjacent";
+  expect(await (await open()).send(target)).toMatchObject(arrived
+    ? { state: "newer-there", pair: { here: next.versionId, there: id } }
+    : { state: "both-changed", pair: { here: first.versionId } });
 });
 
 it("does not lose another link during a simultaneous save or store the session", async () => {
@@ -1536,4 +1540,91 @@ it("sends no further version once it is closed", async () => {
   expect(await history(link.there!)).toHaveLength(1);
   expect(await next.send(target)).toMatchObject({ state: "same" });
   expect(await history(link.there!)).toHaveLength(2);
+});
+
+it.each(["send", "keep", "take"] as const)("does not %s with a newer version here than the person saw", async choice => {
+  const { links, first, target, other } = await pair();
+  const shown = await publish(page("Shown"), first);
+  const theirs = choice === "send" ? undefined : await publish(page("Theirs"), other, undefined, remote);
+  const press = (seenHere?: string) => choice === "send" ? links.send(target, { seenHere })
+    : choice === "keep" ? links.keepMine(target, theirs!.versionId, { seenHere }) : links.takeTheirs(target, theirs!.versionId, { seenHere });
+  expect(await links.check(target)).toMatchObject({ notSent: 1, latestHere: shown.versionId });
+  const unseen = await publish(page("Unseen"), shown);
+  api.reset();
+  const now = await press(shown.versionId);
+  expect(now).toMatchObject({ state: theirs ? "both-changed" : "not-sent", notSent: 2, latestHere: unseen.versionId });
+  expect((await open()).list(first.slug)[0]).toEqual(now);
+  expect(api.log.every(item => item.method === "GET")).toBe(true);
+  expect(await press(now!.latestHere)).toMatchObject({ state: "same", latestHere: (await last(first.slug)).versionId });
+});
+
+it("does not start a first Send with a newer version here than the person saw", async () => {
+  const shown = await publish(page("Shown")), target = key(shown.slug), links = await open();
+  const unseen = await publish(page("Unseen"), shown);
+  api.reset();
+  expect(await links.firstSend(target, { seenHere: shown.versionId })).toBeUndefined();
+  expect(links.list(shown.slug)).toEqual([]);
+  expect(api.log.every(item => item.method === "GET")).toBe(true);
+  expect(await links.firstSend(target, { seenHere: unseen.versionId })).toMatchObject({ state: "same", latestHere: unseen.versionId });
+});
+
+it("does not replace a gone artifact with a newer version here than the person saw", async () => {
+  const { links, first, other, target } = await pair(), there = remote;
+  remote = async (url, init) => String(url).includes(artifact(other.slug)) ? Response.json({}, { status: 404 }) : there(url, init);
+  const { latestHere } = (await links.check(target))!;
+  const unseen = await publish(page("Unseen"), first);
+  api.reset();
+  expect(await links.firstSend(target, { seenHere: latestHere })).toMatchObject({ state: "gone-there", there: other.slug, latestHere: unseen.versionId });
+  expect(api.log.every(item => item.method === "GET")).toBe(true);
+  expect(await links.firstSend(target, { seenHere: unseen.versionId })).toMatchObject({ state: "same" });
+});
+
+it("keeps the number and the newest version of one comparison together when the server does not answer", async () => {
+  const { links, first, target } = await pair(), there = remote;
+  const shown = await publish(page("Shown"), first);
+  await links.check(target);
+  await publish(page("Unseen"), shown);
+  remote = async () => { throw new RequestError({ ok: false, reason: "offline" }); };
+  expect(await links.check(target)).toMatchObject({ notChecked: "offline", notSent: 1, latestHere: shown.versionId });
+  remote = there;
+  expect(await links.send(target, { seenHere: shown.versionId })).toMatchObject({ state: "not-sent", notSent: 2 });
+});
+
+it.each([1, 2])("finds a kept version below a newer one of a colleague (%i unsent)", async unsent => {
+  const { links, first, target, other } = await pair();
+  let mine = await publish(page("Mine 1"), first);
+  if (unsent === 2) mine = await publish(page("Mine 2"), mine);
+  const theirs = await publish(page("Theirs"), other, undefined, remote);
+  await links.check(target);
+  const back = cutServer(/versions/);
+  expect(await links.keepMine(target, theirs.versionId)).toMatchObject({ state: "both-changed", notChecked: "offline" });
+  back();
+  const newer = await publish(page("Theirs again"), await last(other.slug, remote), undefined, remote);
+  const link = (await links.check(target))!;
+  // The colleague's version is always still to be seen.
+  expect(link).toMatchObject({ state: unsent === 2 ? "both-changed" : "newer-there", notSent: unsent - 1, latestThere: newer.versionId });
+  if (unsent === 2) expect((await links.keepMine(target, newer.versionId))?.state).toBe("same");
+  expect((await contents(remote, other.slug)).versions.map(({ files }) => new TextDecoder().decode(Object.values(files)[0]).match(/<title>(.*?)</)![1]))
+    .toEqual([...unsent === 2 ? ["Mine 2"] : [], "Theirs again", "Mine 1", "Theirs", "One"]);
+  expect(mine.versionId).toBe((await last(first.slug)).versionId);
+});
+
+it("makes one separate copy when the first request for it arrives after a check", async () => {
+  const { target, theirs } = await diverge(), here = local;
+  let late: (() => Promise<unknown>) | undefined;
+  local = async (url, init) => {
+    if (late || init?.method !== "POST" || !/publications$/.test(String(url))) return here(url, init);
+    late = () => here(url, init);
+    throw new RequestError({ ok: false, reason: "offline" }, true);
+  };
+  await expect((await open()).takeTheirs(target, theirs.versionId)).rejects.toThrow();
+  expect((await (await open()).check(target))?.state).toBe("both-changed");
+  await late!();
+  const before = await api.publishedTitles();
+  expect(before.filter(title => title.endsWith("(my version)"))).toHaveLength(1);
+  const link = (await (await open()).takeTheirs(target, theirs.versionId))!;
+  expect(link.state).toBe("same");
+  expect(await textOf(link.savedHere!)).toContain("My latest");
+  expect(await api.publishedTitles()).toHaveLength(before.length);
+  expect(await journal()).not.toHaveProperty("late");
 });
