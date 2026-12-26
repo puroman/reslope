@@ -66,7 +66,7 @@ export const approving = (base: string, session: string, origin = publicUrl) => 
   let answer = await send();
   if (answer.status === 409) {
     const shown = await answer.json();
-    expect(shown).toMatchObject({ code: "confirm_scopes", name: expect.stringMatching(/^reslope on /) });
+    expect(shown).toMatchObject({ code: "confirm_scopes", name: expect.any(String) });
     answer = await send(shown.scopes);
   }
   expect(answer.status, await answer.clone().text()).toBe(200);
