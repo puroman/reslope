@@ -7906,6 +7906,7 @@
                       "string",
                       "null"
                     ],
+                    "minLength": 1,
                     "description": "Null is your entire collection."
                   },
                   "enabled": {
