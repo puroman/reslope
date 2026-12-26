@@ -334,7 +334,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       <div className="fs-stage">
         {preview}
         {lost && <div className="absolute inset-0 grid place-items-center bg-background p-4">
-          <Banner again={() => setFrameGeneration(n => n + 1)}>{t("Could not load the artifact.")}</Banner>
+          {lost === "missing" && previewFile
+            ? <Banner tone="danger" announce="assertive" actions={<ButtonLink component={VersionLink} href={isLive ? route : versionHref(selectedVersion)} size="sm">{t("Open the start page")}</ButtonLink>}>
+                <span className="wrap-anywhere">{t("This artifact has no page {file}.", { file: previewFile })}</span></Banner>
+            : <Banner again={() => setFrameGeneration(n => n + 1)}>{t("Could not load the artifact.")}</Banner>}
         </div>}
       </div>
     </div>

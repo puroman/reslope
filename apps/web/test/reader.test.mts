@@ -455,6 +455,17 @@ test("the menu opens right after a version was chosen on a phone", async t => {
   }
 });
 
+test("the reader names a page that the artifact does not have and leads to its start", async t => {
+  const { page, open } = await start(t);
+  await page.setViewport({ width: 320, height: 568 });
+  await open("/s/q3/missing.html", "owner");
+  await page.waitForSelector(".fs-stage [role=alert]");
+  assert.equal(await page.$eval(".fs-stage .ds-banner", node => (node as HTMLElement).innerText.replace(/\s+/g, " ")), "This artifact has no page missing.html. Open the start page");
+  await page.locator(".fs-stage .ds-banner a").click();
+  await page.waitForFunction(() => location.pathname === "/s/q3");
+  await page.waitForSelector(".fs-stage [role=alert]", { hidden: true });
+});
+
 test("old addresses open the plain reader and keep the share link", async t => {
   const { page, open } = await start(t);
   for (const address of ["/s/q3?panel=data", "/s/q3?presentation=1", "/v/reader-share?presentation=1"]) {

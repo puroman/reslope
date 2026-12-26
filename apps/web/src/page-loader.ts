@@ -10,6 +10,9 @@ import { loginPath, mountedPath } from "./paths";
 import { READER_NAVIGATION_HEADER, type PageName, type Presentation, type ShellPage } from "./presentation";
 import { sha256Hex } from "./sha256";
 
+/** Gives every heading an address of its own, made from its words. */
+const withAnchors = (html: string) => html.replace(/<h([23])>(.*?)<\/h\1>/g, (_, level: string, words: string) =>
+  `<h${level} id="${words.replace(/<[^>]*>|&[^;]+;/g, "").toLowerCase().match(/[a-z0-9]+/g)?.join("-") ?? ""}">${words}</h${level}>`);
 function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & { folder: string; sharing: "all"; scope: "feed" | "pinned" | "owned" | "collab" | "public" } {
   const rawScope = params.get("scope") ?? params.get("tab");
   const scope = rawScope === "owned" || rawScope === "pinned" || rawScope === "collab" || rawScope === "public" ? rawScope : "feed";
@@ -98,7 +101,7 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
           apiClient.browserAccount(browser), apiClient.instance(signal).catch(() => undefined),
           page === "agent-setup" ? { page }
             : apiClient.publishingGuide(origin, signal).then(async markdown => ({
-                page, html: await marked.parse(parseSkillText(markdown).body),
+                page, html: withAnchors(await marked.parse(parseSkillText(markdown).body)),
               })),
         ]);
         return data<ShellPage>({ ...guide, base, locale, account, instance, canonicalUrl }, { headers });
