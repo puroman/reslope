@@ -342,11 +342,11 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
       const { id: userId } = await addUser(), id = createId("session");
       const device = { deviceCode: createId("dev"), userCode: createId("code"), createdAt: now, expiresAt: later };
       await store.insertDeviceGrant(device);
+      expect(await store.approveDeviceGrant(device.userCode, userId, now)).toBe(true);
       await store.setUserDisabled(userId, now, "Left");
       const session = { id, userId, expiresAt: later, absoluteExpiresAt: later };
       await expect(store.createSession(session)).rejects.toMatchObject({ statusCode: 401 });
       await expect(addToken(userId)).rejects.toMatchObject({ statusCode: 401 });
-      expect(await store.approveDeviceGrant(device.userCode, userId, now)).toBe(true);
       expect(await store.redeemDeviceGrant(device.deviceCode, { id: createId("pub"), name: "Agent" }, now)).toBeNull();
       expect(await store.getSession(id)).toBeNull();
       expect(await store.listPublishTokens(userId)).toEqual([]);
