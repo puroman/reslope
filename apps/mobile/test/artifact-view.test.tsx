@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
 import type { WebViewProps } from "react-native-webview";
+import { pageAround, type FromPage, type ToPage } from "../src/artifact-bridge.ts";
 import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
 import { setAllowsHttp } from "../src/settings.ts";
 
@@ -328,3 +329,135 @@ for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as c
     assert.deepEqual([stops, webView.made], [1, 2]);
   });
 }
+
+describe("an artifact with shared data", () => {
+  const baseUrl = "https://team.example.test/reslope", first = `${baseUrl}/api/preview/votes~key/`, next = `${baseUrl}/api/preview/votes~key2/`;
+  let unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
+  const open = (to = first, { version = "ver_1", binding = "b1" } = {}) => act(async () => root.render(
+    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
+      shared={{ baseUrl, slug: "votes", binding, onUnable: () => { unable++; }, send: (address, init) => { asked.push({ address: String(address), signal: init!.signal! }); return new Promise(() => {}); } }} />));
+  /** What the app told its page. */
+  const heard = () => webView.scripts.map(script => { let message; new Function("artifactPage", script)((each: ToPage) => { message = each; }); return message as unknown as ToPage; });
+  const start = () => heard().flatMap(each => "start" in each ? [each.start] : []).at(-1)!;
+  const loads = () => act(async () => webView.told.onLoad!({} as never));
+  const says = (message: FromPage, nonce = start().nonce) => act(async () => webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++ids, ...message }) } } as never));
+  const comes = async () => { await open(); await loads(); await says({ op: "shown" }); };
+  beforeEach(() => { [unable, asked, ids] = [0, [], 0]; });
+
+  it("tells the library as much as for every other page, and gives it the app's own page once", async () => {
+    await draw();
+    const { source: _uri, ref: _ref, onOpenWindow: _window, onLoadStart: _begun, onLoadProgress: _progress, onHttpError: _status, onLoad: _load, onError: _error, onFileDownload: _file, onPageEdges: _edges, onContentProcessDidTerminate: _end, onRenderProcessGone: _gone, ...same } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
+    await open();
+    const { source, ref: _view, onMessage, onLoad, onError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone, ...told } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
+    for (const handler of [onMessage, onLoad, onError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone]) assert.equal(typeof handler, "function");
+    assert.deepEqual(told, same);
+    assert.deepEqual(source, { html: pageAround(baseUrl), baseUrl: "https://team.example.test/" });
+    await open(next);
+    assert.equal(webView.told.source, source);
+    // The keys to the artifact are not in what the system gets as a page.
+    assert.ok(!JSON.stringify(source).includes("votes~"));
+  });
+
+  it("starts the page once it is there, with a new one-time value for every view", async () => {
+    await open();
+    assert.deepEqual(webView.scripts, []);
+    await loads();
+    const { nonce, ...rest } = start();
+    assert.match(nonce, /^[0-9a-f]{32}$/);
+    assert.deepEqual([rest, webView.scripts.length], [{ address: first, binding: "b1" }, 1]);
+    await open(first, { version: "ver_2" });
+    await loads();
+    assert.notEqual(start().nonce, nonce);
+    assert.equal(webView.made, 2);
+  });
+
+  it("is on the screen when the artifact says so, and has its colors from then on", async () => {
+    await open();
+    await loads();
+    await look("#ffffff");
+    assert.deepEqual([shows, edges], [0, []]);
+    await says({ op: "shown" });
+    await look("#0b1020", "#ffffff");
+    await look("");
+    assert.deepEqual([shows, edges], [1, [{ top: "#ffffff", bottom: "#ffffff" }, { top: "#0b1020", bottom: "#ffffff" }]]);
+  });
+
+  it("answers for what was opened, and hears nobody without the one-time value", async () => {
+    await comes();
+    await says({ op: "discover" }, "somebody");
+    assert.deepEqual(asked, []);
+    await says({ op: "discover" });
+    assert.deepEqual(asked.map(({ address }) => address), [`${baseUrl}/api/v1/artifacts/votes/data?version_id=ver_1`]);
+  });
+
+  it("goes on under a renewed address, also if that came before the page was there", async () => {
+    await open();
+    await open(next);
+    assert.deepEqual(webView.scripts, []);
+    await loads();
+    assert.deepEqual([start().address, heard().at(-1)], [first, { renew: next }]);
+    await open(first);
+    await open(`${next}?again`);
+    assert.deepEqual([heard().at(-1), webView.made], [{ renew: `${next}?again` }, 1]);
+  });
+
+  it("gets a new view, and an end to what was asked, for another version or another reader", async () => {
+    for (const [count, other] of [{ version: "ver_2" }, { version: "ver_2", binding: "b2" }].entries()) {
+      if (!count) await comes();
+      await says({ op: "events" });
+      await open(first, other);
+      assert.deepEqual([webView.made, asked.at(-1)!.signal.aborted], [count + 2, true]);
+      await loads();
+    }
+    await says({ op: "events" });
+    await act(async () => root.render(null));
+    assert.equal(asked.at(-1)!.signal.aborted, true);
+  });
+
+  it("is empty and says so if nothing of the artifact came, soon or after 20 seconds", async () => {
+    await open();
+    await loads();
+    await says({ op: "empty" });
+    assert.deepEqual([fails, page(), shows], [["missing"], null, 0]);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      await open(next);
+      await loads();
+      await act(async () => mock.timers.tick(20_000));
+      assert.deepEqual([fails, page()], [["missing", "missing"], null]);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it("leaves it to its owner if this web view cannot do it", async () => {
+    await open();
+    await act(async () => webView.told.onError!({} as never));
+    assert.deepEqual([unable, fails], [1, []]);
+  });
+
+  it("passes on one web link for each tap, and never one with a key", async () => {
+    await comes();
+    const link = "https://news.example.test/a";
+    await says({ op: "link", address: link });
+    assert.deepEqual(links, []);
+    await tap();
+    await says({ op: "link", address: next });
+    await says({ op: "link", address: "tel:123" });
+    await says({ op: "link", address: link });
+    await says({ op: "link", address: link });
+    assert.deepEqual(links, [link]);
+  });
+
+  it("says that the system ended the page, and starts anew under the last address", async () => {
+    await comes();
+    await open(next);
+    await says({ op: "events" });
+    await act(async () => (webView.told.onRenderProcessGone as () => void)());
+    assert.match(document.body.textContent!, /This page stopped/);
+    assert.deepEqual([stops, asked.at(-1)!.signal.aborted], [1, true]);
+    await act(async () => document.querySelector<HTMLElement>('[role="button"]')!.click());
+    await loads();
+    assert.equal(start().address, next);
+  });
+});

@@ -29,11 +29,11 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("read"), body: dataReadRequest.refine(({ action, as_level }) => action !== "profiles" && !as_level) }),
   z.strictObject({ ...common, op: z.literal("write"), body: dataPageWriteRequest, binding: z.string().regex(/^[a-f\d]{64}$/), key: z.string().regex(/^[a-f\d]{32}$/) }),
   z.strictObject({ ...common, op: z.literal("runtime"), body: dataRuntimeRequest.refine(({ action }) => runtimeActions.includes(action)) }),
-  z.strictObject({ ...common, op: z.literal("shown") }),
+  z.strictObject({ ...common, op: z.enum(["shown", "empty"]) }),
   z.strictObject({ ...common, op: z.literal("stop"), call: z.number() }),
   z.strictObject({ ...common, op: z.literal("link"), address: z.string().max(2048) }),
 ]);
-type Call = Exclude<z.infer<typeof message>, { op: "shown" | "stop" | "link" }>;
+type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" }>;
 
 /** What the page says, before it adds the one-time value and the number. */
 export type FromPage = { op: string; [argument: string]: unknown };
@@ -74,7 +74,15 @@ interface Opening {
  */
 export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onShow, onLate }: Opening) {
   const running = new Map<number, AbortController>();
-  let last = 0, closed = false, late: ReturnType<typeof setTimeout> | undefined;
+  let last = 0, closed = false, known = false, late: ReturnType<typeof setTimeout> | undefined;
+
+  /** Whether the artifact came is said once. */
+  function came(tell: () => void) {
+    if (known) return;
+    known = true;
+    clearTimeout(late);
+    tell();
+  }
 
   const tell = (said: ToPage) => run(`artifactPage(${JSON.stringify(said)});void 0`);
 
@@ -120,7 +128,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
     start() {
       if (closed || late) return;
       tell({ start: { nonce, address: address.url, binding: address.binding } });
-      late = setTimeout(onLate, slow);
+      late = setTimeout(() => came(onLate), slow);
     },
 
     /** A message of the page, as text. */
@@ -137,10 +145,8 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
           running.get(asked.call)?.abort();
           running.delete(asked.call);
           return;
-        case "shown":
-          clearTimeout(late);
-          onShow();
-          return;
+        case "shown": return came(onShow);
+        case "empty": return came(onLate);
         case "link": {
           // The address of a preview holds the key to an artifact, so it stays in here.
           const link = web(asked.address);

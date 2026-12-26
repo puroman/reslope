@@ -1,14 +1,17 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, webcrypto } from "node:crypto";
 import { launch, type Browser, type BrowserContext, type Frame } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { closeSiteEventsForTests } from "@/lib/site-events";
+import { createConnections, memoryStores } from "@reslope/connections";
+import { createRequests, type SessionCookie } from "@reslope/connections/requests";
+import { createSignIn, type Send as SignInSend } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
 import { member, separateAccounts, type Member } from "./fixtures/agent-account";
-import { apps, base, moveTo } from "./fixtures/oauth-app";
+import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import { putUserSiteRole } from "./site-role";
 
 // The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
@@ -54,27 +57,39 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     return (await reply.json()).slug as string;
   }
-  async function addressOf(user: Member, slug: string, query = ""): Promise<PreviewAddress> {
-    const reply = await fetch(`${base()}/api/v1/artifacts/${slug}/preview-address${query}`, { headers: user.headers });
+  type Fetch = (address: string, init?: RequestInit) => Promise<Response>;
+  /** The requests of somebody who is signed in to the app, with the app's own code for its session. */
+  async function app(user: Member) {
+    const connections = createConnections(memoryStores()), kept = new Map<string, SessionCookie>(), send: SignInSend = (url, init) => fetch(url, init);
+    const signIn = createSignIn({ connections, platform: { send, randomBytes: length => new Uint8Array(randomBytes(length)), sha256: async bytes => new Uint8Array(await webcrypto.subtle.digest("SHA-256", bytes)) } });
+    const attempt = await signIn.start({ baseUrl: base(), redirectUri: "http://127.0.0.1:4777/signed-in" }), done = await attempt.finish((await callback(user, new URL(attempt.address).searchParams)).href);
+    if (!done.ok) throw new Error(`Sign-in failed: ${done.reason}`);
+    return createRequests({ connections, signIn, network: { send: (_id, url, init) => fetch(url, init), cookies: {
+      read: async id => kept.get(id) ?? null, write: async (id, cookie) => { kept.set(id, cookie); }, remove: async id => { kept.delete(id); },
+    } } }).fetchFor(done.value.connection.id) as Fetch;
+  }
+  const browserOf = (user: Member): Fetch => (address, init) => fetch(address, { ...init, headers: { ...init?.headers as Record<string, string>, ...user.headers } });
+  async function addressOf(user: Member, slug: string, query = "", send = browserOf(user)): Promise<PreviewAddress> {
+    const reply = await send(`${base()}/api/v1/artifacts/${slug}/preview-address${query}`);
     expect(reply.status).toBe(200);
     return reply.json();
   }
 
   /** What the app does with an artifact, with Chrome in place of the phone's web view. */
-  async function open(user: Member, slug: string) {
+  async function open(user: Member, slug: string, { part = "", as = browserOf(user) } = {}) {
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
-    const address = await addressOf(user, slug), phone = await browser.createBrowserContext(), page = await phone.newPage();
+    const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
     const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [];
     let cut = new AbortController();
-    let shown = 0, now = 0, peak = 0;
+    let shown = 0, late = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => {},
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => { late++; },
       run: script => { heard.push(script); void page.evaluate(script).catch(() => {}); },
       async send(to, init = {}) {
         asked.push(`${init.method} ${String(to).replace(base(), "")}`);
         peak = Math.max(peak, ++now);
         const signal = AbortSignal.any([init.signal!, cut.signal]);
-        try { return await fetch(to, { ...init, signal, headers: { ...init.headers as Record<string, string>, ...user.headers } }); } finally { now--; }
+        try { return await as(String(to), { ...init, signal }); } finally { now--; }
       },
     });
     phones.push({ phone, close: bridge.close });
@@ -83,10 +98,10 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
     await page.goto(`${base()}/page`);
     bridge.start();
-    await vi.waitFor(() => { expect(shown).toBe(1); }, 10_000);
+    await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, asked, links, said, frame, reads, peak: () => peak, shown: () => shown,
+    return { page, bridge, address, asked, links, said, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
@@ -122,6 +137,14 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(Date.now() - written).toBeLessThan(5000);
   }, 30_000);
 
+  it("reads and writes with the app's own session, which it opens and names itself", async () => {
+    const owner = await member(server.origin), slug = await publish(owner), { frame, reads } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+    expect(await frame().evaluate(async () => (await (window as unknown as Artifact).user.me()).id)).toBeTruthy();
+  });
+
   it("goes on under a new address with what was typed and the data, and takes the color of the page", async () => {
     const owner = await member(server.origin), slug = await publish(owner), { page, bridge, address, frame, reads, shown } = await open(owner, slug);
     await reads("");
@@ -141,6 +164,17 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     // Back on a page that was opened under the old address.
     await frame().evaluate(() => { document.body.replaceChildren(); location.reload(); });
     await vi.waitFor(async () => { expect(await frame().evaluate(() => [location.href, document.querySelector("h1")?.textContent, document.querySelector("base")!.href])).toEqual([address.url, "Votes", next.url]); });
+  });
+
+  it("says soon that the server has no page there, and nothing of that about one it has", async () => {
+    const owner = await member(server.origin), slug = await publish(owner), before = Date.now();
+    const none = await open(owner, slug, { part: "none.html" });
+    expect([none.shown(), none.late()]).toEqual([0, 1]);
+    expect(Date.now() - before).toBeLessThan(5000);
+    const { frame, said, shown, late } = await open(owner, slug);
+    await frame().click("#more");
+    await pause(1500);
+    expect([shown(), late(), said.some(text => text.includes('"empty"'))]).toEqual([1, 0, false]);
   });
 
   it("gives a tapped link to the app, and stays where it is", async () => {

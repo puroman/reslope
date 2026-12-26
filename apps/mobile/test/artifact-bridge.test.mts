@@ -182,6 +182,20 @@ describe("the page", () => {
     assert.deepEqual([shows, lates], [1, 1]);
   });
 
+  it("is late as soon as the page says that nothing of the artifact came, once and not after the artifact", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const hear = (id: number, op: string) => bridge.hear(JSON.stringify({ nonce, id, op }));
+    bridge.start();
+    for (const [id, op] of ["empty", "empty", "shown"].entries()) hear(id + 1, op);
+    mock.timers.tick(30_000);
+    assert.deepEqual([shows, lates], [0, 1]);
+    open();
+    bridge.start();
+    for (const [id, op] of ["shown", "empty", "shown"].entries()) hear(id + 1, op);
+    mock.timers.tick(30_000);
+    assert.deepEqual([shows, lates], [1, 1]);
+  });
+
   it("starts once, and is not late after its end", () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     bridge.start();

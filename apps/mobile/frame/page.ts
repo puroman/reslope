@@ -93,6 +93,8 @@ window.artifactPage = message => {
     // The app knows the artifact and the version, and takes neither from here.
     bindArtifactHost(frame, { binding: message.start.binding, slug: "this", versionId: "this" }, request);
     new ResizeObserver(makeRoom).observe(clock);
+    // Something came that is no page of an artifact, such as the server's 404. Without an answer there may be no word of it at all.
+    frame.addEventListener("load", () => { setTimeout(() => { if (!shown) tell({ op: "empty" }); }, 1000); });
     frame.src = address;
   } else if ("renew" in message) {
     renewed = message.renew;
