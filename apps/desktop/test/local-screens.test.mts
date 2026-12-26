@@ -754,7 +754,8 @@ it("looks for a newer version only when the person wants it, and installs it aft
     await until(async () => await inFront() === 1, "The page is not there");
     await press("Update");
     assert.equal(await focused(), "Restart to update");
-    await app.ask("enter", 0);
+    // The app quits when the key goes down, and its page can be gone before the key is up again.
+    app.ask("enter", 0).catch(() => {});
     assert.deepEqual(await app.gone, [0, null]);
     assert.deepEqual(installs, [0]);
     assert.match(log(), /Stopped[^\n]*\n*$/);
