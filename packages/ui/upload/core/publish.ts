@@ -298,6 +298,8 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey,
           // The server still has the parts of a refused archive, so another try need not send them again. One in another workspace is of no use.
           if (archive && attempt.session && problem.kind !== "access") remember({ ...attempt, key: undefined });
           else forget(attempt);
+          // The person is asked again, and the next try is a new upload. The refused one would stay in their list as failed.
+          if (upload.version && attempt.session && ["access", "conflict"].includes(problem.kind)) void send(`/api/v1/uploads/${attempt.session}`, { method: "DELETE" });
         }
         throw problem;
       }
