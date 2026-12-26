@@ -111,7 +111,9 @@ describe("the comments on a server", () => {
     const why = () => server.list({ everyDiscussion: false, query: {} }).then(() => "an answer", (error: { status?: number }) => error.status);
     for (status of [401, 403, 404, 500]) assert.equal(await why(), status);
     status = 200;
-    for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), undefined);
+    for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), 502);
+    phone.fetch = async () => { throw new TypeError("No route"); };
+    assert.equal(await why(), undefined);
     says = {};
     await assert.rejects(server.who());
     await requests.signOut((await connections.list())[0]!.id);
@@ -370,7 +372,7 @@ describe("the comments of the artifact on the screen", () => {
   });
 
   it("are not there before the first one", async () => {
-    open(sampleComments({ none: true }));
+    open(sampleComments("none"));
     comments.look(true);
     await pass(1);
     assert.deepEqual([rows("open"), unread(), comments.now().open!.getState().counts], [[], [], { open: 0, resolved: 0 }]);
