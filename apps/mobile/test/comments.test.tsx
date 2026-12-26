@@ -354,18 +354,26 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
-  it("go away when the person may not read them any more, at the latest with the next question about what is unread", async () => {
+  it("go away when the person may not read them any more, at once if a list is refused", async () => {
     for (const status of [401, 403, 404]) {
+      open();
+      await pass(0);
+      fails = { access: refusal(status), list: refusal(status), unread: refusal(status) };
+      await pass(60);
+      assert.deepEqual([comments.now().canRead, unread()], [undefined, []]);
+      assert.equal(await pass(19), "");
+      await pass(1);
+      assert.deepEqual([comments.now(), timers], [{ canRead: false }, []]);
+      leave();
+      fails = {};
       open();
       await pass(0);
       comments.look(true);
       await pass(1);
-      fails = { access: refusal(status), list: refusal(status), unread: refusal(status) };
+      fails = { list: refusal(status) };
       await pass(14);
-      assert.deepEqual([comments.now().canRead, unread(), rows("open")], [undefined, [], []]);
-      assert.equal(await pass(19), "");
-      await pass(1);
       assert.deepEqual([comments.now(), timers], [{ canRead: false }, []]);
+      assert.equal(await pass(600), "");
       leave();
       [asked, fails] = [[], {}];
     }

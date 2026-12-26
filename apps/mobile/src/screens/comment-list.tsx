@@ -1,7 +1,7 @@
 import { participantTone } from "@reslope/contracts/directory";
 import { countText } from "@reslope/contracts/i18n";
 import type { CommentThread, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { statusOf, type DiscussionFeed } from "@reslope/ui/comments/core/feed";
+import { statusOf, type DiscussionFeed, type FeedState } from "@reslope/ui/comments/core/feed";
 import { pinOf } from "@reslope/ui/comments/core/overview";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -28,6 +28,8 @@ interface Props {
 }
 
 const never = () => () => {};
+/** It has nothing to show, and nothing more to say than that. */
+const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.loading && !list.problem && !list.arrived;
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
@@ -38,15 +40,14 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
     comments.look(open);
     return () => comments.look(false);
   }, [comments, open]);
-  const denied = canRead === false || [list, withResolved ? old : undefined].some(each => each?.denied || each?.access?.canRead === false);
   // An older server does not count them.
-  const counts = list?.counts, shown = canRead && !denied && list?.drawn, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
+  const counts = list?.counts, shown = canRead && list?.drawn, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} testID={testID} button={some ? {
       icon: "filter", label: t("Filter"),
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],
     } : undefined}>
-      {denied ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
+      {canRead === false ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
         : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (
             <View className="pb-6">
@@ -56,11 +57,11 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
                 </Pressable>
               )}
               <Rows feed={feed} unread={new Set(unread.map(({ threadId }) => threadId))} />
-              {!list.rows.length && !withResolved && <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")} />}
-              {withResolved && resolved && counts?.resolved !== 0 && (
+              {isBare(list) && (!withResolved || isBare(old)) && <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")} />}
+              {withResolved && resolved && !isBare(old) && (
                 <>
                   <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-[13px]/[18px] font-medium text-text-secondary">{t("Resolved")}</Text>
-                  {old?.drawn ? <Rows feed={resolved} /> : <Missing name={name} problem={old?.problem?.cause} again={resolved.refresh} />}
+                  <Rows feed={resolved} />
                 </>
               )}
             </View>
@@ -98,7 +99,7 @@ function Rows({ feed, unread }: { feed: DiscussionFeed; unread?: ReadonlySet<str
     <>
       {rows.map(row => <Row key={row.thread.id} row={row} reader={access?.userId} unread={unread?.has(row.thread.id)} />)}
       {problem ? <View className="px-5"><Again text={t("Some comments didn’t load.")} onPress={() => void feed.refresh()} /></View>
-        : hasMore && (
+        : (hasMore || loading && !rows.length) && (
           <View className="min-h-12 justify-center px-5">
             {loading ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />
               : <Pressable accessibilityRole="button" onPress={() => void feed.loadMore()} className="min-h-12 justify-center active:opacity-60"><Text className="text-center text-base font-medium text-foreground">{t("Load more comments")}</Text></Pressable>}

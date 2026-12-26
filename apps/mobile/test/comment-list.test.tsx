@@ -180,19 +180,21 @@ describe("the sheet with comments", () => {
     assert.ok(signal!.aborted);
   });
 
-  it("hides all rows once the server refuses one of the lists, until it no longer does", async () => {
+  it("drops both lists for good once the server refuses one of them", async () => {
     const sample = sampleComments();
-    let canRead = true;
-    await open({ ...sample, access: async scope => ({ ...await sample.access(scope), canRead }) });
+    let canRead = true, offline = false;
+    await open({ ...sample, async access(scope) { if (offline) throw new Error("No route"); return { ...await sample.access(scope), canRead }; } });
     canRead = false;
     await press(button("Show resolved (2)"));
-    assert.match(sheet(), /^CommentsYou can’t read these comments/);
-    assert.equal(rows().length, 0);
-    canRead = true;
-    await act(async () => show(false));
-    await act(async () => show(true));
-    await settle();
-    assert.equal(rows().length, 4);
+    offline = true;
+    for (const again of [true, false]) {
+      assert.match(sheet(), /^CommentsYou can’t read these comments/);
+      assert.equal(rows().length, 0);
+      if (!again) break;
+      await act(async () => show(false));
+      await act(async () => show(true));
+      await settle();
+    }
   });
 
   it("shows a thread among the resolved ones when somebody resolves it meanwhile", async () => {
@@ -218,11 +220,22 @@ describe("the sheet with comments", () => {
     now = change(async () => { if (asked === 3) throw new Error("No route"); return page; });
     await comeBack();
     assert.equal(asked, 3);
-    assert.match(sheet(), /Some comments didn’t load/);
-    assert.ok(!sheet().includes("new comment"));
+    assert.match(sheet(), /Comments4Some comments didn’t load\.Try again$/);
     await comeBack();
     assert.equal(rows().length, 4);
     assert.ok(!sheet().includes("No comments yet"));
+  });
+
+  it("says that there are none, and no more, if none are left in both lists", async () => {
+    for (const counts of [false, true]) {
+      let now = sampleComments();
+      await open({ ...now, list: async request => ({ ...await now.list(request), ...(!counts && { counts: undefined }) }), thread: async () => { throw refusal(404); } });
+      await press(button(counts ? "Show resolved (2)" : "Show resolved"));
+      assert.equal(rows().length, 6);
+      now = sampleComments("none");
+      await comeBack();
+      assert.match(sheet(), /CommentsNo comments yet$/);
+    }
   });
 
   it("tells the reader's own ones from those of somebody who is called You", async () => {
