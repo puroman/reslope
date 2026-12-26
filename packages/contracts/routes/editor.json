@@ -15,7 +15,7 @@
           }
         ],
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "EditToken": [] },
           {
             "SessionCookie": []
           },
@@ -92,7 +92,7 @@
           "200": {
             "description": "Resolve permissions and exchange an anonymous management receipt for its site cookie."
           },
-          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
+          "401": { "description": "The token no longer works, the account that the request names is signed out, or a browser with a sign-in or an anonymous cookie sent no same-site origin." },
           "404": {
             "description": "Artifact or revision unavailable."
           }

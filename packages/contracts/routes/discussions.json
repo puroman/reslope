@@ -5,7 +5,7 @@
         "operationId": "getDiscussionThreads",
         "summary": "List the threads of one version's discussion",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -388,7 +388,7 @@
         "summary": "Place every open thread, and count the threads",
         "description": "At most one of shareId, aggregate and history.",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -408,13 +408,13 @@
           {
             "name": "aggregate",
             "in": "query",
-            "schema": { "type": "string", "enum": ["true"] },
+            "schema": { "type": "string", "enum": ["true", "false"] },
             "description": "Across discussions, for a manager."
           },
           {
             "name": "history",
             "in": "query",
-            "schema": { "type": "string", "enum": ["true"] },
+            "schema": { "type": "string", "enum": ["true", "false"] },
             "description": "The main discussion of every version."
           },
           { "name": "X-Artifact-Share", "in": "header", "schema": { "type": "string" }, "description": "Token of a share link, for its discussion." },
@@ -498,7 +498,7 @@
         "operationId": "getDiscussionPermissions",
         "summary": "Read what the caller may do in one discussion",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -590,7 +590,7 @@
         "operationId": "getDiscussionUnread",
         "summary": "List the unread messages of one discussion",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -909,7 +909,7 @@
         "operationId": "getDiscussionAttachmentsId",
         "summary": "Read a comment image",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -1476,7 +1476,7 @@
         "operationId": "getDiscussionLikes",
         "summary": "Read the likes of an artifact",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "OperatorBearer": [] }, { "EditToken": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -1511,7 +1511,7 @@
         "operationId": "putDiscussionLikes",
         "summary": "Like an artifact, or take the like back",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "OperatorBearer": [] }, { "EditToken": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -1576,7 +1576,7 @@
         "operationId": "getDiscussionThread",
         "summary": "Read one thread with its first messages",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -1630,7 +1630,7 @@
         "operationId": "listDiscussionMessages",
         "summary": "List the messages of a thread, oldest first",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -1931,7 +1931,7 @@
         "operationId": "getAgentThreadContext",
         "summary": "Read a thread with its evidence, for an agent",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -1985,7 +1985,7 @@
         "operationId": "listAgentThreads",
         "summary": "List short summaries of threads, for an agent",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
           { "DevelopmentSessionCookie": [] },
           { "AutomaticSessionCookie": [] },
@@ -2125,7 +2125,7 @@
         {
           "type": "object",
           "required": ["kind", "schemaVersion", "filePath"],
-          "properties": { "kind": {"type": "string", "const": "document"}, "schemaVersion": {"type": "integer", "const": 1}, "filePath": {"type": "string"} }
+          "properties": { "kind": {"type": "string", "const": "document"}, "schemaVersion": {"type": "integer", "const": 1}, "filePath": { "type": "string", "minLength": 1, "maxLength": 1024 } }
         },
         {
           "type": "object",
@@ -2133,19 +2133,19 @@
           "properties": {
             "kind": { "type": "string", "const": "html" },
             "schemaVersion": { "type": "integer", "const": 1 },
-            "filePath": { "type": "string" },
-            "selector": { "type": "string" },
+            "filePath": { "type": "string", "minLength": 1, "maxLength": 1024 },
+            "selector": { "type": "string", "minLength": 1, "maxLength": 2000 },
             "quote": {
               "type": "object",
               "required": ["exact"],
-              "properties": { "exact": {"type": "string"}, "end": {"type": "string"}, "prefix": {"type": "string"}, "suffix": {"type": "string"} }
+              "properties": { "exact": { "type": "string", "minLength": 1, "maxLength": 2000 }, "end": { "type": "string", "minLength": 1, "maxLength": 200 }, "prefix": { "type": "string", "maxLength": 200 }, "suffix": { "type": "string", "maxLength": 200 } }
             },
             "rect": {
               "type": "object",
               "required": ["x", "y", "width", "height"],
-              "properties": { "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"} }
+              "properties": { "x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}, "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}, "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1} }
             },
-            "viewport": { "type": "object", "required": ["width", "height"], "properties": {"width": {"type": "number"}, "height": {"type": "number"}} }
+            "viewport": { "type": "object", "required": ["width", "height"], "properties": {"width": {"type": "integer", "minimum": 1, "maximum": 100000}, "height": {"type": "integer", "minimum": 1, "maximum": 100000}} }
           }
         },
         {
@@ -2154,7 +2154,7 @@
           "properties": {
             "kind": { "type": "string", "const": "image" },
             "schemaVersion": { "type": "integer", "const": 1 },
-            "filePath": { "type": "string" },
+            "filePath": { "type": "string", "minLength": 1, "maxLength": 1024 },
             "region": {
               "oneOf": [
                 {
@@ -2162,7 +2162,7 @@
                   "required": ["kind", "point"],
                   "properties": {
                     "kind": { "type": "string", "const": "point" },
-                    "point": { "type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}} }
+                    "point": { "type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}} }
                   }
                 },
                 {
@@ -2173,7 +2173,7 @@
                     "rect": {
                       "type": "object",
                       "required": ["x", "y", "width", "height"],
-                      "properties": { "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"} }
+                      "properties": { "x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}, "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}, "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1} }
                     }
                   }
                 }
@@ -2187,8 +2187,8 @@
           "properties": {
             "kind": { "type": "string", "const": "pdf" },
             "schemaVersion": { "type": "integer", "const": 1 },
-            "filePath": { "type": "string" },
-            "page": { "type": "integer" },
+            "filePath": { "type": "string", "minLength": 1, "maxLength": 1024 },
+            "page": { "type": "integer", "minimum": 1, "maximum": 1000000 },
             "region": {
               "oneOf": [
                 {
@@ -2196,7 +2196,7 @@
                   "required": ["kind", "point"],
                   "properties": {
                     "kind": { "type": "string", "const": "point" },
-                    "point": { "type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}} }
+                    "point": { "type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}} }
                   }
                 },
                 {
@@ -2207,7 +2207,7 @@
                     "rect": {
                       "type": "object",
                       "required": ["x", "y", "width", "height"],
-                      "properties": { "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"} }
+                      "properties": { "x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}, "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}, "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1} }
                     }
                   }
                 }
@@ -2216,7 +2216,7 @@
             "quote": {
               "type": "object",
               "required": ["exact"],
-              "properties": { "exact": {"type": "string"}, "end": {"type": "string"}, "prefix": {"type": "string"}, "suffix": {"type": "string"} }
+              "properties": { "exact": { "type": "string", "minLength": 1, "maxLength": 2000 }, "end": { "type": "string", "minLength": 1, "maxLength": 200 }, "prefix": { "type": "string", "maxLength": 200 }, "suffix": { "type": "string", "maxLength": 200 } }
             }
           }
         }

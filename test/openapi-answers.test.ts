@@ -422,3 +422,24 @@ it("has sent a request for every operation whose answer is described", () => {
   });
   expect(ids.filter(id => !covered.has(id))).toEqual([]);
 });
+
+it("names the credentials of an anonymous creator where they open a private artifact", async () => {
+  const sent: { cookie?: string } = {}, writer = await member();
+  const { slug, versionId, editToken } = await call("POST", "artifacts", [], { body: paste, sent });
+  const anchor = { kind: "document", schemaVersion: 1, filePath: "index.html" };
+  const siteId = String((await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]))[0].id);
+  const { thread } = await call("POST", "artifacts/{slug}/comments", [slug], { as: writer, status: 201,
+    body: { scope: { siteId, versionId, entry: { kind: "main" } }, clientRequestId: randomUUID(), anchor, body: "Unit?" } });
+  await rbacQuery("UPDATE sites SET visibility='private' WHERE id=$1", [siteId]);
+  const ways = { AnonymousCookie: { cookie: sent.cookie! }, EditToken: { "x-edit-token": editToken } }, found: string[] = [];
+  const list = "comments", one = list + "/{threadId}", here = "?versionId=" + versionId;
+  const reads = [["likes"], ["permissions"], ["export"], ["preview-address"], [list, here], [list + "/overview", here], [list + "/permissions", here], [list + "/unread", here],
+    [list + "/agent-list", here], [list + "/aggregate"], [list + "/options"], [one], [one + "/messages"], [one + "/agent-context"]];
+  for (const [read, query = ""] of reads) for (const [scheme, headers] of Object.entries(ways)) {
+    const url = home + "/api/v1/artifacts/" + slug + "/" + read.replace("{threadId}", thread.id) + query;
+    const { status } = await routes("", new AbortController().signal).request(url, { headers });
+    const listed = document.paths["/api/v1/artifacts/{slug}/" + read].get.security.some((entry: object) => scheme in entry);
+    if ((status === 200) !== listed) found.push([read, scheme, status].join(" "));
+  }
+  expect(found).toEqual([]);
+});
