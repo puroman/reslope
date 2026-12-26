@@ -69,7 +69,7 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
     });
 
     it("gives every floating button its name and its own action", async () => {
-      await draw(<Floating actions={[{ icon: "comments", label: "Comments, 4 unread", badge: 4, onPress: call("comments") }, { icon: "share", label: "Share", onPress: call("share") }]} />);
+      await draw(<Floating actions={[{ icon: "comments", label: "Comments, 4 unread", badge: "4", onPress: call("comments") }, { icon: "share", label: "Share", onPress: call("share") }]} />);
       await press(named("Comments, 4 unread"));
       await press(named("Share"));
       assert.deepEqual(calls, ["comments", "share"]);
