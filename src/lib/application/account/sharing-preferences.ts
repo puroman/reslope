@@ -3,7 +3,6 @@ import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { z } from "zod";
 import { errorResponse, privateJson } from "@/lib/api-http";
 import { commitSharing, followedPolicySchema, sharingPolicySchema, sharingSession } from "@/lib/application/sharing-input";
-import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
 import { effectiveSharingDefault } from "@/lib/main-link";
 import { memberRole, recordRbacAudit, requireTenantManager, serverManager } from "@/lib/rbac-access";
@@ -34,8 +33,6 @@ export async function setSharingPreference(request: Request, tenantId: string, i
   const policy = followedPolicySchema.nullable().parse(input);
   return commitSharing(request, async (q, session) => {
     const owner = await defaultOwner(request, session, tenantId, organization);
-    // There may be no row of this person to lock yet, and the workspace's own default counts as well.
-    if (config.dbDriver === "postgres") await q("SELECT id FROM tenants WHERE id=$1 FOR NO KEY UPDATE", [tenantId]);
     if (expectedRevision !== undefined && (await read(q, owner, tenantId)).revision !== expectedRevision) throw new SharingRuleError("This default has changed. Read it again.", 409);
     await saveDefaultPolicy(q, owner, tenantId, policy, Date.now());
     await recordRbacAudit(q, tenantId, auditor(session), "sharing.defaults", owner || tenantId, JSON.stringify(policy));
