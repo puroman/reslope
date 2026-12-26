@@ -1,6 +1,6 @@
 import type { createConnections } from "./index";
 import { cleanName } from "./names";
-import { matches, server } from "./server";
+import { matches, secondsToWait, server } from "./server";
 import { ConnectionError, type Account, type Connection, type Tokens } from "./storage";
 
 /**
@@ -55,6 +55,8 @@ export interface Start {
   redirectUri: string;
   /** Sign in again to this connection. */
   connectionId?: string;
+  /** The name of a new connection, for example the server's. One that is there already keeps its own. */
+  label?: string;
   /** Let the person choose another account than the one the browser uses. */
   chooseAccount?: boolean;
   /** Refuse a person who is signed in here already, instead of renewing their connection. */
@@ -70,7 +72,7 @@ export interface Attempt {
   cancel(): void;
 }
 
-/** `expiresAt` is there only if a session was opened. */
+/** `expiresAt` is there only if a session was opened and the server says when it ends. */
 export interface AppSession { accountId: string; expiresAt?: number }
 
 interface Answer { status: number; body: any; retryAfter: number }
@@ -78,8 +80,6 @@ interface Answer { status: number; body: any; retryAfter: number }
 const clientId = "reslope-app";
 const timeLimit = 15_000;
 const week = 7 * 86_400_000;
-/** The server's own advice when it does not say how long. */
-const defaultWait = 60;
 
 const done = <T>(value: T): Outcome<T> => ({ ok: true, value });
 const failed = (reason: Exclude<Reason, "busy">): Failure => ({ ok: false, reason });
@@ -107,7 +107,7 @@ async function ask(send: Send, baseUrl: string, path: string, init: RequestInit)
     const text = await response.text();
     let body;
     try { body = JSON.parse(text); } catch { /* Not from Reslope, or empty. */ }
-    return { status: response.status, body, retryAfter: Math.ceil(Number(response.headers.get("retry-after"))) || defaultWait };
+    return { status: response.status, body, retryAfter: secondsToWait(response) };
   }
   try {
     return await Promise.race([answer(), new Promise<null>(resolve => {
@@ -225,7 +225,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     return connection && subject && tokens ? { connection, subject, tokens } : null;
   }
 
-  async function start({ baseUrl: address, allowInsecureHttp, redirectUri, connectionId, chooseAccount, onlyNew }: Start): Promise<Attempt> {
+  async function start({ baseUrl: address, allowInsecureHttp, redirectUri, connectionId, label, chooseAccount, onlyNew }: Start): Promise<Attempt> {
     const { baseUrl, origin } = server(address, allowInsecureHttp);
     const verifier = base64url(platform.randomBytes(32)), state = base64url(platform.randomBytes(32));
     const challenge = base64url(await platform.sha256(Uint8Array.from(verifier, letter => letter.charCodeAt(0))));
@@ -258,7 +258,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       // A connection without a person takes the first one who signs in, unless that person has one already.
       const known = subject ? wanted : rows.find(row => row.account.subject === account.subject) ?? wanted;
       if (!known) {
-        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account: readable(account) }, tokens, unlessCancelled), added: true });
+        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account: readable(account), label }, tokens, unlessCancelled), added: true });
       }
       return inTurn(known.id, async () => {
         const previous = await connections.readTokens(known.id);
@@ -339,7 +339,8 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       if (answer?.status === 403) return failed("signed-out");
       const accountId = answer?.body?.account?.id;
       if (answer?.status !== 200 || typeof accountId !== "string" || !accountId) return refusal(baseUrl, answer);
-      if (accountId === subject) return done({ accountId, expiresAt: answer.body.expiresAt });
+      const { expiresAt } = answer.body;
+      if (accountId === subject) return done({ accountId, ...(Number.isFinite(expiresAt) && { expiresAt }) });
       // The cookie of somebody else is in this account's store now. Without its session it is worth nothing.
       await discard(baseUrl, tokens);
       return failed("wrong-account");

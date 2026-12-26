@@ -31,3 +31,9 @@ export function matches(baseUrl: string, requestUrl: string) {
   try { path = decodeURIComponent(url.pathname); } catch { return false; }
   return !/[\\\0]/.test(path) && !/(^|\/)\.{1,2}(\/|$)/.test(path) && !/%(?:2e|2f|5c|25|00)/i.test(path);
 }
+
+/** How many seconds a busy server asks to wait. A minute if it does not say it, as servers up to 0.3.9, or says no useful number. */
+export function secondsToWait({ headers }: { headers: { get(name: string): string | null } }) {
+  const seconds = Math.ceil(Number(headers.get("retry-after")));
+  return seconds > 0 && seconds < Infinity ? seconds : 60;
+}

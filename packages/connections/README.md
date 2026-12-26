@@ -104,6 +104,8 @@ in the program throw, such as an invalid server address in `start`.
   `connectionId`. To add another account, pass `chooseAccount: true`. The address
   works until `finish` succeeds or you call `cancel()`. An attempt lives in memory:
   if the app was closed meanwhile, drop the return and start again.
+- **`label`** in `start` is the name of a new connection, for example the server's. Without
+  it the connection has the person's email. One that is there already keeps its name.
 - **`onlyNew: true`** in `start` is for "Add account". If the person who comes back is
   signed in here already, `finish` answers `already-signed-in` and their connection keeps
   working. The same address then takes another account. An account that you signed out
@@ -111,6 +113,9 @@ in the program throw, such as an invalid server address in `start`.
 - **`finish`** renews the connection if the person already has one on this server.
   It first ends the earlier approval and its session, so call `openSession` next. If
   the server does not confirm that, nothing changes here: open the address again.
+  If the store fails after that (`storage`), the person is signed out here, and tokens that
+  no longer work can stay in `secrets`. `openSession` then says `signed-out`, and signing in
+  again repairs it.
 - **Names and emails of people** are cleaned before the app gets them: no line breaks,
   control characters or characters that turn the text around, and at most 60 characters
   for a name. Some characters that show as nothing can stay between others. Draw them as
@@ -119,7 +124,7 @@ in the program throw, such as an invalid server address in `start`.
 - **An approval nobody keeps**, for example of a wrong account, is ended too. If the
   server fails twice, it stays under **Apps and tokens** in Settings until it runs out.
 - **`openSession`** is safe at any time. It first asks whether the session is still
-  good and then opens nothing. `expiresAt` is there only for a new session. Calls
+  good and then opens nothing. `expiresAt` is there only for a new session, if the server says it. Calls
   for one connection at the same time share the result.
 - **`keepAlive`** belongs at the start of the app and once a day. It renews the
   tokens only when the last renewal was over a week ago, and then uses the new
