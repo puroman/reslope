@@ -7,6 +7,7 @@ import { routes } from "../apps/api/src/http/listener";
 import document from "../scripts/migration/openapi.mjs";
 import { home, member, separateAccounts } from "./fixtures/agent-account";
 import { folderFiles } from "./helpers";
+import { createArtifactClient } from "@reslope/client";
 
 separateAccounts();
 
@@ -99,4 +100,11 @@ it("never touches an artifact's own data", async () => {
   expect(written.status, await written.clone().text()).toBe(200);
   const read = await send(`artifacts/${site.slug}/data/read`, as, "POST", { action: "get", path: "quays/four" });
   expect((await read.json()).document.data).toEqual(data);
+});
+
+it("lets a later server name the artifact in a comment's scope too", async () => {
+  const scope = { siteId: "a1", versionId: "v1", entry: { kind: "main" } };
+  const answer = { slug: "plan", title: "Plan", scope: { ...scope, artifactId: "a1" }, filePath: "index.html", packagePaths: false, threadId: "t1", messageId: "m1" };
+  const client = createArtifactClient({ baseUrl: "https://reslope.example.test", fetch: (async () => Response.json(answer)) as unknown as typeof fetch });
+  expect(await client.notificationTarget("n1")).toEqual({ ...answer, scope });
 });

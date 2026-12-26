@@ -18,7 +18,8 @@ const kind = <K extends string>(name: K) => ({ kind: z.literal(name) });
 const entry = z.discriminatedUnion("kind", [
   z.strictObject(kind("main")), z.strictObject({ ...kind("share"), shareId: id }),
 ]);
-export const commentScopeSchema = z.strictObject({ siteId: id, versionId: id, entry });
+/** Takes and drops fields it does not know, so that a later server can say `artifactId` beside `siteId` to the apps of this release. */
+export const commentScopeSchema = z.object({ siteId: id, versionId: id, entry });
 export type CommentScope = z.infer<typeof commentScopeSchema>;
 export interface CommentSpace extends CommentScope { id: string; createdAt: number }
 
