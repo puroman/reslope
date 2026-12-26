@@ -2,7 +2,7 @@ import { anonIdFromRequest } from "@/lib/anon";
 import { errorResponse, json } from "@/lib/api-http";
 import { AuthError, EditForbiddenError } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
-import { rbacQuery, rbacTransaction } from "@/lib/db";
+import { isIn, rbacQuery, rbacTransaction } from "@/lib/db";
 import { assertMayOwn } from "@/lib/guest";
 import { toSite } from "@/lib/metadata-model";
 import { tenantActive, recordRbacAudit } from "@/lib/rbac-access";
@@ -35,10 +35,10 @@ function transfer(session: Session, tenant: string, browser: string, ids?: strin
       WHERE t.id=$1 AND t.disabled_at IS NULL AND m.user_id=$2`, [tenant, owner]);
     requireMembership(await tenantActive("anonymous"), membership.length > 0);
     if (ids?.length === 0) return [];
-    const selection = ids ? `AND id IN (${ids.map((_, i) => "$" + (i + 5)).join(",")})` : "";
+    const selection = ids ? `AND id ${isIn(5)}` : "";
     const now = Date.now(), moved = (await query(`UPDATE sites SET tenant_id=$1, owner_id=$2, updated_at=$3, anon_owner_id=NULL, edit_token=''
       WHERE ${claimable} AND anon_owner_id=$4 ${selection} RETURNING *`,
-      [tenant, owner, now, browser, ...(ids ?? [])])).map(toSite);
+      [tenant, owner, now, browser, ...(ids ? [JSON.stringify(ids)] : [])])).map(toSite);
     for (const site of moved) {
       await query("UPDATE versions SET created_by=$2 WHERE created_by IS NULL AND site_id=$1", [site.id, owner]);
       await moveRevision(query, site, now);

@@ -16,7 +16,10 @@ function partialFile({ title: path, files }: UploadSession) {
   return { chunks: chunks.map(({ bytes, sha256 }) => ({ bytes, sha256 })), path, nextIndex: chunks.length, bytes, sealed, finalized: joined };
 }
 
-export function uploadSummary({ versionId, files, packageOptions, title, targetSlug, createdAt }: UploadSession, parts: UploadSession[]) {
+const received = ({ files }: UploadSession) => files.filter(file => !file.arriving);
+
+export function uploadSummary(upload: UploadSession, parts: UploadSession[]) {
+  const { versionId, packageOptions, title, targetSlug, createdAt } = upload, files = received(upload);
   const source = packageOptions?.source ?? null;
   let receivedFiles = files.length, receivedBytes = files.reduce((sum, file) => sum + file.bytes, 0);
   for (const part of parts) {
@@ -42,7 +45,7 @@ export async function GET(request: Request, context: { params: Promise<{ version
     const parts = await listUploadSessionsForTarget(`mcp-parts:${upload.ownerKey}`, versionId);
     return json({
       ...uploadSummary(upload, parts), partialFiles: parts.map(partialFile), status: "uploading",
-      files: upload.files.map(file => file.relpath === PACKAGE_ORIGINAL ? { ...file, relpath: "original" } : file),
+      files: received(upload).map(file => file.relpath === PACKAGE_ORIGINAL ? { ...file, relpath: "original" } : file),
     });
   } catch (error) {
     return error instanceof OperationError ? json({ error: error.message, code: error.code }, error.statusCode) : errorResponse(error);

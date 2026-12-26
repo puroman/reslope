@@ -41,7 +41,7 @@ for (const mount of mounts) {
     await openPage(page, publicUrl + "/");
     const name = "Feed publication " + randomUUID().slice(0, 8);
     let writes = 0;
-    page.on("request", req => { if (req.method() === "POST" && req.url() === publicUrl + "/api/v1/artifacts") writes++; });
+    page.on("request", req => { if (req.method() === "POST" && /\/api\/v1\/(artifacts|uploads\/[^/?]+\/commit)(\?|$)/.test(req.url())) writes++; });
 
     const file = join(directory, "report.html");
     const html = "<!doctype html><title>" + name + "</title><h1>Local fixture</h1>";

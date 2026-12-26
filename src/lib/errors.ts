@@ -14,7 +14,7 @@ export class QuotaExceededError extends ClientError {
   constructor(message: string, readonly details: Usage) { super(message); }
 }
 
-type ImageFailure = "image_unavailable" | "image_too_large" | "image_invalid";
+type ImageFailure = "image_unavailable" | "image_too_large" | "image_invalid" | "image_limit";
 export class CommentImageError extends ClientError {
   constructor(public statusCode: number, public code: ImageFailure, message: string) { super(message); }
 }

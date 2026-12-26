@@ -95,8 +95,9 @@ test("each reader sees only what they may do", async t => {
   const everyone = ["Versions", "Pin", "Download"];
   for (const [account, expected, upload] of [
     ["owner", [...everyone, "Rename", "Delete", "Connections"], true],
-    ["editor", [...everyone, "Rename", "Connections"], true],
-    ["viewer", [...everyone, "Connections"], false],
+    ["editor", [...everyone, "Rename"], true],
+    ["commenter", everyone, false],
+    ["viewer", everyone, false],
     [undefined, everyone, false],
   ] as const) {
     await open("/s/q3?version=ver-prior", account);
@@ -468,6 +469,52 @@ test("the reader names a page that the artifact does not have and leads to its s
   await page.waitForSelector(".fs-stage [role=alert]", { hidden: true });
 });
 
+test("the keyboard reaches what lies over the artifact, and Tab stays inside the versions", async t => {
+  const { page, open } = await start(t);
+  await open("/s/q3", "owner");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => {
+    const link = document.activeElement!, { x, y, width, height } = link.getBoundingClientRect();
+    return link.matches(".skip-link") && document.elementFromPoint(x + width / 2, y + height / 2) === link;
+  }), true, "the skip link shows above the artifact");
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  await page.waitForSelector(".ver-row");
+  const places = [];
+  for (let press = 0; press < 12; press++) {
+    await page.keyboard.press("Tab");
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
+    places.push(await page.evaluate(() => { const at = document.activeElement!; return Boolean(at.closest('[aria-label="Versions"]')) && at.getBoundingClientRect().width > 1; }));
+  }
+  assert.deepEqual(places, places.map(() => true));
+});
+
+test("Back to collection returns to what was searched for", async t => {
+  const { page, open, api } = await start(t);
+  await open("/s/q3?collection=launch");
+  await revealReader(page);
+  const back = () => page.$eval("[data-viewer-return]", link => link.getAttribute("href"));
+  assert.equal(await back(), "/c/launch");
+  await page.goto(api.apiUrl + "/c/launch");
+  await page.locator(".lib-collection-bar input").fill("plans");
+  await page.waitForFunction(() => location.search === "?q=plans");
+  assert.equal(await page.$eval(".lib-collection [role=status]", status => status.textContent), "1 artifact found");
+  await page.locator('a[href*="/s/q3"]').click();
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  await revealReader(page);
+  assert.equal(await back(), "/c/launch?q=plans");
+});
+
+test("Share does not offer a link that was withdrawn meanwhile", async t => {
+  const { page, open, api } = await start(t);
+  await open("/v/reader-share");
+  await revealReader(page);
+  api.withdrawShare();
+  await page.locator(".reader-share").click();
+  await page.waitForFunction(() => document.querySelector("h1")?.textContent === "This link no longer works");
+  assert.equal(await page.$(".sharing-copy-button"), null);
+});
+
 test("old addresses open the plain reader and keep the share link", async t => {
   const { page, open } = await start(t);
   for (const address of ["/s/q3?panel=data", "/s/q3?presentation=1", "/v/reader-share?presentation=1"]) {
@@ -524,4 +571,19 @@ test("the reader says when the artifact's page did not arrive, and never of one 
     await page.waitForSelector(banner, { hidden: true });
     assert.equal(await shown(), null);
   }
+});
+
+test("a screen that fails gives way to a page with a way to try again", async t => {
+  const { page, open } = await start(t);
+  await open("/s/q3", "owner");
+  await revealReader(page);
+  // The answer about the sharing has none of its parts, so the dialog cannot be drawn.
+  await page.setRequestInterception(true);
+  page.on("request", request => void (/\/sharing/.test(request.url()) ? request.respond({ contentType: "application/json", body: "{}" }) : request.continue()));
+  await page.locator(".reader-share").click();
+  await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /Unexpected Application Error|assets\/entry/);
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+  await page.locator("::-p-text(Try again)").click();
+  await page.waitForSelector(".reader-indicator[data-placed]");
 });
