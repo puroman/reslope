@@ -644,14 +644,12 @@ export class ReslopeClient {
   private put<T>(path: string, body: object, query?: Query) { return this.request<T>("PUT", path, { body, query }); }
 
   me() { return this.request<Me>("GET", "/api/v1/auth/me", { anywhere: true }); }
-  /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
-  async refusal() { return (await this.standing()).refused; }
-  /** The same, whether this is the operator token or one with extra powers, and which. */
-  async standing(): Promise<{ refused?: string | null; able?: boolean; scopes?: string[] }> {
+  /** `refusedToken` for the token of this client: the server answers most reads as if the caller had sent none. Also whether this is the operator token or one with extra powers, and which, or one that can only read. */
+  async standing(): Promise<{ refused?: string | null; able?: boolean; scopes?: string[]; reads?: boolean }> {
     if (!this.authenticated) return {};
     try {
       const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false, anywhere: true }));
-      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length, scopes: token?.scopes };
+      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length, scopes: token?.scopes, reads: token?.access === "read" };
     } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
   /** A name and extra powers need the feature `token-scopes`. */

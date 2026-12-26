@@ -30,7 +30,10 @@ export function input<T>(parse: () => T) {
   try { return parse(); } catch (error) { return usage((error as Error).message); }
 }
 
-export interface Failure { exit: number; code: string; message: string; next?: string | null; denied: boolean; told: boolean }
+/** The server's words when nobody with this access may write shared data. Some answers have only them, with status 400. */
+export const NO_DATA_WRITE = "Data write is not allowed.";
+/** `barred`: this caller may not do it, whatever the reason. */
+export interface Failure { exit: number; code: string; message: string; next?: string | null; denied: boolean; barred: boolean; told: boolean }
 
 const ownCodes: Record<number, string> = {
   [EXIT.failed]: "failed", [EXIT.usage]: "usage", [EXIT.signIn]: "sign_in_required", [EXIT.changed]: "conflict", [EXIT.partly]: "partly_done", [EXIT.differences]: "differences",
@@ -72,13 +75,15 @@ export function describe(error: unknown): Failure {
   const api = answer(error), own = error instanceof CliError ? error : undefined, detail: Detail = own?.detail ?? {};
   const connection = error instanceof AccountError;
   // What names the token, or what it may do, is certain. Any other can also mean that the token has no personal account.
-  const doubtful = api !== undefined && api.code !== "insufficient_scope" && ([403, 404].includes(api.status) || api.status === 401 && !api.code?.startsWith("token_"));
+  const unwritable = (api?.body as { error?: unknown } | null | undefined)?.error === NO_DATA_WRITE;
+  const doubtful = api !== undefined && api.code !== "insufficient_scope" && (unwritable || [403, 404].includes(api.status) || api.status === 401 && !api.code?.startsWith("token_"));
   const exit = own?.exitCode ?? (connection || error instanceof AddressError ? EXIT.usage : api ? statusExit(api) : EXIT.failed);
   const code = detail.code ?? (connection ? "connection" : exit === EXIT.partly || !api ? ownCodes[exit] : api.code ?? statusCodes[api.status] ?? ownCodes[exit]);
+  const denied = exit !== EXIT.partly && (detail.denied ?? doubtful);
   return {
     exit, code, message: own && !own.message && detail.cause ? text(detail.cause) : text(error),
     next: detail.next === undefined && connection ? "reslope accounts" : detail.next,
-    denied: exit !== EXIT.partly && (detail.denied ?? doubtful),
+    denied, barred: denied && (unwritable || ["forbidden", "not_deletable", "not_granted"].includes(code)),
     told: detail.told ?? false,
   };
 }
