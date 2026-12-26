@@ -5,6 +5,7 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, EmptyState, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
+import { useNextRow } from "../next-row";
 import { usePhone } from "../use-phone";
 import { usePanelPlace } from "./activity-panel";
 import { bodyText, headingText, quietText, touchRow } from "./classes";
@@ -110,7 +111,8 @@ export function ListHeading({ view, searching, onSearch, add, menu }: {
   const t = useT();
   return <div className="comment-panel-heading flex min-h-10 flex-wrap items-center justify-between gap-x-2 pe-[calc(var(--panel-tools)-var(--space-3))]">
     <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
-    <div className={cn("ms-auto flex", touchRow)}>
+    {/* The buttons go before the tabs below, whose touch area reaches up here. */}
+    <div className={cn("ms-auto flex [&_button]:z-1", touchRow)}>
       {add}
       {view !== "activity" && <Button variant="ghost" size="sm" iconOnly className="comment-search-toggle" aria-label={t("Search")} aria-pressed={searching} onClick={onSearch}><Search /></Button>}
       {menu}
@@ -192,12 +194,12 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
 
 export function LoadMore({ feed, state }: { feed: DiscussionFeed; state: FeedState }) {
   const t = useT();
+  const remember = useNextRow(".comment-panel-content", "[data-thread-id]", state.loading);
   // The button stays focusable while it works, so the keyboard keeps its place in the list.
-  return state.hasMore && <Button className="comment-more mt-2 w-full" busy={state.loading} aria-disabled={state.loading || undefined} onClick={async event => {
+  return state.hasMore && <Button className="comment-more mt-2 w-full" busy={state.loading} aria-disabled={state.loading || undefined} onClick={event => {
     if (state.loading) return;
-    const list = event.currentTarget.closest<HTMLElement>(".comment-panel-content");
-    await feed.loadMore();
-    if (!feed.getState().hasMore) list?.focus({ preventScroll: true });
+    remember(event);
+    void feed.loadMore();
   }}>{t("Load more comments")}</Button>;
 }
 

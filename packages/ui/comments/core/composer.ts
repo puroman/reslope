@@ -1,6 +1,6 @@
 import { COMMENT_LIMITS } from "@reslope/contracts/discussions/contracts";
 import type { CommentAnchor, CommentAttachment, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { normalizedMentions, rebaseMentions, type CommentMention } from "@reslope/contracts/discussions/mention-types";
+import { moveMentions, normalizedMentions, rebaseMentions, type CommentMention } from "@reslope/contracts/discussions/mention-types";
 import { createDraftShelf, draftKey, hasContent, type Draft, type DraftStore } from "./drafts";
 import { pickImages, type Upload } from "./images";
 import { statusOf, type DiscussionSource, type FeedClock } from "./feed";
@@ -234,7 +234,13 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       }
       if (!nothingSaved(cause, repeated)) throw cause;
       if (request === current) request = null;
-      if (unchanged) { if (refused) save(); throw cause; }
+      if (unchanged) {
+        const left = refused ? undefined : shelf.find(keyOf(target));
+        if (refused) save();
+        // After the page was left, only the stored text counts, which may be another one by now.
+        else if (left?.requestId === current.id) { shelf.keep({ ...left, requestId: null, sent: undefined }); shelf.save(); }
+        throw cause;
+      }
       return deliver(target, text);
     }
     // The same text again: whatever became of the comment meanwhile stays.
@@ -303,8 +309,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       const name = "@" + label, end = from + name.length;
       const body = `${state.text.body.slice(0, from)}${name} ${state.text.body.slice(to)}`;
       if (body.length > COMMENT_LIMITS.body) return null;
-      const next = retype(body);
-      write({ ...next, mentions: [...next.mentions, { userId, label, start: from, end }] });
+      write({ body, mentions: [...moveMentions(state.text.mentions, from, to, end + 1 - to), { userId, label, start: from, end }] });
       return end + 1;
     },
     addImages(files: File[]) {
