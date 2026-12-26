@@ -33,7 +33,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
-| `token-read` | `access: "read"` in `POST /api/v1/me/tokens` makes a personal token that can only read. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name ignores the field and makes a token with full access |
+| `token-read` | A personal token can be made that only reads: with `access: "read"` in `POST /api/v1/me/tokens`, or with `scopes: ["read"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
 | `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
@@ -108,12 +108,14 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 
 `POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces`, `admin` or `artifacts`. A server without the feature `admin-download` does not know `artifacts` and refuses the request.
 
+`scopes: ["read"]`, alone in the list, asks for less: a token that [can only read](#make-a-token-that-can-only-read). The person sees that and allows it. Such a token does not end. `access` in the answer of the poll is `read`. A server without the feature `token-read` refuses the request with `invalid_scope`, and one without `token-scopes` ignores `scopes`, so look for the feature first.
+
 - **What each one opens** is listed [below](#give-a-token-extra-powers). Everything else works as with an ordinary token.
 - The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` one of the server, and `artifacts` either of them. A server without the feature `workspace-admin-sharing` wants an administrator of the server for `artifacts` too.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
 - A personal or app token that was revoked or that the server does not know gets `401` with `token_revoked` or `token_unknown`, or `session_ended` if it also names an account, wherever the request would otherwise be refused or the artifact not found. Public pages can still be read with it. Servers up to 0.3.9 often answer `403` or `404` instead.
 - If the token is good, but the server's sign-in rules do not admit its account, the code is `token_not_admitted`, or `session_ended` if the request also names an account. The text of the first says who is admitted. A new token does not help. `/mcp` gives `token_not_admitted` and the same text. Servers up to 0.3.9 answer `token_unknown`, and `invalid_token` at `/mcp`.
-- The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
+- The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `access`, `scopes` and `expiresAt`, in milliseconds.
 
 ### Artifacts
 
@@ -310,6 +312,7 @@ In a browser session, `POST /api/v1/me/tokens` with `{"name": "Reader", "access"
 - **Check for `token-read` first** in the features of the server. An older server ignores `access` and makes a token with full access.
 - **A change is refused** with `403` and `{"code": "insufficient_scope", "scope": "artifacts:write"}`. A few addresses answer with the `400` or `401` that they give to everybody who may not change something there.
 - **It sees the links** to your artifacts, also those that let a signed-in person edit. The token itself cannot edit with them, but keep it as safe as any other token.
+- **It sees the shared data that a viewer sees.** A document that a rule keeps for editors or the owner is not there for it, even when you are the owner.
 - **It cannot look up people** or have extra powers. It can end itself with `DELETE /api/v1/me/tokens/current`.
 - **After a return to an older server release** the token is refused. It works again after the update.
 

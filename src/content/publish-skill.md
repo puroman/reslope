@@ -858,7 +858,7 @@ reader permission.
 | Need | Declaration and use |
 | --- | --- |
 | Generate a file | Set `downloads:true`, await `use("downloads")` and offer a button only on success. On click call `save({filename:"report.csv",data:csvText})`. The reader confirms each file. Handle `declined` quietly and allow retry after `rate_limited`. Use at most 10 MiB and a supported extension. See Downloads in `docs/ARTIFACT-RUNTIME.md` for binary inputs and extensions. |
-| Save a content change | Declare `artifact:{}`. `use("self")` and `use("artifact")` return the same capability. Bind `publish(html)` or `publish([{path,content,ifMatch}])` to an explicit editor action. The array preserves omitted files. Optional `ifMatch` is the old file's SHA-256 in hex. Reload and review on `conflict`. `not_writer` means this entrance lacks edit permission. Set `artifact:{publish:false}` to offer `metadata()` only. Documents and packages need full replacements. |
+| Save a content change | Declare `artifact:{}`. `use("self")` and `use("artifact")` return the same capability. Bind `publish(html)` or `publish([{path,content,ifMatch}])` to an explicit editor action. The array preserves omitted files. A page may send `"<!doctype html>" + document.documentElement.outerHTML`: the server takes out what it added, but keeps what your scripts changed on the page. Optional `ifMatch` is the old file's SHA-256 in hex. Reload and review on `conflict`. `not_writer` means this entrance lacks edit permission. Set `artifact:{publish:false}` to offer `metadata()` only. Documents and packages need full replacements. |
 
 ### Shared artifact data
 

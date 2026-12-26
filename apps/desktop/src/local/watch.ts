@@ -17,8 +17,8 @@ export type Step = "folder" | "copy" | "database" | "library";
 export type Choice = "no-copy" | "put-back";
 export type LocalState =
   | { is: "off" }
-  /** `restart` counts from 1 after a failure, and is 0 before any. */
-  | { is: "starting"; first: boolean; step: Step; restart: number }
+  /** `restart` counts from 1 after a failure, and is 0 before any. `slow` says what takes longer than usual: the start, or the stop of what ran before it. */
+  | { is: "starting"; first: boolean; step: Step; restart: number; slow?: "start" | "stop" }
   | { is: "running"; address: string; since: number }
   | { is: "stopped"; at: number; reason: Reason; restarts: number; before?: string };
 
@@ -43,14 +43,27 @@ interface Options {
    * the server for 6 s, and then the database for up to 20 s, until the keeper uses force.
    */
   rival?: number;
+  /** After this long a start or a stop is slow. Nothing ends for it, because a database can take long to repair itself. */
+  usual?: { start: number; stop: number };
 }
 
 /** Keeps the library running. The database and the server start and stop together, so there is one state and one way back. */
-export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], steady = 5 * 60_000, rival = 30_000 }: Options) {
+export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], steady = 5 * 60_000, rival = 30_000, usual = { start: 30_000, stop: 5000 } }: Options) {
   let state: LocalState = { is: "off" }, control = new AbortController(), work: Promise<void> = Promise.resolve();
+  let slow: "start" | "stop" | undefined, timer: ReturnType<typeof setTimeout> | undefined;
   function become(next: LocalState) {
-    state = next;
+    if (next.is !== "starting") clearTimeout(timer);
+    state = next.is === "starting" && slow ? { ...next, slow } : next;
     changed();
+  }
+  /** The restarts after a failed start belong to it, so only a start by the person or after it ran begins this again. */
+  function measure(what: "start" | "stop") {
+    clearTimeout(timer);
+    slow = undefined;
+    timer = setTimeout(() => {
+      slow = what;
+      if (state.is === "starting") become(state);
+    }, usual[what]);
   }
 
   async function run(signal: AbortSignal, choice?: Choice) {
@@ -67,6 +80,7 @@ export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], 
         if (ended) say(ended.message);
         await opened.stop();
         since = Date.now();
+        if (!signal.aborted) measure("start");
       } catch (error) {
         ended = error instanceof Ended ? error : new Ended("failed", String(error));
         if (!signal.aborted) say(ended.message);
@@ -93,8 +107,12 @@ export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], 
     start(choice?: Choice) {
       control.abort();
       const { signal } = control = new AbortController();
+      measure("stop");
       become({ is: "starting", first: false, step: "folder", restart: 0 });
-      return work = work.then(() => run(signal, choice));
+      return work = work.then(() => {
+        if (!signal.aborted) measure("start");
+        return run(signal, choice);
+      });
     },
     /** Comes when nothing runs any more, or after the time that a quit has. */
     async stop() {
