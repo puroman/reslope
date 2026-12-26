@@ -9,6 +9,7 @@ type Controls = {
   endStream(): void;
   renderVersion(id: string): void;
   setAutomatic(enabled: boolean): void;
+  setQuiet(quiet: boolean): void;
   asked: unknown[];
   refreshes: number;
   blocked: boolean;
@@ -39,11 +40,12 @@ Object.assign(window, { EventSource: Feed });
 function Reader() {
   const frame = useRef<HTMLIFrameElement>(null);
   const [shown, renderVersion] = useState("v1");
+  const [quiet, setQuiet] = useState(false);
   const [automatic, setAutomatic] = useState(() => !location.search.includes("reader"));
 
   useEffect(() => {
     const controls: Controls = {
-      renderVersion, setAutomatic, asked: [], refreshes: 0, blocked: false,
+      renderVersion, setAutomatic, setQuiet, asked: [], refreshes: 0, blocked: false,
       announce(id, number) { subscription.send(id, number); },
       endStream() {
         subscription.close();
@@ -65,7 +67,7 @@ function Reader() {
       <button id="outside">Outside the notice</button>
       <iframe title="Artifact preview" className="fs-frame" sandbox="allow-scripts" ref={frame}
         style={{ top: 80, height: 400 }} src="/api/preview/fixture/" />
-      <SiteVersionWatcher frameRef={frame} slug="fixture" autoRefresh={automatic} versionId={shown} />
+      <SiteVersionWatcher frameRef={frame} slug="fixture" autoRefresh={automatic} quiet={quiet} versionId={shown} />
     </FixtureLocale>
   );
 }
