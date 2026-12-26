@@ -44,7 +44,7 @@ it("describes what every operation answers", () => {
   // 204 and a redirect have no content to describe.
   const missing = described.filter(({ name, responses }) => {
     const success = Object.entries(responses).filter(([status]) => /^[23]/.test(status));
-    return !emptyAnswers.includes(name) && !success.some(([status, { content }]) => content || status === "204" || status === "303");
+    return !emptyAnswers.includes(name) && !success.some(([status, { content }]) => Object.keys(content ?? {}).length || status === "204" || status === "303");
   });
   expect(missing.map(({ name }) => name)).toEqual([]);
 });

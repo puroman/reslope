@@ -1937,7 +1937,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "With `panel`: finds members of the workspace."
+            "description": "With `panel`: finds members of the workspace, from two characters on."
           },
           {
             "name": "summary",
@@ -5420,7 +5420,7 @@
             }
           },
           "403": {
-            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also a guest as subject or owner. Also an app's token without the scope for this method: `insufficient_scope`.",
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. A personal token needs `workspaces` or `admin` for a workspace. Also a guest as subject or owner. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5617,7 +5617,7 @@
             }
           },
           "403": {
-            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also an app's token without the scope for this method: `insufficient_scope`.",
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. A personal token needs `workspaces` or `admin` for a workspace. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5759,7 +5759,7 @@
             }
           },
           "403": {
-            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also an app's token without the scope for this method: `insufficient_scope`.",
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. A personal token needs `workspaces` or `admin` for a workspace. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9047,10 +9047,11 @@
                           },
                           "is_default": {
                             "type": [
+                              "boolean",
                               "integer",
                               "null"
                             ],
-                            "description": "1 if the account publishes here by default."
+                            "description": "True, or 1, if the account publishes here by default."
                           },
                           "site_count": {
                             "type": "integer",
@@ -10722,11 +10723,11 @@
         },
         "code": {
           "type": "string",
-          "description": "`insufficient_scope` for a token without the scope, `role_required` for one whose person lacks the role."
+          "description": "A fixed name, on some errors. `insufficient_scope`: the token lacks the scope. `role_required`: its person lacks the role."
         },
         "scope": {
           "type": "string",
-          "description": "With these codes, the scope the address asks for."
+          "description": "With these two codes, the scope the address asks for."
         }
       }
     },
@@ -10770,7 +10771,8 @@
           ]
         },
         "policy": {
-          "$ref": "#/components/schemas/MainLinkPolicy"
+          "$ref": "#/components/schemas/MainLinkPolicy",
+          "description": "Required with `custom`."
         },
         "expectedRevision": {
           "type": "integer",

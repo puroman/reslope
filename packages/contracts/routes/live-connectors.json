@@ -275,7 +275,7 @@
             }
           },
           "403": {
-            "description": "Only the active artifact owner may make this change. A token without the scope `sign-ins` gets `insufficient_scope`, one whose person is not the owner `role_required`. Also an app's token without the scope for this method: `insufficient_scope`.",
+            "description": "Only the active artifact owner may make this change. A token without the scope `sign-ins` gets `insufficient_scope`, one whose person is not the owner `role_required`.",
             "content": {
               "application/json": {
                 "schema": {
