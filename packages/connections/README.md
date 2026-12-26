@@ -104,8 +104,9 @@ in the program throw, such as an invalid server address in `start`.
   `connectionId`. To add another account, pass `chooseAccount: true`. The address
   works until `finish` succeeds or you call `cancel()`. An attempt lives in memory:
   if the app was closed meanwhile, drop the return and start again.
-- **`label`** in `start` is the name of a new connection, for example the server's. Without
-  it the connection has the person's email. One that is there already keeps its name.
+- **`label`** in `start` is the name of a new connection, for example the server's. It
+  is cleaned with `cleanName`. Without a name the connection has the person's email. One that
+  is there already keeps its name.
 - **`onlyNew: true`** in `start` is for "Add account". If the person who comes back is
   signed in here already, `finish` answers `already-signed-in` and their connection keeps
   working. The same address then takes another account. An account that you signed out
@@ -115,7 +116,7 @@ in the program throw, such as an invalid server address in `start`.
   the server does not confirm that, nothing changes here: open the address again.
   If the store fails after that (`storage`), the person is signed out here, and tokens that
   no longer work can stay in `secrets`. `openSession` then says `signed-out`, and signing in
-  again repairs it.
+  again without `onlyNew` repairs it.
 - **Names and emails of people** are cleaned before the app gets them: no line breaks,
   control characters or characters that turn the text around, and at most 60 characters
   for a name. Some characters that show as nothing can stay between others. Draw them as
