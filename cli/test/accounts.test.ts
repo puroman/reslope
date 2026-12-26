@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -271,6 +271,41 @@ it("gives no token to another path or scheme on a listed host, and signs nothing
 
   await signedIn("https://shelf.example.test", "ahp_shelf", { email: "ann@example.com" });
   expect((await select({ base: "http://shelf.example.test" }))?.token).toBeNull();
+});
+
+it("stops when the list cannot be read, instead of using a token for an address that only the list knows", async ({ dir, server }) => {
+  await signedIn(server.url + "/a", server.token("ann@example.com"), { email: "ann@example.com" });
+  const { command } = terminal(), file = profile(dir, "connections.json"), list = readFileSync(file, "utf8");
+  const { connections: [row] } = JSON.parse(list), changed = (more: object) => JSON.stringify({ ...JSON.parse(list), ...more });
+  for (const broken of [list.slice(0, -20), "", "null", changed({ version: 2 }), changed({ version: 0 }), changed({ connections: [{}] }), changed({ connections: [row, { ...row, id: "../x" }] })]) {
+    writeFileSync(file, broken);
+    server.state.requests = [];
+    for (const args of [["--base", server.url + "/b", "find"], ["find"], ["--account", "ann", "find"], ["accounts"], ["logout"], ["--base", server.url, "login", "--no-open"]])
+      expect((await command(2, ...args)).error, args.join(" ")).toContain("cannot be read, so no sign-in was used and nothing was sent: " + file);
+    expect([server.state.requests, readFileSync(file, "utf8")]).toEqual([[], broken]);
+    // Neither of these needs the list.
+    await command(0, "--base", server.url, "find", "--anonymous");
+    vi.stubEnv("RESLOPE_TOKEN", server.token("ann@example.com"));
+    await command(0, "--base", server.url, "find");
+    vi.stubEnv("RESLOPE_TOKEN", undefined);
+  }
+});
+
+it("ends a new sign-in on the server when it cannot be stored here", async ({ dir, server }) => {
+  await signedIn(server.url, server.token("ann@example.com"), { email: "ann@example.com" });
+  let given = "";
+  const { command } = terminal([], (async (input: string, init: RequestInit) => {
+    const reply = await fetch(input, init);
+    if (!input.endsWith("/device/poll")) return reply;
+    given = (await reply.clone().json()).token;
+    chmodSync(profile(dir), 0o500);
+    return reply;
+  }) as typeof fetch);
+  const { error, text } = await command(1, "--base", server.url, "login", "--no-open").finally(() => chmodSync(profile(dir), 0o700));
+  expect(error).toContain("could not be stored, so the new token was ended");
+  expect(given).toBeTruthy();
+  expect(text + error).not.toContain(given);
+  expect(await new ReslopeClient({ baseUrl: server.url, token: given }).refusal()).toBeTruthy();
 });
 
 it("says so when logout has no token to remove for an address", async ({ server }) => {
