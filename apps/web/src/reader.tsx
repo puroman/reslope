@@ -44,6 +44,7 @@ import { useReaderCanvas } from "./reader-canvas";
 import { useRuntimeDownload } from "./runtime-download";
 import { useLostPreview } from "./use-lost-preview";
 import { useSameViewer } from "./use-same-viewer";
+import { OpenInApp } from "./open-in-app";
 
 /* The controls open where the button stands, and on a phone always in the middle. Back stands alone at the left. */
 const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--spot-size:88px] max-sm:w-max max-sm:max-w-[calc(100vw-var(--space-4))] max-sm:rounded-[26px] max-sm:p-1",
@@ -304,6 +305,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {directoryAction}
     {!shareToken && <>
       <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => void togglePin()} />
+      {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
       {permissions?.canRename && <MenuItem label={t("Rename")} icon={<Pencil size={16} />} onClick={pick("rename")} />}
       {permissions?.canDelete && <MenuItem label={t("Delete")} tone="danger" icon={<Trash2 size={16} />} onClick={pick("delete")} />}
