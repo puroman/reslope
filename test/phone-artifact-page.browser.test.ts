@@ -5,7 +5,9 @@ import { rbacQuery } from "@/lib/db";
 import { revokeBrowserSessions } from "@/lib/db-accounts";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { mintSession } from "@/lib/session";
+import { __setSafeFetchTransportForTests } from "@/lib/safe-fetch";
 import { closeSiteEventsForTests, notifySiteVersion } from "@/lib/site-events";
+import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
 import { createConnections, memoryStores } from "@reslope/connections";
 import { createRequests, type SessionCookie } from "@reslope/connections/requests";
 import { createSignIn, type Send as SignInSend } from "@reslope/connections/sign-in";
@@ -15,6 +17,7 @@ import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
 import { member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
+import daily from "./fixtures/live/posthog-daily.json";
 import { putUserSiteRole } from "./site-role";
 
 // The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
@@ -55,9 +58,9 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
   const pause = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
-  async function publish(owner: Member, html = votes) {
+  async function publish(owner: Member, html = votes, more: CapabilityDeclaration = {}) {
     const reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
-      title: "Trip", mode: "folder", capabilities: { db: {}, user: { scopes: ["profile"] } }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
+      title: "Trip", mode: "folder", capabilities: { db: {}, user: { scopes: ["profile"] }, ...more }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
     }) });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     return (await reply.json()).slug as string;
@@ -130,6 +133,42 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const [me, them] = await Promise.all([mine, theirs].map(({ frame }) => frame().evaluate(async () => (await (window as unknown as Artifact).user.me()).id)));
     expect(me).toBeTruthy();
     expect(them).not.toBe(me);
+  });
+
+  it("runs a connector whose data then comes to the page, and says why another run does not start", async () => {
+    vi.stubEnv("RESLOPE_SECRET_KEYS", `active:${"38".repeat(32)}`);
+    let status = 200;
+    __setSafeFetchTransportForTests({ lookup: async () => [{ address: "8.8.8.8" }], fetch: async () => Response.json(daily, { status }) });
+    const now = vi.spyOn(Date, "now"), pass = (time: number) => { const at = Date.now() + time; now.mockReturnValue(at); };
+    try {
+      const source = { type: "posthog", host: "us.posthog.com", project: "123", every: "1h", requests: { daily: { endpoint: "daily", into: { collection: "votes", key: "date" } } } } as const;
+      const owner = await member(server.origin), slug = await publish(owner, votes.replace("doc.data().yes", "typeof doc.data().fetchedAt"), { artifact: {}, connectors: { stats: source } });
+      const phone = await app(owner), { frame, reads, asked } = await open(owner, slug, { as: phone });
+      const uses = (name: string, call: string, input?: string) => frame().evaluate(async (name, call, input) => {
+        const used = await (window as unknown as Artifact).reslope.use(name);
+        return used && used[call]!(input).catch((error: { code: string }) => error.code);
+      }, name, call, input);
+      await reads("");
+      expect(await uses("connectors", "run", "stats")).toBe("needs_key");
+      const at = `${base()}/api/v1/artifacts/${slug}/connectors`, { declarationHash } = await (await browserOf(owner)(at)).json();
+      expect((await browserOf(owner)(`${at}/stats/secret`, { method: "PUT", headers: { origin: server.origin, "content-type": "application/json" }, body: JSON.stringify({ key: "fixture-posthog-key-abcd", declarationHash }) })).status).toBe(204);
+      expect(await uses("connectors", "run", "stats")).toMatchObject({ code: "ok" });
+      await reads(daily.results.map(([date]) => `${date}=string`).sort().join());
+      expect(await uses("connectors", "status")).toMatchObject({ connectors: [{ name: "stats", lastResult: "ok", lastTrigger: "page" }] });
+      expect(await uses("connectors", "run", "stats")).toBe("rate_limited");
+      pass(61_000);
+      status = 401;
+      expect(await uses("connectors", "run", "stats")).toBe("key_refused");
+      expect(asked.filter(each => each.includes("/runtime")).length).toBeGreaterThan(0);
+      // What the app has no way to do yet is not there, and says so at once.
+      for (const name of ["comments", "downloads", "something-new"]) expect(await uses(name, "none")).toBeNull();
+      expect(await uses("artifact", "metadata")).toMatchObject({ title: "Trip" });
+      expect(await uses("artifact", "publish", "<h1>Mine</h1>")).toBe("unavailable");
+    } finally {
+      now.mockRestore();
+      __setSafeFetchTransportForTests(null);
+      vi.unstubAllEnvs();
+    }
   });
 
   it("follows the data again after the connection broke off", async () => {
@@ -413,7 +452,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
         await new Promise(done => setTimeout(done, 1000));
         return got;
       }, other, versionId);
-      expect(answers).toMatchObject({ 1: "answered", 7: "unavailable", 8: "unavailable", 9: "unavailable", 14: "answered" });
+      expect(answers).toMatchObject({ 1: "answered", 7: "answered", 8: "not_granted", 9: "unavailable", 14: "answered" });
       for (const id of [2, 3, 4, 5, 6, 10, 11, 12, 13]) expect(answers[id], `message ${id}`).not.toBe("answered");
 
       const own = new RegExp(`^(GET|POST) /api/v1/artifacts/${slug}/(data(/(read|write|freshness|runtime))?|events)\\?version_id=[\\w-]+$`);
