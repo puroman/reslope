@@ -763,6 +763,8 @@ it("looks for a newer version only when the person wants it, and installs it aft
     // The system can also ask the app to quit, and then the library stops as well.
     open();
     await until(async () => await inFront().catch(() => 0) === 1, "The page is not there");
+    // The library's page can be there before the app's own, which then misses the key.
+    await until(() => app.ask("ready").catch(() => false), "The app does not start");
     await openSettings();
     await says("Downloading version 99.0.0.");
     await app.ask("updater", "update-downloaded");
