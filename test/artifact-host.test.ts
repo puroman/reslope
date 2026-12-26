@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { bindArtifactHost } from "../apps/web/src/artifact-host";
+import { bindArtifactHost } from "../packages/artifact-host/src/artifact-host";
 import { dataPageWriteHeader } from "@reslope/contracts/artifact-data-http";
 import { dataRuntimeProtocol, type RuntimeCapability, type RuntimeEnvelope, type RuntimeReply, type RuntimeRequest } from "@reslope/contracts/artifact-data-runtime";
 

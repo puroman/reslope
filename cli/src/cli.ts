@@ -428,7 +428,7 @@ function identity(session: Session) {
       const { account, base: flag } = program.opts();
       const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await ask(c);
       const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
-      const { result: { email, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone })));
+      const { result: { email, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone, end: token => make(c.baseUrl, token).endToken() })));
       if (gone.length) err("The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
       const earlierSignIn = earlier ? await stillWorks(c.baseUrl, earlier, connection) : undefined;
       if (earlierSignIn) err(t(earlierSignIn.confirmed ? "The earlier sign-in of this connection still works on the server, because another machine may use a copy of it. If none does, end it: {how}"
