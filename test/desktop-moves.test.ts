@@ -50,6 +50,7 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
     const view = moves.view()!;
     return moveWindow(view, { mac: true, act: (act, value, state, seen) => {
       if (act === "new" || act === "send" || act === "get" || act === "keep" || act === "take") moves.begin(act, state as Link["state"], value, seen);
+      else if (act === "skip") moves.skip(state as Link["state"], value, seen);
       else if (act === "compare") void moves.compare();
       else if (act === "pick") void moves.pick(value ? Number(value) : undefined);
       else throw new Error(act);
@@ -874,4 +875,85 @@ it("does not say that nothing was changed when Keep mine had already sent a vers
   expect(await countThere(moves)).toBe(4);
   expect(moves.text()).not.toContain("Nothing was changed");
   expect(moves.text()).toContain("Acme got another version.");
+});
+
+/** The server refuses the first write to it after this many, as too large, and each one after that with the same content. */
+function refuseAfter(count: number, status = 413) {
+  let writes = 0;
+  intercept = (path, method) => isWrite(path, method) && writes++ >= count ? Response.json({ error: "Too large" }, { status }) : undefined;
+}
+
+it.each([[0, "Nothing was sent."], [1, "Version 1 is there."]])("skips only the version that was too large, after %i others", async (count, there) => {
+  const moves = open(), slug = await make(3);
+  await moves.show(slug);
+  refuseAfter(count);
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem", ending: { is: "refused", version: count + 1, skip: { id: expect.any(String) } } as never });
+  expect(moves.text()).toContain(there);
+  expect(moves.text()).toContain(`You can skip version ${count + 1}. It stays on This Mac, and the newest version on Acme will still be complete.`);
+  intercept = () => {};
+  // Only the version that the button named.
+  moves.skip(moves.view()!.press!.state, "acme", "other");
+  expect(moves.view()!.at).toBe("problem");
+  moves.press(`Skip version ${count + 1}`);
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  expect(await countThere(moves)).toBe(2);
+  expect(await countHere(slug)).toBe(3);
+});
+
+it("shows that the artifact is gone when a skip finds it so, with what the person can do then", async () => {
+  const moves = open(), slug = await make(3);
+  await moves.show(slug);
+  refuseAfter(1);
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem", ending: { version: 2, skip: { id: expect.any(String) } } as never });
+  const { link: { there } } = JSON.parse(await readFile(join(library, "links.json"), "utf8"))[0];
+  let writes = 0;
+  intercept = (path, method) => {
+    if (isWrite(path, method)) writes++;
+    return path.startsWith("/api/v1/artifacts/" + there) ? Response.json({ error: "Not found" }, { status: 404 }) : undefined;
+  };
+  moves.press("Skip version 2");
+  await moves.until({ at: "link", link: { state: "gone-there", there: true } as never });
+  expect(moves.text()).toContain("It was deleted on Acme, or you lost access to it.");
+  expect([moves.button("Send as new artifact"), moves.button("Disconnect")].every(Boolean)).toBe(true);
+  expect(writes).toBe(0);
+});
+
+it("does not say which versions are there after one was skipped", async () => {
+  const moves = open(), slug = await make(4);
+  await moves.show(slug);
+  refuseAfter(1);
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem" });
+  refuseAfter(0);
+  moves.press("Skip version 2");
+  await moves.until({ at: "problem", ending: { version: 3, first: false } as never });
+  expect(moves.text()).toContain("The versions that were sent before it are there.");
+});
+
+it.each([["the newest version", 1, 413, "Make a smaller version. Then you can skip this one."], ["a server without space", 2, 507, ""]])("offers no skip for %s", async (_, versions, status, says) => {
+  const moves = open(), slug = await make(versions);
+  await moves.show(slug);
+  refuseAfter(0, status);
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem", ending: { is: "refused" } as never });
+  expect(moves.text()).not.toContain("Skip version");
+  expect(moves.text()).toContain(says);
+  expect(moves.button("Send again")).toBeTruthy();
+});
+
+it("skips a refused version after Keep mine, for the version of the server that the person chose about", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  await add(slug);
+  await moves.compare();
+  await moves.until({ versions: 3, comparing: false });
+  refuseAfter(0);
+  moves.press("Keep mine");
+  await moves.until({ at: "problem", move: "keep", ending: { skip: { id: expect.any(String) } } as never });
+  intercept = () => {};
+  moves.press("Skip version 2");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  expect([await countHere(slug), await countThere(moves)]).toEqual([3, 3]);
 });

@@ -114,11 +114,11 @@ export interface Calls {
   copyAddress(): Promise<void>;
   /** Ends the sign-in on the screen. Nothing listens for the browser any more. */
   stopSignIn(): Promise<void>;
-  /** Presses in the window about Get and Send. `value` is the account of a move, or the row for "pick", and otherwise empty. `state` and `seen` are what the button of a move was drawn for: the state, and with a choice also the version of the server. */
+  /** Presses in the window about Get and Send. `value` is the account of a move, or the row for "pick", and otherwise empty. `state` and `seen` are what the button of a move was drawn for: the state, and with a choice also the version of the server, or the version here that is skipped. */
   move(act: Act, value: string, state: string, seen: string): Promise<void>;
 }
 
-const acts: readonly Act[] = ["new", "send", "get", "keep", "take", "mine", "stop", "compare", "pick", "split", "open", "file", "close"];
+const acts: readonly Act[] = ["new", "send", "get", "keep", "take", "skip", "mine", "stop", "compare", "pick", "split", "open", "file", "close"];
 
 export interface Bridge extends Calls {
   onState(listener: (state: State) => void): void;
