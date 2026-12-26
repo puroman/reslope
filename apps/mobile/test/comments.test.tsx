@@ -50,7 +50,8 @@ describe("the comments on a server", () => {
 
   it("are asked for as the account, and only the artifact's own discussion", async () => {
     says = { slug: "a b", title: "A", description: null, kind: "single", version: { id: "v2" }, discussion: { siteId: "site", userId: "alex", filePath: "index.html", packagePaths: false, oidcEnabled: false } };
-    assert.deepEqual(await server.who(), { siteId: "site", userId: "alex" });
+    assert.deepEqual(await server.who("v2"), { siteId: "site", userId: "alex", filePath: "index.html" });
+    assert.deepEqual(was(), ["alex", "GET", "a%20b?view=metadata&controls=reader&version=v2"]);
     says = rights;
     assert.deepEqual(await server.access(scope), { ...rights, canAggregate: false });
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/permissions?versionId=v2"]);
@@ -77,6 +78,45 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/unread?versionId=v2&history=true"]);
     assert.deepEqual(await server.markRead(scope, "alex", { messageIds: ["m1"] }), says);
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", history: true, readerId: "alex", messageIds: ["m1"] }]);
+  });
+
+  it("take a reply and a new wording of it, also after the artifact was left, and only an answer to that", async () => {
+    const thread = row as unknown as CommentThreadDetail, text = { body: "Yes", format: "lightweight", mentions: [], images: [] } as const, id = crypto.randomUUID();
+    const send = (edit?: object) => server.send(edit ? { kind: "edit", thread, message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);
+    says = { ...message, id: "m/2", isRoot: false };
+    stop.abort();
+    assert.equal((await send()).id, "m/2");
+    assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/t1/messages", { body: "Yes", bodyFormat: "lightweight", mentions: [], clientRequestId: id }]);
+    assert.equal((await send({ id: "m/2", revision: 3 })).id, "m/2");
+    assert.deepEqual(was(), ["alex", "PATCH", "a%20b/comments/t1/messages/m%2F2", { body: "Yes", bodyFormat: "lightweight", mentions: [], expectedRevision: 3 }]);
+    await assert.rejects(send({ id: "m3", revision: 1 }), { status: 502 });
+    says = { ...message, threadId: "t2" };
+    await assert.rejects(send(), { status: 502 });
+    for (status of [401, 403, 404, 409]) await assert.rejects(send(), { status });
+  });
+
+  it("take a new comment, whether it is new to the server or there already", async () => {
+    const target = { kind: "create", scope, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } } as const, id = crypto.randomUUID();
+    const create = () => server.create(target, { body: "Yes", format: "lightweight", mentions: [], images: [] }, id);
+    says = row;
+    stop.abort();
+    for (status of [201, 200]) assert.equal((await create()).thread.id, "t1");
+    assert.deepEqual(was(), ["alex", "POST", "a%20b/comments", { scope, anchor: target.anchor, body: "Yes", bodyFormat: "lightweight", mentions: [], clientRequestId: id }]);
+    says = message;
+    await assert.rejects(create(), { status: 502 });
+    for (status of [202, 401, 403, 409]) await assert.rejects(create(), { status });
+  });
+
+  it("tell who can be named, without a name that the app would show in another way", async () => {
+    says = { items: [{ userId: "mei", label: "Mei Tanaka" }, { userId: "eve", label: "Eve\u202e" }, { userId: "bo", label: "Bo  Li" }, { userId: "long", label: "x".repeat(100) }], truncated: true };
+    assert.deepEqual((await server.people(scope, "m&i")).map(({ userId }) => userId), ["mei", "long"]);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/mentions?versionId=v2&q=m%26i"]);
+  });
+
+  it("keep what this person has begun to write for the account", () => {
+    const draft = { kind: "reply", scope, threadId: "t1", body: "Half", requestId: null, updatedAt: Date.now() } as const;
+    server.drafts("alex", "site").write([draft]);
+    assert.deepEqual([server.drafts("alex", "site").read(), server.drafts("mei", "site").read()], [[draft], []]);
   });
 
   it("bring nothing of another host and no name that hides something, and one that cannot be read leaves the others", async () => {
@@ -119,7 +159,7 @@ describe("the comments on a server", () => {
 
   it("do not begin with an answer that is too long", async () => {
     says = { slug: "a b", title: "A", description: null, kind: "single", version: { id: "v2" }, discussion: { siteId: "site", userId: "alex", filePath: "index.html", packagePaths: false, oidcEnabled: false }, more: "x".repeat(17 * 1024 * 1024) };
-    await assert.rejects(server.who());
+    await assert.rejects(server.who("v2"));
   });
 
   it("leave out a thread whose first comment cannot be read, and keep one whose answer cannot", async () => {
@@ -135,13 +175,13 @@ describe("the comments on a server", () => {
 
   it("say why there is no answer", async () => {
     const why = () => server.list({ everyDiscussion: false, query: {} }).then(() => "an answer", (error: { status?: number }) => error.status);
-    for (status of [401, 403, 404, 500]) assert.equal(await why(), status);
+    for (status of [401, 403, 404, 500, 429]) assert.equal(await why(), status);
     status = 200;
     for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), 502);
     phone.fetch = async () => { throw new TypeError("No route"); };
     assert.equal(await why(), undefined);
     says = {};
-    await assert.rejects(server.who());
+    await assert.rejects(server.who("v2"));
     await requests.signOut((await connections.list())[0]!.id);
     assert.equal(await why(), 401);
   });
@@ -184,7 +224,7 @@ describe("the comments of the artifact on the screen", () => {
     document.dispatchEvent(new window.Event("visibilitychange"));
   }
   function open(answers = sampleComments()) {
-    server = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, async (...given: unknown[]) => {
+    server = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, name === "drafts" ? answer : async (...given: unknown[]) => {
       const query = (given[0] as { query?: { status?: string } })?.query;
       asked.push(query ? `${name}-${query.status}` : name);
       if (fails[name as keyof CommentServer]) throw fails[name as keyof CommentServer];
@@ -437,15 +477,19 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
-  it("go at once with a 401 to a resolve, also while the app is away, unless the artifact was left", async () => {
-    for (const [status, end, now] of [[401, "stay", { canRead: false }], [401, "away", { canRead: false }], [401, "leave", {}], [403, "stay", undefined], [403, "away", undefined]] as const) {
+  it("go at once with a 401 to a resolve or a reply, also while the app is away, unless the artifact was left", async () => {
+    for (const what of ["setStatus", "send"]) for (const [status, end, now] of [[401, "stay", { canRead: false }], [401, "away", { canRead: false }], [401, "leave", {}], [403, "stay", undefined], [403, "away", undefined]] as const) {
       const { promise, reject } = Promise.withResolvers<never>(), offline = new Error("No route");
-      open({ ...sampleComments(), setStatus: () => promise });
+      open({ ...sampleComments(), [what]: () => promise });
       await pass(0);
       comments.look(true);
       await pass(0);
-      const list = comments.now().open!;
-      void comments.end(list, list.getState().rows[1]!, true);
+      const list = comments.now().open!, thread = list.getState().rows[1]!;
+      if (what === "send") {
+        comments.choose(list, thread);
+        comments.now().composer!.type("Yes");
+        void comments.send();
+      } else void comments.end(list, thread, true);
       if (end === "away") show("hidden");
       if (end === "leave") leave();
       fails = { access: offline, list: offline, unread: offline };
@@ -458,6 +502,54 @@ describe("the comments of the artifact on the screen", () => {
       leave();
       fails = {};
     }
+  });
+
+  it("go when more replies are refused while the app is away, also without a network after that", async () => {
+    for (const status of [401, 403]) for (const left of [false, true]) {
+      const { promise, reject } = Promise.withResolvers<never>();
+      open({ ...sampleComments("long"), replies: () => promise });
+      await pass(0);
+      comments.look(true);
+      await pass(0);
+      const list = comments.now().open!;
+      comments.choose(list, list.getState().rows.find(({ thread }) => thread.id === "long")!);
+      void list.loadReplies();
+      if (left) leave(); else show("hidden");
+      fails = { who: new Error("No route"), access: new Error("No route"), list: new Error("No route"), unread: new Error("No route") };
+      reject(refusal(status));
+      await pass(0);
+      show("visible");
+      await pass(60);
+      assert.deepEqual(comments.now(), left ? {} : { canRead: false });
+      leave();
+      fails = {};
+    }
+  });
+
+  it("have one thread open, also if a row of each list is tapped in the same moment", async () => {
+    open();
+    await pass(0);
+    comments.look(true);
+    comments.showResolved(true);
+    await pass(0);
+    const { open: list, resolved } = comments.now();
+    comments.choose(list!, list!.getState().rows[0]!);
+    comments.choose(resolved!, resolved!.getState().rows[0]!);
+    assert.deepEqual([list!.getState().selected, resolved!.getState().selected?.thread.id], [null, "title"]);
+  });
+
+  it("have what somebody began to write on the phone as soon as the app goes away", async () => {
+    const sample = sampleComments(), kept = () => sample.drafts("alex", "report").read().map(({ body }) => body);
+    open(sample);
+    await pass(0);
+    comments.look(true);
+    await pass(0);
+    const list = comments.now().open!;
+    comments.choose(list, list.getState().rows[1]!);
+    comments.now().composer!.type("Half");
+    assert.deepEqual(kept(), []);
+    show("hidden");
+    assert.deepEqual(kept(), ["Half"]);
   });
 
   it("are resolved also if the app goes away before the answer, and the lists tell when it is back", async () => {

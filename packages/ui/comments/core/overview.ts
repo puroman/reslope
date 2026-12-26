@@ -29,7 +29,7 @@ export const draftPin = (draft: PlacedDraft): Pin => ({
   resolved: false, answered: false, canAssociateResult: false, draft,
 });
 
-/** The loaded rows first, because they are the most recent, then every other open comment. `ended`: resolved since the overview was read. */
+/** The loaded rows first, because they are the most recent, then every other open comment. `ended`: resolved or deleted since the overview was read. */
 export function allPins(rows: CommentThreadDetail[], overview: CommentOverview | null, ended: ReadonlySet<string>): Pin[] {
   const known = new Set(rows.map(({ thread }) => thread.id));
   return [...rows.map(pinOf), ...(overview?.items ?? []).filter(({ id }) => !known.has(id) && !ended.has(id)).map(pinOfItem)];

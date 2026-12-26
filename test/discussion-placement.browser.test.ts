@@ -284,6 +284,23 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await notices()).toEqual([]);
   });
 
+  it("returns to the page that was still loading, also when a second comment on it was opened meanwhile", async () => {
+    const first = comment("First", { file: "docs/notes.html" }), second = comment("Second", { file: "docs/notes.html" }), old = comment("Long ago", { version: "v1", at: "file" });
+    await desk.open();
+    await shows("index.html in v2");
+    holdPreviews();
+    await follow(first);
+    await opened("First");
+    await follow(second);
+    await opened("Second");
+    await follow(old);
+    await original("Long ago");
+    previews.release();
+    await shows("index.html in v1");
+    await desk.press("Return to current version");
+    await shows("docs/notes.html in v2");
+  });
+
   it("stays on the current version when the older one is no longer available", async () => {
     await link(comment("Long ago", { version: "v1", available: false }));
     await opened("Long ago");
@@ -591,6 +608,17 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().waitForSelector(".comment-pin[data-faint] [data-pin]");
     await desk.page().locator('[aria-label="Close comments"]').click();
     await desk.page().waitForSelector(".comment-pin:not([data-faint]) [data-pin]");
+  });
+
+  it("takes the pin of a deleted comment away before the overview is read again", async () => {
+    const id = comment("Not for everybody");
+    await desk.open();
+    await desk.page().waitForSelector("[data-pin]");
+    api.refuse(503, ({ path }) => path.endsWith("/comments/overview"), 100);
+    api.remove(id);
+    await desk.comeBack();
+    await desk.page().waitForSelector("[data-pin]", { hidden: true, timeout: 5000 });
+    expect(await desk.page().content()).not.toContain("Not for everybody");
   });
 
   it("leaves a mark at the place of a text that was not sent", async () => {
