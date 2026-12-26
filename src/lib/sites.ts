@@ -440,10 +440,7 @@ export async function editSite(
       return { ...kept, packageMeta: meta, fileCount: base.fileCount, byteSize: base.byteSize };
     }
     const files = changes.map(({ path, content }) => ({ relpath: path, bytes: encode(content) }));
-    if (site.kind === "single") {
-      await assertRoom(site, sizeOfFiles(files));
-      return { ...kept, ...await storage.writeVersionFiles(site.id, versionId, files) };
-    }
+    // Also for a single page: an upload in parts can have given it more files, whatever the version says.
     await storage.copyVersionTree(site.id, base.id, versionId);
     for (const { relpath, bytes } of files) await storage.writeFileToVersion(site.id, versionId, relpath, bytes);
     const packageMeta = meta && await writeEditedPackage(site, versionId, meta, changes);
