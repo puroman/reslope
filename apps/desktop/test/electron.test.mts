@@ -89,8 +89,10 @@ async function until(ready: () => boolean, ms: number) {
   return ready();
 }
 async function eventually<T>(read: () => Promise<T>, expected: T, ms = 10_000) {
-  let seen = await read();
-  for (const end = Date.now() + ms; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await read()) await pause(50);
+  // The view can be there before its page.
+  const look = () => read().catch(error => { if (!error.message.includes("There is no page yet")) throw error; });
+  let seen = await look();
+  for (const end = Date.now() + ms; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await look()) await pause(50);
   assert.deepEqual(seen, expected);
 }
 const profiles = mkdtempSync(join(tmpdir(), "reslope-desktop-"));
