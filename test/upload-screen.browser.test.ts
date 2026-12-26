@@ -555,6 +555,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
         await confirm();
         await ready(2);
         expect(await versions(site.id)).toBe(2);
+        // The refused package does not stay behind as a failed upload.
+        const kept = () => rbacQuery("SELECT state FROM package_jobs WHERE target_slug=$1", [site.slug]);
+        await expect.poll(kept).toEqual(kind === "page" ? [] : [{ state: "completed" }]);
       });
 
       it("asks once for both when someone also published a version", async () => {

@@ -86,7 +86,8 @@ export async function uploadCommentAttachment(
   if (file.size > COMMENT_ATTACHMENT_MAX_BYTES) throw tooLarge("Images must be at most 5 MB");
   const { bytes, resized, ...image } = await normalizeCommentImage(new Uint8Array(await file.arrayBuffer()), file.name);
   const id = createId("cat");
-  await change(request, site, session, (q, viewer) => reserveImage(q, viewer, scope, { ...image, id, byteSize: bytes.length }, Date.now()));
+  const reserved = await change(request, site, session, (q, viewer) => reserveImage(q, viewer, scope, { ...image, id, byteSize: bytes.length }, Date.now()));
+  if (!reserved) throw new CommentImageError(429, "image_limit", "Too many pending image attachments");
   try {
     await getAttachments().writeCommentAttachment(id, bytes, image.mimeType);
     const stored = await change(request, site, session, (q, viewer) => finishImage(q, viewer, scope, id));
