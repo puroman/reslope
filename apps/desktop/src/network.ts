@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Platform } from "@reslope/connections/sign-in";
 import { createArtifactClient } from "@reslope/client";
-import { autoUpdater, session } from "electron";
+import { app, autoUpdater, session } from "electron";
 import { read } from "./read";
 
 /** For the shared sign-in. Its requests go through a session of their own, in memory and without cookies. */
@@ -29,7 +29,11 @@ export const loadUpdate = (url: string) => new Promise<void>((done, fail) => {
   autoUpdater.removeAllListeners();
   autoUpdater.on("error", fail);
   autoUpdater.on("update-not-available", () => fail(new Error("There is no newer version any more")));
-  autoUpdater.on("update-downloaded", () => done());
+  autoUpdater.on("update-downloaded", () => {
+    // From here on macOS's updater takes this signal from Electron, and the app would end without a stop of the library.
+    process.on("SIGTERM", () => app.quit());
+    done();
+  });
   autoUpdater.setFeedURL({ url, serverType: "json", headers: { "User-Agent": "Reslope", "Accept-Language": "en" } });
   autoUpdater.checkForUpdates();
 });

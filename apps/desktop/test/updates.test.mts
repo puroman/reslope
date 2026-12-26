@@ -42,6 +42,12 @@ it("downloads a newer version once, and then waits for a restart", async () => {
   void updates.look();
   assert.equal(asked.length, 1);
   assert.deepEqual(seen, ["looking", "loading", "ready"]);
+  // It is on the disk by now, whatever the person says about the next ones.
+  for (const on of [false, true]) {
+    updates.turn(on);
+    assert.deepEqual(updates.state(), { on, version: "1.9.3", is: "ready", next: "1.10.0" });
+  }
+  assert.equal(asked.length, 1);
 });
 
 it("says when a download fails, and tries it again", async () => {
@@ -53,6 +59,30 @@ it("says when a download fails, and tries it again", async () => {
   void updates.look();
   await asked[1].answer(list("2.0.0"));
   assert.equal(loading.length, 2);
+});
+
+it("looks once a day while the person wants it, and does not download a version again that has failed", async t => {
+  const timers: [work: () => void, every: number][] = [];
+  t.mock.method(globalThis, "setInterval", (work: () => void, every: number) => { timers.push([work, every]); return { unref() {} }; });
+  const { updates, asked, loading } = setup();
+  updates.start();
+  await asked[0].answer(list("1.9.3"));
+  assert.deepEqual(timers.map(([, every]) => every), [86_400_000]);
+  const [[tomorrow]] = timers;
+  tomorrow();
+  assert.equal(asked.length, 2);
+  await asked[1].answer(list("2.0.0"));
+  await loading[0].fail();
+  tomorrow();
+  await asked[2].answer(list("2.0.0"));
+  assert.deepEqual([loading.length, updates.state()], [1, { on: true, version: "1.9.3", is: "failed", next: "2.0.0" }]);
+  tomorrow();
+  await asked[3].answer(list("2.0.1"));
+  assert.equal(loading.length, 2);
+  await loading[1].fail();
+  updates.turn(false);
+  tomorrow();
+  assert.equal(asked.length, 4);
 });
 
 it("only names the newer version where the app cannot install it", async () => {

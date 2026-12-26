@@ -33,13 +33,13 @@ interface Options {
 
 /** Looks for a newer version at the start and once a day if the person wants that, and whenever they ask for it. */
 export function createUpdates({ version, on, ask, load, changed, now = Date.now }: Options) {
-  let state: Updates = { on, version, is: "unknown" };
+  let state: Updates = { on, version, is: "unknown" }, failed = "";
   function become(next: Updates) {
     state = next;
     changed();
   }
 
-  async function look() {
+  async function look(byItself = false) {
     if (["looking", "loading", "ready"].includes(state.is)) return;
     become({ on, version, is: "looking" });
     let next: string;
@@ -47,14 +47,18 @@ export function createUpdates({ version, on, ask, load, changed, now = Date.now 
     // One that was taken back is no update.
     if (!isLater(next, version)) return become({ on, version, is: "newest", at: now() });
     if (!load) return become({ on, version, is: "found", next });
+    // It would most likely fail again, and every day. The person or the next start can try it once more.
+    if (byItself && next === failed) return become({ on, version, is: "failed", next });
     become({ on, version, is: "loading", next });
-    become({ on, version, is: await load().then(() => "ready" as const, () => "failed" as const), next });
+    const loaded = await load().then(() => true, () => false);
+    if (!loaded) failed = next;
+    become({ on, version, is: loaded ? "ready" : "failed", next });
   }
-  const lookIfWanted = () => { if (on) void look(); };
+  const lookIfWanted = () => { if (on) void look(true); };
 
   return {
     state: () => state,
-    look,
+    look: () => look(),
     turn(next: boolean) {
       on = next;
       become({ ...state, on });
