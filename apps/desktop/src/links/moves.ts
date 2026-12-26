@@ -66,7 +66,7 @@ interface Host {
   /** How long a server can take for one comparison. */
   patience?: number;
 }
-interface Run { target: Target; first: boolean; n: number; total: number; control: AbortController; done: Promise<void> }
+interface Run { target: Target; first: boolean; n: number; total: number; control: AbortController }
 interface Shown {
   slug: string; at: "loading" | "links" | "choose" | "link" | "file" | "library"; title: string; versions: number;
   target?: Target; here?: Change; there?: Change; comparing?: boolean;
@@ -102,8 +102,6 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   let engine: Engine | undefined, opening: Promise<Engine | undefined> | undefined, shown: Shown | null = null, known: Place[] = [];
   /** Until the library stops or the app quits. Each start of the library reads the file again, because somebody can have put a backup in its place. */
   let life = new AbortController(), on = false, over = false, ended: Promise<unknown> = Promise.resolve();
-  /** What the engine is doing. The next one opens the file only after the last write of this one. */
-  const busy = new Set<Promise<unknown>>();
   const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target }>(), looked = new Map<string, number>();
   let looking = Promise.resolve();
   /** Some networks never answer, and a Send waits for the comparison before it. */
@@ -115,18 +113,15 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     const mine: Promise<Engine | undefined> = ended.then(open).then(opened => mine === opening ? engine = opened : undefined).catch(() => { if (mine === opening) opening = undefined; return undefined; });
     return opening = mine;
   }
-  function track<T>(work: Promise<T>) {
-    const done = work.then(() => {}, () => {}).finally(() => busy.delete(done));
-    busy.add(done);
-    return work;
-  }
   /** Ends all that runs, and forgets what was read. */
   function halt() {
     life.abort();
-    ended = Promise.all([ended, ...busy]);
+    // The next engine opens the file only after the last write of this one.
+    ended = Promise.all([ended, engine?.close()]);
     if (!over) life = new AbortController();
     engine = opening = undefined;
     shown = null;
+    runs.clear();
     endings.clear();
     looked.clear();
     looking = Promise.resolve();
@@ -189,7 +184,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     let failed = false;
     const signal = patient();
     // Without an answer in time, what was known last stays on the screen.
-    const link = await track(engine.check(target, signal)).catch(() => { failed = !signal.aborted; });
+    const link = await engine.check(target, signal).catch(() => { failed = !signal.aborted; });
     await facts(mine, link);
     mine.comparing = false;
     if (failed && mine === shown && !runs.has(mine.slug)) endings.set(mine.slug, { is: "library" });
@@ -208,7 +203,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     const { here: slug } = target;
     if (!engine || runs.has(slug) || life.signal.aborted) return;
     const control = new AbortController(), end = life.signal, signal = AbortSignal.any([control.signal, end]);
-    const run: Run = { target, first, n: 1, total, control, done: Promise.resolve() };
+    const run: Run = { target, first, n: 1, total, control };
     const options = { signal, progress(n: number, total: number) { Object.assign(run, { n, total }); changed(); } };
     endings.delete(slug);
     runs.set(slug, run);
@@ -227,9 +222,9 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         return { is: "stopped", n: link?.pair && link.state === "not-sent" ? Math.max(0, run.total - (link.notSent ?? 0)) : link?.state === "same" ? run.total : 0, total: run.total, first };
       }
     }
-    run.done = track(go(engine)).then(async ending => {
+    void go(engine).then(async ending => {
+      if (end.aborted) return;
       runs.delete(slug);
-      if (end.aborted) return changed();
       if (ending && !(ending.is === "stopped" && ending.n === ending.total)) endings.set(slug, { ...ending, target });
       const mine = shown;
       if (mine?.slug === slug) {
@@ -254,7 +249,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         if (!engine || end.aborted) return;
         if (!link.here || runs.has(link.here) || Date.now() - (looked.get(id) ?? 0) < (slug ? rest / 60 : rest)) continue;
         looked.set(id, Date.now());
-        await track(engine.check(targetOf(link), patient())).catch(() => {});
+        await engine.check(targetOf(link), patient()).catch(() => {});
         changed();
         await pause(50);
       }
@@ -347,7 +342,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       await mine.asking;
       if (mine !== shown || !engine || runs.has(target.here)) return;
       if (linkOf(target)?.state !== "gone-there") return changed();
-      await track(engine.splitOff(target));
+      await engine.splitOff(target);
       this.close();
     },
     /** Where the artifact of the window is on its server. */
