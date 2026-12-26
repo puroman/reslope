@@ -22,7 +22,7 @@ export function SavedDrafts({ drafts, page, scope, here, onOpen, onLeave }: {
     const version = draft.kind === "create" ? draft.scope.versionId : scope.versionId;
     return `${page}?${new URLSearchParams({ version, comments: "all", draft: draftKey(draft) })}${hash}`;
   };
-  return <div className="comment-draft-recovery mx-2 mt-2 grid max-h-30 flex-none gap-0.5 overflow-auto overscroll-contain" role="group" aria-label={t("Drafts")}>
+  return <div className="comment-draft-recovery mx-2 mt-2 grid max-h-30 grid-cols-[minmax(0,1fr)] flex-none gap-0.5 overflow-auto overscroll-contain" role="group" aria-label={t("Drafts")}>
     {drafts.map(draft => <a key={draftKey(draft)} className={cn("flex min-h-9 items-center gap-2.5 rounded-[10px] px-2 text-foreground no-underline hover:bg-accent pointer-coarse:min-h-11", bodyText)} href={address(draft)} onClick={event => {
       const inPlace = here(draft);
       if (inPlace || !onLeave()) event.preventDefault();
