@@ -607,6 +607,35 @@ it("tells in Settings how the library is, where its data is and how much space i
   assert.match((await rows())[0], /^The library stopped at \d\d:\d\d( [AP]M)? \| The disk is full\.$/);
 });
 
+it("says when a start takes long, and stops it for another one only when the person asks", async () => {
+  set("hold-keeper");
+  app = openApp(profile, parts, "--soon-slow");
+  await says("Welcome to Reslope");
+  await press(name);
+  await says("Setting up your library");
+  await says("This takes longer than usual. The log says what it is doing.");
+  await press("Show log");
+  await until(() => app.shown.length, "The log is not shown");
+  assert.deepEqual(app.shown, [join(profile, "this-computer.log")]);
+  await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  const row = () => app.ask<string>("run", 0, `document.querySelector("[data-id=this-computer]").innerText`), restart = `[...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Restart")`;
+  await until(async () => (await row()).includes("The library is starting…"), "Settings does not say it");
+  assert.match(await row(), /This takes longer than usual\. The log says what it is doing\./);
+  assert.equal(await app.ask("run", 0, `${restart}.disabled`), false);
+  await app.ask("run", 0, `document.querySelector(".back").click()`);
+
+  // The keeper that hangs does not end when the app asks it to.
+  await until(() => app.ask("run", 0, `!!${restart}`), "There is no Restart");
+  await press("Restart");
+  await until(() => app.ask("run", 0, `!${restart}`), "It offers a second press");
+  await says("The library is still stopping. After that, it starts again.");
+  assert.equal(await app.ask("run", 0, `!${restart}`), true);
+  unset("hold-keeper");
+  await until(async () => await inFront() === 1, "The page is not there", 20_000);
+  assert.doesNotMatch(log(), /Restart \d/);
+  await quit();
+});
+
 it("opens at login on macOS only when a library is there, and asks for the approval", onMac, async () => {
   app = openApp(profile, parts, "--wants-approval");
   await says("Welcome to Reslope");

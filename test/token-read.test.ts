@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
@@ -136,4 +136,39 @@ it("reads through the tools of an agent, and ends itself", async () => {
   expect((await tool("reslope_edit", { slug })).json).toMatchObject({ code: "insufficient_scope" });
   expect((await send("DELETE", "/api/v1/me/tokens/current", reader.headers)).status).toBe(200);
   expect((await send("GET", "/api/v1/auth/me", reader.headers)).status).toBe(401);
+});
+
+describe("asked for in the sign-in with a code", () => {
+  const ask = (scopes: unknown) => send("POST", "/api/v1/device/start", {}, { name: "Reader", scopes });
+  const approve = (user_code: string, person: Member, scopes?: unknown) => send("POST", "/api/v1/device/approve", person.headers, { user_code, scopes });
+  const poll = (device_code: string) => send("POST", "/api/v1/device/poll", {}, { device_code });
+
+  it("gives a token that only reads and does not end, once the person has seen that", async () => {
+    const ada = await member(), items = await library(ada.headers), { device_code, user_code, scopes, user_message } = (await ask(["read", "read"])).json;
+    expect(scopes).toEqual(["read"]);
+    expect(user_message).toMatch(/until you revoke it\. It can only read\.$/);
+    for (const seen of [undefined, [], ["sign-ins"], ["read", "sign-ins"], "read"]) {
+      const answer = await approve(user_code, ada, seen);
+      expect([answer.status, answer.json]).toEqual([409, { code: "confirm_scopes", name: "Reader", scopes: ["read"], expiresAt: null, error: expect.any(String) }]);
+      expect((await poll(device_code)).json).toEqual({ status: "pending" });
+    }
+    expect((await approve(user_code, ada, ["read"])).json).toEqual({ ok: true });
+    const answer = (await poll(device_code)).json, headers = bearer(answer.token);
+    expect(answer).toMatchObject({ status: "approved", access: "read", scopes: [], expiresAt: null });
+    expect((await made("GET", "/api/v1/auth/me", headers)).token).toMatchObject({ name: "Reader", access: "read", scopes: [], expiresAt: null });
+    expect((await send("GET", "/api/v1/artifacts/" + items.slug, headers)).status).toBe(200);
+    expect((await send("PATCH", "/api/v1/artifacts/" + items.slug, headers, { title: "Theirs" })).json).toMatchObject({ code: "insufficient_scope" });
+    expect(await getPublishToken(sha256hex(answer.token))).toBeNull();
+    expect((await poll(device_code)).status).toBe(400);
+  });
+
+  it("is never mixed with a power, and says of any other token that it has full access", async () => {
+    for (const scopes of [["read", "admin"], ["sign-ins", "read"], ["Read"], "read"]) expect((await ask(scopes)).json).toMatchObject({ code: "invalid_scope" });
+    const ada = await member();
+    for (const scopes of [[], ["sign-ins"]]) {
+      const { device_code, user_code } = (await ask(scopes)).json;
+      expect((await approve(user_code, ada, scopes)).json).toEqual({ ok: true });
+      expect((await poll(device_code)).json).toMatchObject({ access: "full", scopes });
+    }
+  });
 });
