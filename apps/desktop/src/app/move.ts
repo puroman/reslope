@@ -1,0 +1,150 @@
+import { translatorFor } from "@reslope/contracts/i18n";
+import type { Change, Ending, MoveView } from "../links/moves";
+import type { Act } from "./calls";
+import { button, h, icon, type Child } from "./elements";
+
+const t = translatorFor("en");
+
+interface Tools {
+  mac: boolean;
+  act(act: Act, value?: string): void;
+  close(): void;
+  signIn(place?: string): void;
+  settings(): void;
+  draw(): void;
+}
+
+const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function changed({ at, by }: Change) {
+  const day = new Date(at).toDateString(), time = clock(at), before = new Date();
+  before.setDate(before.getDate() - 1);
+  const when = day === new Date().toDateString() ? t("Changed today at {time}", { time }) : day === before.toDateString() ? t("Changed yesterday at {time}", { time })
+    : t("Changed on {date}", { date: new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) });
+  return by ? t("{changed} by {name}", { changed: when, name: by }) : when;
+}
+function compared(at: number) {
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  if (minutes < 1) return t("Compared just now");
+  if (minutes < 60) return minutes === 1 ? t("Compared 1 minute ago") : t("Compared {n} minutes ago", { n: minutes });
+  return t("Compared on {date}", { date: new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) });
+}
+/** Like the words on the cards of the interface. */
+const words = { same: () => t("Same on both"), "not-sent": () => t("Changes not sent"), "newer-there": (server: string) => t("Newer on {server}", { server }),
+  "both-changed": () => t("Changed on both"), "unknown-here": () => t("Changed on both"), "gone-there": (server: string) => t("Not found on {server}", { server }) };
+
+/** The account that the person has chosen, until the window is about something else. */
+let chosen = "";
+
+/** One window for one artifact. Each step takes the place of what it shows. */
+export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, draw }: Tools) {
+  const { title, versions, server = "", at, ending } = view, here = mac ? t("This Mac") : t("This computer"), names = { title, server, here };
+  if (at !== "choose") chosen = "";
+  const primary = (label: string, click: () => void) => button(label, "btn primary", click);
+  const plain = (label: string, click: () => void) => button(label, "btn", click);
+  const fact = (drawing: string, name: string, text: string, more?: string) => h("div", { class: "fact" }, icon(drawing), h("dt", {}, name, more && h("span", {}, " · " + more)), h("dd", {}, text));
+  const option = (name: string, text: string, control: Child) => h("div", { class: "row option" }, h("div", { class: "main" }, h("b", {}, name), h("small", {}, text)), control);
+  const banner = (tone: string, drawing: string, name: string | null, text: string) => h("div", { class: "banner", "data-tone": tone, role: tone === "bad" ? "alert" : "status" }, icon(drawing, 18), h("div", {}, name && h("b", {}, name), text));
+
+  function choose(): Parts {
+    const places = view.places ?? [], place = places.find(({ id }) => id === chosen) ?? places.find(({ signedIn }) => signedIn) ?? places[0];
+    if (!place) return { body: [h("p", {}, t("There is no other server to send it to."))], foot: [plain(t("Close"), close)] };
+    const to = { server: place.server, n: versions };
+    return {
+      body: [
+        h("div", { class: "rows clip", role: "radiogroup", "aria-label": t("Account") }, ...places.map(({ id, server, account, signedIn }) => h("label", { class: "row choice" },
+          h("input", { type: "radio", name: "place", value: id, checked: id === place.id, change: () => { chosen = id; draw(); } }),
+          h("div", { class: "main wrap" }, h("b", {}, server), h("small", {}, signedIn ? account : t("{account} · Signed out", { account })))))),
+        h("dl", {}, fact("lock", t("It is private there"), t("Only you can open it on {server} until you share it.", to)),
+          fact("server", versions === 1 ? t("Its version goes to {server}", to) : t("All {n} versions go to {server}", to), t("The title, description and tags go only this first time.")),
+          fact("monitor", t("These stay on {here}", names), t("Comments, sharing, shared data, connections and the official mark."))),
+      ],
+      foot: [plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => act("send", place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
+    };
+  }
+
+  function running(): Parts {
+    const { n = 1, total = 1 } = view, what = total > 1 ? t("Sending version {n} of {total}", { n, total }) : t("Sending the newest version");
+    return {
+      body: [h("div", { class: "going" }, h("p", { role: "status" }, what), h("progress", { "aria-label": what, max: String(total), value: total > 1 && String(n - .5) })),
+        h("p", { class: "lead" }, total > 1 ? t("You can close this window. If you stop, the versions already on {server} stay there.", names) : t("You can close this window."))],
+      foot: [plain(t("Stop"), () => act("stop"))],
+    };
+  }
+
+  function problem(ending: Exclude<Ending, { is: "stopped" }>): Parts {
+    const say = (name: string, text: string, ...foot: Node[]): Parts => ({ body: [banner("bad", "circle-alert", name, text)], foot });
+    const again = primary(t("Send again"), () => act("send"));
+    switch (ending.is) {
+      case "refused": {
+        const { version = 1, reason, first } = ending;
+        const left = !first ? t("The versions before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
+        return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + left, plain(t("Close"), close), again);
+      }
+      case "too-large": {
+        const size = (bytes: number) => t("{size} MB", { size: (bytes / 1e6).toFixed(1).replace(".0", "") });
+        return say(t("“{name}” is too large to send", { name: ending.name }), t("It has {size}, and an Office file can have at most {limit} the first time. Nothing was sent.", { size: size(ending.size), limit: size(ending.limit) }), plain(t("Close"), close));
+      }
+      case "library": return say(t("The library on {here} did not answer", names), t("Try again. If it happens again, restart the library in Settings."), plain(t("Open Settings"), settings), primary(t("Try again"), () => act("compare")));
+      case "file": return say(t("Get and Send do not work now"), t("Reslope cannot read the file that remembers what is on which server. Your artifacts are safe. Put the file “{file}” back from a backup, then try again.", { file: "links.json" }),
+        plain(mac ? t("Show in Finder") : t("Show in folder"), () => act("file")), primary(t("Try again"), () => act("compare")));
+      default: return say(t("The Send did not finish"), t("{here} and {server} may not have the same versions now. Compare them, then send the rest.", names), plain(t("Close"), close), primary(t("Compare"), () => act("compare")));
+    }
+  }
+
+  function linked(): Parts {
+    const { link = {}, comparing, here: mine, there, more, account, place } = view, { state, notSent = 0, maySend, notChecked, checkedAt } = link;
+    const see = place && state !== undefined ? plain(t("Open on {server}", names), () => act("open")) : null, n = { n: notSent, server, here };
+    let say = "", main: Node | null = null, other: Node | null = null, options: Node | null = null, refusal = "";
+    if (notChecked) {
+      const last = state ? " " + t("This is what was known last.") : "";
+      say = (notChecked === "offline" ? t("{server} did not answer.", names) : notChecked === "busy" ? t("{server} is busy. Wait a minute, then try again.", names) : t("You are signed out of {server}.", names)) + last;
+      main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : state ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => act("send"));
+    } else if (state === undefined) {
+      say = t("The first Send did not get to its end. Send goes on from there.");
+      main = primary(t("Send"), () => act("send"));
+    } else if (state === "same") {
+      say = t("Both have the same newest version.");
+      other = see;
+    } else if (state === "not-sent") {
+      say = notSent === 1 ? t("1 version from {here} is not on {server} yet.", n) : t("{n} versions from {here} are not on {server} yet.", n);
+      other = see;
+      if (maySend) main = primary(notSent === 1 ? t("Send 1 version") : t("Send {n} versions", n), () => act("send"));
+      else refusal = t("You can open it on {server}, but not change it there. So you cannot send versions.", names);
+    } else if (state === "gone-there") {
+      say = t("It was deleted on {server}, or you lost access to it. Your artifact on {here} is not affected.", names);
+      options = h("div", { class: "rows" },
+        option(t("Send it again as a new artifact"), t("It gets a new link on {server}. It is private there.", names), plain(t("Send as new artifact"), () => act("send"))),
+        option(t("Disconnect it from {server}", names), t("It stays on {here}. Reslope no longer looks for it on {server}.", names), plain(t("Disconnect"), () => act("split"))));
+    } else {
+      say = state === "newer-there" ? t("{server} has a newer version.", names)
+        : (state === "both-changed" ? t("It was changed on {here} and on {server}.", names) : t("The version that both sides had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + " " + t("Send never replaces a version that {here} does not have.", names);
+      other = see;
+    }
+    const sent = ending?.is === "stopped" ? { n: ending.n, total: ending.total, server, first: ending.first && ending.n > 0 } : undefined, counts = sent && { n: sent.n, total: sent.total, server };
+    const stopped = sent && counts ? (!sent.n ? t("Stopped.") : (sent.first ? t("Stopped. {n} of {total} versions are on {server}.", counts) : t("Stopped. {n} of {total} versions were sent.", counts)) + " " + t("The next Send goes on from there.")) : "";
+    return {
+      body: [stopped && banner("", "info", null, stopped), !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
+        !options && h("dl", {}, mine && fact("monitor", here, changed(mine)),
+          fact("server", server, sent?.first && counts ? sent.n === 1 ? t("Has the first version") : t("Has the first {n} versions", counts) : there ? changed(there) : comparing ? t("Asking…") : t("Not known now"), account)),
+        options,
+        more && button(t("Send to another server"), "link", () => act("pick"))],
+      foot: [h("small", {}, comparing ? t("Comparing…") : checkedAt ? compared(checkedAt) : ""), other, main],
+    };
+  }
+
+  const several = (): Parts => ({
+    body: [h("p", {}, t("It is on more than one server. Which one do you mean?")),
+      h("div", { class: "rows clip" }, ...(view.links ?? []).map(({ server, state }, index) => h("button", { type: "button", class: "pick", click: () => act("pick", String(index)) }, h("span", {}, h("b", {}, server), h("small", {}, state ? words[state](server) : t("Not finished"))), icon("chevron-right")))),
+      view.more && button(t("Send to another server"), "link", () => act("pick"))],
+    foot: [plain(t("Close"), close)],
+  });
+
+  const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "run" ? running() : at === "links" ? several()
+    : at === "problem" && ending && ending.is !== "stopped" ? problem(ending) : linked();
+  const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
+  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } },
+    h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "moves" },
+      h("header", {}, h("h2", { id: "moves" }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": true })),
+      h("div", { class: "body" }, ...body), foot.some(Boolean) && h("footer", {}, ...foot)));
+}
+interface Parts { body: Child[]; foot: Child[] }

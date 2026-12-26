@@ -28,6 +28,8 @@ export interface MoveView {
   places?: Pick<Place, "id" | "server" | "account" | "signedIn">[];
   /** With "links": one for each server that it is on. */
   links?: (Pick<Link, "state"> & { server: string })[];
+  /** The connection of the account in the window, if the app has it. */
+  place?: string;
   server?: string;
   account?: string;
   /** With "link". A link without a state is a first Send that did not get to its end. */
@@ -85,7 +87,7 @@ function endingOf(error: unknown, first: boolean): Ending {
  */
 export function createMoves({ open, library, server, places, changed, rest = 5 * 60_000 }: Host) {
   let engine: Engine | undefined, opening: Promise<Engine | undefined> | undefined, shown: Shown | null = null, known: Place[] = [];
-  const quit = new AbortController(), runs = new Map<string, Run>(), endings = new Map<string, Ending>(), looked = new Map<string, number>();
+  const quit = new AbortController(), runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target }>(), looked = new Map<string, number>();
   let looking = Promise.resolve();
   /** Some networks never answer, and a Send waits for the comparison before it. */
   const patient = () => AbortSignal.any([quit.signal, AbortSignal.timeout(30_000)]);
@@ -180,7 +182,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     }
     run.done = go(engine).then(async ending => {
       runs.delete(slug);
-      if (ending && !(ending.is === "stopped" && ending.n === ending.total)) endings.set(slug, ending);
+      if (ending && !(ending.is === "stopped" && ending.n === ending.total)) endings.set(slug, { ...ending, target });
       const mine = shown;
       if (mine?.slug === slug && !quit.signal.aborted) {
         settle(mine, target);
@@ -213,10 +215,10 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   function view(): MoveView | null {
     if (!shown) return null;
     const { slug, at, title, versions, target, here, there, comparing } = shown;
-    const run = runs.get(slug), ending = endings.get(slug), base = { title, versions };
+    const run = runs.get(slug), base = { title, versions }, { target: about = target, ...ended } = endings.get(slug) ?? {}, ending = "is" in ended ? ended : undefined;
     if (at === "loading") return { ...base, at };
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
-    const place = target && { server: nameOf(target), account: placeOf(target)?.account };
+    const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
     if (run) return { ...base, ...place, server: nameOf(run.target), at: "run", n: run.n, total: run.total };
     if (ending && ending.is !== "stopped") return { ...base, ...place, at: "problem", ending };
     if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link) })), more: free(slug).length > 0 };
@@ -243,7 +245,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       if (!shown || shown.at === "loading" || shown.at === "file") return;
       const { slug, versions, target } = shown, place = placeId ? free(slug).find(({ id }) => id === placeId) : undefined;
       if (shown.at === "library") return void show(slug);
-      const to = place ? { here: slug, baseUrl: place.baseUrl, accountId: place.accountId } : placeId ? undefined : target;
+      const to = place ? { here: slug, baseUrl: place.baseUrl, accountId: place.accountId } : placeId ? undefined : target ?? endings.get(slug)?.target;
       if (!to) return;
       const link = linkOf(to), first = !link?.pair || link.state === "gone-there";
       send(to, first, first ? versions : link.notSent ?? 1);
