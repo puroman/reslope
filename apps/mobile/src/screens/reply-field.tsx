@@ -8,6 +8,7 @@ import type { Person } from "@/comment-answers";
 import { t } from "@/i18n";
 import { Icon } from "@/parts/icon";
 import type { createComments } from "@/screens/comments";
+import { Spot, spotOf } from "@/screens/comment-parts";
 import { People, usePeople } from "@/screens/people";
 
 interface Props {
@@ -26,7 +27,7 @@ interface Props {
 export function ReplyField({ comments, composer, thread, may, feed, gone = false }: Props) {
   const { target, text, sending, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
-  const { body } = text, label = thread ? t("Reply") : t("Add a comment"), cause = unsent && unsent.threadId === thread?.thread.id && unsent.body === body ? unsent.cause : undefined, status = statusOf(cause);
+  const place = comments.spot(composer), { body } = text, label = thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.body === body ? failure.cause : undefined, status = statusOf(cause);
   const over = gone ? t("This thread is gone.") : !may ? thread ? t("You can’t reply here any more.") : t("You can’t comment here any more.") : undefined;
   const line = over ?? (conflict ? thread ? t("This reply was changed somewhere else.") : t("This comment was changed somewhere else.") : cause ? status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
     : unkept && !saved && body ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
@@ -46,10 +47,16 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   return (
     <View className="gap-2 px-4 pt-2 pb-2">
       {line && <Text className={`px-1 text-[13px]/[18px] ${over ? "text-text-secondary" : "text-destructive"}`}>{line}</Text>}
+      {place && (
+        <View className="flex-row items-center gap-2 pl-1">
+          <View className="flex-1"><Spot file={place.file}>{spotOf(place)}</Spot></View>
+          {place.leave && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on the whole artifact")} onPress={place.leave} className="size-11 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="muted-foreground" /></Pressable>}
+        </View>
+      )}
       {conflict && !over && (
         <View className="flex-row flex-wrap gap-x-5 px-1">
           {[{ label: t("Send mine"), mine: true }, { label: t("Keep the other"), mine: false }].map(({ label, mine }) => (
-            <Pressable key={label} accessibilityRole="button" disabled={sending || busy} onPress={() => void comments.decide(mine)} className="min-h-12 justify-center active:opacity-60 disabled:opacity-64"><Text className="text-base font-medium text-foreground">{label}</Text></Pressable>
+            <Pressable key={label} accessibilityRole="button" disabled={sending || busy} onPress={() => void comments.decide(composer, mine)} className="min-h-12 justify-center active:opacity-60 disabled:opacity-64"><Text className="text-base font-medium text-foreground">{label}</Text></Pressable>
           ))}
         </View>
       )}
@@ -61,11 +68,11 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
           onChangeText={next => {
             if (!mayType) return;
             composer.type(next);
-            // What follows an erased new wording is a comment of its own.
-            if (target.kind === "edit" && !next.trim()) void comments.decide(false);
+            // What follows an erased text is one of its own, about the version on the screen.
+            if (body.trim() && !next.trim()) void comments.decide(composer, false);
           }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
           className="max-h-35 flex-1 p-0 text-[16px] text-foreground" />
-        <Pressable accessibilityRole="button" accessibilityLabel={t("Send")} aria-busy={sending} disabled={!maySend} onPress={() => void comments.send()} className={`mx-1 -my-2 size-11 items-center justify-center rounded-full active:opacity-80 ${maySend ? "bg-foreground" : "ios:bg-bg-active"}`}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("Send")} aria-busy={sending} disabled={!maySend} onPress={() => void comments.send(composer)} className={`mx-1 -my-2 size-11 items-center justify-center rounded-full active:opacity-80 ${maySend ? "bg-foreground" : "ios:bg-bg-active"}`}>
           {sending ? <ActivityIndicator colorClassName="accent-text-secondary" /> : <Icon name="send" size={20} color={maySend ? "background" : "muted-foreground"} />}
         </Pressable>
       </Pressable>

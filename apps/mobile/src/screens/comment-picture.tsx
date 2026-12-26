@@ -1,15 +1,18 @@
 import { cleanName } from "@reslope/connections/names";
 import type { CommentAttachment } from "@reslope/contracts/discussions/contracts";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text } from "react-native";
 import type { CommentServer } from "@/data";
 import { t } from "@/i18n";
 import { Picture } from "@/parts/picture";
 
 export type LoadPicture = CommentServer["picture"];
+/** Shows a picture over the whole screen. */
+export type OpenPicture = (picture: CommentAttachment, address: string, label: string) => void;
 
-/** A picture in a comment, while that is `near`. Its place has the same size before it comes, and if it does not come or cannot be drawn. Then a tap asks again. */
-export function Attached({ picture: { id, name, width, height }, near, load }: { picture: CommentAttachment; near: boolean; load: LoadPicture }) {
+/** A picture in a comment, while that is `near`. Its place has the same size before it comes, and if it does not come or cannot be drawn. Then a tap asks again, and otherwise it opens the picture. */
+export function Attached({ picture, near, load, onOpen }: { picture: CommentAttachment; near: boolean; load: LoadPicture; onOpen: OpenPicture }) {
+  const { id, name, width, height } = picture;
   const [found, setFound] = useState<{ address?: string }>(), [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!near) return;
@@ -27,10 +30,11 @@ export function Attached({ picture: { id, name, width, height }, near, load }: {
       <Text {...word} className="text-center text-[13px] font-medium text-foreground">{t("Try again")}</Text>
     </Pressable>
   );
+  const address = found?.address;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label} className={place} style={size}>
-      {found?.address ? <Picture address={found.address} resizeMode="contain" style={{ width: "100%", height: "100%", backgroundColor: "#ffffff" }} onError={() => setFound({})} />
+    <Pressable accessibilityRole="imagebutton" accessibilityLabel={label} disabled={!address} onPress={() => address && onOpen(picture, address, label)} className={`${place} active:opacity-60`} style={size}>
+      {address ? <Picture address={address} resizeMode="contain" style={{ width: "100%", height: "100%", backgroundColor: "#ffffff" }} onError={() => setFound({})} />
         : near && <ActivityIndicator colorClassName="accent-text-secondary" />}
-    </View>
+    </Pressable>
   );
 }

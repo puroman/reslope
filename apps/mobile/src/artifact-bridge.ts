@@ -2,6 +2,8 @@ import { MAX_DOCUMENT_BYTES } from "@reslope/contracts/artifact-data";
 import { dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRuntimeRequest } from "@reslope/contracts/artifact-data-http";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import type { PreviewAddress } from "@reslope/contracts/browser";
+import { commentComposerTargetSchema, type CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
+import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { RequestError } from "@reslope/connections/requests";
 import { z } from "zod";
 import { readBytes, type Send } from "./answer";
@@ -33,8 +35,9 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("empty"), left: z.boolean() }),
   z.strictObject({ ...common, op: z.literal("stop"), call: z.number() }),
   z.strictObject({ ...common, op: z.literal("link"), address: z.string().max(2048) }),
+  z.strictObject({ ...common, op: z.literal("compose"), file: z.string().max(1024), target: commentComposerTargetSchema.optional() }),
 ]);
-type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" }>;
+type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" | "compose" }>;
 
 /** What the page says, before it adds the one-time value and the number. */
 export type FromPage = { op: string; [argument: string]: unknown };
@@ -63,6 +66,9 @@ interface Opening {
   run: (script: string) => void;
   /** The page names an address. Whether a person has just tapped is for the caller to know, as for every link of an artifact. */
   onLink: (address: string) => void;
+  /** The page asks for a new comment about a place in one of the artifact's files, or about all of that file. Whether a person has just tapped
+      is for the caller to know. Says whether the comments opened, which is all that the page hears. */
+  onCompose: (file: string, target?: CommentComposerTarget) => boolean;
   onShow: () => void;
   /** Nothing of the artifact came: ask for its address again, and show what the server says to that. */
   onLate: () => void;
@@ -76,7 +82,7 @@ interface Opening {
  * trusted: server, account, artifact and version are fixed here for as long as the page is open. The page names one of a few
  * operations, and the request is built anew from checked arguments.
  */
-export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onShow, onLate, onEmpty }: Opening) {
+export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onShow, onLate, onEmpty }: Opening) {
   const running = new Map<number, AbortController>();
   let last = 0, closed = false, known = false, late: ReturnType<typeof setTimeout> | undefined;
 
@@ -156,6 +162,10 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
           const link = web(asked.address);
           if (link && !isPreview(link, baseUrl)) onLink(link.href);
           return;
+        }
+        case "compose": {
+          const file = canonicalPreviewPath(asked.file, true);
+          return tell({ id, ...file !== null && onCompose(file, asked.target) && { status: 200 } });
         }
         default:
           if (running.size >= most) tell({ id, status: 429 });
