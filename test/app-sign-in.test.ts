@@ -445,6 +445,31 @@ it("gives up after 15 seconds, also when the network stack ignores the signal", 
   expect(await result).toEqual({ ok: false, reason: "offline" });
 });
 
+it("takes only useful numbers from the server", async () => {
+  const { server, app, ada, connection } = await one();
+  const open = "/api/v1/auth/app-session";
+  for (const [said, wait] of [["-5", 60], ["0", 60], ["Infinity", 60], ["soon", 60], ["", 60], ["2.2", 3]] as const) {
+    server.fault = on(open, refusing(429, {}, { "retry-after": said }));
+    expect(await app.open(connection.id), said).toEqual({ ok: false, reason: "busy", retryAfter: wait });
+  }
+  for (const expiresAt of [undefined, null, "tomorrow", {}]) {
+    server.fault = on(open, refusing(200, { account: { id: ada.id }, expiresAt }));
+    expect(await app.open(connection.id)).toStrictEqual({ ok: true, value: { accountId: ada.id } });
+  }
+});
+
+it("saves a new connection under the name it is given, and leaves an older one its own", async () => {
+  const server = installServer("https://one.example.org"), app = installApp(), ada = await server.person("Ada");
+  const rename = vi.spyOn(app.connections, "rename");
+  const { id } = await app.connect(ada, { label: "Field office" });
+  expect(await app.connections.get(id)).toMatchObject({ label: "Field office", account: { email: ada.email } });
+  expect(rename).not.toHaveBeenCalled();
+  expect(await app.connect(ada, { label: "Another name" })).toMatchObject({ id, label: "Field office" });
+  const ben = await server.person("Ben"), eve = await server.person("Eve");
+  expect(await app.connect(ben, { label: " \u202eoffice\n2 " })).toMatchObject({ label: "office 2" });
+  expect(await app.connect(eve, { label: "\u200b" })).toMatchObject({ label: eve.email });
+});
+
 it("says how long to wait when the server is busy", async () => {
   const { server, app, connection } = await one();
   server.fault = on("/api/v1/auth/app-session", refusing(429, {}, { "retry-after": "7" }));
