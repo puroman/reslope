@@ -2,6 +2,52 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.3.11 (2026-12-26)
+
+Uploads now open only to the people named in the question before them, also when access changes at the same moment. The old command names of the command line stop working and name their replacement.
+
+### Breaking changes
+
+- **The old command names of `reslope` no longer work:** `visibility`, `share`, `revoke-share`, `rollback`, `official`, `ls`, `list`, `search`, `rename`, `description` and `move`. Each stops with exit code 2, changes nothing and says the new name, such as `reslope access` for `visibility`. Scripts that use one need the new name; the guides for agents have had them since 0.3.10. ([all new names](cli/README.md#renamed-commands), [#22](https://github.com/puroman/reslope/issues/22))
+
+### Added
+
+- **Agents can use the library of the unreleased desktop app.** Connect Claude Code, Codex or Cursor in its Settings, and disconnect it there again. A connected agent can read, change and delete everything in the library while the app is open. ([details](apps/desktop/README.md#running-a-library-on-this-computer))
+- **`expected_access` for uploads.** An app can name the workspace and the audience that a person agreed to, and the server publishes a new artifact only for them (server feature `expected-access`).
+- **The unreleased phone app shows the comments of an artifact.** A number on the controls says how many are unread. Tap "Comments" to read them, with their replies and pictures, and the resolved ones. Resolve a comment when it is done, or open it again. Answering comes later.
+- **The unreleased phone app shows artifacts with shared data.** Vote in a poll or edit a list with others, and see their changes while it is open. If your server is older than this version, such an artifact still opens in the browser. ([details](docs/PHONE.md))
+
+### Fixed
+
+- **An upload opens only to the people it names.** If the access of new artifacts was changed in another tab, the question before an upload still promised the old one. The server now refuses such an upload, and the web app asks once more with the new answer. If it cannot find out who will be able to open the file, it says so and waits.
+- **A new version goes only to the readers you saw.** The upload question for a new version named the access that the artifact had when the page was opened. It now reads the current access, and if somebody changes it before the upload is done, nothing is published and Reslope asks again.
+- **Nobody agrees to other readers by accident.** When the access of new artifacts had changed since the upload question opened, the second tap of a double tap on Upload, or a key held down on Try again, could answer the new question before anybody read it. Upload now waits for a second there, and the question begins with who can open the artifact. The same holds when someone published a newer version meanwhile.
+- **Disabling an account also ends an app approval that was not used yet.** Before, an app approved just before the account was disabled could still sign in if the account was enabled again before the approval ran out, which takes one to ten minutes. ([details](docs/APP-SIGN-IN.md))
+- **Changing who can open new artifacts no longer undoes a change from another tab.** The setting shows the other change first and asks you to choose again.
+- **Pin or move several artifacts in a row.** A second card no longer has to wait for the first one, and its change is no longer dropped.
+- **A download that does not start can be cancelled.** Its dialog used to stay until the server answered.
+- **Comments come back by themselves after a short failure.** The reader looks again within seconds, and a link to a discussion says when it could not be loaded.
+- **A comment you began before a new version can still be finished.** People who can comment but not open earlier versions got an error page when they opened their draft. It now opens on the version they are reading.
+- **The sidebar and the search open again with a larger browser font.** On a computer, with a font of 20 px or more, the button and `/` did nothing.
+- **Large text fits on a phone.** The sidebar leaves room to close it, notifications and roles in Share go below the text when there is no room beside it, Share uses the whole height of a phone on its side, and the account menu scrolls.
+- **An open sidebar keeps the keyboard,** and the progress of an upload no longer covers it.
+- **A long name in the title of a dialog wraps** instead of being cut off.
+- **Links that led nowhere say where to go.** An address with a page that the artifact does not have now names that page and offers the start page. Old links into the agent guide open the part they name, and every heading there has a link of its own. On a small phone, the buttons above a PDF stay inside the screen and are large enough for a finger.
+- **Long names stay inside the screen.** After a search, or in a folder with a long name, the buttons above the library shrank to dots on a phone. A long search term, file name or folder name now wraps where it ran out of its card. The name of the newer artifact no longer pushes the bar of a retired one over Back.
+- **A tap on the handle of the comments no longer resolves or opens a comment.** On a phone the tap also reached what came under the finger.
+- **Send stays on the screen** under a comment of many lines and under pictures that could not be uploaded. The comments grow with the text, and a long text scrolls inside its field.
+- **Undo goes away** when the resolved comment was opened again another way.
+- **The choice of reactions is solid,** so the artifact and the comments no longer show through it.
+- **Counts and news over an artifact are whole on an iPhone.** Safari cut the numbers of likes and comments in half. The notice about a new comment, like or version ran out of its card, and the artifact showed through it. The three dots of the round button are in the middle again when it has a number.
+- **The reader's bar and comments work with text twice as large.** Buttons no longer cover each other or leave the panel, and the banners for choosing a place and for an older version keep their actions.
+- **The preview of new comments counts all of them.** It used to count only those that were loaded. On a touch screen the time of a comment is no longer cut off.
+- **Notices in the reader tell one story and stay out of the way.** Your own upload is announced once. On a phone, a new version is announced at the top while comments or an upload are open, so Refresh no longer sits over the comment you are writing.
+- **Restoring a version whose answer was lost no longer adds it twice.** The reader looks whether the new version is there before it offers Restore again.
+- **A pin that could not be saved says so.** So does a picture with a long name in a comment: the error, Try again and Remove stay on screen.
+- **Large text on a small phone.** The comments show their list again instead of a thin strip, Resolve and Comment options no longer lie under Close, and the message about an older version stays inside the screen. While you choose a place for a comment, the buttons below make room for the artifact. The notice about a new version waits until the comments close.
+- **A broken link inside an artifact** opens a page that says so and leads back to the start, instead of an empty one.
+- **Small things that misled.** Folder and token names stop at their limit while you type, and are no longer cut after Create. Grid or List stays as you chose it after opening an old bookmark. Copy says when the browser refused it. Settings say when the signed-in account changed. A discussion you cannot open no longer claims that it belongs to a share link.
+
 ## 0.3.10 (2026-12-26)
 
 The unreleased phone app opens artifacts, documents and earlier versions directly. Private artifacts now give the same response as unknown ones in more places, uploads stay in their workspace, and the command line handles link tokens, retries and damaged connection files more carefully.
