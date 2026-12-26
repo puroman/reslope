@@ -8,6 +8,8 @@ const list = "names";
 const installed = jsonFile("installed.json");
 
 let clean = false;
+/** What this run of the app has written. */
+const written = new Set<string>();
 let last: Promise<unknown> = Promise.resolve();
 
 const names = async (): Promise<string[]> => JSON.parse(await SecureStore.getItemAsync(list) ?? "[]");
@@ -31,12 +33,20 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
 // Also if this person never signs in. If it fails, the next use tries again.
 inTurn(async () => {}).catch(() => {});
 
+/** Removes the secrets of all other connections. Those of a sign-in that is being saved stay, although no list names it yet. */
+export const keepSecretsOf = (ids: string[]) => inTurn(async () => {
+  const all = await names(), old = all.filter(name => !written.has(name) && !ids.includes(name.slice(name.indexOf(".") + 1)));
+  for (const name of old) await SecureStore.deleteItemAsync(name);
+  if (old.length) await setNames(all.filter(name => !old.includes(name)));
+});
+
 /** The phone's secure store, the only place for a token or a cookie: one entry per connection and kind. */
 export function secrets<T>(kind: string) {
   const name = (id: string) => `${kind}.${id}`;
   return {
     read: (id: string) => inTurn(async (): Promise<T | null> => JSON.parse(await SecureStore.getItemAsync(name(id)) ?? "null")),
     write: (id: string, secret: T) => inTurn(async () => {
+      written.add(name(id));
       const all = await names();
       // First the name: a secret that no list names could never be found again.
       if (!all.includes(name(id))) await setNames([...all, name(id)]);

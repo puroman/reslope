@@ -8,7 +8,7 @@ import AddServer from "../src/app/add-server.tsx";
 import Start from "../src/app/index.tsx";
 import SettingsPage from "../src/app/settings.tsx";
 import Welcome from "../src/app/welcome.tsx";
-import { checkServer, connections, requests } from "../src/connections.ts";
+import { checkServer, connections, dropUnnamedSecrets, requests } from "../src/connections.ts";
 import { DataProvider } from "../src/data.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { setAllowsHttp, useAllowsHttp } from "../src/settings.ts";
@@ -106,6 +106,21 @@ describe("several accounts", () => {
     assert.equal(accountsNow()!.current!.id, alex);
   });
 
+  it("has its server's name from the first time it is saved, and later the one that the phone has for it", async () => {
+    const lists: string[] = [], { set } = phone.files;
+    phone.files.set = function (name, text) { if (name.includes("servers.json")) lists.push(text); return set.call(this, name, text); };
+    let alex;
+    try { alex = await add(team, "alex"); } finally { phone.files.set = set; }
+    const labels = lists.map(text => JSON.parse(text).connections.map(({ label }: { label: string }) => label));
+    assert.ok(labels.length);
+    assert.deepEqual(new Set(labels.flat()), new Set(["Team"]));
+    await connections.rename(alex, "Mine");
+    await loadAccounts();
+    await add(team, "alex");
+    assert.deepEqual(await signInTo(team, alex).open(), { ok: true });
+    assert.deepEqual([listed(), (await connections.list()).map(({ label }) => label)], [["Mine alex@example.test"], ["Mine"]]);
+  });
+
   it("remembers a switch for the next start", async () => {
     const alex = await add(team, "alex");
     await add(studio, "alex");
@@ -194,9 +209,9 @@ describe("several accounts", () => {
     const alex = await add(team, "alex"), { arrival } = accountsNow()!;
     /** Cancel comes when the sign-in is saved already. */
     const late = async (server: typeof team) => {
-      const attempt = signInTo(server), { rename } = connections;
-      connections.rename = async (...all) => { attempt.cancel(); return rename(...all); };
-      try { assert.deepEqual(await attempt.open(), { ok: true }); } finally { connections.rename = rename; }
+      const attempt = signInTo(server), { add } = connections;
+      connections.add = async (...all) => { const saved = await add(...all); attempt.cancel(); return saved; };
+      try { assert.deepEqual(await attempt.open(), { ok: true }); } finally { connections.add = add; }
     };
     await late(studio);
     assert.deepEqual([listed().length, accountsNow()!.current!.id, accountsNow()!.arrival], [2, alex, arrival]);
@@ -206,6 +221,88 @@ describe("several accounts", () => {
     await loadAccounts();
     await late(studio);
     assert.equal(current(), "Studio alex@example.test");
+  });
+});
+
+describe("secrets that no connection names", () => {
+  const place = "documents/servers.json";
+  /** Secrets from an earlier run of the app. */
+  const left = (...ids: string[]) => {
+    const all = ids.flatMap(id => [`tokens.${id}`, `session.${id}`]);
+    for (const name of all) phone.secrets.set(name, { value: "null" });
+    phone.secrets.set("names", { value: JSON.stringify([...JSON.parse(phone.secrets.get("names")?.value ?? "[]"), ...all]) });
+  };
+  const kept = (id: string) => ["tokens", "session"].filter(kind => phone.secrets.has(`${kind}.${id}`)).length;
+  const clear = () => {
+    phone.files.delete(place);
+    phone.secrets.clear();
+  };
+  beforeEach(clear);
+  afterEach(clear);
+
+  it("go when the app starts, and all others stay", async () => {
+    const alex = await add(team, "alex");
+    await settled();
+    left("gone", "sam");
+    const list = JSON.parse(phone.files.get(place)!);
+    list.connections.push({ ...list.connections[0], id: "sam" });
+    phone.files.set(place, JSON.stringify(list));
+    await loadAccounts();
+    await settled();
+    assert.deepEqual([kept("gone"), kept("sam"), kept(alex)], [0, 2, 2]);
+    assert.deepEqual(JSON.parse(phone.secrets.get("names")!.value).sort(), [`session.${alex}`, "session.sam", `tokens.${alex}`, "tokens.sam"].sort());
+  });
+
+  it("go also if the first sign-in was cut short, before there was a list", async () => {
+    phone.files.delete(place);
+    left("gone");
+    await loadAccounts();
+    await settled();
+    assert.equal(kept("gone"), 0);
+  });
+
+  it("stay while the list is damaged in any part, or of a newer version", async () => {
+    left("alex", "sam");
+    const row = { id: "alex", baseUrl: team.baseUrl, account: {}, label: "Team", createdAt: 1, updatedAt: 1 };
+    const whole = JSON.stringify({ version: 1, currentId: "alex", connections: [row] });
+    for (const list of ["", "null", "[]", "{}", whole.slice(0, -1), JSON.stringify({ version: 1 }), JSON.stringify({ connections: [row] }), JSON.stringify({ version: 2, connections: [row] }),
+      ...[null, {}, { ...row, id: 1 }, "sam"].map(bad => JSON.stringify({ version: 1, connections: [row, bad] }))]) {
+      phone.files.set(place, list);
+      await loadAccounts();
+      await settled();
+      assert.deepEqual([kept("alex"), kept("sam")], [2, 2], list);
+    }
+    // This connection cannot be used, but it still names its secrets.
+    phone.files.set(place, JSON.stringify({ version: 1, connections: [{ ...row, baseUrl: 5 }] }));
+    await loadAccounts();
+    await settled();
+    assert.deepEqual([accountsNow()!.libraries, kept("alex"), kept("sam")], [[], 2, 0]);
+  });
+
+  it("stay while the phone is locked, and go at the next start", async () => {
+    await add(team, "alex");
+    left("gone");
+    phone.locked = true;
+    await loadAccounts();
+    await settled();
+    assert.equal(kept("gone"), 2);
+    phone.locked = false;
+    await loadAccounts();
+    await settled();
+    assert.equal(kept("gone"), 0);
+  });
+
+  it("are never those of a sign-in that is being saved", async () => {
+    const { set } = phone.secrets;
+    let tidied: Promise<void> | undefined;
+    // The tokens are written and the list does not name them yet.
+    phone.secrets.set = function (name, value) { set.call(this, name, value); if (name.startsWith("tokens.")) tidied ??= dropUnnamedSecrets(); return this; };
+    let alex;
+    try { alex = await add(team, "alex"); } finally { phone.secrets.set = set; }
+    assert.ok(tidied);
+    await tidied;
+    await loadAccounts();
+    assert.deepEqual([expired(), kept(alex) > 0], [[false], true]);
   });
 });
 
