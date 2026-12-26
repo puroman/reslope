@@ -1,0 +1,195 @@
+/** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { after, afterEach, before, beforeEach, it } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { build } from "../build.mjs";
+import { openApp, type App } from "../parts/open-app.mts";
+import { pretend } from "./local-programs.mts";
+import { startReslope } from "./reslope.mts";
+
+type Server = Awaited<ReturnType<typeof startReslope>>;
+/** A server with its owner, who also works there without the app, and the place of its view. */
+interface Place { server: Server; person: ReturnType<Server["browser"]>; ask(path: string, init?: RequestInit): Promise<any>; view: number }
+let acme: Place, north: Place, app: App, profile = "", opened: string[] = [];
+
+async function place(): Promise<Place> {
+  const server = await startReslope();
+  return { server, view: 0, ...await personAt(server, "owner") };
+}
+async function personAt(server: Server, account: "owner" | "collaborator") {
+  const person = server.browser(account);
+  await person.signIn();
+  const cookie = "reslope_session=" + person.session();
+  return { person, async ask(path: string, init?: RequestInit) {
+    const answer = await fetch(server.address + "/api/v1" + path, { ...init, headers: { ...init?.headers as Record<string, string>, cookie, origin: server.address } });
+    const text = await answer.text();
+    assert.ok(answer.ok, `${path}: ${answer.status} ${text}`);
+    return text && JSON.parse(text);
+  } };
+}
+const json = (body: object, method = "POST") => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const publish = async (at: Place, title: string, html = "", capabilities?: object): Promise<{ slug: string; versionId: string }> =>
+  at.ask("/artifacts", json({ mode: "paste", title, html: `<title>${title}</title><h1>${title}</h1>${html}`, capabilities }));
+/** Starts a discussion about the whole page. */
+async function comment({ ask }: Pick<Place, "ask">, slug: string, versionId: string, body: string): Promise<string> {
+  const { discussion: { siteId } } = await ask(`/artifacts/${slug}?view=metadata&controls=reader`);
+  const { detail, thread = detail?.thread } = await ask(`/artifacts/${slug}/comments`, json({ body, bodyFormat: "lightweight", clientRequestId: crypto.randomUUID(),
+    scope: { siteId, versionId, entry: { kind: "main" } }, anchor: { kind: "document", filePath: "index.html", schemaVersion: 1 } }));
+  return thread.id;
+}
+
+before(async () => {
+  await build();
+  const { status, stderr } = spawnSync(process.execPath, ["run", "build"], { cwd: join(import.meta.dirname, "../../api"), encoding: "utf8" });
+  assert.equal(status, 0, stderr);
+  [acme, north] = await Promise.all([place(), place()]);
+});
+after(async () => { await Promise.all([acme?.server.stop(), north?.server.stop()]); });
+beforeEach(async () => {
+  profile = realpathSync(mkdtempSync("/tmp/reslope-"));
+  pretend(join(profile, "parts"));
+  opened = [];
+  app = openApp(profile, join(profile, "parts"), "--disable-backgrounding-occluded-windows");
+  app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
+  await until(() => app.ask("ready").catch(() => false), "The app does not start");
+  for (const at of [acme, north]) at.view = await signIn(at);
+  opened = [];
+});
+afterEach(async () => {
+  app?.kill("SIGKILL");
+  await app?.gone;
+  rmSync(profile, { recursive: true, force: true });
+  assert.deepEqual(app?.faults ?? [], []);
+});
+
+async function until(ready: () => unknown, what: string, ms = 8000) {
+  for (const end = Date.now() + ms; !await Promise.race([ready(), pause(2000, false)]); await pause(50)) if (Date.now() > end) throw new Error(`${what}. In the browser: ${opened.join()}. In front: ${await front().then(view => app.ask("address", view))}`);
+}
+const front = async () => (await app.ask<number[]>("order")).at(-1)!;
+const run = <T,>(view: number, script: string) => app.ask<T>("run", view, script);
+async function press(label: string) {
+  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
+  await until(() => run(0, `!!(${find})`), `There is no button “${label}”`);
+  await run(0, `void ${find}.click()`);
+}
+async function signIn({ server, person }: Place) {
+  const before = opened.length, old = await front();
+  await app.ask("menu", "File", "Add server…");
+  await until(() => run(0, `!!document.querySelector("#address")`), "There is no field for the address");
+  await run(0, `void (document.querySelector("#address").value = ${JSON.stringify(server.address)})`);
+  await press("Continue");
+  await until(() => opened.length > before, "The browser does not open");
+  assert.equal((await fetch(await person.approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => await front() !== old && (await app.ask<string>("address", await front())).startsWith(server.address), "The server is not there");
+  return front();
+}
+/** Clicks with the mouse, as a person does. `inside` finds it in the page of the artifact, whose frame has a place of its own. */
+async function click(view: number, find: string, inside = false) {
+  const point = `(element => { element?.scrollIntoView({ block: "center" }); const box = element?.getBoundingClientRect(); return box?.width ? [box.x + box.width / 2, box.y + box.height / 2] : null; })(${find})`;
+  let at: [number, number] | null = null;
+  // Chromium drops clicks until a page has drawn something.
+  await until(() => app.ask(inside ? "runInUpload" : "run", view, `performance.getEntriesByType("paint").length > 0`).catch(() => false), "The page draws nothing");
+  // It has to stay in one place, because a page moves while it is built.
+  await until(async () => { const last = String(at); return (at = await app.ask<[number, number] | null>(inside ? "runInUpload" : "run", view, point).catch(() => null)) && String(at) === last; }, "There is nothing to click: " + find);
+  const [left, top] = inside ? await run<[number, number]>(view, `(({ x, y }) => [x, y])(document.querySelector("main iframe").getBoundingClientRect())`) : [0, 0];
+  const press = () => app.ask("click", view, at![0] + left, at![1] + top);
+  if (!inside) return press();
+  // Right after a switch to the server, Chromium can drop a click for the frame. One that the artifact has seen is never repeated.
+  await app.ask("runInUpload", view, `void addEventListener("click", () => { document.documentElement.dataset.clicked = "yes"; }, { capture: true, once: true })`);
+  await until(async () => {
+    await press();
+    await pause(300);
+    return app.ask("runInUpload", view, "!!document.documentElement.dataset.clicked").catch(() => true);
+  }, "The artifact sees no click");
+}
+const button = (label: string) => `[...document.querySelectorAll("button")].find(button => button.innerText.trim() === ${JSON.stringify(label)})`;
+const link = (href: string) => `[...document.querySelectorAll("a[href]")].find(link => link.href === ${JSON.stringify(href)})`;
+/** Brings the server to the front, and its page to this address. */
+async function go(at: Place, path: string) {
+  const { host } = new URL(at.server.address);
+  await app.ask("menu", "Servers", (await app.ask<string[]>("labels", "Servers")).find(label => label.includes(host)));
+  await until(async () => await front() === at.view, "The server is not in front");
+  await app.ask("load", at.view, at.server.address + path);
+  await until(async () => (await app.ask<string>("address", at.view)) === at.server.address + path && await run(at.view, `!!document.querySelector("#feed-results, .fs-viewer")`).catch(() => false), "The page does not open: " + path);
+}
+/** The artifact is on the screen, and nothing went to the browser. */
+async function showsIn(at: Place, path: string, title: string) {
+  const address = at.server.address + path;
+  await until(async () => await front() === at.view && (await app.ask<string>("address", at.view)) === address, `“${title}” does not open at ${address}`);
+  await until(() => run(at.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes(${JSON.stringify(title)})`).catch(() => false), `“${title}” is not on the screen`);
+  await pause(300);
+  assert.deepEqual(opened, [], title);
+}
+
+it("opens every kind of artifact from the library", async () => {
+  const form = (name: string, content: string) => { const body = new FormData(); body.set("file", new File([Buffer.from(content, "latin1")], name)); body.set("title", name); body.set("mode", "file"); return { method: "POST", body }; };
+  const kinds: [title: string, slug: string][] = [["Plain page", (await publish(acme, "Plain page")).slug]];
+  for (const [title, capabilities] of Object.entries({
+    "Shared data": { db: {}, user: {} }, Connected: { connectors: { numbers: { type: "posthog", host: "us.posthog.com", project: "1", every: "1h", run: "admin", requests: { days: { endpoint: "days", into: { collection: "days", key: "date" } } } } }, db: {} }, "Asks for comments": { comments: {} }, "Makes files": { downloads: true },
+    "Changes itself": { artifact: {} }, "Not known yet": { teleport: {} },
+  })) kinds.push([title, (await publish(acme, title, "", capabilities)).slug]);
+  for (const [name, content] of [["Handbook.pdf", "%PDF-1.7\nHandbook"], ["Letter.docx", "PK\x03\x04 letter"]] as const)
+    kinds.push([name, (await acme.ask("/artifacts", form(name, content))).slug]);
+  for (const [title, slug] of kinds) {
+    await go(acme, "/");
+    await click(acme.view, link(`${acme.server.address}/s/${slug}`));
+    await showsIn(acme, "/s/" + slug, title.replace(/\.\w+$/, ""));
+  }
+});
+
+it("opens a link to another artifact of the server in the same view, also one that asks for a new tab", async () => {
+  const target = await publish(acme, "Second page"), path = "/s/" + target.slug;
+  const { slug, versionId } = await publish(acme, "Has links", `<p><a id="same" href="${path}">same</a></p><p><a id="tab" target="_blank" href="${path}">tab</a></p>`);
+  const thread = await comment(acme, slug, versionId, `See ${acme.server.address + path}`);
+  for (const id of ["same", "tab"]) {
+    await go(acme, "/s/" + slug);
+    await click(acme.view, `document.querySelector("#${id}")`, true);
+    await click(acme.view, button("Continue"));
+    await showsIn(acme, path, "Second page");
+  }
+  await go(acme, `/s/${slug}?thread=${thread}`);
+  await click(acme.view, link(acme.server.address + path));
+  await showsIn(acme, path, "Second page");
+});
+
+it("opens a link to an artifact of another server in the list there, and any other link in the browser", async () => {
+  const far = await publish(north, "Far away"), address = `${north.server.address}/s/${far.slug}`, outside = "https://example.com/s/" + far.slug;
+  const { slug, versionId } = await publish(acme, "Has links", `<p><a id="far" href="${address}?version=${far.versionId}">far</a></p><p><a id="out" href="${outside}">out</a></p>`);
+  const thread = await comment(acme, slug, versionId, `See ${address}`);
+  await go(acme, `/s/${slug}?thread=${thread}`);
+  await click(acme.view, link(address));
+  await showsIn(north, "/s/" + far.slug, "Far away");
+  await go(acme, "/s/" + slug);
+  await click(acme.view, `document.querySelector("#far")`, true);
+  await click(acme.view, button("Open in a new tab"));
+  await showsIn(north, `/s/${far.slug}?version=${far.versionId}`, "Far away");
+  await go(acme, "/s/" + slug);
+  await click(acme.view, `document.querySelector("#out")`, true);
+  await click(acme.view, button("Open in a new tab"));
+  await until(() => opened.length, "The browser does not open");
+  assert.deepEqual(opened, [outside]);
+  assert.equal(await front(), acme.view);
+});
+
+it("opens an artifact in the app from a notice about a comment, an older version and a search", async () => {
+  const { slug, versionId } = await publish(acme, "Much discussed"), colleague = await personAt(acme.server, "collaborator");
+  await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  const thread = await comment(acme, slug, versionId, "Is this right?");
+  await colleague.ask(`/artifacts/${slug}/comments/${thread}/messages`, json({ body: "It is.", bodyFormat: "lightweight", clientRequestId: crypto.randomUUID() }));
+  await acme.ask(`/artifacts/${slug}/versions`, json({ mode: "paste", html: "<title>Much discussed</title>Second", expectedVersion: versionId }));
+  await go(acme, "/?q=discussed");
+  await click(acme.view, link(`${acme.server.address}/s/${slug}`));
+  await showsIn(acme, "/s/" + slug, "Much discussed");
+  await go(acme, `/s/${slug}?version=${versionId}`);
+  await showsIn(acme, `/s/${slug}?version=${versionId}`, "Much discussed");
+  await go(acme, "/");
+  await click(acme.view, `document.querySelector(".notification-bell")`);
+  await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("Much discussed"))`);
+  await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this right?")`), "The notice does not open");
+  await pause(500);
+  assert.deepEqual(opened, []);
+});
