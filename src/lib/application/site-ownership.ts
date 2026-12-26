@@ -21,12 +21,14 @@ export async function DELETE(_request: Request, _context: Context) {
   return json({ error: "Transfer ownership to an active tenant member instead", code: "disown_disabled" }, 410);
 }
 
-function transfer(request: Request, session: Session | null, id: string, ownerId: string) {
+function transfer(request: Request, session: Session | null, id: string, email: string) {
   return rbacTransaction(async q => {
     await assertSessionCurrent(q, session);
     const site = await currentSite(q, id, true);
     if (!site) throw new AuthError("Site no longer exists");
     const { actor } = await requirePermission(request, site, "site.owner.transfer", session);
+    const ownerId = (await getUserByVerifiedEmail(email))?.id;
+    if (!ownerId) return null;
     const [member] = await q(`SELECT m.user_id FROM authorization_tenant_members m
       JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
       WHERE m.tenant_id=$1 AND m.user_id=$2`, [site.tenantId, ownerId]);
@@ -43,7 +45,7 @@ function transfer(request: Request, session: Session | null, id: string, ownerId
     await q("UPDATE sites SET owner_id=$1,edit_token='',anon_owner_id=NULL,updated_at=$2 WHERE id=$3", [ownerId, Date.now(), id]);
     await detachMainLink(q, { ...site, ownerId }, {}, null);
     await record("site.owner.transfer", ownerId);
-    return actor;
+    return { actor, ownerId };
   });
 }
 
@@ -61,12 +63,10 @@ export async function POST(request: Request, { params }: Context) {
     const body = await request.json() as { email?: unknown } | null;
     const email = typeof body?.email === "string" && body.email.trim();
     if (!email) return json({ error: "email is required" }, 400);
-    const user = await getUserByVerifiedEmail(email);
-    if (!user) return json({ error: "No user with this email has signed in here, or the email is unverified", code: "user_not_found" }, 404);
-
-    const actor = await transfer(request, session, site.id, user.id);
-    await recordSiteAudit(site.id, "transfer", apiAuditContext(request, actor));
-    return json({ ok: true, ownerId: user.id }, 200);
+    const done = await transfer(request, session, site.id, email);
+    if (!done) return json({ error: "No user with this email has signed in here, or the email is unverified", code: "user_not_found" }, 404);
+    await recordSiteAudit(site.id, "transfer", apiAuditContext(request, done.actor));
+    return json({ ok: true, ownerId: done.ownerId }, 200);
   } catch (error) {
     return errorResponse(error);
   }

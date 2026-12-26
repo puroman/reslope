@@ -267,7 +267,7 @@ it("moving a disabled account preserves both revocations and allows cleanup of i
     expect(rows[0].revoked_at).not.toBeNull();
   }
   expect((await choose(id, team)).status).toBe(200);
-  await expect(access.changeTenantMember(consoleRequest(), "init", id, null)).resolves.toBeUndefined();
+  await expect(access.changeTenantMember(consoleRequest(), "init", id, null)).resolves.toBe(id);
   expect(disabled?.disabledAt).toBeGreaterThan(0);
   expect(await getUser(id)).toMatchObject({ disabledAt: disabled!.disabledAt, disabledReason: "Departure", tenantId: team });
   expect(await membership(id, "init")).toEqual([]);
