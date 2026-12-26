@@ -11,6 +11,7 @@ import { routes } from "../apps/api/src/http/listener";
 import document from "../scripts/migration/openapi.mjs";
 import { home, member, separateAccounts } from "./fixtures/agent-account";
 import { call, covered } from "./fixtures/openapi-call";
+import { schemaProblems } from "./fixtures/openapi-schema";
 
 separateAccounts();
 
@@ -421,4 +422,23 @@ it("names the credentials of an anonymous creator where they open a private arti
     if ((status === 200) !== listed) found.push([read, scheme, status].join(" "));
   }
   expect(found).toEqual([]);
+});
+
+it("describes the refusal of a quote that the page does not have exactly once", async () => {
+  const as = await member(), list = "artifacts/{slug}/comments";
+  const { slug, versionId } = await call("POST", "artifacts", [], { as, body: { ...paste, html: "<p>Low water</p><p>Low tide</p>" } });
+  const { siteId } = await call("GET", "artifacts/{slug}/sharing", [slug], { as });
+  const start = (exact: string) => ({
+    scope: { siteId, versionId, entry: { kind: "main" } }, clientRequestId: randomUUID(), body: "Unit?", uniqueQuote: true,
+    anchor: { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "body", viewport: { width: 1, height: 1 }, quote: { exact } },
+  });
+  const { schema } = document.paths["/api/v1/" + list].post.responses[422].content["application/json"];
+  for (const [quote, code, count] of [["High", "quote_not_found", 0], ["Low", "quote_not_unique", 2]] as const) {
+    const reply = await routes("", new AbortController().signal).request(`${home}/api/v1/artifacts/${slug}/comments`, {
+      method: "POST", headers: { "content-type": "application/json", ...as.headers }, body: JSON.stringify(start(quote)) });
+    const answer = await reply.json();
+    expect([reply.status, answer]).toMatchObject([422, { code, count }]);
+    expect(schemaProblems(document, schema, answer)).toEqual([]);
+  }
+  await call("POST", list, [slug], { as, body: start("Low water"), status: 201 });
 });
