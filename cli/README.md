@@ -56,7 +56,8 @@ Use `reslope whoami --json` to diagnose access. It also shows the server's limit
 `powers` has the extra powers and when they end, as the server says, or is `null`.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
-leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
+leave operators unidentified. `token_not_admitted`: the token is good, but the server does not let its account in. Ask an administrator of
+the server, because signing in again with that account does not help. `whoami` exits with code 3 when the server does not accept the token,
 and with 0 when you have none.
 
 Keyword `find`, `find --public`, `read`, `info`, `export`, `open`, `versions diff`, `versions wait` and `skill` work without a token where permitted.
@@ -1595,7 +1596,7 @@ Every command follows this table.
 | 0 | Done | |
 | 1 | Failed. Also: not found, or not allowed | Read the message |
 | 2 | Wrong usage | Change the command |
-| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN` |
+| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN`. For `token_not_admitted`: ask an administrator of the server |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found, only from `admin diff` and `versions diff`. A result, so no error is printed | Read the differences |
@@ -1607,6 +1608,7 @@ Every command follows this table.
   command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
   that is the reason. If the command succeeds because the artifact is public, it exits with 0 and
   prints a warning on standard error.
+- **`token_not_admitted` also exits with 3,** but there is no `next`: the server's sign-in rules do not let this account in.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
 - **In commands that need [extra powers](#administer-under-your-own-name),** a sign-in without the power exits with 3 and `insufficient_scope`, and a person without the
@@ -1629,7 +1631,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 ```
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
-  `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
+  `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `token_not_admitted`, `forbidden`, `not_found`,
   `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `changed_by_hand`, `unclear_block`, `unexpected_answer`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved`, `passcode_required`, `wrong_passcode`, `link_unavailable` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
