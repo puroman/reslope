@@ -12,6 +12,10 @@ import { unanswered } from "./sharing-request";
 
 type Access = { sharedFolder: boolean } & NonNullable<Awaited<ReturnType<typeof readNewArtifactPolicy>>>;
 
+/** What a choice here was made from. The answers to reading and to saving carry different extras. */
+const decided = ({ workspace, own, policy }: Omit<Access, "sharedFolder">) =>
+  [workspace.id, own?.inherited, own?.tenantPolicy.audience, own?.tenantPolicy.comments, policy.audience, policy.comments].join();
+
 export function useNewArtifactAccess(accountId: string | undefined) {
   const { json } = useUi();
   return useAccountLookup<Access | null>(accountId, useCallback(async () => {
@@ -33,9 +37,9 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
     let sent = false;
     try {
       // The server keeps the whole policy, so one that was read before another change would undo that change.
-      const signal = answerInTime(), latest = await readNewArtifactPolicy(json, signal), { sharedFolder, ...known } = shown;
-      if (JSON.stringify(latest) !== JSON.stringify(known)) {
-        access.set(latest && { ...latest, sharedFolder });
+      const signal = answerInTime(), latest = await readNewArtifactPolicy(json, signal);
+      if (!latest || decided(latest) !== decided(shown)) {
+        access.set(latest && { ...latest, sharedFolder: shown.sharedFolder });
         setError(t("This setting was changed somewhere else. Look at it and choose again."));
       } else {
         sent = true;
