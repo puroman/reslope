@@ -60,7 +60,7 @@ for (const file of ["package.json", "LICENSE", "legacy/build/pdf.mjs", "legacy/b
 for (const path of ["public/vendor/pdfjs", "public/brand/og-badge.png", "public/icon.png", "src/content", "skills/reslope/SKILL.md"]) copy(path, "server/" + path);
 writeFileSync(join(to, "version.json"), JSON.stringify({ release, bun, postgres }) + "\n");
 
-// The notices of everything in the folder. The texts for one version of Bun and libvips fail to be found after a change of it, so somebody looks again.
+// The notices of everything in the folder. The texts for one version of Bun and libvips fail to be found after a change of it, so somebody looks again: licenses/gather.mjs.
 const bundled = [bundle, bridge].flatMap(({ metafile }) => Object.keys(metafile.inputs)).map(path => path.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1]).filter(Boolean);
 const packages = [...new Set([...bundled, ...outside.map(name => "node_modules/" + name), "node_modules/pdfjs-dist"])].sort();
 const libvips = JSON.parse(read(`node_modules/${nativePackages[1]}/package.json`)).version;
@@ -68,8 +68,8 @@ const { packageNotices } = await import(join(root, "scripts/runtime-notices.mjs"
 const pdfTerms = readdirSync("public/vendor/pdfjs", { recursive: true }).filter(path => /(^|\/)LICENSE/.test(path)).sort();
 const notices = [
   ["Reslope and its web app", read("apps/web/dist/client/THIRD-PARTY.txt")],
-  ["Bun " + bun, read(join(here, `licenses/bun-${bun}.md`)), "The GNU Lesser General Public License, for the parts of WebKit and for TinyCC in Bun", read(join(here, "licenses/LGPL-2.1"))],
-  ["The sources of libvips and the libraries in it", read(`licenses/sharp-libvips-${libvips}.txt`)],
+  ["Bun " + bun, read(join(here, `licenses/bun-${bun}.md`)), "The GNU Lesser General Public License, for the parts of WebKit and for TinyCC in Bun", read(join(here, "licenses/LGPL-2.1")), read(join(here, `licenses/bun-${bun}.txt`))],
+  ["The sources of libvips and the libraries in it", read(`licenses/sharp-libvips-${libvips}.txt`), read(join(here, `licenses/sharp-libvips-${libvips}.txt`))],
   ["PostgreSQL " + postgres, read(join(to, "postgres/LICENSE.txt"))],
   ["The archive reader", read(join(here, "dist/reader.txt")) || "It uses the libarchive of macOS."],
   ...pdfTerms.map(path => ["PDF.js: " + path, read("public/vendor/pdfjs/" + path)]),
