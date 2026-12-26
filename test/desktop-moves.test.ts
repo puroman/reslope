@@ -49,7 +49,7 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
   function draw() {
     const view = moves.view()!;
     return moveWindow(view, { mac: true, act: (act, value, state) => {
-      if (act === "new" || act === "send") moves.send(act, state as Link["state"], value);
+      if (act === "new" || act === "send" || act === "get") moves.begin(act, state as Link["state"], value);
       else if (act === "compare") void moves.compare();
       else if (act === "pick") void moves.pick(value ? Number(value) : undefined);
       else throw new Error(act);
@@ -61,16 +61,16 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
 const { document } = new JSDOM().window;
 Object.assign(globalThis, { document, ICONS: new Proxy({}, { get: () => [] }) });
 /** An artifact on this computer with this many versions. */
-async function make(count: number, last?: Published) {
-  const uploads = createUploads({ ...uploadBrowser(local), wait: async () => {} }, translatorFor("en"));
+async function make(count: number, last?: Published, at = local) {
+  const uploads = createUploads({ ...uploadBrowser(at), wait: async () => {} }, translatorFor("en"));
   for (let n = 1; n <= count; n++) {
     last = await uploads.publish({ content: pickedFiles([new File([`<title>Plan</title>${n}`], "plan.html")]), version: last && { slug: last.slug, expected: last.versionId } }) as Published;
   }
   return last!.slug;
 }
-async function add(slug: string) {
-  const { versions } = await (await local(`/api/v1/artifacts/${slug}/versions`)).json();
-  await make(1, { slug, versionId: versions[0].id } as Published);
+async function add(slug: string, at = local) {
+  const { versions } = await (await at(`/api/v1/artifacts/${slug}/versions`)).json();
+  await make(1, { slug, versionId: versions[0].id } as Published, at);
 }
 const isWrite = (path: string, method: string) => method === "POST" && /publications|\/versions|uploads$/.test(path);
 
@@ -79,9 +79,9 @@ it("asks where to send, sends every version and says that both are the same", as
   await moves.show(slug);
   expect(moves.view()).toEqual({ title: "Plan", versions: 3, at: "choose", places: [{ id: "acme", server: "Acme", account: "maya@acme.com", signedIn: true }], press: { move: "new" } });
   expect(asked).toEqual([]);
-  moves.send("new", undefined, "other");
+  moves.begin("new", undefined, "other");
   expect(moves.view()!.at).toBe("choose");
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   expect(moves.view()).toMatchObject({ at: "run", server: "Acme", total: 3 });
   expect(moves.words()[slug]).toMatchObject({ server: "Acme", total: 3 });
   await moves.until({ at: "link", server: "Acme", account: "maya@acme.com", link: { state: "same", notSent: 0, maySend: true } as never });
@@ -103,19 +103,19 @@ it("goes on in a closed window, stops when told to and goes on with the next Sen
     return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
   };
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await held;
   moves.close();
   expect(moves.view()).toBeNull();
-  expect(moves.words()[slug]).toEqual({ server: "Acme", n: 2, total: 3 });
+  expect(moves.words()[slug]).toEqual({ server: "Acme", move: "new", n: 2, total: 3 });
   await moves.show(slug);
   expect(moves.view()).toMatchObject({ at: "run", n: 2, total: 3 });
   // A second press sends nothing twice.
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   moves.stop();
   await moves.until({ at: "link", ending: { is: "stopped", n: 1, total: 3, first: true }, link: { state: "not-sent", notSent: 2 } as never });
   intercept = () => {};
-  moves.send("send", "not-sent", "acme");
+  moves.begin("send", "not-sent", "acme");
   await moves.until({ at: "link", link: { state: "same" } as never });
   expect(moves.view()!.ending).toBeUndefined();
   const { versions } = await (await remote(`/api/v1/artifacts/${moves.there()!.there}/versions`)).json();
@@ -132,7 +132,7 @@ it("ends a Send with a quit, and the next start waits for the person", async () 
     return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
   };
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await held;
   const began = Date.now();
   await moves.end();
@@ -153,7 +153,7 @@ it("names the version that the server refused, and what it said", async () => {
   let writes = 0;
   intercept = (path, method) => isWrite(path, method) && ++writes === 2 ? Response.json({ error: "The file is too large", code: "too_large" }, { status: 413 }) : undefined;
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "problem", ending: { is: "refused", reason: "The file is too large", version: 2, first: true, nothing: false } });
   await moves.compare();
   expect(moves.view()).toMatchObject({ at: "link", link: { state: "not-sent", notSent: 2 } });
@@ -163,13 +163,13 @@ it("tells the library's own failure from the server's", async () => {
   const moves = open(), slug = await make(1), works = local;
   await moves.show(slug);
   local = async () => { throw new RequestError({ ok: false, reason: "signed-out" }); };
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "problem", ending: { is: "library" } });
   local = works;
   moves.close();
   await moves.show(slug);
   intercept = () => { throw new RequestError({ ok: false, reason: "signed-out" }); };
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "link", link: { notChecked: "signed-out" } as never });
 });
 
@@ -179,7 +179,7 @@ it("only says that it cannot read the links, and reads them once the file is bac
   await moves.show(slug);
   expect(moves.view()).toEqual({ title: "", versions: 0, at: "problem", ending: { is: "file" } });
   expect(moves.words()).toEqual({});
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   expect(asked).toEqual([]);
   await rm(join(library, "links.json"));
   await moves.compare();
@@ -207,7 +207,7 @@ it("starts from the first version again when the server has none of them", async
   await writeFile(join(library, "links.json"), JSON.stringify([{ link: { here: slug, baseUrl: home, accountId: place.accountId, state: "not-sent", notSent: 2 } }]));
   await moves.show(slug);
   expect(moves.view()).toMatchObject({ at: "link", link: { state: "not-sent", there: false } });
-  moves.send("new", "not-sent", "acme");
+  moves.begin("new", "not-sent", "acme");
   await moves.until({ at: "link", link: { state: "same", there: true } as never });
   const { versions } = await (await remote(`/api/v1/artifacts/${moves.there()!.there}/versions`)).json();
   expect(versions).toHaveLength(2);
@@ -216,7 +216,7 @@ it("starts from the first version again when the server has none of them", async
 it("compares a link again only after a rest", async () => {
   const slug = await make(1), moves = open(60_000);
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "link", link: { state: "same" } as never });
   await moves.look();
   asked = [];
@@ -230,7 +230,7 @@ async function drawn(state: "gone-there" | "not-sent", gone: boolean) {
   intercept = () => {};
   await rm(path, { force: true });
   await first.show(slug);
-  first.send("new", undefined, "acme");
+  first.begin("new", undefined, "acme");
   await first.until({ at: "link", link: { state: "same" } as never });
   const { there } = first.there()!, [record] = JSON.parse(await readFile(path, "utf8"));
   await first.end();
@@ -255,8 +255,8 @@ it("never adds to the old artifact when the button said a new one", async () => 
     const { moves, slug, go, shown, writes, press } = await drawn("gone-there", false);
     expect(press).toEqual({ move: "new", state: "gone-there", place: "acme" });
     // The comparison finds the old one again, before the press or while the press waits for it.
-    if (late) { go(); await shown; moves.send(press.move, press.state, press.place); }
-    else { moves.send(press.move, press.state, press.place); go(); await shown; }
+    if (late) { go(); await shown; moves.begin(press.move, press.state, press.place); }
+    else { moves.begin(press.move, press.state, press.place); go(); await shown; }
     await moves.until({ at: "link", link: { state: "not-sent" } as never });
     expect(writes).toEqual([]);
     expect((await linkIn(slug)).state).toBe("not-sent");
@@ -268,8 +268,8 @@ it("never makes a new artifact when the button said more versions", async () => 
   for (const late of [true, false]) {
     const { moves, go, shown, writes, press } = await drawn("not-sent", true);
     expect(press).toEqual({ move: "send", state: "not-sent", place: "acme" });
-    if (late) { go(); await shown; moves.send(press.move, press.state, press.place); }
-    else { moves.send(press.move, press.state, press.place); go(); await shown; }
+    if (late) { go(); await shown; moves.begin(press.move, press.state, press.place); }
+    else { moves.begin(press.move, press.state, press.place); go(); await shown; }
     await moves.until({ at: "link", link: { state: "gone-there" } as never });
     expect(writes).toEqual([]);
     await moves.end();
@@ -299,7 +299,7 @@ it("reads the file again with each start of the library, after the last write of
     return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
   };
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await held;
   moves.libraryStopped();
   expect(moves.view()).toBeNull();
@@ -320,7 +320,7 @@ it("sends only to the account that the button was about", async () => {
   const offline = () => { throw new TypeError("Connection lost"); };
   intercept = (path, method, _, server) => server === home ? offline() : undefined;
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "link", server: "Acme", link: { notChecked: "offline" } as never });
   const old = moves.button("Try again");
   await add(slug);
@@ -329,7 +329,7 @@ it("sends only to the account that the button was about", async () => {
     if (method === "POST") writes.push(server);
     if (server === north.baseUrl && isWrite(path, method)) return Response.json({ error: "Not today" }, { status: 422 });
   };
-  moves.send("new", undefined, "north");
+  moves.begin("new", undefined, "north");
   await moves.until({ at: "problem", server: "Studio North", ending: { is: "refused" } as never });
   // The window can still show Acme's button for a moment.
   old.click();
@@ -352,7 +352,7 @@ it("does not wait for good for a server that goes on processing after a stop", a
     if (writes > 1 || isWrite(path, method) && ++writes > 1) { hold(); return never(signal); }
   };
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await held;
   moves.stop();
   await moves.until({ at: "link", ending: { is: "stopped", n: 1, total: 3, first: true } });
@@ -362,7 +362,7 @@ it("offers to go on once the account is signed in again", async () => {
   const slug = await make(2), moves = open();
   await moves.show(slug);
   intercept = () => { throw new RequestError({ ok: false, reason: "signed-out" }); };
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   // The app can still think that it is signed in.
   await moves.until({ at: "link", link: { notChecked: "signed-out" } as never });
   expect(moves.button("Sign in to Acme")).toBeTruthy();
@@ -401,7 +401,7 @@ it("says that nothing was sent only when that is sure", async () => {
   // The server says no.
   intercept = (path, method) => create(path, method) ? Response.json({ error: "Not today" }, { status: 422 }) : undefined;
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "problem", ending: { is: "refused" } as never });
   expect(moves.text()).toContain("Nothing was sent.");
   // It makes the copy, but its answer is lost.
@@ -412,7 +412,7 @@ it("says that nothing was sent only when that is sure", async () => {
   await moves.show(slug);
   const through = remote;
   remote = async (input, init) => { const answer = await through(input, init); if (lost) throw new TypeError("Connection lost"); return answer; };
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "link", link: { notChecked: "offline" } as never });
   expect(moves.text()).toContain("Acme did not answer.");
   expect(moves.text()).not.toMatch(/Nothing (is|was)/);
@@ -436,7 +436,7 @@ it("shows the copy that is there, and not the refusal, when a package fails afte
     return Response.json({ status: "failed", error: "Could not finish metadata" });
   };
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await moves.until({ at: "link", link: { state: "same", there: true } as never });
   expect(moves.view()!.ending).toBeUndefined();
   expect(moves.text()).not.toContain("did not take");
@@ -550,7 +550,7 @@ it("does not wait at a new start for an answer that comes late, and keeps the fi
   // It takes no notice of its signal.
   intercept = (path, method) => { if (isWrite(path, method)) { hold(); return late; } };
   await moves.show(slug);
-  moves.send("new", undefined, "acme");
+  moves.begin("new", undefined, "acme");
   await held;
   moves.libraryStopped();
   intercept = () => new Response(null, { status: 503 });
@@ -597,4 +597,91 @@ it("does not say how a Send as a new artifact ended while the server has not ans
     expect(moves.text()).not.toContain(again);
     await moves.end();
   }
+});
+
+/** An artifact that was sent, with a newer version there, and its window. */
+async function newerThere(moves: ReturnType<typeof open>, slug: string) {
+  await moves.show(slug);
+  moves.begin("new", undefined, "acme");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  await add(moves.there()!.there, (path, init) => remote(home + path, init));
+  await moves.compare();
+  await moves.until({ press: { move: "get", state: "newer-there", place: "acme" }, comparing: false });
+}
+const countHere = async (slug: string) => (await (await local(`/api/v1/artifacts/${slug}/versions`)).json()).versions.length;
+
+it("gets the newest version of the server, and nothing without the press", async () => {
+  const moves = open(), slug = await make(1);
+  await newerThere(moves, slug);
+  expect(moves.text()).toContain("Acme has a newer version. Only the newest one comes.");
+  // A button that was drawn for something else gets nothing.
+  moves.begin("get", "same", "acme");
+  moves.begin("get", "newer-there", "other");
+  expect(await countHere(slug)).toBe(1);
+  moves.press("Get newest version");
+  expect(moves.view()).toMatchObject({ at: "run", move: "get" });
+  expect(moves.text()).toContain("Getting the newest version");
+  expect(moves.words()[slug]).toEqual({ server: "Acme", move: "get", n: 1, total: 1 });
+  await moves.until({ at: "link", ending: { is: "got" }, link: { state: "same" } as never });
+  expect(moves.text()).toContain("The newest version is on This Mac.");
+  expect(moves.text()).not.toContain("Both have the same");
+  expect(await countHere(slug)).toBe(2);
+  moves.close();
+  await moves.show(slug);
+  expect(moves.view()!.ending).toBeUndefined();
+});
+
+it("replaces nothing when the artifact changed here before a Get", async () => {
+  const moves = open(), slug = await make(1);
+  await newerThere(moves, slug);
+  await add(slug);
+  moves.press("Get newest version");
+  await moves.until({ at: "link", ending: { is: "changed-here" }, link: { state: "both-changed" } as never });
+  expect(moves.text()).toContain("Nothing was replaced.");
+  expect(await countHere(slug)).toBe(2);
+});
+
+it("says why a Get did not work, and gets it with the next press", async () => {
+  const moves = open(), slug = await make(1), plain = local;
+  await newerThere(moves, slug);
+  const refuse = (status: number, error: string): typeof fetch => async (path, init) => isWrite(String(path), init?.method ?? "GET") ? Response.json({ error }, { status }) : plain(path, init);
+  local = refuse(507, "No space left");
+  moves.press("Get newest version");
+  await moves.until({ at: "problem", move: "get", ending: { is: "refused" } as never });
+  expect(moves.text()).toContain("This Mac did not take the new version");
+  expect(moves.text()).toContain("Nothing was changed on This Mac.");
+  local = refuse(500, "Broken");
+  moves.press("Get again");
+  await moves.until({ at: "problem", ending: { is: "library" } });
+  local = plain;
+  moves.press("Try again");
+  await moves.until({ at: "link", press: { move: "get", state: "newer-there", place: "acme" } });
+  // The server's answer is cut off.
+  intercept = path => path.includes("/download?") ? new Response("PK") : undefined;
+  moves.press("Get newest version");
+  await moves.until({ at: "problem", ending: { is: "failed" } });
+  expect(moves.text()).toContain("The answer from Acme was cut off");
+  expect(await countHere(slug)).toBe(1);
+  intercept = () => {};
+  moves.press("Try again");
+  await moves.until({ at: "link", ending: { is: "got" } });
+});
+
+it("stops a Get, and changes nothing here", async () => {
+  const moves = open(), slug = await make(1);
+  await newerThere(moves, slug);
+  let hold!: () => void;
+  const held = new Promise<void>(done => { hold = done; }), { there } = moves.there()!;
+  intercept = (path, _method, signal) => {
+    if (!path.startsWith(`/api/v1/artifacts/${there}/versions`)) return;
+    hold();
+    return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  };
+  moves.press("Get newest version");
+  await held;
+  intercept = () => {};
+  moves.stop();
+  await moves.until({ at: "link", ending: { is: "stopped" } as never, link: { state: "newer-there" } as never });
+  expect(moves.text()).toContain("Stopped. Nothing was changed.");
+  expect(await countHere(slug)).toBe(1);
 });
