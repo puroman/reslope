@@ -31,7 +31,8 @@ type Calls = {
   staleBinding: (binding: string) => void;
   published: () => void;
   newKey: () => string;
-  save: (data: Blob, filename: string) => void;
+  /** False if the viewer closed the system's own question about it. */
+  save: (data: Blob, filename: string) => void | Promise<boolean>;
   /** The signal says that the page no longer waits. */
   commentComposer?: { readonly current: ((target: CommentComposerTarget | undefined, signal: AbortSignal) => boolean | Promise<boolean>) | null };
   confirmDownload?: ConfirmRuntimeDownload;
@@ -159,10 +160,9 @@ export function pageCalls(host: Calls) {
           if (!await confirmDownload(filename, data.size, task.signal)) return { answer: { error: downloadErrors.declined } };
           if (task.signal.aborted) return {};
           // Access may have ended while the question was open.
-          return whenGranted("downloads", task, () => {
-            host.save(data.slice(0, data.size, "application/octet-stream"), filename);
-            return { answer: { result: { status: "saved" } } };
-          });
+          return whenGranted("downloads", task, async () =>
+            await host.save(data.slice(0, data.size, "application/octet-stream"), filename) === false
+              ? { answer: { error: downloadErrors.declined } } : { answer: { result: { status: "saved" } } });
         });
       });
     },
