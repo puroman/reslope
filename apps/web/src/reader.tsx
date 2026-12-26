@@ -50,6 +50,8 @@ const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--
   /* The status can name another artifact. Its title gives way before the bar reaches Back. */
   "sm:max-w-[min(28rem,calc(100vw-var(--reader-data-width,0px)-2*(var(--spot-left)+var(--dot-hit)+var(--space-2))))]",
   "data-[side=left]:left-[calc(var(--spot-left)+var(--dot-hit)+var(--space-2))] not-data-side:left-1/2 not-data-side:-translate-x-1/2 sm:in-data-reader-data:not-data-side:left-[calc((100vw-var(--reader-data-width))/2)]",
+  /* While a place for a comment is chosen on a phone, the artifact needs the room. */
+  "max-sm:[:root:has(.comment-selection:not(.comment-history-banner))_&]:hidden",
   "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button]:hover:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
 /* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */
 const popup = { side: "top", align: "end", sideOffset: 8 } as const;
@@ -319,7 +321,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     onUpload={!shareToken && permissions?.canEditContent ? place => {
       if (!allowVersionChange()) return;
       setSurface(undefined);
-      upload.browse({ slug, title, kind: artifact.kind, audience: details?.audience, ...place });
+      upload.browse({ slug, title, kind: artifact.kind, ...place });
     } : undefined}
     uploading={upload.busy}
     mayRestore={!shareToken && permissions?.canRollback ? allowVersionChange : undefined}
