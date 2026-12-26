@@ -1,0 +1,3 @@
+### Added
+
+- **`reslope comments add --quote` takes any passage as the page shows it.** That includes punctuation next to bold words and links, and words with formatting inside them, such as H₂O with a small 2. A passage beside a button is no longer marked in the wrong place, and the title of the browser tab does not count. The server checks the passage when it writes the comment, so it needs this release. With older servers the command works as before. For other clients this is `uniqueQuote` in `POST /api/v1/artifacts/<slug>/comments`. ([details](docs/COMMENTS.md#where-a-comment-points), [#347](https://github.com/puroman/reslope/issues/347))

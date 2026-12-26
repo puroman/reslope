@@ -1126,7 +1126,7 @@ export class ReslopeClient {
     return this.get<{ kind?: SiteKind; discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader", version_id });
   }
   /** The server writes one comment for each `clientRequestId`, so a call without an answer can be sent again. That is what `receipt` turns on. */
-  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string } & CommentExtras) {
+  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; uniqueQuote?: true; body: string } & CommentExtras) {
     return this.request<CommentThread>("POST", site(slug) + "/comments", { body, receipt: body.clientRequestId });
   }
   replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string } & CommentExtras) {

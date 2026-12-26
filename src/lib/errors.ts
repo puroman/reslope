@@ -19,6 +19,16 @@ export class CommentImageError extends ClientError {
   constructor(public statusCode: number, public code: ImageFailure, message: string) { super(message); }
 }
 
+/** The page does not have a quote exactly once. `places` shows the first few with the words around them. */
+export class CommentQuoteError extends ClientError {
+  readonly statusCode = 422;
+  readonly code: "quote_not_found" | "quote_not_unique";
+  constructor(readonly count: number, readonly places: string[]) {
+    super(count ? `The page has this quote ${count} times` : "The page does not have this quote");
+    this.code = count ? "quote_not_unique" : "quote_not_found";
+  }
+}
+
 class Conflict extends ClientError {
   readonly statusCode = 409;
   readonly retryable = true;
