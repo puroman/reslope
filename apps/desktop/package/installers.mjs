@@ -35,7 +35,7 @@ const entry = `[Desktop Entry]
 Type=Application
 Name=Reslope
 Comment=Pages, documents and small tools by people and AI agents
-Exec=reslope
+Exec=reslope-app
 Icon=reslope
 StartupWMClass=reslope
 Categories=Office;
@@ -81,7 +81,8 @@ async function deb(folder, work, out, version) {
   await cp(folder, home, { recursive: true, verbatimSymlinks: true });
   await write(join(home, "resources/apparmor-profile"), profile);
   await mkdir(join(tree, "usr/bin"), { recursive: true });
-  await symlink("../lib/reslope/reslope", join(tree, "usr/bin/reslope"));
+  // The name without "-app" is for the command line, which people have as `reslope` already.
+  await symlink("../lib/reslope/reslope", join(tree, "usr/bin/reslope-app"));
   await write(join(share, "applications/reslope.desktop"), entry);
   await write(join(share, "doc/reslope/copyright"), await readFile(join(root, "LICENSE")));
   const drawing = await readFile(join(root, "public/icon.svg"));

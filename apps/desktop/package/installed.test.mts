@@ -11,7 +11,7 @@ it("starts the installed app inside Chromium's own sandbox, and quits", async ()
   if (!mac) assert.equal(readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim(), "1", "This system lets every program open namespaces");
   const profile = realpathSync(mkdtempSync("/tmp/reslope-"));
   // No test uses the real keychain.
-  const app = spawn(mac ? "/Applications/Reslope.app/Contents/MacOS/Reslope" : "reslope", ["--user-data-dir=" + profile, mac ? "--use-mock-keychain" : "--password-store=basic"],
+  const app = spawn(mac ? "/Applications/Reslope.app/Contents/MacOS/Reslope" : "reslope-app", ["--user-data-dir=" + profile, mac ? "--use-mock-keychain" : "--password-store=basic"],
     { stdio: "inherit", env: { ...process.env, TMPDIR: profile, XDG_RUNTIME_DIR: profile } }), gone = once(app, "exit");
   try {
     const page = () => execFileSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" }).split("\n").find(line => line.includes("--type=renderer") && line.includes(profile))?.trim();
