@@ -51,6 +51,8 @@ export interface ServerView {
   show(artifact: string): void;
   /** Opens a page of this server. */
   go(address: string): void;
+  /** The same for a link from the browser. If the page there holds something that is not saved, it stays, and `stays` runs. */
+  openLink(address: string, stays: () => void): Promise<void>;
   /** Goes back with -1 and forward with 1. */
   step(by: number): void;
   /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
@@ -80,11 +82,16 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   own.on("will-download", download);
   contents.once("destroyed", () => own.off("will-download", download));
   // A page cannot stop a reload, and the question it could ask would be a dialog of its own.
-  contents.on("will-prevent-unload", event => event.preventDefault());
+  contents.on("will-prevent-unload", event => {
+    if (unfinished) unfinished();
+    else event.preventDefault();
+  });
 
   // Asynchronous, so that a page that has just closed is a refusal like any other.
   const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onSidebar);
 
+  /** While a link from the browser opens: what happens if the page asks to stay. Nobody pressed anything in the app, so then it stays. */
+  let unfinished: (() => void) | null = null;
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
   /** Chromium left the page in the view empty. */
   let broken = false;
@@ -221,7 +228,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
-    if (!isMainFrame || isSameDocument || !isPage(url)) return;
+    if (!isMainFrame || isSameDocument) return;
+    // The page has let go. What it loads can take forever, and the next page is not about the link.
+    unfinished = null;
+    if (!isPage(url)) return;
     answerOnce(url.replace(/#.*$/, ""));
     const mine = ++turn;
     // A page that is shown stays while the next one loads.
@@ -250,9 +260,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
     if (!isMainFrame) return;
     // -3 is a load that was stopped or that another one took the place of. If its page had arrived, as after Back and Forward in
-    // quick succession, Chromium leaves it empty. After any other failure it can do the same.
+    // quick succession, Chromium leaves it empty. After any other failure it can do the same. A page that stays when a link comes is still whole.
     if (code === -3) {
-      if (arrived) {
+      if (arrived && !unfinished) {
         broken = true;
         whole = false;
       }
@@ -309,5 +319,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (script === told) return;
     told = script;
     say();
-  }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), go: open, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
+  }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), go: open, openLink: async (address, stays) => {
+    unfinished = stays;
+    await contents.loadURL(address).catch(() => {});
+    if (unfinished === stays) unfinished = null;
+  }, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }
