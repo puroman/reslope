@@ -839,9 +839,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
           begin({ kind: "create", anchor: wholePage, scope: chosenScope.current ?? scope });
         }}>{t("Whole page")}</Button>
         <Button variant="ghost" size="sm" iconOnly aria-label={t("Cancel")} onClick={cancel}><X /></Button>
-      </div> : props.historical && <div className={cn("comment-selection comment-history-banner", bannerClass)} role="status">
+      </div> : props.historical && <div className={cn("comment-selection comment-history-banner [:root:has(.activity-panel[data-mode=sheet][data-detent=full])_&]:hidden", bannerClass)} role="status">
         {t("This is the version of the comment")}
-        <Button variant="secondary" size="sm" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
+        <Button variant="secondary" size="sm" className="max-w-full whitespace-normal" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
       </div>}</Exit>
       <Exit hidden={!visible}>{panel && <ActivityPanel typing={typing} thread={inside ? selected.thread.id : null} close={closePanel}>
         <aside id="artifact-comments" className="comment-panel flex min-h-0 flex-1 in-data-[mode=sheet]:basis-auto flex-col overflow-hidden overscroll-contain" aria-label={t("Comments")}>{inside ? conversation : list}</aside>

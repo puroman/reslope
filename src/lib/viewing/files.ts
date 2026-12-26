@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { AGENT_PREVIEW_IMAGE, agentPreviewImagePage, findAgentPreview } from "@/lib/agent-preview";
-import { bundledPdfViewer, refreshDocumentWrapper } from "@/lib/documents/pages";
+import { bundledPdfViewer, missingPage, refreshDocumentWrapper } from "@/lib/documents/pages";
 import { BadRequestError } from "@/lib/errors";
 import { prepareRasterGallery, rasterBootstrap } from "@/lib/raster-gallery";
 import { StorageError } from "@/lib/storage/rules/objects";
@@ -141,11 +141,12 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     if (found === "directory") found = await files.stat(target = `${asked}/index.html`);
     // A single-page app owns its addresses: one without an extension opens the entry page.
     if (!packaged && found !== "file" && !path.extname(asked)) found = await files.stat(target = entry);
-    if (found !== "file") return refuse(404, "file not found");
+    const missing = () => ask.navigation ? send(404, missingPage(asked, root), { "content-type": TYPES[".html"], "cache-control": NEVER }) : refuse(404, "file not found");
+    if (found !== "file") return missing();
 
     const directory = packaged && target === PACKAGE_ENTRY, extension = path.extname(target).toLowerCase();
     if (packaged && !directory) {
-      if (!listed(target)) return refuse(404, "file not found");
+      if (!listed(target)) return missing();
       if (ask.navigation && !PAGE.test(target) && !(ask.image && PICTURE.test(target))) return refuse(415, "This file cannot be previewed");
       if (!PACKAGE_FILE.test(target)) return refuse(415, "This package file is not a preview resource");
     }
