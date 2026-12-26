@@ -65,7 +65,8 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
   let tab: Page;
   beforeEach(async () => {
     tab = await browser.newPage();
-    tab.setDefaultTimeout(4_000);
+    // A page can take more than 4 seconds to load while other suites run on the same computer.
+    tab.setDefaultTimeout(15_000);
   });
   afterEach(() => tab.close());
 

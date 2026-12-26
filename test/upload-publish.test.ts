@@ -37,6 +37,14 @@ beforeEach(async () => {
   await rbacQuery("UPDATE sites SET deleted_at=1 WHERE deleted_at IS NULL");
 });
 
+it("sends the form of a small page in the order that the server knows a retry by", async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json({ slug: "report" }, { status: 201 })), content = page();
+  await screen({}, fetcher).publish({ content, title: "Report", draft: true });
+  expect([...fetcher.mock.calls[0][1]!.body as FormData]).toEqual([
+    ["mode", "file"], ["file", content.files[0].file], ["official", "false"], ["draft", "true"], ["title", "Report"],
+  ]);
+});
+
 describe("a publication whose outcome is unknown", () => {
   it.each([
     ["a page", () => page(), isPost("/api/v1/artifacts")],
