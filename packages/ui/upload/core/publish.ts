@@ -5,10 +5,11 @@ import { fitsOneRequest, isSafePath, packageFor, sizeOf, type Picked } from "./f
 import { quotaDetails, UploadProblem } from "./problem";
 
 export interface Answer { status: number; data: Record<string, unknown> }
-/** A multipart form with these fields and the file, under its own name, as `file`. */
-export interface UploadForm { file: File; fields: Record<string, string> }
-/** Has a `body` or a `form`. The app builds the form, because React Native takes the file in another way than a browser. */
-type Message = { method?: string; headers?: Record<string, string>; body?: Blob | string; form?: UploadForm };
+/**
+ * Has a `body`, or the parts of a multipart `form`. The app builds the form, because React Native takes a file in another way than a browser.
+ * It keeps the order of the parts: the server knows a repeated publication by it.
+ */
+type Message = { method?: string; headers?: Record<string, string>; body?: Blob | string; form?: Record<string, string | File> };
 export interface UploadBrowser {
   /** Status 0 means that no answer arrived. The server may have acted on the request all the same. */
   send(path: string, message?: Message): Promise<Answer>;
@@ -143,9 +144,10 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
   }
 
   async function sendWhole({ content, title, official, draft, version }: Upload, attempt: Attempt) {
-    const fields = { mode: "file", official: String(Boolean(official)), ...(draft && { draft: "true" }), ...(title && { title }) };
+    // Another order here would refuse a retry that spans an update of the app.
+    const form = { mode: "file", file: content.files[0].file, official: String(Boolean(official)), ...(draft && { draft: "true" }), ...(title && { title }) };
     const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : "/api/v1/artifacts";
-    const answer = await publishOnce(path, attempt, { form: { file: content.files[0].file, fields } });
+    const answer = await publishOnce(path, attempt, { form });
     return accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Publish failed ({status})", { status: answer.status }));
   }
 

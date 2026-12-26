@@ -1,14 +1,13 @@
 import type { Translator } from "@reslope/contracts/i18n";
 import { browserRandomId } from "../browser-random-id";
-import { createUploads, type UploadBrowser, type UploadForm } from "./core/publish";
+import { createUploads, type UploadBrowser } from "./core/publish";
 
 /** Private browsing and blocked storage only cost the memory of interrupted uploads. */
 const optional = <T>(step: () => T) => { try { return step(); } catch { return null; } };
 
-function multipart({ file, fields }: UploadForm) {
+function multipart(parts: Record<string, string | File>) {
   const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.set(name, value);
-  form.set("file", file, file.name);
+  for (const [name, value] of Object.entries(parts)) form.set(name, value);
   return form;
 }
 

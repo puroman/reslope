@@ -37,12 +37,12 @@ beforeEach(async () => {
   await rbacQuery("UPDATE sites SET deleted_at=1 WHERE deleted_at IS NULL");
 });
 
-it("leaves the form of a small page to an app that builds it in its own way", async () => {
-  const send = vi.fn(async () => ({ status: 201, data: { slug: "report" } })), content = page();
+it("leaves the form of a small page to the app, with the parts in the order that the server knows a retry by", async () => {
+  const send = vi.fn<UploadBrowser["send"]>(async () => ({ status: 201, data: { slug: "report" } })), content = page();
   await screen({ send }).publish({ content, title: "Report", draft: true });
-  expect(send).toHaveBeenCalledExactlyOnceWith("/api/v1/artifacts", expect.objectContaining({
-    method: "POST", form: { file: content.files[0].file, fields: { mode: "file", official: "false", draft: "true", title: "Report" } },
-  }));
+  expect(Object.entries(send.mock.calls[0][1]!.form!)).toEqual([
+    ["mode", "file"], ["file", content.files[0].file], ["official", "false"], ["draft", "true"], ["title", "Report"],
+  ]);
 });
 
 describe("a publication whose outcome is unknown", () => {
