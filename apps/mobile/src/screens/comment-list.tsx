@@ -123,20 +123,21 @@ function spotOf({ anchor, context }: CommentThread) {
 /** The first comment of a thread, with where it is and what came of it. */
 function Row({ row, reader, unread = false }: { row: CommentThreadDetail; reader?: string | null; unread?: boolean }) {
   const [first] = row.messages.items, spot = spotOf(row.thread), { short, words } = ago(row.thread.createdAt), { replies, more } = pinOf(row);
-  const who = first && first.authorUserId === reader ? t("You") : first?.authorDisplayName || t("Participant"), pictures = first?.attachments?.length ?? 0;
+  const who = first?.authorDisplayName || t("Participant"), you = first && first.authorUserId === reader && t("(you)"), pictures = first?.attachments?.length ?? 0;
   const notes = [
     pictures > 0 && countText(t, pictures, "Picture", "{n} pictures"),
     more ? t("{n} replies", { n: `${replies}+` }) : replies > 0 && countText(t, replies, "1 reply", "{n} replies"),
   ].filter(Boolean).join(" · ");
   const text = first ? plainText(first.content) : "";
   return (
-    <View accessible accessibilityLabel={[who, words, unread && t("Unread"), spot, text, notes].filter(Boolean).join(", ")} className="flex-row gap-3 px-5 py-3">
+    <View accessible accessibilityLabel={[you ? `${who} ${you}` : who, words, unread && t("Unread"), spot, text, notes].filter(Boolean).join(", ")} className="flex-row gap-3 px-5 py-3">
       <View className={`size-8 items-center justify-center rounded-full ${tones[participantTone(first?.authorUserId ?? who)]}`}>
         <Text allowFontScaling={false} className="text-[13px]/[18px] font-medium text-on-avatar">{[...who][0]!.toUpperCase()}</Text>
       </View>
       <View className="flex-1 gap-1">
         <View className="flex-row items-center gap-2">
           <Text numberOfLines={1} className="shrink text-[15px]/[20px] font-medium text-foreground">{who}</Text>
+          {you && <Text className="text-[15px]/[20px] text-foreground">{you}</Text>}
           <Text className="text-[13px]/[18px] text-text-secondary">{short}</Text>
           {unread && <View className="ml-auto size-2.5 rounded-full bg-brand" />}
         </View>
