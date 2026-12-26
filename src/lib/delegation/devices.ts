@@ -1,4 +1,4 @@
-import { scopedLifetime, scopeList, scopeText, type TokenScope } from "./token-scopes";
+import { askedScopes, READ_SCOPE, scopedLifetime, scopeList, scopeText, type TokenScope } from "./token-scopes";
 
 interface DeviceStore {
   now(): number;
@@ -6,12 +6,13 @@ interface DeviceStore {
   interval: number;
   userCode(): string;
   deviceCode(): string;
-  secret(): string;
+  secret(access: "full" | "read"): string;
   hash(value: string): string;
+  tokenId(secret: string): string;
   collision(error: unknown): boolean;
   insertDeviceGrant(data: { deviceCode: string; userCode: string; createdAt: number; expiresAt: number; name: string | null; scopes: string | null }): Promise<void>;
   getPendingDeviceGrant(code: string, time: number): Promise<Pick<Grant, "name" | "scopes"> | null>;
-  approveDeviceGrant(code: string, user: string, time: number, extra?: { scopes: string; expiresAt: number }): Promise<boolean>;
+  approveDeviceGrant(code: string, user: string, time: number, extra?: { scopes: string; expiresAt: number | null }): Promise<boolean>;
   getDeviceGrant(key: string): Promise<Grant | null>;
   redeemDeviceGrant(key: string, token: { id: string; name: string }, time: number): Promise<string | null>;
   getUser(id: string): Promise<{ email: string | null; displayName: string | null } | null>;
@@ -30,24 +31,24 @@ export function devices(store: DeviceStore) {
       const user_code = store.userCode();
       try {
         await store.insertDeviceGrant({ ...row, userCode: user_code });
-        return { device_code, user_code, interval: store.interval, expires_in: Math.floor(store.lifetime / 1000), scopes: scopeList(scopes) };
+        return { device_code, user_code, interval: store.interval, expires_in: Math.floor(store.lifetime / 1000), scopes: askedScopes(scopes) };
       } catch (error) {
         if (!retries || !store.collision(error)) throw error;
       }
     }
   }
 
-  /** `confirmed` holds the powers that the person has seen. An ordinary request needs none. */
+  /** `confirmed` holds what the person has seen: powers, or that the program can only read. An ordinary request needs none. */
   async function approve(value: string, user: string, confirmed: unknown, holds: (scope: TokenScope) => Promise<boolean>) {
     const letters = value.toUpperCase().replace(/[^0-9A-Z]/g, "");
     if (letters.length !== 8) return "malformed";
     const code = letters.slice(0, 4) + "-" + letters.slice(4);
     const now = store.now(), pending = await store.getPendingDeviceGrant(code, now);
     if (!pending) return "code_invalid";
-    const { name, scopes } = pending, expiresAt = now + scopedLifetime;
+    const { name, scopes } = pending, expiresAt = scopes === READ_SCOPE ? null : now + scopedLifetime;
     if (scopes) {
       for (const scope of scopeList(scopes)) if (!await holds(scope)) return { code: "role_required", scope } as const;
-      if (scopeText(confirmed) !== scopes) return { code: "confirm_scopes", name, scopes: scopeList(scopes), expiresAt } as const;
+      if (scopeText(confirmed) !== scopes) return { code: "confirm_scopes", name, scopes: askedScopes(scopes), expiresAt } as const;
     }
     return await store.approveDeviceGrant(code, user, now, scopes ? { scopes, expiresAt } : undefined) ? "approved" : "code_invalid";
   }
@@ -62,17 +63,17 @@ export function devices(store: DeviceStore) {
     const now = store.now();
     if (now >= row.expiresAt) return { status: "expired" };
     if (row.status === "pending") return { status: "pending" };
-    const token = store.secret();
+    const access = row.scopes === READ_SCOPE ? "read" : "full", token = store.secret(access);
     const name = "Device authorization · " + new Date(now).toISOString().slice(0, 10);
     // Redemption consumes the grant and saves the token in one transaction.
-    const owner = await store.redeemDeviceGrant(key, { id: store.hash(token), name }, now);
+    const owner = await store.redeemDeviceGrant(key, { id: store.tokenId(token), name }, now);
     if (!owner) {
       const latest = await store.getDeviceGrant(key);
       if (latest && latest.status !== "consumed" && latest.expiresAt <= store.now()) return { status: "expired" };
       return used;
     }
     const user = await store.getUser(owner);
-    return { status: "approved", token, scopes: scopeList(row.scopes), expiresAt: row.tokenExpiresAt,
+    return { status: "approved", token, access, scopes: scopeList(row.scopes), expiresAt: row.tokenExpiresAt,
       user: { displayName: user?.displayName ?? null, email: user?.email ?? null } };
   }
   return { start, approve, poll };
