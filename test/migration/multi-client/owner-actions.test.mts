@@ -25,7 +25,7 @@ for (const mount of ["", "/migration"]) {
         const response = await fetch(url); return { status: response.status, body: await response.json() };
       }, `${publicUrl}/api/v1/artifacts/${slug}/admin-activity`);
       const otherAudit = await readAudit(member);
-      assert.equal(otherAudit.status, 403);
+      assert.equal(otherAudit.status, 404, "a private artifact answers like an unknown one");
       const audit = await readAudit(owner);
       assert.equal(audit.status, 200);
       assert.deepEqual(audit.body.entries.map(({ action, reason }: { action: any; reason: any }) => ({ action, reason })),
@@ -35,7 +35,7 @@ for (const mount of ["", "/migration"]) {
         const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
         return { status: response.status, body: await response.json() };
       }, { url: `${publicUrl}/api/v1/artifacts/${slug}/ownership`, email });
-      assert.equal((await transfer(member, feedAccounts.team.email)).status, 403);
+      assert.equal((await transfer(member, feedAccounts.team.email)).status, 404);
       const result = await transfer(owner, feedAccounts.team.email);
       assert.equal(result.status, 200);
       const [{ owner_id, edit_token, anon_owner_id }] = (await database.pool.query("SELECT owner_id, edit_token, anon_owner_id FROM sites WHERE id=$1", [siteId])).rows;
@@ -44,7 +44,7 @@ for (const mount of ["", "/migration"]) {
       assert.equal(edit_token, "");
       assert.equal(anon_owner_id, null);
       assert.equal((await readAudit(member)).status, 200);
-      assert.equal((await readAudit(owner)).status, 403);
+      assert.equal((await readAudit(owner)).status, 404);
       const disown = await member.evaluate(url => fetch(url, { method: "DELETE" }).then(async r => ({ status: r.status, body: await r.json() })), `${publicUrl}/api/v1/artifacts/${slug}/ownership`);
       assert.equal(disown.status, 410);
       assert.equal(disown.body.code, "disown_disabled");
