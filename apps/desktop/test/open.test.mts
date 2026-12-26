@@ -237,6 +237,17 @@ it("hands the link of a second start to the app that runs, and the second one en
   await showsIn(acme, "/s/" + slug, "From a second start");
 });
 
+// Written on Linux. It has never run (#716).
+it("shows its window again with the artifact when a link comes while the window is closed on macOS", { skip: process.platform !== "darwin" }, async () => {
+  const { slug } = await publish(acme, "Behind the window"), address = `${acme.server.address}/s/${slug}`;
+  await go(north, "/");
+  await app.ask("shut");
+  await until(async () => (await app.ask("visible")) === false, "The window is still there");
+  await app.ask("link", linkTo(address));
+  await until(() => app.ask("visible"), "The window does not come back");
+  await showsIn(acme, "/s/" + slug, "Behind the window");
+});
+
 it("asks which account opens the link, and takes the one that the page names", async () => {
   const { slug } = await publish(acme, "For two"), address = `${acme.server.address}/s/${slug}`;
   const second = await personAt(acme.server, "collaborator"), { user } = await second.ask("/auth/me");

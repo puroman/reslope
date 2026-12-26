@@ -303,3 +303,12 @@ While it does not run, the app's own view shows the steps of the start, or why a
 ```sh
 bun run --cwd apps/desktop test:local
 ```
+
+### All that needs macOS
+
+`test/mac/run.sh` runs everything that only a Mac can show, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. The app has no Dock icon and never takes the focus, and the run stops if it does.
+
+```sh
+apps/desktop/test/mac/run.sh          # All parts, or `from 5`
+apps/desktop/test/mac/run.sh gui      # The same over ssh, in the session of the person who is signed in
+```
