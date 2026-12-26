@@ -53,7 +53,8 @@ reached, does not confirm it or is too old, they are only forgotten here: the co
 no change is sent. An exact ID wins over a slug, so in a script that repeats a call, and together with a share link, name the ID.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
-`powers` has the extra powers and when they end, as the server says, or is `null`.
+`powers` has the extra powers and when they end, as the server says, or is `null`. `access` is `read` for a token that can only read, `full` for
+any other personal token, and `null` without one.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
 leave operators unidentified. `token_not_admitted`: the token is good, but the server does not let its account in. Ask an administrator of
@@ -1064,7 +1065,8 @@ reslope notifications mark-read --all
 ```
 
 - **`tokens list`** marks the tokens that this connection uses (`usedHere` in `--json`: `sign-in`, `extra-powers` or, if it is
-  set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing.
+  set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing. `access` is `read` for a token that
+  can only read. With such a token in `RESLOPE_TOKEN`, commands that change something exit with 3. `tokens create` cannot make one yet.
 - **`tokens revoke`** ends tokens at once and for good. It refuses the everyday sign-in of this connection: `logout` ends that
   one. The extra powers of this connection go last, and are then forgotten here too. With `RESLOPE_TOKEN` set, it knows only
   that token as its own, not the stored sign-in.
@@ -1598,7 +1600,7 @@ Every command follows this table.
 | 0 | Done | |
 | 1 | Failed. Also: not found, or not allowed | Read the message |
 | 2 | Wrong usage | Change the command |
-| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN`. For `token_not_admitted`: ask an administrator of the server |
+| 3 | Sign in needed: no token, one that the server does not accept, or one that may not do this: it lacks the power, or can only read | The command in `next`, or replace `RESLOPE_TOKEN`. For `token_not_admitted`: ask an administrator of the server |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found, only from `admin diff` and `versions diff`. A result, so no error is printed | Read the differences |
@@ -1610,6 +1612,8 @@ Every command follows this table.
   command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
   that is the reason. If the command succeeds because the artifact is public, it exits with 0 and
   prints a warning on standard error.
+- **A token that can only read** exits with 3 and `insufficient_scope` in a command that would change something. It is 0 if nothing
+  has to change, and another code if the command stops for another reason first.
 - **`token_not_admitted` also exits with 3,** but there is no `next`: the server's sign-in rules do not let this account in.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
