@@ -3,7 +3,7 @@ import type { Change, MoveView, Problem } from "../links/moves";
 import { button, h, icon, type Child } from "./elements";
 
 const t = translatorFor("en");
-export type Act = "new" | "send" | "get" | "keep" | "take" | "skip" | "mine" | "stop" | "compare" | "pick" | "split" | "open" | "file" | "close";
+export type Act = "first-get" | "new" | "send" | "get" | "keep" | "take" | "skip" | "mine" | "here" | "stop" | "compare" | "pick" | "split" | "open" | "file" | "close";
 
 interface Tools {
   mac: boolean;
@@ -64,8 +64,17 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     };
   }
 
+  function getting(): Parts {
+    return {
+      body: [ending?.is === "stopped" && banner("", "info", null, t("Stopped. Nothing was changed.")),
+        h("dl", {}, fact("monitor", t("Only the newest version comes"), t("With its title, description and tags. You can then open it without internet.")),
+          fact("server", t("These stay on {server}", names), t("Older versions, comments, sharing, shared data, connections and the official mark.")))],
+      foot: [plain(t("Cancel"), close), primary(t("Get to {here}", names), () => start())],
+    };
+  }
+
   function running(): Parts {
-    const { n = 1, total = 1 } = view, what = view.move === "take" ? n < 2 ? t("Saving your version") : t("Getting the version of {server}", names) : view.move === "get" ? t("Getting the newest version") : total > 1 ? t("Sending version {n} of {total}", { n, total }) : t("Sending the newest version");
+    const { n = 1, total = 1 } = view, what = view.move === "take" ? n < 2 ? t("Saving your version") : t("Getting the version of {server}", names) : view.move === "get" || view.move === "first-get" ? t("Getting the newest version") : total > 1 ? t("Sending version {n} of {total}", { n, total }) : t("Sending the newest version");
     return {
       body: [h("div", { class: "going" }, h("p", { role: "status" }, what), h("progress", { "aria-label": what, max: String(total), value: total > 1 && view.move !== "take" && String(n - .5) })),
         h("p", { class: "lead" }, total > 1 && view.move !== "take" ? t("You can close this window. If you stop, the versions already on {server} stay there.", names) : t("You can close this window."))],
@@ -75,29 +84,39 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
 
   function problem(ending: Problem): Parts {
     const say = (name: string, text: string, ...foot: Node[]): Parts => ({ body: [banner("bad", "circle-alert", name, text)], foot });
-    const get = view.move === "get" || view.move === "take", nothing = (view.move === "take" ? t("Your artifact was not changed.") : t("Nothing was changed on {here}.", names)) + " ";
+    const first = view.move === "first-get", get = first || view.move === "get" || view.move === "take", nothing = (view.move === "take" ? t("Your artifact was not changed.") : t("Nothing was changed on {here}.", names)) + " ";
     // After a choice that did not work, the person sees both sides again before the next one.
     const next = (label: string) => view.press?.seen !== undefined ? primary(t("Choose again"), () => act("compare")) : primary(label, () => start());
+    // Without a title the person has not read yet what comes.
+    const retry = title ? next(t("Try again")) : primary(t("Try again"), () => act("compare")), missing = t("The artifact is not on {here} yet.", names) + " ";
     const again = next(get ? t("Get again") : t("Send again"));
     const skip = "skip" in ending ? ending.skip : undefined, n = "version" in ending ? ending.version ?? 1 : 1;
     const leave = skip === "newest" ? " " + t("Make a smaller version. Then you can skip this one.") : skip ? " " + t("You can skip version {n}. It stays on {here}, and the newest version on {server} will still be complete.", { n, server, here }) : "";
     const past = typeof skip === "object" ? primary(t("Skip version {n}", { n }), () => act("skip", view.press?.place, view.press?.state, skip.id)) : null;
     switch (ending.is) {
       case "refused": {
-        const { version = 1, reason, first } = ending;
-        if (get) return say(t("{here} did not take the new version", names), nothing + t("{here} says: “{reason}”", { here, reason }), plain(t("Close"), close), again);
-        if (first && version === 1 && !ending.nothing) return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + t("We could not confirm what arrived on {server}.", names), plain(t("Close"), close), primary(t("Check again"), () => act("compare")));
-        const left = !first ? ending.nothing ? t("Nothing was sent.") : t("The versions that were sent before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
+        const { version = 1, reason, first: firstSend } = ending;
+        if (get) return say(first ? t("{here} did not take the artifact", names) : t("{here} did not take the new version", names), nothing + t("{here} says: “{reason}”", { here, reason }), plain(t("Close"), close), again);
+        if (firstSend && version === 1 && !ending.nothing) return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + t("We could not confirm what arrived on {server}.", names), plain(t("Close"), close), primary(t("Check again"), () => act("compare")));
+        const left = !firstSend ? ending.nothing ? t("Nothing was sent.") : t("The versions that were sent before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
         return say(t("{server} did not take version {n}", { server, n: version }), left + " " + t("{server} says: “{reason}”", { server, reason }) + leave, plain(t("Close"), close), ...past ? [past] : [again]);
       }
       case "too-large": {
         const size = (bytes: number) => t("{size} MB", { size: (bytes / 1e6).toFixed(1).replace(".0", "") });
+        if (first) return say(t("“{name}” is too large to get", { name: ending.name }), nothing + t("It has {size}, and an Office file can have at most {limit} the first time.", { size: size(ending.size), limit: size(ending.limit) }), plain(t("Close"), close));
         if (get) return say(t("“{name}” is too large for a copy", { name: ending.name }), t("It has {size}, and an Office file can have at most {limit} the first time. So your version cannot be saved, and nothing was changed.", { size: size(ending.size), limit: size(ending.limit) }), plain(t("Close"), close), again);
         return say(t("“{name}” is too large to send", { name: ending.name }), t("It has {size}, and an Office file can have at most {limit} the first time. Nothing was sent.", { size: size(ending.size), limit: size(ending.limit) }) + leave, plain(t("Close"), close), ...past ? [past] : []);
       }
       case "library": return say(t("The library on {here} did not answer", names), t("Try again. If it happens again, restart the library in Settings."), plain(t("Open Settings"), settings), primary(t("Try again"), () => act("compare")));
       case "file": return say(t("Get and Send do not work now"), t("Reslope cannot read the file that remembers what is on which server. Your artifacts are safe. Put the file “{file}” back from a backup, then try again.", { file: "links.json" }),
         plain(mac ? t("Show in Finder") : t("Show in folder"), () => act("file")), primary(t("Try again"), () => act("compare")));
+      case "gone": return say(t("You cannot open it on {server} any more", names), t("It was deleted there, or you lost access to it. Ask its owner to share it with you, then get it again."), primary(t("Close"), close));
+      case "away": return ending.why === "signed-out" ? say(t("You are signed out of {server}", names), missing + t("Sign in, then get it again."), plain(t("Close"), close), primary(t("Sign in to {server}", names), () => signIn(view.place)))
+        : ending.why === "busy" ? say(t("{server} is busy", names), missing + t("Wait a minute, then try again."), plain(t("Close"), close), retry)
+        : say(t("{server} did not answer", names), missing + t("Check your internet connection, then try again."), plain(t("Close"), close), retry);
+      case "other-account": return ending.account ? say(t("It is linked to another account on {server}", names), t("It is already on {here}, for {account}. Get and send its versions with that account.", { here, account: ending.account }), plain(t("Close"), close), primary(t("Use {account}", { account: ending.account }), () => act("pick")))
+        : say(t("It is linked to another account on {server}", names), t("It is already on {here}, for an account that is not in this app.", names), plain(t("Close"), close), primary(t("Open on {here}", names), () => act("here")));
+      case "linked-elsewhere": return say(t("Its copy on {here} is linked to another artifact", names), t("Nothing was replaced. Getting it again makes a new copy."), plain(t("Close"), close), again);
       case "unsure": return say(t("Could not confirm it"), t("{here} did not say whether it has the new version. Trying again writes nothing twice.", names), plain(t("Close"), close), next(t("Try again")));
       default: return get ? say(t("The answer from {server} was cut off", names), nothing + t("Try again."), plain(t("Close"), close), next(t("Try again"))) : say(t("The Send did not finish"), t("{here} and {server} may not have the same versions now. Compare them, then send the rest.", names), plain(t("Close"), close), primary(t("Compare"), () => act("compare")));
     }
@@ -105,7 +124,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
 
   function linked(): Parts {
     const { link = { there: false }, comparing, here: mine, there, more, account, place } = view, { state, notSent = 0, maySend, notChecked, checkedAt } = link;
-    const see = place && link.there ? plain(t("Open on {server}", names), () => act("open")) : null, n = { n: notSent, server, here };
+    const see = view.onServer ? plain(t("Open on {here}", names), () => act("here")) : place && link.there ? plain(t("Open on {server}", names), () => act("open")) : null, n = { n: notSent, server, here };
     let say = "", main: Node | null = null, other: Node | null = null, options: Node | null = null, refusal = "";
     if (notChecked) {
       const last = state && link.there ? " " + t("This is what was known last.") : "";
@@ -169,9 +188,9 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     foot: [plain(t("Close"), close)],
   });
 
-  const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "run" ? running() : at === "links" ? several()
+  const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "get" ? getting() : at === "run" ? running() : at === "links" ? several()
     : at === "problem" && ending ? problem(ending as Problem) : linked();
-  const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
+  const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : view.move === "first-get" ? t("Get “{title}” to {here}", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
   return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } },
     h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "moves" },
       h("header", {}, h("h2", { id: "moves" }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": true })),

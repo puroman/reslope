@@ -1,7 +1,7 @@
 /** Send and Get, with two real servers: one stands behind the library on this computer, and the other is the one that a person signs in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -172,12 +172,45 @@ it("shows in the library what is on a server, and opens the window from the menu
   await pressIn(view, ".reader-indicator");
   await pressIn(view, ".reader-state button", "Send");
   await says("1 version from " + name + " is not on Reslope yet.");
-  // An artifact, and a page of a server, get none of it.
+  // An artifact gets none of it, and the page of the server only what is about its own artifact.
   assert.equal(await app.ask("runInUpload", view, "let seen; try { seen = typeof top.reslopeMoves; } catch { seen = 'refused'; } [typeof window.reslopeMoves, seen].join()"), "undefined,refused");
-  assert.equal(await app.ask("run", other, "typeof window.reslopeMoves"), "undefined");
+  assert.deepEqual(await app.ask("run", other, "window.reslopeMoves"), { [linkOf(plan.slug).slug]: { server: "Reslope", state: "not-sent", maySend: true } });
   await press("Close");
   await app.ask("run", view, `void location.assign("/")`);
   await until(async () => await word() === "Changes not sent", "The card does not say it");
+});
+
+it("gets an artifact from the page of a server, also when nobody has opened the library yet", async () => {
+  const plan = await publish(2, undefined, there);
+  await start();
+  await signIn();
+  // Nothing says Get before there is a library here.
+  assert.equal(await app.ask("run", 1, "window.reslopeMoves ?? null"), null);
+  await openLibrary();
+  app.kill("SIGTERM");
+  await app.gone;
+  await start();
+  await app.ask("menu", "Servers", "Reslope");
+  let view = 0;
+  await until(async () => {
+    view = (await app.ask<number[]>("order")).at(-1)!;
+    return view && await app.ask("run", view, `!!document.querySelector("#feed-results") && !!window.reslopeMoves`).catch(() => false);
+  }, "The server's page does not hear that there is a library");
+  await pressIn(view, `[data-slug="${plan.slug}"] .ds-card-actions button`);
+  await pressIn(view, "[role=menuitem]", "Get to " + name);
+  await says("Get “Autumn plan” to " + name);
+  // An uploaded page cannot ask for it. Only the app's own view starts it.
+  assert.equal(existsSync(join(profile, "library/links.json")), false);
+  await press("Get to " + name);
+  await says("The newest version is on " + name + ".");
+  const [{ link }] = links();
+  assert.equal(link.there, plan.slug);
+  assert.deepEqual(await app.ask("run", view, "window.reslopeMoves"), { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
+  await press("Open on " + name);
+  await until(async () => {
+    const front = (await app.ask<number[]>("order")).at(-1)!;
+    return front && (await app.ask<string>("address", front)).endsWith("/s/" + link.here);
+  }, "The artifact here does not open");
 });
 
 it("gets the newest version of the server", async () => {
@@ -324,7 +357,7 @@ it("says what a server refused, that it is not there any more, and that the pers
   assert.equal(writes().length, count);
 });
 
-it("opens the window only for the interface of this computer, and never for an artifact", async () => {
+it("opens the window only for the interface, and never for an artifact", async () => {
   const plan = await publish(1);
   await start();
   // Without a server the person first adds one.
@@ -333,20 +366,28 @@ it("opens the window only for the interface of this computer, and never for an a
   await until(() => app.ask("run", 0, `!!document.querySelector("#address")`), "There is no field for the address");
   await press("Cancel");
   const other = await signIn();
+  // On a server's page the name of an artifact here means nothing.
   await askFor(other, plan.slug);
-  await pause(500);
-  assert.equal(await dialog(), null);
+  await says("You cannot open it on Reslope any more");
+  await press("Close");
 
-  await openLibrary();
-  await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
-  const frame = (script: string) => app.ask("runInUpload", view, script).then(() => true, () => false);
-  await until(() => frame("0"), "The artifact is not there");
-  const { origin } = new URL(await app.ask("address", view));
-  for (const script of [`top.location.href = "${origin}/api/desktop/move?artifact=${plan.slug}"`, `location.href = "${origin}/api/desktop/move?artifact=${plan.slug}"`, `open("${origin}/api/desktop/move?artifact=${plan.slug}")`]) {
-    await frame(`try { ${script}; } catch {} 0`);
-    await pause(400);
-    assert.equal(await dialog(), null, script);
+  const theirs = await publish(1, undefined, there);
+  /** An uploaded page tries each way to ask for the window about itself. */
+  async function tries(page: number, slug: string) {
+    await app.ask("run", page, `void location.assign("/s/${slug}")`);
+    const frame = (script: string) => app.ask("runInUpload", page, script).then(() => true, () => false);
+    await until(() => frame("0"), "The artifact is not there");
+    const { origin } = new URL(await app.ask("address", page));
+    for (const script of [`top.location.href = "${origin}/api/desktop/move?artifact=${slug}"`, `location.href = "${origin}/api/desktop/move?artifact=${slug}"`, `open("${origin}/api/desktop/move?artifact=${slug}")`]) {
+      await frame(`try { ${script}; } catch {} 0`);
+      await pause(400);
+      assert.equal(await dialog(), null, script);
+    }
+    return origin;
   }
+  await tries(other, theirs.slug);
+  await openLibrary();
+  const origin = await tries(view, plan.slug);
   // Neither page can call the app or read the links.
   for (const page of [view, other]) assert.deepEqual(await app.ask("run", page, "[typeof window.reslope?.move, typeof window.reslope?.state]"), ["undefined", "undefined"]);
   await askFor(view, "../../x");
