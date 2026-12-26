@@ -28,6 +28,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
+| `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
@@ -566,6 +567,20 @@ base.href = base.href.replace(oldUrl, newUrl);
 ```
 
 Files that a script or stylesheet loads relative to its own address still use the old one. If they fail after the old address ends, load the new `url`.
+
+**In a frame on your own page** (servers with the feature `preview-frame`). Your app can put its own page around the artifact, for example to answer its calls for shared data. Give that page the server's public origin as its address, and frame the `url` with `sandbox="allow-scripts allow-forms allow-modals"`. The artifact then takes two messages from your page, and only from there:
+
+| Message | What the artifact does |
+| --- | --- |
+| `{ type: "artifact:top-space", inside: 59, above: 0 }` | Leaves `inside` pixels free at its top, also when it jumps to a place in the page. `above` is what your page keeps free above the frame. Both are numbers from 0 to 200 |
+| `{ type: "artifact:preview-address", url: "https://…" }` | Puts the renewed address into its `<base>`, if server, mount path and artifact are the same as now. Nothing reloads |
+
+- **The clock.** Send `top-space` whenever the artifact sends `__artifactCanvas`, which it does as soon as it starts, and again when the height changes. On an iPhone `env(safe-area-inset-top)` can still be 0 when your page starts, and it changes when the phone is turned.
+- **Two layouts.** Once loaded, the artifact answers `{ type: "artifact:top-stays", stays: true }` if the space would not scroll away: the page is no longer than the screen, places everything itself, or keeps something at its top edge, such as a menu or an open dialog. Then start the frame below the clock and send the height as `above`, with `inside: 0`. It answers again if that changes, for example when the page grows, but takes a `true` back only once. A sticky menu shows only after some scrolling.
+- **Only a hint.** The artifact's own code can send the same answer. Choose between the two layouts with it, and take nothing else from it.
+- **The address.** The artifact cannot see which version an address opens. Compare `versionId` before you send one, and stop at `expiresAt` or a 404. A page that changed its `<base>` keeps its own.
+
+If the artifact opens another of its pages, that page starts from the beginning: send it the space again, and the renewed address if the old one was replaced since.
 
 **When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
 

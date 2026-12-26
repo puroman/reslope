@@ -20,3 +20,19 @@ export function canvasColorFromMessage(value: unknown): string | null {
   if (alpha.toLowerCase() === "00") return null;
   return raw;
 }
+
+/** What an app's own page and the artifact in its frame say to each other. docs/API.md shows how to use it. */
+export const FRAME_MESSAGES = { space: "artifact:top-space", stays: "artifact:top-stays", address: "artifact:preview-address" } as const;
+
+// The server puts the next two into the artifact's page, each by itself.
+/** Pixels at the top of the screen, or null for anything else. No phone needs as many as 200. */
+export function topSpace(value: unknown): number | null {
+  return typeof value === "number" && value >= 0 && value <= 200 ? value : null;
+}
+
+/** The address if it differs from the present one only in its key: the same server, mount path and artifact. */
+export function renewedAddress(value: unknown, present: string): string | null {
+  const key = present.lastIndexOf("~") + 1;
+  return key && typeof value === "string" && value.length < 4096 && value.startsWith(present.slice(0, key))
+    && /^[\w.-]+\/$/.test(value.slice(key)) ? value : null;
+}
