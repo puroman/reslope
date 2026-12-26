@@ -4,7 +4,7 @@ import { OauthError } from "@/lib/delegation/scopes";
 import { assertionLogFields, JWT_BEARER_GRANT } from "@/lib/oauth-ema";
 import { requestBase } from "@/lib/public-base";
 import { oauthAccessTokenFromRequest } from "@/lib/publish-token";
-import { checkRateLimit, clientKey, RateLimitError } from "@/lib/ratelimit";
+import { checkRateLimit, clientKey, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { policy } from "@/lib/settings";
 import { smallBody } from "./boundary";
 import { cors, preflight } from "./discovery";
@@ -71,7 +71,7 @@ function endpoint(name: "register" | "userinfo" | "token" | "revoke") {
           ...(grant_type === JWT_BEARER_GRANT && assertionLogFields(form?.get("assertion") ?? null)),
         }));
       }
-      return send({ error: code, error_description: error.message }, error.statusCode);
+      return withRetryAfter(send({ error: code, error_description: error.message }, error.statusCode), error);
     }
   };
 }

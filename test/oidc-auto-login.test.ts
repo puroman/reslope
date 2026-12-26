@@ -296,7 +296,7 @@ describe.each([
       if (reason === "retry") browser.store(current.retry + "=1");
       if (reason === "active account") browser.store((await signIn((await member()).id)).credential);
       if (reason === "offline provider") vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-      if (reason === "rate limit") vi.spyOn(limits, "checkRateLimit").mockImplementation(() => { throw new limits.RateLimitError(); });
+      if (reason === "rate limit") vi.spyOn(limits, "checkRateLimit").mockImplementation(() => { throw new limits.RateLimitError(1); });
       const response = await browser.open("silent", target);
       expect(response.status).toBe(302);
       expect(destination(response)).toBe(origin + mount + (target === mount + bookmark ? bookmark : "/"));

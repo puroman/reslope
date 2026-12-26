@@ -60,7 +60,7 @@ The answer sets the usual session cookie. Now load the web app in a window with 
 | `200` | Load the window. The body has `account.id` and `expiresAt`. |
 | `401` | Refresh the token and try once more. If that fails, start again with step 1. |
 | `403` | The connection was approved without `session`. Start again with step 1. |
-| `429` | Wait and repeat the call. |
+| `429` | Wait as many seconds as `Retry-After` says, then repeat the call. |
 
 ## On a phone
 
