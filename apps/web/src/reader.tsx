@@ -55,7 +55,7 @@ const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--
   "max-sm:[:root:has(.comment-selection:not(.comment-history-banner))_&]:hidden",
   "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button]:hover:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
 /* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */
-const popup = { side: "top", align: "end", sideOffset: 8 } as const;
+const popup = { side: "top", align: "end", sideOffset: 8, positionMethod: "fixed" } as const; // Positioned in the page, an open one widens it when the phone is turned.
 const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
 const backClass = "size-10 rounded-full hover:bg-foreground/7 max-sm:size-11 [&>svg]:size-5";
 const noteClass = "text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4";
@@ -106,6 +106,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const phone = usePhone();
   const [controls, setControls] = useState(query.has("comments") || query.has("thread") || query.has("draft"));
   const liveSetup = artifact.liveSetup === true && !shareToken;
+  const sharesData = artifact.uses?.includes("db") ?? true;
   const [liveOpen, setLiveOpen] = useState(() => liveSetup && query.get("panel") === "live");
   const closePanels = useCallback(() => setLiveOpen(false), []);
   const spot = useReaderSpot();
@@ -210,10 +211,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     };
   }, [frameRef, frameKey, binding, slug, selectedVersion, shareToken, discussion?.userId, servesComposer, confirmDownload, dataRequest]);
   useLayoutEffect(() => {
-    if (!controls) return;
+    if (!controls || !sharesData) return;
     const stop = dataBridge.current?.watchFreshness(time => setDataTime(time === undefined ? undefined : { frame: frameKey, time }));
     return () => { stop?.(); setDataTime(undefined); };
-  }, [controls, frameKey, servesComposer, confirmDownload, dataRequest]);
+  }, [controls, sharesData, frameKey, servesComposer, confirmDownload, dataRequest]);
   const freshness = controls && dataTime?.frame === frameKey &&
     <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;

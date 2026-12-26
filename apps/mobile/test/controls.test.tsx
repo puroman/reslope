@@ -17,7 +17,7 @@ const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
+let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
 
 function Page() {
   return (
@@ -32,7 +32,7 @@ function Page() {
       commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
-      <ArtifactPage library={team} slug="a" title="Title of a" version={card} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
+      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider>
   );
 }
@@ -54,7 +54,7 @@ const visit = async () => { await draw(); await comes(); };
 
 beforeEach(() => {
   Platform.OS = "ios";
-  [did, opened, place, world] = [[], [artifact], { side: "right", height: 0 }, {}];
+  [did, kind, opened, place, world] = [[], "single", [artifact], { side: "right", height: 0 }, {}];
   [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
   discussion = silent;
   Object.assign(screenReader, { on: false, at: undefined });
@@ -456,23 +456,64 @@ describe("the version on the screen", () => {
     assert.deepEqual([document.querySelector("[aria-label='Title of a']"), shown(), page()], [null, bare, "v3"]);
   });
 
-  it("stays too if the other one needs the browser", async () => {
-    for (const name of ["connectors", "downloads"]) {
+  it("opens whatever it uses of the server", async () => {
+    for (const name of ["connectors", "downloads", "something-new"]) {
       await act(async () => root.render(null));
       [uses, did] = [{ v2: [name] }, []];
       await visit();
       await press("Official · v3. Versions");
       await choose("Version 2");
-      assert.deepEqual([page(), done()], ["v3", ["browser https://team.example.test/s/a?version=v2"]], name);
+      assert.deepEqual([page(), "html" in webView.told.source!, done()], [undefined, true, []], name);
     }
   });
 
-  it("opens in the browser if this phone's web view cannot show it with shared data", async () => {
-    uses = { v3: ["db"] };
+  it("opens without its data if this phone's web view cannot be asked for it, and says so once", async () => {
+    const needs = /Its live data needs the browser/;
+    for (const name of ["db", "user", "connectors", "comments"]) {
+      await act(async () => root.render(null));
+      [uses, did] = [{ v3: [name] }, []];
+      await draw();
+      assert.ok("html" in webView.told.source!);
+      await act(async () => { webView.told.onError!({} as never); await settled(); });
+      assert.equal(page(), "v3");
+      assert.doesNotMatch(text(), needs);
+      await comes();
+      assert.deepEqual([needs.test(text()), done()], [name !== "comments", []], name);
+      await press("Show controls");
+      assert.doesNotMatch(text(), needs);
+      await touch();
+      assert.doesNotMatch(text(), needs);
+      await press("Show controls");
+      await press("Open in browser");
+      assert.deepEqual(done(), ["browser https://team.example.test/s/a?version=v3"]);
+    }
+  });
+
+  it("is named with a way to the browser if it is a document without pages, and has its versions", async () => {
+    [kind, uses] = ["document", { v3: ["downloads"] }];
     await draw();
-    assert.deepEqual([!!document.querySelector("iframe"), done()], [true, []]);
-    await act(async () => { webView.told.onError!({} as never); await settled(); });
-    assert.deepEqual([document.querySelector("iframe"), done()], [null, ["browser https://team.example.test/s/a?version=v3", "leave"]]);
+    assert.equal(document.querySelector("iframe"), null);
+    assert.match(text(), /Title of aThis file can’t be shown hereOpen in browser/);
+    assert.deepEqual(done(), []);
+    await press("Open in browser");
+    assert.deepEqual(done(), ["browser https://team.example.test/s/a?version=v3"]);
+    await press("Official · v3. Versions");
+    await choose("Version 2");
+    await comes();
+    assert.deepEqual([page(), /can’t be shown/.test(text())], ["v2", false]);
+  });
+
+  it("can be a document without pages after a dark page, and after another one without", async () => {
+    [kind, uses] = ["document", { v2: ["downloads"], v1: ["downloads"] }];
+    await draw();
+    await comes("#0b1020");
+    assert.equal(bars.clock, "light");
+    await press("Official · v3. Versions");
+    await choose("Version 2");
+    assert.deepEqual([tag(), bars.clock, /can’t be shown/.test(text())], ["Older · v2", "dark", true]);
+    await press("Older · v2. Versions");
+    await choose("Version 1");
+    assert.deepEqual([tag(), /can’t be shown/.test(text())], ["Older · v1", true]);
   });
 
   it("is what the person shares and opens in the browser, and the plain link is for the newest", async () => {

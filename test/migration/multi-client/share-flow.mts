@@ -55,7 +55,7 @@ export async function assertShareFlow({ browser, cli, mcp, publicUrl, slug, vers
   browser: Browser; cli: Awaited<ReturnType<typeof installCli>>; mcp: Awaited<ReturnType<typeof openMcp>>;
   publicUrl: string; slug: string; versionId: string; title: string; html: string; heading: string;
 }) {
-  const pinned = await cli.run("share", "--policy", "public", "--version-id", versionId, "--", slug);
+  const pinned = await cli.run("access", "links", "create", "--policy", "public", "--version-id", versionId, "--", slug);
   const publicLink = shareAddress(pinned, publicUrl);
   assert.equal(pinned.share.policy, "public");
 
@@ -68,7 +68,7 @@ export async function assertShareFlow({ browser, cli, mcp, publicUrl, slug, vers
   assert.equal(official.officialVersionId, versionId);
   assert.equal(official.currentVersionId, updated.versionId);
 
-  const protectedShare = await cli.run("share", "--policy", "passcode", "--", slug);
+  const protectedShare = await cli.run("access", "links", "create", "--policy", "passcode", "--", slug);
   const protectedLink = shareAddress(protectedShare, publicUrl);
   assert.equal(protectedShare.share.policy, "passcode");
   assert.ok(protectedShare.passcode, "the CLI returns the generated passcode once");
@@ -108,7 +108,7 @@ export async function assertShareFlow({ browser, cli, mcp, publicUrl, slug, vers
     assert.ok(!cookies.some(({ name }) => name.endsWith("reslope_session")));
 
     for (const [link, id] of [[publicLink, pinned.share.id], [protectedLink, protectedShare.share.id]]) {
-      await cli.run("revoke-share", "--", slug, id);
+      await cli.run("access", "links", "revoke", "--", slug, id);
       await readShare(reader, link);
       assert.equal(await reader.$eval("main h1", element => element.textContent), "This link no longer works");
       assert.equal(await reader.$("main iframe"), null);
