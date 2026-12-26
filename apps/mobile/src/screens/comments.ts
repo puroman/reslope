@@ -31,7 +31,7 @@ export interface Discussion {
   /** What the person writes in the thread that is open, or was until it was gone. */
   composer?: Composer;
   /** The last reply that did not go out, and why. */
-  unsent?: { threadId: string; cause: unknown };
+  unsent?: { threadId: string; body: string; cause: unknown };
   /** The phone has no space for what the person writes. */
   unkept?: boolean;
   /** The last reply that the server has. */
@@ -192,7 +192,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     await list.occupy(async () => {
       try { await composer.send(); } catch (cause) {
         if (!isHere()) return;
-        set({ ...discussion, unsent: { threadId: id, cause } });
+        set({ ...discussion, unsent: { threadId: id, body: composer.getState().text.body, cause } });
         if (chosen()?.thread.id !== id) say(t("Your reply was not sent. It is still in its thread."));
         // The rights, or the thread itself, are others now.
         if (!isRefused(cause)) return;

@@ -137,6 +137,9 @@ describe("a reply", () => {
       assert.ok(sheet().includes(words), sheet());
       assert.doesNotMatch(sheet(), /didn’t load/);
       assert.equal(field()!.value, "Yes");
+      await type("Yes!");
+      assert.doesNotMatch(sheet(), /Not sent/);
+      await type("Yes");
       fails = false;
       await press(button("Send"));
       assert.equal(sent[0]!.id === sent[1]!.id, again);
