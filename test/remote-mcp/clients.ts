@@ -120,16 +120,16 @@ describe("personal and public catalogs", () => {
     const same = await owner.ok("folders"), counted = same.folders.map((row: object) => ({ ...row, artifactCount: expect.any(Number), shared: false }));
     // The command also counts what is in each folder and in none, and says what is shared.
     expect(await run(0, "folders", "list")).toEqual({ ...same, folders: counted, unfiled: expect.any(Number), libraryShared: false });
-    const move = (...args: string[]) => run(0, "move", ...(slug.startsWith("-") ? [...args, "--", slug] : [slug, ...args]));
-    await move("--folder", id);
+    const move = (folder: string) => run(0, "set", "--folder", folder, "--", slug);
+    await move(id);
     const result = await folders(new Request(filingUrl, { headers: owner.headers }));
     expect((await result.json()).assign[slug]).toBe(id);
-    expect((await move("--unfiled")).folderId).toBeNull();
+    expect((await move("none")).folderId).toBeNull();
   });
 
   it("returns exit one for an unknown destination", async () => {
     const { slug, owner } = await collection();
-    await (await cli(owner.token))(1, "move", "--folder", "unknown", "--", slug);
+    await (await cli(owner.token))(1, "set", "--folder", "unknown", "--", slug);
   });
 
   it.each([["folders", "list"], ["find"]])("returns exit one and asks an operator for a personal sign-in at %s", async (...args) => {

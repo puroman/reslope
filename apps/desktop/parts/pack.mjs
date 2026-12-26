@@ -47,6 +47,10 @@ const bundle = await Bun.build({
   external: ["sharp", "pdfjs-dist"], define: { "process.env.NODE_ENV": '"production"' },
 });
 if (!bundle.success) throw new AggregateError(bundle.logs, "The server cannot be bundled");
+// What agents start. The list of tools lies where `reslope mcp` looks for it from there.
+const bridge = await Bun.build({ entrypoints: ["scripts/agent-bridge.mjs"], outdir: join(to, "server/app/local"), naming: "[name].mjs", target: "bun", minify: true, metafile: true });
+if (!bridge.success) throw new AggregateError(bridge.logs, "The bridge for agents cannot be bundled");
+copy("cli/src/mcp-tools.json", "server/app/src/mcp-tools.json");
 copy("apps/web/dist/client", "server/app/client");
 const outside = ["sharp", "detect-libc", "semver", "@img/colour", ...nativePackages];
 for (const name of outside) copy("node_modules/" + name, "server/app/node_modules/" + name);
@@ -57,7 +61,7 @@ for (const path of ["public/vendor/pdfjs", "public/brand/og-badge.png", "public/
 writeFileSync(join(to, "version.json"), JSON.stringify({ release, bun, postgres }) + "\n");
 
 // The notices of everything in the folder. The texts for one version of Bun and libvips fail to be found after a change of it, so somebody looks again.
-const bundled = Object.keys(bundle.metafile.inputs).map(path => path.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1]).filter(Boolean);
+const bundled = [bundle, bridge].flatMap(({ metafile }) => Object.keys(metafile.inputs)).map(path => path.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1]).filter(Boolean);
 const packages = [...new Set([...bundled, ...outside.map(name => "node_modules/" + name), "node_modules/pdfjs-dist"])].sort();
 const libvips = JSON.parse(read(`node_modules/${nativePackages[1]}/package.json`)).version;
 const { packageNotices } = await import(join(root, "scripts/runtime-notices.mjs"));

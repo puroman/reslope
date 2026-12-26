@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "bun dev.mjs",
     "typecheck": "bun ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json",
-    "test": "bun test ./test/rules.test.mts ./test/servers.test.mts ./test/clean-up.test.mts ./test/style.test.mts ./test/flow.test.mts ./test/sidebar.test.mts ./test/unread.test.mts ./test/window-place.test.mts ./test/local.test.mts ./test/updates.test.mts ./package/release.test.mts",
+    "test": "bun test ./test/rules.test.mts ./test/servers.test.mts ./test/clean-up.test.mts ./test/style.test.mts ./test/flow.test.mts ./test/sidebar.test.mts ./test/unread.test.mts ./test/window-place.test.mts ./test/local.test.mts ./test/updates.test.mts ./test/agents.test.mts ./package/release.test.mts",
     "test:electron": "bun test --timeout 60000 ./test/electron.test.mts ./test/sign-in.test.mts ./test/local-screens.test.mts",
     "postgres": "sh postgres/build.sh && bun run postgres:test",
     "postgres:test": "bun test --timeout 60000 ./postgres/postgres.test.mts",
@@ -17,7 +17,7 @@
     "parts": "bun parts/pack.mjs && bun test --timeout 60000 ./parts/parts.test.mts",
     "package": "bun parts/pack.mjs && bun package/package.mjs && bun test --timeout 60000 ./package/package.test.mts",
     "installers": "bun package/installers.mjs && bun test --timeout 60000 ./package/installers.test.mts",
-    "test:local": "bun test --timeout 60000 ./parts/library.test.mts ./parts/electron.test.mts"
+    "test:local": "bun test --timeout 60000 ./parts/library.test.mts ./parts/electron.test.mts ./parts/agents.test.mts"
   },
   "dependencies": {
     "@reslope/client": "0.0.0",

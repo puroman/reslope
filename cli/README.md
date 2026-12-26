@@ -1568,7 +1568,7 @@ Only JSON-RPC goes to stdout. Diagnostics use stderr.
 
 ## Renamed commands
 
-The old names still work but are hidden from help. They will be removed in a later release.
+Up to 0.3.10 the old names still worked. Now they do nothing but say the new one, and exit with 2.
 
 | Old | New |
 | --- | --- |
@@ -1577,13 +1577,15 @@ The old names still work but are hidden from help. They will be removed in a lat
 | `rollback <slug> <id>` | `versions restore <slug> <id>` |
 | `official set <slug> <id>` · `official clear <slug>` | `versions official <slug> <id>` · `versions official <slug> --clear` |
 | `ls <slug>` | `outline <slug>` |
-| `description <slug> <text>` · `move <slug> --folder <id>` | `set <slug> --description <text>` · `set <slug> --folder <id>` |
+| `description <slug> <text>` · `description <slug>` | `set <slug> --description <text>` · `info <slug>` |
+| `move <slug> --folder <id>` · `move <slug> --unfiled` | `set <slug> --folder <id>` · `set <slug> --folder none` |
+| `list` · `search <words…>` | `find` · `find <words…>` |
+| `rename <slug> <title>` | `set <slug> --title <title>` |
 | `update <slug> --title <title>` | `set <slug> --title <title>` (the old form still works) |
 
 ## Scripts and development
 
-`reslope skill` prints the publishing guide. Hidden aliases `list`, `search` and `rename` correspond to
-`find`, `find <words…>` and `update --title`. A 12-character slug can start with a dash
+`reslope skill` prints the publishing guide. A 12-character slug can start with a dash
 (`reslope read -ZewUxS6Qjq4`). If it resembles a short flag such as `-t`, put all options before `--`
 as in `reslope --json read -- -YOUR_SLUG`.
 

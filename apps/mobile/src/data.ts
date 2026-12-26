@@ -3,6 +3,7 @@ import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { createContext, useContext } from "react";
+import type { Send } from "@/answer";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
 export interface Problem { problem: AddressProblem | "off"; address: string }
@@ -178,6 +179,8 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
+  /** The requests of this account, for what an open artifact asks its server. */
+  sendFor(library: Library): Send;
   /** The versions that this person may read, the newest first. Never throws. */
   readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
   /** Who can open the artifact, or `undefined` if the server does not say it now. Never throws. */

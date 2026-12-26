@@ -1092,7 +1092,6 @@ export class ReslopeClient {
   siteTags(slug: string) { return this.get<{ tags: string[] }>(site(slug) + "/tags"); }
   setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
   siteTitle(slug: string, version_id?: string) { return this.get<{ title: string; version: { id: string } }>(site(slug), { view: "metadata", version_id }); }
-  siteDescription(slug: string) { return this.get<{ description: string | null }>(site(slug) + "/description"); }
   setSiteDescription(slug: string, description: string) { return this.put<{ description: string | null }>(site(slug) + "/description", { description }); }
   sitePreview(slug: string, publication_version?: string) { return this.get<SitePreview>(site(slug) + "/preview", { publication_version }); }
   setSitePreview(slug: string, body: { card: Record<string, unknown> } | { html: string } | { png: string } | { auto: true } | { page: true }, query?: Query) {

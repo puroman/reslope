@@ -15,8 +15,11 @@ on:
       - apps/desktop/parts/**
       - apps/desktop/package/**
       - apps/desktop/src/local/**
+      - apps/desktop/src/agents/**
       - scripts/archive/**
       - scripts/local-server.mjs
+      - scripts/agent-bridge.mjs
+      - cli/src/mcp.ts
       - scripts/runtime-notices.mjs
       # The server reads these from its folder.
       - src/content/**

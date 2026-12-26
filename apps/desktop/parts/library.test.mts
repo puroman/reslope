@@ -13,7 +13,9 @@ import type { LocalState } from "../src/local/watch";
 /** A short path, so that the sockets are in it too, and go with it. */
 const temporary = realpathSync(mkdtempSync("/tmp/reslope-")), parts = join(import.meta.dirname, "dist/local");
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
-async function until<T>(ready: () => T, what: () => string, ms = 20_000) {
+/** How long a test waits for one thing. */
+let patience = 20_000;
+async function until<T>(ready: () => T, what: () => string, ms = patience) {
   for (const end = Date.now() + ms; ; await pause(10)) {
     const value = ready();
     if (value) return value;
@@ -75,7 +77,7 @@ function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_0
       return fetch(`http://127.0.0.1:${port}/api/v1${path}`, { headers: { host, cookie, origin: address, "content-type": "application/json" }, ...body && { method: "POST", body: JSON.stringify(body) } });
     },
     /** After a first start the new tables still have to reach the disk. The app waits 15 s for that, and the keeper uses force after 20 s, so a slow disk is no fault before then. */
-    async ended(ms = 30_000) {
+    async ended(ms = Math.max(patience, 30_000)) {
       await until(() => ![...seen].some(alive), () => `the end of ${[...seen].filter(alive)}\n${log()}`, ms);
       seen.clear();
     },
@@ -133,8 +135,8 @@ it("makes a library that only this person can read, and keeps its address", asyn
   assert.ok(env.includes("DO_NOT_TRACK=1"), env.join("\n"));
   assert.deepEqual(env.map(pair => pair.split("=")[0]).filter(name => !name.startsWith("__")).sort(), ["BUN_RUNTIME_TRANSPILER_CACHE_PATH", "DO_NOT_TRACK", "LC_ALL", "NODE_ENV", "PATH",
     "RESLOPE_ARCHIVE_READER", "RESLOPE_DATABASE_URL", "RESLOPE_DATA_DIR", "RESLOPE_PUBLIC_URL", "TMPDIR", "TZ"]);
-  assert.deepEqual(readdirSync(library).sort(), ["address.json", "database-18", "files", "opened-by.json"]);
-  for (const name of ["", "address.json", "database-18", "files", "../log.txt"]) assert.equal(statSync(join(library, name)).mode & 0o077, 0, name);
+  assert.deepEqual(readdirSync(library).sort(), ["address.json", "database-18", "files", "opened-by.json", "running.json"]);
+  for (const name of ["", "address.json", "running.json", "database-18", "files", "../log.txt"]) assert.equal(statSync(join(library, name)).mode & 0o077, 0, name);
   assert.equal((await app.ask("/feed")).status, 200);
   await app.quit();
   assert.match(app.log(), /Stopped after \d+ ms\n$/);
@@ -270,7 +272,7 @@ it("clears a first start that was cut off by the end of the app", async () => {
   app.programs();
   kill("SIGKILL", app.pid);
   const next = await start(folder);
-  assert.deepEqual(readdirSync(join(folder, "My Library")).sort(), ["address.json", "database-18", "files", "opened-by.json"]);
+  assert.deepEqual(readdirSync(join(folder, "My Library")).sort(), ["address.json", "database-18", "files", "opened-by.json", "running.json"]);
   await next.quit();
 });
 
@@ -355,7 +357,8 @@ function version(release: string, server?: string) {
   return other;
 }
 const whole = ["address.json", "database-18", "files", "opened-by.json"], withCopy = [...whole.slice(0, 2), "database-18.before-update", ...whole.slice(2)];
-const inside = () => readdirSync(library).sort(), { release } = JSON.parse(readFileSync(join(parts, "version.json"), "utf8"));
+/** Without the file that is there only while the library runs. */
+const inside = () => readdirSync(library).filter(name => name !== "running.json").sort(), { release } = JSON.parse(readFileSync(join(parts, "version.json"), "utf8"));
 
 it("copies the database before a new version opens it, and puts the copy back if that one fails", async () => {
   await (await start()).quit();
@@ -543,22 +546,25 @@ async function onDisk(name: string, work: (disk: string) => Promise<void>, syste
   mkdirSync(disk);
   execFileSync("hdiutil", ["create", "-quiet", "-size", size, "-fs", system, "-volname", "reslope-test", image]);
   execFileSync("hdiutil", ["attach", "-quiet", "-nobrowse", "-mountpoint", disk, image]);
+  // On GitHub's Macs the tables of a new library alone have taken 17 s on such a disk.
+  const usual = patience;
+  patience = 60_000;
   const failed = await work(disk).then(() => null, error => ({ error }));
   try {
     if (failed) endAll();
     await until(() => ![...seen].some(alive), () => `the end of ${[...seen].filter(alive)}`);
-    let said = "";
-    // The system itself may still look at the new files, and then the disk is busy.
+    const said = new Set<string>();
+    // The system itself may still look at the new files, and then the disk is busy. hdiutil can also end with an error although the disk is gone.
     await until(() => {
       const { status, stderr } = spawnSync("hdiutil", ["detach", "-force", disk], { encoding: "utf8" });
-      said = stderr;
-      return status === 0;
-    }, () => `${disk} is still busy. ${said}\n${holders(disk)}`, 60_000);
+      said.add(stderr.trim());
+      return status === 0 || statSync(disk).dev === statSync(temporary).dev;
+    }, () => `${disk} is still busy. ${[...said].join("\n")}\n${holders(disk)}`);
   } catch (error) {
     // What the test itself has found comes first.
     if (!failed) throw error;
     console.error(error);
-  }
+  } finally { patience = usual; }
   if (failed) throw failed.error;
 }
 /** Who has files open on a disk. Those of the system are only in the list for an administrator, as on GitHub's computers. */
@@ -567,14 +573,14 @@ function holders(disk: string) {
   return stdout + stderr || "lsof names nobody";
 }
 /** Longer than everything in such a test may take together, with the end of its disk. Otherwise that would go on in the next test. */
-const onMac = { skip: process.platform !== "darwin", timeout: 400_000 };
+const onMac = { skip: process.platform !== "darwin", timeout: 900_000 };
 
 it("opens a library after a first start that had too little space, however little", onMac, () => onDisk("small", async disk => {
   // Too little for the database, for the app's part of it, and then for its tables. The sizes in the middle are close together, because the disk itself takes some too.
   for (const free of [40, 63, 66, 69]) {
     const fill = join(disk, "fill"), folder = join(disk, "Data"), { bavail, bsize } = statfsSync(disk);
     execFileSync("mkfile", [`${Math.floor(bavail * bsize / 1e6) - free}m`, fill]);
-    const app = open(folder, { pauses: "1" }), first = await until(() => app.states.find(({ is }) => is === "running" || is === "stopped"), app.log, 40_000);
+    const app = open(folder, { pauses: "1" }), first = await until(() => app.states.find(({ is }) => is === "running" || is === "stopped"), app.log);
     if (first.is === "stopped") assert.equal(first.reason, "disk-full", `${free} MB. ${app.log()}`);
     rmSync(fill);
     if (first.is === "stopped") app.say("start");

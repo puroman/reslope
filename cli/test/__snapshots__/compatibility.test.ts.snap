@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`keeps help for every command, including hidden aliases 1`] = `
+exports[`keeps help for every command, including hidden names 1`] = `
 {
   "reslope": "Usage: reslope [options] [command]
 
@@ -1887,16 +1887,11 @@ Options:
   --yes       do it without asking
   -h, --help  display help for command
 One artifact is deleted without a question. For several, it asks in a terminal without --yes, and stops with exit code 2 elsewhere and with --json. All are read first: if one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the first that fails (exit code 5). An administrator of the server can bring a deleted artifact back for a while: reslope admin artifacts undelete SLUG",
-  "reslope description": "Usage: reslope description [options] <slug> [text...]
+  "reslope description": "Usage: reslope description [options] [words...]
 
-Compatibility alias: use set --description
-
-Arguments:
-  slug        artifact identifier
-  text        the new description
+Renamed: use set --description, or reslope info to read it
 
 Options:
-  --clear     remove the description
   -h, --help  display help for command",
   "reslope edit": "Usage: reslope edit [options] <slug> <path>
 
@@ -2224,9 +2219,9 @@ Options:
                           for standard input
   -h, --help              display help for command
 In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
-  "reslope list": "Usage: reslope list [options]
+  "reslope list": "Usage: reslope list [options] [words...]
 
-Compatibility alias: use find without keywords
+Renamed: use find
 
 Options:
   -h, --help  display help for command",
@@ -2249,16 +2244,12 @@ Options:
   --powers    end only the extra powers from login --allow, and stay signed in
   -h, --help  display help for command
 If the server cannot be reached or is too old, the tokens are only forgotten here. Then endedOnServer is false, and the exit code is still 0. A token in RESLOPE_TOKEN stays as it is.",
-  "reslope ls": "Usage: reslope ls [options] <slug>
+  "reslope ls": "Usage: reslope ls [options] [words...]
 
-Compatibility alias: use outline
+Renamed: use outline
 
 Options:
-  --version-id <id>       Read this exact authorized version
-  --passcode-file <file>  read through a passcode: the file that holds it, or -
-                          for standard input
-  -h, --help              display help for command
-In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
+  -h, --help  display help for command",
   "reslope mcp": "Usage: reslope mcp [options]
 
 Run a local MCP server over stdio that forwards to this server's /mcp with this
@@ -2266,18 +2257,12 @@ CLI's credential
 
 Options:
   -h, --help  display help for command",
-  "reslope move": "Usage: reslope move [options] <slug>
+  "reslope move": "Usage: reslope move [options] [words...]
 
-Compatibility alias: use set --folder
-
-Arguments:
-  slug           existing artifact slug, including a just-published artifact
+Renamed: use set --folder
 
 Options:
-  --folder <id>  folder ID from folders list
-  --unfiled      remove the current folder assignment
-  -h, --help     display help for command
-Choose exactly one of --folder or --unfiled. Repeating a move is safe. Missing/inaccessible targets fail explicitly. If publication succeeded but moving failed, retry only the move.",
+  -h, --help  display help for command",
   "reslope notifications": "Usage: reslope notifications [options] [command]
 
 Mentions of me, and replies in discussions that I follow
@@ -2309,22 +2294,9 @@ Arguments:
 Options:
   --all       all up to the newest one there is now
   -h, --help  display help for command",
-  "reslope official": "Usage: reslope official [options] [command]
+  "reslope official": "Usage: reslope official [options] [words...]
 
-Compatibility alias: use versions official
-
-Options:
-  -h, --help              display help for command
-
-Commands:
-  set <slug> <versionId>
-  clear <slug>
-  help [command]          display help for command",
-  "reslope official clear": "Usage: reslope official clear [options] <slug>
-
-Options:
-  -h, --help  display help for command",
-  "reslope official set": "Usage: reslope official set [options] <slug> <versionId>
+Renamed: use versions official
 
 Options:
   -h, --help  display help for command",
@@ -2522,31 +2494,30 @@ Options:
                           for standard input
   -h, --help              display help for command
 In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
-  "reslope rename": "Usage: reslope rename [options] <slug> <title>
+  "reslope rename": "Usage: reslope rename [options] [words...]
 
-Change a site's title
-
-Options:
-  -h, --help  display help for command",
-  "reslope revoke-share": "Usage: reslope revoke-share [options] <slug> <share-id>
-
-Compatibility alias: use access links revoke
+Renamed: use set --title
 
 Options:
   -h, --help  display help for command",
-  "reslope rollback": "Usage: reslope rollback [options] <slug> <versionId>
+  "reslope revoke-share": "Usage: reslope revoke-share [options] [words...]
 
-Compatibility alias: use versions restore
+Renamed: use access links revoke
 
 Options:
   -h, --help  display help for command",
-  "reslope search": "Usage: reslope search [options] <query...>
+  "reslope rollback": "Usage: reslope rollback [options] [words...]
 
-Compatibility alias: use find <keywords>
+Renamed: use versions restore
 
 Options:
-  -n, --limit <n>  maximum results (1-50)
-  -h, --help       display help for command",
+  -h, --help  display help for command",
+  "reslope search": "Usage: reslope search [options] [words...]
+
+Renamed: use find
+
+Options:
+  -h, --help  display help for command",
   "reslope server": "Usage: reslope server [options] [command]
 
 What the server says about itself
@@ -2639,21 +2610,12 @@ Arguments:
 
 Options:
   -h, --help  display help for command",
-  "reslope share": "Usage: reslope share [options] <slug>
+  "reslope share": "Usage: reslope share [options] [words...]
 
-Compatibility alias: use access links create
+Renamed: use access links create
 
 Options:
-  -p, --policy <policy>  public | login | people | passcode (default: public, or
-                         people with --to)
-  --to <email...>        invite these people; the link then has policy people
-  --mode <mode>          view | comment | edit (default: "view")
-  --version-id <id>      pin a view/comment link to this version
-  -l, --label <label>    a label to tell links apart
-  --expires <days>       7, 30 or 90
-  --passcode <code>      choose the passcode (policy passcode); omitted =
-                         generated
-  -h, --help             display help for command",
+  -h, --help  display help for command",
   "reslope skill": "Usage: reslope skill [options]
 
 Print the platform's publishing guide for agents (/for-agents.md)
@@ -2980,14 +2942,9 @@ Options:
   --limit <n>  how many of the latest opens to list (1-500, default 200)
   -h, --help   display help for command
 The count leaves out the people who run the artifact; the list includes them. With --json, the list also has the network address and browser of each open, as the server recorded them.",
-  "reslope visibility": "Usage: reslope visibility [options] <slug> [state]
+  "reslope visibility": "Usage: reslope visibility [options] [words...]
 
-Compatibility alias: use access
-
-Arguments:
-  slug
-  state       private | team (your organization / company sign-in) | unlisted
-              (link access, not discoverable) | public (discoverable)
+Renamed: use access
 
 Options:
   -h, --help  display help for command",
@@ -3266,17 +3223,6 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
 }",
     ],
   },
-  "list": {
-    "code": 0,
-    "err": [],
-    "out": [
-      "{
-  "scope": "mine",
-  "owned": [],
-  "collaborating": []
-}",
-    ],
-  },
   "logout": {
     "code": 0,
     "err": [],
@@ -3320,13 +3266,6 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
 }",
     ],
   },
-  "rollback sample v1": {
-    "code": 4,
-    "err": [
-      "{"error":{"code":"conflict","message":"error 409: stale (current version v2 — export again and retry)","next":"reslope --base=https://example.test/reports info sample"}}",
-    ],
-    "out": [],
-  },
   "signedOut": {
     "code": 3,
     "err": [
@@ -3338,6 +3277,13 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
     "code": 2,
     "err": [
       "{"error":{"code":"usage","message":"Content updates require --expected-version from the version you read; use info or export first","next":"reslope update --help"}}",
+    ],
+    "out": [],
+  },
+  "versions restore sample v1": {
+    "code": 4,
+    "err": [
+      "{"error":{"code":"conflict","message":"error 409: stale (current version v2 — export again and retry)","next":"reslope --base=https://example.test/reports info sample"}}",
     ],
     "out": [],
   },
