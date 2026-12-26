@@ -630,7 +630,7 @@ reslope access set SLUG SLUG --audience unlisted --discover    # the same as pub
 - **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
 - **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
 - **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show`, `links` and the commands below it stops with exit code 2.
-- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`, `people`, `grant`, `revoke`, `roles`, `managed`): use `visibility` in place of `access`, for example `reslope visibility show private`.
+- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`, `people`, `grant`, `revoke`, `roles`, `managed`): use `access set`, for example `reslope access set show --audience private`.
 - **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
   `default` (from the sharing defaults when it was published or last went back to them). Exit code 5: some are not there or not yours; `notFound` names them.
 

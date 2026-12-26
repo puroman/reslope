@@ -87,6 +87,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Artifact or version unavailable, or shared data disabled.",
             "content": {
@@ -211,6 +214,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "404": {
             "description": "Artifact or version unavailable, or shared data disabled.",
@@ -377,6 +383,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "404": {
             "description": "Artifact or version unavailable, or shared data disabled.",
@@ -561,6 +570,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "403": {
             "description": "Invalid origin, invalid page write binding, or insufficient page write access.",
@@ -749,6 +761,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "403": {
             "description": "Data manager access or a valid request origin is required.",
             "content": {
@@ -886,6 +901,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "403": {
             "description": "Data manager access or a valid request origin is required.",
             "content": {
@@ -1022,6 +1040,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "403": {
             "description": "Data manager access or a valid request origin is required.",
@@ -1964,7 +1985,7 @@
         },
         "refresh_binding": {
           "const": true,
-          "description": "The reader's page-write binding is stale. The refused mutation is not retried under a new binding."
+          "description": "The page-write binding is for another person, artifact, version or share link. The refused mutation is not retried under a new binding. Servers up to 0.3.9 also say this after the same person's session was renewed."
         }
       }
     },
