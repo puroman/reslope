@@ -1,0 +1,235 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { RequestError } from "@reslope/connections/requests";
+import type { Published } from "@reslope/ui/upload/core/publish";
+import { UploadProblem } from "@reslope/ui/upload/core/problem";
+import { replaceFile } from "../store";
+import { contentOf, history, metadata, read, type Artifact, type Ask, type Version } from "./content";
+import { jobResult, publish, type Creation } from "./publish";
+
+export interface Account { baseUrl: string; accountId: string }
+export interface Target extends Account { here: string }
+export interface Link extends Target {
+  there?: string;
+  pair?: { here: string; there: string };
+  state?: "same" | "not-sent" | "newer-there" | "both-changed" | "unknown-here" | "gone-there";
+  checkedAt?: number;
+  notSent?: number;
+  maySend?: boolean;
+  notChecked?: "offline" | "signed-out" | "busy";
+}
+export interface SendOptions { signal?: AbortSignal; progress?(n: number, total: number): void }
+interface RecordOfLink {
+  link: Link;
+  creating?: Creation;
+  pending?: { here: string; signature: string; job?: string };
+}
+
+const key = ({ here, baseUrl }: Target) => JSON.stringify([here, baseUrl]);
+const missing = (error: unknown) => [403, 404].includes(Object(error).status);
+function reason(error: unknown): Link["notChecked"] {
+  if (error instanceof RequestError) {
+    const { reason } = error.failure;
+    return reason === "busy" || reason === "offline" ? reason : "signed-out";
+  }
+  const { status } = Object(error);
+  if (status === 401) return "signed-out";
+  if (status === 429) return "busy";
+  if (status >= 500 || error instanceof UploadProblem && error.kind === "unknown") return "offline";
+}
+
+function state(link: Link, here: number, there: boolean) {
+  link.state = here < 0 ? "unknown-here" : here ? there ? "both-changed" : "not-sent" : there ? "newer-there" : "same";
+  link.notSent = here < 0 ? undefined : here;
+  link.checkedAt = Date.now();
+  delete link.notChecked;
+}
+
+function advance(record: RecordOfLink, here: string, result: Published) {
+  record.link.there = result.slug;
+  record.link.pair = { here, there: result.versionId };
+  delete record.pending;
+  delete record.creating;
+}
+
+/** The server remembers a creation longer than the upload core keeps its unfinished transfers. */
+async function findCreation(record: RecordOfLink, ask: Ask, signal?: AbortSignal) {
+  const { pending, creating } = record;
+  if (!pending || !creating) return;
+  const job = pending.job && await jobResult(ask, pending.job, signal).catch(error => {
+    if (!missing(error)) throw error;
+  });
+  if (job) return advance(record, pending.here, job);
+  const operation = await ask("/api/v1/operations/" + encodeURIComponent(creating.key));
+  if (operation.status === 404) return;
+  if (!operation.ok) throw Object.assign(new Error("Could not confirm creation"), { status: operation.status });
+  const { result } = await operation.json() as { result?: Published };
+  if (result?.slug && result.versionId) advance(record, pending.here, result);
+}
+
+/** The paired version must be the immediate predecessor. Matching an older edition would silently skip somebody's work. */
+async function check(record: RecordOfLink, versions: Version[], ask: Ask, signal?: AbortSignal) {
+  const { link, pending } = record, slug = link.there!, pair = link.pair!;
+  let count = versions.findIndex(version => version.id === pair.here);
+  if (pending?.job) {
+    try { await jobResult(ask, pending.job, signal); }
+    catch (error) {
+      if (!missing(error) && !(error instanceof UploadProblem)) throw error;
+      if (error instanceof UploadProblem) delete record.pending;
+    }
+  }
+  let site: Artifact;
+  try { site = await read(ask, metadata(slug)); }
+  catch (error) {
+    if (!missing(error)) throw error;
+    state(link, count, false);
+    link.state = "gone-there";
+    link.maySend = false;
+    return;
+  }
+  link.maySend = site.permissions.canEditContent === true;
+  const newest = site.version.id;
+  if (record.pending && count > 0 && versions[count - 1].id === pending?.here && newest !== pair.there && link.maySend) {
+    const [head, previous] = await history(ask, slug);
+    if (head.id === newest && previous?.id === pair.there && head.number === previous.number + 1 &&
+        (await contentOf(ask, slug, site.kind, head)).signature === pending.signature) {
+      advance(record, pending.here, { slug, versionId: newest });
+      count--;
+    }
+  }
+  state(link, count, newest !== link.pair!.there);
+}
+
+type Move = "first" | "send" | "check" | "split";
+
+/** One instance per running library. Local requests take paths, each account's requests take full addresses. */
+export async function createLinks(library: string, local: Ask, forAccount: (account: Account) => Ask | undefined) {
+  const path = join(library, "links.json");
+  const contents = await readFile(path, "utf8").catch(error => {
+    if (error.code === "ENOENT") return "[]";
+    throw error;
+  });
+  let records: RecordOfLink[] = JSON.parse(contents);
+  const running = new Map<string, Promise<Link | undefined>>();
+  let writing = Promise.resolve();
+
+  // Each move edits its own copy. Serialize just the replacement of the shared file.
+  function save(id: string, record?: RecordOfLink) {
+    const saved = writing.then(async () => {
+      const next = records.filter(item => key(item.link) !== id);
+      if (record) next.push(structuredClone(record));
+      await replaceFile(path, JSON.stringify(next));
+      records = next;
+    });
+    writing = saved.catch(() => {});
+    return saved;
+  }
+
+  async function run(move: Move, target: Target, { signal, progress }: SendOptions): Promise<Link | undefined> {
+    const id = key(target), existing = records.find(item => key(item.link) === id);
+    if (existing && existing.link.accountId !== target.accountId) throw new Error("Linked to a different account");
+    if (move === "split") { await save(id); return; }
+    if (!existing && move !== "first") return;
+    const { here, baseUrl, accountId } = target;
+    const record: RecordOfLink = structuredClone(existing ?? { link: { here, baseUrl, accountId } });
+    const { link } = record;
+    const persist = () => save(id, record);
+    const there = forAccount({ baseUrl, accountId });
+    const request = (ask: Ask | undefined, base = ""): Ask => async (path, init) => {
+      signal?.throwIfAborted();
+      if (!ask) throw new RequestError({ ok: false, reason: "signed-out" });
+      const answer = await ask(base + path, { ...init, signal }).catch(error => {
+        if (init?.method === "POST" && error instanceof RequestError && !error.unconfirmed) delete record.pending;
+        if (error instanceof TypeError) throw new RequestError({ ok: false, reason: "offline" }, init?.method === "POST");
+        throw error;
+      });
+      if ([401, 429].includes(answer.status)) throw Object.assign(new Error("Request refused"), { status: answer.status });
+      return answer;
+    };
+    const server = request(there, baseUrl), mac = request(local);
+    let version: Version | undefined;
+    try {
+      const versions = await history(mac, here).catch(error => {
+        if (link.pair && missing(error)) return [];
+        throw error;
+      });
+      if (record.creating) version = versions.at(-1);
+      await findCreation(record, server, signal);
+      if (link.pair) {
+        await check(record, versions, server, signal);
+        await persist();
+        if (move === "first" && link.state === "gone-there") {
+          delete link.there;
+          delete link.pair;
+          delete record.pending;
+        } else if (link.state !== "not-sent" || !link.maySend) return link;
+      }
+      if (move === "check") return link;
+      const site = await read<Artifact>(mac, metadata(here));
+      const queue = versions.slice(0, link.pair ? link.notSent : versions.length).reverse();
+      if (!link.pair) {
+        if (record.pending && record.pending.here !== queue[0]?.id) {
+          state(link, -1, false);
+          await persist();
+          return link;
+        }
+        record.creating ??= { key: randomUUID(), metadata: { title: site.title, description: site.description ?? undefined, tags: site.details.tags } };
+      }
+      for (const [index, next] of queue.entries()) {
+        version = next;
+        progress?.(index + 1, queue.length);
+        const { content, capabilities, signature } = await contentOf(mac, here, site.kind, next);
+        const destination = link.pair && { slug: link.there!, expected: link.pair.there };
+        const result = await publish(server, accountId, { content, capabilities, version: destination, title: record.creating?.metadata.title },
+          record.creating, async job => {
+            record.pending = { here: next.id, signature, job };
+            await persist();
+          }, signal);
+        advance(record, next.id, result);
+        link.maySend = true;
+        state(link, queue.length - index - 1, false);
+        await persist();
+      }
+      return link;
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof UploadProblem && error.kind === "conflict") {
+        delete record.pending;
+        link.state = "both-changed";
+      } else {
+        const why = reason(error);
+        if (!why) {
+          if (error instanceof UploadProblem) {
+            delete record.pending;
+            if (link.pair) await persist();
+            else if (error.kind === "refused" || error.kind === "quota") await save(id);
+            throw Object.assign(error, { version: version?.number });
+          }
+          throw error;
+        }
+        link.notChecked = why;
+      }
+      await persist();
+      // An uncertain write warrants one read-only check, never another publication.
+      if (move !== "check" && record.pending && link.notChecked === "offline") return run("check", target, { signal });
+      return link;
+    }
+  }
+
+  function move(action: Move, target: Target, options: SendOptions = {}) {
+    const id = key(target), current = running.get(id);
+    if (current) return current;
+    const work = run(action, target, options).finally(() => running.delete(id));
+    running.set(id, work);
+    return work;
+  }
+
+  return {
+    list: (here: string) => records.filter(item => item.link.here === here).map(item => structuredClone(item.link)),
+    check: (target: Target, signal?: AbortSignal) => move("check", target, { signal }),
+    firstSend: (target: Target, options?: SendOptions) => move("first", target, options),
+    send: (target: Target, options?: SendOptions) => move("send", target, options),
+    splitOff: (target: Target) => move("split", target),
+  };
+}
