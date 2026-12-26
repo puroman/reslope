@@ -463,6 +463,18 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     return () => { current = false; };
   }, [initialThreadId, restoringDraft, source, explain, accessKnown, setNotice, overviewAllowed]);
 
+  /** A discussion that goes away by itself takes the keyboard along. It comes to the list. */
+  const reading = useRef(false);
+  useEffect(() => {
+    const left = reading.current && !selected;
+    reading.current = Boolean(selected);
+    if (!left) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
+
   // Whoever followed a link to a discussion waits for it, so a failed look says so and offers to try again.
   const lostOnTheWay = Boolean(initialThreadId) && !accessKnown && !state.denied && state.problem?.from === "read";
   // eslint-disable-next-line react-hooks/set-state-in-effect
