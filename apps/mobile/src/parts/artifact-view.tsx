@@ -5,7 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import type { Send } from "@/answer";
-import { openBridge, pageAround } from "@/artifact-bridge";
+import { openBridge, pageAround, type Saving } from "@/artifact-bridge";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
 import { isPreview, web } from "@/web-address";
@@ -26,6 +26,9 @@ interface Props {
   /** A person tapped something and the page asks for a new comment, about a place in one of the artifact's files or about all of that file. The
       page chose both. Says whether the comments opened. Only for `shared`. */
   onCompose?: (file: string, target?: CommentComposerTarget) => boolean;
+  /** A person tapped something and the page asks to save a file, whose name and size it chose. Ask the person, and give a place for the bytes if
+      they agree. The signal says that nobody waits for the answer any more. Only for `shared`. */
+  onSave?: (name: string, size: number, signal: AbortSignal) => Promise<Saving | undefined>;
   /** The page did not come: `missing` if the server has none at this address, `unreachable` without an answer, or `problem`. The
       view is empty from then on, until it gets another address or is drawn anew. */
   onFail: (why: "missing" | "unreachable" | "problem") => void;
@@ -106,7 +109,7 @@ const failureOf = (status: number) => !status ? "unreachable" : status === 404 |
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
     is in a frame of the app's own page, which answers it. */
-export function ArtifactView({ address, page, shared, onLink, onCompose, onFail, onShow, onEdges, onStop }: Props) {
+export function ArtifactView({ address, page, shared, onLink, onCompose, onSave, onFail, onShow, onEdges, onStop }: Props) {
   const uri = preview(address), key = uri && [new URL(uri).origin, page, shared?.binding].join(" ");
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
@@ -123,7 +126,7 @@ export function ArtifactView({ address, page, shared, onLink, onCompose, onFail,
     },
   };
   // Another page never gets the web view of the one before it.
-  return shared ? <Framed key={key} {...given} version={page} shared={shared} onCompose={onCompose} /> : <Page key={key} {...given} />;
+  return shared ? <Framed key={key} {...given} version={page} shared={shared} onCompose={onCompose} onSave={onSave} /> : <Page key={key} {...given} />;
 }
 
 type Given = Pick<Props, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; onStop: () => void };
@@ -235,7 +238,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
  * can send the app messages, and what it says is checked in `src/artifact-bridge.ts`. All that the system tells of the web view is about this
  * page and not about the artifact.
  */
-function Framed({ uri, version, shared, onLink, onCompose, onFail, onShow, onEdges, onStop }: Given & Pick<Props, "onCompose"> & { version: string; shared: Shared }) {
+function Framed({ uri, version, shared, onLink, onCompose, onSave, onFail, onShow, onEdges, onStop }: Given & Pick<Props, "onCompose" | "onSave"> & { version: string; shared: Shared }) {
   const view = useRef<WebView<object>>(null), bridge = useRef<ReturnType<typeof openBridge>>(undefined), { touches, tapped } = useTap();
   const { baseUrl, slug, binding, onUnable } = shared;
   // One object for as long as this lasts, as the text is long.
@@ -245,6 +248,7 @@ function Framed({ uri, version, shared, onLink, onCompose, onFail, onShow, onEdg
   const send = useEffectEvent<Send>((...request) => shared.send(...request));
   const link = useEffectEvent((address: string) => { if (tapped()) onLink(address); });
   const compose = useEffectEvent((file: string, target?: CommentComposerTarget) => tapped(ASKED) && onCompose?.(file, target) === true);
+  const save = useEffectEvent(async (...asked: Parameters<NonNullable<Props["onSave"]>>) => tapped(ASKED) ? onSave?.(...asked) : undefined);
   const show = useEffectEvent(() => {
     shown.current = true;
     onShow?.();
@@ -267,7 +271,7 @@ function Framed({ uri, version, shared, onLink, onCompose, onFail, onShow, onEdg
   useEffect(() => {
     const opened = bridge.current = openBridge({
       baseUrl, slug, address: { url: first, versionId: version, binding }, nonce: Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join(""),
-      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onCompose: (file, target) => compose(file, target), onShow: () => show(),
+      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onCompose: (file, target) => compose(file, target), onSave: (...asked) => save(...asked), onShow: () => show(),
       // Only a new address tells whether the artifact is there.
       onLate: () => fail("missing"), onEmpty: left => empty(left),
     });

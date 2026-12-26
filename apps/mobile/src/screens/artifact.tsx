@@ -1,13 +1,15 @@
 import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
+import { fmtBytes } from "@reslope/ui/upload/core/files";
 import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { Platform, View } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { AppState, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library, type Version } from "@/data";
 import { t } from "@/i18n";
+import { Alert } from "@/parts/alert";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
@@ -41,12 +43,16 @@ const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, kind, version, onBack, onLeave }: Props) {
-  const { previewAddress, sendFor, openInBrowser, openLink, recents } = useData(), [colors, setColors] = useState<Edges>();
+  const { previewAddress, sendFor, beginSave, openInBrowser, openLink, recents } = useData(), [colors, setColors] = useState<Edges>();
   const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), version);
-  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number }>();
+  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean }>();
   const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
+  /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
+  const [asking, setAsking] = useState<{ name: string; size: number; answer?: (yes: boolean) => void }>();
+  /** The person has opened something since then. The app does not hear when the system's own sheet or browser closes. */
+  const opened = useRef(false);
   /** The server is asked for another version. The page waits below, in case that does not open. */
   const [choosing, setChoosing] = useState(false), seen = shown && !choosing;
   const { answer, audience, again } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
@@ -55,8 +61,8 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
   if (talk && !there) setTalk(false);
   if (choosing && !there) setChoosing(false);
   // The controls lie over the message, and once is enough.
-  if (open && said) setSaid(undefined);
-  const say = (text: string) => setSaid({ text, key: Date.now() });
+  if (open && said && !said.waits) setSaid(undefined);
+  const say = (text: string, waits?: boolean) => setSaid({ text, key: Date.now(), waits });
   // The plain link always opens the newest version, whatever that is by then. An older or the official one has its own.
   const named = (known ? !known.current || known.official : chosen) && address?.versionId, page = `/s/${encodeURIComponent(slug)}${named ? `?version=${encodeURIComponent(named)}` : ""}`;
   // The server offers a document as a download only if it could not make pages of it.
@@ -74,10 +80,37 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
     say(n === undefined ? t("Couldn’t open that version") : t("Couldn’t open version {n}", { n }));
   };
   /** One thing at a time: nothing opens over what the person has opened meanwhile. */
+  const busy = !there || choosing || open || list || talk || asking;
   const compose = (file: string, target?: CommentComposerTarget) => {
-    if (!there || choosing || open || list || talk || !comments.place(file, target)) return false;
+    if (busy || !comments.place(file, target)) return false;
     setTalk(true);
     return true;
+  };
+  const save = async (name: string, size: number, signal: AbortSignal) => {
+    if (busy) return;
+    const agreed = await new Promise<boolean>(answer => {
+      signal.addEventListener("abort", () => answer(false));
+      setAsking({ name, size, answer });
+    });
+    setAsking(undefined);
+    if (!agreed) return;
+    const file = beginSave(name), end = () => setAsking(undefined);
+    opened.current = false;
+    setAsking({ name, size });
+    return {
+      add: file.add,
+      async keep() {
+        // Android opens nothing for an app that is not in front.
+        if (opened.current || AppState.currentState === "background") {
+          say(t("The file wasn’t saved"), true);
+          throw new Error("The system's sheet would open over something else");
+        }
+        const kept = await file.keep();
+        end();
+        return kept;
+      },
+      drop() { end(); file.drop(); },
+    };
   };
   const show = () => {
     reading.shown();
@@ -101,14 +134,15 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
         <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
           {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
             : <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                onFail={why => void reading.failed(why)} onLink={openLink} onCompose={compose} />}
+                onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} onCompose={compose} onSave={save} />}
         </View>
       )}
       {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={tagOf(known)} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-        comments={comments} open={open} setOpen={setOpen} onComments={() => setTalk(true)} onVersions={() => setList(true)} onLeave={onLeave} />}
+        comments={comments} open={open} setOpen={now => { opened.current = true; setOpen(now); }} onComments={() => setTalk(true)} onVersions={() => setList(true)} onLeave={onLeave} />}
       <Comments library={library} comments={comments} open={talk} onClose={() => setTalk(false)} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
-      {there && said && <Message key={said.key} text={said.text} onDone={() => setSaid(undefined)} />}
+      <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
+      {there && said && !(said.waits && (open || list || talk)) && <Message key={said.key} text={said.text} onDone={() => setSaid(undefined)} />}
       {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
     </Screen>
   );
