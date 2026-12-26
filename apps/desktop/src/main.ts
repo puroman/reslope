@@ -267,6 +267,7 @@ async function start() {
         case "get":
         case "keep":
         case "take": return moves?.begin(act, state as Link["state"] || undefined, value || undefined, seen || undefined);
+        case "skip": return moves?.skip(state as Link["state"] || undefined, value || undefined, seen);
         case "mine": {
           const saved = moves?.saved();
           if (!saved) return;

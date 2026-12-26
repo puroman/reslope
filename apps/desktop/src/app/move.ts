@@ -3,7 +3,7 @@ import type { Change, MoveView, Problem } from "../links/moves";
 import { button, h, icon, type Child } from "./elements";
 
 const t = translatorFor("en");
-export type Act = "new" | "send" | "get" | "keep" | "take" | "mine" | "stop" | "compare" | "pick" | "split" | "open" | "file" | "close";
+export type Act = "new" | "send" | "get" | "keep" | "take" | "skip" | "mine" | "stop" | "compare" | "pick" | "split" | "open" | "file" | "close";
 
 interface Tools {
   mac: boolean;
@@ -79,18 +79,21 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     // After a choice that did not work, the person sees both sides again before the next one.
     const next = (label: string) => view.press?.seen !== undefined ? primary(t("Choose again"), () => act("compare")) : primary(label, () => start());
     const again = next(get ? t("Get again") : t("Send again"));
+    const skip = "skip" in ending ? ending.skip : undefined, n = "version" in ending ? ending.version ?? 1 : 1;
+    const leave = skip === "newest" ? " " + t("Make a smaller version. Then you can skip this one.") : skip ? " " + t("You can skip version {n}. It stays on {here}, and the newest version on {server} will still be complete.", { n, server, here }) : "";
+    const past = typeof skip === "object" ? primary(t("Skip version {n}", { n }), () => act("skip", view.press?.place, view.press?.state, skip.id)) : null;
     switch (ending.is) {
       case "refused": {
         const { version = 1, reason, first } = ending;
         if (get) return say(t("{here} did not take the new version", names), nothing + t("{here} says: “{reason}”", { here, reason }), plain(t("Close"), close), again);
         if (first && version === 1 && !ending.nothing) return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + t("We could not confirm what arrived on {server}.", names), plain(t("Close"), close), primary(t("Check again"), () => act("compare")));
-        const left = !first ? t("The versions before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
-        return say(t("{server} did not take version {n}", { server, n: version }), left + " " + t("{server} says: “{reason}”", { server, reason }), plain(t("Close"), close), again);
+        const left = !first ? ending.nothing ? t("Nothing was sent.") : t("The versions that were sent before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
+        return say(t("{server} did not take version {n}", { server, n: version }), left + " " + t("{server} says: “{reason}”", { server, reason }) + leave, plain(t("Close"), close), ...past ? [past] : [again]);
       }
       case "too-large": {
         const size = (bytes: number) => t("{size} MB", { size: (bytes / 1e6).toFixed(1).replace(".0", "") });
         if (get) return say(t("“{name}” is too large for a copy", { name: ending.name }), t("It has {size}, and an Office file can have at most {limit} the first time. So your version cannot be saved, and nothing was changed.", { size: size(ending.size), limit: size(ending.limit) }), plain(t("Close"), close), again);
-        return say(t("“{name}” is too large to send", { name: ending.name }), t("It has {size}, and an Office file can have at most {limit} the first time. Nothing was sent.", { size: size(ending.size), limit: size(ending.limit) }), plain(t("Close"), close));
+        return say(t("“{name}” is too large to send", { name: ending.name }), t("It has {size}, and an Office file can have at most {limit} the first time. Nothing was sent.", { size: size(ending.size), limit: size(ending.limit) }) + leave, plain(t("Close"), close), ...past ? [past] : []);
       }
       case "library": return say(t("The library on {here} did not answer", names), t("Try again. If it happens again, restart the library in Settings."), plain(t("Open Settings"), settings), primary(t("Try again"), () => act("compare")));
       case "file": return say(t("Get and Send do not work now"), t("Reslope cannot read the file that remembers what is on which server. Your artifacts are safe. Put the file “{file}” back from a backup, then try again.", { file: "links.json" }),

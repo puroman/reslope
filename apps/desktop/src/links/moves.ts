@@ -10,6 +10,9 @@ export interface Place extends Account { id: string; server: string; account: st
 /** When a side got its newest version, and from whom. */
 export interface Change { at: number; by?: string }
 
+/** The version that a server refused for its size, which the person can leave out. Never the newest one, because then there would be nothing to send. */
+export type Skip = { id: string } | "newest";
+
 /** How the last move ended, if the state alone does not say it. */
 export type Ending =
   | { is: "stopped"; n: number; total: number; first: boolean }
@@ -24,8 +27,8 @@ export type Ending =
   /** The server got another version while the person chose, so nothing was changed. */
   | { is: "moved-on" }
   /** `reason` is the text of the side that refused. `nothing` says that nothing of a first Send is there for sure. */
-  | { is: "refused"; reason: string; version?: number; first: boolean; nothing: boolean }
-  | { is: "too-large"; name: string; size: number; limit: number }
+  | { is: "refused"; reason: string; version?: number; first: boolean; nothing: boolean; skip?: Skip }
+  | { is: "too-large"; name: string; size: number; limit: number; version?: number; skip?: Skip }
   /** The library on this computer failed, the file with the links cannot be read, a write here got no clear answer, or something else went wrong. */
   | { is: "library" | "file" | "unsure" | "failed" };
 
@@ -125,7 +128,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   let engine: Engine | undefined, opening: Promise<Engine | undefined> | undefined, shown: Shown | null = null, known: Place[] = [];
   /** Until the library stops or the app quits. Each start of the library reads the file again, because somebody can have put a backup in its place. */
   let life = new AbortController(), on = false, over = false, ended: Promise<unknown> = Promise.resolve();
-  const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target; move?: Press["move"] }>(), looked = new Map<string, number>();
+  const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target; move?: Press["move"]; seen?: string }>(), looked = new Map<string, number>();
   let looking = Promise.resolve();
   /** What `look` still has to compare: artifacts, and "" for a round. A new version can come right after a comparison, so each request counts, but only once. */
   const waiting = new Set<string>();
@@ -171,10 +174,10 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   /** One artifact has one account on a server. */
   const free = (slug: string) => known.filter(({ baseUrl }) => !linksOf(slug).some(link => link.baseUrl === baseUrl));
 
-  const newest = async (ask: Ask, slug: string): Promise<Change & { count: number }> => {
-    const { versions } = await read<{ versions: { createdAt: number; actor?: { name: string | null; own: boolean } }[] }>(ask, artifact(slug) + "/versions?activity=1");
-    const [{ createdAt, actor }] = versions;
-    return { at: createdAt, by: !actor?.own && actor?.name || undefined, count: versions.length };
+  const newest = async (ask: Ask, slug: string): Promise<Change & { count: number; id: string }> => {
+    const { versions } = await read<{ versions: { id: string; createdAt: number; actor?: { name: string | null; own: boolean } }[] }>(ask, artifact(slug) + "/versions?activity=1");
+    const [{ id, createdAt, actor }] = versions;
+    return { at: createdAt, by: !actor?.own && actor?.name || undefined, count: versions.length, id };
   };
 
   /** Brings the window in line with what is known now. It never goes from one account to another by itself. */
@@ -238,12 +241,12 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     return { is: "taken", title: link.savedHere && await readSite(library, link.savedHere).then(({ title }) => title, () => undefined) };
   }
 
-  function begin(target: Target, move: Press["move"], total: number, seen = "") {
+  function begin(target: Target, move: Press["move"], total: number, seen = "", skip?: string) {
     const { here: slug } = target, first = move === "new";
     if (!engine || runs.has(slug) || life.signal.aborted) return;
     const control = new AbortController(), end = life.signal, signal = AbortSignal.any([control.signal, end]);
     const run: Run = { target, move, n: 1, total, control };
-    const options = { signal, progress(n: number, total: number) {
+    const options = { signal, skip, progress(n: number, total: number) {
       // Take theirs first saves the version from here.
       Object.assign(run, move === "take" ? { n: 2, total: 2 } : { n, total });
       changed();
@@ -269,6 +272,12 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         const ending = control.signal.aborted ? undefined : endingOf(error, move, link);
         // The refused first version is there.
         if (first && link?.pair && link.state !== "gone-there" && ending?.is === "refused" && (ending.version ?? 1) === 1) return;
+        if (ending?.is === "refused" || ending?.is === "too-large") {
+          const { id, reason } = error as { id?: string; reason?: string };
+          if (id && reason === "too-large" && !comes(move)) ending.skip = id === (await newest(library, slug).catch(() => null))?.id ? "newest" : { id };
+          // Not all the versions before this one are there.
+          if (skip && ending.is === "refused") ending.first = false;
+        }
         if (ending) return ending;
         return { is: "stopped", n: link?.pair && link.state === "not-sent" ? Math.max(0, run.total - (link.notSent ?? 0)) : link?.state === "same" ? run.total : 0, total: run.total, first };
       }
@@ -276,7 +285,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     void go(engine).then(async ending => {
       if (end.aborted) return;
       runs.delete(slug);
-      if (ending && !(ending.is === "stopped" && ending.n === ending.total)) endings.set(slug, { ...ending, target, move });
+      if (ending && !(ending.is === "stopped" && ending.n === ending.total)) endings.set(slug, { ...ending, target, move, seen });
       const mine = shown;
       if (mine?.slug === slug) {
         settle(mine, target);
@@ -323,7 +332,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   function view(): MoveView | null {
     if (!shown) return null;
     const { slug, at, title, versions, target, here, there, comparing } = shown, about = aboutOf(shown);
-    const run = runs.get(slug), base = { title, versions }, { target: _, move, ...ended } = endings.get(slug) ?? {}, ending = "is" in ended ? ended : undefined;
+    const run = runs.get(slug), base = { title, versions }, { target: _, move, seen: _seen, ...ended } = endings.get(slug) ?? {}, ending = "is" in ended ? ended : undefined;
     if (at === "loading") return { ...base, at };
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
     const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
@@ -363,7 +372,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       changed();
     },
     /** Starts a move with this account, which the person has chosen or which the button was about. If the window is about something else now than its button said, nothing starts, and the window shows what is. */
-    begin(move: Press["move"], state?: Link["state"], placeId?: string, seen?: string) {
+    begin(move: Press["move"], state?: Link["state"], placeId?: string, seen?: string, skip?: string) {
       if (!shown || shown.at === "loading" || shown.at === "file" || shown.at === "library") return;
       const { slug, versions, at } = shown, about = aboutOf(shown), place = known.find(({ id }) => id === placeId);
       if (!place || !(about ? same(about, place) : at === "choose" && free(slug).includes(place))) return changed();
@@ -378,10 +387,17 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         return changed();
       }
       // While a comparison still runs, the engine asks once more before it writes, and a first Send never adds to an artifact that is there.
-      begin(to, move, move === "get" ? 1 : move === "take" ? 2 : link?.pair && move !== "new" ? link.notSent ?? 1 : versions, seen);
+      begin(to, move, move === "get" ? 1 : move === "take" ? 2 : link?.pair && move !== "new" ? link.notSent ?? 1 : versions, seen, skip);
       // The window shows the move, whatever it was about before.
       if (runs.has(slug)) shown.target = to;
       changed();
+    },
+    /** Sends on without the version that this window says was refused. */
+    skip(state?: Link["state"], placeId?: string, id?: string) {
+      const ending = shown && endings.get(shown.slug), about = shown && aboutOf(shown);
+      if (!ending || !about || !("skip" in ending) || typeof ending.skip !== "object" || ending.skip.id !== id) return changed();
+      const link = linkOf({ ...about, here: shown!.slug }), chose = isChoice(link);
+      this.begin(chose ? "keep" : pressOf(link).move, state, placeId, chose ? ending.seen : undefined, id);
     },
     stop() { if (shown) runs.get(shown.slug)?.control.abort(); },
     async compare() {
