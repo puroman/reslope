@@ -701,7 +701,7 @@ const openSettings = () => app.ask("key", 0, ",", [process.platform === "darwin"
 const looks = `document.querySelector("[data-id=look] .sw")`;
 
 it("looks for a newer version only when the person wants it, and installs it after the library has stopped", () => withVersions(async (list, asked, say) => {
-  const installs: number[] = [], opened: string[] = [], open = (...more: string[]) => {
+  const page = "https://github.com/puroman/reslope/releases/tag/v99.0.0", installs: number[] = [], opened: string[] = [], open = (...more: string[]) => {
     app = openApp(profile, parts, "--versions=" + list, ...more);
     app.on("message", (message: { installs?: number; opened?: string }) => {
       if (message.installs !== undefined) installs.push(message.installs);
@@ -714,8 +714,10 @@ it("looks for a newer version only when the person wants it, and installs it aft
   await says("Look for updates");
   assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "false");
   assert.deepEqual(asked, []);
-  await press("Look now");
-  await says(/GitHub gave no answer at \d/);
+  await app.ask("run", 0, `[...document.querySelectorAll("button")].find(button => button.innerText === "Look now").focus()`);
+  await app.ask("enter", 0);
+  await says(/Could not look for a newer version at \d/);
+  assert.equal(await focused(), "Look now");
   say("0.0.1");
   await press("Look now");
   await says(/No newer version at \d/);
@@ -726,13 +728,16 @@ it("looks for a newer version only when the person wants it, and installs it aft
   await app.ask("run", 0, `${looks}.click()`);
   await until(() => app.ask("run", 0, `${looks}.ariaChecked === "true"`), "It is not on");
   if (process.platform === "darwin") {
-    await says("Downloading version 99.0.0…");
+    await says("Downloading version 99.0.0. It is installed when you quit the app.");
     await app.ask("updater", "error", "It is signed by somebody else");
     await says("Version 99.0.0 could not be downloaded.");
+    await press("Get version 99.0.0");
+    await until(() => opened.length, "The browser does not open");
+    assert.deepEqual(opened.splice(0), [page]);
     await press("Look now");
-    await says("Downloading version 99.0.0…");
+    await says("Downloading version 99.0.0.");
     await app.ask("updater", "update-downloaded");
-    await says("Version 99.0.0 is ready.");
+    await says("Version 99.0.0 is ready. It is installed when you quit the app.");
     // The library runs, and the new version must not find its database in use.
     await press("Back");
     await press("This Mac");
@@ -743,16 +748,25 @@ it("looks for a newer version only when the person wants it, and installs it aft
     assert.deepEqual(await app.gone, [0, null]);
     assert.deepEqual(installs, [0]);
     assert.match(log(), /Stopped[^\n]*\n*$/);
-    open("--from-downloads");
-    await says("Update");
+    // The system can also ask the app to quit, and then the library stops as well.
+    open();
+    await until(async () => await inFront().catch(() => 0) === 1, "The page is not there");
+    await openSettings();
+    await says("Downloading version 99.0.0.");
+    await app.ask("updater", "update-downloaded");
+    await says("Version 99.0.0 is ready.");
   }
-  // Here the person has to install it.
-  await until(() => app.ask("run", 0, `!!document.querySelector("#news, #update")`), "It does not say that there is a new version");
-  if (process.platform === "darwin") await press("Update");
+  await quit();
+  if (process.platform === "darwin") assert.match(log(), /Stopped[^\n]*\n*$/);
+  // Here the person has to install it. The app still looks by itself.
+  open("--from-downloads");
+  await until(() => app.ask("run", 0, `!!document.querySelector("#news")`).catch(() => false), "It does not say that there is a new version");
+  await press("Update");
   await says("There is version 99.0.0.");
+  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "true");
   await press("Get version 99.0.0");
   await until(() => opened.length, "The browser does not open");
-  assert.deepEqual(opened, ["https://github.com/puroman/reslope/releases/tag/v99.0.0"]);
+  assert.deepEqual(opened, [page]);
   await app.ask("run", 0, `${looks}.click()`);
   await until(() => app.ask("run", 0, `${looks}.ariaChecked === "false"`), "It is still on");
   await quit();

@@ -455,7 +455,8 @@ const newText = "Update the app. Until then, use the server in your browser.";
 
 it("explains why an address cannot be added", async () => {
   await click(".switch");
-  assert.deepEqual(await ask("order"), [1, 0], "The menu is above the server");
+  // The menu comes above the server.
+  await eventually(() => ask("order"), [1, 0]);
   await click(".menu button", "Add server");
   const before = arrived.length;
   for (const [address, title] of [

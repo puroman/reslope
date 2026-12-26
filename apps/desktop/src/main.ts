@@ -208,7 +208,7 @@ async function start() {
     lookForUpdate: async () => { void updates?.look(); },
     getUpdate: async () => {
       const now = updates?.state();
-      if (now?.is === "found") return shell.openExternal(`${releases}/tag/v${now.next}`);
+      if (now?.is === "found" || now?.is === "failed") return shell.openExternal(`${releases}/tag/v${now.next}`);
       if (now?.is !== "ready") return;
       installing = true;
       app.quit();

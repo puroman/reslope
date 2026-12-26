@@ -201,7 +201,11 @@ const actions = {
   ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
-  updater: (event, text) => { autoUpdater.emit(event, text && new Error(text)); },
+  updater: (event, text) => {
+    // As macOS's updater does, so that Electron no longer quits for this signal.
+    if (event === "update-downloaded") process.on("SIGTERM", () => {});
+    autoUpdater.emit(event, text && new Error(text));
+  },
   /** File > Close window. On macOS the system does what the item says, so this is its method. */
   shut: () => { BaseWindow.getAllWindows()[0].close(); },
   /** From now on the window says that it fills the screen, until the app ends that. A real change would show on the screen of the person at this computer. */

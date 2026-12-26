@@ -80,7 +80,7 @@ export interface Calls {
   /** Whether the app looks for a newer version by itself. */
   lookByItself(on: boolean): Promise<void>;
   lookForUpdate(): Promise<void>;
-  /** Restarts the app with the version that it has downloaded, or opens the page of the version that it has found. */
+  /** Restarts the app with the version that it has downloaded, or opens the page of the version that it has found or could not download. */
   getUpdate(): Promise<void>;
   openAtLogin(on: boolean): Promise<void>;
   /** Opens the system's own settings for what starts with it. */
