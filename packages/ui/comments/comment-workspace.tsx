@@ -463,6 +463,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     return () => { current = false; };
   }, [initialThreadId, restoringDraft, source, explain, accessKnown, setNotice, overviewAllowed]);
 
+  // Whoever followed a link to a discussion waits for it, so a failed look says so and offers to try again.
+  const lostOnTheWay = Boolean(initialThreadId) && !accessKnown && !state.denied && state.problem?.from === "read";
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (lostOnTheWay) setOpen(true); }, [lostOnTheWay]);
+
   /** A new comment about a place stands beside it. Every other text has a box in the panel or in its thread. */
   const pinned = target?.kind === "create" && target.anchor.kind !== "document" ? target.anchor : null;
   const writingKey = target?.kind === "create" ? draftKey(target) : null;

@@ -130,7 +130,8 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     stopTimer();
     stopTimer = page && clock.visible() ? clock.after(Math.max(0, ms), () => void read(false)) : () => {};
   }
-  const scheduleNext = () => schedule(Math.max(idle, retryAt - clock.now()));
+  /** Until the rights of the reader are known there is not even a button, so the first failure is followed by a look soon after. */
+  const scheduleNext = () => schedule(state.access === null && failures === 1 && !state.denied ? DENIED_RETRY : Math.max(idle, retryAt - clock.now()));
 
   /** Forgets the read under way and remembers to repeat it. */
   function discardRead() {
