@@ -33,6 +33,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
+| `token-read` | `access: "read"` in `POST /api/v1/me/tokens` makes a personal token that can only read. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name ignores the field and makes a token with full access |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
 | `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
@@ -301,6 +302,15 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 - `cursor`: the `nextCursor` of the last answer
 
 The answer has up to 50 `artifacts`, the newest first, and `nextCursor`, which is `null` at the end. Each artifact has `id`, `slug`, `title`, `owner_id` (or `null`) and `taken_down_at` (in milliseconds, or `null`).
+
+## Make a token that can only read
+
+In a browser session, `POST /api/v1/me/tokens` with `{"name": "Reader", "access": "read"}` makes a personal token that reads what you can read: artifacts, their sources, comments and data, also with the tools of an agent. It changes nothing, and it has no end date.
+
+- **Check for `token-read` first** in the features of the server. An older server ignores `access` and makes a token with full access.
+- **A change is refused** with `403` and `{"code": "insufficient_scope", "scope": "artifacts:write"}`. A few addresses answer with the `400` or `401` that they give to everybody who may not change something there.
+- **It cannot look up people** or have extra powers. It can end itself with `DELETE /api/v1/me/tokens/current`.
+- **After a return to an older server release** the token is refused. It works again after the update.
 
 ## Give a token extra powers
 
@@ -927,6 +937,7 @@ The answer includes all your folders and assignments. The counts cover just this
 | `tokens[].name` | string | The name given at sign-in or creation |
 | `tokens[].createdAt` | integer | When the server issued it |
 | `tokens[].lastUsedAt` | integer or null | Its last recorded use, or null before the first use |
+| `tokens[].access` | string | `full`, or `read` for a token that can only read |
 | `tokens[].scopes[]` | string | One extra power. The list is empty for an ordinary token |
 | `tokens[].expiresAt` | integer or null | When it expires, or null for no expiry |
 
