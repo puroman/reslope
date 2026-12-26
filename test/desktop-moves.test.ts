@@ -443,3 +443,24 @@ it("does not say that nothing was sent when a package fails after its creation",
   moves.press("Check again");
   await moves.until({ at: "link", link: { state: "same" } as never });
 });
+
+it("asks a silent server once in a round, and an opened artifact does not wait for the round", async () => {
+  const slugs = [await make(1), await make(1), await make(1)], answering = await make(1), opened = await make(1), silent = "https://north.example.test";
+  places = [place, { ...place, id: "north", baseUrl: silent, server: "Studio North" }];
+  const link = (here: string, baseUrl: string) => ({ link: { here, baseUrl, accountId: place.accountId, there: here, pair: { here: "a", there: "b" }, state: "same", maySend: true } });
+  await writeFile(join(library, "links.json"), JSON.stringify([...slugs.map(slug => link(slug, silent)), link(answering, home), link(opened, home)]));
+  const moves = open(undefined, { patience: 1500 }), waiting: string[] = [];
+  intercept = (path, _, signal, server) => {
+    if (server === home) return new Response(null, { status: 404 });
+    waiting.push(path);
+    return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  };
+  const round = moves.look();
+  await vi.waitFor(() => expect(waiting).toHaveLength(1));
+  await moves.look(opened);
+  expect(moves.words()[opened]).toMatchObject({ state: "gone-there" });
+  expect(moves.words()[answering]).toMatchObject({ state: "same" });
+  await round;
+  expect(moves.words()[answering]).toMatchObject({ state: "gone-there" });
+  expect(waiting).toHaveLength(1);
+});
