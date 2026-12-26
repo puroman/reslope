@@ -10,6 +10,7 @@ import { detachMainLink } from "@/lib/main-link";
 import { recordRbacAudit } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { couldReadSite } from "@/lib/share";
+import { SharingRuleError } from "@/lib/sharing/links";
 import { clearGoogleDocsOwnership } from "@/lib/site-connectors";
 import { getSiteView } from "@/lib/sites";
 import { auditor } from "@/lib/token-powers";
@@ -28,7 +29,7 @@ function transfer(request: Request, session: Session | null, id: string, email: 
     if (!site) throw new AuthError("Site no longer exists");
     const { actor } = await requirePermission(request, site, "site.owner.transfer", session);
     const ownerId = (await getUserByVerifiedEmail(email))?.id;
-    if (!ownerId) return null;
+    if (!ownerId) throw new SharingRuleError("No user with this email has signed in here, or the email is unverified", 404, "user_not_found");
     const [member] = await q(`SELECT m.user_id FROM authorization_tenant_members m
       JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
       WHERE m.tenant_id=$1 AND m.user_id=$2`, [site.tenantId, ownerId]);
@@ -63,10 +64,9 @@ export async function POST(request: Request, { params }: Context) {
     const body = await request.json() as { email?: unknown } | null;
     const email = typeof body?.email === "string" && body.email.trim();
     if (!email) return json({ error: "email is required" }, 400);
-    const done = await transfer(request, session, site.id, email);
-    if (!done) return json({ error: "No user with this email has signed in here, or the email is unverified", code: "user_not_found" }, 404);
-    await recordSiteAudit(site.id, "transfer", apiAuditContext(request, done.actor));
-    return json({ ok: true, ownerId: done.ownerId }, 200);
+    const { actor, ownerId } = await transfer(request, session, site.id, email);
+    await recordSiteAudit(site.id, "transfer", apiAuditContext(request, actor));
+    return json({ ok: true, ownerId }, 200);
   } catch (error) {
     return errorResponse(error);
   }
