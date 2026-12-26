@@ -462,6 +462,30 @@ it.each([
   expect(result).toMatchObject({ state: "not-sent", notSent: 1, there: slug });
 });
 
+it.each(["while reading", "before creating", "after a refusal"])("leaves the old artifact alone when a replacement of a link last seen as not-sent ends %s", async when => {
+  const { first, links, target, other } = await pair();
+  await publish(page("Private"), first);
+  expect((await links.check(target))?.state).toBe("not-sent");
+  api.refuse(x => x.path === artifact(other.slug), 404);
+  if (when === "after a refusal") api.refuse(isPost("/api/v1/publications"), 413);
+  const here = local, there = remote, stop = new AbortController();
+  const until = (ask: typeof local, part: string): typeof local => async (input, init) => {
+    if (String(input).includes(part)) stop.abort();
+    stop.signal.throwIfAborted();
+    return ask(input, init);
+  };
+  if (when === "while reading") local = until(here, "/download");
+  if (when === "before creating") remote = until(there, "/publications");
+  await expect((await open()).firstSend(target, { signal: stop.signal })).rejects.toThrow();
+  local = here;
+  remote = there;
+  api.reset();
+  const restarted = await open();
+  expect(restarted.list(first.slug)[0]).toMatchObject({ state: "gone-there", there: other.slug });
+  expect(await restarted.send(target)).toMatchObject({ state: "not-sent", there: other.slug });
+  expect(await history(other.slug)).toHaveLength(1);
+});
+
 it("resumes an interrupted first Send after its first pair is saved", async () => {
   const first = await publish(page("One")), target = key(first.slug);
   await publish(page("Two"), first);
@@ -489,7 +513,7 @@ it.each([413, 507])("keeps a gone-there link when its replacement is refused (%i
   const old = await links.check(target);
   api.refuse(isPost("/api/v1/publications"), status, { error: "Refused" });
   await expect(links.firstSend(target)).rejects.toMatchObject({ kind: "refused" });
-  expect((await open()).list(target.here)).toEqual([old]);
+  expect((await open()).list(target.here)).toEqual([{ ...old, checkedAt: expect.any(Number) }]);
 });
 
 it("checks the operation when a package job fails after creating its artifact", async () => {
