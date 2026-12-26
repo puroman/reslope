@@ -1,5 +1,5 @@
 import { zipSync } from "fflate";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { uploadBrowser } from "@reslope/ui/upload/browser-uploads";
@@ -31,14 +31,18 @@ async function clean() {
   await rbacQuery("UPDATE sites SET deleted_at=1 WHERE deleted_at IS NULL");
 }
 beforeEach(clean);
+// Hundreds of uploads, each with a line about its time.
+vi.spyOn(console, "info").mockImplementation(() => {});
+
+type Cut = readonly [at: number, how: "loseRequest" | "loseAnswer"];
+const both = (at: number): Cut[] => [[at, "loseRequest"], [at, "loseAnswer"]];
 
 it.each(Object.keys(contents).flatMap(name => (["an artifact", "a version"] as const).map(kind => [name, kind] as const)))(
   "publishes %s as %s once, wherever the connection is cut", async (name, kind) => {
-    const content = contents[name];
-    /** Publishes with the request number `at` cut, again until it works. Answers how many requests an undisturbed one makes. */
-    async function publish(at: number, cut: "loseRequest" | "loseAnswer") {
+    /** Publishes with these requests cut, again until it works. Answers how many requests that took. */
+    async function publish(...cuts: Cut[]) {
       await clean();
-      const request = api.visitor(), upload: Upload = { content: content() };
+      const request = api.visitor(), upload: Upload = { content: contents[name]() };
       if (kind === "a version") {
         await app(request).publish(upload);
         await api.publishedTitles();
@@ -46,17 +50,23 @@ it.each(Object.keys(contents).flatMap(name => (["an artifact", "a version"] as c
         upload.version = { slug: String(site.slug), expected: String(site.current_version_id) };
       }
       api.log.length = 0;
-      let seen = 0;
-      api[cut](() => seen++ === at);
+      // A refusal that cannot be lost leaves its cut for the next request.
+      for (const [at, how] of cuts) api[how](() => api.log.length > at);
       const uploads = app(request);
       let tries = 1;
-      while (!await uploads.publish(upload).catch(() => null)) expect(++tries, `${cut} ${at}`).toBeLessThan(4);
-      const where = `${cut} ${at}: ${JSON.stringify(api.log.map(({ method, path }) => method + " " + path.replace(/ver_\w+/, "ID")))}`;
+      while (!await uploads.publish(upload).catch(() => null)) expect(++tries, String(cuts)).toBeLessThan(5);
+      const requests = api.log.length, where = `${cuts}: ${api.log.map(({ method, path }) => method + " " + path.replace(/ver_\w+/, "ID"))}`;
       expect(await artifacts(), where).toBe(1);
       expect(await versions(), where).toBe(kind === "a version" ? 2 : 1);
-      return api.log.length;
+      expect(await count("SELECT COUNT(*) AS n FROM package_jobs WHERE state='queued'"), where).toBe(0);
+      return requests;
     }
-    const steps = await publish(-1, "loseRequest");
+    const steps = await publish();
     expect(steps).toBeGreaterThan(0);
-    for (let at = 0; at < steps; at++) for (const cut of ["loseRequest", "loseAnswer"] as const) await publish(at, cut);
+    // The second cut hits what the app does to recover from the first.
+    for (let at = 0; at < steps; at++) for (const first of both(at)) {
+      const longer = await publish(first);
+      expect(longer).toBeGreaterThan(steps - 1);
+      for (let next = at + 1; next < longer; next++) for (const second of both(next)) await publish(first, second);
+    }
   });
