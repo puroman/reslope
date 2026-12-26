@@ -111,7 +111,9 @@ describe("the comments on a server", () => {
     const why = () => server.list({ everyDiscussion: false, query: {} }).then(() => "an answer", (error: { status?: number }) => error.status);
     for (status of [401, 403, 404, 500]) assert.equal(await why(), status);
     status = 200;
-    for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), undefined);
+    for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), 502);
+    phone.fetch = async () => { throw new TypeError("No route"); };
+    assert.equal(await why(), undefined);
     says = {};
     await assert.rejects(server.who());
     await requests.signOut((await connections.list())[0]!.id);
@@ -162,7 +164,7 @@ describe("the comments of the artifact on the screen", () => {
       if (fails[name as keyof CommentServer]) throw fails[name as keyof CommentServer];
       return (answer as (...given: unknown[]) => unknown)(...given);
     }])) as unknown as CommentServer;
-    comments = createComments(server, "v4", clock);
+    comments = createComments(() => server, "v4", clock);
     leave = comments.start();
   }
   const unread = () => comments.unread.getState().messages.map(({ threadId }) => threadId);
@@ -352,25 +354,65 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
-  it("go away when the person may not read them any more, at the latest with the next question about what is unread", async () => {
+  it("go away when the person may not read them any more, at once if a list is refused", async () => {
     for (const status of [401, 403, 404]) {
+      open();
+      await pass(0);
+      fails = { access: refusal(status), list: refusal(status), unread: refusal(status) };
+      await pass(60);
+      assert.deepEqual([comments.now().canRead, unread()], [undefined, []]);
+      assert.equal(await pass(19), "");
+      await pass(1);
+      assert.deepEqual([comments.now(), timers], [{ canRead: false }, []]);
+      leave();
+      fails = {};
       open();
       await pass(0);
       comments.look(true);
       await pass(1);
-      fails = { access: refusal(status), list: refusal(status), unread: refusal(status) };
+      fails = { list: refusal(status) };
       await pass(14);
-      assert.deepEqual([comments.now().canRead, unread(), rows("open")], [undefined, [], []]);
-      assert.equal(await pass(19), "");
-      await pass(1);
       assert.deepEqual([comments.now(), timers], [{ canRead: false }, []]);
+      assert.equal(await pass(600), "");
       leave();
       [asked, fails] = [[], {}];
     }
   });
 
+  it("go away with a no to a list that was stopped before the answer, unless the artifact was left", async () => {
+    const sample = sampleComments(), no = { canRead: false }, other = { userId: "somebody else" };
+    const stops = { filter: () => comments.showResolved(false), close: () => comments.look(false), away: () => show("hidden"), leave: () => leave() };
+    for (const [stop, end] of Object.entries(stops)) for (const [name, answer] of [["list", refusal(403)], ["access", refusal(401)], ["access", no], ["access", other]] as const) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      let holds = false;
+      const held = (question: "list" | "access") => async (...given: [never]) => {
+        const says = await sample[question](...given);
+        if (!holds || question !== name) return says;
+        await promise;
+        if (answer instanceof Error) throw answer;
+        return { ...says, ...answer };
+      };
+      open({ ...sample, list: held("list"), access: held("access") } as CommentServer);
+      await pass(0);
+      comments.look(true);
+      await pass(1);
+      holds = true;
+      comments.showResolved(true);
+      await pass(0);
+      end();
+      fails = { access: new Error("No route"), list: new Error("No route") };
+      const before = comments.now();
+      resolve();
+      await pass(0);
+      assert.deepEqual(comments.now(), stop === "filter" || stop === "close" ? { canRead: false } : before, `${stop} ${name}`);
+      leave();
+      show("visible");
+      fails = {};
+    }
+  });
+
   it("are not there before the first one", async () => {
-    open(sampleComments({ none: true }));
+    open(sampleComments("none"));
     comments.look(true);
     await pass(1);
     assert.deepEqual([rows("open"), unread(), comments.now().open!.getState().counts], [[], [], { open: 0, resolved: 0 }]);

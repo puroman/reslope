@@ -5,7 +5,7 @@ const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
 const me = "alex", scope = { siteId: "report", versionId: "v4", entry: { kind: "main" } } as const;
 
 type Said = [author: string, age: number, text: string];
-interface Sample { id: string; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[] }
+interface Sample { id: string; also?: Partial<CommentMessage>; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[] }
 /** Those of the prototype's report. */
 const samples: Sample[] = [
   { id: "vienna", spot: "Central Europe", unread: true, said: [["Sam Okafor", 25 * minute, "@Alex does this include the Vienna office?"]] },
@@ -20,15 +20,27 @@ const samples: Sample[] = [
   { id: "plan", spot: "9% above plan", resolved: ["Priya Nair", 5 * day], said: [["Priya Nair", 6 * day, "Which plan is this, the one from March?"], ["You", 5 * day, "Yes, the approved one from March."]] },
 ];
 
+const sentence = "The totals in this table and the ones on the first page are not the same, and I cannot tell which of them the board has seen. ";
+/** Not in the prototype: what is longer than its place, and what a comment can be besides a text. */
+const long: Sample[] = [
+  { id: "long", spot: "Revenue by region, by product and by the month in which the work was delivered to the customer", unread: true, said: [["Maximiliane-Charlotte von Hohenberg-Wittelsbach", minute, sentence.repeat(20)], ["You", minute, "I will look."]] },
+  { id: "word", said: [["Sam Okafor", hour, "https://team.example.test/" + "revenue-by-region-".repeat(12)]] },
+  { id: "marks", said: [["Priya Nair", 40 * day, "@Alex see [the plan](https://team.example.test/plan) and run `total(q3)` again."]] },
+  { id: "picture", spot: "41 days", said: [["Mei Tanaka", day, ""]], also: { attachments: [{ id: "a", name: "chart.png", mimeType: "image/png", byteSize: 1, width: 1, height: 1 }] } },
+  { id: "deleted", said: [["Jonas Weber", 2 * day, ""], ["Mei Tanaka", day, "I still agree with this."]], also: { content: { state: "deleted", deletedAt: 1, deletedBy: "jonas-weber" } } },
+  { id: "own", said: [["You", 3 * day, "I have asked for the numbers of May."]], also: { authorDisplayName: "Alexandra-Magdalena Morgan-Featherstonehaugh" } },
+];
+
 const idOf = (name: string) => name === "You" ? me : name.toLowerCase().replace(" ", "-");
 const nameOf = (name: string) => name === "You" ? "Alex Morgan" : name;
 
-function thread({ id, spot, resolved, said }: Sample): CommentThreadDetail {
+function thread({ id, spot, resolved, said, also }: Sample): CommentThreadDetail {
   const now = Date.now(), createdAt = now - said[0]![1], base = { schemaVersion: 1, filePath: "index.html" } as const;
   const anchor: CommentAnchor = spot ? { ...base, kind: "html", selector: "p", quote: { exact: spot }, viewport: { width: 390, height: 844 } } : { ...base, kind: "document" };
   const items = said.map(([author, age, body], place): CommentMessage => ({
     id: `${id}-${place}`, threadId: id, isRoot: !place, revision: 1, createdAt: now - age, editedAt: null, authorUserId: idOf(author), authorDisplayName: nameOf(author),
-    content: { state: "visible", body, mentions: body.startsWith("@Alex") ? [{ userId: me, label: "Alex", start: 0, end: 5 }] : [] },
+    content: { state: "visible", body, format: "lightweight", mentions: body.startsWith("@Alex") ? [{ userId: me, label: "Alex", start: 0, end: 5 }] : [] },
+    ...(!place && also),
   }));
   return {
     space: { ...scope, id: "main", createdAt },
@@ -41,10 +53,10 @@ function thread({ id, spot, resolved, said }: Sample): CommentThreadDetail {
   };
 }
 
-/** Answers from memory. `none`: nobody has commented yet. */
-export function sampleComments({ none = false } = {}): CommentServer {
-  const threads = none ? [] : samples.map(thread), read = new Set<string>();
-  const fresh = none ? [] : samples.filter(({ unread }) => unread).map(({ id, said }) => ({ id: `${id}-${said.length - 1}`, threadId: id, createdAt: Date.now() - said.at(-1)![1] }));
+/** Answers from memory: with the comments of the prototype, with none or with long ones. */
+export function sampleComments(which: "report" | "none" | "long" = "report"): CommentServer {
+  const those = { report: samples, none: [], long }[which], threads = those.map(thread), read = new Set<string>();
+  const fresh = those.filter(({ unread }) => unread).map(({ id, said }) => ({ id: `${id}-${said.length - 1}`, threadId: id, createdAt: Date.now() - said.at(-1)![1] }));
   const left = () => ({ initialized: true, since: Date.now() - day, snapshotAt: Date.now(), hasMore: false, messages: fresh.filter(({ id }) => !read.has(id)) });
   const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
   return {
