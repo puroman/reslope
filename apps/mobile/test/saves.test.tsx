@@ -5,20 +5,22 @@ import { Platform } from "react-native";
 import { beginSave, dropSaves } from "../src/saves.ts";
 
 const { files } = phone, system = Platform.OS, inside = () => [...files].filter(([name]) => name.startsWith("cache/"));
+/** Each file has a folder of its own. */
+const folder = /saves\/[\da-f-]{36}\//g;
 const base64 = (text: string) => Buffer.from(text).toString("base64");
 beforeEach(() => files.clear());
-afterEach(() => { Platform.OS = system; phone.full = false; });
+afterEach(() => { Platform.OS = system; phone.full = phone.stuck = false; });
 
 it("gives an iPhone's sheet the whole file under its own name, says whether it was kept, and deletes it", async () => {
   Platform.OS = "ios";
   for (const [action, kept] of [["sharedAction", true], ["dismissedAction", false]] as const) {
     let seen: unknown;
-    phone.sheet = async content => { seen = [content, ...files]; return { action }; };
+    phone.sheet = async content => { seen = JSON.parse(JSON.stringify([content, ...files]).replaceAll(folder, "saves/1/")); return { action }; };
     const file = beginSave("My votes.csv");
     file.add(base64("one,"));
     file.add(base64("two"));
     assert.equal(await file.keep(), kept);
-    assert.deepEqual([seen, files.size], [[{ url: "file:///cache/saves/My votes.csv" }, ["cache/saves/My votes.csv", "one,two"]], 0]);
+    assert.deepEqual([seen, files.size], [[{ url: "file:///cache/saves/1/My votes.csv" }, ["cache/saves/1/My votes.csv", "one,two"]], 0]);
   }
 });
 
@@ -65,7 +67,27 @@ it("leaves nothing in the app after a failure, a file that was given up, or an e
   assert.deepEqual(inside(), []);
   beginSave("c.txt").add(base64("c"));
   beginSave("d.txt").add(base64("d"));
-  assert.deepEqual(inside(), [["cache/saves/d.txt", "d"]]);
+  assert.deepEqual(inside().map(([name, text]) => [name.replace(folder, "saves/1/"), text]), [["cache/saves/1/d.txt", "d"]]);
   dropSaves();
   assert.deepEqual(inside(), []);
 });
+
+for (const os of ["ios", "android"] as const) {
+  it(`never adds to a file of the same name that could not be deleted (${os})`, async () => {
+    Platform.OS = os;
+    phone.stuck = true;
+    const given: unknown[] = [], place = "content://documents/7";
+    phone.sheet = async ({ url }) => { given.push(files.get(decodeURI(url).replace("file:///", ""))); return { action: "sharedAction" }; };
+    phone.place = async () => ({ resultCode: -1, data: place });
+    for (const text of ["Jan,10", "Feb,15"]) {
+      const file = beginSave("votes.csv");
+      file.add(base64(text));
+      await file.keep();
+      if (os === "android") given.push(files.get(place));
+    }
+    assert.deepEqual(given, ["Jan,10", "Feb,15"]);
+    phone.stuck = false;
+    dropSaves();
+    assert.deepEqual(inside(), []);
+  });
+}
