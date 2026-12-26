@@ -1,3 +1,4 @@
+import { ArtifactApiError } from "@reslope/client";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
@@ -11,7 +12,7 @@ import { library, sampleData, servers, studio, team } from "@/samples/data";
 import { sampleComments } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
-import { FooterSheet, Reader } from "@/samples/over";
+import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
 import { ArtifactPage } from "@/screens/artifact";
@@ -65,14 +66,15 @@ function CommentLinks() {
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
-const report = (version?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" version={version} onBack={() => {}} onLeave={() => {}} />;
+const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onBack={() => {}} onLeave={() => {}} />;
 const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
-const preview = (url: string): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
+const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
 
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
+const written = "Good, I’ll round it. The chart is yours.";
 const filter: [string, string] = ["Filter", "Show resolved (2)"];
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
@@ -144,6 +146,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-missing": unopened("missing"),
   "reader-unreachable": unopened("unreachable"),
   "reader-problem": unopened("problem"),
+  "reader-no-pages": { screen: report(undefined, "document"), data: preview(served, ["downloads"]) },
+  "reader-no-live-data": { screen: artifact, data: preview(served, ["db", "preview-frame"]) },
   "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "comments-list": { screen: <Reader state="comments-list" /> },
@@ -157,13 +161,17 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-offline": { screen: <Reader state="comments-offline" />, data: comments({ list: async () => { throw new Error("No route"); } }) },
   "comments-thread": { screen: <Reader state="comments-thread" thread="split" /> },
   "comments-undo": { screen: <Reader state="comments-undo" thread="split" tap={["Resolve", "Undo"]} />, tap: ["Resolve", "Undo"] },
+  "comments-reply": { screen: <Reader state="comments-reply" thread="split" text={written} /> },
+  "comments-reply-long": { screen: <Reader state="comments-reply-long" height="full" thread="split" text={`${written} `.repeat(9)} /> },
+  "comments-sending": { screen: <Reader state="comments-sending" thread="split" text={written} sends />, data: comments({ send: () => never }) },
+  "comments-unsent": { screen: <Reader state="comments-unsent" thread="split" text={written} sends />, data: comments({ send: async () => { throw new Error("No route"); } }) },
+  "comments-no-reply": { screen: <Reader state="comments-no-reply" thread="split" text={written} sends />, data: comments({ send: async () => { throw new ArtifactApiError(403, "Replies are not allowed"); } }) },
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
   "comments-picture": { screen: <Reader state="comments-picture" height="full" thread="picture" />, data: { commentServer: () => sampleComments("long") } },
   "comments-long": { screen: <Reader state="comments-long" height="full" />, data: { commentServer: () => sampleComments("long") } },
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },
-  "sheet-footer": { screen: <FooterSheet state="sheet-footer" /> },
   "hostile-page": { screen: <Hostile /> },
 };
 
