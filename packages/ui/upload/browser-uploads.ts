@@ -2,10 +2,10 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { browserRandomId } from "../browser-random-id";
 import { createUploads, type UploadBrowser } from "./core/publish";
 
-/** Private browsing and blocked storage only cost the memory of interrupted archives. */
+/** Private browsing and blocked storage only cost the memory of interrupted uploads. */
 const optional = <T>(step: () => T) => { try { return step(); } catch { return null; } };
 
-export function uploadBrowser(request: typeof fetch, base = ""): UploadBrowser {
+export function uploadBrowser(request: typeof fetch, base = "", account: UploadBrowser["account"] = () => null): UploadBrowser {
   const name = (key: string) => `archive-upload:${base}:${key}`;
   return {
     async send(path, message) {
@@ -14,12 +14,14 @@ export function uploadBrowser(request: typeof fetch, base = ""): UploadBrowser {
       if (!response || !data && response.ok) return { status: 0, data: {} };
       return { status: response.status, data: data && typeof data === "object" ? data : {} };
     },
+    now: Date.now,
     wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
     async digest(data) {
       if (!globalThis.crypto?.subtle) return null;
       const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", await data.arrayBuffer()));
       return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
     },
+    account,
     saved: {
       get: key => optional(() => localStorage.getItem(name(key))),
       set: (key, value) => { optional(() => localStorage.setItem(name(key), value)); },
@@ -30,5 +32,5 @@ export function uploadBrowser(request: typeof fetch, base = ""): UploadBrowser {
 }
 
 /** The upload core of one screen. */
-export const browserUploads = (request: typeof fetch, t: Translator, base: string) =>
-  createUploads(uploadBrowser(request, base.replace(/\/$/, "")), t);
+export const browserUploads = (request: typeof fetch, t: Translator, base: string, account: UploadBrowser["account"]) =>
+  createUploads(uploadBrowser(request, base.replace(/\/$/, ""), account), t);
