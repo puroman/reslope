@@ -28,18 +28,19 @@ export function clientKey(request: Request): string { return gatewayPeer(request
 const clients = new Map<string, { time: number; remaining: number }>();
 export function __resetRateLimitForTests(): void { clients.clear(); }
 
+/** Takes `places` at once, or none. */
 export function checkRateLimit(request: Request, now = Date.now(), key = clientKey(request),
-  capacity = rateLimit.burst, perMin = rateLimit.perMin): void {
+  capacity = rateLimit.burst, perMin = rateLimit.perMin, places = 1): void {
   if (!rateLimit.enabled || (checked.getStore() && clientKey(request) === key)) return;
   const previous = clients.get(key);
   const time = Math.max(previous?.time ?? now, now);
   const available = previous ? Math.min(capacity, previous.remaining + (time - previous.time) * (perMin / 60000)) : capacity;
-  if (available < 1) {
+  if (available < places) {
     if (previous) Object.assign(previous, { remaining: available, time });
-    throw new RateLimitError(Math.max(1, Math.ceil((1 - available) * 60 / perMin)));
+    throw new RateLimitError(Math.max(1, Math.ceil((places - available) * 60 / perMin)));
   }
   clients.delete(key);
-  clients.set(key, { time, remaining: available - 1 });
+  clients.set(key, { time, remaining: available - places });
   const limit = rateLimit.maxKeys;
   while (clients.size > limit) clients.delete(clients.keys().next().value!);
 }
