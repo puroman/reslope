@@ -7,18 +7,18 @@ import { team } from "./data";
 import { useMarker } from "./marker";
 
 /** The comments over a plain page. */
-export function Reader({ state, height, resolved = false, thread, text, sends, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; /** What is written in it, and whether it goes out. */ text?: string; sends?: boolean; tap?: [button: string, item: string] }) {
+export function Reader({ state, height, resolved = false, thread, text, sends, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; /** What is written in it or as a new comment, and whether it goes out. */ text?: string; sends?: boolean; tap?: [button: string, item: string] }) {
   const comments = useComments(team, "q3-revenue-review", "v4"), [open, setOpen] = useState(true), inSheet = useMarker(state, tap);
   useEffect(() => comments.showResolved(resolved), [comments, resolved]);
   const { open: list, resolved: old } = useSyncExternalStore(comments.subscribe, comments.now), feed = resolved ? old : list;
   useEffect(() => {
-    const stop = thread && feed?.subscribe(() => {
-      const row = feed.getState().rows.find(each => each.thread.id === thread);
-      if (!row || !stop) return;
+    const stop = (thread || text) && feed?.subscribe(() => {
+      const row = feed.getState().rows.find(each => each.thread.id === thread), { fresh } = comments.now();
+      if (!stop || !(thread ? row : fresh?.getState().target)) return;
       stop();
-      comments.choose(feed, row);
+      if (row) comments.choose(feed, row);
       if (!text) return;
-      comments.now().composer!.type(text);
+      (row ? comments.now().composer : fresh)!.type(text);
       if (sends) void comments.send();
     });
     return stop || undefined;
