@@ -47,7 +47,11 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     list: ({ query }, cursor) => ask("/comments", readThreads, { ...query, limit: String(threads), ...(cursor && { cursor }) }),
     thread: id => ask(thread(id), readThread),
     replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
-    setStatus: ({ thread: { id, revision } }, status) => ask(`${thread(id)}/status`, readStatus, {}, { expectedRevision: revision, status }, "PATCH"),
+    setStatus: ({ thread: { id, revision } }, status) => ask(`${thread(id)}/status`, said => {
+      const now = readStatus(said);
+      if (now.id !== id || now.resolution.status !== status) throw new Error("This is no answer to that");
+      return now;
+    }, {}, { expectedRevision: revision, status }, "PATCH"),
     unread: scope => ask("/comments/unread", readUnread, history(scope)),
     markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
     picture: (id, gone) => within(60_000, gone, async stop => {

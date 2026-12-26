@@ -61,10 +61,14 @@ describe("the comments on a server", () => {
     says = row;
     assert.equal((await server.thread("t/1")).messages.items[0]!.authorDisplayName, "Mei Tanaka");
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/t%2F1"]);
-    says = { ...row.thread, revision: 5, resolution: { status: "resolved", resolvedBy: "alex", resolvedByDisplayName: "Alex\u202e", resolvedAt: 7 } };
+    says = { ...row.thread, id: "t/1", revision: 5, resolution: { status: "resolved", resolvedBy: "alex", resolvedByDisplayName: "Alex\u202e", resolvedAt: 7 } };
     const { revision, resolution } = await server.setStatus({ ...row, thread: { ...row.thread, id: "t/1", revision: 4 } } as unknown as CommentThreadDetail, "resolved");
     assert.deepEqual([revision, resolution], [5, { status: "resolved", resolvedBy: "alex", resolvedByDisplayName: "Alex", resolvedAt: 7 }]);
     assert.deepEqual(was(), ["alex", "PATCH", "a%20b/comments/t%2F1/status", { expectedRevision: 4, status: "resolved" }]);
+    for (const other of [{ id: "t2" }, { resolution: { status: "open" } }]) {
+      says = { ...row.thread, id: "t1", resolution: { status: "resolved", resolvedBy: "alex", resolvedByDisplayName: null, resolvedAt: 7 }, ...other };
+      await assert.rejects(server.setStatus(row as unknown as CommentThreadDetail, "resolved"), { status: 502 });
+    }
     says = { items: [message], nextCursor: null, permissions: { m1: { canEdit: true } } };
     assert.deepEqual((await server.replies("t1", "c")).permissions, { m1: { canEdit: true, canDelete: false } });
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/t1/messages?cursor=c"]);
@@ -429,6 +433,29 @@ describe("the comments of the artifact on the screen", () => {
       assert.deepEqual(comments.now(), stop === "filter" || stop === "close" ? { canRead: false } : before, `${stop} ${name}`);
       leave();
       show("visible");
+      fails = {};
+    }
+  });
+
+  it("go at once with a 401 to a resolve, also while the app is away, unless the artifact was left", async () => {
+    for (const [status, end, now] of [[401, "stay", { canRead: false }], [401, "away", { canRead: false }], [401, "leave", {}], [403, "stay", undefined], [403, "away", undefined]] as const) {
+      const { promise, reject } = Promise.withResolvers<never>(), offline = new Error("No route");
+      open({ ...sampleComments(), setStatus: () => promise });
+      await pass(0);
+      comments.look(true);
+      await pass(0);
+      const list = comments.now().open!;
+      void comments.end(list, list.getState().rows[1]!, true);
+      if (end === "away") show("hidden");
+      if (end === "leave") leave();
+      fails = { access: offline, list: offline, unread: offline };
+      reject(refusal(status));
+      await pass(0);
+      show("visible");
+      await pass(60);
+      if (now) assert.deepEqual(comments.now(), now, end);
+      else assert.deepEqual([comments.now().canRead, rows("open").length], [true, 4]);
+      leave();
       fails = {};
     }
   });
