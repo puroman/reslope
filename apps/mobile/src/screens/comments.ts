@@ -164,6 +164,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     look(on: boolean) {
       looking = on;
       unread.poll.watched(on);
+      if (!on) for (const list of [discussion.open, discussion.resolved]) list?.select(null);
       set(on ? discussion : { ...discussion, withResolved: false });
       if (on) drawAnew(discussion.open);
     },

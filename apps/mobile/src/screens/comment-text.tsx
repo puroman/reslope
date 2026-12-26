@@ -1,6 +1,6 @@
 import type { CommentMessage } from "@reslope/contracts/discussions/contracts";
-import { commentTextParts, type CommentTextPart } from "@reslope/ui/comments/core/format";
-import { Text } from "react-native";
+import { commentTextParts, safeCommentLink, type CommentTextPart } from "@reslope/ui/comments/core/format";
+import { Platform, Text } from "react-native";
 import { t } from "@/i18n";
 
 type Said = Extract<CommentMessage["content"], { state: "visible" }>;
@@ -11,11 +11,17 @@ const partsOf = ({ body, format }: Said): CommentTextPart[] => format === "light
 export const plainText = (content: CommentMessage["content"]) =>
   content.state === "visible" ? partsOf(content).map(({ text }) => text).join("") : t("This comment was deleted.");
 
-/** The same with the people named in it in color. A mention whose name is not in its place is left as text. It goes into a `Text`. */
-export function CommentText({ content }: { content: Said }) {
+/** An address stands there as it was typed only if its host is the one that opens. Otherwise letters could pass for others, so it
+    stands there as the browser takes it, with `xn--`. */
+const shownAddress = (text: string, href: string) =>
+  safeCommentLink(text) === href && text.split("/")[2]!.toLowerCase() !== new URL(href).host ? href : text;
+
+/** The same with the people named in it in color. A mention whose name is not in its place is left as text. It goes into a `Text`.
+    With `onLink` its links can be tapped and code looks like code. */
+export function CommentText({ content, onLink }: { content: Said; onLink?: (href: string) => void }) {
   const mentions = [...content.mentions ?? []].sort((a, b) => a.start - b.start);
-  return partsOf(content).flatMap(({ text, start }) => {
-    const pieces = [];
+  return partsOf(content).map(part => {
+    const { text, start } = part, pieces = [];
     let done = 0;
     for (const { label, start: from } of mentions) {
       const at = from - start, name = `@${label}`;
@@ -23,6 +29,7 @@ export function CommentText({ content }: { content: Said }) {
       pieces.push(text.slice(done, at), <Text key={from} className="font-medium text-accent-text">{name}</Text>);
       done = at + name.length;
     }
-    return [...pieces, text.slice(done)];
+    if (onLink && part.kind === "link") return <Text key={start} accessibilityRole="link" onPress={() => onLink(part.href)} className="text-foreground underline">{shownAddress(text, part.href)}</Text>;
+    return <Text key={start} className={onLink && part.kind === "code" ? "bg-bg-active" : ""} style={onLink && part.kind === "code" && { fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace" }}>{pieces}{text.slice(done)}</Text>;
   });
 }
