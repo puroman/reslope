@@ -1,4 +1,4 @@
-import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { ACCOUNT_HEADER, VISITOR } from "@reslope/contracts/features";
 import { AuthError, isAdmin } from "@/lib/auth";
 import { backgroundSession } from "@/lib/background-session";
 import { acceptedOauthAudience, issuerFor } from "@/lib/bearer";
@@ -68,10 +68,11 @@ async function identify(request: Request, readOnly: boolean) {
 }
 
 const decisions = new Map<string, { policy: string; until: number; verdict: SignInVerdict }>();
-/** Who is asking. A request that names its account is for that person or for nobody at all, so any other result is an error. */
+/** Who is asking. A request that names its account is for that person or for nobody at all, and one for a visitor is not for anybody who is signed in. Any other result is an error. */
 export async function resolveSession(request: Request, { readOnly = false } = {}): Promise<Session | null> {
   const session = await admittedSession(request, readOnly), account = request.headers.get(ACCOUNT_HEADER);
-  if (account !== null && account !== session?.userId) throw new AuthError("The session of this account has ended. Sign in again.");
+  if (account === VISITOR && session) throw new AuthError("This request is for a visitor, and somebody is signed in. Load the page again.");
+  if (account !== null && account !== (session?.userId ?? VISITOR)) throw new AuthError("The session of this account has ended. Sign in again.");
   return session;
 }
 

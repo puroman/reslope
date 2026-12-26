@@ -836,11 +836,16 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
   });
 
   it("admin config shuts out who a new sign-in rule leaves out, and lets them in again", async () => {
-    const guest = async () => (await reslope("guest", "whoami")).code;
+    const slug = await publish(), guest = async () => (await reslope("guest", "whoami")).code;
     expect(await guest()).toBe(0);
     const { effects } = await admin("config", "set", "signInPolicy=restricted", "--yes");
     expect(effects.join()).toMatch(/can no longer open or change artifacts as themselves.*Check that at least one administrator matches/);
-    expect(await guest()).not.toBe(0);
+    // Not even a private artifact's "not found" sends them to a new sign-in, which would not help.
+    for (const args of [["whoami"], ["list"], ["info", slug], ["publish", page], ["admin", "status"]]) {
+      const { code, err } = await reslope("guest", ...args), { error } = JSON.parse(err.split("\n").at(-1)!);
+      expect({ code, error }, args.join(" ")).toEqual({ code: 3, error: { code: "token_not_admitted", message: expect.stringMatching(/does not admit the account of this token[^]*ask an administrator/) } });
+      expect(error.message).not.toContain("reslope login");
+    }
     expect((await reslope("owner", "whoami")).code).toBe(0);
     await admin("config", "set", "signInEmails=Guest@outside.example.test", "--yes");
     expect(await guest()).toBe(0);

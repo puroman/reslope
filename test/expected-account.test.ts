@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
-import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { ACCOUNT_HEADER, VISITOR } from "@reslope/contracts/features";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { disableUser } from "@/lib/admin";
 import { config } from "@/lib/config";
@@ -333,6 +333,18 @@ it("refuses any bearer token next to a session cookie, and touches neither accou
   const behindProxy = { ...ben.headers, authorization: "Basic " + btoa("office:door") };
   expect(await send({ path: "feed" }, behindProxy, ben.id)).toMatchObject({ status: 200, echo: ben.id });
   expect(ended(await send({ path: "feed" }, behindProxy, ada.id))).toBe(true);
+});
+
+it("serves a request for a visitor only while nobody is signed in", async () => {
+  const ada = await withToken(), ben = await person(), { slug, versionId } = await library(ben.headers), nobody = { origin: home };
+  const read: Call = post(`artifacts/${slug}/data/read`, { action: "get", path: "docs/first" });
+  expect(await send(read, nobody, VISITOR)).toMatchObject({ status: 200, echo: VISITOR });
+  // Notes when the token was used, once in a while.
+  await send({ path: "feed" }, ada.headers);
+  const before = await dump();
+  const calls = [read, { path: `artifacts/${slug}/events?version_id=${versionId}` }, post(`artifacts/${slug}/data/write`, observation("second")), post("publications", { ...draft, slug })];
+  for (const call of calls) for (const { headers } of [ada, ben]) expect(ended(await send(call, headers, VISITOR)), call.path).toBe(true);
+  expect(await dump()).toEqual(before);
 });
 
 it("refuses the header where a ticket decides whose account it is", async () => {
