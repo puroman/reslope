@@ -39,12 +39,15 @@ export function DownloadDialog({ request, slug, versionId, onClose }: Props & { 
   const [versions, setVersions] = useState<ReaderVersion[]>();
   const [selected, setSelected] = useState(versionId ?? "");
   const { busy = false, done, error } = state;
+  /** Closing the dialog gives up what it still waits for. */
+  const [leaving] = useState(() => new AbortController());
   useEffect(() => { dialog.current?.showModal(); }, []);
+  const close = () => { leaving.abort(); onClose(); };
 
   async function loadVersions() {
     setState({ busy: true });
     try {
-      setVersions((await call<{ versions: ReaderVersion[] }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/versions`, t("Could not load the versions."))).versions);
+      setVersions((await call<{ versions: ReaderVersion[] }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/versions`, t("Could not load the versions."), { signal: leaving.signal })).versions);
       setState({});
     } catch (failure) { setState({ error: (failure as Error).message }); }
   }
@@ -53,12 +56,12 @@ export function DownloadDialog({ request, slug, versionId, onClose }: Props & { 
     if (busy) return;
     setState({ busy: true });
     try {
-      await downloadSite(request, slug, selected || undefined, () => setState({ error: t("Could not start the download.") }));
+      await downloadSite(request, slug, selected || undefined, () => setState({ error: t("Could not start the download.") }), leaving.signal);
       setState({ done: true });
     } catch (failure) { setState({ error: (failure as Error).message || t("Could not start the download.") }); }
   }
 
-  return <NativeDialog ref={dialog} className={dialogClass} aria-labelledby={titleId} onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}>
+  return <NativeDialog ref={dialog} className={dialogClass} aria-labelledby={titleId} onClose={close}>
     <form className="grid gap-4 px-5 pt-4 pb-4" onSubmit={event => void download(event)}>
       <h2 id={titleId} className="m-0 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{t("Download")}</h2>
       <p className={noteClass}>{t("Uploaded archives keep their original format. Folders and other artifacts download as ZIP; documents include the original file in original/.")}</p>
@@ -76,7 +79,7 @@ export function DownloadDialog({ request, slug, versionId, onClose }: Props & { 
       {error && <p className="m-0 text-destructive" role="alert">{error}</p>}
       {done && <p className={noteClass} role="status">{t("Download started")}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" size="md" disabled={busy} onClick={onClose}>{t("Close")}</Button>
+        <Button variant="secondary" size="md" onClick={close}>{t(busy ? "Cancel" : "Close")}</Button>
         <Button type="submit" variant="primary" size="md" disabled={busy} busy={busy}>
           <Download size={14} aria-hidden="true" />{t("Download")}
         </Button>
