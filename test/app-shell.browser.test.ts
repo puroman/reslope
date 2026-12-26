@@ -51,4 +51,26 @@ describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
     await page.mouse.click(355, 400);
     await expect.poll(async () => (await rail()).right).toBeLessThanOrEqual(0);
   });
+
+  const signedIn = async (viewport: { width: number; height: number }, fontSize = 16) => {
+    await page.setViewport({ ...viewport, hasTouch: true, isMobile: true });
+    await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
+    await page.goto(screen.origin + "/?signed-in");
+    await page.waitForSelector('[aria-label="Ann Lee"]');
+  };
+  it.each([[320, 24], [320, 32], [375, 32], [402, 32]])("keeps the title and every button of the head on a %i px screen with a font of %i px", async (width, fontSize) => {
+    await signedIn({ width, height: 800 }, fontSize);
+    const head = await page.$$eval(".app-head h1, .app-head button", nodes => nodes.map(node => { const { left, right, width } = node.getBoundingClientRect(); return { name: node.getAttribute("aria-label") ?? node.textContent, left, right, width }; }));
+    expect(head.map(({ name }) => name)).toEqual(["Toggle sidebar", "Artifacts", "Display", "Upload", "Notifications", "Ann Lee"]);
+    for (const { name, left, right, width: wide } of head) expect([name, left >= 0, right <= width, wide > 20]).toEqual([name, true, true, true]);
+  });
+
+  it.each(["Display", "Ann Lee"])("fits the page to the screen when the phone is turned with the menu of %s open", async name => {
+    await signedIn({ width: 874, height: 402 });
+    await page.locator(`[aria-label="${name}"]`).click();
+    await page.waitForSelector("[role=menu][data-open]");
+    await page.setViewport({ width: 402, height: 874, hasTouch: true, isMobile: true });
+    await expect.poll(() => page.$eval("[role=menu]", menu => menu.getBoundingClientRect().right <= 402)).toBe(true);
+    expect(await page.evaluate(() => [innerWidth, visualViewport!.scale])).toEqual([402, 1]);
+  });
 });
