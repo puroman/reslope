@@ -39,6 +39,8 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections"],
   "apps/desktop/src/servers": ["@reslope/connections", "@reslope/connections/check"],
   "apps/desktop/src/agents": ["apps/desktop/src/store.ts", "node:fs/promises", "node:path"],
+  "apps/desktop/src/links": ["apps/desktop/src/store.ts", "node:crypto", "node:fs/promises", "node:path", "node:timers/promises", "fflate",
+    "@reslope/connections/requests", "@reslope/contracts/i18n", "@reslope/contracts/upload-contract", "@reslope/ui/upload/core/files", "@reslope/ui/upload/core/problem", "@reslope/ui/upload/core/publish"],
   "apps/desktop/src/sign-in": ["@reslope/connections", "@reslope/connections/sign-in"],
   "src/lib/requests": ["src/lib/errors.ts", "src/lib/types.ts", "zod"],
   "src/lib/storage/rules": ["src/lib/errors.ts", "src/lib/types.ts"],
@@ -144,7 +146,8 @@ function violation(importer, specifier) {
     return;
   }
   if (to === from) return;
-  // The desktop app wraps its text like the web interface. It takes nothing else from the contracts.
+  if (core === "apps/desktop/src/links" && guarded[core].includes(specifier)) return;
+  // The rest of the desktop app only takes language helpers from the contracts.
   if (from === "apps/desktop" && specifier === "@reslope/contracts/i18n") return;
   if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only the comment and upload cores of packages/ui";
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
@@ -238,6 +241,8 @@ for (const [file, source] of [
   ["apps/desktop/src/servers/probe.ts", 'export const read = (address: string) => fetch(address)'],
   ["apps/desktop/src/agents/probe.ts", 'import { net } from "electron"'],
   ["apps/desktop/src/agents/probe.ts", 'export const ask = (address: string) => fetch(address)'],
+  ["apps/desktop/src/links/probe.ts", 'import { net } from "electron"'],
+  ["apps/desktop/src/links/probe.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/desktop/src/sign-in/probe.ts", 'import { shell } from "electron"'],
   ["apps/desktop/src/sign-in/probe.ts", 'import { createServer } from "node:http"'],
   ["apps/desktop/src/probe.ts", 'import { API_VERSION } from "@reslope/contracts/api-paths"'],
