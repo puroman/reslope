@@ -68,7 +68,7 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
   const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
   let drafts: Draft[] = [];
   return {
-    who: async () => ({ siteId: scope.siteId, userId: me }),
+    who: async () => ({ siteId: scope.siteId, userId: me, filePath: "index.html" }),
     access: async () => ({
       canRead: true, canCreate: true, canReply: true, canAggregate: false, canManageSettings: false, canModerate: false, canResolveAny: true,
       userId: me, isAuthenticated: true, needsLogin: false, canReadVersions: true,
@@ -84,6 +84,11 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       const resolution = status === "open" ? { status } : { status, resolvedBy: me, resolvedByDisplayName: nameOf("You"), resolvedAt: Date.now() };
       threads[at] = { ...before, thread: { ...before.thread, revision: before.thread.revision + 1, resolution } };
       return threads[at].thread;
+    },
+    async create(_target, { body, format, mentions }) {
+      const begun = thread({ id: `new-${threads.length}`, said: [["You", 0, body]], also: { content: { state: "visible", body, format, mentions } } });
+      threads.unshift(begun);
+      return begun;
     },
     async send({ kind, thread: { thread: { id } }, ...edit }, { body, format, mentions }) {
       const { messages } = threads.find(each => each.thread.id === id)!, content = { state: "visible", body, format, mentions } as const;
