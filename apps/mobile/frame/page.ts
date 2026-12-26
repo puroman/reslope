@@ -114,12 +114,13 @@ function onLoad(event: Event) {
   begun = false;
   if (!silent) return;
   event.stopImmediatePropagation();
-  const loaded = performance.now(), left = loaded - refused < 1000;
+  const loaded = performance.now();
   setTimeout(() => {
     if (silent) {
+      // The word that the policy refused a move can come after the load: on an iPhone always, on a busy phone with Android sometimes.
+      const left = loaded - refused < 1000;
       tell({ op: "empty", left });
-      // An iPhone says only after the load that it refused the move.
-      file = loaded - refused >= 1000;
+      file = !left;
       // As the system shows a file by itself, dark on a dark phone.
       if (file) paint("Canvas", "light dark");
       makeRoom();
