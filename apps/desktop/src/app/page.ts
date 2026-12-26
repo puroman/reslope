@@ -1,4 +1,5 @@
 import { translatorFor } from "@reslope/contracts/i18n";
+import { agents, names, type Access, type Agent } from "../agents/names";
 import type { Account, Bridge, LibraryFacts, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
@@ -49,6 +50,12 @@ let screen: Screen | null = null, menu = false, asking: { id: string; what: "rem
 let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
 /** A line at the bottom that goes away by itself. */
 let toast = "", toasted: ReturnType<typeof setTimeout> | undefined;
+function tell(text: string) {
+  clearTimeout(toasted);
+  toast = text;
+  if (text) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
+  draw();
+}
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
 /** Takes a state unless a newer one is here already. */
@@ -105,10 +112,7 @@ async function tryAgain() {
   await refresh();
   if (mine !== turn) return;
   form = { address: "" };
-  clearTimeout(toasted);
-  toast = ready || state.trouble !== "down" ? "" : state.status ? t("{name} still answers with error {status}", { name: current()?.name ?? "", status: state.status }) : t("{name} still can’t be reached", { name: current()?.name ?? "" });
-  if (toast) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
-  draw();
+  tell(ready || state.trouble !== "down" ? "" : state.status ? t("{name} still answers with error {status}", { name: current()?.name ?? "", status: state.status }) : t("{name} still can’t be reached", { name: current()?.name ?? "" }));
   if (document.activeElement === document.body) focusFirst();
 }
 
@@ -368,6 +372,34 @@ function librarySection({ id, name }: Account) {
     folder && h("p", { class: "note" }, t("Include the data folder in your backups. Quit Reslope before you copy it by hand.")));
 }
 
+/** The agent that Settings shows, and one that is just being connected or disconnected. */
+let chosen: Agent = "claude", changing = false;
+async function change(agent: Agent, on: boolean) {
+  if (changing) return;
+  changing = true;
+  const name = agents[agent], done = await (on ? app.connectAgent(agent) : app.disconnectAgent(agent)).then(() => true, () => false);
+  changing = false;
+  await learn();
+  if (!done) tell(on ? t("{name} could not be connected. Check that the library is running, then try again.", { name }) : t("{name} is still connected, because the library did not answer. Try again when it is running.", { name }));
+  // The button that was pressed is gone.
+  else if (on && document.activeElement === document.body) document.querySelector<HTMLElement>("#copy")?.focus();
+}
+
+/** The agents that may use the library on this computer. */
+function agentsSection(connected: Access[]) {
+  const runs = state.here?.is === "running", access = connected.find(({ agent }) => agent === chosen), name = agents[chosen];
+  const where = { claude: t("Run this in a terminal."), codex: t("Run this in a terminal."), cursor: t("Add this to ~/.cursor/mcp.json.") }[chosen];
+  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Connect an agent")), h("p", {}, state.mac ? t("A connected agent has full access to your library on this Mac. It can read, change and delete everything in it.")
+    : t("A connected agent has full access to your library on this computer. It can read, change and delete everything in it.")))),
+  connected.length > 0 && h("div", { class: "rows" }, ...connected.map(({ agent, since, used }) => h("div", { class: "row", "data-id": "agent-" + agent },
+    h("div", { class: "main wrap whole" }, h("b", {}, agents[agent]), h("small", {}, since === undefined ? t("Connected") : [t("Connected {time}", { time: moment(since) }), used === undefined ? t("never used") : t("last used {time}", { time: moment(used) })].join(", "))),
+    button(t("Disconnect"), "btn sm", () => void change(agent, false), { "aria-label": t("Disconnect {name}", { name: agents[agent] }) })))),
+  h("div", { class: "seg", role: "group", "aria-label": t("Agent") }, ...names.map(agent => button(agents[agent], "", () => { chosen = agent; draw(); }, { "aria-pressed": String(agent === chosen) }))),
+  ...access ? [h("p", { class: "note" }, where), h("div", { class: "code" }, h("pre", {}, access.text), button(icon("copy"), "btn ghost icon", () => void app.copyForAgent(chosen).then(() => tell(t("Copied"))), { id: "copy", "aria-label": t("Copy") })),
+    h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Reslope has to be running")), h("span", {}, t("The window can be closed. If you move the app to another folder, copy this again."))))]
+    : [h("div", { class: "acts" }, button(t("Connect {name}", { name }), "btn", () => void change(chosen, true), { disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
+}
+
 /** With the other reasons it did not run, so there is no time to tell. */
 const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "linked", "put-back"].includes(reason);
 
@@ -450,7 +482,7 @@ const screens = {
   "too-new": () => stopped("too-new"),
   storage: () => stopped("storage"),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
-    h("div", { class: "scroll" }, h("div", { class: "col" }, ...state.servers.filter(({ here }) => here).map(librarySection),
+    h("div", { class: "scroll" }, h("div", { class: "col" }, ...state.servers.filter(({ here }) => here).map(librarySection), facts?.agents && agentsSection(facts.agents),
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
         : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),

@@ -195,7 +195,7 @@ async function start() {
       const status = mac && app.getLoginItemSettings().status, login = status ? { login: status === "enabled" ? "on" : status === "requires-approval" ? "approval" : "off" } as const : {};
       if (!await local.exists()) return login;
       const home = app.getPath("home") + "/", folder = local.folder.startsWith(home) ? "~/" + local.folder.slice(home.length) : local.folder;
-      return { folder, ...await spaceOf(local.folder), ...login };
+      return { folder, ...await spaceOf(local.folder), ...login, agents: await local.access.list() };
     },
     restart: async () => { void local?.start(); },
     startWith: async choice => { void local?.start(choice); },
@@ -215,6 +215,9 @@ async function start() {
       installing = true;
       app.quit();
     },
+    connectAgent: async agent => local?.access.connect(agent),
+    disconnectAgent: async agent => local?.access.disconnect(agent),
+    copyForAgent: async agent => { if (local) clipboard.writeText(local.access.textFor(agent)); },
     showFolder: async () => { if (local) shell.showItemInFolder(local.folder); },
     // Without a library there is nothing to open for.
     openAtLogin: async on => { if (mac && (!on || await local?.exists())) app.setLoginItemSettings({ openAtLogin: on }); },

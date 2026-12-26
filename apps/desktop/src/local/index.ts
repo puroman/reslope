@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { app } from "electron";
+import { createAccess } from "../agents/access";
 import { fetchIn } from "../network";
 import { createLibrary, domain } from "./library";
 import { createLog } from "./log";
@@ -24,14 +25,25 @@ async function open(address: string, proof: string) {
 /** The library on this computer, with the programs in `parts`. Nothing runs before `start`. `opening` hears the address before the app's session is opened there. */
 export function createLocal(parts: string, data: string, changed: () => void, opening: (address: string) => void) {
   const log = createLog(join(data, "this-computer.log")), say = (text: string) => log.write("app", text);
-  let answers = () => false;
-  const folder = join(data, "library"), local = watch(createLibrary({ parts: resolve(parts), folder, log, open: (address, proof, serves) => {
+  let answers = () => false, now = "";
+  parts = resolve(parts);
+  const folder = join(data, "library"), local = watch(createLibrary({ parts, folder, log, open: (address, proof, serves) => {
     answers = serves;
+    now = address;
     opening(address);
     return open(address, proof);
   } }), { say, changed });
+  /** Bun reads no settings from the folder that the agent works in, because those could make it run other code. */
+  const command = [join(parts, "bin/bun"), "--no-env-file", "--config=/dev/null", join(parts, "server/app/local/agent-bridge.mjs")];
   return {
     ...local,
+    /** The agents that may use it. */
+    access: createAccess({ library: folder, command, name: process.platform === "darwin" ? "reslope-this-mac" : "reslope-this-computer", ask: async (method, id, body) => {
+      if (local.state().is !== "running" || !answers()) throw new Error("The library does not run");
+      const answer = await fetchIn(partition)(`${now}/api/v1/me/tokens${id ? "/" + encodeURIComponent(id) : ""}`, { method, credentials: "include", redirect: "error", signal: AbortSignal.timeout(10_000),
+        headers: { origin: now, ...body && { "content-type": "application/json" } }, body: body && JSON.stringify(body) });
+      return { status: answer.status, body: await answer.json().catch(() => null) };
+    } }),
     log: log.path,
     folder,
     /** Whether a first start has made one. */
