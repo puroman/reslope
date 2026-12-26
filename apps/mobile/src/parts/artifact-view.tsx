@@ -4,6 +4,7 @@ import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } f
 import { WebView, type WebViewProps } from "react-native-webview";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
+import { isPreview, web } from "@/web-address";
 import { Button } from "./button";
 import { Icon } from "./icon";
 
@@ -196,28 +197,6 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Pick<Props, "onL
 }
 
 const folderOf = (address: string) => new URL(".", address).href;
-
-/** A web address. One with a name before the host, such as https://reslope.app@evil.test, only means to mislead. */
-function web(address: string) {
-  try {
-    const url = new URL(address);
-    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether it leads to a preview on the server of that page. Such an address holds the key to an artifact, so it stays in here. */
-function isPreview({ hostname, pathname }: URL, page: string) {
-  // With a dot at its end it is the same host.
-  const [link, own] = [hostname, new URL(page).hostname].map(host => host.replace(/\.$/, ""));
-  if (link !== own) return false;
-  try {
-    return /\/api\/+preview(\/|$)/i.test(decodeURIComponent(pathname));
-  } catch {
-    return true;
-  }
-}
 
 /** The address as the system will write it, if the app may load it. The web view asks for it by itself, so the rule
     about http from `src/request.ts` has to be kept here too. */

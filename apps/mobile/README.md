@@ -171,6 +171,15 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **The browser** opens what the app cannot show: an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as shared data, and a document that can only be downloaded, because the web view takes no downloads. The server says both in the `uses` of the page's address.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
+## An artifact with shared data
+
+An artifact speaks to the page around it when it uses shared data or asks who is looking. In the browser that is the reader. For the app there is a page of its own, and the app's side of it. No screen uses them yet.
+
+- **The page** is in [`frame/`](frame). It holds the artifact in a frame that can reach nothing of it, and answers it with [`packages/artifact-host`](../../packages/artifact-host), as the web's reader does. After a change there or in the package run `bun run --cwd apps/mobile frame`, which writes `src/artifact-page.ts`. A test says when that was forgotten.
+- **The app** is in [`artifact-bridge.ts`](src/artifact-bridge.ts). The artifact's code could make the page say anything, so the app trusts nothing from it. Server, account, artifact and version are fixed when the artifact opens. A message names one of a few operations with its arguments, and one with anything more in it is refused. The app then writes the request itself.
+- **It is always a new one:** each load of the page needs a new bridge with a new one-time value. Close the bridge when the page goes, the person signs out or another version comes.
+- **Not possible:** publishing, connectors, downloads and comments. An answer of more than 8 MB counts as none.
+
 ## How it fits the repository
 
 - **Data** reaches a screen only through [`useData()`](src/data.ts). The app fills it from the person's servers, a sample state from memory.
