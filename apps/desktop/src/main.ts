@@ -530,7 +530,7 @@ async function start() {
           if (server.view === front()) ownView.show("sign-in");
         },
         switchAccount: () => { if (server.view === front() && id !== here) ownView.show("switch-account"); },
-        openHere,
+        openHere: address => openHere(address, () => server.view === front()),
         onSidebar: () => {
           if (views.get(id) !== server || server.view !== shown) return;
           takeTheme();
@@ -582,14 +582,17 @@ async function start() {
     void unread.look(true);
   }
 
-  /** Opens an artifact of a server in the list, for an account that is signed in if there is one. */
-  async function openHere(address: string) {
+  /** Opens an artifact of a server in the list, for an account that is signed in if there is one. If the page with the link is not in front any more, nothing opens, also not in the browser. */
+  async function openHere(address: string, inFront: () => boolean) {
     const all = (await servers.connections()).filter(connection => isArtifact(address, serverOf(connection)));
     const signedIn = await Promise.all(all.map(async ({ id }) => !cleanUp.get(id) && !expired.has(id) && await secrets.has(id)));
     const found = all[signedIn.indexOf(true)] ?? all[0];
-    if (!found || !await servers.open(found.id)) return false;
+    if (!inFront()) return true;
+    if (!found || !await servers.open(found.id)) return !inFront();
     await update();
-    views.get(found.id)?.go(address);
+    const page = views.get(found.id);
+    // The person can have gone on to another server meanwhile.
+    if (page?.view === shown) page?.go(address);
     return true;
   }
 

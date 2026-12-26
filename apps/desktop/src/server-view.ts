@@ -30,7 +30,7 @@ interface Host {
   signIn(): void;
   /** The person wants to go on as somebody else on this server. */
   switchAccount(): void;
-  /** A link leads to another server. False if it is no artifact of one in the list. */
+  /** A link leads to another server. False if the browser may open it instead. */
   openHere(address: string): Promise<boolean>;
 }
 
