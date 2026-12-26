@@ -21,6 +21,9 @@ const READERS: Record<Audience, string> = {
   public: "Everyone will be able to find and open it.",
 };
 
+/** How long a repeated question is on screen before it can be answered. The second press of a double tap is no answer. */
+const TIME_TO_READ = 1000;
+
 type NewPolicy = Awaited<ReturnType<typeof readNewArtifactPolicy>>;
 
 /** Says who can open the next upload. A new version keeps the access of its artifact.
@@ -52,6 +55,12 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
   const [open, setOpen] = useState(true);
   const agreed = useRef<{ access?: string }>(null), again = useRef(false), upload = useRef<HTMLButtonElement>(null);
   const readers = useReaders(guest, account, version);
+  const repeated = Boolean(changed || overtaken), [read, setRead] = useState(!repeated);
+  useEffect(() => {
+    if (!repeated || !readers.ready) return;
+    const timer = setTimeout(() => setRead(true), TIME_TO_READ);
+    return () => clearTimeout(timer);
+  }, [repeated, readers.ready]);
   // The banner with the focus is gone once another try has worked.
   useEffect(() => { if (readers.ready && again.current) upload.current?.focus(); }, [readers.ready]);
   const { files, folder } = content;
@@ -60,7 +69,7 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
     title={t(overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
     footer={<>
       <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>
-      <Button variant="primary" ref={upload} disabled={!readers.ready} onClick={() => { agreed.current = { access: readers.access }; setOpen(false); }}>{t("Upload")}</Button>
+      <Button variant="primary" ref={upload} disabled={!readers.ready || !read} onClick={() => { agreed.current = { access: readers.access }; setOpen(false); }}>{t("Upload")}</Button>
     </>}>
     <div className="upload-content flex items-center gap-3 rounded-xl border border-border px-3.5 py-2.5">
       <FileUp className="size-5 flex-none text-muted-foreground" aria-hidden="true" />

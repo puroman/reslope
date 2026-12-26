@@ -385,6 +385,37 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     expect(agreed).toEqual(["a:private", "a:private", "a:anyone"]);
   });
 
+  it("does not take the second press of a double tap for a yes to other readers", async () => {
+    const file = await save("private.html", "<h1>Private</h1>"), upload = '[role="dialog"][data-open] .ds-dialog-foot button:last-child';
+    let own = "private";
+    const agreed: (string | null)[] = [];
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      const url = new URL(request.url()), answer = (status: number, body: unknown) => void request.respond({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (request.method() === "POST" && url.pathname === "/api/v1/artifacts") {
+        agreed.push(url.searchParams.get("expected_access"));
+        if (agreed.at(-1) === `a:${own}`) answer(201, { slug: "who", versionId: "one" });
+        else answer(409, { code: "access_changed", error: "Changed" });
+      } else if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
+      else answer(200, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
+        : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] });
+    });
+    await page.goto(origin + "/?account=ann");
+    await pick(() => page.click(".home-upload-trigger"), file);
+    await page.waitForSelector(upload + ":enabled");
+    own = "anyone";
+    const { x, y } = await (await page.$(upload))!.clickablePoint();
+    await page.mouse.click(x, y);
+    await page.waitForFunction(() => document.querySelector('[role="dialog"][data-open] [role=status]')?.textContent?.startsWith("Who can open it has changed."));
+    for (let press = 0; press < 3; press++) { await page.mouse.click(x, y); await new Promise(resolve => setTimeout(resolve, 100)); }
+    expect(agreed).toEqual(["a:private"]);
+    await page.waitForSelector(upload + ":enabled");
+    await page.mouse.click(x, y);
+    await published();
+    expect(agreed).toEqual(["a:private", "a:anyone"]);
+  });
+
   it("leaves nothing behind when the person cancels before sending", async () => {
     await page.goto(origin);
     await page.focus(".home-upload-trigger");
