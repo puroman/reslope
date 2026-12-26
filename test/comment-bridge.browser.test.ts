@@ -39,7 +39,7 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       if (pathname.startsWith("/vendor/pdfjs/") || pathname === "/report.pdf") {
         res.setHeader("access-control-allow-origin", "*");
         res.setHeader("content-type", pathname.endsWith(".pdf") ? "application/pdf" : "text/javascript");
-        res.end(pathname.endsWith(".pdf") ? pdf(30, typeof body === "string" ? 0 : body.rotation) : readFileSync(`node_modules/pdfjs-dist/build/${pathname.split("/").pop()}`));
+        res.end(pathname.endsWith(".pdf") ? pdf(30, typeof body === "string" ? 0 : body.rotation) : readFileSync(`public${pathname}`));
         return;
       }
       res.setHeader("content-type", "text/html");

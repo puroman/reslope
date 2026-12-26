@@ -3,9 +3,9 @@ import { InvalidArgumentError } from "commander";
 import { dropPowers } from "./accounts.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import { isRefusal, NotSent, type ReslopeClient } from "./client.js";
+import { isRefusal, NOT_ADMITTED, NotSent, type ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { answer, CliError, describe, EXIT } from "./outcome.js";
+import { answer, CliError, describe, EXIT, notAdmitted } from "./outcome.js";
 import { covers, wordFor, type Need, type Power } from "./powers.js";
 
 /** Who may, by the power that a command needs. */
@@ -85,6 +85,8 @@ export function adminTools({ io, client, chosen, emit, json, next, login, make, 
     const scoped = code === "insufficient_scope", { refused, able, scopes } = code?.startsWith("token_") ? { refused: code } : scoped && power !== "artifacts" ? {} : await c.standing();
     // Not the token but the change was refused, like removing the last administrator. Or nobody can tell.
     if (status === 403 && !scoped && (able || refused === undefined)) return error;
+    // The powers stay: they work again when the server admits the account.
+    if (refused === NOT_ADMITTED) return new CliError([describe(error).message, ...code === refused ? [] : [notAdmitted()]].join("\n"), EXIT.signIn, { cause: error, code: refused, denied: false, next: null });
     // There may be new ones by now, and a folder that cannot be written must not hide the refusal.
     if (refused && connection) await dropPowers(connection.id, token!).catch(() => {});
     const { allow, way, why } = await lacking(power, personal, scopes), lines = [scoped ? t(why ?? "This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], way];
@@ -115,7 +117,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login, make, 
     { need?: (keyof T)[]; doubt?: () => string | Promise<string>; next?: string } = {}) {
     try {
       const saved = await send();
-      if (!saved || !Object.keys(saved).length || need.some(key => saved[key] == null)) throw new Error(t("The server sent an empty or incomplete answer."));
+      if (!saved || !Object.keys(saved).length || need.some(key => saved[key] == null || key === "ok" && saved[key] !== true)) throw new Error(t("The server sent an empty or incomplete answer."));
       return saved;
     }
     catch (error) {

@@ -282,6 +282,11 @@ export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: numb
 export const refusedToken = ({ user, operator }: Pick<Me, "user" | "operator">) =>
   user || operator ? null : operator === false ? "token_unknown" : undefined;
 
+/** The token is good, but the sign-in rules of the server do not let its account in, so a new sign-in would not help. */
+export const NOT_ADMITTED = "token_not_admitted";
+/** Whether the server refused a token for good. One whose account is not admitted works again when it is. */
+export const tokenEnded = (error: unknown) => error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_") && error.code !== NOT_ADMITTED;
+
 export interface AdminAccount {
   id: string; email: string | null; emailVerified: boolean; displayName: string | null; isAdmin: boolean;
   tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
@@ -344,6 +349,8 @@ export interface PasscodeProof { cookie: string; for: string[] }
 export interface AnonymousProof { cookie: string | null; keep?(cookie: string): Promise<string> }
 /** What a separate link opens, or what is missing. */
 export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone"; slug?: string; mode?: LinkMode }
+/** The artifact that a path of the server names. */
+const named = (pathname: string) => /\/(?:artifacts|sites|s)\/([^/]+)/.exec(pathname)?.[1];
 /** Whether a path of the server is about one of these. */
 const concerns = (names: string[], pathname: string) => pathname.split("/").some((part, i, parts) =>
   ["artifacts", "sites", "shares", "s", "v"].includes(parts[i - 1]) && names.some(name => encodeURIComponent(name) === part));
@@ -438,8 +445,8 @@ export class ReslopeClient {
   private otherCookie?: string;
   /** The passcode this client sent last. */
   private passcode?: string;
-  /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
-  private before03 = false;
+  /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. False once it has shown that it is not. */
+  private before03?: boolean;
   private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof; findTenant?: () => Promise<string | undefined> };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
@@ -484,11 +491,13 @@ export class ReslopeClient {
     const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
     return new ApiError(status, explained ? own : message, body, explained && own !== "", retryAfter(res));
   }
-  /** Set anew for each address, because a redirect can lead to another artifact. */
-  private setCookies(headers: Headers, url: URL) {
-    const { proof } = this.context, pathname = url.pathname.slice(new URL(this.baseUrl).pathname.replace(/\/$/, "").length), cookies = [this.cookie, proof && concerns(proof.for, pathname) ? proof.cookie : undefined].filter(Boolean);
+  /** Set anew for each address, because a redirect can lead to another artifact than the call was for. */
+  private setSecrets(headers: Headers, url: URL, first = url) {
+    const { proof, shareToken } = this.context, [pathname, asked] = [url, first].map(at => at.pathname.slice(new URL(this.baseUrl).pathname.replace(/\/$/, "").length)), cookies = [this.cookie, proof && concerns(proof.for, pathname) ? proof.cookie : undefined].filter(Boolean);
     if (cookies.length) headers.set("cookie", cookies.join("; "));
     else headers.delete("cookie");
+    if (shareToken && [undefined, named(asked)].includes(named(pathname))) headers.set("x-artifact-share", shareToken);
+    else headers.delete("x-artifact-share");
   }
 
   /**
@@ -550,7 +559,6 @@ export class ReslopeClient {
     if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
     if (token) headers.set("authorization", "Bearer " + token);
     if (tenantId) headers.set("x-artifact-tenant", tenantId);
-    if (shareToken) headers.set("x-artifact-share", shareToken);
     const key = receipt ?? this.operation.getStore();
     if (key && method === "POST") headers.set("idempotency-key", key);
     const init: RequestInit & { headers: Headers } = { ...mcp, method, headers, redirect: "manual" };
@@ -571,7 +579,7 @@ export class ReslopeClient {
       try {
         await assertUnchanged(body);
         let destination = url, request = init;
-        this.setCookies(headers, url);
+        this.setSecrets(headers, url);
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
           const location = res.headers.get("location");
@@ -588,11 +596,12 @@ export class ReslopeClient {
             clean.delete("idempotency-key");
             request = { ...init, method: "GET", headers: clean, body: undefined };
           }
-          this.setCookies(request.headers, destination);
+          this.setSecrets(request.headers, destination, url);
           res = await send(destination.href, request);
         }
-        // No route answered, so nothing ran and the call can be sent again.
-        if (res.status === 404 && request === init && !opts.secret && !opts.headers && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+        if (res.headers.has(API_VERSION_HEADER)) this.before03 ??= false;
+        // No route answered, so nothing ran and the call can be sent again. After an answer of a newer server, only a proxy can say this.
+        if (this.before03 === undefined && res.status === 404 && request === init && !opts.secret && !opts.headers && url.pathname !== address(true).pathname) {
           this.before03 = true;
           url = address();
           attempt--;
@@ -655,7 +664,7 @@ export class ReslopeClient {
       if (!Array.isArray(features) || !features.includes("token-sign-out")) return false;
       const { ok } = await this.request<{ ok?: unknown }>("DELETE", "/api/v1/me/tokens/current", { retry: false, mcp: { signal } });
       return ok === true;
-    } catch (error) { return error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_"); }
+    } catch (error) { return tokenEnded(error); }
   }
   devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
   tokens() { return this.get<{ tokens: TokenRow[] }>("/api/v1/me/tokens"); }
@@ -929,7 +938,11 @@ export class ReslopeClient {
   moveToFolder(slug: string, folderId: string | null) {
     return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/v1/me/folders/assignments", { slug, folderId });
   }
-  rename(slug: string, title: string) { return this.request<{ slug: string; title: string }>("PATCH", site(slug), { body: { title } }); }
+  async rename(slug: string, title: string) {
+    const saved = await this.request<{ slug: string; title: string }>("PATCH", site(slug), { body: { title } });
+    if (typeof saved?.title !== "string") throw new Error(t("The server did not confirm the new title, so it may have been saved. You can repeat the command."));
+    return saved;
+  }
   /** Its title, and what I may do with it. */
   deletable(slug: string) { return this.get<{ title: string; permissions?: { canDelete?: boolean } }>(site(slug), { view: "metadata", controls: "reader" }); }
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
@@ -1118,7 +1131,7 @@ export class ReslopeClient {
     return this.get<{ kind?: SiteKind; discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader", version_id });
   }
   /** The server writes one comment for each `clientRequestId`, so a call without an answer can be sent again. That is what `receipt` turns on. */
-  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string } & CommentExtras) {
+  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; uniqueQuote?: true; body: string } & CommentExtras) {
     return this.request<CommentThread>("POST", site(slug) + "/comments", { body, receipt: body.clientRequestId });
   }
   replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string } & CommentExtras) {

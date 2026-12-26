@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Animated, PanResponder, Platform } from "react-native";
-import { DataProvider, type Artifact, type Data, type Place, type Unopened } from "../src/data.ts";
+import { DataProvider, type Artifact, type Audience, type Data, type Place, type Version } from "../src/data.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
@@ -11,22 +11,31 @@ import { ArtifactPage } from "../src/screens/artifact.tsx";
 const system = Platform.OS;
 const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
+const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], root: Root, opened: Artifact[], place: Place, world: Partial<Data>, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
+let did: string[], root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
 
 function Page() {
   return (
     <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
-      previewAddress: async () => ({ ok: true, address: { url: "https://team.example.test/api/preview/a~key/", versionId: "v3", binding: "b", expiresAt: Date.now() + 1_800_000 } }),
+      previewAddress: async (_library, _slug, _signal, { version: id = "v4" }) => {
+        did.push(`ask ${id}`);
+        await slow;
+        return refused[id] ? { ok: false, reason: refused[id] } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: uses[id] } };
+      },
+      readVersions: async () => { did.push("versions"); return typeof versions === "string" ? { ok: false, reason: versions } : { ok: true, versions }; },
+      readAudience: async () => audience,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
-      <ArtifactPage library={team} slug="a" title="Title of a" version="v3" onBack={() => {}} onLeave={() => { did.push("leave"); }} />
+      <ArtifactPage library={team} slug="a" title="Title of a" version={card} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider>
   );
 }
 const draw = () => act(async () => { root.render(<Page />); await settled(); });
 const named = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent) === name);
 const press = (name: string) => act(async () => { named(name)!.click(); await settled(); });
+/** Without what the server was asked. */
+const done = () => did.filter(each => !/^(ask|versions)/.test(each));
 /** Which of the controls are on the screen. */
 const shown = () => ["Show controls", "Back", "Share", "More"].filter(name => name === "More" ? document.querySelector("[data-icon=ellipsis]")?.closest("nav") : named(name));
 const bare = ["Show controls"], open = ["Back", "Share", "More"];
@@ -41,6 +50,7 @@ const visit = async () => { await draw(); await comes(); };
 beforeEach(() => {
   Platform.OS = "ios";
   [did, opened, place, world] = [[], [artifact], { side: "right", height: 0 }, {}];
+  [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
   Object.assign(screenReader, { on: false, at: undefined });
   viewSize = { width: 400, height: 800 };
   dropPins(team.id);
@@ -63,7 +73,7 @@ describe("the controls of an artifact", () => {
     await press("Show controls");
     assert.deepEqual(shown(), open);
     await press("Back");
-    assert.deepEqual(did, ["leave"]);
+    assert.deepEqual(done(), ["leave"]);
   });
 
   it("go as soon as the page is touched", async () => {
@@ -89,14 +99,14 @@ describe("the controls of an artifact", () => {
     await visit();
     await press("Show controls");
     await press("Share");
-    assert.deepEqual([did, shown()], [["share Title of a https://team.example.test/s/a?version=v3"], bare]);
+    assert.deepEqual([done(), shown()], [["share Title of a https://team.example.test/s/a?version=v3"], bare]);
   });
 
   it("open its page in the browser", async () => {
     await visit();
     await press("Show controls");
     await press("Open in browser");
-    assert.deepEqual([did, shown()], [["browser https://team.example.test/s/a?version=v3"], bare]);
+    assert.deepEqual([done(), shown()], [["browser https://team.example.test/s/a?version=v3"], bare]);
   });
 
   it("pin the artifact at once, and undo it with a word if the server does not", async () => {
@@ -131,7 +141,7 @@ describe("the controls of an artifact", () => {
     await press("Show controls");
     assert.ok(named("Unpin"));
     await press("Unpin");
-    assert.deepEqual(did, ["pin a", "pin a", "unpin a"]);
+    assert.deepEqual(done(), ["pin a", "pin a", "unpin a"]);
   });
 
   it("leave a pin that failed under them to the library", async () => {
@@ -183,12 +193,12 @@ describe("the controls of an artifact", () => {
     await touch();
     assert.deepEqual(shown(), open);
     await act(async () => { assert.equal(wayBack.at(-1)!(), true); });
-    assert.deepEqual([shown(), did, wayBack.length], [bare, [], 0]);
+    assert.deepEqual([shown(), done(), wayBack.length], [bare, [], 0]);
     await press("Show controls");
     await act(async () => voiceOverBack!());
-    assert.deepEqual([shown(), did], [bare, []]);
+    assert.deepEqual([shown(), done()], [bare, []]);
     await act(async () => voiceOverBack!());
-    assert.deepEqual(did, ["leave"]);
+    assert.deepEqual(done(), ["leave"]);
   });
 
   it("leave Android's back to the system without a screen reader, also after it was turned off", async () => {
@@ -204,7 +214,7 @@ describe("the controls of an artifact", () => {
 
 describe("the button at rest", () => {
   /** Its corner, as it is drawn. */
-  const at = () => { let box = named("Show controls")!; while (!box.style.left) box = box.parentElement!; return [box.style.left, box.style.top].map(Number.parseFloat); };
+  const at = () => { let box = named("Show controls")!; while (!box.style.left && !box.style.right) box = box.parentElement!; return [box.style.left ? Number.parseFloat(box.style.left) : viewSize.width - Number.parseFloat(box.style.right) - 48, Number.parseFloat(box.style.top)]; };
   const finger = () => moves.mock.calls.at(-1)!.arguments[0];
   const take = () => act(async () => finger().onPanResponderGrant!({} as never, { dx: 0, dy: 0 } as never));
   const drag = async (dx: number, dy: number) => {
@@ -280,5 +290,220 @@ describe("the button at rest", () => {
     const { length } = moves.mock.calls;
     await comes("#000000");
     assert.equal(moves.mock.calls.length, length);
+  });
+});
+
+describe("the version on the screen", () => {
+  const four = [version(4, { current: true, own: true }), version(3, { official: true }), version(2), version(1)];
+  const tag = () => document.querySelector("[aria-label$='. Versions']")?.textContent;
+  const row = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => each.getAttribute("aria-label")?.startsWith(name));
+  const text = () => document.body.textContent!;
+  /** For the eye and for a screen reader. */
+  const viewing = () => ["true", "Viewing"].map((mark, eye) => [...document.querySelectorAll("[aria-selected]")]
+    .filter(each => eye ? each.textContent!.includes(mark) : each.getAttribute("aria-selected") === mark).map(each => each.getAttribute("aria-label")));
+  const choose = (name: string) => act(async () => { row(name)!.click(); await settled(); });
+  /** The page that the web view was given. */
+  const page = () => /preview\/(\w+)~key/.exec((webView.told.source as { uri: string }).uri)?.[1];
+  beforeEach(() => { versions = four; });
+
+  it("is named beside the button only if it is not the newest", async () => {
+    for (const [opens, all, expected] of [
+      ["v3", four, "Official · v3"], ["v2", four, "Older · v2"], [undefined, four, undefined], ["v4", [version(4, { current: true, official: true })], undefined],
+      // An older server does not number them. One that this person may not read is nothing to talk about.
+      ["v3", [version(3, { official: true, number: undefined })], "Official"], ["v2", [version(2, { number: undefined })], "Older"], ["v9", four, undefined], ["v3", "unreachable", undefined],
+    ] as const) {
+      [card, versions] = [opens, all as Version[]];
+      await visit();
+      assert.equal(tag(), expected);
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("is asked for only once the page is there, and once for the name and the list", async () => {
+    await draw();
+    assert.deepEqual(did, ["ask v3"]);
+    await comes();
+    await press("Official · v3. Versions");
+    assert.deepEqual(did, ["ask v3", "versions"]);
+    assert.ok(row("Version 4, You, 2 hours ago") && row("Version 3, Official, Mei Tanaka, 2 hours ago"));
+  });
+
+  it("keeps its name while the controls are shown, where it hides none of them", async () => {
+    for (const [side, height, top] of [["left", 0, 56], ["right", 0, 0], ["left", 1, 800 - 74 - 48], ["right", 0.5, 368]] as const) {
+      place = { side, height };
+      await visit();
+      await press("Show controls");
+      assert.deepEqual([tag(), shown()], ["Official · v3", open]);
+      let box = row("Official")!;
+      while (!box.style.top) box = box.parentElement!;
+      assert.ok(Math.abs(Number.parseFloat(box.style.top) - top) <= 16, `${side} ${height}: ${box.style.top}`);
+      assert.deepEqual(place, { side, height });
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("does not stay pressed after a tap on the button, which goes before it hears that the finger was lifted", async () => {
+    await visit();
+    const pressed = () => document.querySelectorAll("[data-class*='opacity-70']").length;
+    await act(async () => pressables["Show controls"]!.onPressIn());
+    assert.equal(pressed(), 1);
+    await act(async () => pressables["Show controls"]!.onPress());
+    assert.deepEqual([shown(), pressed()], [open, 0]);
+  });
+
+  it("is the one that the list calls open, which also comes from the menu and takes the place of the controls", async () => {
+    for (const [opens, name] of [["v2", "Version 2, Mei Tanaka, 2 hours ago"], [undefined, "Version 4, You, 2 hours ago"]] as const) {
+      await act(async () => root.render(null));
+      [card, did] = [opens, []];
+      await visit();
+      await press("Show controls");
+      await press("Versions");
+      assert.deepEqual([shown(), viewing()], [bare, [[name], [name]]]);
+    }
+    await choose("Version 4");
+    assert.deepEqual([page(), row("Version 4"), did], ["v4", undefined, ["ask v4", "versions"]]);
+  });
+
+  it("can be another one in the same page, and the way back does not lead through them", async () => {
+    await visit();
+    for (const [name, id] of [["Version 2", "v2"], ["Version 1", "v1"], ["Version 4", "v4"]] as const) {
+      await press(tag() ? `${tag()}. Versions` : "Show controls");
+      await choose(name);
+      await comes();
+      assert.equal(page(), id);
+    }
+    assert.deepEqual([tag(), phone.went], [undefined, []]);
+    await press("Show controls");
+    await press("Back");
+    assert.deepEqual(done(), ["leave"]);
+  });
+
+  it("stays on the screen if the other one does not open, which the page says", async () => {
+    versions = [...four, version(0, { number: undefined })];
+    for (const [name, id, words] of [["Version 2", "v2", "Couldn’t open version 2"], ["Version, ", "v0", "Couldn’t open that version"]] as const) for (const why of ["missing", "unreachable", "problem"] as const) {
+      refused = { [id]: why };
+      await visit();
+      const { made } = webView;
+      await press("Official · v3. Versions");
+      await choose(name);
+      assert.deepEqual([page(), webView.made, tag(), text().includes(words)], ["v3", made, "Official · v3", true]);
+      // Once is enough.
+      await press("Show controls");
+      await touch();
+      assert.ok(!text().includes(words));
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("is covered while the server is slow to say where the other one is, and there again if that does not open", async () => {
+    const covered = () => Boolean(document.querySelector("[aria-label='Title of a']"));
+    for (const why of ["unreachable", undefined] as const) {
+      refused = why ? { v2: why } : {};
+      await visit();
+      const { made } = webView;
+      await press("Official · v3. Versions");
+      const { promise, resolve } = Promise.withResolvers<void>();
+      slow = promise;
+      await choose("Version 2");
+      assert.deepEqual([covered(), shown(), page(), webView.made, text().includes("Couldn’t")], [true, [], "v3", made, false]);
+      await act(async () => { resolve(); await settled(); });
+      if (why) assert.deepEqual([covered(), shown(), page(), webView.made, text().includes("Couldn’t open version 2")], [false, bare, "v3", made, true]);
+      else {
+        assert.deepEqual([covered(), page()], [true, "v2"]);
+        await comes();
+        assert.deepEqual([covered(), tag()], [false, "Older · v2"]);
+      }
+      // Who leaves meanwhile hears nothing of the answer.
+      const late = Promise.withResolvers<void>();
+      slow = late.promise;
+      await press(`${tag()}. Versions`);
+      await choose("Version 1");
+      did = [];
+      await act(async () => root.render(null));
+      await act(async () => { late.resolve(); await settled(); });
+      assert.deepEqual([did, text()], [[], ""]);
+      slow = undefined;
+    }
+  });
+
+  it("cannot be chosen any more once a link in the page has led nowhere", async () => {
+    refused = { v2: "problem" };
+    await visit();
+    await press("Official · v3. Versions");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    slow = promise;
+    await act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never); await settled(); });
+    assert.equal(row("Version 2"), undefined);
+    await act(async () => { resolve(); await settled(); });
+    assert.match(text(), /This page isn’t here/);
+  });
+
+  it("does not stay covered if the page fails while the server is asked for another one, whose answer never comes", async () => {
+    await visit();
+    await press("Official · v3. Versions");
+    slow = new Promise(() => {});
+    await choose("Version 2");
+    slow = undefined;
+    await act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never); await settled(); });
+    await press("Go to the first page");
+    await comes();
+    assert.deepEqual([document.querySelector("[aria-label='Title of a']"), shown(), page()], [null, bare, "v3"]);
+  });
+
+  it("stays too if the other one needs the browser", async () => {
+    for (const name of ["db", "downloads"]) {
+      await act(async () => root.render(null));
+      [uses, did] = [{ v2: [name] }, []];
+      await visit();
+      await press("Official · v3. Versions");
+      await choose("Version 2");
+      assert.deepEqual([page(), done()], ["v3", ["browser https://team.example.test/s/a?version=v2"]], name);
+    }
+  });
+
+  it("is what the person shares and opens in the browser, and the plain link is for the newest", async () => {
+    const both = [version(4, { current: true, official: true })];
+    for (const [opens, all, link] of [[undefined, four, ""], ["v4", four, ""], ["v3", four, "?version=v3"], ["v2", four, "?version=v2"], ["v4", both, "?version=v4"], ["v3", "problem", "?version=v3"], [undefined, "problem", ""]] as const) {
+      [card, versions, did] = [opens, all as Version[], []];
+      await visit();
+      await press("Show controls");
+      await press("Share");
+      await press("Show controls");
+      await press("Open in browser");
+      assert.deepEqual(done(), [`share Title of a https://team.example.test/s/a${link}`, `browser https://team.example.test/s/a${link}`]);
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("can be looked up again after there was no answer, and an answer is not lost to a later error", async () => {
+    versions = "unreachable";
+    await visit();
+    await press("Show controls");
+    await press("Versions");
+    assert.match(text(), /Team can’t be reached/);
+    versions = "problem";
+    await press("Try again");
+    assert.match(text(), /The versions didn’t load/);
+    versions = four;
+    await press("Try again");
+    assert.ok(row("Version 1"));
+    versions = "unreachable";
+    await choose("Version 2");
+    await comes();
+    await act(settled);
+    assert.equal(tag(), "Older · v2");
+  });
+});
+
+describe("who can open an artifact", () => {
+  it("is a line in the menu that is true, or none", async () => {
+    for (const [said, own, line] of [["private", true, "Only you and invited people can open this"], ["private", false, "Only invited people can open this"], ["tenant", true, "Members of this workspace can open this"],
+      ["login", true, "Signed-in users can open this"], ["passcode", true, "Opens with a passcode"], ["anyone", true, "Anyone with the link can open this"], ["public", true, "Anyone can open this"], [undefined, true, undefined]] as const) {
+      [audience, opened] = [said, [{ ...artifact, own }]];
+      await visit();
+      await press("Show controls");
+      assert.equal(document.querySelector("nav h3, [role=menu] h3, h3")?.textContent, line);
+      await act(async () => root.render(null));
+    }
   });
 });

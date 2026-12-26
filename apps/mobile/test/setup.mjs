@@ -34,8 +34,11 @@ const Image = ({ source, onError }) => createElement("img", { src: source.uri, o
 /** What a screen reader can do with a card, by what it says of the card: the names on offer, and a way to choose one.
     The web version drops these. */
 globalThis.cardActions = {};
+/** What each button that marks a finger on it was given, by its name. On a phone one that goes with its tap does not hear the end. */
+globalThis.pressables = {};
 const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...props }) => {
   const name = props.accessibilityLabel;
+  if (props.onPressIn) pressables[name] = props;
   useLayoutEffect(() => {
     if (!offered) return;
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
@@ -67,7 +70,7 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
     globalThis.voiceOverBack = onAccessibilityEscape;
     return () => { delete globalThis.voiceOverBack; };
   }, [onAccessibilityEscape, props.collapsable]);
-  return createElement(web.View, props);
+  return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
 mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
 

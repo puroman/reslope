@@ -57,6 +57,8 @@ it("previews folder changes and moves, then rejects a stale confirmation", async
   const folderId = folder.id, path = scopes + "?folderId=" + folderId;
   const start = { folderId, enabled: true, policy: open };
   const initial = await call(headers, "GET", scopes);
+  // A lost ID must not share the whole library.
+  await call(headers, "POST", scopes, { ...start, folderId: "" }, 400);
   const [preview, saved] = await confirm(headers, scopes, start);
   expect(saved.scope).toMatchObject({ enabled: false, revision: preview.scope.revision });
   expect(preview.requiresConfirmation).toBe(true);

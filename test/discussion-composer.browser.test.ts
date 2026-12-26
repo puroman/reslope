@@ -553,6 +553,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(api.posted()).toMatchObject([{ body: "Hi! Ask @Ben today", mentions: [{ userId: "u-ben", label: "Ben", start: 8, end: 12 }] }]);
   });
 
+  it("keeps every letter of a name when the comments change under each key", async () => {
+    await open();
+    await page.evaluate(() => { document.addEventListener("keydown", () => window.dispatchEvent(new Event("redraw")), true); });
+    await write("Ask @be");
+    expect(await value()).toBe("Ask @be");
+    await page.waitForFunction(() => document.querySelectorAll('.comment-mention-menu [role="option"]').length === 1);
+  });
+
   it("looks for people again from the keyboard", async () => {
     await open();
     await write("Ask ");

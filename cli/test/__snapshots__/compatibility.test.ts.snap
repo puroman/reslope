@@ -1288,7 +1288,7 @@ Options:
                        on the version it shows. For the owner and people with
                        the role admin
   -h, --help           display help for command
-It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions somebody only with --mention. It has at most 10,000 characters. Reslope tells nobody else about a new thread. People see it when they look at the comments. Whoever you mention with --mention gets a notification in Reslope. Their name has to be in the text, as @name. --quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. It cannot do so for text that the page hides or keeps in a form or button, or after the first 100,000 characters. A folder needs --file for a picture or a PDF.",
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions somebody only with --mention. It has at most 10,000 characters. Reslope tells nobody else about a new thread. People see it when they look at the comments. Whoever you mention with --mention gets a notification in Reslope. Their name has to be in the text, as @name. --quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. The server does not see text that a script writes, and the website cannot mark text that a stylesheet hides or that comes after the first 100,000 characters. A folder needs --file for a picture or a PDF.",
   "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
 
 Exact original version, anchor, quoted context and independent source/edit
@@ -3379,6 +3379,7 @@ exports[`retains the journal name, fingerprint, operation keys and recovery resu
       "slug": "report",
       "url": "/s/report",
       "versionId": "v1",
+      "visibility": "private",
     },
   },
   "keys": [

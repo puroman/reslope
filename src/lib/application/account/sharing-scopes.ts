@@ -71,7 +71,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const { folderId, ...change } = z.object({ folderId: z.string().nullable() }).passthrough().parse(await request.json());
+    const { folderId, ...change } = z.object({ folderId: z.string().min(1).nullable() }).passthrough().parse(await request.json());
     return privateJson(await scopeChange(request, folderId, change));
   } catch (error) {
     return errorResponse(error);

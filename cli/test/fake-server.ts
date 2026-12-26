@@ -12,7 +12,7 @@ type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
 export const tokenId = (key: string) => createHash("sha256").update(key).digest("hex");
 /** `ended` is why the server does not accept the token any more. */
-type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired"; guest?: true };
+type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" | "token_not_admitted"; guest?: true };
 type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
@@ -118,6 +118,9 @@ const stored = (page: Page, files: Tree): Tree => page.kind === "document" ? { "
 /** The text of a page as the server keeps it for the search: a line for each block, and a space where any other tag was. */
 const extracted = (bytes: Uint8Array) => decode(bytes).replace(/<\/?(p|h1|title|div)\b[^>]*>/g, "\n").replace(/<[^>]+>/g, " ").replace(/ +/g, " ").replace(/ *\n+ */g, "\n").trim();
 
+/** What the website reads of a page: no gap at formatting, and no title of the tab or button. */
+const shown = (bytes: Uint8Array) => decode(bytes).replace(/<(title|button)\b[^>]*>.*?<\/\1>/gs, "").replace(/<\/?(b|a|sub)\b[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
 function read(page: Page, query: URLSearchParams, most: number) {
   const file = query.get("file"), at = /^text:file\/(.*)@(\d+)#[0-9a-f]{6}$/.exec(query.get("at") ?? "");
   const limit = Math.min(most, Number(query.get("max_chars") ?? 20_000));
@@ -158,7 +161,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -782,6 +785,10 @@ export class Library {
       const earlier = repeat();
       if (earlier) return json(detail(earlier.thread));
       const thread: FakeThread = { id: this.key("cth_"), slug: page.slug, scope: input.scope, anchor: input.anchor, status: "open", revision: 1, messages: [extras(message(), input.scope)] };
+      if (input.uniqueQuote) {
+        const text = shown(edition.files[input.anchor.filePath]), parts = text.split(input.anchor.quote.exact), count = parts.length - 1;
+        if (count !== 1) fail(422, "No single quote", { code: count ? "quote_not_unique" : "quote_not_found", count, places: parts.slice(1, 6).map((after, index) => parts[index].slice(-40) + input.anchor.quote.exact + after.slice(0, 40)) });
+      }
       const { quote } = input.anchor, plain = extracted(edition.files[input.anchor.filePath]).replace(/^Tab title\n/, "").replace(/\s/g, "");
       if (quote && plain.includes(quote.exact.replace(/\s/g, ""))) thread.excerpt = quote.exact;
       this.threads.push(thread);
@@ -1566,7 +1573,11 @@ export class Library {
     const given = creates && !auth && !sent ? this.key("anon_") : undefined;
     const reply = await this.route(request, url, identity, sent ?? given);
     if (given) reply.headers.append("set-cookie", `reslope_anon=${given}; Path=/; HttpOnly`);
-    if (key && request.method === "POST" && !url.pathname.includes("/comments") && reply.ok) this.receipts.set(key, await reply.clone().json());
+    if (key && request.method === "POST" && !url.pathname.includes("/comments") && reply.ok) {
+      const answer = await reply.clone().json(), page = this.sites.get(answer.slug);
+      // With a first publication, the access is saved too.
+      this.receipts.set(key, { ...page?.versions.length === 1 && { visibility: page.visibility }, ...answer });
+    }
     return reply;
   }
 }

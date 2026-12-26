@@ -15,6 +15,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY patches/ ./patches/
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
+COPY packages/artifact-host/package.json ./packages/artifact-host/
 COPY packages/client/package.json ./packages/client/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/core/package.json ./packages/core/
@@ -40,6 +41,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY patches/ ./patches/
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
+COPY packages/artifact-host/package.json ./packages/artifact-host/
 COPY packages/client/package.json ./packages/client/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/core/package.json ./packages/core/

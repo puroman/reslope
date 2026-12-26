@@ -55,6 +55,13 @@ so is text inside forms and hidden elements. Of a long selection the comment kee
 last words. PDFs above 40 MiB accept only `document` comments. A Word
 or PowerPoint comment points into the PDF made from it.
 
+A client that did not get the quote from a selection on the page can send `uniqueQuote: true` with a new `html` comment. The
+server then starts the thread only if the page has `anchor.quote.exact` exactly once, with the same capital letters and
+punctuation; any gap counts as one space. Otherwise it writes nothing and answers 422: `quote_not_found`, or `quote_not_unique`
+with the `count` and up to five `places`, each with the words around it. It reads the page as the reader does, without
+buttons, forms and hidden elements. It cannot see what a script writes, or what a stylesheet hides or moves to a line of its
+own, and it reads the first 2 MB of the file. Leave `prefix` and `suffix` empty: the reader compares them exactly.
+
 A comment belongs to the version it was written for. When its quoted text, or its place in an image or
 PDF, is still in a newer version, the reader shows the comment there too. If the text is gone, the reader
 says so, shows the original quote and offers to open the original version.
@@ -138,7 +145,16 @@ does. Messages count as read once they were visible in the open thread.
 
 Unsent text stays in the browser tab for up to seven days. It is stored per account and per discussion.
 A new comment you did not send has a dashed pin at its place and a row at the top of the list. When sending
-fails, the text stays in the box with a “Retry” button.
+fails, the text stays in the box with a “Try again” button.
+
+When the connection drops before the server answers, the comment may be saved already. Sending the same text
+again never posts it twice. Two rare cases need a hand:
+
+- If you choose another place for the text instead, the first comment can stay at the old place. Delete it there.
+- If the text went on as a separate edit and somebody changed the comment meanwhile, discard one of the two drafts.
+
+A discussion opens with its first 30 messages. A draft that edits a later one comes back when you load the later
+replies and choose “Edit” there.
 
 ## HTTP API
 

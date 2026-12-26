@@ -540,11 +540,11 @@ it("gates host writes separately, requires same-origin sessions and keeps agent 
   expect((await f.request(route, set("docs/live"), "", { ...page, authorization })).status).toBe(403);
   expect((await f.request("/write", set("docs/live"), "", { authorization })).status).toBe(400);
   expect((await f.request("/write", set("docs/live"), f.owner.cookie, page)).status).toBe(400);
-  const otherSession = await mintSession(new Request(origin), f.owner.user.id);
-  const otherCookie = otherSession.cookie.split(";")[0];
-  expect(await json(await f.request(route, set("docs/live"), otherCookie, page), 403))
+  const other = await account();
+  await putUserSiteRole(rbacQuery, f.site.id, other.user.id, "editor", null);
+  expect(await json(await f.request(route, set("docs/live"), other.cookie, page), 403))
     .toMatchObject({ code: "not_granted", refresh_binding: true });
-  const otherBinding = (await f.request(describe, undefined, otherCookie)).headers.get("x-artifact-data-page-write");
+  const otherBinding = (await f.request(describe, undefined, other.cookie)).headers.get("x-artifact-data-page-write");
   expect(otherBinding).toMatch(/^[a-f0-9]{64}$/);
   expect(otherBinding).not.toBe(binding);
   expect((await f.request(route, { ...set("docs/live"), if_version: 1 }, f.owner.cookie, page)).status).toBe(400);
@@ -558,6 +558,17 @@ it("gates host writes separately, requires same-origin sessions and keeps agent 
     .toMatchObject({ code: "invalid_argument" });
   expect(await json(await f.request("/read", { action: "get", path: "docs/live" })))
     .toMatchObject({ document: { data: { value: 1, other: true } } });
+});
+
+it("lets an open page write on after the same person's session was renewed, and repeats a write only once", async () => {
+  const f = await fixture(), at = `?version_id=${f.version.id}`;
+  const page = { "x-artifact-data-page-write": (await f.request(at)).headers.get("x-artifact-data-page-write")!, "idempotency-key": "before-renewal" };
+  const written = await json(await f.request("/write" + at, set("docs/live"), f.owner.cookie, page));
+  await rbacQuery("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2", [Date.now(), f.owner.user.id]);
+  const { cookie } = await mintSession(new Request(origin), f.owner.user.id), renewed = cookie.split(";")[0];
+  expect((await f.request("/write" + at, set("docs/live"), f.owner.cookie, page)).status).toBe(403);
+  expect(await json(await f.request("/write" + at, set("docs/live"), renewed, page))).toEqual(written);
+  expect((await f.request("/write" + at, set("docs/next"), renewed, { ...page, "idempotency-key": "after-renewal" })).status).toBe(200);
 });
 
 it("binds page writes to the served artifact and share and checks both versions' rules", async () => {
@@ -963,7 +974,9 @@ it("bounds actual body bytes and budgets writes by caller and by artifact", asyn
   vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "1");
   vi.stubEnv("RESLOPE_RATE_LIMIT_PER_MIN", "1");
   await json(await f.request("/write", set("docs/one")));
-  expect(await json(await f.request("/write", set("docs/two")), 429)).toMatchObject({ code: "resource_exhausted" });
+  const limited = await f.request("/write", set("docs/two"));
+  expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(await json(limited, 429)).toMatchObject({ code: "resource_exhausted" });
   for (let i = 0; i < 4; i++) {
     const editor = await account();
     await putUserSiteRole(rbacQuery, f.site.id, editor.user.id, "editor", null);

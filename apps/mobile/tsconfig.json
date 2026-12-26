@@ -7,5 +7,5 @@
     "types": ["node"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "test/globals.d.ts", "test/**/*.tsx"]
+  "include": ["frame/**/*.ts", "src/**/*.ts", "src/**/*.tsx", "test/globals.d.ts", "test/**/*.tsx"]
 }

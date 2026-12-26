@@ -196,6 +196,16 @@ for (const command of ["publish", "update"] as const) {
       expect(versions()).toHaveLength(count);
     });
 
+  if (command === "publish") for (const access of [true, false])
+    it("publish" + (access ? " --visibility" : "") + " on another machine never takes an update for its own publication", async ({ dir, server }) => {
+      const { repeat, versions, count } = await interrupted(dir, server, command, { arrives: false, access });
+      forget(dir);
+      server.state.uploads.clear();
+      const refused = await repeat(between(noAnswer, operation({ status: "completed", result: { slug: "ebb", versionId: "ver_other", url: "/s/ebb" } })));
+      expect(refused).toMatchObject({ code: 4, value: undefined, error: { code: "idempotency_conflict", message: expect.stringContaining("already used to update ebb. This attempt published nothing") } });
+      expect(versions()).toHaveLength(count - 1);
+    });
+
   it(command + " on another machine does not trust a 404 that is not the server's own", async ({ dir, server }) => {
     const { repeat, versions, count } = await interrupted(dir, server, command, { arrives: false });
     forget(dir);
@@ -311,8 +321,8 @@ it("says that the server lost the result of a publication it confirmed", async (
 it("says when nobody knows whether the description was saved", async ({ dir, server }) => {
   const { repeat, page, versions } = await interrupted(dir, server, "publish", { arrives: true, extra: ["--description", "Low tide"] });
   expect((await repeat()).code).toBe(0);
-  // The server's operation status has the content only.
-  const { slug, title, kind } = page(), result = { slug, title, kind, url: "/s/" + slug, versionId: versions()[0] };
+  // The operation status has the content, with the access from before it was set.
+  const { slug, title, kind } = page(), result = { slug, title, kind, url: "/s/" + slug, versionId: versions()[0], visibility: "private" };
   const found = await repeat(between(noAnswer, operation({ status: "completed", expiresAt: 9, result })));
   expect(found).toMatchObject({ code: 5, value: { access: "team" }, error: { message: expect.stringMatching(/not known whether the description was saved/), next: expect.stringMatching(new RegExp(` info ${slug}$`)) } });
   expect(found.error.message).not.toMatch(/rerun/i);
