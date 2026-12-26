@@ -641,6 +641,25 @@ describe("a new comment", () => {
     assert.notEqual(sent[1]!.id, sent[0]!.id);
   });
 
+  it("is brought into sight at the top of the list, which a reply and one that was not sent are not", async () => {
+    let fails = true;
+    await open(creating(async (sample, ...given) => { if (fails) throw refusal(500); return sample.create(...given); }).server);
+    const above: Element[] = [], top = () => above.some(each => each.scrollTop === 0);
+    for (let each = row("Jonas Weber")?.parentElement; each; each = each.parentElement) above.push(each);
+    for (const each of above) each.scrollTop = 300;
+    await type("Ship it");
+    await press(button("Send"));
+    assert.equal(top(), false);
+    await press(row("Priya Nair"));
+    await type("Yes");
+    await press(button("Send"));
+    await press(button("Back to comments"));
+    assert.equal(top(), false);
+    fails = false;
+    await press(button("Send"));
+    assert.equal(top(), true);
+  });
+
   it("is kept apart from every reply, also after the artifact was left", async () => {
     const { server } = creating();
     await open(server);
