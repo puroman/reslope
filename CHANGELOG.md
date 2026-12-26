@@ -2,6 +2,59 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.3.12 (2026-12-26)
+
+Links inside PDF, Word and PowerPoint files work. What you save goes to the account you opened the page with, a published version no longer changes afterwards, and the web app is easier to use with large text and with the keyboard.
+
+### Added
+
+- **Links inside a PDF work.** A link to another page goes there, and a link to a website asks before it opens in a new tab. The whole link takes the tap, on Android too. This also covers Word and PowerPoint files, and documents published earlier.
+- **Comment on an artifact and reply to comments in the unreleased phone app.** Type @ to name somebody. What you have not sent yet stays on the phone and is there again when you come back.
+
+### Changed
+
+- **The unreleased phone app opens every artifact itself.** Artifacts that use connectors or offer downloads no longer go to the browser, and you can refresh a connector's data from the page. The browser opens only when you tap **Open in browser**. On an older server an artifact opens without its shared data and says so. ([details](docs/PHONE.md))
+
+### Fixed
+
+- **What you save goes to the account you opened the page with.** If you signed in as somebody else in another tab, an upload or a change in the old tab could be saved for the new account. It is now refused, and the page loads again for the account that is signed in.
+- **Two tabs can no longer undo each other's choice of who can open new artifacts,** not even at the same moment. `PUT /api/v1/me/sharing/preferences` takes the `revision` you read as `expectedRevision`. ([details](docs/API.md#choose-a-sharing-default))
+- **An address that moves to another account takes its access along.** If this happened just while someone added a member, created a workspace or gave an artifact to a new owner by address, the old account got the access. ([#647](https://github.com/puroman/reslope/pull/647))
+- **A published version no longer gets a file afterwards.** If a tool finished an upload in parts while one of its files was still on its way to storage, the file landed in the version that was already published, and the size limit did not count it. Such an upload now stays open and names the file it waits for.
+- **An edit no longer drops files.** An upload in parts could give an artifact that is a single page more files, and the next edit then kept only the page. Now every edit keeps the other files.
+- **A comment tells only the people whose names are in it.** After you changed @Ann to @Anna by hand, Ann was still told. Choosing Anna in place of Ann kept the comment from being sent.
+- **A comment you erased is not posted.** If a comment got no answer from the server and you emptied the field and wrote something else, the erased text went out first.
+- **The page no longer reloads for ever** when the server's answers disagree about who is signed in. It says so and offers another try.
+- **Return goes back to the page you were opening.** After a comment on a page that was still loading and then one on an older version, "Return to current version" opened the first page.
+- **The keyboard stays in the comments.** When an open comment went away by itself, the next Tab started outside the panel.
+- **A screen that fails says so in plain words.** A fault while a screen was drawn left a white page with the browser's error and file names. Now it is the page "Could not load this page" with "Try again".
+- **A deleted comment's pin goes at once.** Readers who had the artifact open still saw its text on the pin for up to 20 seconds, or longer without a connection.
+- **Links between artifacts stay in the unreleased desktop app.** A link to an artifact of another server in your list opens there, not in the browser. A link that asks for a new tab, such as one in a comment, opens in the app, where nothing happened before. ([details](apps/desktop/README.md))
+- **Load more with the keyboard.** In the notifications, the comments and the replies, the keyboard goes on with the first new entry.
+- **Versions with the keyboard.** Tab stays inside the list of versions, and no longer stops at a place that cannot be seen.
+- "Skip to content" shows above an open artifact.
+- **Back to collection** returns to the search and the folder you came from.
+- **Share** on a link that was withdrawn says so, and no longer copies it.
+- A broken answer about the likes no longer looks like zero likes: the button offers to load them again.
+- **Large text on a phone.** With text twice as large, the bell and the menu under your picture stay on the screen in the library, and the title stays readable. The buttons move below it.
+- **Turning a phone with a menu open** no longer makes the whole page small.
+- **Comments on a phone:** the lower edge of "Add comment", "Search" and "List options" no longer opens the tab below them.
+- **The Back circle** in an open artifact grows with the text, so its arrow no longer hangs out of it.
+- **A phone 320 px wide shows the whole word "Public"** to a visitor. The button beside it now says "Sign in" there.
+- **Old versions in S3 history stay usable when you lower `MAX_FILE_BYTES`.** Restoring, editing, downloading or copying one with a larger file was refused with 400. The limit still applies to every new file.
+- **A very large page can become small again.** A page over the request limit is stored as a folder with one file, and a pasted page or a single HTML file was refused as its next version. It is accepted now and keeps the file name, so links still open. ([details](docs/API.md))
+- **Links in a PDF** to a page that the file does not have are no longer shown as links.
+- **The public list opens faster on a server with many public artifacts.** It asked the database several questions about every artifact; now it asks the same few however many there are.
+- **The menu for who can open a link fits a small phone.** On a screen 320 px wide it stuck out by 5 px and the page could be moved sideways.
+- **Upload a new version of a large page.** The button for the next version now also takes an HTML file when the artifact is one page that was too large for a single request.
+- **Uploads never guess who can open the page.** If the server's answer about the access cannot be read, the upload waits and offers another try.
+- **A double tap on Upload** no longer closes the notice that says why the upload failed, or presses what appears in its place.
+- **The account menu works with the arrow keys** and closes when the focus leaves it, like every other menu.
+- **A comment that cannot take another picture says why.** Too many pictures wait in comments that were not sent; it used to say only that the upload failed.
+- **Turning the phone with the menu of an artifact open** no longer leaves a strip at the right in Chrome.
+- **A new version that was refused because access had changed** no longer stays in the list of failed uploads.
+- **Pages without shared data no longer ask the server for it.**
+
 ## 0.3.11 (2026-12-26)
 
 Uploads now open only to the people named in the question before them, also when access changes at the same moment. The old command names of the command line stop working and name their replacement.

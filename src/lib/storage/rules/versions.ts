@@ -76,6 +76,11 @@ export class Versions {
   async writeFileToVersion(site: string, version: string, path: string, bytes: Uint8Array) {
     const max = this.settings.limits.maxFileBytes;
     if (bytes.length > max) throw new BadRequestError(`file too large: ${path} (${bytes.length} bytes > ${max})`);
+    await this.writeStoredFile(site, version, path, bytes);
+  }
+
+  /** For bytes the server holds already. The operator may have lowered the limit for uploads since. */
+  async writeStoredFile(site: string, version: string, path: string, bytes: Uint8Array) {
     try {
       await this.io.put(this.key(site, version, path), bytes, { cache: true });
     } catch (error) {

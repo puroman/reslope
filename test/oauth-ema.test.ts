@@ -9,6 +9,7 @@ import { POST as mcp } from "@/lib/mcp/transport";
 import { disableUser } from "@/lib/admin";
 import { isClaudeIssuerUrl } from "@/lib/config";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
+import * as accounts from "@/lib/db-accounts";
 import { getOauthToken, getUser, getUserByVerifiedEmail, upsertUser } from "@/lib/db-accounts";
 import { getSite } from "@/lib/db-sites";
 import { sha256hex } from "@/lib/crypto";
@@ -165,6 +166,29 @@ describe("signing in", () => {
     expect(later.id).toBe(created);
     const again = await grant(await assertion({ claims: { email: at("new"), sub: `s-new-${run}` } }));
     expect((await getOauthToken(sha256hex(String(again.body.access_token))))!.userId).toBe(created);
+  });
+
+  it("issues no token for an account after the address has left it", async () => {
+    const account = { authProvider: "oidc", providerSubject: `google-m-${run}`, emailVerified: true } as const;
+    const { id } = await upsertUser({ ...account, email: at("moving") });
+    const real = accounts.getUserByVerifiedEmail;
+    let lookedUp!: () => void;
+    const lookup = new Promise<void>(resolve => { lookedUp = resolve; });
+    // Started out here, so it is a request of its own. It moves the address as soon as the lookup has found it.
+    const move = (async () => {
+      await lookup;
+      await upsertUser({ ...account, email: at("moved") });
+      return rbacQuery("SELECT id FROM oauth_tokens WHERE user_id=$1", [id]);
+    })();
+    vi.spyOn(accounts, "getUserByVerifiedEmail").mockImplementationOnce(async (...args) => {
+      const user = await real(...args);
+      lookedUp();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return user;
+    });
+    const res = await grant(await assertion({ claims: { email: at("moving") } }));
+    expect((await getOauthToken(sha256hex(String(res.body.access_token))))!.userId).toBe(id);
+    expect(await move, "tokens that existed when the address moved").toHaveLength(1);
   });
 
   it("does not match an unverified address", async () => {
