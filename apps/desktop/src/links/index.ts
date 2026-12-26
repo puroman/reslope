@@ -7,7 +7,7 @@ import type { Published } from "@reslope/ui/upload/core/publish";
 import { UploadProblem } from "@reslope/ui/upload/core/problem";
 import { replaceFile } from "../store";
 import { contentOf, history, readSite, type Artifact, type Ask, type Version } from "./content";
-import { jobResult, publish, type Creation } from "./publish";
+import { classifyRefusal, jobResult, publish, type Creation } from "./publish";
 
 export interface Account { baseUrl: string; accountId: string }
 export interface Target extends Account { here: string }
@@ -254,7 +254,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         throw new LibraryFailure("Library request failed", { cause });
       }
     };
-    let version: Version | undefined;
+    let version: Version | undefined, outgoing: number[] | undefined;
     let retry: Awaited<ReturnType<typeof settle>>;
     async function transfer(site: Artifact, next: Version, pending: Transfer,
       destination?: { slug: string; expected: string }, kindThere?: Artifact["kind"]) {
@@ -271,6 +271,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         record.creating = last && last.to === pending.to && last.here === pending.here && last.there === pending.there
           ? creating : creation(site, pending.to);
       }
+      outgoing = to === server ? content.files.map(({ file }) => file.size) : undefined;
       const result = await publish(to, accountId, { content, capabilities, version: destination, title: record.creating?.metadata.title },
         record.creating, async job => {
           record.pending = { ...pending, signature, job };
@@ -293,6 +294,11 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       let remote: Artifact | undefined;
       if (link.pair) {
         remote = await check(record, versions, server, mac);
+        // Keep choices while retrying one replacement, never across a change of destination.
+        if ((link.state === "gone-there") !== (existing?.link.state === "gone-there")) {
+          delete record.refused;
+          delete record.skipped;
+        }
         if (move === "first" && link.state === "gone-there") {
           // Save this state first. If the replacement stops and access returns, Send must not reach the old artifact.
           await persist();
@@ -335,14 +341,11 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       const site = await readSite(mac, here);
       // Only a missing local pair leaves the number of unsent versions unknown.
       const count = link.pair ? link.notSent ?? 1 : record.skipped ? versions.findIndex(v => v.id === record.skipped) : versions.length;
+      if (count < 0) { state(link, -1, false); return finish(); }
       const queue = versions.slice(0, count).reverse();
-      if (count < 0) {
-        state(link, -1, false);
-        return finish();
-      }
       if (!link.pair) { link.state = "not-sent"; link.notSent = count; }
       if (skip !== undefined) {
-        if (queue.length < 2 || queue[0].id !== skip || record.pending) return finish();
+        if (skip !== record.refused || queue.length < 2 || queue[0].id !== skip || record.pending) return finish();
         queue.shift();
         if (link.pair) link.pair.here = skip;
         else record.skipped = skip;
@@ -382,12 +385,17 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
               delete record.pending.job;
               await settle(record, record.pending.to ? mac : server, signal);
             }
-            if (!version && pending && !pending.to) version = (await history(mac, here)).find(v => v.id === pending.here);
             delete record.pending;
             delete record.creating;
-            if (pending ? !pending.to : move === "send" || move === "first" || move === "keep") {
+            // Only a job recovered on restart needs its direction and version from the journal.
+            if (!version && pending && !pending.to) {
+              version = (await history(mac, here)).find(v => v.id === pending.here);
+              outgoing = [];
+            }
+            if (outgoing && version) {
               delete record.refused;
-              if ("reason" in error && version) {
+              await classifyRefusal(server, error, version, outgoing);
+              if ("reason" in error) {
                 Object.assign(error, { id: version.id });
                 if (error.reason === "too-large") record.refused = version.id;
               }
