@@ -120,6 +120,9 @@ function readerDetails(data: ArtifactMetadata["details"]): ArtifactMetadata["det
   };
 }
 
+const usedCapabilities = (uses: unknown): { uses?: string[] } =>
+  Array.isArray(uses) && uses.every(name => typeof name === "string") ? { uses } : {};
+
 function readerVisit(visit: ArtifactMetadata["visit"], versionId: string): ArtifactMetadata["visit"] {
   if (!visit || typeof visit.entry !== "string" || !Number.isSafeInteger(visit.versionCount) || visit.versionCount < 1 ||
     !Number.isFinite(visit.createdAt) || !Number.isFinite(visit.updatedAt)) return;
@@ -304,7 +307,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const scope = discussion && readerDiscussion(data.discussion, true);
       const status = artifactStatusSchema.safeParse(data.status).data;
       return { kind: "read", slug, title, description, artifactKind, mode, version: { id: data.version.id }, publicCard,
-        ...(status && { status }),
+        ...(status && { status }), ...usedCapabilities(data.uses),
         ...(publicCard && typeof data.cardImageKey === "string" ? { cardImageKey: data.cardImageKey } : {}),
         ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}) };
     },
@@ -325,7 +328,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
           typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
           (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
       return { url: opens.href, versionId, binding: data.binding, expiresAt,
-        ...(Array.isArray(data.uses) && data.uses.every(name => typeof name === "string") ? { uses: data.uses } : {}) };
+        ...usedCapabilities(data.uses) };
     },
 
     async artifact(slug: string, { version, readerHeaders, controls, ...options }: BrowserRequestOptions & {
@@ -366,7 +369,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ? { description: data.publicCard.description, imageKey: data.publicCard.imageKey } : undefined;
       const status = artifactStatusSchema.safeParse(data.status).data;
       return { slug, title: data.title, description: data.description, kind: data.kind, version: { id: data.version.id },
-        ...(status && { status }),
+        ...(status && { status }), ...(controls === "reader" && usedCapabilities(data.uses)),
         ...(publicCard ? { publicCard } : {}),
         ...(details ? { details } : {}), ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}),
         ...(controls === "reader" && data.liveSetup === true ? { liveSetup: true as const } : {}),

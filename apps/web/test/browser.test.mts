@@ -560,6 +560,25 @@ test("mobile artifacts fill the canvas while reader controls respect safe insets
   }
 });
 
+test("turning the phone with a menu open keeps the width of the page", async t => {
+  const api = await startFixtureApi(t, { readerFixture: true });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  const page = await browser.newPage();
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: new URL(api.apiUrl).hostname });
+  await page.setViewport({ width: 874, height: 402, isMobile: true, hasTouch: true });
+  await page.goto(api.apiUrl + "/s/q3");
+  await revealReader(page);
+  await page.locator('#reader-tools [aria-label="More"]').click();
+  await page.waitForSelector(readerMenu, { visible: true });
+  await page.setViewport({ width: 375, height: 667, isMobile: true, hasTouch: true });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  // Positioned in the page, the wide menu of an owner makes Chrome zoom out.
+  assert.equal(await page.$eval(readerMenu, menu => getComputedStyle(menu.closest("[data-side]:not([role=menu])")!).position), "fixed");
+  assert.deepEqual(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), [375, 375]);
+});
+
 test("the reader dot snaps, persists and reopens activity without resizing the idle canvas", async t => {
   const api = await startFixtureApi(t, { readerFixture: true });
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
