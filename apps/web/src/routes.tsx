@@ -1,7 +1,9 @@
 import { meRedirectTarget } from "@reslope/ui/me-redirect";
 import { redirect, type LoaderFunction, type LoaderFunctionArgs, type RouteObject } from "react-router";
-import { Shell } from "./shell";
+import { Crashed, Shell } from "./shell";
 import type { PageName } from "./presentation";
+
+const screen = { Component: Shell, ErrorBoundary: Crashed };
 
 export type Load = (request: Request, page: PageName, identifier?: string, file?: string) => ReturnType<LoaderFunction>;
 
@@ -39,20 +41,20 @@ export function routes(load: Load): RouteObject[] {
   return [
     ...retiredRoutes,
     // Administration moved to the command line. People still have links to its pages.
-    { id: "admin", path: "/admin/*", caseSensitive: true, loader: loader("administration"), Component: Shell },
-    { id: "tenants", path: "/tenants", caseSensitive: true, loader: loader("administration"), Component: Shell },
-    { id: "authorization", path: "/authorization", caseSensitive: true, loader: loader("administration"), Component: Shell },
+    { id: "admin", path: "/admin/*", caseSensitive: true, loader: loader("administration"), ...screen },
+    { id: "tenants", path: "/tenants", caseSensitive: true, loader: loader("administration"), ...screen },
+    { id: "authorization", path: "/authorization", caseSensitive: true, loader: loader("administration"), ...screen },
     { id: "me", path: "/me", caseSensitive: true, loader: ({ request }) => redirect(meRedirectTarget(new URL(request.url).searchParams), 307) },
-    { id: "home", index: true, loader: loader("home"), Component: Shell },
-    { id: "authorize", path: "/oauth/authorize", caseSensitive: true, loader: loader("authorize"), Component: Shell },
-    { id: "activate", path: "/activate", caseSensitive: true, loader: loader("activate"), Component: Shell },
-    { id: "account", path: "/account", caseSensitive: true, loader: loader("account"), Component: Shell },
-    { id: "notification-target", path: "/notifications/:id", caseSensitive: true, Component: Shell,
+    { id: "home", index: true, loader: loader("home"), ...screen },
+    { id: "authorize", path: "/oauth/authorize", caseSensitive: true, loader: loader("authorize"), ...screen },
+    { id: "activate", path: "/activate", caseSensitive: true, loader: loader("activate"), ...screen },
+    { id: "account", path: "/account", caseSensitive: true, loader: loader("account"), ...screen },
+    { id: "notification-target", path: "/notifications/:id", caseSensitive: true, ...screen,
       loader: ({ request, params }) => load(request, "notification-target", params.id) },
-    { id: "agent-setup", path: "/for-agents", caseSensitive: true, loader: loader("agent-setup"), Component: Shell },
-    { id: "agent-reference", path: "/for-agents/reference", caseSensitive: true, loader: loader("agent-reference"), Component: Shell },
-    { id: "collection", path: "/c/:token", caseSensitive: true, loader: loader("collection"), Component: Shell },
-    { id: "share", path: "/v/:token", caseSensitive: true, loader: loader("share"), Component: Shell },
+    { id: "agent-setup", path: "/for-agents", caseSensitive: true, loader: loader("agent-setup"), ...screen },
+    { id: "agent-reference", path: "/for-agents/reference", caseSensitive: true, loader: loader("agent-reference"), ...screen },
+    { id: "collection", path: "/c/:token", caseSensitive: true, loader: loader("collection"), ...screen },
+    { id: "share", path: "/v/:token", caseSensitive: true, loader: loader("share"), ...screen },
     { id: "comments", path: "/s/:slug/comments", caseSensitive: true, loader: ({ request, params }) => {
       const thread = new URL(request.url).searchParams.get("thread");
       const query = new URLSearchParams({ comments: "all" });
@@ -61,7 +63,7 @@ export function routes(load: Load): RouteObject[] {
     } },
     { id: "artifact", path: "/s/:slug/*", caseSensitive: true, loader: ({ request, params }) => {
       return load(request, "artifact", params.slug, params["*"]);
-    }, Component: Shell },
-    { id: "not-found", path: "*", loader: loader("not-found"), Component: Shell },
+    }, ...screen },
+    { id: "not-found", path: "*", loader: loader("not-found"), ...screen },
   ];
 }
