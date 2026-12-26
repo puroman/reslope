@@ -5,6 +5,7 @@ import { config, dataLimits, limits } from "../config";
 import { sha256hex } from "../crypto";
 import { getPublishToken, getUser } from "../db-accounts";
 import { scopeList } from "../delegation/token-scopes";
+import { presentsToken } from "../publish-token";
 import { resolveSession } from "../session";
 import { autoLoginAllowed } from "../session/preferences";
 
@@ -22,7 +23,7 @@ async function profile(request: Request, powers: boolean) {
   const account = session && await getUser(session.userId);
   if (!account) {
     if (session) return { user: null, ...features };
-    const autoLogin = oidcEnabled && !operator && !request.headers.has("authorization") && autoLoginAllowed(request);
+    const autoLogin = oidcEnabled && !operator && !presentsToken(request) && autoLoginAllowed(request);
     return { user: null, ...features, autoLogin };
   }
   const { id, email, displayName, avatarUrl } = account;

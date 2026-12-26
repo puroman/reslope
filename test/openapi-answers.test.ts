@@ -333,6 +333,7 @@ it("answers of comment lists, changes, images and likes match their description"
   const choices = await call("GET", list + "/options", [slug], { as });
   expect([choices.versions.length, choices.shares.length, choices.authors.length]).toEqual([1, 1, 1]);
   expect((await call("GET", list + "/overview", [slug], { as, query: here })).items).toHaveLength(1);
+  await call("GET", list + "/overview", [slug], { as, status: 400 });
   await call("GET", list + "/overview", [slug], { as, query: here + "&aggregate=true&history=true", status: 400 });
   await call("GET", list + "/permissions", [slug], { as, query: here });
   await call("GET", list + "/permissions", [slug], { as: stranger, query: here, status: 404 });

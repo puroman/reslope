@@ -2,6 +2,7 @@ import { DATA_BATCH_MAX_BYTES } from "@reslope/contracts/artifact-data";
 import { z } from "zod";
 import { ensureAnonId } from "@/lib/anon";
 import { errorResponse, json, privateJson, readBodyWithinUploadLimit, readOptionalJson } from "@/lib/api-http";
+import { recordSourceTaken } from "@/lib/application/source-export";
 import { projectStatus } from "@/lib/artifact-status";
 import { apiAuditContext } from "@/lib/audit";
 import { assertCanCreate, assertPresentedBearerAlive, EditForbiddenError } from "@/lib/auth";
@@ -104,6 +105,7 @@ export const POST = answer(async (request, slug) => {
   const source = site && await readableForkVersion(request, site, session, input.source_version_id);
   if (!site || !source) return json(SITE_MISSING, 404);
   await assertMutationOrigin(request, site);
+  await recordSourceTaken(request, site, session);
 
   const { anonId, cookie } = ensureAnonId(request);
   const actor = resolveActor({ ...resolveViewer(request, session), anonId });
