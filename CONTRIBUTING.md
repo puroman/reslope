@@ -97,7 +97,8 @@ bun run --cwd cli test
 make test-pg
 ```
 
-Set `E2E_CHROME` to the Chrome executable for browser and image checks.
+Set `E2E_CHROME` to the Chrome executable for browser and image checks. For a change to the web app, the shared client or
+an answer of the API, also run `bun run test:clients`: [full-stack tests](test/migration/multi-client/README.md) of the real API, web app and CLI.
 
 For a change to a phone screen of the web app, also run a few of them in Safari's engine. `bunx playwright-core@1.66.1 install webkit`
 gets it, and `E2E_WEBKIT` is the path of its `pw_run.sh`:
