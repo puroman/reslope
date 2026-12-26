@@ -338,6 +338,46 @@ describe("a reply", () => {
     assert.deepEqual(sample.drafts("alex", "report").read(), []);
   });
 
+  it("is not there again after a second visit that only looked at it, while it was on its way", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>(), { server, sample } = answering(async (all, ...given) => { await promise; return all.send(...given); });
+    await open(server);
+    await press(row("Priya Nair"));
+    await type("Yes");
+    await press(button("Send"));
+    await leave();
+    await open(server);
+    await press(row("Priya Nair"));
+    await press(button("Back to comments"));
+    resolve();
+    await settle();
+    await leave();
+    assert.deepEqual(sample.drafts("alex", "report").read(), []);
+  });
+
+  it("is a reply of its own after a new wording of the last one was erased", async () => {
+    let step = 0;
+    const { server, sent, sample } = answering(async (all, target, text, id) => {
+      step++;
+      if (step === 2) return (await all.thread("split")).messages.items.at(-1)!;
+      if (step === 3) throw new Error("No route");
+      const message = await all.send(target, text, id);
+      if (step === 1) throw new Error("No answer");
+      return message;
+    });
+    await open(server);
+    await press(row("Priya Nair"));
+    await type("First");
+    await press(button("Send"));
+    await type("First, on Friday");
+    await press(button("Send"));
+    await type("");
+    assert.doesNotMatch(sheet(), /Not sent/);
+    await type("Second");
+    await press(button("Send"));
+    assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["reply First", "reply First", "edit First, on Friday", "reply Second"]);
+    assert.deepEqual((await sample.thread("split")).messages.items.slice(3).map(({ content }) => content.state === "visible" && content.body), ["First", "Second"]);
+  });
+
   it("belongs to the thread that is open, also if two were tapped in the same moment", async () => {
     await open(sampleComments());
     await press(row("Priya Nair"));
@@ -538,7 +578,37 @@ describe("somebody named in a reply", () => {
     assert.deepEqual([offered(), /Not sent/.test(sheet())], [[], false]);
     await type("@bo");
     await settle(200);
-    await act(async () => answers.bo!.resolve([{ userId: "bo", label: "Bo" }]));
+    await act(async () => answers.bo!.resolve([{ userId: "bo", label: "Bo" }, { userId: "bob", label: "Bob" }]));
+    await type("@bob");
+    await settle(200);
+    assert.deepEqual(offered(), ["Bob"]);
+    await act(async () => answers.bob!.reject(new Error("No route")));
+    assert.deepEqual(offered(), []);
+    await type("@b2");
+    await settle(200);
+    await act(async () => answers.b2!.resolve([{ userId: "bo", label: "Bo" }]));
     assert.deepEqual(offered(), ["Bo"]);
+  });
+
+  it("is not asked for by somebody who is signed out: all comments go", async () => {
+    await open(naming(async () => { throw refusal(401); }).server);
+    await press(row("Priya Nair"));
+    await type("@J");
+    await settle(200);
+    assert.match(sheet(), /You can’t read these comments/);
+  });
+
+  it("has to be chosen again under another name, and the reply says so", async () => {
+    const { server, sent } = answering((sample, ...given) => given[1].mentions.length ? Promise.reject(refusal(400)) : sample.send(...given));
+    await open(server);
+    await press(row("Priya Nair"));
+    await type("@Jo");
+    await settle(200);
+    await press(button("Mention Jonas Weber"));
+    await press(button("Send"));
+    assert.match(sheet(), /Not sent\. Somebody you named has another name now or can’t be named here\./);
+    await type("Jonas?");
+    await press(button("Send"));
+    assert.deepEqual([sent.length, sent[0]!.id === sent[1]!.id, field()!.value], [2, false, ""]);
   });
 });
