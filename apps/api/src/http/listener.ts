@@ -5,6 +5,7 @@ import { errorResponse, privateJson } from "@/lib/api-http";
 import { assertPresentedBearerAlive, assertTokenNotEnded } from "@/lib/auth";
 import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
+import { presentsToken } from "@/lib/publish-token";
 import { resolveSession } from "@/lib/session";
 import { AuthError, TokenRejectedError } from "@/lib/sign-in/errors";
 import { Hono } from "hono";
@@ -50,8 +51,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   app.use(async (c, next) => {
     const request = c.req.raw, { headers, method } = request, account = headers.get(ACCOUNT_HEADER);
     if (account === null || !c.req.path.startsWith(basePath + "/api/v1/")) return next();
-    // Only a token names an account. A browser also sends the password of a proxy in front of the server along.
-    if (/^bearer\b/i.test(headers.get("authorization") ?? "") && requestCookies(request).hasSession) {
+    if (presentsToken(request) && requestCookies(request).hasSession) {
       return misplaced(`Send a token or a session cookie with ${ACCOUNT_HEADER}, not both.`, "two_credentials");
     }
     const refusal = () => resolveSession(request, { readOnly: true }).then(() => null, error => error instanceof AuthError
