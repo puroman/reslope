@@ -1,4 +1,4 @@
-import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, LucideProvider, Menu, MenuItem, NativeDialog, Popover, Separator } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, LucideProvider, Menu, MenuItem, NativeDialog, Popover, PopoverClose, Separator } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
@@ -54,9 +54,9 @@ const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--
   "max-sm:[:root:has(.comment-selection:not(.comment-history-banner))_&]:hidden",
   "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button]:hover:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
 /* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */
-const popup = { side: "top", align: "end", sideOffset: 8, positionMethod: "fixed" } as const; // Positioned in the page, an open one widens it when the phone is turned.
+const popup = { side: "top", align: "end", sideOffset: 8 } as const;
 const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
-const backClass = "size-10 rounded-full hover:bg-foreground/7 max-sm:size-11 [&>svg]:size-5";
+const backClass = "size-10 sm:w-10 rounded-full hover:bg-foreground/7 max-sm:size-11 [&>svg]:size-5";
 const noteClass = "text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4";
 const comparisonClass = "reader-comparison fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-muted p-0 text-foreground open:flex";
 
@@ -268,6 +268,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const tracker = artifact.visit && <RecentTracker {...artifact.visit} slug={slug} title={title} kind={artifact.kind}
     shareToken={shareToken} versionId={rememberedVersion} />;
   const collectionHref = collection ? path(`/c/${encodeURIComponent(collection)}`) : undefined;
+  // The way back knows what was searched for there.
+  const backHref = collectionHref && previousHref.split("?")[0] !== collectionHref ? collectionHref : previousHref;
   const { status } = artifact;
   const list = useVersions(slug, version.id, surface === "versions" || (!isLive && status?.selected?.role !== "latest"), shareToken);
   const latest = list.fresh?.versions.find(({ id }) => id === list.fresh?.currentVersionId);
@@ -288,7 +290,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const level = independentShare?.label ?? tableAccessLabel({ access, audience: details?.audience }, t, audienceText.label);
   const refresh = () => { void revalidate(); };
   const returnLabel = t(collectionHref ? "Back to collection" : "Back to previous page");
-  const back = <ButtonLink variant="ghost" iconOnly className={backClass} href={collectionHref ?? previousHref} data-viewer-return aria-label={returnLabel} title={returnLabel}><ArrowLeft /></ButtonLink>;
+  const back = <ButtonLink variant="ghost" iconOnly className={backClass} href={backHref} data-viewer-return aria-label={returnLabel} title={returnLabel}><ArrowLeft /></ButtonLink>;
   const shareName = level ? t(independentShare ? "Share. {level}" : "Share. Who can open it: {level}", { level }) : t("Share");
   const pick = (next: Surface) => () => setSurface(next);
   /** What closes late takes only itself away, not what the reader opened since. */
@@ -350,7 +352,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...popup} anchor={tools} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
-          <Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => setSurface(undefined)}><X /></Button></div>
+          <PopoverClose render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}><X /></PopoverClose></div>
         {versionList}
       </Popover>}
     {livePanel && <ReaderLivePanel key={slug} slug={slug} title={title} viewerId={discussion?.userId ?? null}
@@ -370,7 +372,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           {phone && back}
           <div className="reader-engagement" ref={setActionSlot} />
           <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
-            onClick={event => { closePanels(); setSharing(event.currentTarget); }}><AccessIcon aria-hidden="true" /></Button>
+            onClick={event => { closePanels(); setSharing(event.currentTarget); if (shareToken) refresh(); /* a withdrawn link is not offered to others */ }}><AccessIcon aria-hidden="true" /></Button>
           <Menu open={surface === "menu"} onOpenChange={show("menu")} {...popup} anchor={tools} className={opaque}
             trigger={<Button variant="ghost" iconOnly ref={moreTrigger} aria-label={t("More")} title={t("More")}><Ellipsis /></Button>}>{menu}</Menu>
         </div>

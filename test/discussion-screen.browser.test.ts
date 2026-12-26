@@ -39,6 +39,18 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await expect.poll(covered).toEqual([]);
   });
 
+  it("gives each button over the tabs a finger's room on a phone", async () => {
+    api.add("u-ben", "Tighten the introduction");
+    await page.setViewport({ width: 320, height: 800, hasTouch: true, isMobile: true });
+    await open();
+    await showsRow("Tighten the introduction");
+    const short = await page.$$eval(".comment-panel-heading button, .activity-tools button", buttons => buttons.filter(button => {
+      const { x, y, width, height } = button.getBoundingClientRect(), middle = y + height / 2;
+      return ![middle - 21, middle + 21].every(at => button.contains(document.elementFromPoint(x + width / 2, at)));
+    }).map(button => button.getAttribute("aria-label")));
+    expect(short).toEqual([]);
+  });
+
   it("asks for the list once per Try again", async () => {
     api.refuse(503, isList);
     await open();
@@ -127,18 +139,41 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await page.$eval(reply, node => (node as HTMLTextAreaElement).value)).toBe("In section two");
   });
 
-  it("keeps keyboard focus on Load more while the next discussions arrive", async () => {
+  it("goes on with the first new discussion after Load more", async () => {
     for (let n = 1; n <= 12; n++) api.add("u-ben", `Note ${n}`, { minutesAgo: n });
     await open();
     await showsRow("Note 5");
     await page.focus(".comment-more");
     await page.keyboard.press("Enter");
     await showsRow("Note 10");
-    await painted();
-    expect(await focused()).toContain("comment-more");
+    const at = () => page.evaluate(() => document.activeElement?.querySelector(".comment-summary-body")?.textContent);
+    const [, ...later] = [await rows(), "Note 6", "Note 11"];
+    await expect.poll(at).toBe(later[0]);
+    await page.focus(".comment-more");
     await page.keyboard.press("Enter");
     await showsRow("Note 12");
+    await expect.poll(at).toBe(later[1]);
     expect(await rows()).toHaveLength(12);
+  });
+
+  it("goes on with the first new reply after Load more replies, and stays with whoever has moved on", async () => {
+    const id = api.add("u-ben", "Long thread", { replies: Array.from({ length: 12 }, (_, n) => ["u-cleo", `Reply ${n + 1}`] as [string, string]) });
+    await open();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    const more = async (meanwhile?: string) => {
+      const before = await page.$$eval("[data-message-id]", list => list.length), held = api.hold(({ path, query }) => path.endsWith("/messages") && query.has("cursor"));
+      await page.focus(".comment-text-button");
+      await page.keyboard.press("Enter");
+      await held.arrived;
+      if (meanwhile) await page.focus(meanwhile);
+      held.release();
+      await page.waitForFunction(count => document.querySelectorAll("[data-message-id]").length > count, {}, before);
+      await painted();
+      return page.evaluate(count => [...document.querySelectorAll("[data-message-id]")].indexOf(document.activeElement!) - count, before);
+    };
+    expect(await more()).toBe(0);
+    expect(await more('.comment-panel [aria-label="All comments"]')).toBeLessThan(0);
+    expect(await focused()).toBe("All comments");
   });
 
   it("says why nobody can write here, by what this reader may do", async () => {
