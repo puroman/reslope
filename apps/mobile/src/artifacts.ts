@@ -23,7 +23,7 @@ const versionsSize = 4 * 1024 * 1024;
 const tidied = new Set<string>();
 
 /** One piece of work that ends with the caller's signal or after this time, whichever comes first. */
-async function within<T>(time: number, signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
+export async function within<T>(time: number, signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
   signal.throwIfAborted?.();
   const stop = new AbortController(), end = () => stop.abort();
   const timer = setTimeout(end, time);

@@ -1121,7 +1121,8 @@ it("says that it is signed in only when the session opened, and waits as long as
     assert.deepEqual(await owner.connections(), others);
   } finally { server.answerInstead(null); }
   // The button has the focus as soon as the time is over.
-  await eventually(() => shows(":focus"), "Try again");
+  // Not :focus, which needs the window in front of the ones of a person at this computer.
+  await eventually(() => ask("run", 0, "document.activeElement.innerText.trim()"), "Try again");
   assert.match(await shows(), /You can try again now\./);
   await press("Try again");
   address = await browserOpens(before[1] + 1);
@@ -1463,7 +1464,8 @@ for (const [ending, killed] of [["a sign-out", false], ["a sign-out", true], ["a
     assert.equal(await personIn(view), emails[0]);
     await eventually(async () => (await other.connections()).length, theirs.length - 1);
     assert.equal((await owner.connections()).length, mine.length);
-    assert.equal(listed().length, out ? 2 : 1);
+    // The list loses it last.
+    await eventually(() => listed().length, out ? 2 : 1);
     if (!out) return;
 
     // Signing in again is for the account on the screen, although the other one still is signed in.
