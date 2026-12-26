@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { act, useEffect, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { DataProvider, type CommentServer, type Data } from "../src/data.ts";
+import { sampleComments } from "../src/samples/comments.ts";
+import { sampleData, team } from "../src/samples/data.ts";
+import { Comments } from "../src/screens/comment-list.tsx";
+import { useComments } from "../src/screens/comments.ts";
+
+const settle = () => act(() => new Promise(done => setTimeout(done, 10)));
+const press = async (element?: Element | null) => { await act(async () => (element as HTMLElement).click()); await settle(); };
+const button = (name: string) => [...document.querySelectorAll("button, [role=button], [role=switch]")].find(each => [each.textContent, each.getAttribute("aria-label")].includes(name));
+const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
+/** What a screen reader says of each comment. */
+const rows = () => [...document.querySelectorAll("[role=dialog] [aria-label*=', ']")].map(row => row.getAttribute("aria-label")!);
+
+let root: Root, show: (open: boolean) => void, askUnread: () => void;
+function Page({ library = team }) {
+  const comments = useComments(library, "q3-revenue-review", "v4"), [open, setOpen] = useState(true);
+  useEffect(() => { show = setOpen; askUnread = comments.unread.poll.soon; }, [comments]);
+  return <Comments library={library} comments={comments} open={open} onClose={() => setOpen(false)} />;
+}
+async function open(server: CommentServer = sampleComments()) {
+  const data = { ...sampleData, commentServer: () => server } as unknown as Data;
+  await act(async () => root.render(<DataProvider value={data}><Page /></DataProvider>));
+  await settle();
+}
+const change = (list: CommentServer["list"]): CommentServer => ({ ...sampleComments(), list });
+const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
+
+beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("main"))); });
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+describe("the sheet with comments", () => {
+  it("lists the open ones with their place, what is unread and how many replies there are", async () => {
+    await open();
+    assert.match(sheet(), /^.*Comments4/);
+    assert.deepEqual(rows(), [
+      "Sam Okafor, 25 minutes ago, Unread, Central Europe, @Alex does this include the Vienna office?",
+      "Priya Nair, 2 hours ago, Unread, Net revenue closed at $4.82M, Can we split expansion from new business here? The board will ask which one moved., 2 replies",
+      "Jonas Weber, 1 day ago, Can this go to the board on Friday? If so, let’s settle the open numbers first.",
+      "Mei Tanaka, 1 day ago, 41 days, The approval step alone is nine of these days., 1 reply",
+    ]);
+    assert.ok([...document.querySelectorAll("[role=dialog] *")].some(({ textContent }) => textContent === "@Alex"), "the person named in it is set apart");
+  });
+
+  it("shows the resolved ones below on demand, until it is closed", async () => {
+    await open();
+    assert.equal(button("Show resolved (2)")!.getAttribute("aria-checked"), "false");
+    await press(button("Show resolved (2)"));
+    assert.equal(button("Show resolved (2)")!.getAttribute("aria-checked"), "true");
+    assert.ok(sheet().includes("Resolved"));
+    assert.deepEqual(rows().slice(4).map(row => row.split(", ")[0]), ["Lena Fischer", "Priya Nair"]);
+    await press(button("Close"));
+    assert.equal(sheet(), "");
+    await act(async () => show(true));
+    await settle();
+    assert.equal(rows().length, 4);
+    assert.equal(button("Show resolved (2)")!.getAttribute("aria-checked"), "false");
+  });
+
+  it("says that there are none, or none that are open", async () => {
+    await open(sampleComments("none"));
+    assert.match(sheet(), /No comments yet/);
+    assert.equal(button("Show resolved (0)"), undefined);
+    const sample = sampleComments();
+    await open(change(async request => request.query.status === "open" ? { items: [], nextCursor: null, counts: { open: 0, resolved: 2 } } : sample.list(request)));
+    assert.match(sheet(), /No open comments/);
+    await press(button("Show resolved (2)"));
+    assert.ok(!sheet().includes("No open comments"));
+    assert.equal(rows().length, 2);
+  });
+
+  it("offers the resolved ones without a number if the server does not count", async () => {
+    const sample = sampleComments();
+    await open(change(async request => ({ ...await sample.list(request), counts: undefined })));
+    assert.match(sheet(), /Comments4/);
+    assert.ok(button("Show resolved"));
+  });
+
+  it("waits, and says why there is no list", async () => {
+    await open(change(() => new Promise(() => {})));
+    assert.ok(document.querySelector("[aria-label='Loading…']"));
+    let cause: unknown = new Error("No route");
+    const sample = sampleComments();
+    await open(change(async request => { if (cause) throw cause; return sample.list(request); }));
+    assert.match(sheet(), /Team can’t be reached/);
+    cause = refusal(502);
+    await press(button("Try again"));
+    assert.match(sheet(), /The comments didn’t load/);
+    cause = undefined;
+    await press(button("Try again"));
+    assert.equal(rows().length, 4);
+    for (const no of [{ ...sample, access: async () => { throw refusal(403); } }, change(async () => { throw refusal(403); })]) {
+      await open(no);
+      assert.match(sheet(), /You can’t read these comments/);
+      assert.ok(!sheet().includes("Comments4"));
+    }
+  });
+
+  it("says so when the person may not read them any more", async () => {
+    const sample = sampleComments();
+    let canRead = true;
+    await open({ ...sample, access: async scope => ({ ...await sample.access(scope), canRead }) });
+    assert.equal(rows().length, 4);
+    await act(async () => show(false));
+    canRead = false;
+    await act(async () => show(true));
+    await settle();
+    assert.match(sheet(), /You can’t read these comments/);
+    assert.equal(rows().length, 0);
+  });
+
+  it("hides them while it is open whether the person may still read them", async () => {
+    const sample = sampleComments();
+    let refuses = false;
+    await open({ ...sample, unread: async scope => { if (refuses) throw refusal(404); return sample.unread(scope); } });
+    assert.equal(rows().length, 4);
+    refuses = true;
+    await act(async () => askUnread());
+    await settle();
+    assert.equal(rows().length, 0);
+    assert.ok(document.querySelector("[aria-label='Loading…']"));
+    assert.ok(!sheet().includes("Comments4"));
+  });
+
+  it("keeps its rows when the app was away, and offers what is new", async () => {
+    const sample = sampleComments();
+    let from = 1;
+    await open(change(async request => { const page = await sample.list(request); return { ...page, items: page.items.slice(from) }; }));
+    const before = rows();
+    from = 0;
+    for (const value of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { value, configurable: true });
+      await act(async () => document.dispatchEvent(new window.Event("visibilitychange")));
+    }
+    await settle();
+    assert.deepEqual(rows(), before);
+    await press(button("1 new comment"));
+    assert.equal(rows().length, 4);
+  });
+
+  it("brings the rest on demand, and keeps what is there if that fails", async () => {
+    const sample = sampleComments();
+    let fails = true;
+    await open(change(async (request, cursor) => {
+      const { items, ...page } = await sample.list(request);
+      if (cursor && fails) throw new Error("No route");
+      return cursor ? { ...page, items: items.slice(2) } : { ...page, items: items.slice(0, 2), nextCursor: "2" };
+    }));
+    assert.equal(rows().length, 2);
+    await press(button("Load more comments"));
+    assert.equal(rows().length, 2);
+    fails = false;
+    await press(button("Some comments didn’t load.Try again"));
+    assert.equal(rows().length, 4);
+    assert.equal(button("Load more comments"), undefined);
+  });
+
+  it("has what is new when it opens again", async () => {
+    const sample = sampleComments();
+    let from = 1;
+    await open(change(async request => { const page = await sample.list(request); return { ...page, items: page.items.slice(from) }; }));
+    assert.equal(rows().length, 3);
+    await act(async () => show(false));
+    from = 0;
+    await act(async () => show(true));
+    await settle();
+    assert.equal(rows().length, 4);
+  });
+
+  it("shows what a comment says without its marks, and what it is without a text", async () => {
+    await open(sampleComments("long"));
+    const [long, , marks, picture, deleted] = rows();
+    assert.match(long!, /^Maximiliane-Charlotte von Hohenberg-Wittelsbach, /);
+    assert.match(marks!, /@Alex see the plan and run total\(q3\) again\.$/);
+    assert.match(picture!, /41 days, Picture$/);
+    assert.match(deleted!, /This comment was deleted\., 1 reply$/);
+    assert.equal(document.querySelectorAll("[role=dialog] a, [role=dialog] img").length, 0);
+  });
+
+  it("names what it does not know", async () => {
+    const sample = sampleComments(), { items } = await sample.list({ everyDiscussion: false, query: { status: "open" } });
+    const base = { schemaVersion: 1, filePath: "a.pdf" } as const, region = { kind: "point", point: { x: 0, y: 0 } } as const;
+    const altered = (at: number, author: string | null, anchor: CommentThreadDetail["thread"]["anchor"], also: Partial<CommentThreadDetail["messages"]> = {}): CommentThreadDetail => {
+      const row = items[at]!;
+      return { ...row, thread: { ...row.thread, anchor, context: undefined as never }, messages: { ...row.messages, ...also, items: row.messages.items.map(each => ({ ...each, authorUserId: author ?? "someone", authorDisplayName: null })) } };
+    };
+    await open(change(async () => ({ nextCursor: null, items: [
+      altered(0, null, { ...base, kind: "pdf", page: 7, region }), altered(1, "alex", { ...base, kind: "image", region }, { nextCursor: "more" }),
+    ] })));
+    assert.match(rows()[0]!, /^Participant, 25 minutes ago, Unread, Page 7, /);
+    assert.match(rows()[1]!, /^You, 2 hours ago, Unread, Part of the page, .*, 2\+ replies$/);
+  });
+});

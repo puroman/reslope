@@ -2,8 +2,9 @@ import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import { createDiscussionFeed, isRefused, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
 import { openOnes } from "@reslope/ui/comments/core/view";
+import { useEffect, useMemo } from "react";
 import { AppState } from "react-native";
-import type { CommentServer } from "@/data";
+import { useData, type CommentServer, type Library } from "@/data";
 
 /** Nothing runs while the app is not in front. */
 export const phoneClock: FeedClock = {
@@ -19,6 +20,8 @@ export interface Discussion {
   /** The lists, once the person may read. */
   open?: DiscussionFeed;
   resolved?: DiscussionFeed;
+  /** The person wants to see the resolved ones too, until they close the comments. */
+  withResolved?: boolean;
 }
 
 /** Ends a question whose answer no longer counts. */
@@ -32,7 +35,7 @@ export function createComments(server: CommentServer, versionId: string, clock =
   const running = new Map<DiscussionFeed, () => void>();
   let discussion: Discussion = {}, about: { scope: CommentScope; userId: string };
   /** Stops asking what is unread. Each time that begins again it is another one. */
-  let stopAsking: (() => void) | undefined, looking = false, withResolved = false;
+  let stopAsking: (() => void) | undefined, looking = false;
 
   function set(next: Discussion) {
     discussion = next;
@@ -41,7 +44,7 @@ export function createComments(server: CommentServer, versionId: string, clock =
   }
 
   function follow() {
-    const { canRead, open, resolved } = discussion, looks = Boolean(stopAsking && canRead && looking);
+    const { canRead, open, resolved, withResolved = false } = discussion, looks = Boolean(stopAsking && canRead && looking);
     for (const [feed, wanted] of [[open, looks], [resolved, looks && withResolved]] as const) {
       if (!feed || running.has(feed) === wanted) continue;
       if (wanted) running.set(feed, feed.start({ unreadByGuest: () => false, identityChanged: refuse, selectionLost() {} }));
@@ -51,6 +54,9 @@ export function createComments(server: CommentServer, versionId: string, clock =
       }
     }
   }
+
+  /** By itself a list that was drawn before only counts what is new. */
+  function drawAnew(feed?: DiscussionFeed) { if (feed?.getState().drawn) void feed.refresh(); }
 
   /** Asks what is unread from the beginning, or nothing more. */
   function ask(on: boolean) {
@@ -89,7 +95,7 @@ export function createComments(server: CommentServer, versionId: string, clock =
       throw cause;
     }
     // The lists stay if this is asked again.
-    set({ canRead: true, open: discussion.open ?? feed("open"), resolved: discussion.resolved ?? feed("resolved") });
+    set({ ...discussion, canRead: true, open: discussion.open ?? feed("open"), resolved: discussion.resolved ?? feed("resolved") });
     return true;
   }
 
@@ -130,11 +136,26 @@ export function createComments(server: CommentServer, versionId: string, clock =
     look(on: boolean) {
       looking = on;
       unread.poll.watched(on);
-      follow();
+      set(on ? discussion : { ...discussion, withResolved: false });
+      if (on) drawAnew(discussion.open);
     },
     showResolved(on: boolean) {
-      withResolved = on;
-      follow();
+      set({ ...discussion, withResolved: on });
+      if (on) drawAnew(discussion.resolved);
     },
   };
+}
+
+/** The comments of the artifact on the screen, for as long as it is there. `versionId` is the version that the person sees. */
+export function useComments(library: Library, slug: string, versionId: string) {
+  const { commentServer } = useData();
+  const { comments, stop } = useMemo(() => {
+    const stop = new AbortController();
+    return { stop, comments: createComments(commentServer(library, slug, stop.signal), versionId) };
+  }, [commentServer, library, slug, versionId]);
+  useEffect(() => {
+    const leave = comments.start();
+    return () => { leave(); stop.abort(); };
+  }, [comments, stop]);
+  return comments;
 }
