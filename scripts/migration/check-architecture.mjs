@@ -11,7 +11,7 @@ const owners = {
   "packages/ui": ["packages/contracts"],
   "apps/api": ["packages/core", "packages/contracts"],
   "apps/desktop": ["packages/client", "packages/connections"],
-  "apps/mobile": ["packages/client", "packages/connections", "packages/contracts"],
+  "apps/mobile": ["packages/artifact-host", "packages/client", "packages/connections", "packages/contracts"],
   "packages/client": ["packages/contracts"],
   "packages/connections": [],
   "packages/core": ["packages/contracts"],
@@ -64,6 +64,8 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "packages/ui/upload/core": ["@reslope/contracts/i18n", "@reslope/contracts/package-contract", "@reslope/contracts/package-job", "@reslope/contracts/upload-contract"],
   "apps/web/src/data-view.ts": ["@reslope/contracts/artifact-data-http"],
   "apps/web/src/live-view.ts": ["@reslope/contracts/capabilities", "@reslope/contracts/i18n"],
+  "apps/mobile/src/artifact-bridge.ts": ["zod", "apps/mobile/src/answer.ts", "apps/mobile/src/artifact-page.ts", "apps/mobile/src/web-address.ts", "@reslope/connections/requests",
+    "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime", "@reslope/contracts/browser"],
   "packages/ui/reader/version-feed.ts": [], "packages/ui/reader/viewer-return.ts": [],
   "src/lib/comments/permissions.ts": ["src/lib/rbac.ts", "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/permissions"] };
 const guardedCore = file => Object.keys(guarded).find(directory => inside(file, directory));
@@ -451,6 +453,9 @@ for (const [file, source] of [
   ["apps/web/src/data-view.ts", 'export const read = (url: string) => fetch(url)'],
   ["apps/web/src/live-view.ts", 'import { useUi } from "@reslope/ui/runtime"'],
   ["apps/web/src/live-view.ts", 'export const send = (key: string) => fetch("/api", { body: key })'],
+  ["apps/mobile/src/artifact-bridge.ts", 'import { fetchFor } from "@/accounts"'],
+  ["apps/mobile/src/artifact-bridge.ts", 'import { useState } from "react"'],
+  ["apps/mobile/src/artifact-bridge.ts", 'export const read = (address: string) => fetch(address)'],
   ["packages/ui/reader/version-feed.ts", 'import { useEffect } from "react"'],
   ["packages/ui/reader/viewer-return.ts", 'import { useUi } from "../runtime"'],
   ["packages/contracts/src/skill-text.ts", 'import { readFileSync } from "node:fs"'],
