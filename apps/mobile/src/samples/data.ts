@@ -1,4 +1,4 @@
-import type { Artifact, Data, Library, Version, Where } from "@/data";
+import type { Artifact, Data, Library, Notice, Version, Where } from "@/data";
 import { sampleComments } from "@/samples/comments";
 
 /** The servers of the approved prototype. */
@@ -63,6 +63,26 @@ function part(id: string, { folder: name, q = "" }: Where) {
   return newest(id).filter(({ title, author }) => tagged[word]?.includes(title) ?? `${title} ${author}`.toLowerCase().includes(word));
 }
 
+type Told = [author: string, mentioned: boolean, title: string, excerpt: string, age: number, more?: Partial<Notice>];
+const told: Record<string, Told[]> = {
+  team: [
+    ["Sam Okafor", true, "Q3 revenue review", "Does this include the Vienna office?", 25 * 60_000],
+    ["Priya Nair", false, "Q3 revenue review", "Thanks. Rounded to one decimal is enough.", 40 * 60_000],
+    ["Jonas Weber", true, "Support load by hour", "Can the rota start with this from January?", 3 * hour],
+    ["Jonas Weber", false, "Q3 revenue review", "I can show that as its own bar.", day, { read: true }],
+    ["Lena Fischer", false, "Northwind brand guide", "Yes, in white, and never below 24 pixels.", 2 * day, { read: true }],
+  ],
+  studio: [["Tom Reyes", true, "Wayfinding signs, level 2", "Are these heights final? The printer asks today.", hour]],
+  /** Not in the prototype. */
+  kinds: [
+    ["Sam Okafor", false, "Q3 revenue review", "The table on page 2 has the new numbers.", 5 * 60_000, { agent: true }],
+    ["Priya Nair", true, "Pricing page, option B", "", 20 * 60_000],
+    ["Mei Tanaka", false, "Vendor agreement, signed copy.pdf", "The second page needs a date.", hour, { shared: { name: "Northwind legal" } }],
+    ["Alexandra Konstantinopoulou-Weatherington", true, "A quarterly report with a title that is much longer than one line of a phone can hold", "This comment goes on for longer than the list shows. ".repeat(4), 2 * hour, { read: true, agent: true }],
+  ],
+};
+export const notices = (id: string) => (told[id] ?? []).map(([author, mentioned, title, excerpt, age, more], place): Notice => ({ id: `n${place}`, createdAt: Date.now() - age, read: false, mentioned, author, agent: false, excerpt, title, ...more }));
+
 /** Those of its report. */
 const versions = (): Version[] => [
   { id: "v4", number: 4, current: true, official: false, createdAt: Date.now() - 2 * hour, own: true },
@@ -85,6 +105,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   serverRelease: async id => servers[id as keyof typeof servers]?.version,
   readArtifacts: async ({ id }, _page, _signal, where) => ({ ok: true, more: false, ...(where?.folder || where?.q ? { pinned: [], items: part(id, where) } : library(id)) }),
   readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
+  readNotices: async ({ id }) => ({ ok: true, items: notices(id) }),
   twoColumns: false,
   setTwoColumns() {},
   appearance: "system",
