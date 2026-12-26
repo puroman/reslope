@@ -566,7 +566,7 @@ it("lets an open page write on after the same person's session was renewed, and 
   const written = await json(await f.request("/write" + at, set("docs/live"), f.owner.cookie, page));
   await rbacQuery("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2", [Date.now(), f.owner.user.id]);
   const { cookie } = await mintSession(new Request(origin), f.owner.user.id), renewed = cookie.split(";")[0];
-  expect((await f.request("/write" + at, set("docs/live"), f.owner.cookie, page)).status).toBeGreaterThanOrEqual(400);
+  expect((await f.request("/write" + at, set("docs/live"), f.owner.cookie, page)).status).toBe(403);
   expect(await json(await f.request("/write" + at, set("docs/live"), renewed, page))).toEqual(written);
   expect((await f.request("/write" + at, set("docs/next"), renewed, { ...page, "idempotency-key": "after-renewal" })).status).toBe(200);
 });
