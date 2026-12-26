@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useMemo, useSyncExternalStore } from "react"
 import type { CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { browserRandomId } from "../browser-random-id";
 import { commentRequest } from "./comment-client";
-import { browserDrafts } from "./comment-drafts";
 import { createComposer, type Outbox } from "./core/composer";
 import { threadWith, type DiscussionSource } from "./core/feed";
+import { storedDrafts } from "./core/stored-drafts";
 import { uploadImage } from "./upload-image";
 import { browserClock } from "./use-discussion-feed";
 
@@ -39,7 +39,7 @@ export function useComposer({ comments, source, shareToken, viewerId, scope, ref
 }) {
   const { siteId } = scope;
   const composer = useMemo(() => createComposer({
-    store: viewerId ? browserDrafts(() => sessionStorage, viewerId, siteId) : null,
+    store: viewerId ? storedDrafts(() => sessionStorage, viewerId, siteId, browserClock.now) : null,
     outbox: outbox(comments, source, shareToken), clock: browserClock, newId: browserRandomId,
   }), [comments, source, shareToken, viewerId, siteId]);
   const onRefused = useEffectEvent(refused);
