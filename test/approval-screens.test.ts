@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createArtifactClient } from "@reslope/client";
 import type { BrowserAuthorization } from "@reslope/contracts/browser";
 import { translatorFor } from "@reslope/contracts/i18n";
+import { namePageAccount } from "@reslope/ui/page-account";
 import { UiProvider } from "@reslope/ui/runtime";
 import { AccountLanding } from "../apps/web/src/account-page";
 import { AuthorizationPage } from "../apps/web/src/approval";
@@ -170,6 +171,7 @@ it.each([
   ["another account", "ben", 1], ["nobody", null, 1], ["the same account", "ada", 0],
 ])("notices %s even when the first check failed", async (_, id, reloads) => {
   const reload = vi.fn();
+  sessionStorage.clear();
   vi.stubGlobal("location", { origin: "https://reslope.example.org", reload });
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: id && { id }, isAdmin: false, oidcEnabled: true })).mockRejectedValueOnce(new TypeError("Failed to fetch")));
   await show(h(AccountWatch, { signInEnabled: true, madeFor: sha256Hex("ada") }));
@@ -240,6 +242,7 @@ it("waits for explicit approval, refuses redirects and never displays the respon
     .mockResolvedValueOnce(Response.json({ ok: false }))
     .mockResolvedValueOnce(Response.json({ ok: true, token: "synthetic-only" }));
   vi.stubGlobal("fetch", send);
+  namePageAccount("ada");
   await show(h(DeviceActivationPage, { basename, t, initialCode: code, identity: { oidcEnabled: true, user } }));
   expect(host.textContent).toContain(user.email);
   expect(send).not.toHaveBeenCalled();
@@ -249,7 +252,7 @@ it("waits for explicit approval, refuses redirects and never displays the respon
   expect(send).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledWith("/team/api/v1/device/approve", {
     method: "POST", redirect: "error", credentials: "same-origin",
-    headers: { "content-type": "application/json" }, body: JSON.stringify({ user_code: code }),
+    headers: new Headers({ "content-type": "application/json", "reslope-account": "ada" }), body: JSON.stringify({ user_code: code }),
   });
   await act(async () => resolve(Response.json({ ok: true }, { status: 404 })));
   expect(host.querySelector("[role=alert]")?.textContent).toContain("wrong, expired or already used");

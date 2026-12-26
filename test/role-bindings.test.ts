@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { closeDbForTests, rbacQuery as sql } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
-import { listAudienceExcludedUserIds, listSiteSummaries, listSitesForCollaborator } from "@/lib/db-sites";
+import { listAudienceExcludedUserIds, listSiteSummaries, listSitesByOwner, listSitesForCollaborator, pageOfMine } from "@/lib/db-sites";
 import { resolveAuthority, resolveViewer } from "@/lib/authz";
 import { accountSiteRole } from "@/lib/rbac-access";
 import { databaseRoleAllows } from "@/lib/role-bindings";
@@ -101,4 +101,36 @@ it("excludes named collaborators alone from audience counts", async () => {
   expect(await listAudienceExcludedUserIds(site.id)).toEqual([]);
   await invite();
   expect(await listAudienceExcludedUserIds(site.id)).toEqual([userId]);
+});
+
+it("pages through owned and shared artifacts in one order, each once", async () => {
+  const { userId } = await privatePage(), { userId: other } = await privatePage();
+  const publish = async (ownerId: string) => (await createSite({ mode: "paste", html: "<title>Listed</title><p>Listed</p>" }, { ownerId })).site;
+  const mine = await Promise.all([1, 2, 3, 4].map(() => publish(userId)));
+  const theirs = await Promise.all([1, 2, 3, 4, 5].map(() => publish(other)));
+  // One is shared with nobody, one is deleted, and one of my own also names me as an editor.
+  for (const site of [...theirs.slice(0, 4), mine[0]]) await putUserSiteRole(sql, site.id, userId, "editor", null);
+  await sql("UPDATE sites SET deleted_at=1 WHERE id=$1", [theirs[3].id]);
+  // Three moments for all of them, so that the name has to decide.
+  for (const [i, site] of [...mine, ...theirs].entries()) await sql("UPDATE sites SET updated_at=$1 WHERE id=$2", [1000 + i % 3, site.id]);
+  const owned = await listSitesByOwner(userId), shared = (await listSitesForCollaborator(userId)).filter(row => !owned.some(own => own.slug === row.slug));
+  const all = [...owned, ...shared].sort((a, b) => b.updatedAt - a.updatedAt || (a.slug < b.slug ? -1 : 1));
+  // The tests above leave an artifact that is open to the whole workspace, so there can be more.
+  const listed = new Set(shared.map(row => row.slug));
+  expect(theirs.map(site => listed.has(site.slug))).toEqual([true, true, true, false, false]);
+  for (const limit of [1, 2, all.length, 200]) {
+    const rows = [], names = new Set<string>();
+    for (let cursor: { updatedAt: number; slug: string } | undefined, more = true; more;) {
+      const page = await pageOfMine(userId, { limit, cursor });
+      expect(page.rows.length).toBe(Math.min(limit, all.length - rows.length));
+      expect(page.total).toBe(all.length);
+      rows.push(...page.rows);
+      page.owned.forEach(slug => names.add(slug));
+      cursor = rows.at(-1);
+      more = page.hasMore;
+    }
+    expect(rows).toEqual(all);
+    expect([...names].sort()).toEqual(owned.map(row => row.slug).sort());
+  }
+  expect(await pageOfMine(userId, { limit: 5, cursor: { updatedAt: 0, slug: "z" } })).toEqual({ rows: [], owned: new Set(), total: all.length, hasMore: false });
 });

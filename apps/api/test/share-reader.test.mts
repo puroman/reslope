@@ -26,7 +26,7 @@ test("standalone shared readers authorize the snapshot and keep protected cards 
   };
   assert.deepEqual(await read(publicToken!, { headers: { "sec-purpose": "prefetch", "x-real-ip": "127.0.0.4" } }), {
     kind: "read", slug: first.slug, title: first.title, description: "Authorized details",
-    artifactKind: "single", mode: "view", version: { id: first.versionId }, publicCard: true, cardImageKey: null,
+    artifactKind: "single", uses: [], mode: "view", version: { id: first.versionId }, publicCard: true, cardImageKey: null,
     status: {
       lifecycle: { state: "active" }, official: null, recommended: null, draft: false,
       selected: { versionId: first.versionId, role: "other", number: 1 },

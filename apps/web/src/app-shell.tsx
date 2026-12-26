@@ -77,7 +77,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
 }
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth">) {
-  return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-2 pointer-coarse:[&_.notification-bell]:mx-2">
+  return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-[8px] pointer-coarse:[&_.notification-bell]:mx-[8px]">
     {/* The bell arrives with the account: hold its place so the head never shifts. */}
     <span className={cn("inline-flex data-reserved:min-w-7 pointer-coarse:data-reserved:min-w-11", bellSize)} data-reserved={account.loading || undefined}>
       <NotificationBell key={account.user?.id} signedIn={Boolean(account.user)} />
@@ -87,18 +87,22 @@ export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Sh
 }
 
 /** Under a finger the buttons after the title stand 44px apart, so that none takes a press meant for the next. */
-const apart = "pointer-coarse:[&>.ds-button~.ds-button]:mx-1 pointer-coarse:sm:[&>.ds-button~.ds-button]:mx-2";
+const apart = "pointer-coarse:[&>.ds-button]:mx-[4px] pointer-coarse:sm:[&>.ds-button]:mx-[8px]";
 
 export function AppHead({ title, count, menu, actions }: { title: ReactNode; count?: ReactNode; menu?: ReactNode; actions?: ReactNode }) {
   const { rail, ...account } = useShell();
-  return <header className={cn("app-head relative z-(--layer-header) flex min-h-13 flex-none items-center gap-1 px-3 max-sm:min-h-14 max-sm:px-2", apart)}>
-    <SidebarToggle rail={rail} />
-    <h1 className="app-heading m-0 ms-1.5 truncate text-[17px]/6 font-semibold focus-visible:outline-none sm:text-base" tabIndex={-1}>{title}</h1>
-    {count}
-    {menu}
-    <span className="flex-1" />
-    {actions}
-    <AccountCluster {...account} />
+  return <header className="app-head relative z-(--layer-header) flex min-h-13 flex-none flex-wrap items-center gap-1 px-3 py-1 max-sm:min-h-14 max-sm:px-2">
+    {/* Large text leaves no room for the title, and the buttons go below it. */}
+    <div className="flex min-w-0 flex-[1_1_5.5rem] items-center gap-1">
+      <SidebarToggle rail={rail} />
+      <h1 className="app-heading m-0 ms-1.5 truncate text-[17px]/6 font-semibold focus-visible:outline-none sm:text-base" tabIndex={-1}>{title}</h1>
+      {count}
+      {menu && <span className={cn("contents", apart)}>{menu}</span>}
+    </div>
+    <div className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-[4px]", apart)}>
+      {actions}
+      <AccountCluster {...account} />
+    </div>
   </header>;
 }
 
