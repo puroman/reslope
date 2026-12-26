@@ -38,7 +38,7 @@ const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--
   // A problem alone is its own card.
   "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 
-type Question = { content: Picked; version?: NextVersion; overtaken?: boolean };
+type Question = { content: Picked; version?: NextVersion; overtaken?: boolean; /** The access the person agreed to. */ access?: string; /** It is no longer what the person agreed to. */ changed?: boolean };
 
 /** Uploads a new artifact or the next version of one: the choice of a file, the question, the progress and the outcome.
     `published` is only called while this page is still open. */
@@ -82,13 +82,13 @@ export function useUpload({ request, guest, account, published, renderJob }: {
   }
 
   async function send(question: Question) {
-    const { content, version } = question;
+    const { content, version, access } = question;
     const resumable = !version && packageFor(content)?.source === "archive";
     setJob(null);
     setStopped(null);
     setSending({ resumable, done: 0, total: 0 });
     try {
-      const result = await uploads.publish({ content, version: version && { slug: version.slug, expected: version.after } }, {
+      const result = await uploads.publish({ content, access, version: version && { slug: version.slug, expected: version.after } }, {
         progress: (done, total) => setSending({ resumable, done, total }),
         processing(next) {
           leave.release();
@@ -108,8 +108,9 @@ export function useUpload({ request, guest, account, published, renderJob }: {
     } catch (error) {
       const problem = problemFrom(error, t(version ? "Could not confirm the new version. Try again to check." : "Upload failed"));
       try {
-        if (!version || problem.kind !== "conflict") throw problem;
-        await askAgain(question);
+        if (problem.kind === "access") setAsking({ content, changed: true });
+        else if (!version || problem.kind !== "conflict") throw problem;
+        else await askAgain(question);
       } catch (left) { setStopped({ problem: left as UploadProblem, sent: question }); }
     }
     setSending(null);
@@ -139,7 +140,7 @@ export function useUpload({ request, guest, account, published, renderJob }: {
         {problem && <ProblemNotice problem={problem} again={again} close={close} />}
       </aside>, document.body)}
 
-      {asking && <UploadConfirmation {...asking} guest={guest} onClose={agreed => { setAsking(null); if (agreed) void send(asking); }} />}
+      {asking && <UploadConfirmation {...asking} guest={guest} account={account} onClose={(agreed, access) => { setAsking(null); if (agreed) void send({ ...asking, access }); }} />}
       {previous && <ConfirmDialog title={t("Previous upload found")}
         body={t("This browser cannot tell whether you sent this file before. Look at the earlier upload, or send the file as a new one.")}
         confirmLabel={t("View previous task")} cancelLabel={t("Upload selected file")}

@@ -44,6 +44,15 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     expect(await page.$$eval(".notification-row", list => list.map(row => row.querySelector("button")?.textContent ?? null))).toEqual(["Mark read", "Mark read", null, null]);
   });
 
+  it("stays readable on a phone with text twice as large", async () => {
+    await page.setViewport({ width: 375, height: 760, isMobile: true, hasTouch: true });
+    await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+    await open();
+    await shows("Ada", "Ben", "Cleo", "hidden");
+    const [row, link] = await page.$eval(".notification-row", node => [node.clientWidth, node.querySelector("a")!.clientWidth]);
+    expect(link).toBeGreaterThan(row * 0.6);
+  });
+
   it("marks one notification and drops it from Unread", async () => {
     await open();
     await filter("Unread");
