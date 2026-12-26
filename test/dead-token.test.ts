@@ -1,0 +1,34 @@
+import { expect, it, vi } from "vitest";
+import { revokePublishToken } from "@/lib/db-accounts";
+import { OAUTH_ACCESS_TOKEN_PREFIX } from "@/lib/publish-token";
+import { bearer, member } from "./fixtures/agent-account";
+import { fill, library, send, table, token, type Headers } from "./fixtures/scoped-tokens";
+
+/** These do not look at the token: signing in again, and an upload by its ticket. */
+const open = /^(GET \/api\/v1\/instance|POST \/api\/v1\/device\/(start|poll)|PUT \/api\/v1\/uploads\/:versionId\/handoff)$/;
+
+it("says that a token does not work, instead of that something is forbidden or missing", async () => {
+  vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+  const owner = await member(), items = await library(owner.headers), withdrawn = await token(owner);
+  await revokePublishToken(withdrawn.id, owner.id);
+  const dead: Record<string, Headers> = {
+    token_revoked: withdrawn.headers, token_unknown: bearer("ahp_other-server"), "token_unknown (app)": bearer(OAUTH_ACCESS_TOKEN_PREFIX + "other-server"),
+  };
+  const routes = table.filter(({ method, path }) => path.startsWith("/api/v1/") && !open.test(`${method} ${path}`)), wrong = new Set<string>();
+  expect(routes.length).toBeGreaterThan(150);
+  for (const [code, headers] of Object.entries(dead)) for (const { method, path } of routes) {
+    const { status, text } = await send(method, fill(path, items, owner.id), headers, method === "GET" ? undefined : {});
+    if (status === 403 || status === 404 || status === 401 && !text.includes(code.split(" ")[0])) wrong.add(`${method} ${path} ${code}: ${status} ${text.slice(0, 80)}`);
+  }
+  expect([...wrong]).toEqual([]);
+}, 60_000);
+
+it("changes nothing for requests that need no token, or have none", async () => {
+  const owner = await member(), { slug } = await library(owner.headers), address = `/api/v1/artifacts/${slug}`, dead = bearer("ahp_other-server");
+  expect((await send("GET", address)).status).toBe(404);
+  expect((await send("GET", address, (await token(await member())).headers)).status).toBe(404);
+  expect((await send("PUT", address + "/sharing", owner.headers, { visibility: "public" })).status).toBe(200);
+  expect((await send("GET", address, dead)).status).toBe(200);
+  expect((await send("PUT", address + "/tags", {}, { tags: ["tide"] })).status).toBe(403);
+  expect((await send("PUT", address + "/tags", dead, { tags: ["tide"] })).status).toBe(401);
+});
