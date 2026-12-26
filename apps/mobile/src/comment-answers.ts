@@ -60,11 +60,11 @@ const unread = z.object({
 export type Person = MentionCandidatePage["items"][number];
 const person: z.ZodType<Person> = z.object({ userId: id, label: z.string().min(1).max(100).refine(said => cleanName(said, 100) === said) });
 
-const artifact = z.object({ discussion: z.object({ siteId: id, userId: id }).optional().catch(undefined) });
+const artifact = z.object({ discussion: z.object({ siteId: id, userId: id, filePath: z.string().min(1).max(1024).optional().catch(undefined) }).optional().catch(undefined) });
 
 // Each of these throws if this is no such answer.
 
-/** What the server calls the artifact and the person, if it says so. */
+/** What the server calls the artifact and the person, if it says so, and with which file the artifact begins. */
 export const readDiscussion = (said: unknown) => artifact.parse(said).discussion;
 export const readAccess = (said: unknown) => access.parse(said);
 export const readUnread = (said: unknown) => unread.parse(said);
