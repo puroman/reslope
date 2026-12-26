@@ -25,7 +25,7 @@ it("gives an iPhone's sheet the whole file under its own name, says whether it w
 it("asks for a place on Android, and writes the file only there", async () => {
   Platform.OS = "android";
   const asked: unknown[] = [], place = "content://documents/7";
-  phone.place = async (action, { type, extra }) => { asked.push([action, type, extra]); return asked.length === 1 ? { resultCode: -1, data: place } : { resultCode: 0 }; };
+  phone.place = async (action, { type, extra }) => { asked.push([action, type, extra]); return asked.length === 1 ? { resultCode: -1, data: place } : { resultCode: 0, data: "content://documents/8" }; };
   for (const [name, kept] of [["My votes #2.csv", true], ["votes.epub", false]] as const) {
     const file = beginSave(name);
     file.add(base64("one"));

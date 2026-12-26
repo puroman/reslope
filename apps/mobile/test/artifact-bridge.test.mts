@@ -80,13 +80,18 @@ describe("a file that the page saves", () => {
     assert.deepEqual([await hear(file), saves.length], [{ id: 5 }, 3]);
   });
 
-  for (const [what, save, at, bytes] of [["for another save", 2, 0, part], ["that is not the next one", 1, part, part], ["with a byte too many", 1, 0, part + 1], ["with a byte too few", 1, 0, part - 1]] as const) {
+  for (const [what, save, at, bytes] of [["for another save", 2, 0, part], ["that is not the next one", 1, part, 1], ["with a byte too many", 1, 0, part + 1], ["with a byte too few", 1, 0, part - 1]] as const) {
     it(`ends with a part ${what}`, async () => {
       await hear({ ...file, size: part + 1 });
       assert.deepEqual([await next(save, at, bytes), await next(1, 0, part)], [{ id: 2 }, { id: 3 }]);
       assert.deepEqual(saves.slice(1), ["stopped", "drop"]);
     });
   }
+
+  it("takes nothing that is no base64", async () => {
+    await hear({ ...file, size: 3 });
+    assert.deepEqual([await hear({ op: "part", save: 1, at: 0, data: "!!!!" }), saves.length], [{ id: 2 }, 1]);
+  });
 
   it("ends with a last part that is longer than what the person agreed to", async () => {
     await hear({ ...file, size: part + 1 });
@@ -103,11 +108,15 @@ describe("a file that the page saves", () => {
     assert.ok(!saves.includes("drop"));
     mock.timers.tick(1);
     assert.deepEqual([saves.at(-1), await next(1, part, 1)], ["drop", { id: 3 }]);
+    await hear(file);
+    mock.timers.tick(20_000);
+    assert.deepEqual(saves.slice(-2), ["stopped", "drop"]);
     keep = () => new Promise(() => {});
     await hear(file);
-    await next(4, 0, 9);
+    await next(5, 0, 9);
     mock.timers.tick(60_000);
-    assert.equal(saves.at(-1), "keep");
+    // Nor does the system get it twice.
+    assert.deepEqual([await next(5, 9, 0), saves.slice(-2)], [{ id: 7 }, ["9", "keep"]]);
   });
 
   it("ends when the page gives up or is gone, until the system has it", async () => {
@@ -134,6 +143,14 @@ describe("a file that the page saves", () => {
     bridge.close();
     await soon();
     assert.deepEqual([saves.slice(-2), told.length], [["stopped", "drop"], before]);
+    // Also in the middle of the question.
+    open();
+    givePlace = () => new Promise(done => { agree = done; });
+    await hear(file);
+    bridge.close();
+    agree();
+    await soon();
+    assert.equal(told.length, before);
   });
 });
 
