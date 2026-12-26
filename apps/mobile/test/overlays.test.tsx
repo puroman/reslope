@@ -110,6 +110,16 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       assert.deepEqual(calls, ["filter"], "code that closes it gets no callback");
     });
 
+    it("opens a menu at the button of a sheet", async () => {
+      await draw(<Sheet open onClose={call("close")} title="Comments" resizable="half" button={{ icon: "filter", label: "Filter", menu: [{ items: [{ title: "Show resolved", on: false, onPress: call("resolved") }] }] }}><p>Content</p></Sheet>);
+      if (system === "Android") {
+        assert.equal(document.querySelector("nav"), null);
+        await press(named("Filter"));
+      }
+      await press(named("Show resolved"));
+      assert.deepEqual(calls, ["resolved"]);
+    });
+
     it("starts at the height it was given each time it opens", async () => {
       const sheet = (open: boolean) => <Sheet open={open} onClose={call("close")} title="Comments" resizable="half"><p>Content</p></Sheet>;
       const small = () => system === "Android" ? !!named("Make larger") : document.querySelector("[data-height]")!.getAttribute("data-height") !== '"large"';

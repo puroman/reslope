@@ -46,7 +46,7 @@ import { useLostPreview } from "./use-lost-preview";
 import { useSameViewer } from "./use-same-viewer";
 
 /* The controls open where the button stands, and on a phone always in the middle. Back stands alone at the left. */
-const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--spot-size:88px] max-sm:max-w-[calc(100vw-var(--space-4))] max-sm:rounded-[26px] max-sm:p-1",
+const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--spot-size:88px] max-sm:w-max max-sm:max-w-[calc(100vw-var(--space-4))] max-sm:rounded-[26px] max-sm:p-1",
   "data-[side=left]:left-[calc(var(--spot-left)+var(--dot-hit)+var(--space-2))] not-data-side:left-1/2 not-data-side:-translate-x-1/2 sm:in-data-reader-data:not-data-side:left-[calc((100vw-var(--reader-data-width))/2)]",
   "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button]:hover:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
 /* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */

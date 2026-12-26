@@ -48,6 +48,8 @@ dev.reslope.app:/state/first-typing
 
 The names are the prototype's. An unknown name shows the list. The states are in [`src/samples/state.tsx`](src/samples/state.tsx), and a new screen adds its own there. Release builds contain none of this.
 
+`comment-links` tries the rules for links in comments on the engine of the phone. Open it on both systems after an update of Expo or React Native: it has to say "0 wrong".
+
 `shots` opens states on running devices, takes a light and a dark picture and writes one page per state, with the app beside the prototype at the same scale:
 
 ```sh
@@ -120,7 +122,7 @@ $ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <file>.apk
 The person approves the app in the system's browser, as [the page on signing in](../../docs/APP-SIGN-IN.md) describes. The steps, the tokens and the sessions are the work of [`packages/connections`](../../packages/connections/README.md). [`src/connections.ts`](src/connections.ts) connects it to the phone, with one of each part for the whole app.
 
 - **The way back** is `dev.reslope.app:/signed-in`. It is no screen: [`+native-intent.ts`](src/app/+native-intent.ts) names the addresses that may open one from outside, and a new one belongs there. An attempt lives in memory, so after the app was closed the person starts again. The same goes for an approval in a browser tab that the person had left before.
-- **Secrets** are in the phone's secure store and nowhere else, through [`src/secrets.ts`](src/secrets.ts): one entry for the tokens and one for the session of each connection. They stay on this phone and can be read from its first unlock on. An iPhone keeps them when the app is deleted, so a new installation deletes them first.
+- **Secrets** are in the phone's secure store and nowhere else, through [`src/secrets.ts`](src/secrets.ts): one entry for the tokens and one for the session of each connection. They stay on this phone and can be read from its first unlock on. An iPhone keeps them when the app is deleted, so a new installation deletes them first. It is one only if the app can put `installed.json` where no file is. Otherwise it deletes nothing, gives out no secret, and the next use tries again. Android deletes the secrets with the app, so there this step does nothing. A connection's secrets are written before the list names it. If the app ended in between, or while a new installation deleted the earlier ones, a later start deletes what is left, once it can read a list in which every connection has a valid id. With no list, or one that is damaged or of another version, this clean-up deletes nothing.
 - **A request of an account** goes through `createArtifactClient({ baseUrl, fetch: fetchFor(id) })`, with `fetchFor` from [`src/accounts.ts`](src/accounts.ts). It fails with `offline` also when the person has switched off http, so a screen looks at that first.
 
 ## Several accounts
@@ -128,7 +130,7 @@ The person approves the app in the system's browser, as [the page on signing in]
 A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) keeps the list and which one is on the screen, and `useData()` hands both to the screens.
 
 - **The page of a library has a key** made of its account. Switching throws the page away, so nothing of the earlier account stays and a late answer has nowhere to go. Whatever you load for a library belongs below that key and goes through `fetchFor(id)`.
-- **Another account on a server that is in the list** starts at the server's own choice of accounts, because the browser would take the one it knows. An account that is there already is opened, not added twice.
+- **Another account on a server that is in the list** starts at the server's own choice of accounts, because the browser would take the one it knows. An account that is there already is opened, not added twice, and keeps its name. A new one is saved under the server's.
 - **A sign-in that has ended** keeps its library in the list, and its page asks the person to sign in again to exactly that account. The app learns it at the start, once a day, when a library is opened and from every request of `fetchFor`. It is the same on a new phone, which has the list but not the secrets. No answer, or secrets that cannot be read now, never count as ended.
 - **Signing out** takes the account off the phone, also without a connection. The one place that deletes what the phone has of an account is `forget` in [`src/accounts.ts`](src/accounts.ts): whatever a new screen keeps of one has to go there. If the server did not confirm the sign-out, the next page says that it may still list the phone. If the phone could not delete everything, the account stays in the list and the person can try again.
 - **A list that cannot be read** is not an empty one. The app says so in place of the first screen.

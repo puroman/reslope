@@ -11,13 +11,15 @@ const owners = {
   "packages/ui": ["packages/contracts"],
   "apps/api": ["packages/core", "packages/contracts"],
   "apps/desktop": ["packages/client", "packages/connections"],
-  "apps/mobile": ["packages/artifact-host", "packages/client", "packages/connections", "packages/contracts"],
+  "apps/mobile": ["packages/artifact-host", "packages/client", "packages/connections", "packages/contracts", "packages/ui"],
   "packages/client": ["packages/contracts"],
   "packages/connections": [],
   "packages/core": ["packages/contracts"],
   "packages/contracts": [],
   cli: [],
 };
+/** The phone app draws its own screens, so it takes only the rules behind them from the web interface. */
+const phoneParts = ["packages/ui/comments/core", "packages/ui/upload/core"];
 const roots = Object.keys(owners);
 const { workspaces } = JSON.parse(readFileSync("package.json", "utf8"));
 for (const file of globSync(workspaces.map(pattern => pattern + "/package.json"))) {
@@ -144,6 +146,7 @@ function violation(importer, specifier) {
   if (to === from) return;
   // The desktop app wraps its text like the web interface. It takes nothing else from the contracts.
   if (from === "apps/desktop" && specifier === "@reslope/contracts/i18n") return;
+  if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only the comment and upload cores of packages/ui";
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
   if (to && !named) return "cross-workspace imports must use a package export";
   if (target && !to && !inside(target, "node_modules")) {
@@ -463,6 +466,12 @@ for (const [file, source] of [
   ["apps/mobile/src/artifact-bridge.ts", 'import { fetchFor } from "@/accounts"'],
   ["apps/mobile/src/artifact-bridge.ts", 'import { useState } from "react"'],
   ["apps/mobile/src/artifact-bridge.ts", 'export const read = (address: string) => fetch(address)'],
+  ["apps/mobile/src/probe.ts", 'import { Button } from "@reslope/ui/design"'],
+  ["apps/mobile/src/probe.ts", 'import type { ThreadView } from "@reslope/ui/comments/thread-view"'],
+  ["apps/mobile/src/probe.ts", 'import("@reslope/ui/comments/comment-client")'],
+  ["apps/mobile/src/probe.ts", 'export * from "@reslope/ui/comments/core/unknown"'],
+  ["apps/mobile/src/probe.ts", 'import { createDiscussionFeed } from "../../../packages/ui/comments/core/feed"'],
+  ["apps/mobile/test/probe.tsx", 'import "../../../packages/ui/runtime"'],
   ["packages/ui/reader/version-feed.ts", 'import { useEffect } from "react"'],
   ["packages/ui/reader/viewer-return.ts", 'import { useUi } from "../runtime"'],
   ["packages/contracts/src/skill-text.ts", 'import { readFileSync } from "node:fs"'],
@@ -474,6 +483,9 @@ for (const [file, source] of [
   ["cli/src/probe.ts", 'import type { Site } from "../../src/lib/types"'],
   ["cli/src/probe.ts", 'import { Whatever } from "@reslope/contracts/browser"'],
 ]) assert.equal(violations(file, source).length, 1, `Guard did not reject ${source}`);
+for (const core of ["comments/core/feed", "comments/core/format", "upload/core/publish"]) {
+  assert.deepEqual(violations("apps/mobile/src/probe.ts", `import "@reslope/ui/${core}"`), [], `Guard rejected ${core}`);
+}
 
 const problems = [];
 for (const file of globSync("packages/contracts/routes/*.json")) {
