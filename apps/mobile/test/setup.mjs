@@ -38,9 +38,11 @@ const Image = ({ source, onError }) => createElement("img", { src: source.uri, o
 globalThis.cardActions = {};
 /** What each button that marks a finger on it was given, by its name. On a phone one that goes with its tap does not hear the end. */
 globalThis.pressables = {};
-const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...props }) => {
+const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLayout, ...props }) => {
   const name = props.accessibilityLabel;
   if (props.onPressIn) pressables[name] = props;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); }, [viewSize]);
   useLayoutEffect(() => {
     if (!offered) return;
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };

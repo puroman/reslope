@@ -714,6 +714,11 @@ describe("a thread in the sheet", () => {
     globalThis.setInterval = setInterval;
     await press(picture());
     assert.ok(full()!.querySelector("[aria-label='Picture, chart.png'] img[src^='data:image/png']"));
+    // One that cannot be drawn at its full size says so, and a tap tries it again.
+    await act(async () => { full()!.querySelector("img")!.dispatchEvent(new window.Event("error")); });
+    assert.equal(full()!.querySelector("img"), null);
+    await press([...full()!.querySelectorAll("[role=button]")].find(each => each.textContent === "PictureTry again"));
+    assert.ok(full()!.querySelector("img"));
     later = true;
     thread.messages.items = [...thread.messages.items, { ...thread.messages.items[0]!, id: "later", attachments: undefined, content: { state: "visible", body: "Look here" } }];
     await act(async () => { refresh(); askUnread(); });
