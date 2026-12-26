@@ -23,7 +23,7 @@ const versionsSize = 4 * 1024 * 1024;
 const tidied = new Set<string>();
 
 /** One piece of work that ends with the caller's signal or after this time, whichever comes first. */
-async function within<T>(time: number, signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
+export async function within<T>(time: number, signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
   signal.throwIfAborted?.();
   const stop = new AbortController(), end = () => stop.abort();
   const timer = setTimeout(end, time);
@@ -113,9 +113,19 @@ async function about<T extends object>(signal: AbortSignal, work: (signal: Abort
   }
 }
 
+/** An artifact that uses anything of its server needs a page of the app around it. Older servers do not know that, and the policy of that page
+    cannot name a bare IPv6 address. */
+const framesArtifacts = async ({ baseUrl }: Library, client: ReturnType<typeof createArtifactClient>, signal: AbortSignal) =>
+  !new URL(baseUrl).hostname.startsWith("[") && client.hasFeature(await client.instance(signal), "preview-frame", signal);
+
 export function previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): ReturnType<Data["previewAddress"]> {
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
-  return about(signal, async stop => ({ address: await client.previewAddress(slug, { ...known, signal: stop }) }));
+  return about(signal, async stop => {
+    const address = await client.previewAddress(slug, { ...known, signal: stop }), { uses = [] } = address;
+    // A page that is open already got its answer to this.
+    if (!uses.length || known.binding || await framesArtifacts(library, client, stop)) return { address };
+    return { address: { ...address, uses: [...uses, "preview-frame"] } };
+  });
 }
 
 /** A version as the server describes it, or nothing if that cannot be one. Its id becomes part of an address. */
@@ -161,6 +171,15 @@ function pictureType(bytes: Uint8Array) {
   return start.startsWith("RIFF") && start.endsWith("WEBP") ? "image/webp" : undefined;
 }
 
+/** A picture that a server sent, or nothing if it refuses, sends too much or sends something else. */
+export async function readPicture(response: Response, size: number) {
+  const bytes = response.status === 200 ? await readBytes(response, size) : undefined, type = bytes && pictureType(bytes);
+  return type && { bytes, type };
+}
+
+/** An address of a picture that is kept nowhere but in this text. */
+export const inMemory = ({ bytes, type }: { bytes: Uint8Array; type: string }) => `data:${type};base64,${base64(bytes)}`;
+
 /** An address of the picture on this phone, never one of a server. Throws if there was no answer. */
 export async function loadCover(library: Library, artifact: Artifact, signal: AbortSignal) {
   const { slug, cover = "" } = artifact;
@@ -168,11 +187,11 @@ export async function loadCover(library: Library, artifact: Artifact, signal: Ab
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });
     // The server has only the newest picture and answers with that, whatever the address says.
     if ((response.headers.get("x-thumbnail-version") ?? cover) !== cover) return;
-    const bytes = response.status === 200 ? await readBytes(response, coverSize) : undefined, type = bytes && pictureType(bytes);
-    if (!type) return;
+    const picture = await readPicture(response, coverSize);
+    if (!picture) return;
     // A picture of shared data is only good for now, so it stays in memory.
     const passing = /no-store/i.test(response.headers.get("cache-control") ?? "");
-    return (passing ? undefined : keepCover(library, artifact, bytes)) ?? `data:${type};base64,${base64(bytes)}`;
+    return (passing ? undefined : keepCover(library, artifact, picture.bytes)) ?? inMemory(picture);
   });
 }
 

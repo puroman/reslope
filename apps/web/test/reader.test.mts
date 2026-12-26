@@ -212,6 +212,7 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     await open("/s/q3" + from, "owner");
     await chooseNext(t, page, "next.html");
     await page.waitForSelector(".version-list", { hidden: true });
+    await page.waitForSelector(question + " button[data-variant=primary]:not(:disabled)");
     assert.match(await page.$eval(question, dialog => dialog.textContent!), /It becomes version 4 of “.+”\. .*The owner and everyone it is shared with will be able to open it\./);
     await page.keyboard.press("Escape");
     await page.waitForSelector(question, { hidden: true });
@@ -249,6 +250,7 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     if (stays) await page.waitForSelector(".reader-way-out ::-p-text(Open version 4)");
     await page.waitForSelector(`[data-artifact-version="${stays ? "ver-prior" : "ver-new"}"]`);
     assert.equal(new URL(address).searchParams.get("expected_version"), "ver-current", "also from an older version");
+    assert.equal(new URL(address).searchParams.get("expected_access"), "private", "the readers that the question named");
     assert.equal(new URL(page.url()).search, stays);
   });
 }
@@ -453,6 +455,17 @@ test("the menu opens right after a version was chosen on a phone", async t => {
     if (width === 1280) await page.keyboard.press("Escape");
     await page.waitForSelector(".version-list", { hidden: true });
   }
+});
+
+test("the reader names a page that the artifact does not have and leads to its start", async t => {
+  const { page, open } = await start(t);
+  await page.setViewport({ width: 320, height: 568 });
+  await open("/s/q3/missing.html", "owner");
+  await page.waitForSelector(".fs-stage [role=alert]");
+  assert.equal(await page.$eval(".fs-stage .ds-banner", node => (node as HTMLElement).innerText.replace(/\s+/g, " ")), "This artifact has no page missing.html. Open the start page");
+  await page.locator(".fs-stage .ds-banner a").click();
+  await page.waitForFunction(() => location.pathname === "/s/q3");
+  await page.waitForSelector(".fs-stage [role=alert]", { hidden: true });
 });
 
 test("old addresses open the plain reader and keep the share link", async t => {

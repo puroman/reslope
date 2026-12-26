@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { it } from "node:test";
 
 const mac = process.platform === "darwin";
@@ -10,8 +11,10 @@ const mac = process.platform === "darwin";
 it("starts the installed app inside Chromium's own sandbox, and quits", async () => {
   if (!mac) assert.equal(readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim(), "1", "This system lets every program open namespaces");
   const profile = realpathSync(mkdtempSync("/tmp/reslope-"));
+  // It asks GitHub for no newer version.
+  writeFileSync(join(profile, "updates.json"), `{ "on": false }`);
   // No test uses the real keychain.
-  const app = spawn(mac ? "/Applications/Reslope.app/Contents/MacOS/Reslope" : "reslope", ["--user-data-dir=" + profile, mac ? "--use-mock-keychain" : "--password-store=basic"],
+  const app = spawn(mac ? "/Applications/Reslope.app/Contents/MacOS/Reslope" : "reslope-app", ["--user-data-dir=" + profile, mac ? "--use-mock-keychain" : "--password-store=basic"],
     { stdio: "inherit", env: { ...process.env, TMPDIR: profile, XDG_RUNTIME_DIR: profile } }), gone = once(app, "exit");
   try {
     const page = () => execFileSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" }).split("\n").find(line => line.includes("--type=renderer") && line.includes(profile))?.trim();

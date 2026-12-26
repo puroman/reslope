@@ -4,18 +4,25 @@ import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
+import { makeProject, startAgent, wordsOf } from "../parts/agent.mts";
 import { openApp, openProgram } from "../parts/open-app.mts";
-import { fuses, identifier, inside, pack } from "./package.mjs";
+import { inside } from "./mac.mjs";
+import { fuses, identifier, pack } from "./package.mjs";
 import { checkSignature, contents } from "./sign.mjs";
 
 const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const folder = join(import.meta.dirname, "dist/app", `Reslope-${process.platform}-${process.arch}`), { program, resources } = inside(folder);
-/** A short path, for the sockets. */
-const newProfile = () => realpathSync(mkdtempSync("/tmp/reslope-")), profile = newProfile(), older = newProfile();
+/** A short path, for the sockets. The app in it asks GitHub for no newer version. */
+function newProfile() {
+  const path = realpathSync(mkdtempSync("/tmp/reslope-"));
+  writeFileSync(join(path, "updates.json"), `{ "on": false }`);
+  return path;
+}
+const profile = newProfile(), older = newProfile();
 let tried = "";
 before(async () => { tried = await pack({ test: true }); });
 after(() => { for (const path of [profile, older, tried]) rmSync(path, { recursive: true, force: true }); });
@@ -88,6 +95,14 @@ it("notices a changed file, a program with more rights or fewer rules, and anoth
     "Contents/MacOS/Reslope is not as it was signed: /Contents/MacOS/Reslope: a sealed resource is missing or invalid", `${local}bin/bun may do ${own}cs.allow-jit, … and not ${ours}`,
     `${local}bin/keeper may do nothing and not ${own}cs.disable-library-validation`, local + "bin/keeper has no hardened runtime",
   ]);
+  // Apple's answer about a signed app. In an app without a developer, nobody has put it there.
+  const ticket = "Contents/CodeResources has changed";
+  writeFileSync(join(copy, "Contents/CodeResources"), "");
+  assert.ok(faults().includes(ticket));
+  assert.ok(!checkSignature(copy, made, "TEAM").includes(ticket));
+  // A program for two processors, as those of macOS itself are.
+  copyFileSync("/usr/bin/true", join(copy, local, "bin/keeper"));
+  assert.throws(() => contents(copy), /^Error: Contents\/Resources\/local\/bin\/keeper: for another processor$/);
   rmSync(copy, { recursive: true });
 });
 
@@ -101,9 +116,9 @@ it("ends before it shows anything when somebody wants to debug it from outside o
   }
 });
 
-it("runs a library with the parts inside, without a switch", async () => {
+it("runs a library with the parts inside, without a switch, and lets a connected agent in", async () => {
   const path = join(profile, "this-computer.log"), log = () => existsSync(path) ? readFileSync(path, "utf8") : "";
-  let address = "";
+  let address = "", agent: Awaited<ReturnType<typeof startAgent>> | undefined;
   for (const first of [true, false]) {
     // A packed app does not listen to the switch for other parts, and does not become a Node that runs any code.
     const begin = log().length, app = openProgram(inside(tried).program, profile, ["--local-parts=/nowhere"], { ELECTRON_RUN_AS_NODE: "1", ELECTRON_EXTRA_LAUNCH_ARGS: "--remote-debugging-port=0" }), said = () => log().slice(begin);
@@ -123,11 +138,24 @@ it("runs a library with the parts inside, without a switch", async () => {
       assert.ok(!existsSync(join(profile, "DevToolsActivePort")));
       const commands = execFileSync("ps", ["-axww", "-o", "ppid=,command="], { encoding: "utf8" }).split("\n").map(line => line.trim()).filter(line => line.startsWith(app.pid + " "));
       for (const part of ["bin/keeper", "bin/bun"]) assert.ok(commands.some(line => line.includes(join(inside(tried).resources, "local", part))), part + " is not from the app\n" + commands.join("\n"));
+      if (first) {
+        const { agents: [{ text }] } = await app.ask<{ agents: { text: string }[] }>("run", 0, `reslope.connectAgent("claude").then(() => reslope.library())`), { start } = wordsOf(text, profile);
+        assert.equal(start[0], join(inside(tried).resources, "local/bin/bun"));
+        const project = makeProject(join(profile, "project"), "tsconfig.json");
+        agent = await startAgent(start, { cwd: project.folder });
+        assert.ok(!project.ran());
+      }
+      // The same bridge, also after the restart of the app.
+      const answer = await agent!.call("reslope_find", { query: "tide" });
+      assert.ok(!answer.failed, answer.text);
       app.kill();
       assert.deepEqual(await app.gone, [0, null]);
       assert.match(said(), /Stopped after \d+ ms\n$/);
       assert.deepEqual(app.faults, []);
-    } finally { app.kill("SIGKILL"); }
+    } finally {
+      app.kill("SIGKILL");
+      if (!first || app.exitCode) agent?.child.kill("SIGKILL");
+    }
   }
   // Nothing was written into the app.
   assert.deepEqual(check(join(inside(tried).resources, "local"), root), []);

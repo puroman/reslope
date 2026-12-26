@@ -116,7 +116,7 @@ it.each(["undelivered", "lost", 503, 429] as const)("changes nothing when the en
   server.fault = ({ path, body }) => path === "/oauth/revoke" && body.includes(tokens.refreshToken!)
     ? typeof fault === "number" ? refusing(fault) : fault : undefined;
   expect(await attempt.finish(await browse(ada, attempt)))
-    .toEqual(fault === 429 ? { ok: false, reason: "busy", retryAfter: 60 } : { ok: false, reason: "offline" });
+    .toEqual(fault === 429 ? { ok: false, reason: "busy", retryAfter: 60 } : { ok: false, reason: "offline", ...(fault === 503 && { status: 503 }) });
   expect(await app.connections.readTokens(connection.id)).toEqual(tokens);
   expect(await app.connections.list()).toEqual([connection]);
   // The new approval has ended. The earlier one is still there, unless only the answer was lost.
@@ -333,15 +333,15 @@ it("is signed out when the person disconnected the app, or approved it without a
 });
 
 it.each([
-  ["no answer", "undelivered"], ["500", refusing(500)], ["503", refusing(503)], ["a page of the network", new Response("<html>Log in to the Wi-Fi")],
+  ["no answer", "undelivered"], ["500", refusing(500), 500], ["503", refusing(503), 503], ["a page of the network", new Response("<html>Log in to the Wi-Fi")],
   ["a redirect", Response.redirect("https://evil.example.org/")],
-] as const)("keeps the tokens after %s", async (_, fault) => {
+] as [string, Fault, number?][])("keeps the tokens after %s, and says which error it was", async (_, fault, status) => {
   const { server, app, connection } = await one();
   const tokens = await app.connections.readTokens(connection.id);
   later(2 * 60 * minute);
   for (const path of ["/api/v1/auth/me", "/oauth/token", "/api/v1/auth/app-session"]) {
     server.fault = on(path, fault);
-    expect(await app.open(connection.id), path).toEqual({ ok: false, reason: "offline" });
+    expect(await app.open(connection.id), path).toEqual({ ok: false, reason: "offline", ...(status && { status }) });
     if (path !== "/api/v1/auth/app-session") expect(await app.connections.readTokens(connection.id)).toEqual(tokens);
   }
   server.fault = undefined;

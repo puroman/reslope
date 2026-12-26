@@ -29,7 +29,7 @@ export function AgentHandoff({ pins, slug, address }: { pins: Pin[]; slug: strin
       // An answered comment waits for a person.
       if (next) setLeft(new Set(pins.filter(({ answered }) => answered).map(({ id }) => id)));
     }}
-    trigger={<Button variant="secondary" className="agent-handoff w-full"><Bot />{t("Hand comments to your agent")}</Button>}
+    trigger={<Button variant="secondary" className="agent-handoff w-full"><Bot /><span className="truncate">{t("Hand comments to your agent")}</span></Button>}
     footer={<Button variant="primary" disabled={!picked.length} onClick={() => void copy()}>{t(picked.length === 1 ? "Copy request for 1 comment" : "Copy request for {n} comments", { n: picked.length })}</Button>}>
     <div className="mb-1 flex items-center gap-1">
       <span className={cn("flex-1 tabular-nums", quietText)} role="status">{t("{n} of {total} selected", { n: picked.length, total: pins.length })}</span>

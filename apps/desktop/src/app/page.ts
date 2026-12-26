@@ -1,4 +1,5 @@
 import { translatorFor } from "@reslope/contracts/i18n";
+import { agents, names, type Access, type Agent } from "../agents/names";
 import type { Account, Bridge, LibraryFacts, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
@@ -43,21 +44,27 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
+let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
 /** A line at the bottom that goes away by itself. */
 let toast = "", toasted: ReturnType<typeof setTimeout> | undefined;
+function tell(text: string) {
+  clearTimeout(toasted);
+  toast = text;
+  if (text) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
+  draw();
+}
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
-/** How often the main process has sent the state by itself. */
-let told = 0;
-/** Asks for the state. Electron can deliver a message before an answer that is older, so a message that came meanwhile counts. */
-async function refresh() {
-  const before = told, next = await app.state();
-  if (before === told) state = next;
+/** Takes a state unless a newer one is here already. */
+function take(next: State) {
+  if (next.number < state.number) return false;
+  state = next;
+  return true;
 }
+const refresh = async () => take(await app.state());
 
 const current = () => state.servers.find(server => server.current);
 const signingIn = () => form.starting ?? state.signingIn;
@@ -105,10 +112,7 @@ async function tryAgain() {
   await refresh();
   if (mine !== turn) return;
   form = { address: "" };
-  clearTimeout(toasted);
-  toast = !ready && state.trouble === "down" ? t("{name} still can’t be reached", { name: current()?.name ?? "" }) : "";
-  if (toast) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
-  draw();
+  tell(ready || state.trouble !== "down" ? "" : state.status ? t("{name} still answers with error {status}", { name: current()?.name ?? "", status: state.status }) : t("{name} still can’t be reached", { name: current()?.name ?? "" }));
   if (document.activeElement === document.body) focusFirst();
 }
 
@@ -176,11 +180,14 @@ const insecureText = () => state.mac
   ? t("Anyone on the network between this Mac and the server can read your pages and your sign-in. Use an https:// address if the server has one.")
   : t("Anyone on the network between this computer and the server can read your pages and your sign-in. Use an https:// address if the server has one.");
 
+/** The server answers, but only with an error. */
+const errorTitle = (address: string, status: number) => t("{address} answers with error {status}", { address, status });
+const errorText = t("The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.");
+
 function message(problem: Problem | "unsaved") {
-  const { status } = form, [name, title, text] = !status ? problems[problem]
-    : ["circle-alert", t("{address} answers with error {status}", { status }), t("The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.")];
+  const { status, shown = "" } = form, [name, title, text] = status ? ["circle-alert", errorTitle(shown, status), errorText] : problems[problem];
   return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert" }, icon(name),
-    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: form.shown ?? "" })), h("span", {}, problem === "insecure" ? insecureText() : text)));
+    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: shown })), h("span", {}, problem === "insecure" ? insecureText() : text)));
 }
 
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
@@ -210,7 +217,7 @@ function addScreen() {
 }
 
 /** What a sign-in that did not work, or a session that cannot be used, looks like. `declined` and `expired` are one screen in the prototype. */
-function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, isNew, there }: Omit<SigningIn, "step">): Child[] {
+function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, status, isNew, there }: Omit<SigningIn, "step">): Child[] {
   const say = (drawing: string, tone: string, title: string, text: string) => [glyph(drawing, tone), h("h1", {}, title), h("p", {}, text)];
   const added = isNew ? " " + t("Nothing was added.") : "";
   switch (step) {
@@ -222,7 +229,7 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "already-signed-in": return there?.ended
       ? say("key-round", "warn", t("Your sign-in as {account} has ended", { account }), t("This account on {name} is already in the app. Sign in to it again, or choose another one in the browser.", { name }))
       : say("user-round-check", "warn", t("You’re already signed in as {account}", { account }), t("This account on {name} is already in the app. In the browser, choose Switch account and sign in as the other one.", { name }));
-    case "offline": return say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
+    case "offline": return status ? say("circle-alert", "warn", errorTitle(address, status), errorText) : say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
     case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), busyText());
     case "too-old": return say("circle-arrow-up", "warn", oldTitle(release), oldText);
     case "too-new": return say("circle-arrow-up", "warn", newTitle, newText);
@@ -297,7 +304,7 @@ function signInScreen() {
   if (step === "already-signed-in") {
     const other = (look: string, first: boolean) => button(t("Try another account"), look, () => void app.signInAgain(), { "data-first": first });
     return card(...reason(step, now), h("div", { class: "acts" }, ...there?.ended
-      ? [button(t("Sign in again"), "btn primary", () => void signIn(() => app.signIn(there.id)), { "data-first": true }), other("btn", false)]
+      ? [button(t("Sign in again"), "btn primary", () => void signIn(() => app.signIn(there.id), state.servers.find(({ id }) => id === there.id)), { "data-first": true }), other("btn", false)]
       : [other("btn primary", true), there && button(t("Open {name}", { name }), "btn", () => openServer(there.id))]));
   }
   const again = !["too-old", "too-new", "off"].includes(step);
@@ -363,6 +370,34 @@ function librarySection({ id, name }: Account) {
       h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(!!login && login !== "off"), "aria-label": t("Open Reslope when you log in"), disabled: !login || login === "off" && !folder,
         click: () => void app.openAtLogin(login === "off").then(() => learn(login === "off")) }))),
     folder && h("p", { class: "note" }, t("Include the data folder in your backups. Quit Reslope before you copy it by hand.")));
+}
+
+/** The agent that Settings shows, and one that is just being connected or disconnected. */
+let chosen: Agent = "claude", changing = false;
+async function change(agent: Agent, on: boolean) {
+  if (changing) return;
+  changing = true;
+  const name = agents[agent], done = await (on ? app.connectAgent(agent) : app.disconnectAgent(agent)).then(() => true, () => false);
+  changing = false;
+  await learn();
+  if (!done) tell(on ? t("{name} could not be connected. Check that the library is running, then try again.", { name }) : t("{name} is still connected, because the library did not answer. Try again when it is running.", { name }));
+  // The button that was pressed is gone.
+  else if (on && document.activeElement === document.body) document.querySelector<HTMLElement>("#copy")?.focus();
+}
+
+/** The agents that may use the library on this computer. */
+function agentsSection(connected: Access[]) {
+  const runs = state.here?.is === "running", access = connected.find(({ agent }) => agent === chosen), name = agents[chosen];
+  const where = { claude: t("Run this in a terminal."), codex: t("Run this in a terminal."), cursor: t("Add this to ~/.cursor/mcp.json.") }[chosen];
+  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Connect an agent")), h("p", {}, state.mac ? t("A connected agent has full access to your library on this Mac. It can read, change and delete everything in it.")
+    : t("A connected agent has full access to your library on this computer. It can read, change and delete everything in it.")))),
+  connected.length > 0 && h("div", { class: "rows" }, ...connected.map(({ agent, since, used }) => h("div", { class: "row", "data-id": "agent-" + agent },
+    h("div", { class: "main wrap whole" }, h("b", {}, agents[agent]), h("small", {}, since === undefined ? t("Connected") : [t("Connected {time}", { time: moment(since) }), used === undefined ? t("never used") : t("last used {time}", { time: moment(used) })].join(", "))),
+    button(t("Disconnect"), "btn sm", () => void change(agent, false), { "aria-label": t("Disconnect {name}", { name: agents[agent] }) })))),
+  h("div", { class: "seg", role: "group", "aria-label": t("Agent") }, ...names.map(agent => button(agents[agent], "", () => { chosen = agent; draw(); }, { "aria-pressed": String(agent === chosen) }))),
+  ...access ? [h("p", { class: "note" }, where), h("div", { class: "code" }, h("pre", {}, access.text), button(icon("copy"), "btn ghost icon", () => void app.copyForAgent(chosen).then(() => tell(t("Copied"))), { id: "copy", "aria-label": t("Copy") })),
+    h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Reslope has to be running")), h("span", {}, t("The window can be closed. If you move the app to another folder, copy this again."))))]
+    : [h("div", { class: "acts" }, button(t("Connect {name}", { name }), "btn", () => void change(chosen, true), { disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
@@ -434,10 +469,11 @@ const screens = {
   add: addScreen,
   "sign-in": signInScreen,
   // Nothing to press. It appears only when the page takes a while.
-  loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
+  loading: () => h("main", { class: "center" }, h("div", { class: "wait", role: "status" }, h("span", { class: "said" }, t("Loading…")), ...[1, 2, 3].map(() => h("div", {}, h("i"), h("i"))))),
   ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, current()?.here ? t("This can happen when the computer runs out of memory. Your library isn’t affected.") : t("This can happen when the computer runs out of memory. The server isn’t affected.")),
     h("div", { class: "acts" }, retryButton(t("Reload page")))),
-  down: () => card(glyph("cloud-off", "warn"), h("h1", {}, current()?.here ? t("The library doesn’t answer.") : t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
+  down: () => card(...state.status ? [glyph("circle-alert", "warn"), h("h1", {}, errorTitle(current()?.address ?? "", state.status)), h("p", {}, errorText)]
+    : [glyph("cloud-off", "warn"), h("h1", {}, current()?.here ? t("The library doesn’t answer.") : t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back."))],
     h("div", { class: "acts" }, retryButton(t("Try again")), current()?.here && button(t("Show log"), "btn", () => void app.showLog()))),
   "signed-out": () => signedOut(false),
   expired: () => signedOut(true),
@@ -446,7 +482,7 @@ const screens = {
   "too-new": () => stopped("too-new"),
   storage: () => stopped("storage"),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
-    h("div", { class: "scroll" }, h("div", { class: "col" }, ...state.servers.filter(({ here }) => here).map(librarySection),
+    h("div", { class: "scroll" }, h("div", { class: "col" }, ...state.servers.filter(({ here }) => here).map(librarySection), facts?.agents && agentsSection(facts.agents),
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
         : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
@@ -673,8 +709,7 @@ for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end,
 
 app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
 app.onState(next => {
-  told++;
-  state = next;
+  if (!take(next)) return;
   // A form keeps what was typed in it. Its screen does not depend on the list.
   if (screen === "add") return;
   const focused = document.activeElement !== document.body;

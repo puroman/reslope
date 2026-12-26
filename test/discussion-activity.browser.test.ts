@@ -39,6 +39,35 @@ describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser
     expect(await page.$(".indicator-badge")).not.toBeNull();
   }, 20_000);
 
+  it("counts every new comment in the dot, also those the list has not loaded", async () => {
+    api.lookedAt(60);
+    for (let n = 1; n <= 40; n++) api.add("u-ben", `Comment ${n}`, { minutesAgo: n / 2 });
+    await arrive("dot");
+    await page.waitForSelector(".peek-more");
+    expect(await page.$eval(".peek-more", node => node.textContent)).toBe("+37 more");
+  });
+
+  it("keeps a long name inside the notice on a phone, over a solid surface, and the dots in the middle", async () => {
+    await page.setViewport({ width: 390, height: 844 });
+    await page.evaluateOnNewDocument(() => localStorage.setItem("reslope:reader-indicator", '{"side":"left","height":0.6}'));
+    api.lookedAt(60); api.publish("u-ada", 300); api.publish("u-cleo", 20);
+    await arrive("dot");
+    await page.waitForSelector(".indicator-peek[data-show]", { visible: true });
+    expect(await page.evaluate(() => {
+      const name = document.querySelector(".peek-copy b")!;
+      name.textContent = "Konstantina Papadopoulou-Montgomery";
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const middle = ({ x, width }: DOMRect) => x + width / 2;
+      const words = document.createRange();
+      words.selectNodeContents(document.querySelector(".peek-copy")!);
+      return {
+        textEndsBeforeIcon: words.getBoundingClientRect().right <= box(".peek-row > svg").left,
+        solid: !/\/|rgba/.test(getComputedStyle(document.querySelector(".indicator-peek")!).backgroundColor),
+        dotsOffCentre: Math.round(middle(box(".reader-indicator > svg")) - middle(box(".reader-indicator"))),
+      };
+    })).toEqual({ textEndsBeforeIcon: true, solid: true, dotsOffCentre: 0 });
+  });
+
   it("lists news first, joins neighbours and keeps the news in place once they were seen", async () => {
     busyHour();
     await visit("&dot");

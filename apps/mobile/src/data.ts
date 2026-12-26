@@ -1,8 +1,12 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
+import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
+import type { DiscussionSource } from "@reslope/ui/comments/core/feed";
+import type { ReadMark, Unread } from "@reslope/ui/comments/core/unread";
 import { createContext, useContext } from "react";
+import type { Send } from "@/answer";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
 export interface Problem { problem: AddressProblem | "off"; address: string }
@@ -120,6 +124,18 @@ export interface Version {
 /** Whom an artifact's link lets in. People can be invited besides, which the server does not tell a reader. */
 export type Audience = SharingPolicy["audience"];
 
+/** The comments of one artifact on its server: its own discussion, not those of its share links. A refused question rejects with an error
+    that has the HTTP `status`, one without an answer with an error that has none. Names are safe to show. Texts are as people wrote them. */
+export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies" | "setStatus"> {
+  /** What the server calls the artifact, and the person who reads. */
+  who(): Promise<{ siteId: string; userId: string }>;
+  unread(scope: CommentScope): Promise<Unread>;
+  /** Records what this person has read, and gives the rest. */
+  markRead(scope: CommentScope, userId: string, read: ReadMark): Promise<Unread>;
+  /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. */
+  picture(id: string, signal: AbortSignal): Promise<string | undefined>;
+}
+
 /** A folder in which this person has put artifacts. Everybody has their own. */
 export interface Folder {
   id: string;
@@ -178,14 +194,19 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
+  /** The requests of this account, for what an open artifact asks its server. */
+  sendFor(library: Library): Send;
   /** The versions that this person may read, the newest first. Never throws. */
   readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
   /** Who can open the artifact, or `undefined` if the server does not say it now. Never throws. */
   readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined>;
+  /** Asks nothing by itself. The signal ends what is on its way. */
+  commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer;
   /** Opens a page in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */
-  openLink(address: string): void;
+  /** Ends when the browser over the app is closed, or on Android as soon as it is there. */
+  openLink(address: string): Promise<void>;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */

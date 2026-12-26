@@ -20,6 +20,16 @@ declare global {
 const frame = document.querySelector("iframe")!, clock = document.querySelector("i")!;
 const calls = new Map<number, (answer: Answer) => void>();
 let nonce = "", last = 0, address = "", renewed = "", below = false, shown = false;
+/** A page of the artifact has begun, and has not loaded yet. */
+let begun = false;
+/** The frame has loaded, and no page of the artifact said that it began. */
+let silent = false;
+/** Ends the wait for that word. Only the last load counts. */
+let waiting = 0;
+/** When the policy last refused to load something in the frame. */
+let refused = -Infinity;
+/** The frame has a file of its own, for example a picture. It cannot say what it needs. */
+let file = false;
 
 function tell(message: FromPage) {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ nonce, id: ++last, ...message }));
@@ -58,9 +68,14 @@ const request = ((asked: string, { body, headers, signal }: RequestInit = {}) =>
 
 const post = (message: object) => frame.contentWindow!.postMessage(message, "*");
 
+/** What is behind the clock, and behind a page that has no color itself. */
+function paint(background: string, colorScheme = "") {
+  Object.assign(document.documentElement.style, { background, colorScheme });
+}
+
 /** The page scrolls away under the clock, or starts below it if it says that it needs to. */
 function makeRoom() {
-  const height = clock.getBoundingClientRect().height, above = below ? height : 0;
+  const height = clock.getBoundingClientRect().height, above = below || file ? height : 0;
   document.body.style.paddingTop = `${above}px`;
   post({ type: FRAME_MESSAGES.space, inside: height - above, above });
 }
@@ -71,15 +86,20 @@ window.addEventListener("message", ({ source, data }) => {
     // Every page of the artifact says this first, and starts without what the one before was told.
     if (!shown) tell({ op: "shown" });
     shown = true;
-    const color = canvasColorFromMessage(data[ARTIFACT_CANVAS_FIELD]);
-    if (color) document.documentElement.style.background = color;
+    file = false;
+    // Nothing for a color that is not known here, such as oklch(), and nothing of the page or file before.
+    paint(canvasColorFromMessage(data[ARTIFACT_CANVAS_FIELD]) ?? "");
     if (renewed) post({ type: FRAME_MESSAGES.address, url: renewed });
     makeRoom();
   } else if (data.type === FRAME_MESSAGES.stays) {
     below = data.stays === true;
     makeRoom();
-  } else if (data.type === "artifact:platform-navigation-ready") post({ type: "artifact:platform-navigation-enabled" });
-  else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
+  } else if (data.type === "artifact:platform-navigation-ready") {
+    // Every page of the artifact says this once, at its start. A short one can have loaded before the word is here.
+    begun = true;
+    if (silent) frame.dispatchEvent(new Event("load"));
+    post({ type: "artifact:platform-navigation-enabled" });
+  } else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
   else if (data.type === "artifact:platform-navigation") {
     // A page of the server, seen from where that is mounted.
     const path = platformDestination(data.path);
@@ -87,9 +107,37 @@ window.addEventListener("message", ({ source, data }) => {
   }
 });
 
+/**
+ * A load without a word is no page of the artifact: the server's 404, a plain file, or a move that the policy refused. An iPhone leaves
+ * the artifact where it is then, so the host does not hear of it and goes on answering.
+ */
+function onLoad(event: Event) {
+  clearTimeout(waiting);
+  silent = !begun;
+  begun = false;
+  if (!silent) return;
+  event.stopImmediatePropagation();
+  const loaded = performance.now();
+  waiting = window.setTimeout(() => {
+    if (silent) {
+      // The word that the policy refused a move can come after the load: on an iPhone always, on a busy phone with Android sometimes.
+      const left = loaded - refused < 1000;
+      tell({ op: "empty", left });
+      file = !left;
+      // As the system shows a file by itself, dark on a dark phone.
+      if (file) paint("Canvas", "light dark");
+      makeRoom();
+    }
+    silent = false;
+  }, 300);
+}
+
+document.addEventListener("securitypolicyviolation", ({ effectiveDirective }) => { if (effectiveDirective === "frame-src") refused = performance.now(); });
+
 window.artifactPage = message => {
   if ("start" in message) {
     ({ nonce, address } = message.start);
+    frame.addEventListener("load", onLoad); // before the host's own
     // The app knows the artifact and the version, and takes neither from here.
     bindArtifactHost(frame, { binding: message.start.binding, slug: "this", versionId: "this" }, request);
     new ResizeObserver(makeRoom).observe(clock);

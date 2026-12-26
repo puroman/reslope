@@ -6,7 +6,8 @@ import { Button, Menu, MenuRadioGroup, MenuRadioItem, Segmented, useToast } from
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
-import { disclosure, hint, opaque } from "./classes";
+import { opaque } from "../design/overlay";
+import { disclosure, hint } from "./classes";
 import { copyText } from "./copy-text";
 import { accessAudience, canStopSharing, followsScope, listsEveryone, type AccessAudience, type Sharing } from "./share-model";
 import { editsByLink, liftedByLink, type Ask } from "./share-question";
@@ -25,10 +26,10 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
   async function copyPasscode(passcode: string) {
     toast.add(await copyText(passcode) ? { title: t("Passcode copied"), type: "success" } : { title: t("Could not copy. Select the passcode and copy it.") });
   }
-  return <section className="grid min-w-0 gap-2 border-t border-border pt-4">
+  return <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-t border-border pt-4">
     <div className={cn("unified-audience", setting)}>
       <span id={id}>{t("Who can open the link")}</span>
-      {link ? <Menu modal={false} align="end" className={cn("max-w-85", opaque)} trigger={<Button variant="ghost" size="sm" className="-me-2 ms-auto" data-ask="audience" aria-label={t("Who can open the link: {level}", { level: name })}>
+      {link ? <Menu modal={false} align="end" className={cn("max-w-85", opaque)} trigger={<Button variant="ghost" size="sm" className="-me-2 ms-auto max-w-full whitespace-normal wrap-anywhere" data-ask="audience" aria-label={t("Who can open the link: {level}", { level: name })}>
         <Icon size={16} aria-hidden="true" />{name}<ChevronDown size={14} aria-hidden="true" />
       </Button>}>
         <MenuRadioGroup value={audience} onValueChange={(to: AccessAudience) => { if (to !== audience) onAsk({ kind: "audience", to }); }}>

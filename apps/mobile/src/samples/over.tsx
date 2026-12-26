@@ -1,73 +1,46 @@
-import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Pressable, ScrollView, Text, TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "@/parts/icon";
-import { Sheet } from "@/parts/sheet";
-import { comments } from "./data";
+import { Sheet, SheetScroll } from "@/parts/sheet";
+import { Comments } from "@/screens/comment-list";
+import { useComments } from "@/screens/comments";
+import { team } from "./data";
 import { useMarker } from "./marker";
 
-// The sheets that lie over a page, as the prototype uses them, over plain content. The real screens replace them.
-const nothing = () => {};
-
-const avatars = ["bg-avatar-4", "bg-avatar-5", "bg-avatar-6", "bg-avatar-3"];
-
-export function Reader({ sheet }: { sheet: "half" | "full" }) {
-  const [commentsOpen, setCommentsOpen] = useState(true);
-  const inSheet = useMarker(sheet === "full" ? "comments-full" : "comments-list");
+/** The comments over a plain page. */
+export function Reader({ state, height, resolved = false, thread, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; tap?: [button: string, item: string] }) {
+  const comments = useComments(team, "q3-revenue-review", "v4"), [open, setOpen] = useState(true), inSheet = useMarker(state, tap);
+  useEffect(() => comments.showResolved(resolved), [comments, resolved]);
+  const { open: list, resolved: old } = useSyncExternalStore(comments.subscribe, comments.now), feed = resolved ? old : list;
+  useEffect(() => {
+    const stop = thread && feed?.subscribe(() => {
+      const row = feed.getState().rows.find(each => each.thread.id === thread);
+      if (row && stop) { stop(); feed.select(row); }
+    });
+    return stop || undefined;
+  }, [feed, thread]);
   return (
     <>
       <Report />
-      <Sheet
-        open={commentsOpen}
-        onClose={() => setCommentsOpen(false)}
-        title="Comments"
-        count={comments.length}
-        button={{ icon: "filter", label: "Filter", onPress: nothing }}
-        resizable={sheet === "full" ? "full" : "half"}
-        footer={<CommentField />}
-        testID={inSheet}
-      >
-        {comments.map(({ who, when, spot, text, replies, unread }, index) => (
-          <View key={who} className="flex-row gap-3 px-5 py-3">
-            <View className={`size-8 items-center justify-center rounded-full ${avatars[index]}`} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <Text allowFontScaling={false} className="text-[13px]/[18px] font-medium text-on-avatar">{who[0]}</Text>
-            </View>
-            <View className="flex-1 gap-1">
-              <View className="flex-row items-center gap-2">
-                <View className="flex-1 flex-row flex-wrap items-center gap-x-2">
-                  <Text className="text-[15px]/[20px] font-medium text-foreground">{who}</Text>
-                  <Text className="text-[13px]/[18px] text-text-secondary">{when}</Text>
-                </View>
-                {unread && <View accessible accessibilityLabel="Unread" className="size-2.5 rounded-full bg-brand" />}
-              </View>
-              {spot && <Text className="border-l-2 border-brand pl-2 text-[14px]/[20px] text-text-secondary">{spot}</Text>}
-              <Text className="text-[15px]/[21px] text-foreground">{text}</Text>
-              {replies && <Text className="text-[13px]/[18px] text-text-secondary">{replies}</Text>}
-            </View>
-          </View>
-        ))}
-      </Sheet>
+      <Comments library={team} comments={comments} open={open} onClose={() => setOpen(false)} height={height} testID={inSheet} />
     </>
   );
 }
 
-function CommentField() {
-  const [text, setText] = useState("");
+/** Not in the prototype: a sheet whose footer comes with what lies over its list and goes with it. It counts the taps that it gets. */
+export function FooterSheet({ state }: { state: string }) {
+  const inSheet = useMarker(state), [row, setRow] = useState<number>(), [done, setDone] = useState(false), [taps, setTaps] = useState(0);
+  const line = (text: string, onPress: () => void) => <Pressable key={text} accessibilityRole="button" onPress={onPress} className="min-h-12 justify-center px-5 active:bg-bg-active"><Text className="text-base text-foreground">{text}</Text></Pressable>;
   return (
-    <View className="mx-4 mt-2 mb-2 flex-row items-end rounded-[24px] border border-border-field pl-4">
-      <TextInput
-        accessibilityLabel="Add a comment"
-        placeholder="Add a comment"
-        placeholderTextColorClassName="accent-text-secondary"
-        multiline
-        value={text}
-        onChangeText={setText}
-        className="max-h-32 min-h-12 flex-1 py-3 text-base text-foreground"
-      />
-      <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={() => setText("")} className="size-12 items-center justify-center">
-        <View className="size-8 items-center justify-center rounded-full bg-bg-active"><Icon name="send" size={16} /></View>
-      </Pressable>
-    </View>
+    <>
+      <Report />
+      <Sheet open onClose={() => {}} title="Rows" resizable="half" testID={inSheet} over={row === undefined ? undefined : {
+        back: "Back to rows", onBack: () => setRow(undefined), button: { label: done ? "Reopen" : "Resolve", onPress: () => setDone(!done) },
+        content: <SheetScroll footer>{line(`Row ${row}, tapped ${taps} times`, () => setTaps(taps + 1))}</SheetScroll>,
+      }} footer={row !== undefined && !done && <TextInput accessibilityLabel="Reply" placeholder="Reply" placeholderTextColorClassName="accent-muted-foreground" className="mx-4 my-2 min-h-12 rounded-full border border-border-field px-5 text-base text-foreground" />}>
+        {Array.from({ length: 12 }, (_, index) => line(`Row ${index + 1}`, () => setRow(index + 1)))}
+      </Sheet>
+    </>
   );
 }
 

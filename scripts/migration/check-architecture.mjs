@@ -11,13 +11,15 @@ const owners = {
   "packages/ui": ["packages/contracts"],
   "apps/api": ["packages/core", "packages/contracts"],
   "apps/desktop": ["packages/client", "packages/connections"],
-  "apps/mobile": ["packages/artifact-host", "packages/client", "packages/connections", "packages/contracts"],
+  "apps/mobile": ["packages/artifact-host", "packages/client", "packages/connections", "packages/contracts", "packages/ui"],
   "packages/client": ["packages/contracts"],
   "packages/connections": [],
   "packages/core": ["packages/contracts"],
   "packages/contracts": [],
   cli: [],
 };
+/** The phone app draws its own screens, so it takes only the rules behind them from the web interface. */
+const phoneParts = ["packages/ui/comments/core", "packages/ui/upload/core"];
 const roots = Object.keys(owners);
 const { workspaces } = JSON.parse(readFileSync("package.json", "utf8"));
 for (const file of globSync(workspaces.map(pattern => pattern + "/package.json"))) {
@@ -36,6 +38,9 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
   "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections"],
   "apps/desktop/src/servers": ["@reslope/connections", "@reslope/connections/check"],
+  "apps/desktop/src/agents": ["apps/desktop/src/store.ts", "node:fs/promises", "node:path"],
+  "apps/desktop/src/links": ["apps/desktop/src/store.ts", "node:crypto", "node:fs/promises", "node:path", "node:timers/promises", "fflate",
+    "@reslope/connections/requests", "@reslope/contracts/i18n", "@reslope/contracts/upload-contract", "@reslope/ui/upload/core/files", "@reslope/ui/upload/core/problem", "@reslope/ui/upload/core/publish"],
   "apps/desktop/src/sign-in": ["@reslope/connections", "@reslope/connections/sign-in"],
   "src/lib/requests": ["src/lib/errors.ts", "src/lib/types.ts", "zod"],
   "src/lib/storage/rules": ["src/lib/errors.ts", "src/lib/types.ts"],
@@ -60,7 +65,7 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "packages/ui/shell/core": ["@reslope/contracts/i18n"],
   "packages/ui/feed/core": ["@reslope/contracts/directory", "@reslope/contracts/artifact-status", "@reslope/contracts/browser"],
   "src/lib/sharing": ["node:crypto", "@reslope/contracts/bulk-sharing", "@reslope/contracts/sharing-policy", "src/lib/crypto.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/sharing-sql.ts", "src/lib/types.ts"],
-  "packages/ui/comments/core": ["@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/mention-types", "@reslope/contracts/discussions/permissions"],
+  "packages/ui/comments/core": ["zod", "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/mention-types", "@reslope/contracts/discussions/permissions"],
   "packages/ui/upload/core": ["@reslope/contracts/i18n", "@reslope/contracts/package-contract", "@reslope/contracts/package-job", "@reslope/contracts/upload-contract"],
   "apps/web/src/data-view.ts": ["@reslope/contracts/artifact-data-http"],
   "apps/web/src/live-view.ts": ["@reslope/contracts/capabilities", "@reslope/contracts/i18n"],
@@ -141,8 +146,10 @@ function violation(importer, specifier) {
     return;
   }
   if (to === from) return;
-  // The desktop app wraps its text like the web interface. It takes nothing else from the contracts.
+  if (core === "apps/desktop/src/links" && guarded[core].includes(specifier)) return;
+  // The rest of the desktop app only takes language helpers from the contracts.
   if (from === "apps/desktop" && specifier === "@reslope/contracts/i18n") return;
+  if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only the comment and upload cores of packages/ui";
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
   if (to && !named) return "cross-workspace imports must use a package export";
   if (target && !to && !inside(target, "node_modules")) {
@@ -201,6 +208,9 @@ function violations(file, source) {
     if (screenCore && ts.isIdentifier(node) && /^(window|document|globalThis|navigator|crypto|location|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|setTimeout|setInterval|Date)$/.test(node.text)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — ${screenCore} receives the browser from its caller`);
     }
+    if (inside(file, "packages/ui/upload/core") && ts.isIdentifier(node) && node.text === "FormData") {
+      problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} FormData — the app builds the form`);
+    }
     if (inside(file, "packages/artifact-host/src/artifact-runtime") && ts.isIdentifier(node) && /^(window|document|globalThis|navigator|location|crypto|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|postMessage|MessagePort|HTMLIFrameElement)$/.test(node.text) &&
         !(node.text === "document" && ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — only the artifact host touches the frame, the browser and the network`);
@@ -229,6 +239,10 @@ for (const [file, source] of [
   ["apps/desktop/src/rules.ts", 'import { shell } from "electron"'],
   ["apps/desktop/src/servers/probe.ts", 'import { net } from "electron"'],
   ["apps/desktop/src/servers/probe.ts", 'export const read = (address: string) => fetch(address)'],
+  ["apps/desktop/src/agents/probe.ts", 'import { net } from "electron"'],
+  ["apps/desktop/src/agents/probe.ts", 'export const ask = (address: string) => fetch(address)'],
+  ["apps/desktop/src/links/probe.ts", 'import { net } from "electron"'],
+  ["apps/desktop/src/links/probe.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/desktop/src/sign-in/probe.ts", 'import { shell } from "electron"'],
   ["apps/desktop/src/sign-in/probe.ts", 'import { createServer } from "node:http"'],
   ["apps/desktop/src/probe.ts", 'import { API_VERSION } from "@reslope/contracts/api-paths"'],
@@ -419,7 +433,7 @@ for (const [file, source] of [
   ["packages/ui/comments/core/probe.ts", 'import type { ReactNode } from "react"'],
   ["packages/ui/comments/core/probe.ts", 'import { commentRequest } from "../comment-client"'],
   ["packages/ui/comments/core/probe.ts", 'import { Button } from "../../design"'],
-  ["packages/ui/comments/core/probe.ts", 'import { browserDrafts } from "../comment-drafts"'],
+  ["packages/ui/comments/core/probe.ts", 'import { uploadImage } from "../upload-image"'],
   ["packages/ui/comments/core/probe.ts", 'import type { ReaderVersion } from "@reslope/contracts/browser"'],
   ["packages/ui/comments/core/probe.ts", 'export const read = (url: string) => fetch(url)'],
   ["packages/ui/comments/core/probe.ts", 'export const saved = (key: string) => sessionStorage.getItem(key)'],
@@ -449,6 +463,7 @@ for (const [file, source] of [
   ["packages/ui/upload/core/probe.ts", 'export const saved = (key: string) => localStorage.getItem(key)'],
   ["packages/ui/upload/core/probe.ts", 'export const go = (slug: string) => { location.pathname = slug }'],
   ["packages/ui/upload/core/probe.ts", 'export const later = (run: () => void) => setTimeout(run, 10)'],
+  ["packages/ui/upload/core/probe.ts", 'export const form = () => new FormData()'],
   ["apps/web/src/data-view.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/web/src/data-view.ts", 'export const read = (url: string) => fetch(url)'],
   ["apps/web/src/live-view.ts", 'import { useUi } from "@reslope/ui/runtime"'],
@@ -456,6 +471,12 @@ for (const [file, source] of [
   ["apps/mobile/src/artifact-bridge.ts", 'import { fetchFor } from "@/accounts"'],
   ["apps/mobile/src/artifact-bridge.ts", 'import { useState } from "react"'],
   ["apps/mobile/src/artifact-bridge.ts", 'export const read = (address: string) => fetch(address)'],
+  ["apps/mobile/src/probe.ts", 'import { Button } from "@reslope/ui/design"'],
+  ["apps/mobile/src/probe.ts", 'import type { ThreadView } from "@reslope/ui/comments/thread-view"'],
+  ["apps/mobile/src/probe.ts", 'import("@reslope/ui/comments/comment-client")'],
+  ["apps/mobile/src/probe.ts", 'export * from "@reslope/ui/comments/core/unknown"'],
+  ["apps/mobile/src/probe.ts", 'import { createDiscussionFeed } from "../../../packages/ui/comments/core/feed"'],
+  ["apps/mobile/test/probe.tsx", 'import "../../../packages/ui/runtime"'],
   ["packages/ui/reader/version-feed.ts", 'import { useEffect } from "react"'],
   ["packages/ui/reader/viewer-return.ts", 'import { useUi } from "../runtime"'],
   ["packages/contracts/src/skill-text.ts", 'import { readFileSync } from "node:fs"'],
@@ -467,6 +488,9 @@ for (const [file, source] of [
   ["cli/src/probe.ts", 'import type { Site } from "../../src/lib/types"'],
   ["cli/src/probe.ts", 'import { Whatever } from "@reslope/contracts/browser"'],
 ]) assert.equal(violations(file, source).length, 1, `Guard did not reject ${source}`);
+for (const core of ["comments/core/feed", "comments/core/format", "upload/core/publish"]) {
+  assert.deepEqual(violations("apps/mobile/src/probe.ts", `import "@reslope/ui/${core}"`), [], `Guard rejected ${core}`);
+}
 
 const problems = [];
 for (const file of globSync("packages/contracts/routes/*.json")) {

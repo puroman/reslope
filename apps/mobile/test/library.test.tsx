@@ -13,9 +13,11 @@ import Start from "../src/app/index.tsx";
 import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
+import { Picture } from "../src/parts/picture.tsx";
 import { DataProvider, type Data } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
+import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { createFeed } from "../src/screens/feed.ts";
 import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
@@ -33,11 +35,13 @@ let held: Record<string, Promise<void>>, away: boolean;
 let refuses: Record<string, number>;
 /** What every artifact uses of the server, or nothing from a server that does not say. */
 let uses: unknown;
+/** What the server says that it can do. */
+let features: string[] | undefined;
 const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, kind: "single", relationship: "shared", authorName: "Priya Nair", updatedAt: Date.now() - 4 * 3_600_000, ...more });
 
 const real = phone.fetch;
 beforeEach(() => {
-  [sites, pins, folders, covers, asked, held, away, refuses, uses] = [{}, {}, {}, {}, [], {}, false, {}, undefined];
+  [sites, pins, folders, covers, asked, held, away, refuses, uses, features] = [{}, {}, {}, {}, [], {}, false, {}, undefined, ["preview-frame"]];
   phone.fetch = async (address, init) => {
     const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
     const person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
@@ -47,6 +51,7 @@ beforeEach(() => {
     if (away) throw new Error("No route");
     const json = (value: object, more = {}) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
     if (path === "/api/v1/auth/app-session") return json({ account: { id: person }, expiresAt: Date.now() + 1e6 }, { "set-cookie": `${url.protocol === "https:" ? "__Host-" : ""}reslope_session=${person}; Path=/` });
+    if (path === "/api/v1/instance") return json({ displayName: "Team", version: "0.3.3", features });
     if (path === "/api/v1/auth/me") return json({ user: person ? { id: person } : null });
     if (path === "/api/v1/feed") {
       const mine = folders[person!], folder = mine?.folders.some(each => "id" in each && each.id === url.searchParams.get("folder")) ? url.searchParams.get("folder")! : "all";
@@ -356,7 +361,9 @@ describe("a cover", () => {
     for (const name of await readdir(folder, { recursive: true })) {
       if (/\.tsx?$/.test(name) && /\bImage(Background)?\b[^;]*from "react-native"|expo-image|Image\.(prefetch|getSize)/.test(await readFile(folder + name, "utf8"))) places.push(name);
     }
-    assert.deepEqual(places, ["parts/cover.tsx"]);
+    assert.deepEqual(places, ["parts/picture.tsx"]);
+    const shown = ["https://elsewhere.example.test/a.png", "//elsewhere.example.test/data:", "file:///cache/a", "data:image/png;base64,"].filter(address => Picture({ address }));
+    assert.deepEqual(shown, ["file:///cache/a", "data:image/png;base64,"]);
   });
 });
 
@@ -381,7 +388,7 @@ describe("the page of a library", () => {
   let page = <Start />, world: Partial<Data> = {};
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -530,15 +537,45 @@ describe("the page of a library", () => {
         return [...here, ...went, ...phone.went];
       };
       for (const nothing of [undefined, []]) assert.deepEqual(await opens(nothing), ["the app"]);
-      for (const name of ["db", "downloads", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
+      for (const name of ["connectors", "downloads", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
       // The one on the card is gone, and the plain link opens the newest.
       refuses = { "a v3": 404 };
-      assert.deepEqual(await opens(["db"]), [`${team}/s/a`, "back"]);
+      assert.deepEqual(await opens(["downloads"]), [`${team}/s/a`, "back"]);
+    });
+
+    it("shows an artifact with shared data in the app's own page, if the server knows how to be in one", async () => {
+      await add("alex");
+      const opens = async () => {
+        phone.went.length = went.length = asked.length = 0;
+        await visit(`slug=a&title=A&version=v3&${Math.random()}`);
+        const { html, baseUrl } = webView.told.source as { html?: string; baseUrl?: string }, here = document.querySelector("iframe") ? [html?.includes(`${team}/api/preview/`), baseUrl] : [];
+        await act(async () => root.render(null));
+        return [...here, ...went, ...phone.went];
+      };
+      const elsewhere = [`${team}/s/a?version=v3`, "back"];
+      uses = ["db", "user"];
+      assert.deepEqual(await opens(), [true, `${team}/`]);
+      for (const old of [undefined, [], ["app-session"]]) {
+        features = old;
+        assert.deepEqual(await opens(), elsewhere);
+      }
+      // One that uses nothing needs nothing of it, and the server is not asked.
+      uses = [];
+      assert.deepEqual(await opens(), [undefined, undefined]);
+      assert.ok(!asked.some(({ path }) => path === "/api/v1/instance"));
+    });
+
+    it("leaves shared data to the browser on a server that has only an IPv6 number", async () => {
+      await add("alex", "https://[2001:db8::7]");
+      phone.went.length = went.length = 0;
+      uses = ["db"];
+      await visit("slug=a&title=A");
+      assert.deepEqual([document.querySelector("iframe"), went, phone.went], [null, ["https://[2001:db8::7]/s/a"], ["back"]]);
     });
 
     it("goes to the browser only while it is in front, and otherwise when the person is back", async () => {
       await add("alex");
-      uses = ["db"];
+      uses = ["downloads"];
       phone.went.length = went.length = 0;
       const { promise, resolve } = Promise.withResolvers<void>();
       held["alex /api/v1/artifacts/a/preview-address"] = promise;
@@ -573,6 +610,40 @@ describe("the page of a library", () => {
       assert.match(text(), /This page isn’t here.*Go to the first page$/);
       await press("Go to the first page");
       assert.ok(frame());
+    });
+
+    it("leads to the first page of an artifact with shared data that went away, and never by itself", async () => {
+      const was = Platform.OS;
+      Platform.OS = "android";
+      try {
+        uses = ["db"];
+        await add("alex");
+        await visit("slug=a&title=A");
+        const says = (id: number, message: object) => act(async () => {
+          const { nonce } = JSON.parse(/"start":(\{.*?\})/.exec(webView.scripts.join())![1]!) as { nonce: string };
+          webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id, ...message }) } } as never);
+          await settled();
+        });
+        const asks = () => asked.filter(({ path }) => path.endsWith("/preview-address")).length;
+        const starts = new Set<string>();
+        for (const time of [1, 2, 3]) {
+          webView.scripts.length = 0;
+          await act(async () => { webView.told.onLoad!({} as never); await settled(); });
+          await says(1, { op: "shown" });
+          starts.add(/a~key\d+/.exec(webView.scripts.join())![0]);
+          // Each time under an address of its own.
+          assert.equal(starts.size, time);
+          await says(2, { op: "empty", left: true });
+          assert.match(text(), /This page isn’t here.*Go to the first page$/);
+          assert.equal(document.querySelector("iframe"), null);
+          // Once to open it, and once to know that it is still there.
+          assert.equal(asks(), 2 * time);
+          await press("Go to the first page");
+          assert.ok(document.querySelector("iframe"));
+        }
+      } finally {
+        Platform.OS = was;
+      }
     });
 
     it("closes when its account does not have the screen any more, and asks for nothing more", async () => {

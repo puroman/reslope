@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { browserDrafts } from "@reslope/ui/comments/comment-drafts";
-import { createDraftShelf, draftKey, mayResume, type Draft } from "@reslope/ui/comments/core/drafts";
+import { createDraftShelf, draftKey, goesOnHere, mayResume, type Draft } from "@reslope/ui/comments/core/drafts";
+import { storedDrafts } from "@reslope/ui/comments/core/stored-drafts";
 
 const scope = { siteId: "site", versionId: "v2", entry: { kind: "main" as const } };
 const share = { ...scope, entry: { kind: "share" as const, shareId: "client" } };
@@ -12,8 +12,8 @@ const comment = (change: Partial<Draft> = {}): Draft => ({ kind: "create", scope
 
 function memory() {
   const items = new Map<string, string>();
-  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); } } as Storage;
-  return { items, drafts: (user = "ada", site = "site") => browserDrafts(() => storage, user, site) };
+  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); } };
+  return { items, drafts: (user = "ada", site = "site") => storedDrafts(() => storage, user, site, Date.now) };
 }
 /** What comes back when the browser holds this under the reader's key. */
 function reading(value: unknown) {
@@ -60,7 +60,7 @@ describe("drafts in the browser", () => {
   });
 
   it("are empty when the browser gives no storage", () => {
-    expect(browserDrafts(() => { throw new Error("Blocked"); }, "ada", "site").read()).toEqual([]);
+    expect(storedDrafts(() => { throw new Error("Blocked"); }, "ada", "site", Date.now).read()).toEqual([]);
   });
 });
 
@@ -81,18 +81,28 @@ describe("draft rules", () => {
   });
 
   it("offer a draft only where its reader may see the discussion", () => {
-    const manager = { everyDiscussion: true, versions: true }, editor = { everyDiscussion: false, versions: true }, reader = { everyDiscussion: false, versions: false };
+    const manager = true, reader = false;
     const older = { ...scope, versionId: "v1" };
     expect(mayResume(comment(), scope, reader)).toBe(true);
     expect(mayResume(comment({ body: " " }), scope, manager)).toBe(false);
-    expect(mayResume(comment({ scope: older }), scope, reader)).toBe(false);
-    expect(mayResume(comment({ scope: older }), scope, editor)).toBe(true);
+    expect(mayResume(comment({ scope: older }), scope, reader)).toBe(true);
     // The main discussion goes on across versions, so its replies do as well.
     expect(mayResume(reply({ scope: older }), scope, reader)).toBe(true);
-    expect(mayResume(comment({ scope: share }), scope, editor)).toBe(false);
+    expect(mayResume(comment({ scope: share }), scope, reader)).toBe(false);
     expect(mayResume(comment({ scope: share }), scope, manager)).toBe(true);
     expect(mayResume(comment(), share, manager)).toBe(false);
+    // A link that shows a newer version offers the new comment again, but not a reply to a discussion it no longer has.
+    expect(mayResume(comment({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(true);
+    expect(mayResume(reply({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(false);
     expect(mayResume(comment({ scope: { ...scope, siteId: "other" } }), scope, manager)).toBe(false);
+  });
+
+  it("let a new comment go on here when its reader cannot open the version it was begun on", () => {
+    const old = comment({ scope: { ...scope, versionId: "v1" } }), linked = comment({ scope: { ...share, versionId: "v1" } });
+    expect([goesOnHere(old, scope, false), goesOnHere(old, scope, true), goesOnHere(comment(), scope, false)]).toEqual([true, false, false]);
+    // Whoever visits through a link sees one version of it, whatever else they may open.
+    expect([goesOnHere(linked, share, true), goesOnHere(linked, scope, false), goesOnHere(old, share, false)]).toEqual([true, false, false]);
+    expect(goesOnHere(reply({ scope: old.scope }), scope, false)).toBe(false);
   });
 
   it("put the last text on top even when the clock was set back", () => {

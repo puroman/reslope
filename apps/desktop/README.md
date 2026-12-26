@@ -98,7 +98,7 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
-The app contacts only your servers, and GitHub [if you let it look for updates](#updates). Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
+The app contacts only your servers, and GitHub, where it looks for [updates](#updates) at its start and once a day. To turn that off, use the switch in **Settings**. Then it asks GitHub only when you press "Look now". Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
 
 Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
 
@@ -110,7 +110,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
 - **Full screen inside an uploaded page or document.** Use the reader's own button.
-- **A download.** The app is not signed for macOS yet, so nobody can install it from a release.
+- **A download.** No release has the app yet.
 
 ## Known limits
 
@@ -185,11 +185,11 @@ It is in `package/dist/app`: Electron, the app in one archive, the folder above 
 
 On Linux without a keyring, Chromium encrypts the cookies with a key that is the same everywhere, so they are not protected there. On macOS, an app that you packed yourself can ask for the keychain again after each build, because its signature is a new one.
 
-`package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. As long as the signature names no developer, all of them may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together.
+`package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. An app that you packed yourself names no developer. All its programs may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together. In a [release](#signing-for-macos), each program may load only libraries of the same developer and of macOS.
 
 The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
 
-`identifier` in `package/package.mjs` is the app's name for macOS. It can change until the first signed release. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
+`identifier` in `package/package.mjs` is the app's name for macOS. It is final: macOS would take an app with another one for a different app, and would not replace the old one with it. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
 
 ### The files that people download
 
@@ -201,13 +201,13 @@ bun run --cwd apps/desktop installers
 
 They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`.
 
-The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope`, the icon and the entry in the menu in their usual places. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
+The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. The command `reslope` is kept for the [command line](../../cli/README.md). Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
 
 `package/installed.test.mts` starts the installed app, on Ubuntu with that rule. Only the workflow runs it, because it needs the app installed and shows its window.
 
 ### Updates
 
-**Settings** shows the version of the app, and has a button to look for a newer one and a switch to let the app do that by itself, at its start and once a day. A packed app has this. Whether the switch is on before a person has touched it is one line, `looksByItself` in `src/updates.ts`, and for now it is off. The answer of the person is in `updates.json` in the data folder.
+**Settings** shows the version of the app, and has a button to look for a newer one and a switch to let the app do that by itself, at its start and once a day. A packed app has this. Whether the switch is on before a person has touched it is one line, `looksByItself` in `src/updates.ts`, and it is on. The answer of the person is in `updates.json` in the data folder.
 
 - **What it asks.** `releases.json` of the newest release on GitHub. The request has no cookie, says only "Reslope", and has nothing about the person, the computer or their servers. GitHub sees the internet address, as with every request. For the download, macOS itself asks for the list once more and gets the file. It adds the versions of the app and of the system, and the language, and it keeps the cookies that GitHub sets and sends them again at the next download. The app cannot turn that off.
 - **On macOS** the app downloads a newer version from there, and "Update" appears at the top of the window. "Restart to update" in Settings installs it and opens the app again, and quitting installs it too, also when the switch is off and the person has only pressed "Look now". The app stops the library first, so the new version finds a database that was closed well, and [copies that](#running-a-library-on-this-computer) before it opens it. Electron's `autoUpdater` replaces the app. It takes only an app with a signature of the same developer, so the app does not compare a SHA-256 of its own, which would come from the same place as the file. An app that you packed yourself has no such signature, so it cannot replace itself. After a download that failed, Settings also opens the page of that version, and the app tries it again only at its next start or when the person looks.
@@ -218,17 +218,33 @@ To try it from the source, name a list of your own: `bun run --cwd apps/desktop 
 
 ### For a release
 
-After the tag and before the release of that tag is published, on `main`:
+The tag of a release starts `.github/workflows/desktop-release.yml`. For a tag that is there already, start it by hand:
 
 ```sh
 gh workflow run desktop-release.yml -f tag=v0.4.0
 ```
 
-It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, and leaves a draft of the release with the files, their SHA-256, the list for [updates](#updates) and the section of the changelog. If a test fails on one of them, there is no draft. A second run replaces the files of the draft and keeps its notes. It never touches a release that is published.
+It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes, and is not marked as the latest release. If a step fails, there is no draft. A second run replaces the files of the draft and keeps the notes that somebody has written meanwhile. It never touches a release that is published.
 
-Only a person can publish the draft. Do not do that yet: the app is not signed for macOS, so a Mac refuses to open it, and the notes begin with that. The workflow uses no secrets.
+Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
 
-On macOS it does not run `sign-in.test.mts`, which needs Docker. Run that on a Mac yourself, on the commit of the tag.
+On macOS the workflow does not run `sign-in.test.mts`, which needs Docker. Run that on a Mac yourself, on the commit of the tag.
+
+#### Signing for macOS
+
+The job `sign` takes the app that was tried before. `package/release-mac.mjs` signs it in the name of the developer, sends it to Apple, and puts Apple's answer into it, so that a Mac without internet can open it. The same happens with the disk image. Then it unpacks both files and asks Gatekeeper, which decides on each Mac whether an app may open. After that, the job starts the signed app and its library.
+
+Only this job gets the secrets. They are in the environment `desktop-release` of the repository, which should allow only the branch `main` and the tags `v*`. The certificate is in a keychain of its own, which the job deletes when Apple has answered. If a secret is missing, the job says which one. Add it, and start the failed job again. The other jobs do not run again for that.
+
+| Secret | What it is |
+| --- | --- |
+| `DESKTOP_CERT_P12` | The certificate "Developer ID Application" with its private key, exported as a `.p12` file, in Base64: `base64 -i certificate.p12` |
+| `DESKTOP_CERT_PASSWORD` | The password of that file |
+| `NOTARY_KEY_P8` | A team key for the App Store Connect API: the text of its `.p8` file |
+| `NOTARY_KEY_ID` | The ID of that key |
+| `NOTARY_ISSUER_ID` | The issuer ID above the list of the team keys |
+
+Apple mostly answers within minutes. For the first app of a developer it can take hours, and the job waits for three. After that, start the failed job again.
 
 ## The keeper of the database
 
@@ -247,10 +263,16 @@ bun run --cwd apps/desktop parts
 bun run --cwd apps/desktop dev -- --local-parts=parts/dist/local
 ```
 
-- **In the app's data folder.** `library` holds the database, the files and the address, for this person only. Only the first start makes something there: it makes the database beside its place and renames it when it is whole. Later starts repair and remove nothing. If the database is gone but the files are there, the app does not make a new one. `this-computer.log` has what the app, the database and the server say, up to 1 MB.
+- **In the app's data folder.** `library` holds the database, the files, the address and the tokens of agents, for this person only. Only the first start makes something there: it makes the database beside its place and renames it when it is whole. Later starts repair and remove nothing. If the database is gone but the files are there, the app does not make a new one. `this-computer.log` has what the app, the database and the server say, up to 1 MB.
 - **Its place in the app** is the first in the switcher, in the menu "Servers" and for the number keys. Nothing starts before a person chooses it. From then on it runs until the app quits, also behind a server, and the next start of the app starts it only if it was on the screen. Its page is the app's interface in a view like a server's, with a browser session of its own and no preload script. It cannot be removed, and it has no sign-in: if the session is lost, "Sign in" starts the library again, because each start opens one, and the page stays as it was. If another program has taken the port during a restart, the library gets another address, and with it a new page.
 - **In Settings** it has a part of its own: how it is and since when, "Restart", the log, and the data folder with what it takes and what is free on its disk.
 - **Opening at login** is a switch there, on macOS only, and it is off until a person turns it on. Turning it on needs a library, turning it off does not. The app then starts the library without a window, also if a server was on the screen last. If the library does not start or stops for good while there is no window, the window comes up and says why. It is a login item of the system, so macOS can ask for an approval, and it works reliably only in a signed and notarised app.
+- **Agents.** "Connect an agent" in Settings gives Claude Code, Codex or Cursor a personal token of the library, with full access. The app shows one command, or for Cursor a part of its settings, and changes no other program's settings itself. Nothing in the command is secret: it starts `agent-bridge.mjs` with the app's own Bun and the file of the token, `library/agents/<agent>.json`. The bridge is [`reslope mcp`](../../cli/README.md), and reads two files for each request: the token, and `library/running.json` with the server's address, which is there only while the library runs. It connects to 127.0.0.1 only, through no proxy, and follows no redirect. The folder that an agent works in can be somebody else's, so the command keeps Bun from reading a `.env`, `bunfig.toml`, `tsconfig.json` or `jsconfig.json` there or above it. They could make it run other code with the token. If the library does not run, it sends nothing and says "Reslope is not open". An agent cannot open the app.
+  - "Disconnect" ends the token in the library and then removes its file. If the library does not answer, the agent stays in the list. The entry in the agent's own settings stays too, and works again when the person connects the agent again.
+  - The tokens are in the library folder, so a backup of it holds them too.
+  - After a crash of the app, `running.json` stays until the next start. The bridge does not use it when the process in it is gone. In the rare case that another process has got the same number and another program the same port, that program would get the token.
+  - The command has the place of the app in it. After the app has moved, remove the old entry, for example with `claude mcp remove reslope-this-mac`, and copy the command again.
+  - An agent that runs its tools in a sandbox without a network cannot reach the library from there.
 - **States.** `starting`, `running` and `stopped`, with a reason: the disk is full, another copy of the app has the library open, a newer version has used it, a part of the app is missing or damaged, or something else, which the log explains. After a failure the app starts everything again, up to three times and after longer pauses. It does not when another try would end the same way. A library that is in use can belong to this app's last run, which may still be ending, so the app waits up to 30 seconds for that one.
 - **Before an update.** `opened-by.json` in the library says which version opened it last. Before another one opens it, the app copies the database to `database-18.before-update`, and removes the copy as soon as the library is open. On a Mac's own disk (APFS) the copy shares its bytes with the database and takes no space: 775 MB took 0 MB and half a second. On most Linux disks (ext4) it is a full copy: the same database took its whole size and about 2 seconds. If there is too little space for that, or the copy fails for another reason, the app says so, and the person can open the library without one. There is no way back then. The copy counts only once `opened-by.json` says that it is whole, and it loses its name before it is removed, so half a copy never comes back. If nobody can read that file, the copy that is there stays. A library that no version has opened yet has nothing to copy. A database whose folder or `pg_wal` is a link to another place gets no copy, and the app says that. If the new version cannot open the library, the screen offers to put the copy back, and names the version that can open it. Nothing that the person made is lost then, because the copy is from after their last change.
 - **Quitting** closes the window at once, stops the server and then the database, and waits 15 seconds at most. A server that hangs is killed after 6 seconds. The database goes on ending without the app if it needs longer, and then the keeper uses force. The log says when a stop was not clean.

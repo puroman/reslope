@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { insertPublishToken } from "@/lib/db-accounts";
 import { sha256hex } from "@/lib/crypto";
+import { runNextPackageJob } from "@/lib/package-jobs";
 import { __setAnalyticsSinkForTests } from "@/lib/product-analytics";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
@@ -247,6 +248,49 @@ describe("a document", () => {
       expect([toolbar.test(app), app.includes(download)], url).toEqual([true, false]);
       expect([toolbar.test(reader), reader.includes(download)], web).toEqual([false, true]);
     }
+  });
+});
+
+/** The steps in docs/API.md under "Keep a copy". */
+describe("a copy that opens without a network", () => {
+  const listed = async (slug: string, versionId: string, headers: Headers) => {
+    const reply = await send(`/api/v1/artifacts/${slug}/export?manifest=1&version=${versionId}`, { headers });
+    return { status: reply.status, files: (await reply.json()).files as string[] };
+  };
+  const encoded = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
+  it("can be made by a person who may only view, until they lose access", async () => {
+    const [owner, viewer] = [await member(), await member()], { slug } = await publish(owner, "team");
+    await call(owner, "PUT", `/api/v1/artifacts/${slug}/sharing`, { viewerAccess: "view" });
+    const { url, versionId } = await address(slug, viewer.headers), { files } = await listed(slug, versionId, viewer.headers);
+    expect(files).toEqual(["a.png", "clip.mp4", "index.html", "notes/more.html"]);
+    for (const file of ["", ...files]) expect(await open(url, encoded(file)), file).toBe(200);
+    const page = await send(url + "index.html"), html = await page.text();
+    expect(html, "the app puts its own path here").toContain(new URL(url).pathname);
+    expect(html).not.toContain(url);
+    for (const name of ["content-type", "content-security-policy", "access-control-allow-origin", "x-content-type-options", "referrer-policy"]) expect(page.headers.get(name), name).toBeTruthy();
+    await share(owner, slug, "private");
+    expect((await ask(slug, viewer.headers)).status).toBe(404);
+    expect((await listed(slug, versionId, viewer.headers)).status).toBe(404);
+  });
+
+  it("leaves out the files of a package that no page can show", async () => {
+    const owner = await member(), { versionId } = await (await call(owner, "POST", "/api/v1/uploads", { package: { source: "folder" } })).json(), upload = `/api/v1/uploads/${versionId}`;
+    const answers = { "css/a b.css": 200, "index.html": 200, "notes.docx": 415, "secret.env": 415 };
+    for (const name of Object.keys(answers)) await send(`${upload}/files/${encoded(name)}`, { method: "PUT", headers: owner.headers, body: name });
+    await call(owner, "POST", upload + "/commit?async=1", {});
+    await runNextPackageJob();
+    const { slug } = (await (await send(upload, { headers: owner.headers })).json()).result, { url } = await address(slug, owner.headers);
+    const { files } = await listed(slug, versionId, owner.headers);
+    expect(Object.fromEntries(await Promise.all(files.map(async file => [file, await open(url, encoded(file))])))).toEqual(answers);
+  });
+
+  it("has the page and the PDF of a document", async () => {
+    const owner = await member(), { slug } = await (await call(owner, "POST", "/api/v1/artifacts", { mode: "file", filename: "Plan.pdf", base64: btoa("%PDF-1.7\nSurvey") })).json();
+    const { url, versionId } = await address(slug, owner.headers), { files } = await listed(slug, versionId, owner.headers);
+    expect(files).toEqual(["index.html", "original/Plan.pdf"]);
+    for (const file of ["", ...files]) expect(await open(url, encoded(file)), file).toBe(200);
+    expect(await (await send(url)).text(), "its viewer comes from the server").toContain("/vendor/pdfjs/");
   });
 });
 

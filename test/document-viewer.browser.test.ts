@@ -99,6 +99,17 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     expect([await ground(), await page.$$eval(".bar button, .bar a", all => all.filter(each => (each as HTMLElement).checkVisibility()).length)]).toEqual(["rgb(34, 37, 42)", 4]);
   });
 
+  it("keeps every button of the toolbar on a small phone, large enough for a finger", async () => {
+    await page.setViewport({ width: 320, height: 568, hasTouch: true, isMobile: true });
+    await open();
+    const buttons = await page.$$eval(".bar button, .bar a", all => all.filter(each => (each as HTMLElement).checkVisibility()).map(each => {
+      const { left, right, width, height } = each.getBoundingClientRect();
+      return left >= 0 && right <= innerWidth && width >= 44 && height >= 44;
+    }));
+    expect(buttons).toEqual([true, true, true, true]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
   it("promises an app no download while the document loads", async () => {
     stuck = true;
     await hurry();

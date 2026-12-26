@@ -1,6 +1,6 @@
 /** The library on this computer in the switcher, in the menu bar and on its screens. Its programs only pretend, so that each state stays for as long as a test looks at it. */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -27,10 +27,10 @@ beforeEach(() => {
   pretend(parts);
 });
 afterEach(async () => {
-  app.kill("SIGKILL");
-  await app.gone;
+  app?.kill("SIGKILL");
+  await app?.gone;
   rmSync(profile, { recursive: true, force: true });
-  assert.deepEqual(app.faults, []);
+  assert.deepEqual(app?.faults ?? [], []);
 });
 
 /** Empty until the window has a view. */
@@ -45,6 +45,7 @@ const press = (label: string) => app.ask("run", 0, `[...document.querySelectorAl
 const steps = () => app.ask<string[]>("run", 0, `[...document.querySelectorAll(".steps li")].map(step => (step.className || "now") + ": " + step.textContent)`);
 /** The lines of the switcher, which is open only for this moment. */
 async function lines() {
+  await until(() => app.ask("run", 0, `!!document.querySelector(".switch")`), "There is no switcher");
   await app.ask("run", 0, `document.querySelector(".switch").click()`);
   const found = await app.ask<string[]>("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.innerText.replace(/\\s+/g, " "))`);
   await app.ask("run", 0, `document.querySelector(".switch").click()`);
@@ -53,9 +54,35 @@ async function lines() {
 const inFront = async () => (await app.ask<number[]>("order").catch(() => [])).at(-1);
 async function quit() {
   app.kill();
-  assert.deepEqual(await app.gone, [0, null]);
+  const [code, signal] = await app.gone;
+  assert.equal(code, 0, `The app ended with ${code ?? signal}\n${log()}`);
 }
 const key = process.platform === "darwin" ? "⌘" : "Ctrl+";
+
+it("answers each question of a test, also while the first page loads", async () => {
+  app = openApp(profile, parts);
+  app.setMaxListeners(0);
+  let open = 0, page = false;
+  // Without a wait for an answer, so that there are always some on their way.
+  for (const end = Date.now() + 10_000; !page; await pause(2)) {
+    assert.ok(Date.now() < end, "The page is not there");
+    open++;
+    app.ask<string>("run", 0, "new Promise(done => setTimeout(done, 1000, location.protocol))").then(at => { page ||= at === "file:"; }, () => {}).finally(() => { open--; });
+  }
+  await until(() => !open, "A question has no answer");
+});
+
+it("ends with a test that ends without it", async () => {
+  const script = `const app = (await import("${join(import.meta.dirname, "../parts/open-app.mts")}")).openApp("${profile}", "${parts}");
+    while (!await app.ask("run", 0, "document.body.innerText").catch(() => "")) await Bun.sleep(50);
+    app.ask("run", 0, "new Promise(done => setTimeout(done, 1000))");
+    await Bun.sleep(100);
+    await Bun.write("${join(profile, "pid")}", String(app.pid));
+    process.kill(process.pid, "SIGKILL");`;
+  spawnSync(process.execPath, ["-e", script], { stdio: "ignore", timeout: 20_000 });
+  const pid = Number(readFileSync(join(profile, "pid"), "utf8"));
+  try { await until(() => { try { return !process.kill(pid, 0); } catch { return true; } }, "The app is still there"); } finally { try { process.kill(pid, "SIGKILL"); } catch {} }
+});
 
 it("starts nothing before a person chooses the library, shows its first start, and then its page", async () => {
   set("hold-initdb");
@@ -710,7 +737,7 @@ async function withVersions(work: (address: string, asked: string[], say: (versi
 const openSettings = () => app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
 const looks = `document.querySelector("[data-id=look] .sw")`;
 
-it("looks for a newer version only when the person wants it, and installs it after the library has stopped", () => withVersions(async (list, asked, say) => {
+it("looks for a newer version until the person turns that off, and installs it after the library has stopped", () => withVersions(async (list, asked, say) => {
   const page = "https://github.com/puroman/reslope/releases/tag/v99.0.0", installs: number[] = [], opened: string[] = [], open = (...more: string[]) => {
     app = openApp(profile, parts, "--versions=" + list, ...more);
     app.on("message", (message: { installs?: number; opened?: string }) => {
@@ -722,17 +749,22 @@ it("looks for a newer version only when the person wants it, and installs it aft
   await says("Welcome to Reslope");
   await openSettings();
   await says("Look for updates");
-  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "false");
-  assert.deepEqual(asked, []);
+  // On, before the person has touched it.
+  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "true");
+  await says(/Could not look for a newer version at \d/);
+  assert.equal(asked.length, 1);
+  await app.ask("run", 0, `${looks}.click()`);
+  await until(() => app.ask("run", 0, `${looks}.ariaChecked === "false"`), "It is still on");
   await app.ask("run", 0, `[...document.querySelectorAll("button")].find(button => button.innerText === "Look now").focus()`);
   await app.ask("enter", 0);
+  await until(() => asked.length === 2, "It does not look");
   await says(/Could not look for a newer version at \d/);
   assert.equal(await focused(), "Look now");
   say("0.0.1");
   await press("Look now");
   await says(/No newer version at \d/);
   // Never a cookie, and nothing about the computer.
-  assert.deepEqual(asked, ["Reslope en without cookies", "Reslope en without cookies"]);
+  assert.deepEqual(asked, Array(3).fill("Reslope en without cookies"));
 
   say("99.0.0");
   await app.ask("run", 0, `${looks}.click()`);
@@ -754,13 +786,16 @@ it("looks for a newer version only when the person wants it, and installs it aft
     await until(async () => await inFront() === 1, "The page is not there");
     await press("Update");
     assert.equal(await focused(), "Restart to update");
-    await app.ask("enter", 0);
+    // The app quits when the key goes down, and its page can be gone before the key is up again.
+    app.ask("enter", 0).catch(() => {});
     assert.deepEqual(await app.gone, [0, null]);
     assert.deepEqual(installs, [0]);
     assert.match(log(), /Stopped[^\n]*\n*$/);
     // The system can also ask the app to quit, and then the library stops as well.
     open();
     await until(async () => await inFront().catch(() => 0) === 1, "The page is not there");
+    // The library's page can be there before the app's own, which then misses the key.
+    await until(() => app.ask("ready").catch(() => false), "The app does not start");
     await openSettings();
     await says("Downloading version 99.0.0.");
     await app.ask("updater", "update-downloaded");

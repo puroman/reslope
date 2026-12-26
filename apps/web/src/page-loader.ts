@@ -10,6 +10,9 @@ import { loginPath, mountedPath } from "./paths";
 import { READER_NAVIGATION_HEADER, type PageName, type Presentation, type ShellPage } from "./presentation";
 import { sha256Hex } from "./sha256";
 
+/** Gives every heading an address of its own, made from its words. */
+const withAnchors = (html: string) => html.replace(/<h([23])>(.*?)<\/h\1>/g, (_, level: string, words: string) =>
+  `<h${level} id="${words.replace(/<[^>]*>|&[^;]+;/g, "").toLowerCase().match(/[a-z0-9]+/g)?.join("-") ?? ""}">${words}</h${level}>`);
 function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & { folder: string; sharing: "all"; scope: "feed" | "pinned" | "owned" | "collab" | "public" } {
   const rawScope = params.get("scope") ?? params.get("tab");
   const scope = rawScope === "owned" || rawScope === "pinned" || rawScope === "collab" || rawScope === "public" ? rawScope : "feed";
@@ -54,6 +57,9 @@ export type PageLoaderOptions = {
   requestLocale: (request: Request) => Locale;
 };
 
+/** In the desktop app a request also waits until the person has a session, which takes a slow server several answers. The app itself says when a server cannot be reached. */
+const timeLimit = import.meta.env.VITE_DESKTOP ? 30_000 : 5000;
+
 /** Builds each page's data from the API. Runs in the web server and in a browser page, so it uses nothing from Node.js. */
 export function createPageLoader({ apiClient, basePath, publicBase, requestLocale }: PageLoaderOptions) {
   const basename = basePath || "/";
@@ -69,7 +75,7 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
     if (page === "not-found") return data<ShellPage>({ page, locale }, { status: 404, headers });
 
     try {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeLimit)]);
       const cookie = request.headers.get("cookie");
       const protocol = request.headers.get("x-forwarded-proto") === "https" ? "https" : "http";
       const browser: BrowserRequestOptions = { signal, ...(cookie ? { credential: { cookie, protocol } } : {}) };
@@ -95,7 +101,7 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
           apiClient.browserAccount(browser), apiClient.instance(signal).catch(() => undefined),
           page === "agent-setup" ? { page }
             : apiClient.publishingGuide(origin, signal).then(async markdown => ({
-                page, html: await marked.parse(parseSkillText(markdown).body),
+                page, html: withAnchors(await marked.parse(parseSkillText(markdown).body)),
               })),
         ]);
         return data<ShellPage>({ ...guide, base, locale, account, instance, canonicalUrl }, { headers });

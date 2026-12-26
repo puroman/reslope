@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, webcrypto } from "node:crypto";
 import { launch, type Browser, type BrowserContext, type Frame } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
@@ -6,17 +6,22 @@ import { revokeBrowserSessions } from "@/lib/db-accounts";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { mintSession } from "@/lib/session";
 import { closeSiteEventsForTests, notifySiteVersion } from "@/lib/site-events";
+import { createConnections, memoryStores } from "@reslope/connections";
+import { createRequests, type SessionCookie } from "@reslope/connections/requests";
+import { createSignIn, type Send as SignInSend } from "@reslope/connections/sign-in";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
 import { member, separateAccounts, type Member } from "./fixtures/agent-account";
-import { apps, base, moveTo } from "./fixtures/oauth-app";
+import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import { putUserSiteRole } from "./site-role";
 
 // The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
 const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(240, 253, 244)}</style></head><body><h1>Votes</h1><input id="name">
-<a id="out" href="https://news.example.test/a">News</a><a id="other" href="/team/s/other">Other</a><a id="more" href="more.html">More</a><output></output>
+<a id="out" href="https://news.example.test/a">News</a><a id="other" href="/team/s/other">Other</a><a id="more" href="more.html">More</a><a id="notes" href="notes.txt">Notes</a><a id="dead" href="none.html">Dead</a>
+<a id="settings" href="/team/settings">Settings</a><a id="tel" href="tel:123">Call</a><a id="mail" href="mailto:a@example.test">Mail</a><a id="app" href="intent://a#Intent;scheme=b;end">App</a>
+<form action="https://evil.test/" method="post"><button id="form">Send</button></form><output></output>
 <div style="height:3000px"></div><script>
   const out = document.querySelector("output");
   (async () => {
@@ -30,7 +35,7 @@ const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(24
 const quiet = "<!doctype html><html><head></head><body><h1>Quiet</h1></body></html>";
 /** What the page around the artifact has, and the artifact should not. */
 type Around = Window & { ReactNativeWebView?: { postMessage(text: string): void }; artifactPage: unknown; toApp(text: string): void };
-type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise<void>; get(): Promise<{ data(): unknown }> } }; user: { me(): Promise<{ id: string }> }; reslope: { use(name: string): Promise<Record<string, (...input: unknown[]) => Promise<unknown>> | null> } };
+type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise<void>; get(): Promise<{ data(): unknown }> } }; user: { me(): Promise<{ id: string }>; id(): Promise<string | null>; name(): Promise<string> }; reslope: { use(name: string): Promise<Record<string, (...input: unknown[]) => Promise<unknown>> | null> } };
 
 describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifact", () => {
   let server: ReturnType<typeof listenBun>, browser: Browser;
@@ -52,44 +57,61 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   const pause = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
   async function publish(owner: Member, html = votes) {
     const reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
-      title: "Trip", mode: "folder", capabilities: { db: {}, user: {} }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }],
+      title: "Trip", mode: "folder", capabilities: { db: {}, user: { scopes: ["profile"] } }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
     }) });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     return (await reply.json()).slug as string;
   }
-  async function addressOf(user: Member, slug: string, query = ""): Promise<PreviewAddress> {
-    const reply = await fetch(`${base()}/api/v1/artifacts/${slug}/preview-address${query}`, { headers: user.headers });
+  type Fetch = (address: string, init?: RequestInit) => Promise<Response>;
+  /** The requests of somebody who is signed in to the app, with the app's own code for its session. */
+  async function app(user: Member) {
+    const connections = createConnections(memoryStores()), kept = new Map<string, SessionCookie>(), send: SignInSend = (url, init) => fetch(url, init);
+    const signIn = createSignIn({ connections, platform: { send, randomBytes: length => new Uint8Array(randomBytes(length)), sha256: async bytes => new Uint8Array(await webcrypto.subtle.digest("SHA-256", bytes)) } });
+    const attempt = await signIn.start({ baseUrl: base(), redirectUri: "http://127.0.0.1:4777/signed-in" }), done = await attempt.finish((await callback(user, new URL(attempt.address).searchParams)).href);
+    if (!done.ok) throw new Error(`Sign-in failed: ${done.reason}`);
+    return createRequests({ connections, signIn, network: { send: (_id, url, init) => fetch(url, init), cookies: {
+      read: async id => kept.get(id) ?? null, write: async (id, cookie) => { kept.set(id, cookie); }, remove: async id => { kept.delete(id); },
+    } } }).fetchFor(done.value.connection.id) as Fetch;
+  }
+  const endSessions = (user: Member) => rbacQuery("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND grant_id IS NOT NULL", [Date.now(), user.id]);
+  /** Whether each session of the app has ended, the oldest first. */
+  const sessions = async (user: Member) => (await rbacQuery("SELECT revoked_at FROM sessions WHERE user_id=$1 AND grant_id IS NOT NULL ORDER BY created_at", [user.id])).map(row => row.revoked_at !== null);
+  const browserOf = (user: Member): Fetch => (address, init) => fetch(address, { ...init, headers: { ...init?.headers as Record<string, string>, ...user.headers, [ACCOUNT_HEADER]: user.id } });
+  async function addressOf(user: Member, slug: string, query = "", send = browserOf(user)): Promise<PreviewAddress> {
+    const reply = await send(`${base()}/api/v1/artifacts/${slug}/preview-address${query}`);
     expect(reply.status).toBe(200);
     return reply.json();
   }
 
   /** What the app does with an artifact, with Chrome in place of the phone's web view. */
-  async function open(user: Member, slug: string) {
+  async function open(user: Member, slug: string, { part = "", as = browserOf(user) } = {}) {
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
-    const address = await addressOf(user, slug), phone = await browser.createBrowserContext(), page = await phone.newPage();
-    const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [];
+    const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
+    const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
     let cut = new AbortController();
-    let shown = 0, now = 0, peak = 0;
+    let shown = 0, late = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => {},
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
       run: script => { heard.push(script); void page.evaluate(script).catch(() => {}); },
       async send(to, init = {}) {
         asked.push(`${init.method} ${String(to).replace(base(), "")}`);
         peak = Math.max(peak, ++now);
         const signal = AbortSignal.any([init.signal!, cut.signal]);
-        try { return await fetch(to, { ...init, signal, headers: { ...init.headers as Record<string, string>, ...user.headers, [ACCOUNT_HEADER]: user.id } }); } finally { now--; }
+        try { return await as(String(to), { ...init, signal }); } finally { now--; }
       },
     });
     phones.push({ phone, close: bridge.close });
     await page.setViewport({ width: 390, height: 700 });
+    // Without this Chrome takes the one of the computer.
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
     await page.exposeFunction("toApp", (text: string) => { said.push(text); bridge.hear(text); });
     await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
     await page.goto(`${base()}/page`);
     bridge.start();
-    await vi.waitFor(() => { expect(shown).toBe(1); }, 10_000);
+    await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, asked, links, said, frame, reads, peak: () => peak, shown: () => shown,
+    return { page, bridge, address, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
@@ -125,6 +147,42 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(Date.now() - written).toBeLessThan(5000);
   }, 30_000);
 
+  it("reads and writes with the app's own session, also after that was renewed while the page is open", async () => {
+    const owner = await member(server.origin), slug = await publish(owner), { frame, reads } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+    await endSessions(owner);
+    // The app opens another session with this request.
+    await vote(frame(), "votes/two", true);
+    await reads("one=true,two=true");
+    expect(await sessions(owner)).toEqual([true, false]);
+  });
+
+  it("tells the artifact who is looking, the same after each renewal and when it is opened again", async () => {
+    const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
+    await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "viewer", null);
+    for (const [user, name] of [[owner, "Ada Lake"], [guest, "Ben Hill"]] as const) await rbacQuery("UPDATE users SET display_name=$1 WHERE id=$2", [name, user.id]);
+    const who = async ({ frame, reads }: Awaited<ReturnType<typeof open>>) => {
+      await reads("");
+      return frame().evaluate(async () => { const { user } = window as unknown as Artifact; return [await user.name(), await user.id()]; });
+    };
+    const as = await app(owner), phone = await open(owner, slug, { as }), [name, id] = await who(phone);
+    expect([name, typeof id]).toEqual(["Ada Lake", "string"]);
+    // The account's own ID stays with the app.
+    expect(id).not.toBe(owner.id);
+    await endSessions(owner);
+    expect(await who(phone)).toEqual([name, id]);
+    expect(await sessions(owner)).toEqual([true, false]);
+    expect(phone.bridge.renew(await addressOf(owner, slug, `?v=${phone.address.versionId}&binding=${phone.address.binding}`, as))).toBe(true);
+    await pause(100);
+    expect(await who(phone)).toEqual([name, id]);
+    expect(await who(await open(owner, slug, { as }))).toEqual([name, id]);
+    const [other, theirs] = await who(await open(guest, slug, { as: await app(guest) }));
+    expect(other).toBe("Ben Hill");
+    expect(theirs).not.toBe(id);
+  });
+
   it("goes on under a new address with what was typed and the data, and takes the color of the page", async () => {
     const owner = await member(server.origin), slug = await publish(owner), { page, bridge, address, frame, reads, shown } = await open(owner, slug);
     await reads("");
@@ -144,6 +202,73 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     // Back on a page that was opened under the old address.
     await frame().evaluate(() => { document.body.replaceChildren(); location.reload(); });
     await vi.waitFor(async () => { expect(await frame().evaluate(() => [location.href, document.querySelector("h1")?.textContent, document.querySelector("base")!.href])).toEqual([address.url, "Votes", next.url]); });
+  });
+
+  it("says soon that the server has no page there, and nothing of that about one it has", async () => {
+    const owner = await member(server.origin), slug = await publish(owner), before = Date.now();
+    const none = await open(owner, slug, { part: "none.html" });
+    expect([none.shown(), none.late()]).toEqual([0, 1]);
+    expect(Date.now() - before).toBeLessThan(5000);
+    const { frame, said, shown, late } = await open(owner, slug);
+    await frame().click("#more");
+    await pause(1500);
+    expect([shown(), late(), said.some(text => text.includes('"empty"'))]).toEqual([1, 0, false]);
+  });
+
+  it("says when something else than a page of the artifact takes its place, and whether that was refused", async () => {
+    const owner = await member(server.origin), slug = await publish(owner);
+    await Promise.all(([["#dead", "here"], ["#notes", "here"], ["#settings", "left"], ["#form", "left"], ["script", "left"]] as const).map(async ([what, said]) => {
+      const { frame, reads, empty } = await open(owner, slug);
+      await reads("");
+      await (what === "script" ? frame().evaluate(() => { location.href = "https://evil.test/"; }).catch(() => {}) : frame().click(what));
+      await vi.waitFor(() => { expect(empty, what).toEqual([said]); }, 5000);
+    }));
+  }, 30_000);
+
+  it("stays with its data when a link would open another app", async () => {
+    const owner = await member(server.origin), { frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    for (const link of ["#tel", "#mail", "#app"]) await frame().click(link);
+    await pause(600);
+    expect(empty).toEqual([]);
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+  });
+
+  it("goes on answering when the frame has loaded nothing new, as an iPhone says after a refusal", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    const load = () => page.evaluate(() => { document.querySelector("iframe")!.dispatchEvent(new Event("load")); });
+    await load();
+    await vi.waitFor(() => { expect(empty).toEqual(["here"]); });
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+    // The word of a page that was so short that its load came first.
+    await frame().evaluate(() => { addEventListener("message", ({ data }) => { if (JSON.stringify(data).includes("reader-ready")) document.querySelector("h1")!.textContent = "Ready"; }); });
+    await load();
+    expect(await frame().$eval("h1", node => node.textContent)).toBe("Votes");
+    await frame().evaluate(() => { parent.postMessage({ type: "artifact:platform-navigation-ready" }, "*"); });
+    await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("Ready"); });
+    await pause(600);
+    expect(empty).toEqual(["here"]);
+    // The policy's word that it refused the move, after the load.
+    await load();
+    await page.evaluate(() => { document.dispatchEvent(new SecurityPolicyViolationEvent("securitypolicyviolation", { effectiveDirective: "frame-src" } as SecurityPolicyViolationEventInit)); });
+    await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
+  });
+
+  it("waits for the word of the last page when one load follows another", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    await frame().evaluate(() => { addEventListener("message", ({ data }) => { if (JSON.stringify(data).includes("reader-ready")) document.querySelector("h1")!.textContent = "Ready"; }); });
+    await page.evaluate(() => {
+      const iframe = document.querySelector("iframe")!, load = () => { iframe.dispatchEvent(new Event("load")); };
+      load();
+      setTimeout(load, 250);
+      setTimeout(() => { window.dispatchEvent(new MessageEvent("message", { source: iframe.contentWindow, data: { type: "artifact:platform-navigation-ready" } })); }, 320);
+    });
+    await pause(1000);
+    expect([empty, await frame().$eval("h1", node => node.textContent), await page.evaluate(() => document.documentElement.style.colorScheme)]).toEqual([[], "Ready", ""]);
   });
 
   it("gives a tapped link to the app, and stays where it is", async () => {
@@ -168,6 +293,37 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(async () => { expect(await room()).toBe("59px"); });
     await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
     await vi.waitFor(async () => { expect([await room(), await page.evaluate(() => document.querySelector("iframe")!.getBoundingClientRect().top)]).toEqual(["0px", 59]); });
+  });
+
+  it("shows a file of the artifact below the clock and in the phone's own colors, and no refused move", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    await page.evaluate(() => { document.querySelector("i")!.style.height = "59px"; });
+    const look = () => page.evaluate(() => [document.querySelector("iframe")!.getBoundingClientRect().top, getComputedStyle(document.documentElement).backgroundColor]);
+    const seen = (top: number, color: string) => vi.waitFor(async () => { expect(await look()).toEqual([top, color]); });
+    const back = () => page.evaluate(() => { history.back(); });
+    await seen(0, "rgb(240, 253, 244)");
+    await frame().click("#notes");
+    await seen(59, "rgb(255, 255, 255)");
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+    // The same as the file in the frame has behind its text.
+    await seen(59, "rgb(18, 18, 18)");
+    await back();
+    await seen(0, "rgb(240, 253, 244)");
+    await reads("");
+    await frame().click("#settings");
+    await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
+    expect(await look()).toEqual([0, "rgb(240, 253, 244)"]);
+  });
+
+  it("takes the colors of a file away again for a page whose color it does not know", async () => {
+    const owner = await member(server.origin), { page, frame } = await open(owner, await publish(owner, `${quiet}<style>html{background:oklch(0.3 0.1 250)}</style><a href="notes.txt">Notes</a>`));
+    const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), none = ["rgba(0, 0, 0, 0)", "normal"];
+    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
+    await frame().click("a");
+    await vi.waitFor(async () => { expect(await colors()).toEqual(["rgb(255, 255, 255)", "light dark"]); });
+    await page.evaluate(() => { history.back(); });
+    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
   });
 
   it.each([["goes on", "the same person", "editor"], ["ends", "somebody else", "editor"], ["ends", "somebody who may only read", "viewer"]] as const)(

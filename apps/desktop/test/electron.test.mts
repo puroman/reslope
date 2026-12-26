@@ -89,8 +89,10 @@ async function until(ready: () => boolean, ms: number) {
   return ready();
 }
 async function eventually<T>(read: () => Promise<T>, expected: T, ms = 10_000) {
-  let seen = await read();
-  for (const end = Date.now() + ms; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await read()) await pause(50);
+  // The view can be there before its page.
+  const look = async () => { try { return await read(); } catch (error: any) { if (!error.message.includes("There is no page yet")) throw error; } };
+  let seen = await look();
+  for (const end = Date.now() + ms; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await look()) await pause(50);
   assert.deepEqual(seen, expected);
 }
 const profiles = mkdtempSync(join(tmpdir(), "reslope-desktop-"));
@@ -1150,7 +1152,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "copyAddress", "cover", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "moveWindow", "onShow", "onState", "open", "openAtLogin", "openBrowser", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "moveWindow", "onShow", "onState", "open", "openAtLogin", "openBrowser", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1158,6 +1160,8 @@ it("gives the app's calls to its own view only", async () => {
   await assert.rejects(ask("run", 0, "reslope.open({})"), /Refused: open/);
   await assert.rejects(ask("run", 0, "reslope.cover(true, 1)"), /Refused: cover/);
   await assert.rejects(ask("run", 0, "reslope.toggleSidebar('Studio')"), /Refused: toggleSidebar/);
+  // The name of an agent becomes the name of a file.
+  for (const call of ["connectAgent", "disconnectAgent", "copyForAgent"]) for (const name of ["'../claude'", "'toString'", "['claude']", ""]) await assert.rejects(ask("run", 0, `reslope.${call}(${name})`), new RegExp("Refused: " + call));
   for (const values of ["'1', 0, true", "0.5, 0, true", "1e9, 0, true", "0, 0"]) await assert.rejects(ask("run", 0, `reslope.moveWindow(${values})`), /Refused: moveWindow/);
 });
 
@@ -1188,6 +1192,22 @@ it("keeps the button in view when an address isn’t encrypted, and says when a 
   rmSync(blocked, { recursive: true });
   await click(".btn.primary", "Try again");
   await eventually(readList, ["Team", "Studio", "Brief"]);
+});
+
+it("keeps the newest state when an older one arrives after it", async () => {
+  await startWithServers();
+  const before = await ask("run", 0, "reslope.state()");
+  await switchTo(1, "Team", 2, 1);
+  await ask("sendState", before, before.number);
+  await pause(200);
+  assert.equal(await shows(".switch b"), "Team");
+});
+
+it("clears a server once when it is removed twice at the same moment", async () => {
+  await startWithServers();
+  await ask("run", 0, `Promise.all([1, 2].map(() => reslope.remove("Team")))`);
+  await eventually(readList, ["Studio"]);
+  assert.equal((await ask("steps")).filter(({ step }: { step: string }) => step === "begins to clear").length, 1);
 });
 
 it("removes a server and what the app stored for it", async () => {
@@ -1244,6 +1264,28 @@ it("keeps both buttons in view when a server with a long address is removed", as
   // The end of the text can still be read.
   await ask("run", 0, "document.querySelector('.dialog li:last-child').scrollIntoView({ block: 'end' })");
   assert.deepEqual(await outOfReach(".dialog .btn, .dialog li:last-child span"), []);
+});
+
+it("names the error that a server answers with", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const host = installationsAddress.replace("http://", ""), row = (label: string) => ({ id: label, baseUrl: `${installationsAddress}/${label}`, allowInsecureHttp: true, label, createdAt: 1 });
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "broken", connections: [row("broken"), row("Team")] }));
+  await startAgain();
+  const title = `${host}/broken answers with error 503`, text = "The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.";
+  const seen = async () => [await shows("h1").catch(() => null), await shows(".card > p").catch(() => null)];
+  await eventually(seen, [title, text]);
+  await click(".btn.primary", "Try again");
+  await eventually(() => shows(".toast"), "broken still answers with error 503");
+  assert.deepEqual(await seen(), [title, text]);
+  // The same before a sign-in.
+  await click(".switch");
+  await click(".menu button", "Settings");
+  await click(`[aria-label="Add account on ${host}/broken"]`);
+  await eventually(seen, [title, text]);
+  await click(".btn.ghost", "Cancel");
+  await ask("key", 0, "2", [modifier]);
+  await eventually(() => shows("h1"), null);
 });
 
 it("says when a server in the list has become too old or too new, and opens it again once it fits", async () => {
@@ -1535,10 +1577,10 @@ it("says that a page is loading until it arrives", async () => {
 it("says that a page is loading until the interface has drawn something", async () => {
   await startWithServers();
   const seen = () => ask("run", 2, "document.body.innerText.trim()");
-  /** How bright the text and what is behind it are, from 0 to 1 as WCAG counts it. A canvas turns every way to write a colour into numbers. */
-  const brightness = (): Promise<[text: number, behind: number]> => ask("run", 2, `(() => {
-    const paint = document.createElement("canvas").getContext("2d");
-    return [getComputedStyle(document.querySelector("[role=status]")).color, getComputedStyle(document.body).backgroundColor].map(colour => {
+  /** How bright the middle of a shape and what is behind it are, from 0 to 1 as WCAG counts it. A canvas turns every way to write a colour into numbers. */
+  const brightness = (): Promise<[shape: number, behind: number]> => ask("run", 2, `(() => {
+    const paint = document.createElement("canvas").getContext("2d"), shape = document.querySelector("[role=status] .ds-skeleton");
+    return [getComputedStyle(shape).backgroundImage.match(/[a-z]+\\([^()]+\\)/g)[1], getComputedStyle(document.body).backgroundColor].map(colour => {
       paint.fillStyle = colour;
       paint.fillRect(0, 0, 1, 1);
       const [red, green, blue] = [...paint.getImageData(0, 0, 1, 1).data].map(value => (value /= 255) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -1553,10 +1595,10 @@ it("says that a page is loading until the interface has drawn something", async 
     await arrives(() => ask("menu", "View", "Reload page"));
     await eventually(() => ask("order"), [0, 2]);
     await eventually(seen, "Loading…");
-    const [text, behind] = await brightness();
-    assert.equal(text > behind, theme === "dark");
-    const contrast = (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
-    assert.ok(contrast >= 4.5, `The text can hardly be read in the ${theme} theme: ${contrast}`);
+    const [shape, behind] = await brightness();
+    assert.equal(shape > behind, theme === "dark");
+    const contrast = (Math.max(shape, behind) + 0.05) / (Math.min(shape, behind) + 0.05);
+    assert.ok(contrast >= 1.1, `The shapes can hardly be seen in the ${theme} theme: ${contrast}`);
     await until(() => slow!.length > 0, 5000);
     const answers = slow;
     slow = null;
@@ -1564,6 +1606,42 @@ it("says that a page is loading until the interface has drawn something", async 
     await showsPage(2, home);
     assert.doesNotMatch(await seen(), /Loading…/);
   }
+});
+
+it("draws the same placeholder before a page arrives and until the interface has drawn something", async () => {
+  await startWithServers();
+  held.set("Brief", { asked: 0, answers: [] });
+  await addOpen("Brief");
+  await eventually(() => shows(".wait"), "Loading…");
+  /** Each shape, measured from the lower edge of the window, because a page begins below the strip. Nobody may see a word. */
+  const shapes = async (view: number) => {
+    const places = [];
+    for (const [width, height] of [[1000, 700], [480, 360]]) {
+      await ask("size", width, height);
+      await eventually(() => ask("run", view, "innerWidth"), width);
+      places.push(await ask("run", view, `(() => {
+        const waits = document.querySelector("[role=status]"), word = waits.querySelector("span").getBoundingClientRect();
+        return [word.width * word.height, ...[...waits.querySelectorAll("i, .ds-skeleton")].map(shape => {
+          const { left, top, width, height } = shape.getBoundingClientRect(), style = getComputedStyle(shape);
+          return [left, innerHeight - top, width, height, style.borderRadius, style.visibility, style.backgroundImage.match(/[a-z]+\\([^()]+\\)/g).join()].join(" ");
+        })];
+      })()`));
+    }
+    return places;
+  };
+  const before = await shapes(0);
+  assert.deepEqual(before.map(({ length }) => length), [7, 7]);
+  slow = [];
+  await until(() => held.get("Brief")!.answers.length > 0, 5000);
+  for (const answer of held.get("Brief")!.answers) answer();
+  held.delete("Brief");
+  await eventually(() => ask("order"), [0, 3]);
+  await eventually(() => ask("run", 3, "document.body.innerText.trim()"), "Loading…");
+  assert.deepEqual(await shapes(3), before);
+  const answers = slow;
+  slow = null;
+  for (const answer of answers) answer();
+  await eventually(async () => (await reading(3)).includes("Loading…"), false);
 });
 
 it("keeps the keyboard in the menu when a page arrives", async () => {
@@ -1930,6 +2008,17 @@ it("says when the list comes from a newer version of the app, and leaves it alon
   start();
   await once(app, "exit");
   assert.equal(app.exitCode, 1);
-  assert.deepEqual(boxes, ["Reslope can’t open your list of servers A newer version of the app wrote it. Update the app, then start it again."]);
+  assert.deepEqual(boxes.splice(0), ["Reslope can’t open your list of servers A newer version of the app wrote it. Update the app, then start it again."]);
   assert.equal(readFileSync(join(profile, "servers.json"), "utf8"), '{"version":2}');
+});
+
+it("says when it cannot open the address after --server", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  for (const address of ["/etc/passwd", "http://team.example.test"]) {
+    start("--server=" + address);
+    await once(app, "exit");
+    assert.equal(app.exitCode, 1);
+    assert.deepEqual(boxes.splice(0), ["Reslope can’t open this server The address after --server has to start with https://, for example https://team.example.test."]);
+  }
 });

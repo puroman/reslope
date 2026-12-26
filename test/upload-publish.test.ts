@@ -37,6 +37,14 @@ beforeEach(async () => {
   await rbacQuery("UPDATE sites SET deleted_at=1 WHERE deleted_at IS NULL");
 });
 
+it("sends the form of a small page in the order that the server knows a retry by", async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json({ slug: "report" }, { status: 201 })), content = page();
+  await screen({}, fetcher).publish({ content, title: "Report", draft: true });
+  expect([...fetcher.mock.calls[0][1]!.body as FormData]).toEqual([
+    ["mode", "file"], ["file", content.files[0].file], ["official", "false"], ["draft", "true"], ["title", "Report"],
+  ]);
+});
+
 describe("a publication whose outcome is unknown", () => {
   it.each([
     ["a page", () => page(), isPost("/api/v1/artifacts")],
@@ -384,5 +392,19 @@ describe("a refusal", () => {
   it("replaces an internal error with advice and names a wordless status", async () => {
     expect((await answer(500, { error: "internal error" })).message).toContain("The server could not process this upload.");
     expect((await answer(413, {})).message).toBe("Publish failed (413)");
+  });
+});
+
+describe("an upload that a person agreed to for some readers", () => {
+  it.each([["a page", page, isPost("/api/v1/artifacts")], ["an archive", archive, isPost(COMMIT)]])("starts again for others after %s was refused", async (_name, content, sent) => {
+    const paths: string[] = [], uploads = screen({}, (input, init) => { paths.push(String(input)); return request(input, init); });
+    api.refuse(sent, 409, { code: "access_changed", error: "Changed" });
+    await expect(uploads.publish({ content: content(), access: "studio:private" })).rejects.toEqual(problem("access"));
+    expect(saved.size).toBe(0);
+    expect(await uploads.publish({ content: content(), access: "anonymous:public" })).toBeTruthy();
+    const asked = paths.filter(path => path.includes("expected_access")).map(path => new URL(path, "http://localhost").searchParams.get("expected_access"));
+    // A first-time visitor gets an identity by opening an upload, and then sends the page again.
+    expect([...new Set(asked)]).toEqual(["studio:private", "anonymous:public"]);
+    expect(paths.filter(path => path === "/api/v1/uploads").length).toBe(content === page ? 1 : 2);
   });
 });

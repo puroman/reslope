@@ -48,6 +48,8 @@ dev.reslope.app:/state/first-typing
 
 The names are the prototype's. An unknown name shows the list. The states are in [`src/samples/state.tsx`](src/samples/state.tsx), and a new screen adds its own there. Release builds contain none of this.
 
+`comment-links` tries the rules for links in comments on the engine of the phone. Open it on both systems after an update of Expo or React Native: it has to say "0 wrong".
+
 `shots` opens states on running devices, takes a light and a dark picture and writes one page per state, with the app beside the prototype at the same scale:
 
 ```sh
@@ -63,7 +65,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 
 ## Show a page that nobody vouches for
 
-An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, one for each tap. The page chose it, so the caller opens it where the person sees the host. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
+An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. One with shared data is in a frame of [the app's own page](#an-artifact-with-shared-data). A web link that the person taps goes to the caller, one for each tap. The page chose it, so the caller opens it where the person sees the host. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
 
 The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
@@ -71,8 +73,8 @@ The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Gi
 
 | | Without the patch | With it |
 | --- | --- | --- |
-| Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
-| Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app, and nothing any more once the app has left the page |
+| Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None from an artifact, whatever the properties say. Only the main frame of the app's own page can send them, and that page comes from the app as text |
+| Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app, and nothing any more once the app has left the page. The app's own page loads once, and nothing takes its place |
 | A renewed address | The page loads again from the start | Only the folder changes |
 | Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet, or from one that was left |
 | Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |
@@ -86,9 +88,9 @@ bun run --cwd apps/mobile hostile --ios <command>
 bun run --cwd apps/mobile hostile --android <command> --runs 20
 ```
 
-`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
+`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs). Those with `framed-` in front put the same page into the app's own one, as an artifact with shared data.
 
-The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time.
+The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time. The app's own page around an artifact with shared data does not load at all in such a web view.
 
 If the connection breaks off in the middle of a page, an iPhone shows it as far as it came and the app is not told. A dialog that is open there while the app shows another screen stays until it is answered ([issue 416](https://github.com/puroman/reslope/issues/416)).
 
@@ -120,7 +122,7 @@ $ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <file>.apk
 The person approves the app in the system's browser, as [the page on signing in](../../docs/APP-SIGN-IN.md) describes. The steps, the tokens and the sessions are the work of [`packages/connections`](../../packages/connections/README.md). [`src/connections.ts`](src/connections.ts) connects it to the phone, with one of each part for the whole app.
 
 - **The way back** is `dev.reslope.app:/signed-in`. It is no screen: [`+native-intent.ts`](src/app/+native-intent.ts) names the addresses that may open one from outside, and a new one belongs there. An attempt lives in memory, so after the app was closed the person starts again. The same goes for an approval in a browser tab that the person had left before.
-- **Secrets** are in the phone's secure store and nowhere else, through [`src/secrets.ts`](src/secrets.ts): one entry for the tokens and one for the session of each connection. They stay on this phone and can be read from its first unlock on. An iPhone keeps them when the app is deleted, so a new installation deletes them first.
+- **Secrets** are in the phone's secure store and nowhere else, through [`src/secrets.ts`](src/secrets.ts): one entry for the tokens and one for the session of each connection. They stay on this phone and can be read from its first unlock on. An iPhone keeps them when the app is deleted, so a new installation deletes them first. It is one only if the app can put `installed.json` where no file is. Otherwise it deletes nothing, gives out no secret, and the next use tries again. Android deletes the secrets with the app, so there this step does nothing. A connection's secrets are written before the list names it. If the app ended in between, or while a new installation deleted the earlier ones, a later start deletes what is left, once it can read a list in which every connection has a valid id. With no list, or one that is damaged or of another version, this clean-up deletes nothing.
 - **A request of an account** goes through `createArtifactClient({ baseUrl, fetch: fetchFor(id) })`, with `fetchFor` from [`src/accounts.ts`](src/accounts.ts). It fails with `offline` also when the person has switched off http, so a screen looks at that first.
 
 ## Several accounts
@@ -128,7 +130,7 @@ The person approves the app in the system's browser, as [the page on signing in]
 A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) keeps the list and which one is on the screen, and `useData()` hands both to the screens.
 
 - **The page of a library has a key** made of its account. Switching throws the page away, so nothing of the earlier account stays and a late answer has nowhere to go. Whatever you load for a library belongs below that key and goes through `fetchFor(id)`.
-- **Another account on a server that is in the list** starts at the server's own choice of accounts, because the browser would take the one it knows. An account that is there already is opened, not added twice.
+- **Another account on a server that is in the list** starts at the server's own choice of accounts, because the browser would take the one it knows. An account that is there already is opened, not added twice, and keeps its name. A new one is saved under the server's.
 - **A sign-in that has ended** keeps its library in the list, and its page asks the person to sign in again to exactly that account. The app learns it at the start, once a day, when a library is opened and from every request of `fetchFor`. It is the same on a new phone, which has the list but not the secrets. No answer, or secrets that cannot be read now, never count as ended.
 - **Signing out** takes the account off the phone, also without a connection. The one place that deletes what the phone has of an account is `forget` in [`src/accounts.ts`](src/accounts.ts): whatever a new screen keeps of one has to go there. If the server did not confirm the sign-out, the next page says that it may still list the phone. If the phone could not delete everything, the account stays in the list and the person can try again.
 - **A list that cannot be read** is not an empty one. The app says so in place of the first screen.
@@ -168,16 +170,19 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **Readable over every page:** on an iPhone the glass is dark over a dark page and light over a light one, whatever the phone has. An iPhone only says which color is at the top. On Android the controls have a surface in the app's own color, with a line or a shadow where it ends.
 - **A link to another site** opens in the system's browser sheet over the app, which shows the host.
 - **A document** is a page of the server like any other: it draws a PDF, a Word file or a slide deck with PDF.js, and the app only shows that page. The whole file comes at once, so a page far down needs no new address.
-- **The browser** opens what the app cannot show: an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as shared data, and a document that can only be downloaded, because the web view takes no downloads. The server says both in the `uses` of the page's address.
+- **The browser** opens what the app cannot show: an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as connectors, and a document that can only be downloaded, because the web view takes no downloads. The server says both in the `uses` of the page's address. An artifact with shared data goes there too if the server does not know the feature `preview-frame`, if its address is an IPv6 number, or if an Android phone's web view is older than version 133: it cannot tell the app's own page from a frame in it, or not say when its storage is empty (`WEB_MESSAGE_LISTENER` and `DELETE_BROWSING_DATA`). Web views that are kept up to date have both from Android 8 on. Android 7 gets no newer one than 119.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
 ## An artifact with shared data
 
-An artifact speaks to the page around it when it uses shared data or asks who is looking. In the browser that is the reader. For the app there is a page of its own, and the app's side of it. No screen uses them yet.
+An artifact speaks to the page around it when it uses shared data or asks who is looking. In the browser that is the reader. For the app there is a page of its own, and the app's side of it. [`ArtifactView`](src/parts/artifact-view.tsx) puts them together if it gets `shared`.
 
 - **The page** is in [`frame/`](frame). It holds the artifact in a frame that can reach nothing of it, and answers it with [`packages/artifact-host`](../../packages/artifact-host), as the web's reader does. After a change there or in the package run `bun run --cwd apps/mobile frame`, which writes `src/artifact-page.ts`. A test says when that was forgotten.
 - **The app** is in [`artifact-bridge.ts`](src/artifact-bridge.ts). The artifact's code could make the page say anything, so the app trusts nothing from it. Server, account, artifact and version are fixed when the artifact opens. A message names one of a few operations with its arguments, and one with anything more in it is refused. The app then writes the request itself.
 - **It is always a new one:** each load of the page needs a new bridge with a new one-time value. Close the bridge when the page goes, the person signs out or another version comes.
+- **Whether it came:** the system only knows about the app's page, so the artifact counts as shown when it gives its first sign. If its frame has loaded without one, or if nothing comes in 20 seconds, the app asks for the address again and shows what the server says.
+- **Where it can move:** to addresses of previews on its server, as in the web's reader, and nowhere else. The app answers only for the artifact that was opened, so another one that loads there gets nothing. A link that opens another app does nothing, as in every artifact.
+- **When something else takes its place:** each page of the artifact says that it begins. If the frame has loaded without that word, the page tells the app, and also whether its policy refused a move. On Android an error has then taken the artifact's place, so the app says that the page isn't here and offers the first one. An iPhone leaves the artifact where it is. A dead link looks like a plain file, such as a picture, so there the patched web view tells the status of the answer, or on Android that there was none. A plain file stays on the screen, below the clock and in the colors that the system gives it.
 - **Not possible:** publishing, connectors, downloads and comments. An answer of more than 8 MB counts as none.
 
 ## How it fits the repository
@@ -186,6 +191,7 @@ An artifact speaks to the page around it when it uses shared data or asks who is
 
 - **Requests** go through [`sender()`](src/request.ts): no cookies of the phone, no redirects, nothing outside the one server.
 - **What the app keeps** is one JSON file each for the servers and the settings, through [`src/files.ts`](src/files.ts). A secret never goes there.
+- **Comments that were not sent yet** are in one file for each account, through [`src/drafts.ts`](src/drafts.ts), for a week at most and in the browser's format. The phone's backup can hold them. Signing out deletes the file, and nothing written later brings it back.
 - **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone unless the person chooses one in Settings: [`src/settings.ts`](src/settings.ts) then sets it for the whole app before the first page, also for what the systems draw.
 - **System parts** of a page, such as the header, groups of rows, icons, alerts, menus, sheets, short messages and floating buttons, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
 - **Shared code** such as [`packages/connections`](../../packages/connections) is read from its TypeScript source, without a build step.

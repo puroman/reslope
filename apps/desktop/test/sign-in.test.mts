@@ -198,6 +198,24 @@ it("opens a new session when the old one is lost, without the browser and withou
   assert.equal(opened.length, 1);
 });
 
+it("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
+  try {
+    // The page itself waits 5 s in a browser.
+    server.delay("/api/v1/auth/app-session", 5500);
+    await ask("loseCookies", 1, server.address);
+    await ask("run", 1, "void location.reload()");
+    await pause(1000);
+    await showsPage(1, "Owned 13");
+    // Who is signed in, which each return to the window asks again, waits 10 s.
+    server.delay("/api/v1/auth/app-session", 10_500);
+    await ask("loseCookies", 1, server.address);
+    const asked = ofApp("/api/v1/auth/app-session").length;
+    await ask("run", 1, `void window.dispatchEvent(new Event("focus"))`);
+    await eventually(() => ofApp("/api/v1/auth/app-session").length, asked + 1);
+    for (const end = Date.now() + 11_500; Date.now() < end; await pause(250)) assert.doesNotMatch(await reading(1), /Check account again/);
+  } finally { server.delay(null); }
+});
+
 const readFeed = `fetch("/api/v1/feed").then(answer => answer.status)`;
 /** The server ends the app's session right after the app has made sure of it. The cookie stays. */
 async function endSession() {
@@ -601,7 +619,7 @@ it("shows the same page with its open dialog after Try again, when the session c
   const session = "/api/v1/auth/app-session";
   // The interface asks for a list, or who is signed in because the person comes back to the window.
   const feed = () => ask("run", 1, readFeed), comesBack = () => ask("run", 1, `void window.dispatchEvent(new Event("focus"))`);
-  for (const [status, title, first] of [[503, "This server can’t be reached.", feed], [429, "Reslope is busy", feed], [429, "Reslope is busy", comesBack]] as const) {
+  for (const [status, title, first] of [[503, host() + " answers with error 503", feed], [429, "Reslope is busy", feed], [429, "Reslope is busy", comesBack]] as const) {
     await quiet();
     await endSession();
     server.answerInstead((path, response) => path === session && !!response.writeHead(status, { "retry-after": "1" }).end("{}"));
@@ -760,7 +778,7 @@ it("says that the person signed out only if they did, also after a sign-in that 
     try {
       await fetch(back);
       await eventually(() => ofApp(session).length > before, true);
-      if (!cancel) await eventually(() => shows("h1"), `No answer from ${host()}`);
+      if (!cancel) await eventually(() => shows("h1"), `${host()} answers with error 500`);
       await press("Cancel");
       // The server goes away. Chromium can ask it once more by itself.
       server.answerInstead((path, response) => path === session && !!response.destroy());
@@ -803,7 +821,7 @@ it("shows the newest state when an answer about an older one arrives late", asyn
     await start("--late-answer");
     await eventually(async () => (await ask("steps")).some(({ step }: { step: string }) => step === "late answer"), true);
     // The message before it can be an earlier one, and then the server has not answered yet.
-    await eventually(() => shows("h1"), "This server can’t be reached.");
+    await eventually(() => shows("h1"), host() + " answers with error 500");
   } finally { server.answerInstead(null); }
 });
 
@@ -1103,7 +1121,8 @@ it("says that it is signed in only when the session opened, and waits as long as
     assert.deepEqual(await owner.connections(), others);
   } finally { server.answerInstead(null); }
   // The button has the focus as soon as the time is over.
-  await eventually(() => shows(":focus"), "Try again");
+  // Not :focus, which needs the window in front of the ones of a person at this computer.
+  await eventually(() => ask("run", 0, "document.activeElement.innerText.trim()"), "Try again");
   assert.match(await shows(), /You can try again now\./);
   await press("Try again");
   address = await browserOpens(before[1] + 1);
@@ -1445,7 +1464,8 @@ for (const [ending, killed] of [["a sign-out", false], ["a sign-out", true], ["a
     assert.equal(await personIn(view), emails[0]);
     await eventually(async () => (await other.connections()).length, theirs.length - 1);
     assert.equal((await owner.connections()).length, mine.length);
-    assert.equal(listed().length, out ? 2 : 1);
+    // The list loses it last.
+    await eventually(() => listed().length, out ? 2 : 1);
     if (!out) return;
 
     // Signing in again is for the account on the screen, although the other one still is signed in.
@@ -1527,13 +1547,19 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
   const [owner] = await startWithTwo(), session = "/api/v1/auth/app-session";
   await owner.signIn();
   for (const { id } of await owner.connections()) await owner.disconnect(id);
-  for (const [status, title] of [[500, "This server can’t be reached."], [429, "Reslope is busy"]] as const) {
+  for (const [status, title] of [[500, host() + " answers with error 500"], [429, "Reslope is busy"]] as const) {
     await fetch(await owner.approve(await addAccount()));
     await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
     const count = opened.length;
-    server.answerInstead((path, response) => path === session && !!response.writeHead(status, { "retry-after": "2" }).end("{}"));
+    const held: ServerResponse[] = [];
+    server.answerInstead((path, response) => path === session && !!held.push(response));
     try {
       await press("Sign in again");
+      await eventually(() => held.length, 1);
+      assert.deepEqual([await shows("h1"), await shows("[role=status]")], ["Finish signing in in your browser", `Waiting for ${host()}…`]);
+      const refuse = (response: ServerResponse) => !!response.writeHead(status, { "retry-after": "2" }).end("{}");
+      server.answerInstead((path, response) => path === session && refuse(response));
+      held.forEach(refuse);
       await eventually(() => shows("h1"), title);
       assert.deepEqual([await shows(".switch"), opened.length], ["Reslope " + emails[0], count]);
     } finally { server.answerInstead(null); }
@@ -1545,6 +1571,7 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
 
 /** Uses the menu under the person's picture in the interface. */
 async function switchInPage(view: number) {
+  await eventually(() => ask("run", view, `!!document.querySelector(".account-trigger > button")`), true);
   await ask("run", view, `void document.querySelector(".account-trigger > button").click()`);
   const find = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Switch account")`;
   await eventually(() => ask("run", view, `!!(${find})`), true);
@@ -1717,8 +1744,9 @@ it("keeps a new account when an earlier attempt to sign in again gives up while 
   try {
     await press("Sign in again");
     await eventually(() => held.length, 1);
-    await press("Try another account");
-    await fetch(await other.approve(await browserOpens(count, "Add another account on Reslope")));
+    await press("Cancel");
+    await fetch(await other.approve(await addAccount()));
+    assert.equal(opened.length, count + 1);
     await eventually(() => ofApp(session).length, before + 2);
     held[0].writeHead(500).end();
     await eventually(() => shows("h1"), "Signed in to Reslope");
