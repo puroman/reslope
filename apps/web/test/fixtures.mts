@@ -250,6 +250,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     <section><article><h2>Individual</h2>For a single workspace.</article><article><h2>Team</h2>For growing teams.</article><article><h2>Enterprise</h2>For larger organizations.</article></section>
     </main></body></html>`;
   let readerArrival = 0;
+  let shareWithdrawn = false;
   let readerChange: Record<string, unknown> = {};
   let previewAnswer: PreviewAnswer | undefined;
   let webOrigin: string | undefined;
@@ -419,7 +420,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const requested = url.searchParams.get("version");
       const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       const route = url.pathname.slice(apiPath.length);
-      if (route === "/api/v1/shares/reader-share") return read({ kind: "read", slug: "q3", title: readerTitle,
+      if (route === "/api/v1/shares/reader-share") return read(shareWithdrawn ? { kind: "gone" } : { kind: "read", slug: "q3", title: readerTitle,
         description: readerDescription, artifactKind: "single", mode: "view", version, publicCard: false });
       if (route === "/api/v1/artifacts/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
         kind: "single", version, discussion,
@@ -435,7 +436,10 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         await delay(wait);
         return response.writeHead(status, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(body);
       }
-      if (actor && route === "/api/v1/artifacts/q3/sharing") return read({ audience: "private" });
+      if (actor && route === "/api/v1/artifacts/q3/sharing") {
+        return read({ siteId: "fixture-site", visibility: "private", audience: "private", owner: shareOwner, viewerId: shareOwner.id, canManageSharing: false,
+          canManageMembers: false, canManageAdmins: false, canReadAudit: false, requiresManagementReason: false, bindings: [], bindingCount: 0, nextCursor: null });
+      }
       if (route === "/api/v1/artifacts/q3/official" || route === "/api/v1/artifacts/q3/versions") {
         return read({ versions: readerVersions.map(item => ({ ...item, actor: creator })),
           currentVersionId: readerVersions[0].id, officialVersionId: readerVersions[0].id, canManage: false });
@@ -650,6 +654,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     }
     if (url.pathname === apiPath + "/api/v1/collections/launch") {
       const items = designSites.filter(site => site.folderId === "launch" || site.slug === "tokens" || site.slug === "res");
+      if (readerFixture) items.push({ ...items[0], slug: "q3", title: readerTitle });
       return response.end(JSON.stringify({
         state: "ready", name: "Launch", owner: "Sam Kim",
         folders: [{ id: "plan", name: "Plan", count: 2 }, { id: "build", name: "Build", count: items.length - 2 }],
@@ -680,6 +685,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     refuseNextShareWrite() { rejectShareWrite = true; },
     routeWeb(origin: string) { webOrigin = origin; },
     addReaderActivity() { readerArrival = Date.now(); },
+    withdrawShare() { shareWithdrawn = true; },
     /** Gives the artifact of the reader fixture other metadata, such as a status. */
     changeReader(change: Record<string, unknown>) { readerChange = change; },
     /** Changes what the address of the reader fixture's page answers. */

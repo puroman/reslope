@@ -50,7 +50,8 @@ describe("the comments on a server", () => {
 
   it("are asked for as the account, and only the artifact's own discussion", async () => {
     says = { slug: "a b", title: "A", description: null, kind: "single", version: { id: "v2" }, discussion: { siteId: "site", userId: "alex", filePath: "index.html", packagePaths: false, oidcEnabled: false } };
-    assert.deepEqual(await server.who(), { siteId: "site", userId: "alex" });
+    assert.deepEqual(await server.who("v2"), { siteId: "site", userId: "alex", filePath: "index.html" });
+    assert.deepEqual(was(), ["alex", "GET", "a%20b?view=metadata&controls=reader&version=v2"]);
     says = rights;
     assert.deepEqual(await server.access(scope), { ...rights, canAggregate: false });
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/permissions?versionId=v2"]);
@@ -92,6 +93,24 @@ describe("the comments on a server", () => {
     says = { ...message, threadId: "t2" };
     await assert.rejects(send(), { status: 502 });
     for (status of [401, 403, 404, 409]) await assert.rejects(send(), { status });
+  });
+
+  it("take a new comment, whether it is new to the server or there already", async () => {
+    const target = { kind: "create", scope, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } } as const, id = crypto.randomUUID();
+    const create = () => server.create(target, { body: "Yes", format: "lightweight", mentions: [], images: [] }, id);
+    says = row;
+    stop.abort();
+    for (status of [201, 200]) assert.equal((await create()).thread.id, "t1");
+    assert.deepEqual(was(), ["alex", "POST", "a%20b/comments", { scope, anchor: target.anchor, body: "Yes", bodyFormat: "lightweight", mentions: [], clientRequestId: id }]);
+    says = message;
+    await assert.rejects(create(), { status: 502 });
+    for (status of [202, 401, 403, 409]) await assert.rejects(create(), { status });
+  });
+
+  it("tell who can be named, without a name that the app would show in another way", async () => {
+    says = { items: [{ userId: "mei", label: "Mei Tanaka" }, { userId: "eve", label: "Eve\u202e" }, { userId: "bo", label: "Bo  Li" }, { userId: "long", label: "x".repeat(100) }], truncated: true };
+    assert.deepEqual((await server.people(scope, "m&i")).map(({ userId }) => userId), ["mei", "long"]);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/mentions?versionId=v2&q=m%26i"]);
   });
 
   it("keep what this person has begun to write for the account", () => {
@@ -140,7 +159,7 @@ describe("the comments on a server", () => {
 
   it("do not begin with an answer that is too long", async () => {
     says = { slug: "a b", title: "A", description: null, kind: "single", version: { id: "v2" }, discussion: { siteId: "site", userId: "alex", filePath: "index.html", packagePaths: false, oidcEnabled: false }, more: "x".repeat(17 * 1024 * 1024) };
-    await assert.rejects(server.who());
+    await assert.rejects(server.who("v2"));
   });
 
   it("leave out a thread whose first comment cannot be read, and keep one whose answer cannot", async () => {
@@ -162,7 +181,7 @@ describe("the comments on a server", () => {
     phone.fetch = async () => { throw new TypeError("No route"); };
     assert.equal(await why(), undefined);
     says = {};
-    await assert.rejects(server.who());
+    await assert.rejects(server.who("v2"));
     await requests.signOut((await connections.list())[0]!.id);
     assert.equal(await why(), 401);
   });

@@ -1,6 +1,7 @@
 import { BadRequestError, UploadConflictError } from "@/lib/errors";
 
-export interface Receipt { relpath: string; bytes: number; sha256?: string }
+/** `arriving` marks a file that storage is about to get. Nobody can say yet whether it is there. */
+export interface Receipt { relpath: string; bytes: number; sha256?: string; arriving?: true }
 export interface Upload { versionId: string; files: Receipt[]; createdAt: number; ownerKey: string }
 
 /** An exclusive claim. It ends by itself when the process holding it dies. */
@@ -19,8 +20,8 @@ export interface UploadIo<U extends Upload> {
   /** The partly received files of an upload. Each is an upload of its own. */
   parts(upload: U): Promise<U[]>;
   isPublished(id: string): Promise<boolean>;
-  /** Replace the receipts only if they still equal `before`. */
-  swapReceipts(id: string, before: Receipt[], after: Receipt[]): Promise<boolean>;
+  /** Replace the receipts only if they still equal `before` and, with `open`, nobody else has claimed or published the upload. */
+  swapReceipts(id: string, before: Receipt[], after: Receipt[], open?: boolean): Promise<boolean>;
   /** Null when the upload is gone or someone else has claimed it. */
   claim(id: string): Promise<Claim | null>;
   /** Forget the upload in one step if it is free. No commit can succeed afterwards. */
@@ -43,7 +44,7 @@ export const uploadBusy = () => Object.assign(new Error("Another change to this 
 /** Storage may hold a file whose replacement never arrived. Its old bytes must not be published. */
 export function assertComplete(receipts: readonly Receipt[], stored: readonly string[]): void {
   const received = new Set(receipts.map(file => file.relpath));
-  const pending = stored.find(path => !received.has(path));
+  const pending = receipts.find(file => file.arriving)?.relpath ?? stored.find(path => !received.has(path));
   if (pending !== undefined) throw new IncompleteUploadError(`An uploaded file is incomplete: ${pending}. Retry that file before committing`);
 }
 
@@ -80,21 +81,21 @@ export function uploads<U extends Upload>(io: UploadIo<U>) {
   }
 
   /** Files of one upload arrive in parallel, so a lost swap is normal: read again and retry. */
-  async function change(upload: U, update: (receipts: Receipt[]) => Receipt[]): Promise<void> {
+  async function change(upload: U, update: (receipts: Receipt[]) => Receipt[], free = false): Promise<void> {
     let current: U | null = upload;
     for (let attempt = 1; ; attempt++) {
       const before: Receipt[] = current.files;
       let after = before, refusal: unknown;
       try { after = update(before); } catch (error) { refusal = error; }
       // A refusal counts only if it was based on the current receipts.
-      if (await io.swapReceipts(upload.versionId, before, after)) {
+      if (await io.swapReceipts(upload.versionId, before, after, free)) {
         if (refusal) throw refusal;
         upload.files = after;
         return;
       }
       if (attempt === SWAP_ATTEMPTS) throw new UploadConflictError();
       await new Promise(resolve => setTimeout(resolve, 5 + Math.random() * Math.min(80, attempt * 10)));
-      current = await open(upload.versionId, upload.ownerKey);
+      current = await usable(free ? await findFree(upload) : await io.find(upload.versionId), upload.ownerKey);
       if (!current) throw gone();
     }
   }
@@ -106,11 +107,13 @@ export function uploads<U extends Upload>(io: UploadIo<U>) {
     return found;
   }
 
-  /** The last check before a file lands: refused bytes must not stay in the tree without a receipt. */
-  async function admit(upload: U, relpath: string, bytes: number): Promise<void> {
-    const current = await usable(await findFree(upload), upload.ownerKey);
-    if (!current) throw gone();
-    assertRoom({ files: current.files.filter(file => file.relpath !== relpath) }, bytes);
+  /** The last check before a file lands: refused bytes must not stay in the tree without a receipt. Unless the caller holds the upload, a commit has to see from now on that the file is arriving. */
+  function admit(upload: U, relpath: string, bytes: number, held: boolean): Promise<void> {
+    return change(upload, receipts => {
+      const files = receipts.filter(file => file.relpath !== relpath);
+      assertRoom({ files }, bytes);
+      return held ? receipts : [...files, { relpath, bytes, arriving: true }];
+    }, true);
   }
 
   /** Withdraw the receipt while the bytes are replaced, so a commit cannot take the old ones. */
@@ -119,7 +122,7 @@ export function uploads<U extends Upload>(io: UploadIo<U>) {
     await change(upload, receipts => {
       const clash = receipts.find(file => file.relpath.startsWith(`${relpath}/`) || relpath.startsWith(`${file.relpath}/`));
       if (clash) throw new BadRequestError(`File/directory collision: ${relpath} and ${clash.relpath}`);
-      return receipts.filter(file => file.relpath !== relpath);
+      return receipts.filter(file => file.relpath !== relpath || file.arriving);
     });
   }
 

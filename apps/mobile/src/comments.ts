@@ -5,7 +5,7 @@ import { scopeQuery } from "@reslope/ui/comments/core/view";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { inMemory, readPicture, within } from "@/artifacts";
-import { readAccess, readDiscussion, readMessage, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
+import { readAccess, readDiscussion, readMessage, readPeople, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
 import { draftsOf } from "@/drafts";
 
@@ -32,7 +32,7 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     const response = await fetchFor(library.id)(`${artifact}${path}?${new URLSearchParams(query)}`.replace(/\?$/, ""), {
       signal: stop, headers: { accept: "application/json", ...(body && { "content-type": "application/json" }) }, ...(body && { method, body: JSON.stringify(body) }),
     });
-    if (response.status !== 200) throw new ArtifactApiError(response.status, "The server refused a question about comments");
+    if (![200, 201].includes(response.status)) throw new ArtifactApiError(response.status, "The server refused a question about comments");
     const bytes = await readBytes(response, answerSize);
     // One that is too long comes back empty, which is no JSON.
     try { return read(JSON.parse(new TextDecoder().decode(bytes))); } catch { throw new ArtifactApiError(502, "The server's answer about comments cannot be read"); }
@@ -41,8 +41,8 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
   const history = ({ versionId }: CommentScope) => ({ versionId, history: "true" });
 
   return {
-    async who() {
-      const discussion = await ask("", readDiscussion, { view: "metadata", controls: "reader" });
+    async who(version) {
+      const discussion = await ask("", readDiscussion, { view: "metadata", controls: "reader", version });
       if (!discussion) throw new ArtifactApiError(404, "The server names no discussion");
       return discussion;
     },
@@ -57,6 +57,8 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     }, {}, { expectedRevision: revision, status }, "PATCH"),
     unread: scope => ask("/comments/unread", readUnread, history(scope)),
     markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
+    create: ({ scope, anchor }, { body, format: bodyFormat, mentions }, clientRequestId) =>
+      ask("/comments", readThread, {}, { scope, anchor, body, bodyFormat, mentions, clientRequestId }, "POST", new AbortController().signal),
     send(target, { body, format: bodyFormat, mentions }, clientRequestId) {
       const { id } = target.thread.thread, old = target.kind === "edit" ? target.message : undefined, text = { body, bodyFormat, mentions };
       return ask(`${thread(id)}/messages${old ? `/${encodeURIComponent(old.id)}` : ""}`, said => {
@@ -65,6 +67,7 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
         return now;
       }, {}, old ? { ...text, expectedRevision: old.revision } : { ...text, clientRequestId }, old ? "PATCH" : "POST", new AbortController().signal);
     },
+    people: (scope, word) => ask("/comments/mentions", readPeople, { ...scopeQuery(scope), q: word }),
     drafts: (userId, siteId) => draftsOf(library, userId, siteId),
     picture: (id, gone) => within(60_000, gone, async stop => {
       const picture = await readPicture(await fetchFor(library.id)(`${artifact}/comments/attachments/${encodeURIComponent(id)}`, { signal: stop }), pictureSize);
