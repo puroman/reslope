@@ -90,6 +90,12 @@ export function movedArtifact(address: string) {
   return /^[\w-]{1,100}$/.test(slug) ? slug : null;
 }
 
+/** The artifact that the interface has just read for its reader: when the person opens it, and after each new version, whoever made it. */
+export function readArtifact(method: string, address: string, server: Server) {
+  const slug = /^GET \/artifacts\/([\w-]{1,100})$/.exec(apiCall(method, address, server) ?? "")?.[1];
+  return slug && parse(address)!.searchParams.get("controls") === "reader" ? slug : null;
+}
+
 /** The only pages of the server that the browser shows: the guide for agents, and the approval of another program or device. */
 const inBrowser = ["/for-agents", "/for-agents/reference", "/oauth/authorize", "/activate"];
 /** The path as the interface's router reads it: without slashes at the end, and with encoded letters like plain ones. */

@@ -74,6 +74,7 @@ interface Shown {
 
 const same = (one: Account, other: Account) => one.baseUrl === other.baseUrl && one.accountId === other.accountId;
 const targetOf = ({ here, baseUrl, accountId }: Target): Target => ({ here, baseUrl, accountId });
+const idOf = ({ here, baseUrl }: Target) => JSON.stringify([here, baseUrl]);
 /** What needs a decision comes first. */
 const order: Link["state"][] = ["both-changed", "unknown-here", "gone-there", "newer-there", "not-sent", undefined, "same"];
 const byNeed = (one: Link, other: Link) => order.indexOf(one.state) - order.indexOf(other.state);
@@ -100,6 +101,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   const busy = new Set<Promise<unknown>>();
   const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target }>(), looked = new Map<string, number>();
   let looking = Promise.resolve();
+  /** The artifacts that `look` still has to compare. A new version can come right after a comparison, so each request counts, but only once. */
+  const waiting = new Set<string>();
   /** Some networks never answer, and a Send waits for the comparison before it. */
   const patient = () => AbortSignal.any([life.signal, AbortSignal.timeout(30_000)]);
 
@@ -123,6 +126,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     shown = null;
     endings.clear();
     looked.clear();
+    waiting.clear();
     looking = Promise.resolve();
     if (!over) changed();
   }
@@ -171,7 +175,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (!engine || !target || runs.has(mine.slug) || mine.comparing) return;
     mine.comparing = true;
     changed();
-    looked.set(JSON.stringify([target.here, target.baseUrl]), Date.now());
+    looked.set(idOf(target), Date.now());
     let failed = false;
     const signal = patient();
     // Without an answer in time, what was known last stays on the screen.
@@ -230,13 +234,17 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   /** Compares the links of one artifact, or all that nobody has compared for a while, one after the other. */
   function look(slug?: string) {
     const end = life.signal;
+    if (slug && waiting.has(slug)) return looking;
+    if (slug) waiting.add(slug);
     looking = looking.then(async () => {
+      if (slug) await pause(Math.max(0, ...linksOf(slug).map(link => (looked.get(idOf(link)) ?? 0) + rest / 60 - Date.now())));
+      if (slug) waiting.delete(slug);
       if (end.aborted || !await links()) return;
       await refresh();
       for (const link of engine?.list(slug) ?? []) {
-        const id = JSON.stringify([link.here, link.baseUrl]);
+        const id = idOf(link);
         if (!engine || end.aborted) return;
-        if (!link.here || runs.has(link.here) || Date.now() - (looked.get(id) ?? 0) < (slug ? rest / 60 : rest)) continue;
+        if (!link.here || runs.has(link.here) || !slug && Date.now() - (looked.get(id) ?? 0) < rest) continue;
         looked.set(id, Date.now());
         await track(engine.check(targetOf(link), patient())).catch(() => {});
         changed();

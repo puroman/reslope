@@ -40,6 +40,7 @@ import { useViewerReturnHref } from "@reslope/ui/reader/viewer-navigation";
 import { bindPreviewLocation, previewLocationTarget } from "./reader-preview-location";
 import { loadGalleryImage } from "./raster-gallery";
 import { bindArtifactHost } from "@reslope/artifact-host";
+import { useMoves } from "./moves";
 import { useReaderCanvas } from "./reader-canvas";
 import { useRuntimeDownload } from "./runtime-download";
 import { useLostPreview } from "./use-lost-preview";
@@ -270,6 +271,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const latest = list.fresh?.versions.find(({ id }) => id === list.fresh?.currentVersionId);
   const older = list.fresh ? list.fresh.currentVersionId !== version.id : status?.selected?.role === "other";
   const word = older ? t("Older version") : status?.draft ? t("Draft") : status && status.lifecycle.state !== "active" ? t("Retired") : undefined;
+  const moveOf = useMoves(), move = shareToken ? undefined : moveOf(slug);
   const replacement = status?.lifecycle.replacement;
   const versionHref = (id: string) => {
     const search = new URLSearchParams({ ...((shareToken || id !== list.fresh?.currentVersionId) && { version: id }), ...(collection && { collection }) });
@@ -297,6 +299,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       {freshness}
     </div>}
     {(level || freshness) && <Separator />}
+    {move?.line}
     <MenuItem label={t("Versions")} icon={<History size={16} />} onClick={pick("versions")} />
     {directoryAction}
     {!shareToken && <>
@@ -359,9 +362,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {controls && !tucked ? <>
       {!phone && <div className={cn(spotClass, "reader-back left-(--spot-left) grid size-(--dot-hit) place-items-center rounded-full")}>{back}</div>}
       <div id="reader-tools" ref={tools} role="group" aria-label={t("Artifact actions")} className={cn(spotClass, toolsClass)} data-side={phone ? undefined : spot.spot?.side} style={{ "--spot": spotHeight(phone ? undefined : spot.spot) } as CSSProperties}>
-        {word && <div className="reader-state mb-0.5 flex min-h-10 items-center justify-between gap-4 border-b border-border px-3.5 text-sm/5 font-medium whitespace-nowrap" title={status?.lifecycle.reason}>
-          <span className="flex-none text-(--color-text-secondary)">{word}</span>
+        {(word || move?.word) && <div className="reader-state mb-0.5 flex min-h-10 items-center justify-between gap-4 border-b border-border px-3.5 text-sm/5 font-medium whitespace-nowrap" title={status?.lifecycle.reason}>
+          <span className="flex-none text-(--color-text-secondary)">{word}{word && move?.word && " · "}{move?.word && <span className={cn(move.word.loud && "text-warning-foreground")}>{move.word.text}</span>}</span>
           {wayOut && <VersionLink className="reader-way-out min-w-0 truncate underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}>{wayOut.label}</VersionLink>}
+          {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 h-8! px-3! underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
         </div>}
         <div className="flex flex-wrap justify-center">
           {phone && back}
@@ -372,7 +376,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
             trigger={<Button variant="ghost" iconOnly ref={moreTrigger} aria-label={t("More")} title={t("More")}><Ellipsis /></Button>}>{menu}</Menu>
         </div>
       </div>
-    </> : <ReaderIndicator {...spot} toggle={toggle} slot={setIndicatorSlot} word={word} open={() => { reveal(); focusControls(); }} />}
+    </> : <ReaderIndicator {...spot} toggle={toggle} slot={setIndicatorSlot} word={[word, move?.word?.text].filter(Boolean).join(" · ") || undefined} open={() => { reveal(); focusControls(); }} />}
     {comparison && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
       <header className="flex h-12 flex-none items-center justify-between border-b border-input bg-card ps-4 pe-2 font-medium"><strong className="font-medium">{t("Compare versions")}</strong><Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => comparisonDialog.current?.close()}><X size={16} /></Button></header>
       <div className="grid min-h-0 flex-1 gap-0.5 bg-border max-sm:grid-rows-2 sm:grid-cols-2">{comparison.map(v => <section key={v.id} className="flex min-h-0 min-w-0 flex-col bg-card">

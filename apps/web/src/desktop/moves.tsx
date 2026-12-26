@@ -1,0 +1,34 @@
+import { useCallback, useSyncExternalStore } from "react";
+import { Server } from "lucide-react";
+import { MenuItem } from "@reslope/ui/design";
+import { useUi } from "@reslope/ui/runtime";
+import type { Move } from "../moves";
+
+/** The app writes this into the page of the library on this computer, and into no other. */
+interface Word { server: string; state?: "same" | "not-sent" | "newer-there" | "both-changed" | "unknown-here" | "gone-there"; maySend?: boolean; n?: number; total?: number }
+declare global { interface Window { reslopeMoves?: Record<string, Word> } }
+
+const subscribe = (changed: () => void) => {
+  window.addEventListener("reslope:moves", changed);
+  return () => window.removeEventListener("reslope:moves", changed);
+};
+const loud = ["both-changed", "unknown-here", "gone-there"];
+
+/** Takes the place of `../moves.ts`. The page can only ask for the window. The app draws it, and only the app can start a move. */
+export function useMoves() {
+  const { t, path } = useUi();
+  const words = useSyncExternalStore(subscribe, () => window.reslopeMoves);
+  return useCallback((slug: string): Move | undefined => {
+    if (!words) return;
+    const word = Object.hasOwn(words, slug) ? words[slug] : undefined;
+    const open = () => window.location.assign(path("/api/desktop/move?" + new URLSearchParams({ artifact: slug })));
+    if (!word) return { open, line: <MenuItem label={t("Send to a server")} icon={<Server size={16} />} onClick={open} /> };
+    const { server, state = "same", maySend, n, total = 1 } = word;
+    const text = n ? total > 1 ? t("Sending {n} of {total}", { n, total }) : t("Sending…")
+      : { same: "", "not-sent": t("Changes not sent"), "newer-there": t("Newer on {server}", { server }), "both-changed": t("Changed on both"), "unknown-here": t("Changed on both"), "gone-there": t("Not found on {server}", { server }) }[state];
+    return {
+      open, line: <MenuItem label={t("On {server}", { server })} description={text || t("Same on both")} icon={<Server size={16} />} onClick={open} />,
+      word: text ? { text, loud: !n && loud.includes(state), next: n ? t("Show") : state === "gone-there" ? t("See options") : state === "not-sent" && maySend ? t("Send") : t("Show") } : undefined,
+    };
+  }, [words, t, path]);
+}
