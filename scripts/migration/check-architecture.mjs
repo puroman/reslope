@@ -202,6 +202,9 @@ function violations(file, source) {
     if (screenCore && ts.isIdentifier(node) && /^(window|document|globalThis|navigator|crypto|location|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|setTimeout|setInterval|Date)$/.test(node.text)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — ${screenCore} receives the browser from its caller`);
     }
+    if (inside(file, "packages/ui/upload/core") && ts.isIdentifier(node) && node.text === "FormData") {
+      problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} FormData — the app builds the form`);
+    }
     if (inside(file, "packages/artifact-host/src/artifact-runtime") && ts.isIdentifier(node) && /^(window|document|globalThis|navigator|location|crypto|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|postMessage|MessagePort|HTMLIFrameElement)$/.test(node.text) &&
         !(node.text === "document" && ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — only the artifact host touches the frame, the browser and the network`);
@@ -452,6 +455,7 @@ for (const [file, source] of [
   ["packages/ui/upload/core/probe.ts", 'export const saved = (key: string) => localStorage.getItem(key)'],
   ["packages/ui/upload/core/probe.ts", 'export const go = (slug: string) => { location.pathname = slug }'],
   ["packages/ui/upload/core/probe.ts", 'export const later = (run: () => void) => setTimeout(run, 10)'],
+  ["packages/ui/upload/core/probe.ts", 'export const form = () => new FormData()'],
   ["apps/web/src/data-view.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/web/src/data-view.ts", 'export const read = (url: string) => fetch(url)'],
   ["apps/web/src/live-view.ts", 'import { useUi } from "@reslope/ui/runtime"'],
