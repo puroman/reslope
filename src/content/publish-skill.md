@@ -1257,5 +1257,5 @@ and parsing.
 | 403 | Check the creating cookie, current role, exact link and ownership. For `quota_exceeded` report `details.kind` (`sites` or `bytes`), `limit`, `used` and `requested`. Offer a new version where appropriate or ask which unneeded works to remove. Never delete without permission. |
 | 409 | Identify the conflicting operation, version, revision or transfer. Reconcile changed inputs before retrying. |
 | 413 | The inline cap checks both Content-Length and bytes read. Look for the explicit no-effect response before changing transfer methods. Investigate intermediary errors and operation status. |
-| 429 | Back off. General creation, editing and forking share a per-IP allowance, normally 20 burst and 30 per minute. Clients on one exit IP compete. Allow for missing `Retry-After`. |
+| 429 | Back off. General creation, editing and forking share a per-IP allowance, normally 20 burst and 30 per minute. Clients on one exit IP compete. Wait the seconds in `Retry-After`, or a minute if it is missing. |
 | 5xx | Check saved state before one safe retry. On repeated failure report status and the relevant response with credentials removed. |

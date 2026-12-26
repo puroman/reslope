@@ -36,7 +36,7 @@ import { publicationPolicy } from "@/lib/publication-policy";
 import { isTokenSession, presentsToken } from "@/lib/publish-token";
 import { memberRole, recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
-import { checkRateLimit, clientKey, RateLimitError } from "@/lib/ratelimit";
+import { checkRateLimit, clientKey, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { csrfSafe, isSameOrigin } from "@/lib/session";
 import { canReadVersion, requestShareAccess } from "@/lib/share";
 import { editSite } from "@/lib/sites";
@@ -74,7 +74,7 @@ export function respondArtifactDataError(error: unknown, canRead?: (path: string
     return privateJson({ error: "Data request exceeds 1 MiB.", code: "quota_exceeded" }, 413);
   }
   if (error instanceof TokenRejectedError) return errorResponse(error);
-  if (error instanceof RateLimitError) return privateJson({ error: error.message, code: "resource_exhausted" }, 429);
+  if (error instanceof RateLimitError) return withRetryAfter(privateJson({ error: error.message, code: "resource_exhausted" }, 429), error);
   console.error("[artifact data] request failed:", error);
   return privateJson({ error: "Artifact data is unavailable.", code: "unavailable" }, 503);
 }
