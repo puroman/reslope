@@ -25,7 +25,7 @@ export function UploadButton() {
 
 /** Publishes new pages. It stays mounted around the library, while its buttons come and go with each view.
     `closed` is for a visitor who cannot publish: nothing takes a drop. What a `guest` uploads is always private. */
-export function FeedUpload({ write, published, closed, guest, account, renderJob, children }: PublishActions & { closed?: boolean; guest?: boolean; account?: string; renderJob: (versionId: string) => ReactNode; children: ReactNode }) {
+export function FeedUpload({ write, published, closed, guest, account, renderJob, children }: PublishActions & { closed?: boolean; guest?: boolean; account?: string | null; renderJob: (versionId: string) => ReactNode; children: ReactNode }) {
   const { busy, browse, drop, view } = useUpload({ request: write, guest, account, published, renderJob });
   return <UploadContext value={{ busy, browse }}>
     {children}
