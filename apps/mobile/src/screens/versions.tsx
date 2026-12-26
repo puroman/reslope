@@ -11,7 +11,7 @@ import { Sheet } from "@/parts/sheet";
 type Answer = Awaited<ReturnType<Data["readVersions"]>>;
 
 /** What the server says about an artifact beside its page: its versions, and who can open it. It is asked once the page is
-    there, and again for each new address of the page, so that a page that stays open for long does not go on with old news. */
+    there, and again for each new address of the page and with `look`, so that a page that stays open for long does not go on with old news. */
 export function useVersions(library: Library, slug: string, address: object | undefined) {
   const data = useData(), [answer, setAnswer] = useState<Answer>(), [audience, setAudience] = useState<Audience>(), [turn, setTurn] = useState(0);
   const ask = useEffectEvent((signal: AbortSignal) => {
@@ -27,7 +27,7 @@ export function useVersions(library: Library, slug: string, address: object | un
     ask(stop.signal);
     return () => stop.abort();
   }, [address, turn]);
-  return { answer, audience, again() { setAnswer(undefined); setTurn(turn + 1); } };
+  return { answer, audience, again() { setAnswer(undefined); setTurn(turn + 1); }, look: () => setTurn(turn => turn + 1) };
 }
 
 /** What the round button says of the version on the screen: nothing if it is the newest. */
