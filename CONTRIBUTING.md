@@ -97,7 +97,8 @@ bun run --cwd cli test
 make test-pg
 ```
 
-Set `E2E_CHROME` to the Chrome executable for browser and image checks.
+Set `E2E_CHROME` to the Chrome executable for browser and image checks. For a change to the web app, the shared client or
+an answer of the API, also run `bun run test:clients`: [full-stack tests](test/migration/multi-client/README.md) of the real API, web app and CLI.
 
 ```sh
 docker build --target api -t reslope-api:ci .
