@@ -208,7 +208,9 @@ export function commentWriting(session: Session) {
       }
       emit({ slug, status, threads, changed: threads.some(row => row.changed) || (threads.some(row => row.changed === null) ? null : false) },
         () => say(threads.map(({ id, changed, error }) => `${id}  ${error ? t(changed === null ? "unclear: {reason}" : "failed: {reason}", { reason: error.message }) : t(changed ? done : already)}`)));
-      if (failures.length) linked(new CliError(t("Threads that failed: {n} of {total}.", { n: failures.length, total: ids.length }), failures.length < ids.length ? EXIT.partly : describe(failures[0]).exit, { cause: failures[0], next: next("comments list", slug) }));
+      if (!failures.length) return;
+      const { exit, code, denied } = describe(failures[0]), rest = { cause: failures[0], next: next("comments list", slug) }, message = t("Threads that failed: {n} of {total}.", { n: failures.length, total: ids.length });
+      linked(failures.length < ids.length ? new CliError(message, EXIT.partly, rest) : new CliError(message, exit, { ...rest, code, denied }));
     });
 
   onMessage("react", "Add an emoji to a message, or take yours back").argument("<emoji>", t("one emoji"), parseEmoji).option("--remove", t("take your emoji back"))

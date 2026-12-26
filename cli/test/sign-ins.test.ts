@@ -100,6 +100,10 @@ it("says which token can only read, and ends with 3 when it should change someth
   // A new sign-in would not be used, and nothing else has to be asked.
   expect(refused.error).not.toHaveProperty("next");
   expect(state.requests.filter(row => row.path.endsWith("/auth/me"))).toEqual([]);
+
+  // What is missing is missing for every token, and reading is allowed.
+  expect(await program("pull", "nowhere", join(tmpdir(), "reslope-nowhere"), "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
+  expect(await program("info", "nowhere", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
 });
 
 it("tokens revoke asks with name and last use, and ends only what was named", async ({ dir, server }) => {

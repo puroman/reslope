@@ -10,7 +10,7 @@ import { accounts, dropPowers, loginServer, removeAccount, sameAddress, select, 
   type Selection } from "./accounts.js";
 import { administration } from "./admin.js";
 import { checkAnonymous, claiming, made, proofFor, published, refusedWithout } from "./anonymous.js";
-import { quote, range, reads } from "./arguments.js";
+import { changes, quote, range, reads } from "./arguments.js";
 import { accessLevels } from "./audience.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, NOT_ADMITTED, PackageError, refusedToken, tokenEnded, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
@@ -299,10 +299,10 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   const signIn = () => process.env.RESLOPE_TOKEN || !selection ? undefined : login();
   /** Asks the server once whether it accepts the token that this call used. The code is null when it does. */
   async function verdict() {
-    const code = await used?.refusal();
+    const { refused: code, reads: onlyReads } = await used?.standing() ?? {};
     if (code === undefined) return;
     const values = { base: used!.baseUrl, login: login() }, stored = !process.env.RESLOPE_TOKEN;
-    if (code === null) return { code, notice: stored
+    if (code === null) return { code, reads: onlyReads, notice: stored
       ? t("{base} accepts the stored token, but this command needs a personal sign-in: {login}", values)
       : t("{base} accepts the token in RESLOPE_TOKEN, but this command needs a personal sign-in. Unset RESLOPE_TOKEN and run {login}", values) };
     if (code === NOT_ADMITTED) return { code, notice: notAdmitted() };
@@ -346,7 +346,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       if (printed) io.out(reason === "commander.version" ? printed.trimEnd() : JSON.stringify({ help: printed }));
       return 0;
     }
-    let { exit, code, message, next, denied, told } = describe(error);
+    let { exit, code, message, next, denied, barred, told } = describe(error);
     message = plain(message);
     if (message && opened.notice) message += "\n" + opened.notice;
     if (commander) {
@@ -365,8 +365,12 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       }
     }
     const token = denied ? await verdict() : undefined;
+    // A command that asks first what it may do stops itself, before the server can refuse such a token.
+    if (barred && token?.reads && running && changes(running)) {
+      [exit, code] = [EXIT.signIn, "insufficient_scope"];
+      message += "\n" + t("This token can only read. Use one with full access for this.");
     // An accepted token explains only a 401.
-    if (token && (token.code || exit === EXIT.signIn)) {
+    } else if (token && (token.code || exit === EXIT.signIn)) {
       [exit, code] = token.code ? [EXIT.signIn, token.code] : [EXIT.failed, "personal_sign_in_required"];
       message += "\n" + token.notice;
     }
