@@ -225,6 +225,16 @@ describe("the sheet with comments", () => {
     assert.ok(!sheet().includes("No comments yet"));
   });
 
+  it("tells the reader's own ones from those of somebody who is called You", async () => {
+    const page = await sampleComments().list({ everyDiscussion: false, query: { status: "open" } }), [own, other] = page.items.slice(2).map(({ messages }) => messages.items[0]!);
+    Object.assign(own!, { authorUserId: "alex", authorDisplayName: "Alex Morgan" });
+    other!.authorDisplayName = "You";
+    await open(change(async () => page));
+    assert.match(rows()[2]!, /^Alex Morgan \(you\), 1 day ago/);
+    assert.match(rows()[3]!, /^You, 1 day ago/);
+    assert.match(sheet(), /AAlex Morgan\(you\)1d.*YYou1d/);
+  });
+
   it("writes no word twice if two mentions overlap", async () => {
     const page = await sampleComments().list({ everyDiscussion: false, query: { status: "open" } }), [first] = page.items[0]!.messages.items;
     const mention = (label: string, start: number, end: number) => ({ userId: label, label, start, end });
@@ -283,6 +293,6 @@ describe("the sheet with comments", () => {
       altered(0, null, { ...base, kind: "pdf", page: 7, region }), altered(1, "alex", { ...base, kind: "image", region }, { nextCursor: "more" }),
     ] })));
     assert.match(rows()[0]!, /^Participant, 25 minutes ago, Unread, Page 7, /);
-    assert.match(rows()[1]!, /^You, 2 hours ago, Unread, Part of the page, .*, 2\+ replies$/);
+    assert.match(rows()[1]!, /^Participant \(you\), 2 hours ago, Unread, Part of the page, .*, 2\+ replies$/);
   });
 });

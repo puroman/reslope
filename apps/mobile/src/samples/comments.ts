@@ -28,6 +28,7 @@ const long: Sample[] = [
   { id: "marks", said: [["Priya Nair", 40 * day, "@Alex see [the plan](https://team.example.test/plan) and run `total(q3)` again."]] },
   { id: "picture", spot: "41 days", said: [["Mei Tanaka", day, ""]], also: { attachments: [{ id: "a", name: "chart.png", mimeType: "image/png", byteSize: 1, width: 1, height: 1 }] } },
   { id: "deleted", said: [["Jonas Weber", 2 * day, ""], ["Mei Tanaka", day, "I still agree with this."]], also: { content: { state: "deleted", deletedAt: 1, deletedBy: "jonas-weber" } } },
+  { id: "own", said: [["You", 3 * day, "I have asked for the numbers of May."]], also: { authorDisplayName: "Alexandra-Magdalena Morgan-Featherstonehaugh" } },
 ];
 
 const idOf = (name: string) => name === "You" ? me : name.toLowerCase().replace(" ", "-");
