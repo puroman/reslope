@@ -451,7 +451,7 @@ describe("the version on the screen", () => {
   });
 
   it("stays too if the other one needs the browser", async () => {
-    for (const name of ["db", "downloads"]) {
+    for (const name of ["connectors", "downloads"]) {
       await act(async () => root.render(null));
       [uses, did] = [{ v2: [name] }, []];
       await visit();
@@ -459,6 +459,14 @@ describe("the version on the screen", () => {
       await choose("Version 2");
       assert.deepEqual([page(), done()], ["v3", ["browser https://team.example.test/s/a?version=v2"]], name);
     }
+  });
+
+  it("opens in the browser if this phone's web view cannot show it with shared data", async () => {
+    uses = { v3: ["db"] };
+    await draw();
+    assert.deepEqual([!!document.querySelector("iframe"), done()], [true, []]);
+    await act(async () => { webView.told.onError!({} as never); await settled(); });
+    assert.deepEqual([document.querySelector("iframe"), done()], [null, ["browser https://team.example.test/s/a?version=v3", "leave"]]);
   });
 
   it("is what the person shares and opens in the browser, and the plain link is for the newest", async () => {

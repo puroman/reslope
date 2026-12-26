@@ -33,7 +33,7 @@ export const link = (share: { url: string; passcode?: string }) =>
   share.url + (share.passcode ? "  (passcode " + share.passcode + ")" : "");
 
 export function linkCommands(s: Session, access: Command, admin?: Administered) {
-  const { io, program, emit, out, err, client, next, repair } = s, { save, look } = tools(s), listing = (slug: string) => next("access links list", slug);
+  const { io, emit, out, err, client, next, repair } = s, { save, look } = tools(s), listing = (slug: string) => next("access links list", slug);
   const links = access.command("links").description(t("Advanced: independent links with their own access and isolated discussion"));
   // For an administrator each look is recorded.
   (admin ? (command: Command) => command : reads)(links.command("list")).description(t("Show the independent links of an artifact: name, who can open it, what they may do, version, expiry and people. Leaves out the secret addresses"))
@@ -45,14 +45,11 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
         for (const share of shares) io.out(linkLine(share) + (showUrls ? "\t" + (share.url ?? t("(address not stored)")) : ""));
       });
     });
-  const revoke = async (slug: string, id: string) => emit(await save(() => client().revokeShare(slug, id), { need: ["ok"], ...look(listing(slug)) }), () => out("Independent share revoked."));
-  for (const command of [...admin ? [] : [program.command("revoke-share", { hidden: true }).description(t("Compatibility alias: use access links revoke"))],
-    links.command("revoke").description(t("Revoke an independent link; main-link access is unchanged"))])
-    command.argument("<slug>").argument("<share-id>").action(revoke);
+  links.command("revoke").description(t("Revoke an independent link; main-link access is unchanged")).argument("<slug>").argument("<share-id>")
+    .action(async (slug: string, id: string) => emit(await save(() => client().revokeShare(slug, id), { need: ["ok"], ...look(listing(slug)) }), () => out("Independent share revoked.")));
   const parseLinkPolicy = (value: string) => { const policy = parsePolicy(value); if (!policy) throw new InvalidArgumentError(t("policy is required")); return policy; };
   type Share = Omit<Parameters<ReslopeClient["createShare"]>[1], "policy"> & { policy?: SharePolicy; expires?: number; to?: string[] };
-  for (const command of [...admin ? [] : [program.command("share", { hidden: true }).description(t("Compatibility alias: use access links create"))],
-    links.command("create").description(t("Create an independent link and isolated discussion; ordinary sharing uses access"))]) command
+  links.command("create").description(t("Create an independent link and isolated discussion; ordinary sharing uses access"))
     .argument("<slug>")
     .option("-p, --policy <policy>", t(admin ? "public | login | people | passcode; required without --to" : "public | login | people | passcode (default: public, or people with --to)"), parseLinkPolicy)
     .option("--to <email...>", t("invite these people; the link then has policy people"), parseEmail)
