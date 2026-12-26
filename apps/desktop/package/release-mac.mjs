@@ -2,14 +2,12 @@
  * Makes what people download for macOS from the app that the workflow has packed and tried: `bun package/release-mac.mjs <its ZIP> <folder for the result>`.
  * It signs that app in the name of its developer, and Apple looks through the app and the disk image. Only the job `sign` of .github/workflows/desktop-release.yml has what this needs.
  */
-import { notarize } from "@electron/notarize";
-import { sign } from "@electron/osx-sign";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { checkApp, forMac } from "./installers.mjs";
+import { checkApp, forMac } from "./mac.mjs";
 import { checkSignature, contents, signing } from "./sign.mjs";
 
 const names = ["DESKTOP_CERT_P12", "DESKTOP_CERT_PASSWORD", "NOTARY_KEY_P8", "NOTARY_KEY_ID", "NOTARY_ISSUER_ID"];
@@ -81,6 +79,8 @@ async function checkDownloads(name, before, team, work) {
 }
 
 async function release(zip, out, [certificate, password, key, appleApiKeyId, appleApiIssuer]) {
+  // Only now, when the secrets are out of the environment. An import at the top of this file would run before that.
+  const [{ notarize }, { sign }] = await Promise.all([import("@electron/notarize"), import("@electron/osx-sign")]);
   const { version } = await Bun.file(resolve(import.meta.dirname, "../../../package.json")).json();
   const work = await mkdtemp(join(tmpdir(), "reslope-")), folder = join(work, "app"), app = join(folder, "Reslope.app"), appleApiKey = join(work, "key.p8");
   try {

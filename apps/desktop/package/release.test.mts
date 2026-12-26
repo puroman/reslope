@@ -1,6 +1,7 @@
 /** The parts of the release workflow that can be tried without GitHub, and its rules. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, it } from "node:test";
@@ -43,6 +44,20 @@ it("signs nothing without all five secrets, and hands them to no other program",
   assert.deepEqual(env, { PATH: "/bin" });
 });
 
+it("loads nothing from npm before the secrets are out of the environment", () => {
+  // A copy where npm has only the two packages that sign, and each of them says what it sees.
+  const copy = join(work, "copy"), desktop = join(copy, "apps/desktop");
+  for (const folder of ["package", "parts"]) cpSync(join(root, "apps/desktop", folder), join(desktop, folder), { recursive: true, filter: path => !/\/(dist|licenses)$/.test(path) });
+  for (const name of ["notarize", "osx-sign"]) {
+    mkdirSync(join(copy, "node_modules/@electron", name), { recursive: true });
+    writeFileSync(join(copy, "node_modules/@electron", name, "index.js"), `console.log("${name}", JSON.stringify(process.env).includes("a secret")); export const notarize = 0, sign = 0;`);
+  }
+  const secrets = Object.fromEntries(["DESKTOP_CERT_P12", "DESKTOP_CERT_PASSWORD", "NOTARY_KEY_P8", "NOTARY_KEY_ID", "NOTARY_ISSUER_ID"].map(name => [name, "a secret"]));
+  // It ends there, because the copy has no version.
+  const { stdout, stderr } = spawnSync(process.execPath, ["--no-install", join(desktop, "package/release-mac.mjs"), "app.zip", "signed"], { cwd: copy, encoding: "utf8", env: { PATH: "/usr/bin:/bin", GITHUB_ACTIONS: "true", ...secrets } });
+  assert.deepEqual(stdout.trim().split("\n").sort(), ["notarize false", "osx-sign false"], stderr);
+});
+
 it("builds a release with free computers and pinned actions, and gives the secrets only to the step that signs", () => {
   type Step = { uses?: string; run?: string; env?: Record<string, string>; with?: { name?: string; pattern?: string } };
   type Job = { uses?: string; needs?: string | string[]; permissions?: unknown; environment?: unknown; secrets?: unknown; steps?: Step[] };
@@ -57,6 +72,24 @@ it("builds a release with free computers and pinned actions, and gives the secre
       assert.deepEqual([jobs.gather.needs, jobs.draft.needs], [["check", "build", "sign"], ["check", "gather"]]);
       assert.equal(jobs.gather.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.pattern, "installers-*");
       assert.equal(jobs.sign.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.name, "unsigned-macOS-ARM64");
+      const lines = (title: string) => jobs[title].steps!.flatMap(({ run }) => run?.trim().split("\n").map(line => line.trim()) ?? []);
+      assert.ok(lines("check").includes(`git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$TAG is not on main"; exit 1; }`));
+      assert.deepEqual(lines("draft").filter(line => line.includes("gh release create")), [`"") gh release create "$TAG" --draft --verify-tag --title "Reslope ${"${TAG#v}"}" --notes "" --latest=false ;;`]);
+      // Everything that runs beside the secrets. A new line here has to be a decision.
+      assert.deepEqual(lines("sign"), [
+        "bun install --frozen-lockfile --ignore-scripts",
+        "bun apps/desktop/package/release-mac.mjs unsigned/*.zip signed",
+        `hdiutil attach -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" signed/*.dmg`,
+        `ditto "$RUNNER_TEMP/image/Reslope.app" /Applications/Reslope.app`,
+        `hdiutil detach -quiet "$RUNNER_TEMP/image"`,
+        "cd apps/desktop",
+        "bun test --timeout 60000 ./package/installed.test.mts",
+        `RESLOPE_PARTS=/Applications/Reslope.app/Contents/Resources/local bun test --timeout 60000 ./parts/parts.test.mts -t "^(reads every kind of archive|runs the server with nothing but the folder)$"`,
+      ]);
+    }
+    if (name === "desktop-postgres.yml") {
+      const kept = jobs.build.steps!.filter(({ uses }) => uses?.includes("upload-artifact"));
+      assert.deepEqual(kept.map(step => step.with!.name), ["${{ runner.os == 'macOS' && 'unsigned' || 'installers' }}-${{ runner.os }}-${{ runner.arch }}"]);
     }
     assert.deepEqual(permissions, { contents: "read" }, name);
     assert.doesNotMatch(text, /pull_request_target|self-hosted/, name);
