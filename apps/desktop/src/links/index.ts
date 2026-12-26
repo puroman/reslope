@@ -285,7 +285,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         return finish();
       }
       const site = await readSite(mac, here);
-      const queue = keep ? versions.slice(0, 1) : versions.slice(0, link.pair ? link.notSent : versions.length).reverse();
+      // Only a missing local pair leaves the number of unsent versions unknown.
+      const queue = versions.slice(0, link.pair ? link.notSent ?? 1 : versions.length).reverse();
       if (!link.pair && record.pending && record.pending.here !== queue[0]?.id) {
         state(link, -1, false);
         return finish();
@@ -293,8 +294,9 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       let kindThere = remote?.kind;
       for (const [index, next] of queue.entries()) {
         progress?.(index + 1, queue.length);
-        const destination = link.pair && { slug: link.there!, expected: seen ?? link.pair.there };
-        kindThere = await transfer(site, next, { here: next.id, there: seen }, destination, kindThere);
+        const accepted = index === 0 ? seen : undefined;
+        const destination = link.pair && { slug: link.there!, expected: accepted ?? link.pair.there };
+        kindThere = await transfer(site, next, { here: next.id, there: accepted }, destination, kindThere);
         link.maySend = true;
         state(link, queue.length - index - 1, false);
         await persist();
