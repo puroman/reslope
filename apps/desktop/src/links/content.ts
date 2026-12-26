@@ -43,7 +43,8 @@ export async function contentOf(ask: Ask, slug: string, kind: Artifact["kind"], 
       if (!original) throw new Error("Missing original document");
       return pickedFiles([file(original.split("/").pop()!, zip[original])]);
     }
-    if (kind === "single") return pickedFiles([file(entry, zip[entry])]);
+    // A staged version can add files without changing the original single-page kind.
+    if (kind === "single" && names.length === 1 && names[0] === entry) return pickedFiles([file(entry, zip[entry])]);
     const directories = names.filter(path => path.endsWith("/")).map(path => path.slice(0, -1));
     const files = names.filter(path => !path.endsWith("/")).map(path => ({ path, file: file(path.split("/").pop()!, zip[path]) }));
     return { files, folder: { directories, ...(!packageMeta && { site: true }) } };

@@ -422,3 +422,59 @@ it("preserves a failed server check if the library stops during a download", asy
   await expect(links.send(target)).rejects.toMatchObject({ status: 503 });
   expect((await open()).list(target.here)).toEqual([previous]);
 });
+
+it("does not send private edits to an old artifact when access returns after gone-there", async () => {
+  const { links, first, target, other } = await pair();
+  await publish(page("Private draft"), first);
+  api.refuse(x => x.path === artifact(other.slug), 403);
+  expect((await links.check(target))?.state).toBe("gone-there");
+  api.reset();
+  expect(await links.firstSend(target)).toMatchObject({ state: "not-sent", there: other.slug });
+  expect(api.log.every(x => x.method === "GET")).toBe(true);
+  expect(await history(other.slug)).toHaveLength(1);
+});
+
+it("resumes an interrupted first Send after its first pair is saved", async () => {
+  const first = await publish(page("One")), target = key(first.slug);
+  await publish(page("Two"), first);
+  const stop = new AbortController();
+  await expect((await open()).firstSend(target, {
+    signal: stop.signal, progress: n => { if (n === 2) stop.abort(); },
+  })).rejects.toMatchObject({ name: "AbortError" });
+  const links = await open(), [saved] = links.list(first.slug);
+  expect(await links.firstSend(target)).toMatchObject({ state: "same", there: saved.there });
+  expect(await history(saved.there!)).toHaveLength(2);
+});
+
+it("preserves the extra files in a staged version of a single page", async () => {
+  const { first, links, target, other } = await pair();
+  const content = tree({ "index.html": "<script src='app.js'></script>", "app.js": "alert(1)" });
+  await publish({ ...content, folder: { site: true, directories: [] } }, first);
+  expect((await contents(local, first.slug)).versions[0].files).toHaveProperty(["app.js"]);
+  expect(await links.send(target)).toMatchObject({ state: "same" });
+  expect(await contents(remote, other.slug)).toEqual(await contents(local, first.slug));
+});
+
+it.each([413, 507])("keeps a gone-there link when its replacement is refused (%i)", async status => {
+  const { links, target, other } = await pair();
+  api.refuse(x => x.path === artifact(other.slug), 404, {}, 2);
+  const old = await links.check(target);
+  api.refuse(isPost("/api/v1/publications"), status, { error: "Refused" });
+  await expect(links.firstSend(target)).rejects.toMatchObject({ kind: "refused" });
+  expect((await open()).list(target.here)).toEqual([old]);
+});
+
+it("checks the operation when a package job fails after creating its artifact", async () => {
+  const first = await publish(archive("Archive")), target = key(first.slug), there = remote;
+  remote = async (input, init) => {
+    const reply = await there(input, init);
+    if (!init?.method && String(input).includes("/uploads/") && (await reply.clone().json()).status === "completed")
+      return Response.json({ status: "failed", error: "Could not finish metadata" });
+    return reply;
+  };
+  await expect((await open()).firstSend(target)).rejects.toThrow("Could not finish metadata");
+  remote = there;
+  expect(await (await open()).firstSend(target)).toMatchObject({ state: "same" });
+  expect(await api.publishedTitles()).toHaveLength(2);
+  expect(api.count(x => x.path.startsWith("/api/v1/operations/"))).toBe(1);
+});
