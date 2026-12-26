@@ -363,7 +363,7 @@ const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1
 function librarySection({ id, name }: Account) {
   const now = state.here ?? { is: "off" as const };
   const [title, about] = now.is === "running" ? [t("The library is running"), t("Since {time}", { time: moment(now.since) })]
-    : now.is === "starting" ? [t("The library is starting…"), t("This usually takes a few seconds.")]
+    : now.is === "starting" ? [t("The library is starting…"), now.slow ? slowly[now.slow]() : t("This usually takes a few seconds.")]
     : now.is === "stopped" ? [ran(now.reason) ? t("The library stopped at {time}", { time: moment(now.at) }) : t("The library is not running"), reasons[now.reason]]
     : facts?.folder ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
   const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap whole" }, h("b", {}, title), h("small", {}, about)), ...rest);
@@ -374,7 +374,7 @@ function librarySection({ id, name }: Account) {
       row(id, h("span", {}, h("i", { class: "light " + now.is, "aria-hidden": "true" }), title), about,
         (folder || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
-          : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" })),
+          : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" && now.slow !== "start" })),
       folder && row("folder", folder, space.filter(Boolean).join(", "), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
       state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : refused ? t("macOS has not allowed this. Look under Login Items in System Settings.")
         : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
@@ -435,7 +435,7 @@ function hereScreen() {
         button(t("Put the copy back"), "btn sm", () => void app.startWith("put-back")))),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
-  const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
+  const { first = false, step = "folder", restart = 0, slow } = now?.is === "starting" ? now : {};
   const steps = [
     ["folder", first ? t("Data folder created") : t("Data folder found")],
     ...step === "copy" ? [["copy", t("Copying the database before the update")]] : [],
@@ -447,8 +447,14 @@ function hereScreen() {
       : restart ? h("p", {}, t("It stopped by itself. This is restart {count} of 3.", { count: restart }))
       : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
     h("ul", { class: "steps" }, ...steps.map(([, label], index) =>
-      h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))));
+      h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))),
+    slow && h("p", { "data-say": true }, slowly[slow]()),
+    slow && h("div", { class: "acts" }, button(t("Show log"), "btn", () => void app.showLog()), slow === "start" && button(t("Restart"), "btn", () => void app.restart())));
 }
+const slowly = {
+  start: () => t("This takes longer than usual. The log says what it is doing."),
+  stop: () => t("The library is still stopping. After that, it starts again."),
+};
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 /** With the day, unless it is today. */
 const moment = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });

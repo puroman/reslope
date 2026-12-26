@@ -13,7 +13,7 @@ import { Ended, watch, type LocalState, type Run, type Start } from "../src/loca
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 
 /** A library whose programs do what the test says. Each start waits for `up` or `fail`. */
-function fake(options: { pauses?: number[]; steady?: number; rival?: number } = {}) {
+function fake(options: { pauses?: number[]; steady?: number; rival?: number; usual?: { start: number; stop: number } } = {}) {
   const states: LocalState[] = [], said: string[] = [];
   const starts: { up(address?: string): void; fail(reason: Ended["reason"]): void; end(reason: Ended["reason"]): void; signal: AbortSignal }[] = [];
   let running = 0, stops = 0;
@@ -112,6 +112,45 @@ it("restarts three times and then stays stopped, and a restart by the person beg
   (await started(6)).up();
   await is("running");
   await local.stop();
+});
+
+it("says when a start or a stop takes long, and ends neither for it", async () => {
+  const usual = { start: 60, stop: 20 }, { local, started, is, states } = fake({ usual }), slow = () => { const state = local.state(); return state.is === "starting" ? state.slow : state.is; };
+  void local.start();
+  const first = await started(1);
+  assert.equal(slow(), undefined);
+  await pause(100);
+  assert.deepEqual([slow(), first.signal.aborted], ["start", false]);
+  // The person starts it again, and the new start has its whole time.
+  void local.start();
+  assert.equal(slow(), undefined);
+  (await started(2)).fail("failed");
+  await started(3);
+  assert.equal(slow(), undefined);
+  await pause(100);
+  assert.equal(slow(), "start");
+  // Nothing about it is left once the library runs, also not for the next time.
+  (await started(3)).up();
+  await is("running");
+  await pause(100);
+  assert.equal(slow(), "running");
+  await local.stop();
+  assert.ok(states.every(state => state.is !== "starting" || state.slow !== "stop"));
+
+  let stopped!: () => void;
+  const other = watch(async () => ({ address: "http://a.localhost:1", ended: new Promise<Ended>(() => {}), stop: () => new Promise<void>(done => { stopped = done; }) }), { say: () => {}, changed: () => {}, usual });
+  void other.start();
+  await pause(5);
+  void other.start();
+  await pause(40);
+  assert.deepEqual(other.state(), { is: "starting", first: false, step: "folder", restart: 0, slow: "stop" });
+  stopped();
+  await pause(5);
+  assert.equal(other.state().is, "running");
+  const end = other.stop();
+  await pause(1);
+  stopped();
+  await end;
 });
 
 it("waits longer before each restart", async () => {
