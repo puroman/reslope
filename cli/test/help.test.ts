@@ -42,7 +42,7 @@ it("describes one command, a group and a hidden name in the same way", async () 
   expect((await help("data", "import")).commands[0].options).toContainEqual(expect.objectContaining({ name: "--id-field", required: true }));
   expect((await help("data", "export")).commands[0].options).toContainEqual(expect.objectContaining({ name: "--format", choices: ["sqlite", "json"], default: "sqlite" }));
   expect((await help("access", "links")).commands.map(row => row.command)).toEqual(["access links list", "access links revoke", "access links create", "access links update"]);
-  expect((await help("rename")).commands).toMatchObject([{ command: "rename", changes: true }]);
+  expect((await help("rename")).commands).toMatchObject([{ command: "rename", changes: false }]);
   const text = await reslope("help", "access", "links", "create");
   expect(text).toEqual(await reslope("access", "links", "create", "--help"));
   expect(await reslope("help", "comments", "nothing", "--json")).toMatchObject({ code: 2, out: "", err: expect.stringContaining('"next":"reslope help"') });

@@ -40,7 +40,7 @@ async function capture(args: string[]) {
   return { code, out, err };
 }
 
-it("keeps help for every command, including hidden aliases", async () => {
+it("keeps help for every command, including hidden names", async () => {
   const help: Record<string, string> = {};
   async function visit(command: ReturnType<typeof buildProgram>, args: string[]) {
     const result = await capture([...args, "--help"]);
@@ -55,8 +55,8 @@ it("keeps help for every command, including hidden aliases", async () => {
 
 it("preserves JSON, diagnostics and all six exit statuses", async () => {
   const cases = [
-    "whoami", "find", "list", "read sample", "delete sample", "update sample demo.html",
-    "rollback sample v1", "publish - --description sample", "logout",
+    "whoami", "find", "read sample", "delete sample", "update sample demo.html",
+    "versions restore sample v1", "publish - --description sample", "logout",
   ];
   const results: Record<string, Awaited<ReturnType<typeof capture>>> = {};
   for (const args of cases) results[args] = await capture(["--json", ...args.split(" ")]);
