@@ -373,7 +373,7 @@ it("offers to go on once the account is signed in again", async () => {
   intercept = () => {};
   await moves.show(slug);
   expect(moves.button("Sign in to Acme")).toBeUndefined();
-  moves.press("Send");
+  moves.press("Send to Acme");
   await moves.until({ at: "link", link: { state: "same" } as never });
 });
 
@@ -540,4 +540,61 @@ it("says that an artifact is there again when the window finds it, until the nex
   other.moves.press("Send 1 version");
   await other.moves.until({ at: "link", link: { state: "same" } as never });
   expect(other.moves.text()).not.toContain(again);
+});
+
+it("does not wait at a new start for an answer that comes late, and keeps the file that was put back", async () => {
+  const slug = await make(1), moves = open(), path = join(library, "links.json");
+  moves.start();
+  let hold!: () => void, answer!: (late: Response) => void;
+  const held = new Promise<void>(done => { hold = done; }), late = new Promise<Response>(done => { answer = done; });
+  // It takes no notice of its signal.
+  intercept = (path, method) => { if (isWrite(path, method)) { hold(); return late; } };
+  await moves.show(slug);
+  moves.send("new", undefined, "acme");
+  await held;
+  moves.libraryStopped();
+  intercept = () => new Response(null, { status: 503 });
+  await writeFile(path, JSON.stringify([{ link: { here: slug, baseUrl: home, accountId: place.accountId, there: "x", pair: { here: "a", there: "b" }, state: "newer-there" } }]));
+  moves.start();
+  await moves.show(slug);
+  expect(moves.view()).toMatchObject({ at: "link", link: { state: "newer-there" } });
+  answer(Response.json({ slug: "late", versionId: "late" }, { status: 201 }));
+  await new Promise(done => setTimeout(done, 100));
+  await moves.end();
+  expect(JSON.parse(await readFile(path, "utf8"))[0].link).toMatchObject({ there: "x", pair: { here: "a", there: "b" } });
+});
+
+it("does not say how a Send as a new artifact ended while the server has not answered", async () => {
+  for (const arrives of [true, false]) {
+    const { moves, there, go, shown } = await drawn("gone-there", true), through = remote;
+    go();
+    await shown;
+    let lost = false;
+    const cut = () => { throw new TypeError("Connection lost"); };
+    intercept = (path, method) => {
+      if (path.includes(there)) return new Response(null, { status: 404 });
+      if (lost) cut();
+      if (method !== "POST" || path !== "/api/v1/publications") return;
+      lost = true;
+      if (!arrives) cut();
+    };
+    remote = async (input, init) => { const answer = await through(input, init); return lost ? cut() : answer; };
+    moves.press("Send as new artifact");
+    await moves.until({ at: "link", link: { state: "gone-there", notChecked: "offline" } as never });
+    expect(moves.view()!.ending).toBeUndefined();
+    expect(moves.text()).toContain("Acme did not answer.");
+    expect(moves.text()).not.toMatch(/Nothing|not sent|was sent|were sent|same newest/i);
+    expect(moves.button("Send as new artifact")).toBeUndefined();
+    remote = through;
+    lost = false;
+    intercept = path => path.includes(there) ? new Response(null, { status: 404 }) : undefined;
+    moves.press("Check again");
+    if (arrives) await moves.until({ at: "link", link: { state: "not-sent", notSent: 1 } as never });
+    else {
+      await vi.waitFor(() => expect(moves.button("Send as new artifact")).toBeTruthy());
+      expect(moves.button("Disconnect")).toBeTruthy();
+    }
+    expect(moves.text()).not.toContain(again);
+    await moves.end();
+  }
 });

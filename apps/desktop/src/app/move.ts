@@ -99,9 +99,9 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     const see = place && link.there ? plain(t("Open on {server}", names), () => act("open")) : null, n = { n: notSent, server, here };
     let say = "", main: Node | null = null, other: Node | null = null, options: Node | null = null, refusal = "";
     if (notChecked) {
-      const last = state ? " " + t("This is what was known last.") : "";
+      const last = state && link.there ? " " + t("This is what was known last.") : "";
       say = (notChecked === "offline" ? t("{server} did not answer.", names) : notChecked === "busy" ? t("{server} is busy. Wait a minute, then try again.", names) : t("You are signed out of {server}.", names)) + last;
-      main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : state ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => send());
+      main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : link.there ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => send());
     } else if (state === undefined) {
       say = t("The first Send did not get to its end. Send goes on from there.");
       main = primary(t("Send"), () => send());
