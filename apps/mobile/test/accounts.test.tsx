@@ -253,12 +253,46 @@ describe("secrets that no connection names", () => {
     assert.deepEqual(JSON.parse(phone.secrets.get("names")!.value).sort(), [`session.${alex}`, "session.sam", `tokens.${alex}`, "tokens.sam"].sort());
   });
 
-  it("go also if the first sign-in was cut short, before there was a list", async () => {
-    phone.files.delete(place);
+  it("stay while there is no list, and go at a start that has one", async () => {
     left("gone");
     await loadAccounts();
     await settled();
+    assert.equal(kept("gone"), 2);
+    await add(team, "alex");
+    await loadAccounts();
+    await settled();
     assert.equal(kept("gone"), 0);
+  });
+
+  it("stay while the phone may not read its files, although it can open its secure store", async () => {
+    await add(team, "alex");
+    // An account from an earlier run of the app.
+    phone.files.set(place, phone.files.get(place)!.replaceAll(accountsNow()!.current!.id, "sam"));
+    left("sam", "gone");
+    phone.unreadable = true;
+    try {
+      await loadAccounts();
+      await settled();
+    } finally { phone.unreadable = false; }
+    assert.deepEqual([kept("sam"), kept("gone")], [2, 2]);
+    await loadAccounts();
+    await settled();
+    assert.deepEqual([kept("sam"), kept("gone")], [2, 0]);
+  });
+
+  it("go at the next start if the deletion broke off in the middle", async () => {
+    await add(team, "alex");
+    left("gone");
+    const { delete: remove } = phone.secrets;
+    phone.secrets.delete = function (name) { if (name === "session.gone") throw new Error("The app was ended"); return remove.call(this, name); };
+    try {
+      await loadAccounts();
+      await settled();
+    } finally { phone.secrets.delete = remove; }
+    assert.equal(kept("gone"), 1);
+    await loadAccounts();
+    await settled();
+    assert.deepEqual([kept("gone"), phone.secrets.get("names")!.value.includes("gone")], [0, false]);
   });
 
   it("stay while the list is damaged in any part, or of a newer version", async () => {
@@ -266,7 +300,7 @@ describe("secrets that no connection names", () => {
     const row = { id: "alex", baseUrl: team.baseUrl, account: {}, label: "Team", createdAt: 1, updatedAt: 1 };
     const whole = JSON.stringify({ version: 1, currentId: "alex", connections: [row] });
     for (const list of ["", "null", "[]", "{}", whole.slice(0, -1), JSON.stringify({ version: 1 }), JSON.stringify({ connections: [row] }), JSON.stringify({ version: 2, connections: [row] }),
-      ...[null, {}, { ...row, id: 1 }, "sam"].map(bad => JSON.stringify({ version: 1, connections: [row, bad] }))]) {
+      ...[null, {}, { ...row, id: 1 }, { ...row, id: "" }, { ...row, id: "tokens.sam" }, "sam"].map(bad => JSON.stringify({ version: 1, connections: [row, bad] }))]) {
       phone.files.set(place, list);
       await loadAccounts();
       await settled();
@@ -279,7 +313,7 @@ describe("secrets that no connection names", () => {
     assert.deepEqual([accountsNow()!.libraries, kept("alex"), kept("sam")], [[], 2, 0]);
   });
 
-  it("stay while the phone is locked, and go at the next start", async () => {
+  it("stay while the phone cannot open its secure store, and go at the next start", async () => {
     await add(team, "alex");
     left("gone");
     phone.locked = true;
@@ -293,6 +327,7 @@ describe("secrets that no connection names", () => {
   });
 
   it("are never those of a sign-in that is being saved", async () => {
+    await add(team, "sam");
     const { set } = phone.secrets;
     let tidied: Promise<void> | undefined;
     // The tokens are written and the list does not name them yet.
@@ -302,7 +337,7 @@ describe("secrets that no connection names", () => {
     assert.ok(tidied);
     await tidied;
     await loadAccounts();
-    assert.deepEqual([expired(), kept(alex) > 0], [[false], true]);
+    assert.deepEqual([expired(), kept(alex) > 0], [[false, false], true]);
   });
 });
 

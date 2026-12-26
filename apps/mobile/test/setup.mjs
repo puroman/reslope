@@ -111,9 +111,11 @@ mock.module("expo-file-system", () => ({
   File: class {
     constructor(folder, name) { Object.assign(this, { path: at(folder, name), name }); }
     get uri() { return `file:///${this.path}`; }
-    get exists() { return phone.files.has(this.path); }
+    // Expo says the same of a file that it may not read.
+    get exists() { return !phone.unreadable && phone.files.has(this.path); }
     textSync() { return phone.files.get(this.path); }
     writeSync(text) {
+      if (phone.unreadable) throw new Error("No access");
       if (phone.full) {
         phone.files.set(this.path, text.slice(0, 1));
         throw new Error("No space left");
