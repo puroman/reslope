@@ -226,6 +226,17 @@ it("opens an artifact from the browser on its server, also when the link starts 
   assert.deepEqual(opened, []);
 });
 
+// As the browser does it on Linux: it starts the program with the link, also when the app runs already.
+it("hands the link of a second start to the app that runs, and the second one ends", async () => {
+  const { slug } = await publish(acme, "From a second start"), address = `${acme.server.address}/s/${slug}`;
+  await go(north, "/");
+  const second = openApp(profile, join(profile, "parts"), linkTo(address)), late = setTimeout(() => second.kill("SIGKILL"), 20_000);
+  assert.deepEqual(await second.gone, [0, null]);
+  clearTimeout(late);
+  assert.deepEqual(second.faults, []);
+  await showsIn(acme, "/s/" + slug, "From a second start");
+});
+
 it("asks which account opens the link, and takes the one that the page names", async () => {
   const { slug } = await publish(acme, "For two"), address = `${acme.server.address}/s/${slug}`;
   const second = await personAt(acme.server, "collaborator"), { user } = await second.ask("/auth/me");
