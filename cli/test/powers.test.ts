@@ -445,11 +445,14 @@ it("login --read-only keeps a token that can only read, without the extra powers
   expect(await cli("login", "--read-only", "--allow", "admin", "--json")).toMatchObject({ code: 2, error: { code: "usage" } });
   expect([server.state.grants.size, opened.length, powerFiles(dir).length]).toEqual([grants, before + 1, 1]);
   server.state.features.push("token-read");
-  // A server that gives more than was asked for: nothing changes here.
+  // A server that gives more than was asked for, also one that denies it at first: nothing changes here.
   server.state.givenScopes = [];
-  expect(await cli("login", "--read-only", "--json")).toMatchObject({ code: 1, error: { message: expect.stringMatching(/did not give a token that can only read[^]*new token was ended/) } });
-  expect([last().ended, powerFiles(dir).length, (await done("whoami")).access]).toEqual(["token_revoked", 1, "full"]);
-  server.state.givenScopes = undefined;
+  for (const said of [undefined, "read"]) {
+    server.state.saidAccess = said;
+    expect(await cli("login", "--read-only", "--json")).toMatchObject({ code: 1, error: { code: "other_access", message: expect.stringMatching(/did not give a token that can only read[^]*new token was ended/) } });
+    expect([last().ended, powerFiles(dir).length, (await done("whoami")).access]).toEqual(["token_revoked", 1, "full"]);
+  }
+  server.state.givenScopes = server.state.saidAccess = undefined;
 
   const reads = await cli("login", "--read-only", "--json");
   expect(reads).toMatchObject({ code: 0, value: { signedIn: true, connection: name, access: "read" }, err: expect.stringContaining("extra powers of this connection are removed: this sign-in can only read") });

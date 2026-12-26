@@ -220,8 +220,11 @@ it("tokens create --read-only makes a token that can only read, or none", async 
   expect([...state.grants.values()].at(-1)).toMatchObject({ name: "Reader", scopes: ["read"] });
   expect((await make("Two")).out).toMatch(/Only you can read the file\.\nIt can only read\.\nEnd it with: /);
   state.givenScopes = [];
-  expect(await make("More", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "other_access", message: expect.stringContaining("new token was ended") } });
-  expect([existsSync(join(dir, "More")), works(server, last())]).toEqual([false, false]);
+  for (const said of [undefined, "read"]) {
+    state.saidAccess = said;
+    expect(await make("More", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "other_access", message: expect.stringContaining("new token was ended") } });
+    expect([existsSync(join(dir, "More")), works(server, last())]).toEqual([false, false]);
+  }
 });
 
 it("tokens create ends the new token when it cannot be kept", async ({ dir, server }) => {

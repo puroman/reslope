@@ -114,7 +114,7 @@ export function signIns(session: Session) {
     .requiredOption("--out <file>", t("write the token to this new file, which only you can read"))
     .option("--read-only", t("make a token that can only read"))
     .option("--no-open", t("do not try to open the browser"))
-    .addHelpText("after", t("The token publishes and changes what you can, without extra powers, and has no end. With --read-only it reads what you can read and changes nothing. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke."))
+    .addHelpText("after", t("The token publishes and changes what you can, without extra powers, and has no end, also if the sign-in here can only read. With --read-only it reads what you can read and changes nothing. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke."))
     .action(async (name: string, { out: file, open, readOnly }: { out: string; open: boolean; readOnly?: true }) => {
       if (!file.trim() || file === "-") usage("The token is written only to a new file, never to the output. Name one with --out FILE");
       const place = await placeFor(file);
@@ -125,7 +125,7 @@ export function signIns(session: Session) {
       err(t("A person has to open the link and approve, as {account}. An agent cannot.", { account: oneLine(person.email ?? person.id) }));
       const id = await approved(session, c, start, person, async (reply, me) => {
         const { token, scopes } = reply;
-        if (readOnly) checkReads(reply);
+        if (readOnly) checkReads(reply.access, me.token?.access);
         if (scopes?.length) throw new CliError("The server gave the token powers that nobody asked for.", EXIT.failed, { code: "other_powers" });
         await writePrivate(place, token + "\n");
         return me.token?.id ?? null;

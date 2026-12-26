@@ -435,7 +435,7 @@ function identity(session: Session) {
       }
       const { account, base: flag } = program.opts();
       const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await ask(c, readOnly ? await readRequest(c, programName(hostname())) : undefined);
-      const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
+      const identify = (token: string) => make(c.baseUrl, token).setContext(context()).me();
       const { result: { email, access, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone, readOnly, end: token => make(c.baseUrl, token).endToken() })));
       if (gone.length) err(readOnly ? "The extra powers of this connection are removed: this sign-in can only read." : "The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
       const earlierSignIn = earlier ? await stillWorks(c.baseUrl, earlier, connection) : undefined;
