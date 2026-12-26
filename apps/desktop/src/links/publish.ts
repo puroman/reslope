@@ -55,7 +55,8 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
     if (first && commit) {
       const file = form?.file as File | undefined;
       if (file && inlineLimit !== undefined && file.size > inlineLimit) {
-        throw new UploadProblem("refused", t("The Office file {name} is too large for the first Send. The maximum is {limit} bytes.", { name: file.name, limit: inlineLimit }));
+        const problem = new UploadProblem("refused", t("The Office file {name} is too large for the first Send. The maximum is {limit} bytes.", { name: file.name, limit: inlineLimit }));
+        throw Object.assign(problem, { office: { name: file.name, size: file.size, limit: inlineLimit } });
       }
       path = "/api/v1/publications";
       headers = { ...headers, "content-type": "application/json" };
