@@ -108,6 +108,10 @@ export function destination(address: string, { origin, base }: Server): "page" |
 /** Rule B: whether the menu bar may open the address of the window in the browser. The pages for an approval have a code in their address, and a button of their own. */
 export const mayOpenPage = (address: string, server: Server) => destination(address, server) === "page";
 
+/** Rule B: links from other servers that open here: the page of an artifact or a collection. Any site can link to one, so it does nothing by itself. */
+export const isArtifact = (address: string, server: Server) =>
+  destination(address, server) === "page" && /^\/[csv]\/[\w-]+\/?$/.test(new URL(address).pathname.slice(server.base.length));
+
 /** Rule B: links that the system browser may open instead. */
 export function opensInBrowser(address: string, origin: string) {
   const url = parse(address);
