@@ -35,7 +35,7 @@ export function useAppsAndTokens(accountId: string | undefined) {
 
 function AccessChoice({ onChoose }: { onChoose: (access: Access) => void }) {
   const { t } = useUi(), [access, setAccess] = useState<Access>("full");
-  return <Field id="token-access" hint={access === "read" ? t("Reads the artifacts that you can read, and changes nothing.") : t("Does everything you can do with artifacts, also share and delete them.")}>
+  return <Field id="token-access" hint={access === "read" ? t("Reads the artifacts that you can read, and changes nothing.") : t("Reads, changes, shares and deletes artifacts as you.")}>
     <Segmented aria-label={t("Access of the token")} aria-describedby="token-access-hint" value={access} options={[{ value: "full", label: t("Full access") }, { value: "read", label: t("Read only") }]}
       onValueChange={next => { setAccess(next as Access); onChoose(next as Access); }} />
   </Field>;
@@ -82,8 +82,16 @@ export default function AppsAndTokens({ access, opened }: { access: ReturnType<t
     const name = (await prompt({ title: t("New token"), label: t("Name"), required: true, maxLength: 80, confirmLabel: t("Create"),
       choice: <AccessChoice onChoose={chosen => { access = chosen; }} /> }))?.trim();
     if (!name) return;
-    await change(async () => setSecret({ name, ...await json<{ id: string; token: string }>("/api/v1/me/tokens", { method: "POST", body: { name, access }, signal: answerInTime() }) }),
-      t("Could not create the token. Try again."), t("The token may have been created. Revoke it if you can’t copy it."));
+    const failure = t("Could not create the token. Try again.");
+    await change(async () => {
+      const made = await json<{ id: string; token: string; access?: Access }>("/api/v1/me/tokens", { method: "POST", body: { name, access }, signal: answerInTime() });
+      // An older server, after a step back, ignores the choice and gives full access. Nobody gets such a token as one that only reads.
+      if (access === "read" && made.access !== "read") {
+        await json("/api/v1/me/tokens/" + encodeURIComponent(made.id), { method: "DELETE", signal: answerInTime() });
+        return setError(failure);
+      }
+      setSecret({ name, id: made.id, token: made.token });
+    }, failure, t("The token may have been created. Revoke it if you can’t copy it."));
   }
 
   if (!known && !secret && !error) return null;

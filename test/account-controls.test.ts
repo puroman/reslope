@@ -397,7 +397,7 @@ it("shows a new token once and revokes only the selected row, after a question",
 it("makes a token that can only read, says so in the list, and starts the next one with full access", async () => {
   const { calls, change } = await settings({ "/me/tokens": { body: { tokens: [{ ...token, id: "other", name: "Other" }] } } });
   expect(host.textContent).not.toContain("Read only");
-  change({ "POST /me/tokens": { body: { token: "synthetic", id: "example" } }, "/me/tokens": { body: { tokens: [{ ...token, access: "read", scopes: ["sign-ins"] }] } } });
+  change({ "POST /me/tokens": { body: { token: "synthetic", id: "example", access: "read" } }, "/me/tokens": { body: { tokens: [{ ...token, access: "read", scopes: ["sign-ins"] }] } } });
   const option = (label: string) => document.querySelector<HTMLElement>(`[role=dialog] [role=radio][aria-label="${label}"]`)!;
   await click("New token");
   expect(option("Full access").ariaChecked).toBe("true");
@@ -411,6 +411,18 @@ it("makes a token that can only read, says so in the list, and starts the next o
   await click("Done");
   await click("New token");
   expect(option("Full access").ariaChecked).toBe("true");
+});
+
+it("removes a token with full access that a server made instead of one that only reads", async () => {
+  const { calls, change } = await settings();
+  change({ "POST /me/tokens": { body: { token: "synthetic", id: "example" } }, "DELETE /me/tokens/example": { body: { ok: true } } });
+  await click("New token");
+  await act(async () => document.querySelector<HTMLElement>('[role=dialog] [role=radio][aria-label="Read only"]')!.click());
+  await name(token.name);
+  await answer("Create");
+  expect(calls.map(([method, path]) => [method, path])).toEqual([["POST", "/me/tokens"], ["DELETE", "/me/tokens/example"]]);
+  expect(host.innerHTML).not.toContain("synthetic");
+  expect(host.querySelector("#apps [role=alert]")?.textContent).toBe("Could not create the token. Try again.");
 });
 
 it("encodes the connection id for removal and explains a failure in its own words", async () => {
