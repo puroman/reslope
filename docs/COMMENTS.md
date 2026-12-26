@@ -35,7 +35,7 @@ one share link. Two share links never show each other's threads, even for the sa
 | Delete a message | Its author, or someone who can moderate |
 | Resolve or reopen a thread | The person who started it, or a permanent editor or administrator |
 | Moderate, pause comments, list all discussions | Owner, administrators and permanent editors |
-| Link a version as the result | Someone who can edit the artifact |
+| Link a version as the result, with `reslope comments result` or an agent | Someone who can edit the artifact |
 
 An edit link gives none of the rights of a permanent editor. A deleted message leaves a marker, so the
 replies keep their place. Deleting the first message also removes what the thread quoted from the
@@ -55,6 +55,13 @@ so is text inside forms and hidden elements. Of a long selection the comment kee
 last words. PDFs above 40 MiB accept only `document` comments. A Word
 or PowerPoint comment points into the PDF made from it.
 
+A client that did not get the quote from a selection on the page can send `uniqueQuote: true` with a new `html` comment. The
+server then starts the thread only if the page has `anchor.quote.exact` exactly once, with the same capital letters and
+punctuation; any gap counts as one space. Otherwise it writes nothing and answers 422: `quote_not_found`, or `quote_not_unique`
+with the `count` and up to five `places`, each with the words around it. It reads the page as the reader does, without
+buttons, forms and hidden elements. It cannot see what a script writes, or what a stylesheet hides or moves to a line of its
+own, and it reads the first 2 MB of the file. Leave `prefix` and `suffix` empty: the reader compares them exactly.
+
 A comment belongs to the version it was written for. When its quoted text, or its place in an image or
 PDF, is still in a newer version, the reader shows the comment there too. If the text is gone, the reader
 says so, shows the original quote and offers to open the original version.
@@ -67,7 +74,10 @@ comment but never resolve one.
 ## The panel and the card
 
 - The artifact always fills the window. The controls, the panel, the cards and the sheet on a phone lie over it and
-  never move it or change its size. To see what a docked panel covers, close it, move it to the other side or let it float.
+  never move it or change its size. To see what a docked panel covers, close it, or choose another “Panel position” in the
+  list options: the other side or floating.
+- The list can be searched, and it can show only what is unread or what a version answers. Lists by version, share,
+  author or mention come from the command line and the HTTP API.
 - On a phone the page scrolls so that you see the commented place above the sheet. At the very end of a page nothing is
   left to scroll, so the sheet can cover the place. The quote above the message shows what the comment is about.
 - Pins that a docked panel would cover stand at its edge. In an area of the page that scrolls, a pin stays with its area.
@@ -135,7 +145,16 @@ does. Messages count as read once they were visible in the open thread.
 
 Unsent text stays in the browser tab for up to seven days. It is stored per account and per discussion.
 A new comment you did not send has a dashed pin at its place and a row at the top of the list. When sending
-fails, the text stays in the box with a “Retry” button.
+fails, the text stays in the box with a “Try again” button.
+
+When the connection drops before the server answers, the comment may be saved already. Sending the same text
+again never posts it twice. Two rare cases need a hand:
+
+- If you choose another place for the text instead, the first comment can stay at the old place. Delete it there.
+- If the text went on as a separate edit and somebody changed the comment meanwhile, discard one of the two drafts.
+
+A discussion opens with its first 30 messages. A draft that edits a later one comes back when you load the later
+replies and choose “Edit” there.
 
 ## HTTP API
 

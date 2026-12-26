@@ -1,16 +1,17 @@
 import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { openBrowserAsync } from "expo-web-browser";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
-import { loadCover, readArtifacts, readFolders, setPinned } from "@/artifacts";
+import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "@/artifacts";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
-import { setAllowsHttp, setAppearance, setTwoColumns, useAllowsHttp, useAppearance, useTwoColumns } from "@/settings";
+import { setAllowsHttp, setAppearance, setControlsPlace, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useTwoColumns } from "@/settings";
 import { useColors } from "@/theme";
 import "../global.css";
 
@@ -20,18 +21,20 @@ export const unstable_settings = { anchor: "index" };
 void loadAccounts();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
-const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, readArtifacts, readFolders, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace"> = {
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, openArtifact, previewAddress, readVersions, readAudience, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
+  // While one is open, an iPhone refuses another.
+  openLink: address => void openBrowserAsync(address).catch(() => {}),
   // Android has no field for a link. There the title is also the subject of a mail.
   share: (title, address) => void Share.share(Platform.OS === "ios" ? { message: title, url: address } : { title, message: `${title}\n${address}` }).catch(() => {}),
 };
 
 export default function Layout() {
   const phone = useColorScheme(), colors = useColors();
-  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), accounts = useAccounts();
+  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), controlsPlace = useControlsPlace(), accounts = useAccounts();
   // After another text size, language or the like, Android starts this page anew and names the phone's light or dark here, not the app's.
   const base = (appearance === "system" ? phone : appearance) === "dark" ? DarkTheme : DefaultTheme, bars = base.dark ? "light" : "dark";
   // Its window is new then too. The component below only sends what has changed since the last window.
@@ -47,25 +50,28 @@ export default function Layout() {
       primary: colors["accent-text"], background: colors.background, card: colors.background, text: colors.foreground,
       border: colors.border, notification: colors.destructive,
     } }}>
-      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance }}>
+      {/* The last one that appears counts. So these come before the screens: one that opens together with the app may have its own. */}
+      <StatusBar style={bars} />
+      <NavigationBar style={bars} />
+      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace }}>
         <Stack screenOptions={{
           headerShown: false,
           headerTintColor: colors.foreground,
           headerShadowVisible: false,
           ...Platform.select({
-            // StatusBar below asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
+            // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
             ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
             // Material's title for a small top bar. The navigator's own theme names the medium family.
             android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
           }),
         }}>
           <Stack.Screen name="welcome" options={{ animation: "none" }} />
+          {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts. */}
+          <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false }} />
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
       </DataProvider>
-      <StatusBar style={bars} />
-      <NavigationBar style={bars} />
     </ThemeProvider>
   );
 }

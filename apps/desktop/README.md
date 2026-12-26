@@ -36,7 +36,7 @@ The app runs once. A second start shows the window of the first.
 - **Who starts it.** Only a button in the app's own view opens the browser. When the interface asks for a sign-in, the app opens a new session by itself if your sign-in still holds. Otherwise it shows a screen with the button. Neither a server's view nor an uploaded page can open the browser for a sign-in.
 - **The way back.** The app listens on a free port of `127.0.0.1` for `GET /signed-in`, and answers with a small page of its own. Any program on this computer can find the port, so the app ignores every return without the secret `state` of this attempt. It stops listening when the attempt succeeds, fails or is cancelled, and after ten minutes.
 - **The tokens** stay in the main process. No page, address or log gets them. They are in one file for each connection in `sign-ins` in the app's data folder, encrypted with a key from the system's keychain. On Linux that is GNOME Keyring or KWallet. If the system has none, the app says so and does not sign in, because it never stores them as plain text.
-- **The session.** The server gives the interface a session cookie. It lies in the connection's own browser session on disk and is not encrypted, as in Electron by default. Page scripts cannot read it. The app checks the session on every page load. While a page is shown, what the interface asks for you waits until the app has made sure of the session, at most once a minute, or at once if the cookie has changed or the interface asks who is signed in, as it does when you come back to the window. If you sign out or remove the server meanwhile, it is never sent. If the session has ended, the app opens a new one, and the page with all you began in it stays. If the server ends a session within that minute, the request fails with a message, and the next one works. It renews the tokens about once a week.
+- **The session.** The server gives the interface a session cookie. It lies in the connection's own browser session on disk. A packed app encrypts it with the key from the system's keychain, and an app from the source does not. Page scripts cannot read it. The app checks the session on every page load. While a page is shown, what the interface asks for you waits until the app has made sure of the session, at most once a minute, or at once if the cookie has changed or the interface asks who is signed in, as it does when you come back to the window. If you sign out or remove the server meanwhile, it is never sent. If the session has ended, the app opens a new one, and the page with all you began in it stays. If the server ends a session within that minute, the request fails with a message, and the next one works. It renews the tokens about once a week.
 - **Whose request it is.** The main process adds [`Reslope-Account`](../../docs/API.md#say-which-account-a-request-is-for) to what the interface itself asks from `/api/v1`, never to requests of an uploaded page. If the session has ended, the server refuses the request, so nothing is published for nobody, and the app opens a new session or asks you to sign in. Servers up to 0.3.3 ignore the header and treat such a request like a visitor's. Left out are the addresses that the API names, and `/instance` and `/explore`, which the interface asks without its cookie.
 - **One more account.** For **Add account** the app asks the server to let you choose. If the person who then signs in is already there, the app ends the new sign-in and keeps the old one. It says “Signed in” in Settings from what it already knows, and asks the servers when you open Settings.
 - **What is unread.** The main process asks each server for the unread notifications of each account that is signed in, through that account's own browser session. It keeps only their number, 30 at most, and marks none as read. It asks at the start, after a switch, when you open the menu or Settings, when the window comes to the front, and otherwise about every five minutes. A server gets one question at a time, none before the time that it named, and fewer while it does not answer. While the computer sleeps the app asks nothing. A question can open a new session, as a page does, and it cannot make a sign-in last longer. If the server has ended the sign-in, the app finds out here.
@@ -98,7 +98,7 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
-The app contacts only your servers. Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
+The app contacts only your servers, and GitHub [if you let it look for updates](#updates). Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
 
 Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
 
@@ -110,7 +110,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
 - **Full screen inside an uploaded page or document.** Use the reader's own button.
-- **An installer, updates and a built-in server.**
+- **A download.** The app is not signed for macOS yet, so nobody can install it from a release.
 
 ## Known limits
 
@@ -144,7 +144,7 @@ It takes the source from postgresql.org, compares its SHA-256, keeps only the fi
 
 The result needs macOS 12, or a Linux with glibc 2.34, such as RHEL 9, Debian 12 or Ubuntu 22.04. Built on a newer system, it can need a newer glibc. For a new release of PostgreSQL, change the version and the SHA-256 at the top of `postgres/build.sh`.
 
-When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. For a release, `gh workflow run desktop-postgres.yml` on `main` makes all three.
+When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. Only a change to `package/` or to the workflows of the app waits for one, and tries the whole app there.
 
 ## The folder for a library on this computer
 
@@ -171,19 +171,64 @@ The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libs
 
 ## Packing the app
 
-After `parts`, this makes the app as people will install it, for the computer you are on, and tries it:
+This makes the app as people will install it, for the computer you are on, and tries it. It makes the parts first, so that none of them is an old one:
 
 ```sh
 bun run --cwd apps/desktop package
 ```
 
-It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no installer and no update yet. On macOS it has no signature of a developer, so it is for this computer only.
+It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. On macOS its signature names no developer, so it is for this computer only.
 
 `package/package.mjs` uses `@electron/packager`, which Electron's own tools are built on. Electron itself comes from its releases on GitHub, and has to have the SHA-256 that its npm package names. The test runs a second app that differs only in its first file, so that nothing shows on the screen.
+
+`fuses` in the same file says what Electron allows in the packed app. It cannot run as Node, and takes no `NODE_OPTIONS` and no debugger for its main process. It does not start with Chromium's switches for remote debugging and for a log of the network, which no fuse covers. That closes only the easy ways to read a session: a program that runs as you can still do worse. It loads its code only from the archive, and on macOS only if that has not changed. Cookies that an older app wrote without encryption stay valid. An app from the source cannot read encrypted ones, and opens new sessions with its sign-ins.
+
+On Linux without a keyring, Chromium encrypts the cookies with a key that is the same everywhere, so they are not protected there. On macOS, an app that you packed yourself can ask for the keychain again after each build, because its signature is a new one.
+
+`package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. As long as the signature names no developer, all of them may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together.
 
 The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
 
 `identifier` in `package/package.mjs` is the app's name for macOS. It can change until the first signed release. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
+
+### The files that people download
+
+After `package`, this puts the app into a disk image and a ZIP on macOS, or into a `.deb` on Linux, and compares what is inside with the app:
+
+```sh
+bun run --cwd apps/desktop installers
+```
+
+They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`.
+
+The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope`, the icon and the entry in the menu in their usual places. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
+
+`package/installed.test.mts` starts the installed app, on Ubuntu with that rule. Only the workflow runs it, because it needs the app installed and shows its window.
+
+### Updates
+
+**Settings** shows the version of the app, and has a button to look for a newer one and a switch to let the app do that by itself, at its start and once a day. A packed app has this. Whether the switch is on before a person has touched it is one line, `looksByItself` in `src/updates.ts`, and for now it is off. The answer of the person is in `updates.json` in the data folder.
+
+- **What it asks.** `releases.json` of the newest release on GitHub. The request has no cookie, says only "Reslope", and has nothing about the person, the computer or their servers. GitHub sees the internet address, as with every request. For the download, macOS itself asks for the list once more and gets the file. It adds the versions of the app and of the system, and the language, and it keeps the cookies that GitHub sets and sends them again at the next download. The app cannot turn that off.
+- **On macOS** the app downloads a newer version from there, and "Update" appears at the top of the window. "Restart to update" in Settings installs it and opens the app again, and quitting installs it too, also when the switch is off and the person has only pressed "Look now". The app stops the library first, so the new version finds a database that was closed well, and [copies that](#running-a-library-on-this-computer) before it opens it. Electron's `autoUpdater` replaces the app. It takes only an app with a signature of the same developer, so the app does not compare a SHA-256 of its own, which would come from the same place as the file. An app that you packed yourself has no such signature, so it cannot replace itself. After a download that failed, Settings also opens the page of that version, and the app tries it again only at its next start or when the person looks.
+- **Outside the Applications folder, and on Linux,** the app only says that there is a newer version, and opens its page in the browser.
+- **An older version** in the list is no update, so a release that is taken back changes nothing for those who have it. macOS also refuses an app that is older than the one it would replace, whatever the list says.
+
+To try it from the source, name a list of your own: `bun run --cwd apps/desktop dev --versions=http://127.0.0.1:8000/releases.json`. `package/release.mjs` shows what is in it.
+
+### For a release
+
+After the tag and before the release of that tag is published, on `main`:
+
+```sh
+gh workflow run desktop-release.yml -f tag=v0.4.0
+```
+
+It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, and leaves a draft of the release with the files, their SHA-256, the list for [updates](#updates) and the section of the changelog. If a test fails on one of them, there is no draft. A second run replaces the files of the draft and keeps its notes. It never touches a release that is published.
+
+Only a person can publish the draft. Do not do that yet: the app is not signed for macOS, so a Mac refuses to open it, and the notes begin with that. The workflow uses no secrets.
+
+On macOS it does not run `sign-in.test.mts`, which needs Docker. Run that on a Mac yourself, on the commit of the tag.
 
 ## The keeper of the database
 
@@ -207,6 +252,7 @@ bun run --cwd apps/desktop dev -- --local-parts=parts/dist/local
 - **In Settings** it has a part of its own: how it is and since when, "Restart", the log, and the data folder with what it takes and what is free on its disk.
 - **Opening at login** is a switch there, on macOS only, and it is off until a person turns it on. Turning it on needs a library, turning it off does not. The app then starts the library without a window, also if a server was on the screen last. If the library does not start or stops for good while there is no window, the window comes up and says why. It is a login item of the system, so macOS can ask for an approval, and it works reliably only in a signed and notarised app.
 - **States.** `starting`, `running` and `stopped`, with a reason: the disk is full, another copy of the app has the library open, a newer version has used it, a part of the app is missing or damaged, or something else, which the log explains. After a failure the app starts everything again, up to three times and after longer pauses. It does not when another try would end the same way. A library that is in use can belong to this app's last run, which may still be ending, so the app waits up to 30 seconds for that one.
+- **Before an update.** `opened-by.json` in the library says which version opened it last. Before another one opens it, the app copies the database to `database-18.before-update`, and removes the copy as soon as the library is open. On a Mac's own disk (APFS) the copy shares its bytes with the database and takes no space: 775 MB took 0 MB and half a second. On most Linux disks (ext4) it is a full copy: the same database took its whole size and about 2 seconds. If there is too little space for that, or the copy fails for another reason, the app says so, and the person can open the library without one. There is no way back then. The copy counts only once `opened-by.json` says that it is whole, and it loses its name before it is removed, so half a copy never comes back. If nobody can read that file, the copy that is there stays. A library that no version has opened yet has nothing to copy. A database whose folder or `pg_wal` is a link to another place gets no copy, and the app says that. If the new version cannot open the library, the screen offers to put the copy back, and names the version that can open it. Nothing that the person made is lost then, because the copy is from after their last change.
 - **Quitting** closes the window at once, stops the server and then the database, and waits 15 seconds at most. A server that hangs is killed after 6 seconds. The database goes on ending without the app if it needs longer, and then the keeper uses force. The log says when a stop was not clean.
 - **The address** is a name of its own under `reslope.localhost` with a port that is kept, so the browser storage stays. Another program can have the port, and then the app takes a new one and keeps that. The app makes Chromium look for these names only at 127.0.0.1, because another program could answer at `::1`.
 - **The session.** The server's proof goes from its pipe into a browser session that only the library has, and nowhere else. From the moment when the library's server ends or is asked to end, nothing is sent to its address, because another program can have the port. After a crash the system tells the app a moment later, and a request in that moment can still leave. The next start ends the session that such a request shows.

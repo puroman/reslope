@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactElement, type ReactNode } f
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
-import { DataProvider, useData, type Appearance, type Data, type Library as Shown, type Problem } from "@/data";
+import { DataProvider, useData, type Appearance, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { library, sampleData, servers, studio, team } from "@/samples/data";
@@ -12,6 +12,7 @@ import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
+import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
@@ -49,6 +50,13 @@ const two = { accounts: { libraries: [team, studio], current: team } };
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
 
 const never = new Promise<never>(() => {});
+/** `scripts/shots.mjs` serves the page. */
+const served = "http://127.0.0.1:47811/api/preview/sample/";
+const report = (version?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" version={version} onBack={() => {}} onLeave={() => {}} />;
+const artifact = report();
+const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
+const preview = (url: string): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
+
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
@@ -107,14 +115,21 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-none": { screen: <Current searchFor="inventory" />, tap: [search, "No results for “inventory”"] },
   // Short, so that the end is on the screen.
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
-  "reader-controls": { screen: <Reader dark={false} /> },
-  "reader-controls-over-dark": { screen: <Reader dark /> },
-  "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
-  "reader-versions": { screen: <Reader sheet="versions" /> },
+  "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls", "Back"] },
+  "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls", "Back"] },
+  "reader-official": { screen: report("v3"), data: preview(served), tap: ["Q3 revenue review", "Official · v3. Versions"] },
+  "reader-older": { screen: report("v2"), data: preview(served), tap: ["Q3 revenue review", "Older · v2. Versions"] },
+  "reader-versions": { screen: report("v3"), data: preview(served), tap: ["Official · v3. Versions", "Version 4, You, 2 hours ago"] },
+  "reader-versions-noanswer": { screen: report("v3"), data: { ...preview(served), readVersions: async () => ({ ok: false, reason: "unreachable" }) }, tap: ["Show controls", "More"] },
   // Without an address there is no page to show either.
   "reader-stopped": { screen: <ArtifactView address="" page="" onLink={() => {}} onFail={() => {}} /> },
-  // `scripts/shots.mjs` serves the page.
-  "reader-dialog": { screen: <ArtifactView address="http://127.0.0.1:47811/api/preview/sample/" page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
+  // A tap on the page does nothing here. The picture waits for the button then.
+  "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Show controls"] },
+  "reader-missing": unopened("missing"),
+  "reader-unreachable": unopened("unreachable"),
+  "reader-problem": unopened("problem"),
+  "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
+  "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "comments-list": { screen: <Reader sheet="half" /> },
   "comments-full": { screen: <Reader sheet="full" /> },
   "header-and-icons": { screen: <HeaderAndIcons /> },
@@ -146,10 +161,11 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
+  const [controlsPlace, setControlsPlace] = useState(sampleData.controlsPlace);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

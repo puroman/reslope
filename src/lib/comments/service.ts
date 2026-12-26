@@ -28,6 +28,7 @@ import { detachMainLink } from "@/lib/main-link";
 import type { Session, Site } from "@/lib/types";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { describeCommentPermissions } from "./permissions";
+import { auditor } from "@/lib/token-powers";
 import { fail } from "./store";
 import { storedCommentSettings } from "./access";
 import type { DiscussionViewer, Query } from "@/lib/discussions/model";
@@ -75,15 +76,15 @@ export async function listAggregate(
 }
 
 export async function createComment(request: Request, slug: string, input: CreateCommentInput) {
-  const site = await commentSite(slug);
   const session = await preflightWrite(request);
+  const site = await commentSite(slug);
   await assertCanCreate(discussionViewer(request, site, session), input.scope);
   const version = await getVersion(input.scope.versionId);
   if (!version || version.siteId !== site.id) return fail(400, "Comment file not found");
   // Reading the artifact is slow, so it happens before the transaction and not at all for a repeat.
   const [repeat] = await rbacQuery(
     "SELECT id FROM comment_messages WHERE author_user_id=$1 AND client_request_id=$2", [session.userId, input.clientRequestId]);
-  const evidence = repeat ? null : await prepareCommentEvidence(site, version, input.anchor);
+  const evidence = repeat ? null : await prepareCommentEvidence(site, version, input.anchor, input.uniqueQuote);
   const { id, replayed } = await write(request, slug, (q, writer) => createThread(q, writer, input, evidence), thread => thread.id);
   if (!replayed) captureComment("comment_created", request, session, site, id, input);
   return { detail: await getCommentDetail(request, slug, id), replayed };
@@ -127,7 +128,7 @@ export async function commentSettings(request: Request, slug: string, input?: Co
     if (!(input ? permissions.canManageSettings : permissions.canAggregate)) return fail(404, "Settings not found");
     if (input) {
       const { mainPolicy } = input;
-      await detachMainLink(q, site, { comments: mainPolicy !== "off" });
+      await detachMainLink(q, site, { comments: mainPolicy !== "off" }, auditor(session));
       await q(`INSERT INTO site_comment_settings(site_id,main_policy,updated_by,updated_at) VALUES($1,$2,$3,$4)
         ON CONFLICT(site_id) DO UPDATE SET main_policy=excluded.main_policy,
         updated_by=excluded.updated_by,updated_at=excluded.updated_at`, [site.id, mainPolicy, session!.userId, Date.now()]);

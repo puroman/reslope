@@ -6,11 +6,11 @@ import { openScreen } from "./fixtures/screen";
 type Call = { method: string; path: string; share?: string; body?: unknown };
 type Reply = { status?: number; body?: unknown; opened?: Promise<void> };
 
-describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices in the browser", () => {
+describe.skipIf(!process.env.E2E_CHROME)("Following and notices in the browser", () => {
   const calls: Call[] = [], replies = new Map<string, Reply[]>();
   let screen: Awaited<ReturnType<typeof openScreen>>, page: Page;
-  const FOLLOW = "GET subscription", SAVE = "POST subscription", VERSIONS = "GET result", LINK = "PATCH result";
-  const answers: Record<string, unknown> = { [FOLLOW]: { following: false }, [LINK]: {}, [VERSIONS]: { versions: [{ id: "v3", number: 3 }, { id: "v2", number: 2 }] } };
+  const FOLLOW = "GET subscription", SAVE = "POST subscription";
+  const answers: Record<string, unknown> = { [FOLLOW]: { following: false } };
   /** Decides the next answer to a request; without one the usual answer is sent. */
   const next = (call: string, reply: Reply) => { replies.set(call, [...replies.get(call) ?? [], reply]); };
   const held = (call: string, body?: unknown) => { let open = () => {}; next(call, { body, opened: new Promise(resolve => { open = resolve; }) }); return () => open(); };
@@ -117,58 +117,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
     });
   });
 
-  describe("Linked versions", () => {
-    const options = () => page.$$eval(".comment-result option", nodes => nodes.map(node => node.textContent));
-    const chosen = () => page.$eval(".comment-result select", node => (node as HTMLSelectElement).selectedOptions[0]?.textContent);
-
-    it("asks for the versions only when opened, and again when the reader comes back", async () => {
-      await visit();
-      await page.waitForSelector(".comment-result-open");
-      expect(count(VERSIONS)).toBe(0);
-      await page.click(".comment-result-open");
-      await expect.poll(options).toEqual(["No linked version", "v3", "v2"]);
-      const stale = held(VERSIONS, { versions: [{ id: "v1", number: 1 }] });
-      const before = count(VERSIONS);
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect.poll(() => count(VERSIONS)).toBe(before + 1);
-      next(VERSIONS, { body: { versions: [{ id: "v4", number: 4 }] } });
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect.poll(options).toEqual(["No linked version", "v4"]);
-      stale();
-      await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 150)));
-      expect(await options()).toEqual(["No linked version", "v4"]);
-    });
-
-    it("links a version against the revision on screen, and reports a refusal", async () => {
-      await visit();
-      await page.click(".comment-result-open");
-      await expect.poll(options).toContain("v2");
-      await page.select(".comment-result select", "v2");
-      await expect.poll(() => calls.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/artifacts/demo/comments/t1/result", share: "share", body: { versionId: "v2", expectedRevision: 7 } });
-      expect(await text("output")).toBe("0");
-      next(LINK, { status: 409 });
-      await page.waitForSelector(".comment-result", { hidden: true });
-      await page.click(".comment-result-open");
-      await expect.poll(options).toContain("v3");
-      await page.select(".comment-result select", "v3");
-      await settled("output", "1");
-    });
-
-    it("names the linked version, also in the choice while the others load", async () => {
-      await visit("linked");
-      await page.waitForSelector(".comment-result-open");
-      expect(await text(".comment-result-linked")).toBe("Answered in v3 · Agent");
-      const release = [held(VERSIONS), held(VERSIONS)];
-      await page.click(".comment-result-open");
-      await expect.poll(() => count(VERSIONS)).toBeGreaterThan(0);
-      expect(await chosen()).toBe("v3");
-      for (const open of release) open();
-      await expect.poll(options).toEqual(["No linked version", "v3", "v2"]);
-      await page.select(".comment-result select", "");
-      await expect.poll(() => calls.at(-1)!.body).toEqual({ versionId: null, expectedRevision: 7 });
-    });
-  });
-
   describe("Notices", () => {
     it("takes a success away by itself and keeps a failure until it is dismissed", async () => {
       await visit();
@@ -207,15 +155,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
       await visit();
       await page.waitForSelector(".discussion-follow button:not(:disabled)");
       await shot("closed");
-      await visit("linked");
+      await visit();
       await page.click(".discussion-follow button");
       await page.waitForSelector('.discussion-follow button[aria-pressed="true"]:not(:disabled)');
-      await page.click(".comment-result-open");
-      await page.waitForFunction(() => document.querySelectorAll(".comment-result option").length === 3);
-      await page.keyboard.press("Escape");
-      await page.waitForSelector(".comment-result", { hidden: true });
       await page.click("#succeed");
-      await shot("linked-success");
+      await shot("success");
       await visit();
       await page.waitForSelector(".discussion-follow button:not(:disabled)");
       next(SAVE, { status: 503 });

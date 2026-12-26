@@ -10,6 +10,7 @@ import { isGuestUser } from "@/lib/guest";
 import { followedSharing, setMainLink } from "@/lib/main-link";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { changeScope, countExcluded, moveSites, readScope, sitesInScope, type ScopeContext } from "@/lib/sharing/scopes";
+import { auditor } from "@/lib/token-powers";
 import type { Session } from "@/lib/types";
 
 const changeSchema = z.object({
@@ -25,7 +26,7 @@ const contextFor = (request: Request, q: RbacQuery, session: Session): ScopeCont
   followed: (site, moved) => followedSharing(q, site, moved),
   assertMayShare: async site => { await requirePermission(request, site, "site.sharing.manage", session, false); },
   mayRead: readableTo(request, session),
-  setMainLink: (site, policy, origin) => setMainLink(q, site, policy, origin, session.userId),
+  setMainLink: (site, policy, origin) => setMainLink(q, site, policy, origin, auditor(session)),
 });
 
 export async function getScope(request: Request, folderId: string | null): Promise<ScopeSettings> {
@@ -70,7 +71,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const { folderId, ...change } = z.object({ folderId: z.string().nullable() }).passthrough().parse(await request.json());
+    const { folderId, ...change } = z.object({ folderId: z.string().min(1).nullable() }).passthrough().parse(await request.json());
     return privateJson(await scopeChange(request, folderId, change));
   } catch (error) {
     return errorResponse(error);

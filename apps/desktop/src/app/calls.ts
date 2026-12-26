@@ -1,8 +1,9 @@
 import type { Problem } from "../servers/check";
-import type { LocalState } from "../local/watch";
+import type { Choice, LocalState } from "../local/watch";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
 import type { Unread } from "../unread";
+import type { Updates } from "../updates";
 
 export type Screen = "add" | "servers" | "sign-in";
 /** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, or no screen. */
@@ -42,6 +43,8 @@ export interface State {
   mac: boolean;
   /** How the library on this computer is, if the app has one. */
   here?: Exclude<LocalState, { is: "running" }> | { is: "running"; since: number };
+  /** What the app knows about newer versions of itself. Missing where nothing can look for them. */
+  updates?: Updates;
   /** The name of the password store on Linux. */
   keychain?: string;
 }
@@ -69,7 +72,16 @@ export interface Calls {
   library(): Promise<LibraryFacts | null>;
   /** Starts the library on this computer again, also while it runs. */
   restart(): Promise<void>;
+  /** The same with what the person has chosen about the copy of its database from before an update. */
+  startWith(choice: Choice): Promise<void>;
+  /** Opens the page with the version of the app that made the copy, in the browser. */
+  getVersionBefore(): Promise<void>;
   showFolder(): Promise<void>;
+  /** Whether the app looks for a newer version by itself. */
+  lookByItself(on: boolean): Promise<void>;
+  lookForUpdate(): Promise<void>;
+  /** Restarts the app with the version that it has downloaded, or opens the page of the version that it has found or could not download. */
+  getUpdate(): Promise<void>;
   openAtLogin(on: boolean): Promise<void>;
   /** Opens the system's own settings for what starts with it. */
   approveLogin(): Promise<void>;
@@ -102,7 +114,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
-  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], showFolder: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

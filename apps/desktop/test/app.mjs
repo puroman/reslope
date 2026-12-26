@@ -4,7 +4,7 @@ import { existsSync, promises, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
 
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
@@ -38,6 +38,14 @@ BaseWindow.prototype.show = function () {
 let login = "not-registered";
 app.getLoginItemSettings = () => ({ status: login, openAtLogin: login === "enabled", wasOpenedAtLogin: process.argv.includes("--at-login") });
 app.setLoginItemSettings = ({ openAtLogin }) => { login = !openAtLogin ? "not-registered" : process.argv.includes("--wants-approval") ? "requires-approval" : process.argv.includes("--refuses-login") ? login : "enabled"; };
+/** macOS replaces only an app that a developer has signed, so nothing is downloaded or installed here. The test says what comes of it with the action "updater". */
+app.isInApplicationsFolder = () => !process.argv.includes("--from-downloads");
+autoUpdater.setFeedURL = options => note("list", { options });
+autoUpdater.checkForUpdates = () => note("downloads");
+autoUpdater.quitAndInstall = () => {
+  process.send({ installs: BaseWindow.getAllWindows().length });
+  app.quit();
+};
 /** The free space of the disk is another one at each look, as it can be on a busy computer. */
 let looks = 0;
 promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
@@ -121,6 +129,8 @@ const views = [], sessions = [];
 const spoken = [];
 /** With this, the first answer about the state arrives after the next message about it, as can happen when the page is busy. */
 let late = process.argv.includes("--late-answer"), messages = 0;
+/** The messages about the state that the app's own view gets only after the next message about something else. */
+let missed = null;
 app.on("web-contents-created", (_event, contents) => {
   // Pages in a transparent window still count as visible. Nobody at this computer has to see it.
   if (process.platform === "darwin" && !views.length) {
@@ -128,6 +138,8 @@ app.on("web-contents-created", (_event, contents) => {
     window.setOpacity(0);
     window.setIgnoreMouseEvents(true);
   }
+  // In the first moment, while the app's own page still loads.
+  if (process.argv.includes("--quit-at-once") && !views.length) contents.once("did-start-loading", () => app.quit());
   const { handle } = contents.ipc, { send } = contents;
   contents.ipc.handle = (name, answer) => handle.call(contents.ipc, name, async (event, ...values) => {
     const result = await answer(event, ...values);
@@ -142,7 +154,11 @@ app.on("web-contents-created", (_event, contents) => {
   contents.send = (...values) => {
     if (values[0] === "state") messages++;
     spoken.push(JSON.stringify(values));
+    if (missed && values[0] === "state") return void missed.push(values);
     send.apply(contents, values);
+    const later = missed ?? [];
+    missed = null;
+    for (const values of later) send.apply(contents, values);
   };
   const view = views.push(contents) - 1;
   sessions.push(contents.session);
@@ -174,13 +190,22 @@ const actions = {
       await input.sendCommand("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
     }
   },
+  /** Asks the app's own view for a screen, as the app does it. */
+  show: screen => views[0].send("show", screen),
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
   /** What each menu offers: its items with a tick, those that are off, and their keys. */
   menus: () => Object.fromEntries(Menu.getApplicationMenu().items.map(({ label, role, submenu }) => [role ?? label, submenu.items.filter(({ type }) => type !== "separator")
     .map(({ label, role, enabled, checked, accelerator }) => [label || role, enabled ? "" : "off", checked ? "ticked" : "", accelerator ?? ""].filter(Boolean).join(" "))])),
+  /** Whether the app's own page and its menu bar are there. Before its load begins, a page is not loading either. */
+  ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
+  updater: (event, text) => {
+    // As macOS's updater does, so that Electron no longer quits for this signal.
+    if (event === "update-downloaded") process.on("SIGTERM", () => {});
+    autoUpdater.emit(event, text && new Error(text));
+  },
   /** File > Close window. On macOS the system does what the item says, so this is its method. */
   shut: () => { BaseWindow.getAllWindows()[0].close(); },
   /** From now on the window says that it fills the screen, until the app ends that. A real change would show on the screen of the person at this computer. */
@@ -218,7 +243,20 @@ const actions = {
   reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
   prepared: () => prepared,
   unreadAsked: () => unreadAsked,
-  /** Goes one page back and, some time later, forward again. By place, because Chromium passes over pages that no person has clicked in. */
+  /** Chooses Back and, some time later, Forward: in the menu, or with the buttons at the side of a mouse. */
+  async pressBackAndForward(view, ms, mouse) {
+    const input = views[view].debugger;
+    if (mouse && !input.isAttached()) input.attach();
+    const press = (label, button) => {
+      if (!mouse) return actions.menu("View", label);
+      // Chromium does not always answer when the page changes meanwhile.
+      for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x: 5, y: 5, button, clickCount: 1 }).catch(() => {});
+    };
+    press("Back", "back");
+    await new Promise(done => setTimeout(done, ms));
+    press("Forward", "forward");
+  },
+  /** Goes one page back and, some time later, forward again. Past the app, as a script of a page could. By place, because Chromium passes over pages that no person has clicked in. */
   backAndForward: (view, ms) => {
     const history = views[view].navigationHistory, place = history.getActiveIndex();
     let arrived = false;
@@ -245,6 +283,11 @@ const actions = {
   preload: view => views[view]._getPreloadScript()?.filePath ?? null,
   /** Sends the app's own view the message that the main process sends when something changed. */
   sendState: state => views[0].send("state", state),
+  /** The same with one that is not true any more, as when the main process is still busy with what has changed. */
+  sendOldState: state => {
+    actions.sendState(state);
+    missed = [];
+  },
   async crash(view) {
     const gone = once(views[view], "render-process-gone");
     process.kill(views[view].getOSProcessId(), "SIGKILL");

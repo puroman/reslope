@@ -6,9 +6,9 @@ import { hostname } from "node:os";
 import { InvalidArgumentError } from "commander";
 import { keepPowers, type Forgotten, type Selection } from "./accounts.js";
 import type { Session } from "./cli.js";
-import type { DeviceApproval, DeviceStart, Me, ReslopeClient } from "./client.js";
+import { NOT_ADMITTED, type DeviceApproval, type DeviceStart, type Me, type ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { approval, tokensPage, type Ask } from "./login.js";
+import { approval, interruptible, tokensPage, type Ask } from "./login.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
@@ -70,7 +70,9 @@ export async function ending<T>(session: Session, work: (gone: Forgotten[]) => P
 }
 
 /** Waits until `person` has approved, and hands the new token to `keep`. If anything fails from then on, the token is ended on the server. */
-export async function approved<T>({ make, context, err }: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) {
+export const approved = <T>(session: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) =>
+  interruptible(session, c.baseUrl, () => approve(session, c, start, person, keep));
+async function approve<T>({ make, context, err }: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) {
   const reply = await approval(c, start, { onPoll: () => err(".") }), fresh = make(c.baseUrl, reply.token).setContext(context());
   try {
     const me = await fresh.me(), { user } = me;
@@ -95,7 +97,7 @@ export async function allowPowers(session: Session, words: Power[], ask: Ask) {
   const features = await c.features();
   if (!features.includes("token-scopes"))
     throw new CliError(t("{base} cannot give extra powers: its version is too old. Until it is updated, only its operator token administers it from the command line.", { base: baseUrl }), EXIT.failed, { code: "not_supported" });
-  const { user: person } = await client(token).me().catch(error => { throw answer(error)?.status === 401 ? signInFirst(error) : error; });
+  const { user: person } = await client(token).me().catch(error => { const { status, code } = answer(error) ?? {}; throw status === 401 && code !== NOT_ADMITTED ? signInFirst(error) : error; });
   if (!person) throw signInFirst();
 
   // An older server refuses the whole request for a word that it does not know.

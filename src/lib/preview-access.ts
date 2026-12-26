@@ -4,7 +4,7 @@ import { decideVersions, isLive, linkDenial, type AccessFacts } from "@/lib/acce
 import { isAdminUser, resolveAdmin } from "@/lib/admin";
 import { anonIdFromRequest } from "@/lib/anon";
 import { isAdmin } from "@/lib/auth";
-import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { sessionIsCurrent } from "@/lib/authorized-commit";
 import { resolveAuthority, resolveViewer } from "@/lib/authz";
 import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
@@ -25,6 +25,7 @@ import { policy } from "@/lib/settings";
 import { canReadVersion, linkVisitor, readableVersionFilter, readAccess, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
 import { mainSharingActive, mainSharingRole } from "@/lib/main-link";
 import { thumbnailCaptureCurrent } from "@/lib/thumbnail-grant";
+import { auditor } from "@/lib/token-powers";
 import type { ShareRow, Site } from "@/lib/types";
 import { readerVersionAllowed } from "@/lib/version-access";
 
@@ -33,6 +34,7 @@ export interface PreviewAccess {
   /** Null when the version is open to everyone, so its files keep addresses that caches can share. */
   key: string | null;
   readerBinding?: string;
+  forApp?: true;
   sessionId?: string;
   thumbnailRenderer?: true;
 }
@@ -85,7 +87,6 @@ async function currentFacts(site: Site, grant: PreviewGrant): Promise<AccessFact
   };
 }
 
-const signedInStill = (id: string, userId: string) => assertSessionCurrent(rbacQuery, { id, userId }).then(() => true, () => false);
 const openToAll = async (site: Site) => !site.takenDownAt && site.visibility !== "private" && await mainSharingActive(site);
 
 async function stillOpens(request: Request, site: Site, grant: PreviewGrant): Promise<boolean> {
@@ -95,7 +96,7 @@ async function stillOpens(request: Request, site: Site, grant: PreviewGrant): Pr
     return await openToAll(site) && await openToAll(projected) && readerVersionAllowed(projected, versionId) &&
       await publicationPolicy.allowsVersion(projected, versionId) && await canReadVersion(request, projected, versionId);
   }
-  if (userId && !(grant.sessionId && await signedInStill(grant.sessionId, userId))) return false;
+  if (userId && !(grant.sessionId && await sessionIsCurrent(rbacQuery, { id: grant.sessionId, userId }))) return false;
   if (grant.receiptShareId && !(userId && await receiptShare(site, versionId, userId, grant.receiptShareId))) return false;
   const facts = await currentFacts(site, grant);
   return facts !== null && (await decideVersions(site, facts))(versionId);
@@ -104,18 +105,18 @@ async function stillOpens(request: Request, site: Site, grant: PreviewGrant): Pr
 async function reopen(request: Request, site: Site, key: string, sameSession: boolean): Promise<PreviewAccess | null> {
   const grant = await readScopedPreviewKey(key, site);
   if (!grant) return null;
-  const { versionId, readerBinding, sessionId } = grant, asked = new URL(request.url).searchParams.get("v");
+  const { versionId, readerBinding, forApp, sessionId } = grant, asked = new URL(request.url).searchParams.get("v");
   if ((asked && asked !== versionId) || (await getVersion(versionId))?.siteId !== site.id) return null;
   if (sameSession) {
     const session = await resolveSession(request);
     if (!session || session.id !== sessionId || session.userId !== grant.userId) return null;
   }
   if (grant.renderer) return !sameSession && await thumbnailCaptureCurrent(site, versionId) ? { versionId, key, readerBinding, thumbnailRenderer: true } : null;
-  return await stillOpens(request, site, grant) ? { versionId, key, readerBinding, sessionId } : null;
+  return await stillOpens(request, site, grant) ? { versionId, key, readerBinding, forApp, sessionId } : null;
 }
 
 /** With a key, checks that it still opens. Without one, decides from the request and issues a key if the files need it. */
-export async function authorizePreview(request: Request, stored: Site, key: string | null, sameSession = false, readerBinding?: string): Promise<PreviewAccess | null> {
+export async function authorizePreview(request: Request, stored: Site, key: string | null, sameSession = false, readerBinding?: string, forApp?: true): Promise<PreviewAccess | null> {
   if (stored.deletedAt || !await tenantActive(stored.tenantId)) return null;
   if (key) return reopen(request, stored, key, sameSession);
 
@@ -127,14 +128,14 @@ export async function authorizePreview(request: Request, stored: Site, key: stri
   const receipt = direct || shareTokenFromRequest(request) ? null : await sessionReceiptShare(site, versionId, session);
   if (!direct && !receipt) return null;
 
-  const nobody = { versionId, readerBinding, shareId: null, userId: null, anonOwnerHash: null, fingerprint: "" };
+  const nobody = { versionId, readerBinding, forApp, shareId: null, userId: null, anonOwnerHash: null, fingerprint: "" };
   if (!version.packageMeta && !link && versionId === site.currentVersionId && await openToAll(site) && await publicationPolicy.allowsVersion(site, versionId)) {
     return { versionId, readerBinding, key: readerBinding ? await mintScopedPreviewKey(site, { ...nobody, publicReader: true }) : null };
   }
   const access = await readAccess(request, site, session);
   const management = await managementRole(request, site, session) ?? (await resolveAdmin(request, session) ? "platform-admin" : null);
   if (management && access !== "admin") {
-    await recordRbacAudit(rbacQuery, site.tenantId, session?.userId ?? null, "site.read", site.id, managementReason(request) ?? "Administrative preview");
+    await recordRbacAudit(rbacQuery, site.tenantId, auditor(session), "site.read", site.id, managementReason(request) ?? "Administrative preview");
   }
   const { source } = await resolveAuthority(resolveViewer(request, session), site), anonId = anonIdFromRequest(request);
   const share = link && readerVersionAllowed(site, versionId, link.versionId) ? link : receipt;

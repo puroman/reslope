@@ -1,3 +1,4 @@
+import { zipSync } from "fflate";
 import { expect, it, vi } from "vitest";
 import { disableUser } from "@/lib/admin";
 import * as teams from "@/lib/application/account/organisations";
@@ -415,5 +416,54 @@ it("nothing changes when the server's log cannot be written", async () => {
     vi.spyOn(logs, "insertAdminLog").mockRejectedValueOnce(new Error("Log offline"));
     expect((await send({ ...operator, origin }, method, path, data)).status, method + " " + path).toBe(500);
     expect(await state(), method + " " + path).toEqual(before);
+  }
+});
+
+it.each(["the operator token", "nobody signed in"])("refuses a workspace that is chosen with %s, and publishes nothing", async who => {
+  vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+  const page = { mode: "paste", title: "Report " + createId("t"), html: "<p>1</p>" };
+  const send = (path: string, data: unknown, tenant?: string) => app.request(origin + "/api/v1/artifacts" + path, {
+    method: "POST", body: JSON.stringify(data),
+    headers: { "content-type": "application/json", ...(who === "the operator token" ? operator : { origin }), ...(tenant && { "x-artifact-tenant": tenant }) },
+  });
+  const { slug } = await (await send("", page)).json();
+  await rbacQuery("UPDATE sites SET visibility='unlisted' WHERE slug=$1", [slug]);
+  const count = async () => (await rbacQuery("SELECT id FROM sites WHERE title LIKE $1", [page.title + "%"])).length;
+  expect(await count()).toBe(1);
+  for (const [path, data] of [["", page], [`/${slug}/fork`, {}]] as const) {
+    const before = await count(), refused = await send(path, data, "init");
+    expect(refused.status, path).toBe(403);
+    expect((await refused.json()).error).toContain("Leave the workspace out");
+    expect(await count()).toBe(before);
+    expect((await send(path, data, "anonymous")).status, path + " in no workspace").toBeLessThan(300);
+    expect(await count()).toBe(before + 1);
+  }
+});
+
+it.each([
+  ["files", "index.html", false], ["a ZIP that is unpacked at once", "site.zip", true], ["files, by one publish request", "index.html", true],
+])("finishes an upload only in the workspace it was started for: %s", async (_, file, once) => {
+  vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+  const { author, team } = await moveAuthor(), token = await personalToken(author.id);
+  const send = (method: string, path: string, body: BodyInit, tenant?: string) => app.request(origin + "/api/v1/" + path, {
+    method, body, headers: { ...token, "content-type": method === "PUT" ? "application/octet-stream" : "application/json", ...(tenant && { "x-artifact-tenant": tenant }) },
+  });
+  const page = Buffer.from("<h1>Observations</h1>"), bytes = Buffer.from(file.endsWith(".zip") ? zipSync({ "index.html": page }) : page);
+  const start = async (tenant?: string) => {
+    const { versionId } = await (await send("POST", "uploads", "{}", tenant)).json();
+    expect((await send("PUT", `uploads/${versionId}/files/${file}`, bytes)).status).toBe(200);
+    return (named?: string) => once
+      ? send("POST", "publications", JSON.stringify({ upload_id: versionId, title: "Observations" }), named)
+      : send("POST", `uploads/${versionId}/commit`, JSON.stringify({ title: "Observations" }), named);
+  };
+  for (const [begun, other] of [["init", team], [undefined, "init"]] as const) for (const same of [begun ?? team, undefined]) {
+    const finish = await start(begun), before = await rbacQuery("SELECT id FROM sites");
+    const refused = await finish(other);
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toContain("started for another workspace");
+    expect(await rbacQuery("SELECT id FROM sites")).toHaveLength(before.length);
+    const done = await finish(same);
+    expect(done.status).toBeLessThan(300);
+    expect(await rbacQuery("SELECT tenant_id FROM sites WHERE slug=$1", [(await done.json()).slug])).toEqual([{ tenant_id: begun ?? team }]);
   }
 });

@@ -1,7 +1,7 @@
 // Part of the sharing access check, not of the inbox: a receipt lets someone who opened a
 // share link return without its token. Sharing calls it unbound, so it binds the database here.
 import { linkDenial } from "@/lib/access";
-import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { sessionIsCurrent } from "@/lib/authorized-commit";
 import { ensureSpace } from "@/lib/comments/store";
 import { safeEqual } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
@@ -54,7 +54,15 @@ export async function receiptShare(site: Site, versionId: string, userId: string
 }
 
 export async function sessionReceiptShare(site: Site, versionId: string, session: Session | null, shareId?: string) {
-  if (!session) return null;
-  await assertSessionCurrent(rbacQuery, session);
+  if (!session || !await sessionIsCurrent(rbacQuery, session)) return null;
   return receiptShare(site, versionId, session.userId, shareId);
+}
+
+/** Whether a link this person once wrote through still lets them back in, to any version. */
+export async function returnsByLink(site: Site, session: Session | null): Promise<boolean> {
+  if (!session) return false;
+  const spaces = await rbacQuery(`SELECT DISTINCT sp.version_id FROM share_access_receipts r JOIN comment_spaces sp ON sp.id=r.space_id
+    WHERE r.user_id=$1 AND sp.site_id=$2`, [session.userId, site.id]);
+  for (const { version_id } of spaces) if (await sessionReceiptShare(site, String(version_id), session)) return true;
+  return false;
 }

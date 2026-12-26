@@ -2,15 +2,17 @@ import { errorResponse, json } from "@/lib/api-http";
 import { apiAuditContext, recordSiteAudit } from "@/lib/audit";
 import { AuthError, EditForbiddenError } from "@/lib/auth";
 import { assertSessionCurrent, currentSite } from "@/lib/authorized-commit";
-import { requirePermission } from "@/lib/authz";
+import { requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { rbacTransaction } from "@/lib/db";
 import { getUserByVerifiedEmail } from "@/lib/db-accounts";
 import { assertMayOwn } from "@/lib/guest";
 import { detachMainLink } from "@/lib/main-link";
 import { recordRbacAudit } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
+import { couldReadSite } from "@/lib/share";
 import { clearGoogleDocsOwnership } from "@/lib/site-connectors";
 import { getSiteView } from "@/lib/sites";
+import { auditor } from "@/lib/token-powers";
 import type { Session } from "@/lib/types";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -31,14 +33,15 @@ function transfer(request: Request, session: Session | null, id: string, ownerId
     if (!member) throw new EditForbiddenError("The new owner must be an active member of this tenant");
     await assertMayOwn(q, ownerId);
 
-    const record = (event: string, detail: string) => recordRbacAudit(q, site.tenantId, actor.userId, event, id, detail);
+    const by = { ...auditor(session), userId: actor.userId };
+    const record = (event: string, detail: string) => recordRbacAudit(q, site.tenantId, by, event, id, detail);
     if (site.ownerId !== ownerId) {
       for (const name of await clearGoogleDocsOwnership(q, id)) {
         await record("site.connector.google.disconnected", JSON.stringify({ name, reason: "owner_transfer" }));
       }
     }
     await q("UPDATE sites SET owner_id=$1,edit_token='',anon_owner_id=NULL,updated_at=$2 WHERE id=$3", [ownerId, Date.now(), id]);
-    await detachMainLink(q, { ...site, ownerId });
+    await detachMainLink(q, { ...site, ownerId }, {}, null);
     await record("site.owner.transfer", ownerId);
     return actor;
   });
@@ -50,9 +53,11 @@ export async function POST(request: Request, { params }: Context) {
     const view = await getSiteView((await params).slug);
     if (!view) return json({ error: "site not found" }, 404);
     const { site } = view;
-    if (!site.ownerId) throw new EditForbiddenError("Add anonymous sites to your account in Settings before transferring ownership");
     const session = await resolveSession(request);
-    await requirePermission(request, site, "site.owner.transfer", session, false);
+    if (!site.ownerId && await couldReadSite(request, site, session)) {
+      throw new EditForbiddenError("Add anonymous sites to your account in Settings before transferring ownership");
+    }
+    await requireVisiblePermission(request, site, "site.owner.transfer", undefined, session, false);
     const body = await request.json() as { email?: unknown } | null;
     const email = typeof body?.email === "string" && body.email.trim();
     if (!email) return json({ error: "email is required" }, 400);

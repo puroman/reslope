@@ -4,7 +4,8 @@ import { safeEqual, sha256hex } from "@/lib/crypto";
 import { oauthAccessTokenFromRequest, publishTokenFromRequest } from "@/lib/publish-token";
 import { policy } from "@/lib/settings";
 import { bearer } from "@/lib/sign-in/credentials";
-import { AuthError, rejectBearer } from "@/lib/sign-in/errors";
+import { AuthError, rejectBearer, TokenRejectedError } from "@/lib/sign-in/errors";
+import { judgeSignIn, signInRefusal, signInRules } from "@/lib/sign-in-policy";
 import type { Session } from "@/lib/types";
 
 export { AuthError, EditForbiddenError, InsufficientScopeError, TokenRejectedError } from "@/lib/sign-in/errors";
@@ -41,6 +42,13 @@ export async function assertTokenNotEnded(request: Request) {
   if (row?.expiresAt != null && row.revokedAt == null && row.expiresAt <= Date.now()) rejectBearer(true, "expired");
 }
 
+/** The token is good, but the sign-in rules leave its person out. Only the holder of the token gets this far, so it may be said. */
+async function assertAccountAdmitted(userId: string) {
+  const { getUser } = await import("@/lib/db-accounts");
+  if (judgeSignIn(await getUser(userId), signInRules()) === "refused")
+    throw new TokenRejectedError("token_not_admitted", "This server knows the token, but does not admit its account. " + signInRefusal());
+}
+
 export async function assertPresentedBearerAlive(request: Request, session: Session | null) {
   if (session) return;
   const access = oauthAccessTokenFromRequest(request);
@@ -48,12 +56,14 @@ export async function assertPresentedBearerAlive(request: Request, session: Sess
     const { issuerFor, acceptedOauthAudience } = await import("@/lib/bearer");
     const { connections } = await import("@/lib/connected-apps");
     const result = await connections.inspect(access, issuerFor(request), acceptedOauthAudience(request));
+    if (typeof result !== "string") await assertAccountAdmitted(result.userId);
     rejectBearer(false, typeof result === "string" ? result : "unknown");
   }
   const personal = publishTokenFromRequest(request);
   if (personal) {
     const { getPublishToken } = await import("@/lib/db-accounts");
     const row = await getPublishToken(sha256hex(personal));
+    if (row && row.revokedAt == null) await assertAccountAdmitted(row.userId);
     rejectBearer(true, row?.revokedAt != null ? "revoked" : "unknown");
   }
 }

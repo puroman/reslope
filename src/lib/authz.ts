@@ -17,7 +17,7 @@ import { accountSiteRole, managementRole, recordRbacAudit, tenantActive } from "
 import { authorityPermissions, databaseRoleAllows, everyoneRole } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
-import { canReadSite, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
+import { couldReadSite, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
 import { auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
@@ -114,12 +114,15 @@ export async function requirePermission(request: Request, site: Site, permission
   return { actor: resolveActor(viewer), viewer, ...authority };
 }
 
-export async function requireVisiblePermission(request: Request, site: Site, permission: Permission, notFound = "site not found") {
+/** Who may not even read the artifact gets the answer for an unknown address. */
+export async function requireVisiblePermission(
+  request: Request, site: Site, permission: Permission, notFound: string | Error = "site not found", session?: Session | null, audit = true,
+) {
   try {
-    return await requirePermission(request, site, permission);
+    return await requirePermission(request, site, permission, session, audit);
   } catch (error) {
-    if (error instanceof EditForbiddenError && !site.takenDownAt && !await canReadSite(request, site, undefined, false)) {
-      throw Object.assign(new Error(notFound), { statusCode: 404 });
+    if (error instanceof EditForbiddenError && !await couldReadSite(request, site, session)) {
+      throw typeof notFound === "string" ? Object.assign(new Error(notFound), { statusCode: 404 }) : notFound;
     }
     throw error;
   }

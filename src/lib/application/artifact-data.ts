@@ -33,13 +33,14 @@ import { BadRequestError, QuotaExceededError } from "@/lib/errors";
 import { isGuestUser } from "@/lib/guest";
 import { managementReason } from "@/lib/management-reason";
 import { publicationPolicy } from "@/lib/publication-policy";
-import { isTokenSession } from "@/lib/publish-token";
+import { isTokenSession, presentsToken } from "@/lib/publish-token";
 import { memberRole, recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
-import { checkRateLimit, clientKey, RateLimitError } from "@/lib/ratelimit";
+import { checkRateLimit, clientKey, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { csrfSafe, isSameOrigin } from "@/lib/session";
 import { canReadVersion, requestShareAccess } from "@/lib/share";
 import { editSite } from "@/lib/sites";
+import { auditor } from "@/lib/token-powers";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 type DataCode = "invalid_argument" | "conflict" | "quota_exceeded" | "resource_exhausted" |
@@ -73,7 +74,7 @@ export function respondArtifactDataError(error: unknown, canRead?: (path: string
     return privateJson({ error: "Data request exceeds 1 MiB.", code: "quota_exceeded" }, 413);
   }
   if (error instanceof TokenRejectedError) return errorResponse(error);
-  if (error instanceof RateLimitError) return privateJson({ error: error.message, code: "resource_exhausted" }, 429);
+  if (error instanceof RateLimitError) return withRetryAfter(privateJson({ error: error.message, code: "resource_exhausted" }, 429), error);
   console.error("[artifact data] request failed:", error);
   return privateJson({ error: "Artifact data is unavailable.", code: "unavailable" }, 503);
 }
@@ -186,8 +187,9 @@ function browserWritable({ session, access }: Admission) {
   return Boolean(session && !isTokenSession(session) && access.viewerId && access.level !== "view");
 }
 
-function pageWriteBinding({ session, site, servedVersionId, shareId }: Admission) {
-  return createHash("sha256").update(JSON.stringify([session?.id, site.id, servedVersionId, shareId])).digest("hex");
+/** For whom and where a page may write. It names the person, not the session: a page stays open when that is renewed. No secret. */
+function pageWriteBinding({ access, site, servedVersionId, shareId }: Admission) {
+  return createHash("sha256").update(JSON.stringify([access.viewerId, site.id, servedVersionId, shareId])).digest("hex");
 }
 
 function requirePageWrite(request: Request, admission: Admission) {
@@ -215,7 +217,7 @@ function accessPolicy(request: Request, admission: Admission, asLevel?: DataLeve
 
 async function auditManagement(request: Request, { site, management, session }: Admission, action: string) {
   const reason = managementReason(request);
-  if (management && reason) await recordRbacAudit(rbacQuery, site.tenantId, session?.userId ?? null, action, site.id, reason);
+  if (management && reason) await recordRbacAudit(rbacQuery, site.tenantId, auditor(session), action, site.id, reason);
 }
 
 function limitAnonymousRead(request: Request, admission: Admission) {
@@ -366,7 +368,7 @@ export const runtime = dataHandler(async (request, siteId) => {
       return privateJson({ connectors: status.connectors.filter(connector => names.has(connector.name)).map(connectorStatus) });
     }
     case "connector_run": {
-      if (!session || request.headers.has("authorization")) {
+      if (!session || presentsToken(request)) {
         throw new DataHttpError(403, "not_granted", "A browser sign-in is required to run connectors from the page.");
       }
       assertPageConnectorRun(admission, input.name, session.id);
@@ -547,12 +549,12 @@ export async function prepareArtifactDataExport(
   if (refreshed.cursorScope !== cursorScope) {
     throw new DataHttpError(503, "unavailable", "Data access changed during export. Retry the request.");
   }
-  const actorId = admission.session.userId;
+  const by = auditor(admission.session);
   const reason = managementReason(request) ?? "Data export";
   return {
     bytes, filename: `${admission.site.slug}-data.${format}`,
     contentType: format === "sqlite" ? "application/vnd.sqlite3" : "application/json",
-    audit: (q: RbacQuery) => recordRbacAudit(q, admission.site.tenantId, actorId, "site.data.export", siteId, reason),
+    audit: (q: RbacQuery) => recordRbacAudit(q, admission.site.tenantId, by, "site.data.export", siteId, reason),
   };
 }
 
@@ -613,7 +615,7 @@ export const restore = dataHandler(async (request, siteId) => {
       if (paths.some(path => !live.canWrite(path))) invalid("Data restore is not allowed by the write rules.");
       const generations = `Restored data generation ${generation} as ${nextGeneration}`;
       const reason = managementReason(request);
-      await recordRbacAudit(q, live.site.tenantId, live.session.userId, "site.data.restore", siteId,
+      await recordRbacAudit(q, live.site.tenantId, auditor(live.session), "site.data.restore", siteId,
         reason ? `${generations}. ${reason}` : generations);
     },
   });

@@ -20,6 +20,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { clearToken, configDir, hostKey, readStoredConfig, resolveBaseUrl, save, storedToken, writeStoredConfig, writeToken } from "./config.js";
 import { createConnections, type Account, type Connection, type SecretStore } from "./connections/index.js";
 import { server } from "./connections/server.js";
+import { decode } from "./connections/storage.js";
 import { oneLine, t } from "./i18n.js";
 
 export class AccountError extends Error { override name = "AccountError"; }
@@ -53,8 +54,13 @@ const secrets: SecretStore = {
   async write(id, secret) { save(secretFile(id), JSON.stringify(secret)); },
   async remove(id) { rmSync(secretFile(id), { force: true }); },
 };
+/** The shared code leaves out what is damaged, up to the whole list, and the next sign-in would save it like that. */
+function intact(raw: string | null) {
+  if (raw !== null && decode(raw).connections.length !== JSON.parse(raw)?.connections?.length) throw new Error("Damaged list");
+  return raw;
+}
 const book = () => createConnections({
-  secrets, store: { async read() { return read(listFile()); }, async write(json) { save(listFile(), json); } },
+  secrets, store: { read: async () => intact(read(listFile())), async write(json) { save(listFile(), json); } },
 });
 
 /** Two agents can run the command line at once, and the list is rewritten as a whole. */
@@ -94,8 +100,10 @@ function powersOf(row: Connection): Powers | null {
   return token && Array.isArray(scopes) && expiresAt! > Date.now() && userId && userId === row.account.subject ? { token, scopes, expiresAt: expiresAt! } : null;
 }
 const nameOf = (row: Connection, rows: Connection[]) => rows.filter(other => other.label === row.label).length > 1 ? row.id : row.label;
-/** No list, or one that cannot be read, leaves a call working from the old files. */
-const listed = () => book().list().catch(() => []);
+/** No list leaves a call working from the old files. One that cannot be read stops it: only the list says which address a token is for. */
+const listed = () => book().list().catch(() => {
+  throw new AccountError(t("The list of connections cannot be read, so no sign-in was used and nothing was sent: {file}. If a newer reslope wrote it, update this one. If it is damaged, move it away and run reslope login.", { file: listFile() }));
+});
 
 function ambiguous(what: string, found: Connection[], rows: Connection[]): never {
   throw new AccountError([
@@ -106,7 +114,7 @@ function ambiguous(what: string, found: Connection[], rows: Connection[]): never
 
 /** A name, or an account, server address or host that only one connection has. */
 async function find(reference: string) {
-  const rows = await book().list();
+  const rows = await listed();
   let found = rows.filter(row => row.label === reference || row.id === reference);
   const address = normalize(reference);
   if (!found.length) found = rows.filter(row =>
@@ -174,8 +182,11 @@ export async function select({ account, base, folder, stored, anonymous }: Reque
   return chosen(row);
 }
 
-export const loginServer = async (account?: string, base?: string) =>
-  account === undefined ? serverFor(base) : (await byName(account, base)).baseUrl;
+/** Looks at the list first, so that nobody approves a sign-in that could not be stored. */
+export async function loginServer(account?: string, base?: string) {
+  await listed();
+  return account === undefined ? serverFor(base) : (await byName(account, base)).baseUrl;
+}
 
 /**
  * The single `token` file of the first versions names no server. Creating the list settles it, and from then
@@ -187,7 +198,10 @@ function settleSingleToken() {
   rmSync(join(configDir(), "token"), { force: true });
 }
 
-/** Renews the connection of this account on this server, or adds one, and makes it current. Forgets extra powers of another or an unknown person. */
+/**
+ * Renews the connection of this account on this server, or adds one, and makes it current. Forgets extra powers of another or an unknown person.
+ * `earlier` is the everyday token that a renewed connection had: it still works on the server.
+ */
 async function keep(baseUrl: string, token: string, user: Account, gone: Forgotten[] = []) {
   // A server sends null for what it does not know.
   const account = { subject: user.subject || undefined, email: user.email || undefined };
@@ -197,6 +211,7 @@ async function keep(baseUrl: string, token: string, user: Account, gone: Forgott
   const same = ({ subject, email }: Account) => subject && account.subject ? subject === account.subject
     : !!email && email === account.email;
   let row = rows.find(row => row.baseUrl === baseUrl && same(row.account));
+  const earlier = row && await tokenOf(row);
   if (row) {
     await list.replaceTokens(row.id, { accessToken: token }, { ...account, email: account.email ?? row.account.email });
     if (!account.subject || storedPowers(row)?.userId !== account.subject) await forget(row.id, gone, true);
@@ -210,7 +225,7 @@ async function keep(baseUrl: string, token: string, user: Account, gone: Forgott
     row = await list.add({ baseUrl, account, label, allowInsecureHttp: true }, { accessToken: token });
   }
   await list.setCurrent(row.id);
-  return row.label;
+  return { connection: nameOf(row, await list.list()), earlier: earlier === token ? null : earlier ?? null };
 }
 
 /** Writes the old files to match the list. `before` holds the servers it had, so that a removed one is cleared too. */
@@ -247,15 +262,19 @@ export async function takeOver() {
   } catch { /* See above. */ }
 }
 
-export function signedIn(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}, gone?: Forgotten[]) {
+/** Stores a new sign-in. */
+export function renewed(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}, gone?: Forgotten[]) {
   return change(() => keep(server(baseUrl, true).baseUrl, token, { subject: user.id, email: user.email ?? undefined }, gone));
 }
+
+/** The same, for who needs only the name of the connection. */
+export const signedIn = async (...signIn: Parameters<typeof renewed>) => (await renewed(...signIn)).connection;
 
 /** Without the token. */
 export const powersView = ({ scopes, expiresAt }: Omit<Powers, "token">) => ({ scopes, expiresAt });
 
 export async function accounts() {
-  const rows = await book().list(), current = await book().current();
+  const rows = await listed(), current = await book().current();
   return Promise.all(rows.map(async row => {
     const signedIn = !!await tokenOf(row), powers = signedIn ? powersOf(row) : null;
     return { name: nameOf(row, rows), baseUrl: row.baseUrl, email: row.account.email ?? null,

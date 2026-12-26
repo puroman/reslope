@@ -12,7 +12,14 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
 const web = await import("react-native-web");
 /** What was read aloud. */
 globalThis.announced = [];
-Object.assign(web.AccessibilityInfo, { announceForAccessibilityWithOptions: text => { announced.push(text); } });
+/** Whether a screen reader is on, who waits to hear that, and what it was sent to last. */
+globalThis.screenReader = { on: false, told: undefined, at: undefined };
+Object.assign(web.AccessibilityInfo, {
+  announceForAccessibilityWithOptions: text => { announced.push(text); },
+  isScreenReaderEnabled: async () => screenReader.on,
+  addEventListener: (_, told) => { screenReader.told = told; return { remove: () => { screenReader.told = undefined; } }; },
+  sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
+});
 // The web version drops the hint and the classes.
 const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
 /** What the lists on the screen were given, by "list" and "shelf": a test scrolls and pulls with it. */
@@ -27,8 +34,11 @@ const Image = ({ source, onError }) => createElement("img", { src: source.uri, o
 /** What a screen reader can do with a card, by what it says of the card: the names on offer, and a way to choose one.
     The web version drops these. */
 globalThis.cardActions = {};
+/** What each button that marks a finger on it was given, by its name. On a phone one that goes with its tap does not hear the end. */
+globalThis.pressables = {};
 const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...props }) => {
   const name = props.accessibilityLabel;
+  if (props.onPressIn) pressables[name] = props;
   useLayoutEffect(() => {
     if (!offered) return;
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
@@ -41,8 +51,28 @@ globalThis.wayBack = [];
 const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
 /** What waits for the keyboard, by the name of the event. */
 globalThis.keyboard = {};
-const Keyboard = { ...web.Keyboard, addListener: (name, told) => { keyboard[name] = told; return { remove: () => { delete keyboard[name]; } }; } };
-mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
+const waiting = {};
+const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
+  const all = waiting[name] ??= new Set();
+  all.add(told);
+  keyboard[name] = event => { for (const each of all) each(event); };
+  return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
+} };
+/** How large each view is that asks. */
+globalThis.viewSize = { width: 400, height: 800 };
+/** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
+    children, and then the gesture does not come from inside them. */
+const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); }, [viewSize]);
+  useEffect(() => {
+    if (!onAccessibilityEscape || props.collapsable !== false) return;
+    globalThis.voiceOverBack = onAccessibilityEscape;
+    return () => { delete globalThis.voiceOverBack; };
+  }, [onAccessibilityEscape, props.collapsable]);
+  return createElement(web.View, { ...props, dataSet: { class: props.className } });
+};
+mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -130,22 +160,32 @@ const CardLink = ({ children, ...props }) => {
 const Link = Object.assign(props => createElement(props.asChild ? CardLink : TextLink, props), { Trigger: () => null, Menu: () => null, MenuAction: () => null });
 mock.module("expo-router", () => ({
   Link,
-  Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), SearchBar, Toolbar },
+  Stack: { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
+  router: Object.fromEntries(["navigate", "dismissTo", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
-  useFocusEffect: effect => useEffect(() => {
-    let end = effect();
-    const leave = () => { end?.(); end = undefined; }, back = () => { leave(); end = effect(); };
-    window.addEventListener("leave", leave);
-    window.addEventListener("back", back);
-    return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); leave(); };
-  }, [effect]),
+  useFocusEffect: effect => {
+    const behind = useRef(false);
+    useEffect(() => {
+      let end = behind.current ? undefined : effect();
+      const stop = () => { end?.(); end = undefined; };
+      const leave = () => { behind.current = true; stop(); }, back = () => { behind.current = false; stop(); end = effect(); };
+      window.addEventListener("leave", leave);
+      window.addEventListener("back", back);
+      return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); stop(); };
+    }, [effect]);
+  },
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
-mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
+mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: false }) }));
+/** How the clock and Android's buttons are drawn now. */
+globalThis.bars = {};
+const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
+mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
+mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
-mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
+const fade = { duration: () => fade, reduceMotion: () => fade };
+mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => false }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
 globalThis.theme = { asked: undefined, behind: undefined };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));

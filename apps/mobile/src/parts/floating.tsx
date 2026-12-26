@@ -1,8 +1,7 @@
-import { Button, Host, HStack, Image, Menu, Overlay, Text } from "@expo/ui/swift-ui";
+import { Button, Host, HStack, Image, Menu, Overlay, Spacer, Text } from "@expo/ui/swift-ui";
 import { accessibilityHidden, accessibilityLabel, background, buttonStyle, contentShape, font, foregroundStyle, frame, glassEffect, menuOrder, offset, shapes } from "@expo/ui/swift-ui/modifiers";
-import type { ComponentProps } from "react";
-import { Platform } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { ComponentProps, ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { useColors } from "@/theme";
 import { icons, type IconName } from "./icons";
 import { MenuItems, type MenuGroup } from "./menu";
@@ -19,33 +18,41 @@ export type FloatingAction = {
 );
 
 type SymbolName = ComponentProps<typeof Image>["systemName"];
+/** iPhone only: whether the page behind is light or dark, if that does not follow the phone. Glass and icons follow it. */
+export type PageBehind = "light" | "dark";
 
 export interface FloatingProps {
   actions: FloatingAction[];
-  /** In the corner where the way back is, or in the middle at the bottom. */
-  at: "top" | "bottom";
-  /** iPhone only: whether the page behind is light or dark, if that does not follow the phone. Glass and icons follow it. */
-  page?: "light" | "dark";
+  page?: PageBehind;
+  /** Android only: a menu has opened or closed. An iPhone does not tell, and its menu takes the capsule's place by itself. */
+  onMenu?: (open: boolean) => void;
 }
 
-/** Buttons that float over a page: one is round, several share a capsule. The page below does not move for them. */
-export function Floating({ actions, at, page }: FloatingProps) {
+const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
+
+function useSurface(page?: PageBehind) {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
-  const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
-  const surface = glass
-    ? [glassEffect({ glass: { variant: "regular", interactive: true }, shape: "capsule" })]
+  return glass
+    // Dark glass alone is too light for its white icons where a dark page has a light part.
+    ? [glassEffect({ glass: { variant: "regular", interactive: true, ...(page === "dark" && { tint: "#1c1c1eb3" }) }, shape: "capsule" })]
     : [foregroundStyle(colors.foreground), background(colors.card, shapes.capsule())];
-  const size = actions.length > 1 ? frame({ width: 58, height: 50 }) : frame({ width: 44, height: 44 });
+}
+
+const symbolOf = (icon: IconName, size: ReturnType<typeof frame>) =>
+  <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 20, weight: "medium" }), size, contentShape(shapes.rectangle())]} />;
+
+/** Several buttons in one capsule that floats over a page. The page below does not move for it. */
+export function Floating({ actions, page }: FloatingProps) {
+  const colors = useColors(), surface = useSurface(page), size = frame({ width: 58, height: 50 });
   return (
-    <Host matchContents colorScheme={page} style={[{ position: "absolute" }, at === "top" ? { top: insets.top, left: 16 } : { bottom: Math.max(insets.bottom, 16), alignSelf: "center" }]}>
+    <Host matchContents colorScheme={page}>
       <HStack spacing={0} modifiers={surface}>
         {actions.map(action => {
           const { icon, label, badge, menu } = action;
           const modifiers = [buttonStyle("plain"), accessibilityLabel(label)];
           const symbol = (
             <Overlay alignment="center" modifiers={[contentShape(shapes.rectangle())]}>
-              <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 20, weight: "medium" }), size, contentShape(shapes.rectangle())]} />
+              {symbolOf(icon, size)}
               {badge ? (
                 <Overlay.Content>
                   <Text modifiers={[
@@ -64,3 +71,26 @@ export function Floating({ actions, at, page }: FloatingProps) {
     </Host>
   );
 }
+
+/** The capsule alone, as wide as what lies on it. That takes the touches: `Round` makes buttons of it. */
+export function Capsule({ page, children }: { page?: PageBehind; children: ReactNode }) {
+  const surface = useSurface(page);
+  return (
+    <View>
+      <Host colorScheme={page} pointerEvents="none" style={StyleSheet.absoluteFill}><HStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity }), ...surface]}><Spacer /></HStack></Host>
+      {children}
+    </View>
+  );
+}
+
+/** The icon of a round button on a `Capsule`. */
+export function CapsuleIcon({ icon, page }: { icon: IconName; page?: PageBehind }) {
+  const colors = useColors();
+  return <Host colorScheme={page} style={{ width: 44, height: 44 }}><HStack modifiers={glass ? [] : [foregroundStyle(colors.foreground)]}>{symbolOf(icon, frame({ width: 44, height: 44 }))}</HStack></Host>;
+}
+
+/** The color of a text of React Native on a `Capsule`. Glass follows the page behind it. */
+export const useCapsuleInk = (page?: PageBehind) => {
+  const { foreground } = useColors();
+  return glass && page ? page === "dark" ? "#ffffff" : "#000000" : foreground;
+};

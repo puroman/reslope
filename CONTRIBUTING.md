@@ -140,3 +140,5 @@ Write what they can do now or what stopped going wrong, and link the PR. Skip re
    Report what got worse too.
 4. After the merge and a green `main`, tag that commit `vX.Y.Z` and paste the section into the
    GitHub release. Never move a tag after people have started using it.
+5. The desktop app does not belong to a release yet. How its files are made, after
+   the tag and before the release is published, is in [its README](apps/desktop/README.md#for-a-release).

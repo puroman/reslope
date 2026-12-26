@@ -1,14 +1,14 @@
 /** The library on this computer in the switcher, in the menu bar and on its screens. Its programs only pretend, so that each state stays for as long as a test looks at it. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { build } from "../build.mjs";
 import { openApp, type App } from "../parts/open-app.mts";
-import { pretend } from "./local-programs.mts";
+import { pretend, release } from "./local-programs.mts";
 import { answerApi, listen, pathOf, sendJson } from "./server.mts";
 
 const name = process.platform === "darwin" ? "This Mac" : "This computer";
@@ -209,6 +209,71 @@ it("says why the library stopped and when, and starts it again with its page as 
   await says(`${name} stopped`);
   assert.match(await text(), /Update the app to open it\. Your library is still in the data folder\./);
   assert.equal(await focused(), "Restart");
+});
+
+it("asks before a new version opens the library without a copy, and offers the copy when that version fails", async () => {
+  const copy = () => existsSync(join(profile, "library/database-18.before-update")), opened: string[] = [];
+  await openLibrary();
+  await quit();
+  release(parts, "2.0.0");
+  set("fail-initdb", "No space left on device");
+  app = openApp(profile, parts);
+  await says("Your library is not open yet");
+  assert.match(await text(), /makes a copy of the database\. There is too little space for it\./);
+  assert.match(await text(), /This disk has .+ left\. Without a copy, you cannot go back/);
+  assert.equal(await focused(), "Try again");
+  set("fail-initdb", "No");
+  await press("Try again");
+  await says("This time it could not.");
+  assert.doesNotMatch(await text(), /This disk has/);
+  await press("Open without a copy");
+  await until(async () => await inFront() === 1, "The page is not there");
+  assert.equal(copy(), false);
+  await quit();
+
+  unset("fail-initdb");
+  release(parts, "3.0.0");
+  set("fail-server", "It is broken");
+  app = openApp(profile, parts);
+  app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
+  await says("You can go back to before the update", 25_000);
+  assert.ok(copy());
+  await press("Put the copy back");
+  await says("Your library is as before the update");
+  await says("To open it, install version 2.0.0 of the app again.");
+  assert.equal(copy(), false);
+  assert.equal(await focused(), "Get that version");
+  await press("Get that version");
+  await until(() => opened.length, "The browser does not open");
+  assert.deepEqual(opened, ["https://github.com/puroman/reslope/releases/tag/v2.0.0"]);
+  unset("fail-server");
+  await press("Try this version again");
+  await until(async () => await inFront() === 1, "The page is not there");
+  assert.equal(copy(), false);
+  await quit();
+
+  // Nobody knows any more which version it was, so the browser shows all of them.
+  release(parts, "4.0.0");
+  writeFileSync(join(profile, "library/opened-by.json"), "{");
+  set("fail-server", "A newer version of Reslope has used this library");
+  app = openApp(profile, parts);
+  app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
+  await says("You can go back to before the update");
+  await press("Put the copy back");
+  await says("To open it, install the version from before the update again.");
+  await press("Get that version");
+  await until(() => opened.length > 1, "The browser does not open");
+  assert.equal(opened[1], "https://github.com/puroman/reslope/releases");
+  await quit();
+
+  unset("fail-server");
+  symlinkSync(profile, join(profile, "library/database-18/pg_wal"));
+  app = openApp(profile, parts);
+  await says("Your library is not open yet");
+  await says("because a folder of the database is a link to another place.");
+  await press("Open without a copy");
+  await until(async () => await inFront() === 1, "The page is not there");
+  assert.equal(copy(), false);
 });
 
 it("opens the library at another address when a program has taken its port", async () => {
@@ -626,3 +691,100 @@ it("starts at login without a window on macOS, and shows it when the library doe
   await until(onScreen, "The window is not there", 25_000);
   await says(`${name} stopped`);
 });
+
+/** A list of versions that sends the app on to another address, as GitHub does. */
+async function withVersions(work: (address: string, asked: string[], say: (version: string | null) => void) => Promise<void>) {
+  const asked: string[] = [];
+  let version: string | null = null;
+  const github = createServer(({ url, headers }, response) => {
+    if (url === "/latest") return void response.writeHead(302, { location: "/list" }).end();
+    asked.push(`${headers["user-agent"]} ${headers["accept-language"]} ${headers.cookie ?? "without cookies"}`);
+    if (version) sendJson(response, { currentRelease: version, releases: [] });
+    else response.writeHead(404).end();
+  });
+  try { await work(await listen(github) + "/latest", asked, next => { version = next; }); } finally {
+    github.closeAllConnections();
+    github.close();
+  }
+}
+const openSettings = () => app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+const looks = `document.querySelector("[data-id=look] .sw")`;
+
+it("looks for a newer version only when the person wants it, and installs it after the library has stopped", () => withVersions(async (list, asked, say) => {
+  const page = "https://github.com/puroman/reslope/releases/tag/v99.0.0", installs: number[] = [], opened: string[] = [], open = (...more: string[]) => {
+    app = openApp(profile, parts, "--versions=" + list, ...more);
+    app.on("message", (message: { installs?: number; opened?: string }) => {
+      if (message.installs !== undefined) installs.push(message.installs);
+      if (message.opened) opened.push(message.opened);
+    });
+  };
+  open();
+  await says("Welcome to Reslope");
+  await openSettings();
+  await says("Look for updates");
+  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "false");
+  assert.deepEqual(asked, []);
+  await app.ask("run", 0, `[...document.querySelectorAll("button")].find(button => button.innerText === "Look now").focus()`);
+  await app.ask("enter", 0);
+  await says(/Could not look for a newer version at \d/);
+  assert.equal(await focused(), "Look now");
+  say("0.0.1");
+  await press("Look now");
+  await says(/No newer version at \d/);
+  // Never a cookie, and nothing about the computer.
+  assert.deepEqual(asked, ["Reslope en without cookies", "Reslope en without cookies"]);
+
+  say("99.0.0");
+  await app.ask("run", 0, `${looks}.click()`);
+  await until(() => app.ask("run", 0, `${looks}.ariaChecked === "true"`), "It is not on");
+  if (process.platform === "darwin") {
+    await says("Downloading version 99.0.0. After the download, it is installed when you quit the app.");
+    await app.ask("updater", "error", "It is signed by somebody else");
+    await says("Version 99.0.0 could not be downloaded.");
+    await press("Get version 99.0.0");
+    await until(() => opened.length, "The browser does not open");
+    assert.deepEqual(opened.splice(0), [page]);
+    await press("Look now");
+    await says("Downloading version 99.0.0.");
+    await app.ask("updater", "update-downloaded");
+    await says("Version 99.0.0 is ready. It is installed when you quit the app.");
+    // The library runs, and the new version must not find its database in use.
+    await press("Back");
+    await press("This Mac");
+    await until(async () => await inFront() === 1, "The page is not there");
+    await press("Update");
+    assert.equal(await focused(), "Restart to update");
+    await app.ask("enter", 0);
+    assert.deepEqual(await app.gone, [0, null]);
+    assert.deepEqual(installs, [0]);
+    assert.match(log(), /Stopped[^\n]*\n*$/);
+    // The system can also ask the app to quit, and then the library stops as well.
+    open();
+    await until(async () => await inFront().catch(() => 0) === 1, "The page is not there");
+    await openSettings();
+    await says("Downloading version 99.0.0.");
+    await app.ask("updater", "update-downloaded");
+    await says("Version 99.0.0 is ready.");
+  }
+  await quit();
+  if (process.platform === "darwin") assert.match(log(), /Stopped[^\n]*\n*$/);
+  // Here the person has to install it. The app still looks by itself.
+  open("--from-downloads");
+  await until(() => app.ask("run", 0, `!!document.querySelector("#news")`).catch(() => false), "It does not say that there is a new version");
+  await press("Update");
+  await says("There is version 99.0.0.");
+  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "true");
+  await press("Get version 99.0.0");
+  await until(() => opened.length, "The browser does not open");
+  assert.deepEqual(opened, [page]);
+  await app.ask("run", 0, `${looks}.click()`);
+  await until(() => app.ask("run", 0, `${looks}.ariaChecked === "false"`), "It is still on");
+  await quit();
+  const before = asked.length;
+  open();
+  await until(() => app.ask("ready").catch(() => false), "The app does not start");
+  await openSettings();
+  await says("Look for updates");
+  await pause(500);
+  assert.equal(asked.length, before);
+}));

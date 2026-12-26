@@ -183,20 +183,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await stored()).toEqual([]);
   });
 
-  it("opens another comment for editing as text, not as the preview of the last one", async () => {
-    const id = api.add("u-ada", "First comment", { replies: [["u-ada", "Second comment"]] });
-    await open();
-    await openThread(id);
-    await editMessage(0);
-    await page.click('[aria-label="Preview comment style"]');
-    await page.waitForSelector(".comment-body-preview");
-    // The first message is being edited, so the only menu left belongs to the second.
-    await editMessage(0);
-    await typed("Second comment", edit);
-    expect(await page.$(".comment-body-preview")).toBeNull();
-    expect(await page.$eval(edit, node => (node as HTMLTextAreaElement).hidden)).toBe(false);
-  });
-
   it("stops asking to sign in once a comment was accepted, even while the access check fails", async () => {
     await open();
     await write("Signed out for a moment");
@@ -567,6 +553,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(api.posted()).toMatchObject([{ body: "Hi! Ask @Ben today", mentions: [{ userId: "u-ben", label: "Ben", start: 8, end: 12 }] }]);
   });
 
+  it("keeps every letter of a name when the comments change under each key", async () => {
+    await open();
+    await page.evaluate(() => { document.addEventListener("keydown", () => window.dispatchEvent(new Event("redraw")), true); });
+    await write("Ask @be");
+    expect(await value()).toBe("Ask @be");
+    await page.waitForFunction(() => document.querySelectorAll('.comment-mention-menu [role="option"]').length === 1);
+  });
+
   it("looks for people again from the keyboard", async () => {
     await open();
     await write("Ask ");
@@ -593,7 +587,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
   it("discards a draft for good", async () => {
     await open();
     await write("Never mind");
-    await page.waitForFunction(() => document.querySelector(".comment-compose-footer")!.textContent!.includes("Draft saved"));
+    await expect.poll(stored).toMatchObject([{ body: "Never mind" }]);
     await press("Discard draft");
     await closed();
     expect(await stored()).toEqual([]);
@@ -619,7 +613,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await enter("&fresh");
       await openThread(mine);
       await page.type(reply, "I agree with this");
-      await page.waitForFunction(() => document.querySelector(".comment-composer[data-active]")!.textContent!.includes("Draft saved"));
+      await expect.poll(stored).toMatchObject([{ body: "I agree with this" }]);
       await blur();
       await shot("reply");
       await all();
@@ -640,10 +634,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await shot("mention");
       await page.keyboard.press("Enter");
       await page.waitForSelector(".comment-mention-menu", { hidden: true });
-      await page.click('[aria-label="Preview comment style"]');
-      await blur();
-      await shot("preview");
-      await page.click('[aria-label="Back to editing"]');
       await page.locator(".comment-destination [data-trigger]").click();
       await shot("destination");
       await page.keyboard.press("Escape");

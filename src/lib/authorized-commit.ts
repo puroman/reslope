@@ -11,6 +11,7 @@ import type { Permission } from "@/lib/rbac";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { resolveSession } from "@/lib/session";
 import { rejectBearer } from "@/lib/sign-in/errors";
+import { personalTokenId } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 type Credential = Pick<Session, "id" | "userId">;
@@ -33,6 +34,12 @@ export async function assertSessionCurrent(q: RbacQuery, session: Credential | n
   const [active] = await liveCredential(q, session.id);
   if (!account || !active) throw new AuthError("The credential has expired or been revoked");
 }
+
+/** The same question for a read, where an ended sign-in only means less access. */
+export const sessionIsCurrent = (q: RbacQuery, session: Credential) => assertSessionCurrent(q, session).then(() => true, error => {
+  if (error instanceof AuthError) return false;
+  throw error;
+});
 
 /** Saves something of the person's own in one transaction, if their sign-in still holds then. */
 export const commitSignedIn = <T>(session: Credential, work: (q: RbacQuery) => Promise<T>) => rbacTransaction(async q => {
@@ -68,7 +75,7 @@ export async function commitAuthorizedVersion(id: string, version: InsertVersion
   return withPermissionCommit<VersionCommit>(request, id, action, async (q, site, session, viewerEdit) => {
     if (expected && expected !== site.currentVersionId) return "stale";
     await audit.authorizeCommit?.(site, session);
-    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, keepCapabilities: viewerEdit });
+    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session), keepCapabilities: viewerEdit });
     return "applied";
   }, { lockSite: true });
 }
@@ -101,6 +108,6 @@ export async function commitAuthorizedCreation(site: InsertSiteInput, version: I
     if (user !== (site.ownerId ?? null)) throw new EditForbiddenError("Creation identity changed");
     const visibility = await checkFork(q, request, session, audit, site, data);
     const input = { ...site, visibility, tenantId, editToken: site.ownerId ? "" : site.editToken };
-    await writePublicationCreation(q, input, version, { kind: "authorized", request, audit }, data?.snapshot);
+    await writePublicationCreation(q, input, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session) }, data?.snapshot);
   }).catch(translateSlugConflict);
 }

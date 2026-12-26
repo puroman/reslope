@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { archiveFormat } from "@reslope/contracts/package-contract";
 import { ensureAnonId } from "../anon";
-import { errorResponse, json, privateJson } from "../api-http";
+import { errorResponse, json, privateJson, readOptionalJson } from "../api-http";
 import { assertCanCreate, assertPresentedBearerAlive } from "../auth";
-import { requirePermission } from "../authz";
+import { requireVisiblePermission } from "../authz";
 import { listOpenUploads } from "../db-uploads";
 import { BadRequestError } from "../errors";
 import { packagePath } from "../package-directory";
@@ -43,8 +43,8 @@ async function destination(request: Request, slug: string | undefined, packaged:
   const view = await getSiteView(slug);
   if (!view) return null;
   const { site } = view;
+  await requireVisiblePermission(request, site, "site.content.edit");
   if (packaged && site.kind !== "folder") throw new BadRequestError("Packages can only replace folder artifacts");
-  await requirePermission(request, site, "site.content.edit");
   await assertMutationOrigin(request, site);
   return { siteId: site.id, targetSlug: slug };
 }
@@ -54,7 +54,7 @@ async function start(request: Request) {
   void sweepExpiredSessions().catch(() => {});
   const session = await resolveSession(request);
   await assertPresentedBearerAlive(request, session);
-  const { package: packageOptions, slug, title } = input.parse(await request.json().catch(() => ({})));
+  const { package: packageOptions, slug, title } = input.parse(await readOptionalJson(request));
   for (const directory of packageOptions?.directories ?? []) packagePath(directory);
   if (packageOptions?.source === "archive") {
     const name = packageOptions.name ?? "";
