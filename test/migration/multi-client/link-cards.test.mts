@@ -102,7 +102,7 @@ for (const mount of ["", "/migration"]) {
       }
     }
 
-    await cli.run("visibility", "--", published.slug, "private");
+    await cli.run("access", "--", published.slug, "private");
     assert.equal((await fetch(publicMeta.image)).status, 404);
     for (const slug of [privateSite.slug, "missing-placeholder"]) {
       const response = await fetch(publicUrl + "/api/v1/artifacts/" + slug + "/claim", { method: "POST" });
