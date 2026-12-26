@@ -1601,6 +1601,8 @@ it("switches to another account without signing anybody out, and keeps the page 
   const asItWas = [true, true, "half a comment", "/", false];
   async function unchanged() {
     await eventually(() => shows("h1"), null);
+    // The menu takes a moment to go while its page is hidden.
+    await eventually(async () => (await page()).at(-1), false);
     assert.deepEqual([await page(), await personIn(1), listed().length], [asItWas, emails[0], 1]);
     await eventually(other.connections, theirs);
     assert.deepEqual(await owner.connections(), mine);

@@ -1153,13 +1153,13 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
   }
   await assert.rejects(ask("run", 0, "reslope.open({})"), /Refused: open/);
-  await assert.rejects(ask("run", 0, "reslope.cover(true, 1)"), /Refused: cover/);
+  await assert.rejects(ask("run", 0, "reslope.cover(1)"), /Refused: cover/);
   await assert.rejects(ask("run", 0, "reslope.toggleSidebar('Studio')"), /Refused: toggleSidebar/);
   // The name of an agent becomes the name of a file.
   for (const call of ["connectAgent", "disconnectAgent", "copyForAgent"]) for (const name of ["'../claude'", "'toString'", "['claude']", ""]) await assert.rejects(ask("run", 0, `reslope.${call}(${name})`), new RegExp("Refused: " + call));
