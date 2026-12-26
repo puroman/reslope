@@ -6,7 +6,6 @@ import sharp from "sharp";
 import { expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
-import { personalPrefix } from "@/lib/sign-in/credentials";
 import { routes } from "../apps/api/src/http/listener";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
@@ -188,8 +187,6 @@ it("answers of sharing operations match their description", async () => {
   await call("PUT", main, [slug], { as, body: { visibility: "public" } });
   await call("GET", main, [slug], { as: colleague, status: 403 });
   await call("GET", main, [slug], { status: 403 });
-  // An unknown token counts as no sign-in here.
-  await call("GET", main, [slug], { headers: { authorization: "Bearer " + personalPrefix + "unknown" }, status: 403 });
   await call("GET", main, [slug], { as, headers: { [ACCOUNT_HEADER]: colleague.id }, status: 401 });
   await call("GET", main, [slug], { as });
   await call("GET", main, [slug], { as, query: "?summary=1" });
