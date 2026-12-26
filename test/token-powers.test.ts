@@ -27,6 +27,8 @@ separateAccounts();
 apps();
 beforeEach(() => {
   hook.writing = undefined;
+  // `/api/auth/login` looks up an identity provider that does not exist. Without a network that fails always in the same way.
+  vi.stubGlobal("fetch", async () => { throw new TypeError("No network in this test"); });
   vi.stubEnv("RESLOPE_SECRET_KEYS", "active:" + "38".repeat(32));
 });
 
