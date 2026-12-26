@@ -848,6 +848,7 @@ Only `kind: "read"` includes artifact details. Send the token as `X-Artifact-Sha
 | `mode` | string | `view`, `comment` or `edit` |
 | `title` | string | Artifact title |
 | `artifactKind` | string | Artifact kind |
+| `uses[]` | string | A capability the version declares, such as `db` |
 | `description` | string or null | Description if available |
 | `publicCard` | boolean | Whether a public link preview may show this version |
 | `version.id` | string | Version the link opens |
