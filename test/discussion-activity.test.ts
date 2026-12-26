@@ -512,6 +512,18 @@ describe("likes", () => {
     expect(source.read).toHaveBeenCalledTimes(3);
   });
 
+  it("takes no answer without a count for the likes", async () => {
+    const { source, likes } = setup();
+    source.read.mockResolvedValueOnce({ oops: true } as unknown as Likes);
+    await tick();
+    expect(likes.getState().known).toBe("failed");
+    await likes.press();
+    expect(source.save).not.toHaveBeenCalled();
+    source.save.mockResolvedValueOnce({} as Likes);
+    await expect(likes.press()).rejects.toThrow("Unreadable likes");
+    expect(likes.getState()).toEqual({ likes: { count: 1, liked: false }, known: "yes", saving: false });
+  });
+
   it("asks again on a press only when nothing is known", async () => {
     const { source, likes } = setup();
     source.read.mockRejectedValueOnce(refusal(503));

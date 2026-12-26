@@ -86,6 +86,12 @@ describe("A package version", () => {
     expect(Object.keys(await zip()).sort()).toEqual([...Object.keys(atlas), "inland/", ".reserve/"].sort());
   });
 
+  it("is not replaced by a pasted page, even with one page in it", async () => {
+    const { slug, versionId } = await publish({ "report.html": "Report" }, { folder: {} });
+    expect(await getVersion(versionId)).toMatchObject({ fileCount: 1 });
+    await expect(replaceSiteContent(slug, { mode: "paste", html: "Small" }, testAudit(), versionId)).rejects.toThrow(/shape cannot change/);
+  });
+
   it("rejects a folder with neither files nor directories", async () => {
     const upload = await createUploadSession({ ownerKey: "a:survey", packageOptions: { source: "folder" } });
     await expect(preparePackage(upload)).rejects.toThrow(/no files or folders/);

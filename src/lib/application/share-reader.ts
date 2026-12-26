@@ -1,3 +1,4 @@
+import { usedCapabilities } from "@reslope/contracts/capabilities";
 import { readerVisit } from "@/lib/site-author";
 import { projectStatus } from "@/lib/artifact-status";
 import { config } from "@/lib/config";
@@ -49,6 +50,7 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
         title: site.title,
         description: await readCardDescription(site, version),
         artifactKind: site.kind,
+        uses: usedCapabilities(version.capabilities),
         mode: share.mode,
         version: { id: version.id },
         publicCard,

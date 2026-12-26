@@ -30,14 +30,14 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     const session = grant?.sessionId ? await resolveSession(request) : null;
     if (!grant || (grant.sessionId && session?.id !== grant.sessionId)) return privateJson({ error: "site not found" }, 404);
     const version = await getVersion(access.versionId);
-    // The page of a document without a viewer is one button that downloads the file.
-    const downloads = site.kind === "document" && !hasViewer(await getStorage("website").list(site.id, access.versionId));
+    // The page of a document without a viewer is one button that downloads the file. With one, nothing in it asks for a download, whatever was declared.
+    const document = site.kind === "document" && { downloads: !hasViewer(await getStorage("website").list(site.id, access.versionId)) };
     const answer: PreviewAddress = {
       url: new URL(previewBaseHref(site.slug, access.key), requestBase(request)).href,
       versionId: access.versionId,
       binding,
       expiresAt: Math.min(grant.expiresAt, session?.expiresAt ?? Infinity, session?.absoluteExpiresAt ?? Infinity),
-      uses: usedCapabilities({ ...version?.capabilities, ...(downloads && { downloads }) }),
+      uses: usedCapabilities({ ...version?.capabilities, ...document }),
     };
     return privateJson(answer);
   } catch (error) {

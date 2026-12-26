@@ -140,8 +140,8 @@ it("blocks additional bytes and commit after an editor loses the grant", async (
 });
 it("keeps the current version if editing rights end during storage", async () => {
   const { cookie, revoke, context, site, current, url } = await collaboration();
-  const storage = getPublisher(), write = storage.writeVersionFiles.bind(storage);
-  vi.spyOn(storage, "writeVersionFiles").mockImplementationOnce(async (...args) => {
+  const storage = getPublisher(), write = storage.writeFileToVersion.bind(storage);
+  vi.spyOn(storage, "writeFileToVersion").mockImplementationOnce(async (...args) => {
     await revoke();
     return write(...args);
   });

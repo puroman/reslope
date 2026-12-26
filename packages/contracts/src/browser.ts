@@ -111,6 +111,8 @@ export interface ArtifactMetadata {
   discussion?: ReaderDiscussion;
   dataLevel?: "admin" | "owner";
   liveSetup?: true;
+  /** As in `PreviewAddress`. Missing from servers before 0.3.12. */
+  uses?: string[];
   publicCard?: { description: string | null; imageKey: string | null };
   version: { id: string };
 }
@@ -134,6 +136,7 @@ export type BrowserShare =
     description: string | null;
     visit?: ReaderVisit;
     artifactKind: ArtifactMetadata["kind"];
+    uses?: ArtifactMetadata["uses"];
     status?: ArtifactMetadata["status"];
     mode: "view" | "comment" | "edit";
     version: { id: string };
