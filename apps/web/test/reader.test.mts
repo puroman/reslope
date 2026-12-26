@@ -95,8 +95,9 @@ test("each reader sees only what they may do", async t => {
   const everyone = ["Versions", "Pin", "Download"];
   for (const [account, expected, upload] of [
     ["owner", [...everyone, "Rename", "Delete", "Connections"], true],
-    ["editor", [...everyone, "Rename", "Connections"], true],
-    ["viewer", [...everyone, "Connections"], false],
+    ["editor", [...everyone, "Rename"], true],
+    ["commenter", everyone, false],
+    ["viewer", everyone, false],
     [undefined, everyone, false],
   ] as const) {
     await open("/s/q3?version=ver-prior", account);

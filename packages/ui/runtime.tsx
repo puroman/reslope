@@ -1,5 +1,6 @@
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { createJsonRequest } from "./http";
+import { pageFetch } from "./page-account";
 import type { MountedPath } from "@reslope/contracts/mount-path";
 import { createContext, useContext, useMemo, type ReactNode, type ComponentType, type AnchorHTMLAttributes } from "react";
 
@@ -25,7 +26,7 @@ export function UiProvider({ siteName, t, path, Link = MountedAnchor, locale = "
   const parent = useUi();
   const json = useMemo(() => createJsonRequest(path), [path]);
   const request = useMemo<typeof fetch>(() => (input, init) =>
-    globalThis.fetch(typeof input === "string" ? path(input) : input, init), [path]);
+    typeof input === "string" ? pageFetch(path(input), init) : globalThis.fetch(input, init), [path]);
   return <UiContext.Provider value={{ siteName: siteName?.replace(DIRECTION_MARKS, "") ?? parent.siteName, Link, t, path, json, request, locale, emailDomains }}>{children}</UiContext.Provider>;
 }
 
