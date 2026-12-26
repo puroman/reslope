@@ -526,3 +526,18 @@ test("the reader says when the artifact's page did not arrive, and never of one 
     assert.equal(await shown(), null);
   }
 });
+
+test("a screen that fails gives way to a page with a way to try again", async t => {
+  const { page, open } = await start(t);
+  await open("/s/q3", "owner");
+  await revealReader(page);
+  // The answer about the sharing has none of its parts, so the dialog cannot be drawn.
+  await page.setRequestInterception(true);
+  page.on("request", request => void (/\/sharing/.test(request.url()) ? request.respond({ contentType: "application/json", body: "{}" }) : request.continue()));
+  await page.locator(".reader-share").click();
+  await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /Unexpected Application Error|assets\/entry/);
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+  await page.locator("::-p-text(Try again)").click();
+  await page.waitForSelector(".reader-indicator[data-placed]");
+});
