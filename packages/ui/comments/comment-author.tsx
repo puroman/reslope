@@ -9,7 +9,7 @@ export function CommentAuthor({ message, userId }: { message: CommentMessage; us
   const t = useT(), locale = useLocale();
   const written = new Date(message.createdAt);
   const name = message.authorDisplayName || t("Participant");
-  return <div className={cn("comment-author flex items-center gap-2 pe-16 whitespace-nowrap", quietText)}>
+  return <div className={cn("comment-author flex items-center gap-2 pe-16 whitespace-nowrap pointer-coarse:pe-21", quietText)}>
     <Avatar className="comment-avatar" size="lg" decorative name={name} participantId={message.authorUserId} src={message.authorAvatarUrl} />
     <span className={cn("flex min-w-0 gap-1 text-foreground", bodyText)}>
       <b className="truncate font-medium" title={name}>{name}</b>{message.authorUserId === userId && <span>{t("(you)")}</span>}
