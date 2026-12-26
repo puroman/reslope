@@ -4833,7 +4833,7 @@
         ]
       }
     },
-    "/api/v1/admin/tenants/availability": {
+    "/api/v1/admin/workspaces/availability": {
       "get": {
         "operationId": "readAdminTenantAvailability",
         "summary": "Read workspace identifier availability",
@@ -5158,7 +5158,7 @@
         }
       }
     },
-    "/api/v1/admin/users/{id}/tenant": {
+    "/api/v1/admin/users/{id}/workspace": {
       "patch": {
         "operationId": "updateAdminUserTenant",
         "summary": "Set an account's default workspace",
@@ -8332,7 +8332,7 @@
         }
       }
     },
-    "/api/v1/tenants": {
+    "/api/v1/workspaces": {
       "get": {
         "operationId": "readTenants",
         "summary": "Read workspaces visible to the caller",
@@ -8537,7 +8537,7 @@
         "description": "For an administrator of the server, or the operator token."
       }
     },
-    "/api/v1/tenants/{tenantId}": {
+    "/api/v1/workspaces/{workspaceId}": {
       "patch": {
         "operationId": "updateTenant",
         "summary": "Update workspace details",
@@ -8624,7 +8624,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -8834,7 +8834,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -8845,7 +8845,7 @@
         "description": "An administrator of the workspace or of the server. A personal token needs the scope `workspaces` (`admin` for an administrator of the server). The operator token works too."
       }
     },
-    "/api/v1/tenants/{tenantId}/artifacts": {
+    "/api/v1/workspaces/{workspaceId}/artifacts": {
       "get": {
         "operationId": "findTenantArtifacts",
         "summary": "Find an artifact in a workspace, for its administrator",
@@ -8967,7 +8967,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -8993,7 +8993,7 @@
         ]
       }
     },
-    "/api/v1/tenants/{tenantId}/members": {
+    "/api/v1/workspaces/{workspaceId}/members": {
       "get": {
         "operationId": "readTenantMembers",
         "summary": "Read workspace membership",
@@ -9124,7 +9124,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -9234,7 +9234,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -9292,7 +9292,7 @@
         "description": "An administrator of the workspace or of the server. A personal token needs the scope `workspaces` (`admin` for an administrator of the server). The operator token works too. Adding takes `email`; changing and removing take `userId` alone."
       }
     },
-    "/api/v1/tenants/{tenantId}/sharing-defaults": {
+    "/api/v1/workspaces/{workspaceId}/sharing-defaults": {
       "get": {
         "operationId": "readTenantSharingDefaults",
         "summary": "Read workspace sharing defaults",
@@ -9386,7 +9386,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -9498,7 +9498,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -9538,7 +9538,7 @@
         }
       }
     },
-    "/api/v1/tenants/{tenantId}/viewer-access": {
+    "/api/v1/workspaces/{workspaceId}/viewer-access": {
       "get": {
         "operationId": "readTenantViewerAccess",
         "summary": "Read whether viewers may edit a workspace's artifacts",
@@ -9642,7 +9642,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"
@@ -9764,7 +9764,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "tenantId",
+            "name": "workspaceId",
             "required": true,
             "schema": {
               "type": "string"

@@ -184,10 +184,10 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
 
 | Request | Purpose |
 | --- | --- |
-| `GET /api/v1/tenants` | Your workspaces. Platform administrators see all. |
-| `POST /api/v1/tenants` | Create one: `{slug, name, adminEmail}` or `{slug, name, adminUserId}`. Platform administrators only. |
-| `GET, PATCH /api/v1/tenants/<id>` | Its artifacts and latest records (200 each); change `name` or, as a platform administrator, `disabled`. The slug is permanent. |
-| `GET, PUT /api/v1/tenants/<id>/members` | List members. Add by verified email with `{email, role}` (409 for an existing member). With `{email, userId, role}` only that account is added, and only if it has verified the address (404 otherwise); this needs the feature `exact-account`, and other servers ignore `userId` here. An ID alone never adds anybody. The answer names the account in `userId`. Use `{userId, role}` to change or remove an existing member (404 if absent). Use `admin` or `member` for roles and `null` for removal. |
+| `GET /api/v1/workspaces` | Your workspaces. Platform administrators see all. |
+| `POST /api/v1/workspaces` | Create one: `{slug, name, adminEmail}` or `{slug, name, adminUserId}`. Platform administrators only. |
+| `GET, PATCH /api/v1/workspaces/<id>` | Its artifacts and latest records (200 each); change `name` or, as a platform administrator, `disabled`. The slug is permanent. |
+| `GET, PUT /api/v1/workspaces/<id>/members` | List members. Add by verified email with `{email, role}` (409 for an existing member). With `{email, userId, role}` only that account is added, and only if it has verified the address (404 otherwise); this needs the feature `exact-account`, and other servers ignore `userId` here. An ID alone never adds anybody. The answer names the account in `userId`. Use `{userId, role}` to change or remove an existing member (404 if absent). Use `admin` or `member` for roles and `null` for removal. |
 | `GET /api/v1/authorization/resources` | What you can manage: `type=site` or `tenant`, optional `q` |
 | `GET /api/v1/authorization/subjects` | Who can get a role: `resourceType`, `resourceId`, `type`, `q`. An app needs `artifacts:write` |
 | `GET /api/v1/authorization/roles` | Roles you can give: `resourceType`, `resourceId`, `subjectType` |
@@ -195,7 +195,7 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
 | `PATCH, DELETE /api/v1/authorization/bindings/<id>` | `{roleId, expectedRevision}`; `{expectedRevision}` |
 | `GET /api/v1/authorization/effective` | What you can do with a resource, and why |
 | `GET, PUT /api/v1/artifacts/<slug>/sharing` | The main link: `{visibility}`, `{viewerAccess}` or both. `viewerAccess` is `inherit`, `edit` or `view`. Optional `expectedRevision` |
-| `GET, PUT /api/v1/tenants/<id>/viewer-access` | The workspace default: `{viewerAccess}` |
+| `GET, PUT /api/v1/workspaces/<id>/viewer-access` | The workspace default: `{viewerAccess}` |
 | `GET, POST /api/v1/artifacts/<slug>/shares` | Share links |
 | `PATCH, DELETE /api/v1/artifacts/<slug>/shares/<id>` | Change or revoke one |
 | `POST /api/v1/artifacts/<slug>/ownership` | Transfer: `{email}` |

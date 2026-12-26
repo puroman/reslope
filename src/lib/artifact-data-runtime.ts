@@ -563,6 +563,21 @@ function installDataRuntime(
     sendToClaude: unavailableCommentWrite,
   });
 
+  /** A page that offers its own `outerHTML` gives it away without what was added for this reader, such as the address of the preview. See `authoredSource` for the same on the server. */
+  async function authoredFile(file: Blob) {
+    const text = await file.text();
+    if (!text.includes("data-artifact-")) return file;
+    const root = new DOMParser().parseFromString(text, "text/html").documentElement;
+    const added = [...root.querySelectorAll("[data-artifact-bootstrap]")].flatMap(node =>
+      node.previousSibling instanceof Element && node.previousSibling.localName === "base" ? [node.previousSibling, node] : [node]);
+    const attributes = [root.hasAttribute("data-artifact-theme") ? "data-theme" : "", "data-artifact-theme", "data-artifact-comment-select"]
+      .filter(name => root.hasAttribute(name));
+    if (!added.length && !attributes.length) return file;
+    for (const node of added) node.remove();
+    for (const name of attributes) root.removeAttribute(name);
+    return new Blob([/^\s*<!doctype[^>]*>\s*/i.exec(text)?.[0] ?? "", root.outerHTML]);
+  }
+
   let saving = false;
   const downloads = Object.freeze({
     async save(input: unknown) {
@@ -572,6 +587,8 @@ function installDataRuntime(
       if (typeof params === "string") throw error(params);
       saving = true;
       try {
+        if (/\.html$/i.test(params.filename)) params.data = await authoredFile(params.data);
+        if (closed) throw error("unavailable");
         return await request({ id: ++lastId, method: "downloads.save", params });
       } finally {
         saving = false;

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { currentApiPath, previousApiPath } from "@reslope/contracts/api-paths";
+import { currentApiPath, previousApiPath, replacedApiPath } from "@reslope/contracts/api-paths";
 import { expect, it } from "vitest";
 import { routes } from "../apps/api/src/http/listener";
 import { ReslopeClient } from "../cli/src/client";
@@ -28,11 +28,31 @@ it.each([
   ["/api/admin/sites/x/owner", "/api/v1/admin/artifacts/x/owner"],
   ["/api/me/pins/artifacts", "/api/v1/me/pins/artifacts"],
   ["/api/auth/me", "/api/v1/auth/me"],
+  ["/api/tenants?limit=5", "/api/v1/workspaces?limit=5"],
+  ["/api/tenants/tenants/members", "/api/v1/workspaces/tenants/members"],
+  ["/api/admin/tenants/availability", "/api/v1/admin/workspaces/availability"],
+  ["/api/admin/users/tenant/tenant", "/api/v1/admin/users/tenant/workspace"],
   ["/api/uploads/v/files/api/sites/a.html", "/api/v1/uploads/v/files/api/sites/a.html"],
-])("moves %s to %s and back", (previous, current) => {
-  expect(currentApiPath(previous)).toBe(current);
+])("names %s today: %s", (previous, current) => {
+  expect(replacedApiPath(previous)).toBe(current);
+  expect(replacedApiPath(current)).toBeNull();
   expect(currentApiPath(current)).toBe(current);
   expect(previousApiPath(current)).toBe(previous);
+});
+
+it.each([
+  ["/api/v1/tenants", "/api/v1/workspaces"],
+  ["/api/v1/tenants/a%2Fb/artifacts?q=tenants", "/api/v1/workspaces/a%2Fb/artifacts?q=tenants"],
+  ["/api/v1/admin/tenants/availability?slug=x", "/api/v1/admin/workspaces/availability?slug=x"],
+  ["/api/v1/admin/users/u1/tenant", "/api/v1/admin/users/u1/workspace"],
+])("moves %s of 0.3 to %s", (previous, current) => {
+  expect(currentApiPath(previous)).toBe(current);
+});
+
+it.each([
+  "/api/v1/artifacts/tenants", "/api/v1/artifacts/tenants/versions", "/api/v1/me/pins/tenants", "/api/v1/admin/users/tenants", "/api/v1/tenantsx", "/tenants", "/api/v1/artifacts/a/text?file=/api/v1/tenants",
+])("does not take %s for a workspace", path => {
+  expect(currentApiPath(path)).toBe(path);
 });
 
 it.each([
@@ -40,13 +60,17 @@ it.each([
   "/api/slack/events", "/api/connectors/linear/callback", "/api/sitesx", "/api/v1/feed", "/api/v1/publications", "/mcp", "/s/sites",
 ])("leaves %s where it is", path => {
   expect(currentApiPath(path)).toBe(path);
+  expect(replacedApiPath(path)).toBeNull();
   expect(previousApiPath(path)).toBe(path);
 });
 
 it("moves every served address except the ones that were already under /api/v1", () => {
   const all = addresses().map(({ path }) => path);
   expect(all.length).toBeGreaterThan(100);
-  for (const path of all) expect(currentApiPath(previousApiPath(path)), path).toBe(path);
+  for (const path of all) {
+    const previous = previousApiPath(path);
+    expect(replacedApiPath(previous) ?? previous, path).toBe(path);
+  }
   const before03 = all.filter(path => path.startsWith("/api/v1/") && previousApiPath(path) === path);
   expect([...new Set(before03)].sort()).toEqual([
     "/api/v1/anonymous-feed", "/api/v1/auth/app-session", "/api/v1/explore", "/api/v1/feed", "/api/v1/instance", "/api/v1/oauth/authorize", "/api/v1/publications",
@@ -59,15 +83,25 @@ it("lists every served address in docs/API.md, as public, fixed or internal", ()
   expect([...listed].sort()).toEqual([...new Set(real)].sort());
 });
 
-it.each(["", "/hub"])("answers an old address like the new one, mounted at %j", async mount => {
-  const app = served(mount);
-  const ask = (path: string) => app.request("http://localhost" + mount + path);
-  const [previous, current] = await Promise.all([ask("/api/sites/missing"), ask("/api/v1/artifacts/missing")]);
-  expect(previous.status).toBe(404);
-  expect(await previous.json()).toEqual(await current.json());
-  expect(previous.headers.get("link")).toBe(`<${mount}/api/v1/artifacts/missing>; rel="successor-version"`);
-  expect(current.headers.get("link")).toBeNull();
-  for (const answer of [previous, current]) expect(answer.headers.get("reslope-api-version")).toBe("1");
+it.each(["", "/hub"])("says where an address from before 0.3 is now, mounted at %j", async mount => {
+  for (const [method, previous, current] of [["GET", "/api/sites/missing", "/api/v1/artifacts/missing"], ["POST", "/api/sites", "/api/v1/artifacts"], ["PUT", "/api/tenants/init/members", "/api/v1/workspaces/init/members"]]) {
+    const answer = await served(mount).request("http://localhost" + mount + previous, { method });
+    expect(answer.status).toBe(410);
+    expect(await answer.json()).toEqual({
+      error: `Reslope 0.4 removed this address. Update the program that asks for it, or use ${current} in your own.`, code: "address_removed",
+    });
+  }
+});
+
+it.each(["", "/hub"])("answers the workspace addresses of 0.3 like the new ones, mounted at %j", async mount => {
+  const app = served(mount), ask = (path: string) => app.request("http://localhost" + mount + path);
+  for (const [previous, current] of [["/api/v1/tenants", "/api/v1/workspaces"], ["/api/v1/tenants/init", "/api/v1/workspaces/init"], ["/api/v1/admin/users/x/tenant", "/api/v1/admin/users/x/workspace"],
+    ["/api/v1/tenants/%E2%9C%93", "/api/v1/workspaces/%E2%9C%93"], ["/api/v1/tenants/%0A%3E%2F%25", "/api/v1/workspaces/%0A%3E%2F%25"]]) {
+    const [before, now] = await Promise.all([ask(previous!), ask(current!)]);
+    expect([before.status, await before.text()], previous).toEqual([now.status, await now.text()]);
+    expect(before.headers.get("link")).toBe(`<${mount}${current}>; rel="successor-version"`);
+    expect(now.headers.get("link")).toBeNull();
+  }
 });
 
 it("tells a client which versions the server speaks", async () => {
