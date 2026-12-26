@@ -53,6 +53,7 @@ svg { flex: none; display: block; }
 .sec h2, .sec h3 { font: 600 14px/20px var(--font-ui); overflow-wrap: anywhere; }
 .sec .btn { flex: none; }
 section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.col > .sec { margin-top: 12px; }
 .sec p { margin-top: 2px; color: var(--color-text-secondary); font: var(--ui); overflow-wrap: anywhere; }
 .rows { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-xs); }
 .rows.clip { overflow: hidden; }
@@ -117,6 +118,8 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
   .row[data-id="login"] { flex-wrap: wrap; }
   .row[data-id="login"] .main { flex-basis: calc(100% - 40px); }
   .row[data-id="login"] .btn { order: 1; }
+  .row:has(.btn + #update) { flex-wrap: wrap; }
+  .row:has(.btn + #update) .main { flex-basis: 100%; }
 }
 .note { color: var(--muted-foreground); font: var(--small); }
 /* Only for a screen reader. */
