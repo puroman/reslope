@@ -332,9 +332,9 @@ for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as c
 
 describe("an artifact with shared data", () => {
   const baseUrl = "https://team.example.test/reslope", first = `${baseUrl}/api/preview/votes~key/`, next = `${baseUrl}/api/preview/votes~key2/`;
-  let unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
+  let composes: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
   const open = (to = first, { version = "ver_1", binding = "b1" } = {}) => act(async () => root.render(
-    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
+    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
       shared={{ baseUrl, slug: "votes", binding, onUnable: () => { unable++; }, send: (address, init) => { asked.push({ address: String(address), signal: init!.signal! }); return new Promise(() => {}); } }} />));
   /** What the app told its page. */
   const heard = () => webView.scripts.map(script => { let message; new Function("artifactPage", script)((each: ToPage) => { message = each; }); return message as unknown as ToPage; });
@@ -342,7 +342,7 @@ describe("an artifact with shared data", () => {
   const loads = () => act(async () => webView.told.onLoad!({} as never));
   const says = (message: FromPage, nonce = start().nonce) => act(async () => webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++ids, ...message }) } } as never));
   const comes = async () => { await open(); await loads(); await says({ op: "shown" }); };
-  beforeEach(() => { [unable, asked, ids] = [0, [], 0]; });
+  beforeEach(() => { [composes, opens, unable, asked, ids] = [[], true, 0, [], 0]; });
 
   it("tells the library as much as for every other page, and gives it the app's own page once", async () => {
     await draw();
@@ -496,6 +496,31 @@ describe("an artifact with shared data", () => {
     await says({ op: "link", address: link });
     await says({ op: "link", address: link });
     assert.deepEqual(links, [link]);
+  });
+
+  it("asks for a comment once for each tap of the last five seconds, whatever came of it", async () => {
+    await comes();
+    const asks = async () => { await says({ op: "compose", file: "index.html" }); return (heard().at(-1) as { status?: number }).status; };
+    assert.deepEqual([await asks(), composes], [undefined, []]);
+    await tap();
+    assert.deepEqual([await asks(), await asks(), composes], [200, undefined, ["index.html"]]);
+    opens = false;
+    await tap();
+    assert.equal(await asks(), undefined);
+    opens = true;
+    assert.deepEqual([await asks(), composes.length], [undefined, 2]);
+    const now = mock.method(Date, "now"), ended = Date.now();
+    try {
+      for (const [later, status, open] of [[4900, 200, 0], [5100, undefined, 0], [1100, undefined, 1]] as const) {
+        now.mock.mockImplementation(() => ended);
+        await tap();
+        now.mock.mockImplementation(() => ended + later);
+        // A link has less time, and does not take the tap then.
+        if (open) await says({ op: "link", address: "https://news.example.test/" });
+        else assert.equal(await asks(), status);
+      }
+    } finally { now.mock.restore(); }
+    assert.deepEqual(links, []);
   });
 
   it("says that the system ended the page, and starts anew under the last address", async () => {
