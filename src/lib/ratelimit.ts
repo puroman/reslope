@@ -5,10 +5,17 @@ const checked = new AsyncLocalStorage<boolean>();
 export function withRateLimitChecked<T>(run: () => T): T { return checked.run(true, run); }
 export class RateLimitError extends Error {
   readonly statusCode = 429;
-  constructor(message = "Too many requests; please try again later") {
+  /** `retryAfter`: seconds until this limit lets the next request through, if nobody else uses it up before. */
+  constructor(readonly retryAfter: number, message = "Too many requests; please try again later") {
     super(message);
     this.name = "RateLimitError";
   }
+}
+/** Says in the refusal how long to wait, if `cause` knows it. Every answer with 429 goes through here. */
+export function withRetryAfter(response: Response, cause: unknown) {
+  const { retryAfter } = Object(cause) as { retryAfter?: number };
+  if (response.status === 429 && retryAfter) response.headers.set("retry-after", String(retryAfter));
+  return response;
 }
 
 // The gateway overwrites x-real-ip and appends its peer to forwarded-for.
@@ -29,7 +36,7 @@ export function checkRateLimit(request: Request, now = Date.now(), key = clientK
   const available = previous ? Math.min(capacity, previous.remaining + (time - previous.time) * (perMin / 60000)) : capacity;
   if (available < 1) {
     if (previous) Object.assign(previous, { remaining: available, time });
-    throw new RateLimitError();
+    throw new RateLimitError(Math.max(1, Math.ceil((1 - available) * 60 / perMin)));
   }
   clients.delete(key);
   clients.set(key, { time, remaining: available - 1 });

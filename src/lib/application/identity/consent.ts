@@ -6,7 +6,7 @@ import * as accounts from "@/lib/db-accounts";
 import { consent } from "@/lib/delegation/consent";
 import { requestBase } from "@/lib/public-base";
 import { isTokenSession } from "@/lib/publish-token";
-import { checkRateLimit, RateLimitError } from "@/lib/ratelimit";
+import { checkRateLimit, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { outsidersMaySignIn } from "@/lib/sign-in-policy";
 import { standaloneErrorPage } from "@/lib/standalone-page";
@@ -54,6 +54,6 @@ export async function decide(request: Request) {
     const title = "Could not finish authorization";
     const message = status >= 500 ? "Reopen the request from the application." : (error as Error).message;
     const page = standaloneErrorPage({ heading: title, title, message, actions: [{ href: appPath("/"), label: "Home" }] });
-    return new Response(page, { status, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+    return withRetryAfter(new Response(page, { status, headers: { ...headers, "content-type": "text/html; charset=utf-8" } }), error);
   }
 }

@@ -76,6 +76,12 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
 - Without the header nothing changes.
 
+### Too many requests
+
+Every limit answers `429`. `Retry-After` is the number of seconds until that limit lets the next request through. Wait at least that long. Requests that share the limit, for example from the same network address, can use the place up first. Then you get another `429` with a new time.
+
+Two answers have no `Retry-After`: the one for more than 40 images that wait for their comment, because waiting alone does not help, and those of servers up to 0.3.9. Wait a minute for the older servers.
+
 ## Public addresses
 
 ### Server and sign-in
@@ -387,7 +393,7 @@ While an artifact is taken down, only the operator token can change who can open
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. For a personal or app token that no longer works, `code` says why |
 | `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download`, `versions` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
-| `429` | Too many requests, except when setting the default workspace or checking a workspace slug |
+| `429` | Too many requests, except when setting the default workspace or checking a workspace slug. `Retry-After` says [how long to wait](#too-many-requests) |
 
 Every error has `error`, a sentence for people.
 
