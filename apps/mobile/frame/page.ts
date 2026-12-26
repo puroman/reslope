@@ -24,6 +24,8 @@ let nonce = "", last = 0, address = "", renewed = "", below = false, shown = fal
 let begun = false;
 /** The frame has loaded, and no page of the artifact said that it began. */
 let silent = false;
+/** Ends the wait for that word. Only the last load counts. */
+let waiting = 0;
 /** When the policy last refused to load something in the frame. */
 let refused = -Infinity;
 /** The frame has a file of its own, for example a picture. It cannot say what it needs. */
@@ -110,12 +112,13 @@ window.addEventListener("message", ({ source, data }) => {
  * the artifact where it is then, so the host does not hear of it and goes on answering.
  */
 function onLoad(event: Event) {
+  clearTimeout(waiting);
   silent = !begun;
   begun = false;
   if (!silent) return;
   event.stopImmediatePropagation();
   const loaded = performance.now();
-  setTimeout(() => {
+  waiting = window.setTimeout(() => {
     if (silent) {
       // The word that the policy refused a move can come after the load: on an iPhone always, on a busy phone with Android sometimes.
       const left = loaded - refused < 1000;
