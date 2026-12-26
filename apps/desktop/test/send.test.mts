@@ -213,6 +213,44 @@ it("gets an artifact from the page of a server, also when nobody has opened the 
   }, "The artifact here does not open");
 });
 
+it("tells the page of a server nothing any more once its account is signed out", async () => {
+  await start();
+  const other = await signIn();
+  await openLibrary();
+  await until(() => app.ask("run", other, "!!window.reslopeMoves"), "The server's page does not hear that there is a library");
+  await app.ask("menu", "File", "Add server…");
+  await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await says("Settings");
+  await until(() => app.ask("run", 0, `!!document.querySelector("[aria-label^='Sign out of ']")`), "Settings does not offer to sign out");
+  await app.ask("run", 0, `document.querySelector("[aria-label^='Sign out of ']").click()`);
+  await press("Sign out");
+  await until(async () => await app.ask("run", other, "window.reslopeMoves ?? null") === null, "The page still hears it");
+});
+
+it("does not open the window above another page when the person has left the one that asked for it", async () => {
+  const plan = await publish(1, undefined, there);
+  await start();
+  await signIn();
+  await openLibrary();
+  // The next start opens this one, and not the library.
+  await app.ask("menu", "Servers", "Reslope");
+  await pause(500);
+  app.kill("SIGTERM");
+  await app.gone;
+  await start();
+  let view = 0;
+  await until(async () => {
+    view = (await app.ask<number[]>("order")).at(-1)!;
+    return view && await app.ask("run", view, "!!window.reslopeMoves").catch(() => false);
+  }, "The server's page does not hear that there is a library");
+  await app.ask("slowLooks", true);
+  await askFor(view, plan.slug);
+  await pause(300);
+  await app.ask("menu", "Servers", name);
+  await pause(2500);
+  assert.equal(await dialog(), null);
+});
+
 it("gets the newest version of the server", async () => {
   const plan = await publish(1);
   await start();

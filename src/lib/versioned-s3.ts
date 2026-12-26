@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { config, limits } from "@/lib/config";
-import { BadRequestError } from "@/lib/errors";
 import { contentTransaction, rbacQuery } from "@/lib/db";
 import type { Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
@@ -69,20 +68,19 @@ export class VersionedS3Storage extends RemoteVersions {
     ]);
   }
 
-  override async writeFileToVersion(site: string, version: string, path: string, bytes: Uint8Array) {
+  override async writeStoredFile(site: string, version: string, path: string, bytes: Uint8Array) {
     safeStorageSegment(site);
     safeVersionId(version);
     if (!config.s3HistoryEnabled) {
-      await super.writeFileToVersion(site, version, path, bytes);
+      await super.writeStoredFile(site, version, path, bytes);
       await this.forgetReference(site, version, path);
       return;
     }
     const safe = safeRelativePath(path, this.pathMode);
-    if (bytes.length > limits.maxFileBytes) throw new BadRequestError("File exceeds the size limit");
     const digest = sha256(bytes);
     await contentTransaction(site, (q) =>
       this.record(q, site, version, safe, digest, bytes.length, () =>
-        this.objects.writeFileToVersion(site, "blobs", digest, bytes),
+        this.objects.writeStoredFile(site, "blobs", digest, bytes),
       ),
     );
   }
@@ -107,7 +105,7 @@ export class VersionedS3Storage extends RemoteVersions {
         for (const row of found) unique.delete(String(row.digest));
         const missing = [...unique];
         await mapLimit(missing, 16, ([digest, bytes]) =>
-          this.objects.writeFileToVersion(site, "blobs", digest, bytes),
+          this.objects.writeStoredFile(site, "blobs", digest, bytes),
         );
         if (missing.length) {
           const values = missing.map((_, i) => `($1,$${i * 2 + 2},$${i * 2 + 3})`).join(",");
@@ -216,7 +214,7 @@ export class VersionedS3Storage extends RemoteVersions {
         !latest.cleanup_after ||
         (await this.objects.sizeOf(site, "blobs", digest)) !== Number(latest.size_bytes)
       ) {
-        await this.objects.writeFileToVersion(site, "blobs", digest, await this.readContent(site, latest));
+        await this.objects.writeStoredFile(site, "blobs", digest, await this.readContent(site, latest));
       }
       await q("UPDATE s3_content SET cleanup_after=$1 WHERE site_id=$2 AND digest=$3", [
         Date.now() + 3600_000,
@@ -334,7 +332,7 @@ export class VersionedS3Storage extends RemoteVersions {
         for (const row of packed) {
           const digest = String(row.digest);
           const bytes = await this.readContent(site, row);
-          await this.objects.writeFileToVersion(site, "blobs", digest, bytes);
+          await this.objects.writeStoredFile(site, "blobs", digest, bytes);
           await q(
             "UPDATE s3_content SET pack_id=NULL,object_id=NULL,cleanup_after=NULL,attempted_at=NULL WHERE site_id=$1 AND digest=$2",
             [site, digest],
@@ -358,7 +356,7 @@ export class VersionedS3Storage extends RemoteVersions {
           ),
         );
       } else {
-        await this.writeFileToVersion(dest, to, path, await this.read(site, from, path));
+        await this.writeStoredFile(dest, to, path, await this.read(site, from, path));
       }
     }
   }

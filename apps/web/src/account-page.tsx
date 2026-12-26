@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useLocation, useRevalidator } from "react-router";
 import Settings from "@reslope/ui/account/settings";
 import SignInLanding from "@reslope/ui/account/sign-in-landing";
@@ -12,8 +11,7 @@ import { useWorkspaceAccount } from "./use-workspace-account";
 export function AccountLanding({ instance }: { instance: ShellPage["instance"] }) {
   const { path } = useUi();
   const { pathname, search } = useLocation();
-  const { account } = useWorkspaceAccount(true);
-  useEffect(() => { if (account.user) window.location.reload(); }, [account.user]);
+  useWorkspaceAccount(true, null);
   const destination = path(pathname + search);
   const guestUrl = instance?.guestSignInEnabled ? path(loginPath(destination, true)) : undefined;
   return <main id="main" tabIndex={-1}><SignInLanding instance={instance} loginUrl={path(loginPath(destination))} guestUrl={guestUrl} /></main>;

@@ -120,7 +120,7 @@ async function start() {
   } }) : null;
 
   /** The connection whose page has asked for the window about Get and Send. */
-  let movesOn = here;
+  let movesOn = here, tellings = 0;
 
   const views = new Map<string, ServerView>();
   const troubles = new Map<string, Trouble>();
@@ -283,14 +283,14 @@ async function start() {
       if (address) clipboard.writeText(address);
     },
     stopSignIn: async () => stopSignIn(),
-    move: async (act, value, state, seen) => {
+    move: async (act, value, state, seen, counted) => {
       switch (act) {
         case "first-get":
         case "new":
         case "send":
         case "get":
         case "keep":
-        case "take": return moves?.begin(act, state as Link["state"] || undefined, value || undefined, seen || undefined);
+        case "take": return moves?.begin(act, state as Link["state"] || undefined, value || undefined, seen || undefined, counted || undefined);
         case "skip": return moves?.skip(state as Link["state"] || undefined, value || undefined, seen);
         case "mine":
         case "here": {
@@ -456,7 +456,10 @@ async function start() {
       if (failure?.reason === "busy") return failure;
       // The app finds out here that a sign-in has ended, also of an account that nobody opens.
       if (failure?.reason === "signed-out" || failure?.reason === "wrong-account") {
-        if (await sessionOf(id) === "expired") ownView.sendState(await state());
+        if (await sessionOf(id) === "expired") {
+          void tellMoves();
+          ownView.sendState(await state());
+        }
       } else if (await reached({ id, baseUrl }) === "down") throw error;
       return null;
     }
@@ -607,7 +610,7 @@ async function start() {
         },
         switchAccount: () => { if (server.view === front() && id !== here) ownView.show("switch-account"); },
         move: artifact => {
-          if (server.view === front()) void askMove(id, artifact);
+          void askMove(id, artifact, () => server.view === front());
         },
         onRead: artifact => { if (id === here) void moves?.look(artifact); },
         openHere: address => openHere(address, () => server.view === front()),
@@ -625,6 +628,8 @@ async function start() {
           if (trouble !== "down") errors.delete(id);
           if (server.view === shown) arrange();
           watchSidebar();
+          // The account can be signed in again, or no more.
+          void tellMoves();
           void state().then(ownView.sendState);
         },
       });
@@ -663,14 +668,17 @@ async function start() {
     void unread.look(true);
   }
 
-  /** The page of the library on this computer hears which of its artifacts are on a server. The page of a server hears it only about its own, and as soon as there is a library here. */
+  /** The page of the library on this computer hears which of its artifacts are on a server. The page of a server hears it only about its own, as soon as there is a library here and while its account is signed in. */
   async function tellMoves() {
     if (!moves) return;
+    const turn = ++tellings;
     views.get(here)?.tell(scripts.moves(moves.words()));
     const accounts = await hereExists() ? await places() : [];
+    // Somebody can have signed out meanwhile, and a later call has said so.
+    if (turn !== tellings) return;
     for (const [id, page] of views) {
       const place = accounts.find(place => place.id === id);
-      if (id !== here) page.tell(scripts.moves(place ? moves.wordsThere(place) : null, hereName));
+      if (id !== here) page.tell(scripts.moves(place?.signedIn ? moves.wordsThere(place) : null, hereName));
     }
   }
   /** The library starts with its page. A Get from the page of a server can come before that. */
@@ -681,13 +689,15 @@ async function start() {
     return hereRuns();
   }
   const hereExists = async () => hereRuns() || !!await local?.exists();
-  async function askMove(id: string, artifact: string) {
+  async function askMove(id: string, artifact: string, inFront: () => boolean) {
     // Only the person's visit to its page makes a library.
-    if (id !== here && !await hereExists()) return;
+    if (!inFront() || id !== here && !await hereExists() || !inFront()) return;
     movesOn = id;
     if (id !== here) return moves?.showThere(id, artifact, libraryReady);
     // Without any account there is nothing to choose, so the person first adds a server.
-    if ((await places()).length) await moves?.show(artifact);
+    const any = (await places()).length;
+    if (!inFront()) return;
+    if (any) await moves?.show(artifact);
     else ownView.show("add");
   }
 
@@ -753,6 +763,7 @@ async function start() {
     const noted = (async () => {
       if (!(await servers.kept.get(id))?.account.subject) return false;
       await cleanUp.add(id, ending);
+      void tellMoves();
       return true;
     })();
     return { noted, ended: leave(id, noted.then(async person => { if (person) await finish(id, ending); })) };

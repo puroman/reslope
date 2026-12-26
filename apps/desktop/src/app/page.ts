@@ -117,7 +117,7 @@ function toggleMenu(on: boolean) {
 function closeMove() {
   if (!state.move) return;
   state.move = undefined;
-  void app.move("close", "", "", "");
+  void app.move("close", "", "", "", "");
 }
 function closeLink(id = "") {
   if (!state.link) return;
@@ -635,7 +635,7 @@ document.body.append(said);
 let covered = "", drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
-  const name = showing(), asks = dialog() ?? (state.link ? linkDialog(state.link) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "") => void app.move(act, value, state, seen), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
+  const name = showing(), asks = dialog() ?? (state.link ? linkDialog(state.link) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "", here = "") => void app.move(act, value, state, seen, here), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.

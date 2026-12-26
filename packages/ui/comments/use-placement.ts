@@ -50,7 +50,9 @@ export function usePlacement({ frameRef, scope: current, filePath, packagePaths,
   function approach(next: Goal) {
     const step = nextStep(next, { ready, unavailable, filePath: whereabouts() });
     setNotice(step === "lost" && next.marker ? "lost" : null);
-    pursue(step === "open" ? { ...next, opened: true } : next, step === "wait" || step === "open");
+    // The page may be on its way for the comment before.
+    const opened = next.opened || step === "open" || step === "wait" && goal.current?.path === next.path && goal.current.opened;
+    pursue({ ...next, opened }, step === "wait" || step === "open");
     if (step === "open") navigate(address(shown, next.path), next.path);
     if (step === "arrived" && next.marker) locate(next.marker);
   }
@@ -106,11 +108,11 @@ export function usePlacement({ frameRef, scope: current, filePath, packagePaths,
       // An older version may no longer be available.
       if (versionId === shown || current.entry.kind !== "main" || !preview) return;
       latest.current++;
-      const next = versionId === current.versionId ? null : { ...preview, versionId };
+      const next = versionId === current.versionId ? null : { ...preview, versionId }, back = older ? visit!.back : whereabouts() ?? filePath;
       goal.current = goalOf(detail, next?.entry ?? filePath);
       setCarried(false);
       setNotice(null);
-      setVisit({ older: next, back: older ? visit!.back : whereabouts() ?? filePath });
+      setVisit({ older: next, back });
     },
     /** Returns to the current version and the page that was open there. */
     restore() {
