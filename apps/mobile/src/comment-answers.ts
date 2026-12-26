@@ -35,12 +35,14 @@ const thread: z.ZodType<CommentThread> = z.object({
 });
 
 const grants = z.record(z.string(), z.object({ canEdit: yes, canDelete: yes })).catch({});
+/** Without its first comment, the first answer would be taken for it. */
+const begins = ({ messages: { items } }: CommentThreadDetail) => items[0]?.isRoot === true;
 const row: z.ZodType<CommentThreadDetail> = z.object({
   space: z.object({ id: z.string(), createdAt: time, siteId: id, versionId: id,
     entry: z.discriminatedUnion("kind", [z.object({ kind: z.literal("main") }), z.object({ kind: z.literal("share"), shareId: id })]) }),
   thread, messages: pageOf(message),
   permissions: z.object({ canReply: yes, canResolve: yes, canReopen: yes, messages: grants }),
-});
+}).refine(begins);
 
 const access = z.object({
   canRead: z.boolean(), canCreate: yes, canReply: yes, canManageSettings: yes, canModerate: yes, canResolveAny: yes,
@@ -51,9 +53,15 @@ const access = z.object({
 const unread = z.object({
   initialized: z.boolean().optional(), since: time, snapshotAt: time, hasMore: z.boolean(),
   messages: z.array(z.object({ id, threadId: id, createdAt: time })),
-});
+  // The shared rules look for the last one listed if there are more.
+}).transform(said => ({ ...said, hasMore: said.hasMore && said.messages.length > 0 }));
 
-/** Each throws if this is no such answer. */
+const artifact = z.object({ discussion: z.object({ siteId: id, userId: id }).optional().catch(undefined) });
+
+// Each of these throws if this is no such answer.
+
+/** What the server calls the artifact and the person, if it says so. */
+export const readDiscussion = (said: unknown) => artifact.parse(said).discussion;
 export const readAccess = (said: unknown) => access.parse(said);
 export const readUnread = (said: unknown) => unread.parse(said);
 export const readThread = (said: unknown) => row.parse(said);

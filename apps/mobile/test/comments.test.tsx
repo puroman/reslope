@@ -57,7 +57,7 @@ describe("the comments on a server", () => {
     says = { items: [row], nextCursor: "next", total: 4, counts: { open: 4, resolved: 2 } };
     const { items, ...page } = await server.list({ everyDiscussion: false, query: { versionId: "v2", history: "true" } }, "a/b");
     assert.deepEqual([items.map(({ thread }) => thread.id), page], [["t1"], { nextCursor: "next", total: 4, counts: { open: 4, resolved: 2 } }]);
-    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments?versionId=v2&history=true&cursor=a%2Fb"]);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments?versionId=v2&history=true&limit=10&cursor=a%2Fb"]);
     says = row;
     assert.equal((await server.thread("t/1")).messages.items[0]!.authorDisplayName, "Mei Tanaka");
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/t%2F1"]);
@@ -83,11 +83,35 @@ describe("the comments on a server", () => {
     assert.ok(!JSON.stringify(read).includes("elsewhere"));
   });
 
+  it("are asked for ten threads at a time, which come whole when they are long", async () => {
+    const long = Array.from({ length: 10 }, (_, at) => ({ ...row, thread: { ...row.thread, id: `t${at}` },
+      messages: { nextCursor: null, items: Array.from({ length: 30 }, (_, place) => ({ ...message, id: `m${place}`, threadId: `t${at}`, isRoot: !place, content: { state: "visible", body: "字".repeat(10_000) } })) } }));
+    says = { items: long, nextCursor: null };
+    assert.equal((await server.list({ everyDiscussion: false, query: { status: "open" } })).items.length, 10);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments?status=open&limit=10"]);
+  });
+
+  it("do not begin with an answer that is too long", async () => {
+    says = { slug: "a b", title: "A", description: null, kind: "single", version: { id: "v2" }, discussion: { siteId: "site", userId: "alex", filePath: "index.html", packagePaths: false, oidcEnabled: false }, more: "x".repeat(17 * 1024 * 1024) };
+    await assert.rejects(server.who());
+  });
+
+  it("leave out a thread whose first comment cannot be read, and keep one whose answer cannot", async () => {
+    const answer = { ...message, id: "m2", isRoot: false, authorUserId: "sam" }, broken = { content: { state: "from a newer server" } };
+    says = { items: [{ ...row, messages: { items: [{ ...message, ...broken }, answer], nextCursor: null } }, { ...row, messages: { items: [message, { ...answer, ...broken }], nextCursor: null } }], nextCursor: null };
+    assert.deepEqual((await server.list({ everyDiscussion: false, query: {} })).items.map(({ messages }) => messages.items.map(({ id }) => id)), [["m1"]]);
+  });
+
+  it("have nothing more that is unread if the server lists nothing", async () => {
+    says = { since: 1, snapshotAt: 2, hasMore: true, messages: [] };
+    assert.equal((await server.unread(scope)).hasMore, false);
+  });
+
   it("say why there is no answer", async () => {
     const why = () => server.list({ everyDiscussion: false, query: {} }).then(() => "an answer", (error: { status?: number }) => error.status);
     for (status of [401, 403, 404, 500]) assert.equal(await why(), status);
     status = 200;
-    for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(9 * 1024 * 1024) }]) assert.equal(await why(), undefined);
+    for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), undefined);
     says = {};
     await assert.rejects(server.who());
     await requests.signOut((await connections.list())[0]!.id);
@@ -232,6 +256,72 @@ describe("the comments of the artifact on the screen", () => {
     show("hidden");
     show("visible");
     assert.deepEqual([await pass(3600), timers], ["", []]);
+  });
+
+  /** The first of these questions waits for its answer, which `settle` gives. */
+  function holding(name: "who" | "access" | "unread", sample = sampleComments()) {
+    const { promise, resolve, reject } = Promise.withResolvers<never>(), answer = sample[name] as (...given: unknown[]) => Promise<never>;
+    let held = false;
+    return { sample: { ...sample, [name]: (...given: unknown[]) => held ? answer(...given) : (held = true, promise) }, async settle(no?: Error) { if (no) reject(no); else resolve(await answer()); } };
+  }
+
+  it("are not touched by an answer to somebody who has left meanwhile", async () => {
+    for (const name of ["who", "access", "unread"] as const) for (const no of [refusal(401), refusal(403), new Error("No route"), undefined]) {
+      const { sample, settle } = holding(name);
+      open(sample);
+      await pass(0);
+      leave();
+      leave = comments.start();
+      comments.look(true);
+      await pass(0);
+      const before = [comments.now(), unread(), timers.length, asked.length];
+      assert.deepEqual([comments.now().canRead, unread(), rows("open").length], [true, ["vienna", "split"], 4]);
+      await settle(no);
+      await pass(0);
+      assert.deepEqual([comments.now(), unread(), timers.length, asked.length], before);
+      leave();
+      asked = [];
+    }
+    const { sample, settle } = holding("who");
+    open(sample);
+    await pass(0);
+    leave();
+    await settle();
+    assert.deepEqual([await pass(600), comments.now(), timers], ["", {}, []]);
+  });
+
+  it("wait with the rest of the first question until the app is in front again", async () => {
+    const first = { since: 1, snapshotAt: 1, hasMore: false, messages: [], initialized: false };
+    for (const [name, back] of [["who", "who access unread"], ["access", "who access unread"], ["unread", "unread markRead"]] as const) for (const no of [undefined, refusal(403), new Error("No route")]) {
+      const { sample, settle } = holding(name, { ...sampleComments(), ...(name === "unread" && { unread: async () => first }) });
+      open(sample);
+      await pass(0);
+      show("hidden");
+      await settle(no);
+      assert.deepEqual([await pass(3600), timers], ["", []]);
+      show("visible");
+      assert.equal(await pass(0), back);
+      assert.equal(comments.now().canRead, true);
+      leave();
+      asked = [];
+    }
+  });
+
+  it("go away when the person may not read them any more, at the latest with the next question about what is unread", async () => {
+    for (const status of [401, 403, 404]) {
+      open();
+      await pass(0);
+      comments.look(true);
+      await pass(1);
+      fails = { access: refusal(status), list: refusal(status), unread: refusal(status) };
+      await pass(14);
+      assert.deepEqual([comments.now().canRead, unread(), rows("open")], [undefined, [], []]);
+      assert.equal(await pass(19), "");
+      await pass(1);
+      assert.deepEqual([comments.now(), timers], [{ canRead: false }, []]);
+      leave();
+      [asked, fails] = [[], {}];
+    }
   });
 
   it("are not there before the first one", async () => {
