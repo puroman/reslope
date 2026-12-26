@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { launch, type Browser, type Frame, type Page } from "puppeteer-core";
+import { launch, type Browser, type BrowserContext, type Frame } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
@@ -31,7 +31,7 @@ type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise
 
 describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifact", () => {
   let server: ReturnType<typeof listenBun>, browser: Browser;
-  const phones: { page: Page; close: () => void }[] = [];
+  const phones: { phone: BrowserContext; close: () => void }[] = [];
   separateAccounts();
   apps();
   beforeAll(async () => {
@@ -41,7 +41,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   }, 30_000);
   beforeEach(() => moveTo(`${server.origin}/team`));
   afterEach(async () => {
-    await Promise.all(phones.splice(0).map(async ({ page, close }) => { close(); await page.close(); }));
+    await Promise.all(phones.splice(0).map(async ({ phone, close }) => { close(); await phone.close(); }));
     await closeSiteEventsForTests();
   });
   afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -62,7 +62,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
 
   /** What the app does with an artifact, with Chrome in place of the phone's web view. */
   async function open(user: Member, slug: string) {
-    const address = await addressOf(user, slug), page = await browser.newPage();
+    // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
+    const address = await addressOf(user, slug), phone = await browser.createBrowserContext(), page = await phone.newPage();
     const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [];
     let cut = new AbortController();
     let shown = 0, now = 0, peak = 0;
@@ -76,7 +77,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
         try { return await fetch(to, { ...init, signal, headers: { ...init.headers as Record<string, string>, ...user.headers } }); } finally { now--; }
       },
     });
-    phones.push({ page, close: bridge.close });
+    phones.push({ phone, close: bridge.close });
     await page.setViewport({ width: 390, height: 700 });
     await page.exposeFunction("toApp", (text: string) => { said.push(text); bridge.hear(text); });
     await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
@@ -255,10 +256,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
         const { page, frame, reads } = await open(owner, slug);
         await reads("");
         const loaded: string[] = [];
-        page.on("response", reply => { loaded.push(reply.url()); });
+        page.on("request", request => { loaded.push(request.url()); });
         await frame().evaluate(to => { location.href = to; }, to).catch(() => {});
+        await vi.waitFor(() => { expect(frame().url()).toBe("chrome-error://chromewebdata/"); });
         await pause();
-        expect(loaded).toEqual([]);
+        // Chrome's own page about the refusal has pictures in it.
+        expect(loaded.filter(url => !url.startsWith("data:image/"))).toEqual([]);
         expect(await page.evaluate(() => location.pathname)).toBe("/team/page");
       }
     });
