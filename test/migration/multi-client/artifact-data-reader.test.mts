@@ -177,7 +177,7 @@ for (const mount of mounts) {
     const frame = await read(pinned, publicUrl + "/v/" + share.token, "Pinned revision", "other,live", 43, "not_granted");
     assert.ok(!(await anonymous.cookies()).some(cookie => cookie.name === "reslope_session"));
     assert.ok(reads.length >= 4);
-    assert.ok(reads.every(entry => entry.version === site.versionId && entry.share === share.token && entry.account === undefined));
+    assert.ok(reads.every(entry => entry.version === site.versionId && entry.share === share.token && entry.account === "visitor"));
     assert.ok(!frame!.url().includes(share.token));
     await Promise.all([
       frame!.waitForNavigation({ waitUntil: "load" }),
