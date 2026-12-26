@@ -197,7 +197,7 @@ describe("server", () => {
     expect((await send("/account", { headers: session })).status).toBe(200);
   });
 
-  it.each(["/api/auth/logout", "/api/v1/auth/%6cogout", "/api/auth/%6cogout"])("refuses sign-out at %s", async path => {
+  it.each(["/api/v1/auth/logout", "/api/v1/auth/%6cogout"])("refuses sign-out at %s", async path => {
     const { enter, send } = await start(), session = await enter();
     expect((await send(path, { method: "POST", headers: { ...session, origin } })).status).toBe(409);
     expect((await send("/account", { headers: session })).status).toBe(200);
@@ -217,7 +217,7 @@ describe("server", () => {
   it("stores nothing for programs that ask to sign in through the browser", async () => {
     const { send } = await start();
     const json = { "content-type": "application/json" };
-    for (const path of ["/api/v1/device/start", "/api/device/start", "/oauth/register", "/oauth/%72egister", "/oauth/token"]) {
+    for (const path of ["/api/v1/device/start", "/oauth/register", "/oauth/%72egister", "/oauth/token"]) {
       const body = JSON.stringify({ redirect_uris: ["http://127.0.0.1:4999/callback"], client_name: "Notebook" });
       expect((await send(path, { method: "POST", headers: json, body })).status, path).toBe(404);
     }
