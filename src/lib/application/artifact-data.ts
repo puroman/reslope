@@ -33,7 +33,7 @@ import { BadRequestError, QuotaExceededError } from "@/lib/errors";
 import { isGuestUser } from "@/lib/guest";
 import { managementReason } from "@/lib/management-reason";
 import { publicationPolicy } from "@/lib/publication-policy";
-import { isTokenSession } from "@/lib/publish-token";
+import { isTokenSession, presentsToken } from "@/lib/publish-token";
 import { memberRole, recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { checkRateLimit, clientKey, RateLimitError } from "@/lib/ratelimit";
@@ -368,7 +368,7 @@ export const runtime = dataHandler(async (request, siteId) => {
       return privateJson({ connectors: status.connectors.filter(connector => names.has(connector.name)).map(connectorStatus) });
     }
     case "connector_run": {
-      if (!session || request.headers.has("authorization")) {
+      if (!session || presentsToken(request)) {
         throw new DataHttpError(403, "not_granted", "A browser sign-in is required to run connectors from the page.");
       }
       assertPageConnectorRun(admission, input.name, session.id);
