@@ -57,12 +57,12 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
   const home = join(tree, linuxHome), share = join(tree, "usr/share"), profile = join(home, "resources/apparmor-profile");
   assert.match(readFileSync(profile, "utf8"), /^profile reslope \/usr\/lib\/reslope\/reslope flags=\(unconfined\) \{\n {2}userns,$/m);
   assert.match(readFileSync(profile, "utf8"), /^# .* Changes of your own go in \/etc\/apparmor\.d\/local\/reslope\.\n/);
-  // The script of the package with a system of its own: whether AppArmor can read the profile, and whether the kernel asks for one.
+  // The script of the package with a system of its own: whether AppArmor can read the profile, whether it is on and loads it, and whether the kernel asks for one.
   const system = join(work, "system"), etc = join(system, "etc"), asks = join(system, "asks"), script = readFileSync(join(tree, "DEBIAN/postinst"), "utf8");
   mkdirSync(etc, { recursive: true });
-  const install = (reads: boolean, needs: boolean) => {
-    writeFileSync(join(system, "apparmor_parser"), `#!/bin/sh\n${reads ? "exit 0" : "echo syntax error >&2; exit 1"}\n`, { mode: 0o755 });
-    writeFileSync(join(system, "aa-enabled"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const install = (reads: boolean, needs: boolean, loads?: boolean) => {
+    writeFileSync(join(system, "apparmor_parser"), `#!/bin/sh\n[ "$1" = --replace ] && exit ${loads ? 0 : 1}\n${reads ? "exit 0" : "echo syntax error >&2; exit 1"}\n`, { mode: 0o755 });
+    writeFileSync(join(system, "aa-enabled"), `#!/bin/sh\nexit ${loads === undefined ? 1 : 0}\n`, { mode: 0o755 });
     writeFileSync(asks, needs ? "1\n" : "0\n");
     rmSync(join(etc, "reslope"), { force: true });
     const own = script.replaceAll(linuxHome, home).replaceAll("/etc/apparmor.d", etc).replaceAll("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", asks);
@@ -70,7 +70,11 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
     return [status, existsSync(join(etc, "reslope")), stderr.split(".")[0]];
   };
   assert.deepEqual(install(true, true), [0, true, ""]);
-  assert.deepEqual(install(false, true), [0, false, "Reslope may not start, because its AppArmor profile could not be loaded"]);
+  assert.deepEqual(install(true, true, true), [0, true, ""]);
+  const warning = "Reslope may not start, because its AppArmor profile could not be loaded";
+  assert.deepEqual(install(true, true, false), [0, true, warning]);
+  assert.deepEqual(install(true, false, false), [0, true, ""]);
+  assert.deepEqual(install(false, true), [0, false, warning]);
   assert.deepEqual(install(false, false), [0, false, ""]);
   rmSync(profile);
   run("diff", "--recursive", "--no-dereference", app, home);

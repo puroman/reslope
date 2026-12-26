@@ -50,15 +50,19 @@ profile reslope ${linuxHome}/reslope flags=(unconfined) {
   include if exists <local/reslope>
 }
 `;
-// An older AppArmor cannot read the profile, and does not need it. A newer one cannot when the person's own additions have a mistake, and then the app may not start.
+// An older AppArmor cannot read the profile, and does not need it. A newer one cannot when the person's own additions have a mistake, or it can refuse to load the profile. The app may not start then, but it is installed.
 const installed = `#!/bin/sh
 set -e
 from=${linuxHome}/resources/apparmor-profile
 if [ "$1" = configure ] && [ -d /etc/apparmor.d ]; then
+  loaded=yes
   if apparmor_parser --skip-kernel-load --skip-cache "$from" >/dev/null 2>&1; then
     cp "$from" /etc/apparmor.d/reslope
-    if aa-enabled --quiet 2>/dev/null; then apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/reslope; fi
-  elif [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+    if aa-enabled --quiet 2>/dev/null; then apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/reslope || loaded=no; fi
+  else
+    loaded=no
+  fi
+  if [ $loaded = no ] && [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
     echo "Reslope may not start, because its AppArmor profile could not be loaded. If you have changed /etc/apparmor.d/local/reslope, correct it and install the package again." >&2
   fi
 fi
