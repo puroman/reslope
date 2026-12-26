@@ -104,7 +104,7 @@ export function CollectionView({ Link, SiteLink, params: address, setParams: set
           <TabList aria-label={t("Folders")}>{tabs.map(({ id, name, count }) =>
             <Tab value={id || "all"} key={id || "all"}>{name}<Count>{count}</Count></Tab>)}</TabList>
         </Tabs>}
-        <span role="status" className="sr-only">{query && t("{n} artifacts found", { n: shown.length })}</span>
+        <span role="status" className="sr-only">{query && t(shown.length === 1 ? "1 artifact found" : "{n} artifacts found", { n: shown.length })}</span>
         <Documents items={shown} SiteLink={SiteLink} t={t} token={token} />
       </section>}
     </main>

@@ -12,11 +12,16 @@ export interface LikesState {
   saving: boolean;
 }
 
+function checked(likes: Likes) {
+  if (typeof likes?.count !== "number") throw new Error("Unreadable likes");
+  return likes;
+}
+
 /** The likes of one artifact, and the reader's own. */
 export function createLikes(source: LikesSource, clock: FeedClock) {
   const state = followed<LikesState>({ likes: { count: 0, liked: false }, known: "not yet", saving: false });
   const take = (likes: Likes) => state.set({ ...state.getState(), likes, known: "yes" });
-  const poll = createPoll({ clock, every: { open: 60_000, closed: 60_000 }, ask: source.read, take,
+  const poll = createPoll({ clock, every: { open: 60_000, closed: 60_000 }, ask: async () => checked(await source.read()), take,
     // What is known already stays usable when a later question fails, unless access is gone.
     failed(cause) { if (isRefused(cause) || state.getState().known !== "yes") state.set({ ...state.getState(), known: "failed" }); } });
   return {
@@ -28,7 +33,7 @@ export function createLikes(source: LikesSource, clock: FeedClock) {
       state.set({ ...state.getState(), saving: true });
       poll.discard();
       try {
-        const answer = await (known === "yes" ? source.save(!liked) : source.read());
+        const answer = checked(await (known === "yes" ? source.save(!liked) : source.read()));
         poll.discard();
         take(answer);
         return known === "yes" && !liked && answer.liked;

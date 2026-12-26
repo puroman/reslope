@@ -618,6 +618,11 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
       expect(await swap([], [file("b")])).toBe(false);
       expect((await Promise.all([1, 2, 3].map(n => swap([{ sha256: "h", bytes: 1, relpath: "a" }], [file(`${n}`)])))).filter(Boolean)).toHaveLength(1);
       expect(await swap([file("a")], [])).toBe(false);
+      const { files } = (await store.getUploadSessionRow(upload.versionId))!;
+      const swapFree = (lease: string) => store.compareUploadSessionFiles(upload.versionId, files, files, lease);
+      expect(await swapFree("")).toBe(true);
+      await store.rbacQuery("UPDATE upload_sessions SET package_lease='held',package_lease_until=$1 WHERE version_id=$2", [Date.now() + 60_000, upload.versionId]);
+      expect([await swapFree(""), await swapFree("held"), await swap(files, files)]).toEqual([false, true, true]);
       expect(await store.compareUploadSessionFiles("missing", [], [])).toBe(false);
       expect(await store.listUploadSessionsForTarget(ownerKey, "t")).toHaveLength(1);
       expect(await store.listUploadSessionsForTarget(ownerKey, "x")).toEqual([]);

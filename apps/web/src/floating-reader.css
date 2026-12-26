@@ -4,7 +4,7 @@
 @layer components {
   .fs-viewer[data-floating] {
     --header-height: 0px;
-    --dot-hit: 44px;
+    --dot-hit: max(44px, 2.75rem);
     --spot-left: calc(var(--space-3) + env(safe-area-inset-left));
     --spot-right: calc(var(--space-3) + env(safe-area-inset-right));
     --spot-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));

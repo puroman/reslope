@@ -1,6 +1,6 @@
 import { cleanName } from "@reslope/connections/names";
 import { commentAnchorSchema, commentAttachmentSchema, commentIdSchema as id, type CommentMessage, type CommentPage, type CommentThread, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { mentionsSchema } from "@reslope/contracts/discussions/mention-types";
+import { mentionsSchema, type MentionCandidatePage } from "@reslope/contracts/discussions/mention-types";
 import { z } from "zod";
 
 // What a server says about comments, as far as the app reads it. Names and texts are other people's. What the app does not know is left
@@ -56,11 +56,15 @@ const unread = z.object({
   // The shared rules look for the last one listed if there are more.
 }).transform(said => ({ ...said, hasMore: said.hasMore && said.messages.length > 0 }));
 
-const artifact = z.object({ discussion: z.object({ siteId: id, userId: id }).optional().catch(undefined) });
+/** Somebody who can be named in a comment. */
+export type Person = MentionCandidatePage["items"][number];
+const person: z.ZodType<Person> = z.object({ userId: id, label: z.string().min(1).max(100).refine(said => cleanName(said, 100) === said) });
+
+const artifact = z.object({ discussion: z.object({ siteId: id, userId: id, filePath: z.string().min(1).max(1024).optional().catch(undefined) }).optional().catch(undefined) });
 
 // Each of these throws if this is no such answer.
 
-/** What the server calls the artifact and the person, if it says so. */
+/** What the server calls the artifact and the person, if it says so, and with which file the artifact begins. */
 export const readDiscussion = (said: unknown) => artifact.parse(said).discussion;
 export const readAccess = (said: unknown) => access.parse(said);
 export const readUnread = (said: unknown) => unread.parse(said);
@@ -68,5 +72,7 @@ export const readThread = (said: unknown) => row.parse(said);
 /** The same without what was said in it. */
 export const readStatus = (said: unknown) => thread.parse(said);
 export const readMessage = (said: unknown) => message.parse(said);
+/** The server compares a name letter by letter. One that the app would show in another way cannot be sent, so it is left out. */
+export const readPeople = (said: unknown): Person[] => z.object({ items: listOf(person) }).parse(said).items;
 export const readThreads = (said: unknown): CommentPage<CommentThreadDetail> => pageOf(row).parse(said);
 export const readReplies = (said: unknown) => pageOf(message).extend({ permissions: grants }).parse(said);

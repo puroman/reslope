@@ -59,7 +59,7 @@ button:hover { background: #3d434e; }
 .textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; user-select: text; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .textLayer .markedContent { display: contents; }
-.textLayer .link { position: absolute; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; cursor: pointer; }
+.textLayer .link { position: absolute; transform: none; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; cursor: pointer; }
 .textLayer .link:hover { background: rgba(60,120,200,.18); }
 .textLayer .link:focus-visible { outline: 2px solid #3c78c8; }
 .textLayer ::selection { background: rgba(85,115,65,.3); }

@@ -68,7 +68,7 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
   const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
   let drafts: Draft[] = [];
   return {
-    who: async () => ({ siteId: scope.siteId, userId: me }),
+    who: async () => ({ siteId: scope.siteId, userId: me, filePath: "index.html" }),
     access: async () => ({
       canRead: true, canCreate: true, canReply: true, canAggregate: false, canManageSettings: false, canModerate: false, canResolveAny: true,
       userId: me, isAuthenticated: true, needsLogin: false, canReadVersions: true,
@@ -85,6 +85,11 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       threads[at] = { ...before, thread: { ...before.thread, revision: before.thread.revision + 1, resolution } };
       return threads[at].thread;
     },
+    async create(_target, { body, format, mentions }) {
+      const begun = thread({ id: `new-${threads.length}`, said: [["You", 0, body]], also: { content: { state: "visible", body, format, mentions } } });
+      threads.unshift(begun);
+      return begun;
+    },
     async send({ kind, thread: { thread: { id } }, ...edit }, { body, format, mentions }) {
       const { messages } = threads.find(each => each.thread.id === id)!, content = { state: "visible", body, format, mentions } as const;
       const old = kind === "edit" && "message" in edit ? messages.items.find(each => each.id === edit.message.id) : undefined;
@@ -93,6 +98,8 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       messages.items = [...messages.items, message];
       return message;
     },
+    people: async (_scope, word) => ["Jonas Weber", "Johanna Lind", "Priya Nair", "Sam Okafor", "Mei Tanaka", "Lena Fischer"]
+      .filter(label => label.toLowerCase().includes(word.toLowerCase())).map(label => ({ userId: idOf(label), label })),
     drafts: () => ({ read: () => drafts, write(next) { drafts = next; } }),
     unread: async () => left(),
     async markRead(_scope, _userId, { messageIds = [] }) {

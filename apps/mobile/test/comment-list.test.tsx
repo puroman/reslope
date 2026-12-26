@@ -180,7 +180,7 @@ describe("the sheet with comments", () => {
     const sample = sampleComments();
     await open(sample, given => {
       signal = given;
-      return { ...sample, who: async () => { given.throwIfAborted(); return sample.who(); } };
+      return { ...sample, who: async version => { given.throwIfAborted(); return sample.who(version); } };
     }, StrictMode);
     assert.equal(rows().length, 4);
     await act(async () => root.render(null));
