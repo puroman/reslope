@@ -205,6 +205,35 @@ it("gets the newest version of the server", async () => {
   assert.equal((await versionsThere(slug)).length, 3);
 });
 
+it("lets the person choose when both sides changed, saves mine before it takes theirs, and opens it", async () => {
+  const plan = await publish(1);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  await askFor(view, plan.slug);
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  const { slug } = linkOf(plan.slug), count = async (from: typeof library, slug: string) => (await (await from.ask(`/api/v1/artifacts/${slug}/versions`)).json()).versions.length;
+  let last = plan;
+  for (const choice of ["Keep mine", "Take theirs"]) {
+    await press("Close");
+    last = await publish(1, last);
+    await publish(1, { slug, versionId: (await versionsThere(slug))[0].id }, there);
+    await askFor(view, plan.slug);
+    await says("It was changed on " + name + " and on Reslope. Which one do you want as the newest on both?");
+    await press(choice);
+    if (choice === "Keep mine") await says("Both have the same newest version.");
+  }
+  await says("Your version is saved as “Autumn plan (my version)”, a separate private artifact on " + name + ".");
+  assert.deepEqual([await count(library, plan.slug), await count(there, slug)], [4, 4]);
+  await press("Open your version");
+  const { savedHere } = (links().find(({ link }) => link.here === plan.slug)!.link as { savedHere?: string });
+  assert.ok(savedHere);
+  await until(async () => (await app.ask<string>("address", view)).endsWith("/s/" + savedHere), "The saved version does not open");
+  assert.equal(await dialog(), null);
+  assert.equal(await count(library, savedHere), 1);
+});
+
 it("goes on with its window closed, stops when told to, and goes on from there", async () => {
   const plan = await publish(4);
   await start();
