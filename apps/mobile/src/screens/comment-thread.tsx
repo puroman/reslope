@@ -13,16 +13,16 @@ import { Attached, type LoadPicture } from "@/screens/comment-picture";
 import { CommentText, plainText } from "@/screens/comment-text";
 import { useSights } from "@/screens/sights";
 
-/** The pictures of what is on the screen and of a few before it. Each can have megabytes, and a thread any number of them. */
-export function hold(before: string[], seen: string[]) {
-  const next = [...before.filter(id => !seen.includes(id)).slice(-4), ...seen];
+/** The pictures of what is on the screen and the last few before them. Each can have megabytes, and a thread any number of them. */
+export function hold(before: string[], seen: CommentMessage[]) {
+  const now = seen.flatMap(({ attachments = [] }) => attachments.map(({ id }) => id)), next = [...before.filter(id => !now.includes(id)).slice(-4), ...now];
   return next.join() === before.join() ? before : next;
 }
 
 /** One thread with all that was said in it. What was on the screen for a moment counts as read. */
 export function Thread({ row: { thread, messages: { items, nextCursor } }, feed, onSee, load }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture }) {
   const [held, setHeld] = useState<string[]>([]);
-  const see = (ids: string[]) => { onSee(ids); setHeld(before => hold(before, items.filter(({ id, attachments }) => attachments?.length && ids.includes(id)).map(({ id }) => id))); };
+  const see = (ids: string[]) => { onSee(ids); setHeld(before => hold(before, items.filter(({ id }) => ids.includes(id)))); };
   const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onBox, onScroll, onThing } = useSights(see, items.map(({ id }) => id));
   const { openLink } = useData(), spot = spotOf(thread), { resolution } = thread;
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
@@ -30,7 +30,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor } }, feed,
     <View onLayout={onBox} className="flex-1">
       <SheetScroll onScroll={onScroll} scrollEventThrottle={100}>
         {spot && <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>}
-        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} near={held.includes(message.id)} onLink={address => void behind(openLink(address))} onLayout={onThing(message.id)} />)}
+        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onLink={address => void behind(openLink(address))} onLayout={onThing(message.id)} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">
             {busy ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />
@@ -50,7 +50,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor } }, feed,
   );
 }
 
-function Message({ message, reader, load, near, onLink, onLayout }: { message: CommentMessage; reader?: string | null; load: LoadPicture; near: boolean; onLink: (address: string) => void; onLayout: (event: LayoutChangeEvent) => void }) {
+function Message({ message, reader, load, held, onLink, onLayout }: { message: CommentMessage; reader?: string | null; load: LoadPicture; held: string[]; onLink: (address: string) => void; onLayout: (event: LayoutChangeEvent) => void }) {
   const { content } = message, author = authorOf(message, reader), { short, words } = ago(message.createdAt);
   return (
     <View onLayout={onLayout} className="flex-row gap-3 px-5 py-3">
@@ -61,7 +61,7 @@ function Message({ message, reader, load, near, onLink, onLayout }: { message: C
             {content.state === "visible" ? <CommentText content={content} onLink={onLink} /> : plainText(content)}
           </Text>
         )}
-        {content.state === "visible" && message.attachments?.map(picture => <Attached key={picture.id} picture={picture} near={near} load={load} />)}
+        {content.state === "visible" && message.attachments?.map(picture => <Attached key={picture.id} picture={picture} near={held.includes(picture.id)} load={load} />)}
       </Beside>
     </View>
   );
