@@ -1166,9 +1166,9 @@ it.each(["Keep mine", "Take theirs"])("changes nothing with “%s” when a vers
   await add(slug);
   moves.press(choice);
   await moves.until({ at: "link", ending: { is: choice === "Keep mine" ? "newer-here" : "changed-here" }, versions: 3 });
-  expect(moves.text()).toContain(choice === "Keep mine" ? newerHere : "Nothing was replaced.");
   expect([await countHere(slug), await countThere(moves), moves.saved()]).toEqual([3, 2, undefined]);
   await moves.until({ press: { move: "take" } as never });
+  expect(moves.text()).toContain(choice === "Keep mine" ? "This Mac got a newer version, so nothing was sent. Look at both, then choose again." : "Nothing was replaced.");
   moves.press(choice);
   await moves.until({ at: "link", link: { state: "same" } as never });
 });
