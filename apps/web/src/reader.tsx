@@ -321,7 +321,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     onUpload={!shareToken && permissions?.canEditContent ? place => {
       if (!allowVersionChange()) return;
       setSurface(undefined);
-      upload.browse({ slug, title, kind: artifact.kind, audience: details?.audience, ...place });
+      upload.browse({ slug, title, kind: artifact.kind, ...place });
     } : undefined}
     uploading={upload.busy}
     mayRestore={!shareToken && permissions?.canRollback ? allowVersionChange : undefined}
