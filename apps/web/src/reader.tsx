@@ -360,7 +360,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           <span className="flex-none text-(--color-text-secondary)">{word}</span>
           {wayOut && <VersionLink className="reader-way-out min-w-0 truncate underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}>{wayOut.label}</VersionLink>}
         </div>}
-        <div className="flex justify-center">
+        <div className="flex flex-wrap justify-center">
           {phone && back}
           <div className="reader-engagement" ref={setActionSlot} />
           <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
