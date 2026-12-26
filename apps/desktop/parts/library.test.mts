@@ -236,6 +236,28 @@ it("waits for an app that is still ending, also when that takes long", async () 
   await next.quit();
 });
 
+it("loses nothing when the person starts it again while the database repairs itself", async () => {
+  const app = await start();
+  await intact(app);
+  // Much that only the log of the database has, so that the repair takes a moment.
+  const large = "<h1>Tides</h1>" + Array.from({ length: 60_000 }, () => crypto.randomUUID()).join(" ");
+  for (let count = 0; count < 8; count++) {
+    const made = await app.ask("/artifacts", { mode: "paste", title: "Large", html: large });
+    assert.equal(made.status, 200, app.log());
+    pages.push((await made.json() as { slug: string }).slug);
+  }
+  const { all } = app.programs();
+  kill("SIGKILL", app.pid, ...all);
+  await app.ended();
+  const next = open(data);
+  await next.logged(/automatic recovery in progress/);
+  next.say("start");
+  await next.next("running");
+  assert.equal(next.log().split("The database is ready").length, 2, "The repair was over before: " + next.log());
+  await intact(next);
+  await next.quit();
+});
+
 it("quits in every state", async () => {
   const states: [string, (app: App) => Promise<unknown>][] = [
     ["at once", async () => {}],

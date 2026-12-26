@@ -48,6 +48,11 @@ autoUpdater.quitAndInstall = () => {
   process.send({ installs: BaseWindow.getAllWindows().length });
   app.quit();
 };
+/** With this, a start of the library counts as slow after a second, and not after half a minute. */
+if (process.argv.includes("--soon-slow")) {
+  const { setTimeout } = globalThis;
+  globalThis.setTimeout = (done, ms, ...values) => setTimeout(done, ms === 30_000 ? 1000 : ms, ...values);
+}
 /** The free space of the disk is another one at each look, as it can be on a busy computer. */
 let looks = 0;
 promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
