@@ -319,6 +319,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     send,
     decide,
     hush,
+    people: (scope: CommentScope, word: string) => server.people(scope, word),
     picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     /** The person opens or closes the comments. */
     look(on: boolean) {

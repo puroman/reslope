@@ -94,6 +94,12 @@ describe("the comments on a server", () => {
     for (status of [401, 403, 404, 409]) await assert.rejects(send(), { status });
   });
 
+  it("tell who can be named, without a name that the app would show in another way", async () => {
+    says = { items: [{ userId: "mei", label: "Mei Tanaka" }, { userId: "eve", label: "Eve\u202e" }, { userId: "bo", label: "Bo  Li" }, { userId: "long", label: "x".repeat(100) }], truncated: true };
+    assert.deepEqual((await server.people(scope, "m&i")).map(({ userId }) => userId), ["mei", "long"]);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/mentions?versionId=v2&q=m%26i"]);
+  });
+
   it("keep what this person has begun to write for the account", () => {
     const draft = { kind: "reply", scope, threadId: "t1", body: "Half", requestId: null, updatedAt: Date.now() } as const;
     server.drafts("alex", "site").write([draft]);
