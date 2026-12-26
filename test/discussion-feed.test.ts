@@ -42,7 +42,13 @@ function setup(viewer: string | null = "ada") {
     (source[name] as unknown as { mockImplementationOnce(run: () => Promise<never>): void }).mockImplementationOnce(() => open);
     return (value: Awaited<ReturnType<DiscussionSource[K]>>) => { answer(value as never); return tick(); };
   }
-  return { feed, start, source, ids, pages, hold, lost, identityChanged, unread, hide: (value: boolean) => { hidden = value; feed.visibilityChanged(); } };
+  /** Leaves the next request for replies open until the returned function refuses it. */
+  function holdReplies() {
+    let refuse!: (cause: unknown) => void;
+    source.replies.mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    return (status: number) => refuse(refusal(status));
+  }
+  return { feed, start, source, ids, pages, hold, holdReplies, lost, identityChanged, unread, hide: (value: boolean) => { hidden = value; feed.visibilityChanged(); } };
 }
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 async function started(viewer?: string | null, ...pages: CommentThreadDetail[][]) {
@@ -328,6 +334,113 @@ describe("the open discussion", () => {
     source.replies.mockRejectedValueOnce(refusal(503));
     await feed.loadReplies();
     expect(feed.getState().problem).toMatchObject({ from: "read" });
+  });
+  it.each([401, 403])("shows nothing any more when more replies are refused with %s, also after the feed was stopped", async status => {
+    for (const stopped of [false, true]) for (const access of [reader, { ...reader, userId: "ben" }, null]) {
+      const { feed, source, start, identityChanged, hold, holdReplies } = setup();
+      source.list.mockResolvedValue({ items: [row("a", { more: "next" }), row("b")], nextCursor: null });
+      feed.show(main, everything);
+      const stop = start();
+      await tick();
+      await feed.setEnded(feed.getState().rows[1], true);
+      await tick();
+      feed.select(feed.getState().rows[0]);
+      const refuse = holdReplies(), asked = feed.loadReplies();
+      if (stopped) stop();
+      source.access.mockClear();
+      const answer = access ? hold("access") : undefined;
+      if (!access) source.access.mockRejectedValue(new Error("No route"));
+      refuse(status);
+      // Nobody waits for the question that follows.
+      expect(await asked).toBe(false);
+      await tick();
+      expect(feed.getState()).toMatchObject({ rows: [], selected: null, undo: null, access: null, denied: true, busy: false, problem: { cause: { status }, from: "read" } });
+      expect(source.access).toHaveBeenCalledTimes(stopped ? 0 : 1);
+      await answer?.(access!);
+      expect(identityChanged.mock.calls).toEqual(access?.userId === "ben" && !stopped ? [["ben"]] : []);
+      expect(feed.getState().rows).toHaveLength(access === reader && !stopped ? 2 : 0);
+      stop();
+    }
+  });
+  it("shows nothing that a poll had asked for before replies were refused", async () => {
+    const { feed, source, hold } = await started("ada", [row("a", { more: "next" })]);
+    feed.select(feed.getState().rows[0]);
+    const poll = hold("list");
+    await tick(10_000);
+    source.replies.mockRejectedValueOnce(refusal(403));
+    source.access.mockRejectedValueOnce(new Error("No route"));
+    await feed.loadReplies();
+    await poll({ items: [row("a")], nextCursor: null });
+    expect(feed.getState()).toMatchObject({ rows: [], loading: false, denied: true });
+  });
+  it("can be reopened no more once a poll was refused", async () => {
+    const { feed, source } = await started("ada", [row("a"), row("b")]);
+    await feed.setEnded(feed.getState().rows[0], true);
+    await tick();
+    expect(feed.getState().undo).not.toBeNull();
+    source.list.mockRejectedValueOnce(refusal(403));
+    await tick(10_000);
+    expect(feed.getState()).toMatchObject({ rows: [], undo: null, denied: true });
+  });
+  it("does not stop a poll that learns that access is gone when its replies are gone", async () => {
+    const { feed, source, hold, holdReplies } = await started("ada", [row("a", { more: "next" }), row("b")]);
+    feed.select(feed.getState().rows[0]);
+    const refuse = holdReplies(), asked = feed.loadReplies(), poll = hold("access");
+    await tick(10_000);
+    source.access.mockRejectedValue(new Error("No route"));
+    refuse(404);
+    await asked;
+    await poll({ ...reader, canRead: false });
+    expect(feed.getState()).toMatchObject({ rows: [], access: { canRead: false } });
+    expect(source.access).toHaveBeenCalledTimes(3);
+  });
+  it("goes alone when its replies are gone, whether it is still open or not", async () => {
+    for (const left of [false, true]) {
+      const { feed, source, ids, lost, holdReplies } = await started("ada", [row("a", { more: "next" }), row("b")]);
+      feed.select(feed.getState().rows[0]);
+      const refuse = holdReplies(), asked = feed.loadReplies();
+      if (left) feed.select(feed.getState().rows[1]);
+      source.list.mockClear();
+      refuse(404);
+      expect(await asked).toBe(false);
+      expect(ids()).toEqual(["b"]);
+      expect(feed.getState()).toMatchObject({ selected: left ? { thread: { id: "b" } } : null, denied: false, problem: null, busy: false });
+      expect(lost).toHaveBeenCalledTimes(left ? 0 : 1);
+      await tick();
+      expect(source.list).toHaveBeenCalledTimes(1);
+    }
+  });
+  it("leaves the wait for its replies behind when another one opens, but not when it comes back fresher", async () => {
+    const { feed, source, hold } = await started("ada", [row("a", { more: "next" }), row("b", { more: "next" })]);
+    const [a, b] = feed.getState().rows, late = hold("replies");
+    feed.select(a);
+    void feed.loadReplies();
+    feed.select(row("a", { more: "next" }));
+    expect(feed.getState().busy).toBe(true);
+    feed.select(b);
+    expect(feed.getState().busy).toBe(false);
+    const own = hold("replies");
+    void feed.loadReplies();
+    await late({ items: [{ id: "a-later" }], nextCursor: null, permissions: {} } as never);
+    expect(feed.getState()).toMatchObject({ busy: true, rows: [{ messages: { nextCursor: "next" } }, {}] });
+    await own({ items: [], nextCursor: null, permissions: {} });
+    expect(feed.getState().busy).toBe(false);
+    source.replies.mockRejectedValueOnce(refusal(503));
+    feed.select(a);
+    const failed = feed.loadReplies();
+    feed.select(null);
+    await failed;
+    expect(feed.getState()).toMatchObject({ problem: null, busy: false });
+  });
+  it("does not end a change when another one opens", async () => {
+    const { feed, hold } = await started("ada", [row("a"), row("b")]);
+    const [a, b] = feed.getState().rows, save = hold("react");
+    feed.select(a);
+    void feed.react(a, { id: "a-root" } as never, "🎉", true);
+    feed.select(b);
+    expect(feed.getState().busy).toBe(true);
+    await save([]);
+    expect(feed.getState().busy).toBe(false);
   });
   it("loses only the discussion that disappears while its replies are read again", async () => {
     const { feed, source, ids, lost } = await started("ada", [row("a", { more: "next" }), row("b")]);
