@@ -5,7 +5,7 @@ import { scopeQuery } from "@reslope/ui/comments/core/view";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { inMemory, readPicture, within } from "@/artifacts";
-import { readAccess, readDiscussion, readMessage, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
+import { readAccess, readDiscussion, readMessage, readPeople, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
 import { draftsOf } from "@/drafts";
 
@@ -65,6 +65,7 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
         return now;
       }, {}, old ? { ...text, expectedRevision: old.revision } : { ...text, clientRequestId }, old ? "PATCH" : "POST", new AbortController().signal);
     },
+    people: (scope, word) => ask("/comments/mentions", readPeople, { ...scopeQuery(scope), q: word }),
     drafts: (userId, siteId) => draftsOf(library, userId, siteId),
     picture: (id, gone) => within(60_000, gone, async stop => {
       const picture = await readPicture(await fetchFor(library.id)(`${artifact}/comments/attachments/${encodeURIComponent(id)}`, { signal: stop }), pictureSize);
