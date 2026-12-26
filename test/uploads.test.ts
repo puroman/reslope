@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as openUpload } from "@/lib/application/uploads";
 import { PUT as putFile } from "@/lib/application/upload-file";
 import { POST as commitUpload } from "@/lib/application/upload-commit";
+import { GET as getUpload } from "@/lib/application/upload-status";
 import { cancelUpload, commitUpload as commitFromMcp } from "@/lib/mcp/files";
 import * as database from "@/lib/db";
 import { rbacQuery } from "@/lib/db";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { reconcileOrphans } from "@/lib/reconcile";
 import { createSite, editSite, getSiteView, rollbackTo } from "@/lib/sites";
-import { getPublisher } from "@/lib/storage";
+import { getPublisher, getUploads } from "@/lib/storage";
 import { getUploadSession, resetUploadSessionsForTests } from "@/lib/upload-session";
 import { testAudit, u8 } from "./helpers";
 
@@ -34,6 +35,7 @@ const commit = (id: string, { body = "{}", query = "", headers = token as Header
   new Request(`${origin}/api/v1/uploads/${id}/commit${query}`, { method: "POST", headers, body }),
   { params: Promise.resolve({ versionId: id }) },
 );
+const status = (id: string) => getUpload(new Request(`${origin}/api/v1/uploads/${id}`, { headers: token }), { params: Promise.resolve({ versionId: id }) });
 async function uploaded(body: object = {}): Promise<string> {
   const id = await open(body);
   expect((await put(id, "index.html", "<title>t</title>complete")).status).toBe(200);
@@ -47,6 +49,21 @@ function hold(method: "measureVersion" | "read") {
   const released = new Promise<void>(resolve => { release = resolve; });
   const reached = new Promise<void>(resolve => { entered = resolve; });
   vi.spyOn(storage, method).mockImplementationOnce(async (...args: unknown[]) => { const answer = await original(...args); entered(); await released; return answer; });
+  return { release, reached };
+}
+/** The next file passes its last check. Storage gets its bytes only on release, or fails. */
+function holdLanding() {
+  const storage = getUploads("website"), write = storage.writeStreamToVersion.bind(storage);
+  let release!: (failure?: Error) => void, entered!: () => void;
+  const released = new Promise<Error | undefined>(resolve => { release = resolve; });
+  const reached = new Promise<void>(resolve => { entered = resolve; });
+  vi.spyOn(storage, "writeStreamToVersion").mockImplementationOnce(async (site, version, path, body) => {
+    const bytes = await new Response(body).arrayBuffer();
+    entered();
+    const failure = await released;
+    if (failure) throw failure;
+    return write(site, version, path, new Response(bytes).body!);
+  });
   return { release, reached };
 }
 function slowBody() {
@@ -178,6 +195,52 @@ describe("a published version holds only complete files", () => {
       expect(late.status).toBeGreaterThanOrEqual(400);
       expect(await getPublisher().list(site.id, versionId)).toEqual(["index.html"]);
     } else expect((await commit(id)).status).toBe(201);
+  });
+
+  it.each(["new", "sent again"])("waits for a file that passed its last check and is on its way to storage (%s)", async kind => {
+    const id = await uploaded();
+    if (kind === "sent again") expect((await put(id, "notes.txt", "old")).status).toBe(200);
+    const { release, reached } = holdLanding();
+    const landing = put(id, "notes.txt", "late");
+    await reached;
+    const early = await commit(id);
+    expect([early.status, (await early.json()).error]).toEqual([400, expect.stringContaining("incomplete: notes.txt")]);
+    expect((await (await status(id)).json()).files).toMatchObject([{ relpath: "index.html" }]);
+    release();
+    expect((await landing).status).toBe(200);
+    expect(await (await status(id)).json()).toMatchObject({ receivedFiles: 2 });
+    const { slug } = await (await commit(id)).json();
+    const { site, version } = (await getSiteView(slug))!;
+    expect(version.fileCount).toBe(2);
+    expect(Buffer.from(await getPublisher().read(site.id, version.id, "notes.txt")).toString()).toBe("late");
+  });
+
+  it("asks for a file again that storage did not take", async () => {
+    const id = await uploaded();
+    const { release, reached } = holdLanding();
+    const landing = put(id, "notes.txt", "text");
+    await reached;
+    release(new Error("storage is down"));
+    expect((await landing).status).toBe(500);
+    expect((await commit(id)).status).toBe(400);
+    expect((await put(id, "notes.txt", "text")).status).toBe(200);
+    expect((await commit(id)).status).toBe(201);
+  });
+
+  it("refuses a file that ends while the version is being published", async () => {
+    const id = await uploaded(), slow = slowBody();
+    const arriving = put(id, "notes.txt", slow.body);
+    slow.send("half"); await settle();
+    const { release, reached } = hold("measureVersion");
+    const publishing = commit(id);
+    await reached;
+    slow.send(" and the rest"); slow.end();
+    expect((await arriving).status).toBe(409);
+    release();
+    const { slug } = await (await publishing).json();
+    const { site, version } = (await getSiteView(slug))!;
+    expect(version.fileCount).toBe(1);
+    expect(await getPublisher().list(site.id, version.id)).toEqual(["index.html"]);
   });
 
   it("refuses to publish the old bytes of a file whose replacement was interrupted", async () => {
