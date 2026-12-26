@@ -1092,3 +1092,34 @@ it("keeps the window open while the library starts for it, and says when it does
   await atServer(moves, there, async () => false);
   expect(moves.view()).toMatchObject({ at: "problem", ending: { is: "library" } });
 });
+
+it.each(["arrives", "fails"])("keeps a first Get to the account that began it, also when it %s", async how => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  places = [place, { ...place, id: "second", accountId: "second", account: "billing@acme.com" }];
+  let go!: () => void, held!: () => void;
+  const waits = new Promise<void>(done => { held = done; }), free = new Promise<void>(done => { go = done; });
+  await atServer(moves, there);
+  intercept = async path => {
+    if (!path.includes("/versions")) return;
+    held();
+    await free;
+    if (how === "fails") throw new RequestError({ ok: false, reason: "offline" });
+  };
+  moves.press("Get to This Mac");
+  await waits;
+  moves.close();
+  const look = () => moves.showThere("second", there, async () => true);
+  await look();
+  // Neither the running Get nor a second one.
+  expect(moves.view()).toMatchObject({ at: "problem", account: "billing@acme.com", ending: { is: "other-gets", account: "maya@acme.com" } });
+  expect(moves.text()).toContain("maya@acme.com is getting it now.");
+  moves.stop();
+  moves.begin("first-get", undefined, "second");
+  expect(moves.view()!.at).toBe("problem");
+  go();
+  if (how === "arrives") await moves.until({ at: "problem", account: "billing@acme.com", ending: { is: "other-account", account: "maya@acme.com" } });
+  else await moves.until({ at: "get", account: "billing@acme.com" });
+  expect(moves.here()).toBeUndefined();
+  expect(moves.view()!.ending?.is).not.toBe("away");
+  expect((await listHere()).filter(({ here }) => here)).toHaveLength(how === "arrives" ? 1 : 0);
+});
