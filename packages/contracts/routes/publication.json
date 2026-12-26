@@ -344,7 +344,7 @@
         "operationId": "exportArtifactVersion",
         "summary": "Download an authorized version's original files or read its export manifest",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           {
             "SessionCookie": []
           },
@@ -451,7 +451,7 @@
         "summary": "Get an address that shows one version in an app's web view",
         "description": "The address works without cookies and is a secret until it ends. Send the web session cookie. A bearer token is refused.",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "EditToken": [] },
           {
             "SessionCookie": []
           },
