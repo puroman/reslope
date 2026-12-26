@@ -1985,7 +1985,7 @@
         },
         "refresh_binding": {
           "const": true,
-          "description": "The reader's page-write binding is stale. The refused mutation is not retried under a new binding."
+          "description": "The page-write binding is for another person, artifact, version or share link. The refused mutation is not retried under a new binding. Servers up to 0.3.9 also say this after the same person's session was renewed."
         }
       }
     },
