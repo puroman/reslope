@@ -35,7 +35,7 @@ const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(24
 const quiet = "<!doctype html><html><head></head><body><h1>Quiet</h1></body></html>";
 /** What the page around the artifact has, and the artifact should not. */
 type Around = Window & { ReactNativeWebView?: { postMessage(text: string): void }; artifactPage: unknown; toApp(text: string): void };
-type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise<void>; get(): Promise<{ data(): unknown }> } }; user: { me(): Promise<{ id: string }> }; reslope: { use(name: string): Promise<Record<string, (...input: unknown[]) => Promise<unknown>> | null> } };
+type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise<void>; get(): Promise<{ data(): unknown }> } }; user: { me(): Promise<{ id: string }>; id(): Promise<string | null>; name(): Promise<string> }; reslope: { use(name: string): Promise<Record<string, (...input: unknown[]) => Promise<unknown>> | null> } };
 
 describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifact", () => {
   let server: ReturnType<typeof listenBun>, browser: Browser;
@@ -57,7 +57,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   const pause = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
   async function publish(owner: Member, html = votes) {
     const reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
-      title: "Trip", mode: "folder", capabilities: { db: {}, user: {} }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
+      title: "Trip", mode: "folder", capabilities: { db: {}, user: { scopes: ["profile"] } }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
     }) });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     return (await reply.json()).slug as string;
@@ -102,6 +102,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     });
     phones.push({ phone, close: bridge.close });
     await page.setViewport({ width: 390, height: 700 });
+    // Without this Chrome takes the one of the computer.
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
     await page.exposeFunction("toApp", (text: string) => { said.push(text); bridge.hear(text); });
     await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
     await page.goto(`${base()}/page`);
@@ -155,6 +157,30 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vote(frame(), "votes/two", true);
     await reads("one=true,two=true");
     expect(await sessions(owner)).toEqual([true, false]);
+  });
+
+  it("tells the artifact who is looking, the same after each renewal and when it is opened again", async () => {
+    const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
+    await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "viewer", null);
+    for (const [user, name] of [[owner, "Ada Lake"], [guest, "Ben Hill"]] as const) await rbacQuery("UPDATE users SET display_name=$1 WHERE id=$2", [name, user.id]);
+    const who = async ({ frame, reads }: Awaited<ReturnType<typeof open>>) => {
+      await reads("");
+      return frame().evaluate(async () => { const { user } = window as unknown as Artifact; return [await user.name(), await user.id()]; });
+    };
+    const as = await app(owner), phone = await open(owner, slug, { as }), [name, id] = await who(phone);
+    expect([name, typeof id]).toEqual(["Ada Lake", "string"]);
+    // The account's own ID stays with the app.
+    expect(id).not.toBe(owner.id);
+    await endSessions(owner);
+    expect(await who(phone)).toEqual([name, id]);
+    expect(await sessions(owner)).toEqual([true, false]);
+    expect(phone.bridge.renew(await addressOf(owner, slug, `?v=${phone.address.versionId}&binding=${phone.address.binding}`, as))).toBe(true);
+    await pause(100);
+    expect(await who(phone)).toEqual([name, id]);
+    expect(await who(await open(owner, slug, { as }))).toEqual([name, id]);
+    const [other, theirs] = await who(await open(guest, slug, { as: await app(guest) }));
+    expect(other).toBe("Ben Hill");
+    expect(theirs).not.toBe(id);
   });
 
   it("goes on under a new address with what was typed and the data, and takes the color of the page", async () => {
@@ -225,6 +251,24 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("Ready"); });
     await pause(600);
     expect(empty).toEqual(["here"]);
+    // The policy's word that it refused the move, after the load.
+    await load();
+    await page.evaluate(() => { document.dispatchEvent(new SecurityPolicyViolationEvent("securitypolicyviolation", { effectiveDirective: "frame-src" } as SecurityPolicyViolationEventInit)); });
+    await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
+  });
+
+  it("waits for the word of the last page when one load follows another", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    await frame().evaluate(() => { addEventListener("message", ({ data }) => { if (JSON.stringify(data).includes("reader-ready")) document.querySelector("h1")!.textContent = "Ready"; }); });
+    await page.evaluate(() => {
+      const iframe = document.querySelector("iframe")!, load = () => { iframe.dispatchEvent(new Event("load")); };
+      load();
+      setTimeout(load, 250);
+      setTimeout(() => { window.dispatchEvent(new MessageEvent("message", { source: iframe.contentWindow, data: { type: "artifact:platform-navigation-ready" } })); }, 320);
+    });
+    await pause(1000);
+    expect([empty, await frame().$eval("h1", node => node.textContent), await page.evaluate(() => document.documentElement.style.colorScheme)]).toEqual([[], "Ready", ""]);
   });
 
   it("gives a tapped link to the app, and stays where it is", async () => {
@@ -249,6 +293,37 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(async () => { expect(await room()).toBe("59px"); });
     await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
     await vi.waitFor(async () => { expect([await room(), await page.evaluate(() => document.querySelector("iframe")!.getBoundingClientRect().top)]).toEqual(["0px", 59]); });
+  });
+
+  it("shows a file of the artifact below the clock and in the phone's own colors, and no refused move", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    await page.evaluate(() => { document.querySelector("i")!.style.height = "59px"; });
+    const look = () => page.evaluate(() => [document.querySelector("iframe")!.getBoundingClientRect().top, getComputedStyle(document.documentElement).backgroundColor]);
+    const seen = (top: number, color: string) => vi.waitFor(async () => { expect(await look()).toEqual([top, color]); });
+    const back = () => page.evaluate(() => { history.back(); });
+    await seen(0, "rgb(240, 253, 244)");
+    await frame().click("#notes");
+    await seen(59, "rgb(255, 255, 255)");
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+    // The same as the file in the frame has behind its text.
+    await seen(59, "rgb(18, 18, 18)");
+    await back();
+    await seen(0, "rgb(240, 253, 244)");
+    await reads("");
+    await frame().click("#settings");
+    await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
+    expect(await look()).toEqual([0, "rgb(240, 253, 244)"]);
+  });
+
+  it("takes the colors of a file away again for a page whose color it does not know", async () => {
+    const owner = await member(server.origin), { page, frame } = await open(owner, await publish(owner, `${quiet}<style>html{background:oklch(0.3 0.1 250)}</style><a href="notes.txt">Notes</a>`));
+    const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), none = ["rgba(0, 0, 0, 0)", "normal"];
+    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
+    await frame().click("a");
+    await vi.waitFor(async () => { expect(await colors()).toEqual(["rgb(255, 255, 255)", "light dark"]); });
+    await page.evaluate(() => { history.back(); });
+    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
   });
 
   it.each([["goes on", "the same person", "editor"], ["ends", "somebody else", "editor"], ["ends", "somebody who may only read", "viewer"]] as const)(

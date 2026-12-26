@@ -621,7 +621,17 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
    }
  }
  
-@@ -1060,6 +1097,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
+@@ -856,7 +893,8 @@ - (void)visitSource
+     if (!baseURL) {
+       baseURL = [NSURL URLWithString:@"about:blank"];
+     }
+-    [_webView loadHTMLString:html baseURL:baseURL];
++    // As an answer to a request the page has its place in the history. Without one, going back in the artifact would move the whole page.
++    [_webView loadSimulatedRequest:[NSURLRequest requestWithURL:baseURL] responseHTMLString:html];
+     return;
+   }
+   // Add cookie for subsequent resource requests sent by page itself, if cookie was set in headers on WebView
+@@ -1060,6 +1098,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
  // UIScrollViewDelegate method
  - (void)scrollViewDidScroll:(UIScrollView *)scrollView
  {
@@ -629,7 +639,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,14 +1248,26 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1210,14 +1249,26 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -658,7 +668,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1285,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1286,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -675,7 +685,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1313,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1314,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -697,7 +707,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1391,66 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1392,66 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -764,7 +774,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1478,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1479,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -781,7 +791,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1459,7 +1585,7 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1459,7 +1586,7 @@ - (void)                    webView:(WKWebView *)webView
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -790,7 +800,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
          [httpErrorEvent addEntriesFromDictionary: @{
-@@ -1478,7 +1604,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1478,7 +1605,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -801,7 +811,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1842,8 +1970,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1842,8 +1971,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
    [self writeCookiesToWebView:cookies completion:completion];
  }
  

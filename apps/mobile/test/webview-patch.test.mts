@@ -74,6 +74,9 @@ it("gives the way to the app to no page but the app's own", async () => {
   assert.match(setup, /^.*\{\n.*removeAllUserScripts\];\n {2}if \(_ownPage\) \[self letOwnPageSpeak:.*\];\n {2}return;/);
   assert.equal(iphone.split("letOwnPageSpeak:").length, 3);
   assert.match(iphone, /didReceiveScriptMessage:.*\n\{\n {2}if \(!_ownPage \|\| message\.webView != _webView \|\| !message\.frameInfo\.isMainFrame \|\| .*\) return;/);
+  // Without a place in the history, going back in an artifact would mean the page around it.
+  assert.match(iphone, /\[_webView loadSimulatedRequest:\[NSURLRequest requestWithURL:baseURL\] responseHTMLString:html\];/);
+  assert.equal(iphone.includes("[_webView loadHTMLString:"), false);
 });
 
 it("is used in one part only", async () => {
