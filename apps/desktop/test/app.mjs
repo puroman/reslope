@@ -322,6 +322,13 @@ const actions = {
   },
   focus: view => views[view].focus(),
   reload: view => views[view].reload(),
+  /** Runs a script at the start of each page of a view from now on. */
+  async atStart(view, script) {
+    const input = views[view].debugger;
+    if (!input.isAttached()) input.attach();
+    await input.sendCommand("Page.enable");
+    await input.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: script });
+  },
   loading: view => views[view].isLoading(),
   enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),
   size: (width, height) => BaseWindow.getAllWindows()[0].setSize(width, height),

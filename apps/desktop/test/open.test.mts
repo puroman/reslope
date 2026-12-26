@@ -348,3 +348,42 @@ it("does not take away a page that holds something unfinished", async () => {
   await app.ask("link", linkTo(address));
   await showsIn(acme, "/s/" + slug, "Waits");
 });
+
+it("loads a page again that came by a link, although a picture in it never arrives", async () => {
+  const { slug } = await publish(acme, "Slow picture");
+  acme.server.answerInstead(path => path === "/api/v1/never.png");
+  try {
+    // Early enough to hold up the end of the load.
+    await app.ask("atStart", acme.view, `if (top === window) new Image().src = "/api/v1/never.png"`);
+    await app.ask("link", linkTo(`${acme.server.address}/s/${slug}`));
+    await showsIn(acme, "/s/" + slug, "Slow picture");
+    assert.equal(await run(acme.view, "document.readyState"), "interactive");
+    await run(acme.view, `void (window.old = true, addEventListener("beforeunload", event => event.preventDefault()))`);
+    await click(acme.view, `document.querySelector("main")`);
+    await until(() => run(acme.view, "navigator.userActivation.hasBeenActive"), "Nobody has used the page");
+    // Another link finds the page unfinished, and nothing else takes it away either.
+    await app.ask("link", linkTo(acme.server.address + "/s/other"));
+    await says("The artifact was not opened");
+    await pause(500);
+    assert.equal(await run(acme.view, "window.old"), true);
+    await press("Close");
+    await until(async () => await front() === acme.view, "The page is not back");
+    await app.ask("menu", "View", "Reload page");
+    await until(() => run(acme.view, "!window.old").catch(() => false), "The page does not load again");
+    assert.equal(await front(), acme.view);
+  } finally { acme.server.answerInstead(null); }
+});
+
+it("opens a link that comes while the app says that the person is signed in", async () => {
+  const [first, second] = [await publish(acme, "First"), await publish(acme, "Second")].map(({ slug }) => `${acme.server.address}/s/${slug}`);
+  await restart(true);
+  await app.ask("link", linkTo(first));
+  await says("Add a server");
+  await pause(1100);
+  await press("Continue");
+  await until(() => opened.length, "The browser does not open");
+  assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
+  await says("Signed in to");
+  await app.ask("link", linkTo(second));
+  await until(async () => await app.ask<string>("address", await front()) === second, "The second link does not open");
+});

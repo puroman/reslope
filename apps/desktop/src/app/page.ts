@@ -42,7 +42,7 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 /** The question about the link has no screen of its own. */
 const linkAsks = () => !screen && link;
-const mustAnswer = () => screen === "add" || screen === "sign-in" || !!asking || !!linkAsks() || !!state.move;
+const mustAnswer = () => screen === "add" || screen === "sign-in" && signingIn()?.step !== "done" || !!asking || !!linkAsks() || !!state.move;
 
 function go(next: typeof screen, about: Offer | null = null) {
   turn++;

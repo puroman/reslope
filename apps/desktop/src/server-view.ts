@@ -228,7 +228,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
-    if (!isMainFrame || isSameDocument || !isPage(url)) return;
+    if (!isMainFrame || isSameDocument) return;
+    // The page has let go. What it loads can take forever, and the next page is not about the link.
+    unfinished = null;
+    if (!isPage(url)) return;
     answerOnce(url.replace(/#.*$/, ""));
     const mine = ++turn;
     // A page that is shown stays while the next one loads.
@@ -257,9 +260,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
     if (!isMainFrame) return;
     // -3 is a load that was stopped or that another one took the place of. If its page had arrived, as after Back and Forward in
-    // quick succession, Chromium leaves it empty. After any other failure it can do the same.
+    // quick succession, Chromium leaves it empty. After any other failure it can do the same. A page that stays when a link comes is still whole.
     if (code === -3) {
-      if (arrived) {
+      if (arrived && !unfinished) {
         broken = true;
         whole = false;
       }
@@ -319,6 +322,6 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), go: open, openLink: async (address, stays) => {
     unfinished = stays;
     await contents.loadURL(address).catch(() => {});
-    unfinished = null;
+    if (unfinished === stays) unfinished = null;
   }, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }
