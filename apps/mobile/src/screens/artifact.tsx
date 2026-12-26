@@ -33,15 +33,17 @@ interface Props {
 }
 
 /** What an artifact can use of the server while the app shows it, by the server's names. */
-const able: string[] = [];
+const able = ["db", "user"];
 /** Without a list there is nothing special about it. A name that the app does not know is something it cannot do. */
 const opensHere = ({ uses = [] }: PreviewAddress) => uses.every(name => able.includes(name));
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, version, onBack, onLeave }: Props) {
-  const { previewAddress, openInBrowser, openLink, recents } = useData(), [edges, setEdges] = useState<Edges>();
+  const { previewAddress, sendFor, openInBrowser, openLink, recents } = useData(), [edges, setEdges] = useState<Edges>();
   const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), version);
   const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [failed, setFailed] = useState<{ text: string; key: number }>();
+  /** This phone's web view is too old to show an artifact that uses anything. */
+  const [unable, setUnable] = useState(false);
   /** The server is asked for another version. The page waits below, in case that does not open. */
   const [choosing, setChoosing] = useState(false), seen = shown && !choosing;
   const { answer, audience, again } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
@@ -52,7 +54,8 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
   if (open && failed) setFailed(undefined);
   const pageOf = (id?: string) => `/s/${encodeURIComponent(slug)}${id ? `?version=${encodeURIComponent(id)}` : ""}`;
   // The plain link always opens the newest version, whatever that is by then. An older or the official one has its own.
-  const page = pageOf((known ? !known.current || known.official : chosen) ? address?.versionId : undefined), elsewhere = address && !opensHere(address) && page;
+  const page = pageOf((known ? !known.current || known.official : chosen) ? address?.versionId : undefined), elsewhere = address && (unable || !opensHere(address)) && page;
+  const shared = address?.uses?.length ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
   const choose = async ({ id, number: n }: Version) => {
     setList(false);
     if (id === address?.versionId) return;
@@ -85,7 +88,7 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
       {address && !elsewhere && (
         // Hears of a touch as the page does, and takes nothing from it.
         <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
-          <ArtifactView address={address.url} page={address.versionId} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
+          <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
             onFail={why => void reading.failed(why)} onLink={openLink} />
         </View>
       )}
