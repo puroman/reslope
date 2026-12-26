@@ -29,9 +29,13 @@ export type Theme = "system" | "light" | "dark";
 export interface LibraryFacts { folder?: string; used?: number; free?: number; login?: "on" | "off" | "approval" }
 
 export interface State {
+  /** Counts up, because Electron can deliver an older state after a newer one. */
+  number: number;
   servers: Account[];
   /** About the page of the current server. */
   trouble: Trouble | null;
+  /** With `down`: the error that the server answered with, if it did. */
+  status?: number;
   sidebar: Sidebar;
   /** The theme of the page on the screen, which the strip and the app's own screens share. */
   theme: Theme;

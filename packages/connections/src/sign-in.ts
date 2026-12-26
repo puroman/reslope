@@ -23,8 +23,8 @@ export interface Platform {
 
 /** What went wrong, as facts for a screen. Never text from the server. */
 export type Failure = { ok: false } & (
-  /** No answer, a server error, a timeout, or a proxy without its server. Nothing was lost: try again. */
-  | { reason: "offline" }
+  /** No answer, a server error with its `status`, a timeout, or a proxy without its server. Nothing was lost: try again. */
+  | { reason: "offline"; status?: number }
   /** Too many requests. Wait this many seconds. */
   | { reason: "busy"; retryAfter: number }
   /** There is no valid sign-in for this connection: sign in again. */
@@ -165,6 +165,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
 
   async function refusal(baseUrl: string, answer: Answer | null): Promise<Failure> {
     if (answer?.status === 429) return { ok: false, reason: "busy", retryAfter: answer.retryAfter };
+    if (answer && answer.status >= 500) return { ok: false, reason: "offline", status: answer.status };
     if (answer?.status !== 404) return failed("offline");
     // A proxy says the same while the server behind it is away. Only the server itself can say that it lacks something.
     const instance = await instanceOf(baseUrl), { displayName, signInEnabled, apiVersions, features } = instance?.body ?? {};

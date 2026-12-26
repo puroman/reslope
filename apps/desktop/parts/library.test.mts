@@ -445,8 +445,8 @@ it("goes on when the old copy cannot be removed, and leaves no half copy that co
   assert.notEqual((await next.next("stopped")).before, undefined);
   // Its files can be removed, and those in this folder not.
   chmodSync(join(library, "database-18.before-update/base"), 0o500);
-  // The disk gives them in any order.
-  for (let at = 0; at < 9; at++) mkdirSync(join(library, "database-18.copy-old" + at));
+  // The app goes through them by name, and this one comes after the one that stays.
+  mkdirSync(join(library, "database-18.copy-~"));
   repair();
   next.say("start");
   await next.next("running");
@@ -454,7 +454,7 @@ it("goes on when the old copy cannot be removed, and leaves no half copy that co
   const left = () => inside().filter(name => !whole.includes(name));
   await until(() => next.log().includes("An old copy of the database is still there"), next.log);
   await until(() => left().length === 1, () => inside().join());
-  assert.match(left()[0], /^database-18\.copy-(?!old)\w+$/);
+  assert.match(left()[0], /^database-18\.copy-\w+$/);
   await next.quit();
   chmodSync(join(library, left()[0], "base"), 0o700);
   const last = open(data, { from });
