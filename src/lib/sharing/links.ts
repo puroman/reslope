@@ -160,6 +160,7 @@ async function guestsChanged(q: RbacQuery, linkId: string) {
 }
 
 export async function invite(q: RbacQuery, linkId: string, person: Person, context: { by: string | null; now: number }): Promise<void> {
+  if (!(await q("SELECT id FROM site_shares WHERE id=$1 AND revoked_at IS NULL", [linkId])).length) throw revokedLink();
   if ((await insertInvitation(q, linkId, invitationFor(person), context)).length) await guestsChanged(q, linkId);
 }
 

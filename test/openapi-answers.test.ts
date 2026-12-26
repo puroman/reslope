@@ -388,6 +388,8 @@ it("answers of main link, invitation and visit operations match their descriptio
   await call("POST", grants, [slug, share], { as, body: { email: "later@example.org" } });
   await call("POST", grants, [slug, share], { as, headers: elsewhere, body: { userId: friend.id }, status: 401 });
   await call("DELETE", grants, [slug, share], { as, query: "?userId=" + friend.id });
+  await call("DELETE", item + "/shares/{shareId}", [slug, share], { as });
+  await call("POST", grants, [slug, share], { as, body: { userId: friend.id }, status: 409 });
   await call("GET", item + "/views", [slug], { as, query: "?limit=-1" });
   await call("GET", item + "/views", [slug], { as: friend, status: 403 });
 });
