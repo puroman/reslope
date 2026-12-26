@@ -59,8 +59,8 @@ A client that did not get the quote from a selection on the page can send `uniqu
 server then starts the thread only if the page has `anchor.quote.exact` exactly once, with the same capital letters and
 punctuation; any gap counts as one space. Otherwise it writes nothing and answers 422: `quote_not_found`, or `quote_not_unique`
 with the `count` and up to five `places`, each with the words around it. It reads the page as the reader does, without
-buttons, forms and hidden elements. It cannot see what a stylesheet hides or a script writes, and it reads the first 2 MB
-of the file. Leave `prefix` and `suffix` empty: the reader compares them exactly.
+buttons, forms and hidden elements. It cannot see what a script writes, or what a stylesheet hides or moves to a line of its
+own, and it reads the first 2 MB of the file. Leave `prefix` and `suffix` empty: the reader compares them exactly.
 
 A comment belongs to the version it was written for. When its quoted text, or its place in an image or
 PDF, is still in a newer version, the reader shows the comment there too. If the text is gone, the reader
