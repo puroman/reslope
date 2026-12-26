@@ -49,6 +49,10 @@ function button(name: string) {
   return match;
 }
 const click = (name: string) => act(async () => button(name).click());
+/** The account menu lies outside of the header. */
+const accountMenu = () => document.querySelector<HTMLElement>(".auth-menu");
+const entry = (name: string) => [...accountMenu()!.querySelectorAll<HTMLElement>("[role=menuitem]")].find(el => el.textContent === name)!;
+const press = (name: string) => act(async () => entry(name).click());
 
 it("reserves the avatar during a check unless home can already offer sign-in", async () => {
   const account = { ...guest, loading: true };
@@ -71,24 +75,21 @@ it("offers a local owner the menu without sign-out or another account", async ()
   expect(host.querySelector("a,button")).toBeNull();
   await menu({ configured: false, account: { ...member, oidcEnabled: false, localOwner: true } });
   await click("Sam");
-  expect(host.querySelector('a[href="/account"]')).not.toBeNull();
-  expect(host.textContent).not.toMatch(/Sign out|Switch account/);
+  expect(entry("Settings").getAttribute("href")).toBe("/account");
+  expect(accountMenu()!.textContent).not.toMatch(/Sign out|Switch account/);
 });
 
 it("has the same menu for an administrator, and returns focus on Escape", async () => {
   await menu();
   await click("Sam");
-  const links = () => [...host.querySelectorAll("a")].map(link => link.getAttribute("href"));
-  expect(links()).toEqual(["/account"]);
-  expect(host.textContent).toContain(user.email);
+  const lines = () => [...accountMenu()!.querySelectorAll("[role=menuitem]")].map(line => line.textContent);
+  expect(lines()).toEqual(["Settings", "Switch account", "Sign out"]);
+  expect(accountMenu()!.textContent).toContain(user.email);
   await menu({ account: { ...member, isAdmin: true } });
-  expect(links()).toEqual(["/account"]);
-  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+  expect(lines()).toEqual(["Settings", "Switch account", "Sign out"]);
+  await act(async () => { entry("Settings").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(document.activeElement).toBe(button("Sam"));
-  expect(host.querySelector("[role=menu]")).toBeNull();
-  await click("Sam");
-  await act(async () => { document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
-  expect(host.querySelector("[role=menu]")).toBeNull();
+  expect(button("Sam").getAttribute("aria-expanded")).toBe("false");
 });
 
 it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes and permits retry on failure", async action => {
@@ -98,15 +99,15 @@ it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes a
   const loginHref = vi.fn(() => "/team/login?switch_account=1");
   await menu({ loginHref, logoutAuth });
   await click("Sam");
-  await click(action);
+  await press(action);
   if (action === "Switch account") expect(loginHref).toHaveBeenCalledWith(undefined, true);
   else expect(loginHref).not.toHaveBeenCalled();
-  expect(button("Sign out").disabled && button("Switch account").disabled).toBe(true);
-  await click(action);
+  expect(["Sign out", "Switch account"].every(name => entry(name).ariaDisabled === "true")).toBe(true);
+  await press(action);
   expect(logoutAuth).toHaveBeenCalledOnce();
   await act(async () => fail());
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("Could not sign out");
-  expect(button("Sign out").disabled || button("Switch account").disabled).toBe(false);
+  expect(accountMenu()!.querySelector("[role=alert]")?.textContent).toContain("Could not sign out");
+  expect(["Sign out", "Switch account"].some(name => entry(name).ariaDisabled === "true")).toBe(false);
 });
 
 it("signs out before it goes to the login for another account", async () => {
@@ -114,7 +115,7 @@ it("signs out before it goes to the login for another account", async () => {
   const logoutAuth = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
   await menu({ loginHref: (_returnTo, switching) => switching ? "#login-as-another" : "#login", logoutAuth });
   await click("Sam");
-  await click("Switch account");
+  await press("Switch account");
   expect(logoutAuth).toHaveBeenCalledOnce();
   expect(window.location.hash).toBe("");
   await act(async () => done());

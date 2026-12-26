@@ -1,3 +1,4 @@
+import { usedCapabilities } from "@reslope/contracts/capabilities";
 import type { ReaderDetails } from "@reslope/contracts/browser";
 import { participantTone } from "@reslope/contracts/directory";
 import { z } from "zod";
@@ -92,7 +93,7 @@ async function readerControls(request: Request, view: View, permissions: Permiss
   const { canRename, canDelete, needsLogin, canEditContent, canRollback, canManageLifecycle } = permissions;
   const editable = canEditContent && site.kind !== "document" && !version.packageMeta;
   return {
-    ...data, ...card, details, visit,
+    ...data, ...card, details, visit, uses: usedCapabilities(version.capabilities),
     ...(liveSetup && { liveSetup: true }),
     canFork: !site.takenDownAt,
     ...(config.oidcEnabled && policy.createPolicy === "login" && !session && { forkNeedsLogin: true }),
