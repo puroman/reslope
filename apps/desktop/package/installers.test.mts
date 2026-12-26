@@ -77,9 +77,10 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
   const programs = (folder: string) => execFileSync("find", [".", "-type", "f", "-perm", "-100"], { cwd: folder, encoding: "utf8" }).split("\n").sort();
   assert.deepEqual(programs(home), programs(app));
   assert.ok(programs(home).includes("./reslope"));
-  assert.equal(realpathSync(join(tree, "usr/bin/reslope")), join(home, "reslope"));
+  assert.deepEqual(readdirSync(join(tree, "usr/bin")), ["reslope-app"]);
+  assert.equal(realpathSync(join(tree, "usr/bin/reslope-app")), join(home, "reslope"));
   const entry = readFileSync(join(share, "applications/reslope.desktop"), "utf8");
-  for (const line of ["Name=Reslope", "Exec=reslope", "Icon=reslope"]) assert.ok(entry.split("\n").includes(line), line);
+  for (const line of ["Name=Reslope", "Exec=reslope-app", "Icon=reslope"]) assert.ok(entry.split("\n").includes(line), line);
   const icons = join(share, "icons/hicolor");
   for (const folder of readdirSync(icons).filter(folder => folder !== "scalable")) {
     const { width, height } = await sharp(join(icons, folder, "apps/reslope.png")).metadata();
