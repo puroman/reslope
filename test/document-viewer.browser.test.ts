@@ -11,7 +11,7 @@ const PAGES = 60;
 const OLDER = "delete Uint8Array.prototype.toHex; delete Uint8Array.fromBase64; delete Map.prototype.getOrInsertComputed; delete Math.sumPrecise;\n";
 
 describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
-  let browser: Browser, server: Server, origin: string, page: Page, stuck: boolean, older: boolean, linked: Uint8Array | undefined;
+  let browser: Browser, android: Browser, server: Server, origin: string, page: Page, stuck: boolean, older: boolean, linked: Uint8Array | undefined;
 
   beforeAll(async () => {
     const pdf = buildCommentPdf(PAGES);
@@ -38,19 +38,24 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-    browser = await puppeteer.launch({ executablePath: process.env.E2E_CHROME, headless: true, args: process.env.CI ? ["--no-sandbox"] : [] });
+    const launch = (...args: string[]) => puppeteer.launch({ executablePath: process.env.E2E_CHROME, headless: true, args: process.env.CI ? ["--no-sandbox", ...args] : args });
+    // Android draws no text smaller than this, and PDF.js scales all of its text layer for that.
+    [browser, android] = await Promise.all([launch(), launch("--blink-settings=minimumFontSize=8")]);
   });
   afterAll(async () => {
-    await browser?.close();
+    await Promise.all([browser?.close(), android?.close()]);
     server?.closeAllConnections();
     server?.close();
   });
+  async function visit(from: Browser) {
+    page = await from.newPage();
+    page.setDefaultTimeout(15_000);
+    await page.setViewport({ width: 1280, height: 800 });
+  }
   beforeEach(async () => {
     stuck = older = false;
     linked = undefined;
-    page = await browser.newPage();
-    page.setDefaultTimeout(15_000);
-    await page.setViewport({ width: 1280, height: 800 });
+    await visit(browser);
   });
   afterEach(() => page.close());
 
@@ -129,7 +134,9 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     expect(await page.$eval("#err a", link => link.getAttribute("href"))).toBe("original/Report.pdf?__artifact_download=1");
   });
 
-  it.each([[0, [60, 72, 140, 30], [612, 792]], [90, [690, 60, 30, 140], [792, 612]]] as const)("opens the links of a page turned by %i degrees", async (rotation, box, [wide, high]) => {
+  it.each([["Chrome", 0], ["Chrome", 90], ["Android", 0], ["Android", 90]] as const)("opens the links in %s on a page turned by %i degrees", async (where, rotation) => {
+    const [box, [wide, high]] = rotation ? [[690, 60, 30, 140], [792, 612]] : [[60, 72, 140, 30], [612, 792]];
+    if (where === "Android") { await page.close(); await visit(android); }
     linked = buildCommentPdf(5, rotation, [["60 690 200 720", "https://example.org/a?b=1"], ["60 600 200 630", 4], ["60 500 200 530", "mailto:ada@example.org"], ["60 400 200 430", "javascript:alert\\(1\\)"]]);
     await open();
     await page.waitForSelector("button.link");

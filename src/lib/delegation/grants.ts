@@ -3,7 +3,7 @@ import type { Client, Secrets } from "./clients";
 import { matchesResource, normalizeResource, OauthError, parseScopeList, type Audience } from "./scopes";
 
 type Grant = Pick<OauthToken, "userId" | "scope" | "resource" | "grantId" | "grantCreatedAt" | "absoluteExpiresAt" | "clientName">;
-type Claim = Pick<Grant, "scope" | "resource"> & { user: Pick<User, "id"> };
+type Claim = Pick<Grant, "scope" | "resource"> & { account(): Promise<Pick<User, "id">> };
 type Assertion = { assertion: string | null; resource: string | null; scope: string | null };
 export interface Revocations {
   revokeOauthGrant(grant: string, when: number): Promise<number>;
@@ -127,8 +127,9 @@ export function grants(db: Ledger) {
     if (!type || type !== db.assertionType()) throw new OauthError("unsupported_grant_type", "Choose an advertised grant type");
     const claim = await db.verify(client, { assertion: form.get("assertion"), resource, scope }, issuer, now);
     return db.atomic(async () => {
-      await active(claim.user.id);
-      return issue({ userId: claim.user.id, clientName: client.name, resource: claim.resource, scope: claim.scope, grantCreatedAt: now,
+      const { id: userId } = await claim.account();
+      await active(userId);
+      return issue({ userId, clientName: client.name, resource: claim.resource, scope: claim.scope, grantCreatedAt: now,
         absoluteExpiresAt: now + hour, grantId: "grant_" + db.random(16) }, false);
     });
   }
