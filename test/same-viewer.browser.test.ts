@@ -73,6 +73,17 @@ describe.skipIf(!process.env.E2E_CHROME)("A page that was opened for one person"
     await loaded;
   });
 
+  it("follows a sign-out and the next sign-in within seconds", async () => {
+    await page.goto(screen.origin + "/folder");
+    const shown = (name: string) => page.waitForFunction(expected => document.querySelector("#who")?.textContent === expected, { timeout: 5000 }, name);
+    await shown("sam");
+    for (const [next, name] of [[null, "visitor"], ["ana", "ana"]] as const) {
+      account = next;
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await shown(name);
+    }
+  });
+
   it.each([["a page for somebody else", "/library", "ana"], ["the sign-in page", "/landing", "sam"]])(
     "does not reload for ever when the server keeps sending %s", async (_, address, now) => {
       account = now;

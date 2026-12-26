@@ -18,7 +18,7 @@ export function useWorkspaceAccount(signInEnabled: boolean, madeFor?: string | n
   useEffect(() => {
     const client = createArtifactClient({ baseUrl: window.location.origin + path("/") });
     let pending: AbortController | undefined;
-    let known = madeFor;
+    let known = madeFor, answered = false;
     async function check() {
       pending?.abort();
       const controller = new AbortController();
@@ -27,8 +27,14 @@ export function useWorkspaceAccount(signInEnabled: boolean, madeFor?: string | n
         const current = await client.browserAccount({ signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeLimit)]) });
         if (controller.signal.aborted) return;
         const digest = current.user && sha256Hex(current.user.id);
-        if (known !== undefined && known !== digest) { reloadForAccount(); return; }
+        if (known !== undefined && known !== digest) {
+          // Somebody signed in while this page was open: that is a real change, however recent the last one was.
+          if (answered) allowReload();
+          reloadForAccount();
+          return;
+        }
         if (madeFor !== undefined) allowReload();
+        answered = true;
         known = digest;
         nameAccount(current.user?.id ?? null);
         setAccount(current);

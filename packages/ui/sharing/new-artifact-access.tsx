@@ -12,6 +12,10 @@ import { unanswered } from "./sharing-request";
 
 type Access = { sharedFolder: boolean } & NonNullable<Awaited<ReturnType<typeof readNewArtifactPolicy>>>;
 
+/** What a choice here was made from. The answers to reading and to saving carry different extras. */
+const decided = ({ workspace, own, policy }: Omit<Access, "sharedFolder">) =>
+  [workspace.id, own?.inherited, own?.tenantPolicy.audience, own?.tenantPolicy.comments, policy.audience, policy.comments].join();
+
 export function useNewArtifactAccess(accountId: string | undefined) {
   const { json } = useUi();
   return useAccountLookup<Access | null>(accountId, useCallback(async () => {
@@ -30,13 +34,22 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
   async function save(shown: Access, policy: SharingPolicy | null) {
     setBusy(true);
     setError("");
+    const elsewhere = t("This setting was changed somewhere else. Look at it and choose again.");
+    let sent = false;
     try {
-      // The server keeps the whole policy, so one that was read before another change would undo that change.
-      const own = await json<Defaults>(PREFERENCES, { method: "PUT", body: { tenantId: shown.workspace.id, policy, expectedRevision: shown.own?.revision }, signal: answerInTime() });
-      access.set({ ...shown, own, policy: own.policy });
+      // A shared library or another workspace may decide by now. The revision then covers a change of this default until it is saved.
+      const signal = answerInTime(), latest = await readNewArtifactPolicy(json, signal);
+      if (!latest || decided(latest) !== decided(shown)) {
+        access.set(latest && { ...latest, sharedFolder: shown.sharedFolder });
+        setError(elsewhere);
+      } else {
+        sent = true;
+        const own = await json<Defaults>(PREFERENCES, { method: "PUT", body: { tenantId: shown.workspace.id, policy, expectedRevision: latest.own?.revision }, signal });
+        access.set({ ...shown, own, policy: own.policy });
+      }
     } catch (cause) {
-      setError(unanswered(cause) ? t("No answer from the server. The change may have been saved, so check it here.")
-        : (cause as { status?: number }).status === 409 ? t("This setting was changed somewhere else. Look at it and choose again.") : t("Could not save this setting. Try again."));
+      setError(sent && unanswered(cause) ? t("No answer from the server. The change may have been saved, so check it here.")
+        : (cause as { status?: number }).status === 409 ? elsewhere : t("Could not save this setting. Try again."));
       access.retry();
     }
     setBusy(false);
