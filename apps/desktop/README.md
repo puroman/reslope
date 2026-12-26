@@ -171,7 +171,7 @@ The packed app carries the folder beside its archive. PostgreSQL, the keeper and
 
 The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
 
-`parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until its notices are there: `parts/licenses/bun-<version>.md` is `LICENSE.md` from Bun's repository.
+`parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until `bun apps/desktop/parts/licenses/gather.mjs` has written its notices: the terms and the exact sources of all that is linked into them. For ported code Bun names no commit, so those terms are the newest ones.
 
 ## Packing the app
 
