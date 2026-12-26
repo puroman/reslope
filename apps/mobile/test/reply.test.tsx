@@ -489,6 +489,27 @@ describe("a reply", () => {
     assert.match(sheet(), /The first one\..*Thanks$/);
   });
 
+  it("does not move the thread under a picture, also not once that is closed", async () => {
+    const sample = sampleComments("long"), { promise, resolve } = Promise.withResolvers<void>();
+    await open({ ...sample, list: async asked => structuredClone(await sample.list(asked)), async send(...given) { await promise; return sample.send(...given); } });
+    await press(row("Mei Tanaka"));
+    await settle(850);
+    const picture = document.querySelector("[role=dialog] [aria-label='Picture, chart.png']")!, above: Element[] = [];
+    for (let each = picture.parentElement; each; each = each.parentElement) {
+      above.push(each);
+      Object.defineProperty(each, "scrollHeight", { value: 2000 });
+      each.scrollTop = 60;
+    }
+    await type("Thanks");
+    await press(button("Send"));
+    await press(picture);
+    await act(async () => resolve());
+    await settle();
+    assert.match(sheet(), /Thanks/);
+    await press(document.querySelector("[aria-modal=true] [aria-label=Close]"));
+    assert.ok(above.every(each => each.scrollTop === 60));
+  });
+
   it("says so if the phone has no space for it", async () => {
     const sample = sampleComments();
     await open({ ...sample, drafts: () => ({ read: () => [], write() { throw new Error("No space"); } }) });
@@ -641,10 +662,12 @@ describe("a new comment", () => {
     assert.notEqual(sent[1]!.id, sent[0]!.id);
   });
 
-  it("is brought into sight at the top of the list, which a reply and one that was not sent are not", async () => {
+  it("is brought into sight where the list has it, which a reply and one that was not sent are not", async () => {
+    // Every row says that it is here.
+    viewSize = { ...viewSize, y: 70 };
     let fails = true;
     await open(creating(async (sample, ...given) => { if (fails) throw refusal(500); return sample.create(...given); }).server);
-    const above: Element[] = [], top = () => above.some(each => each.scrollTop === 0);
+    const above: Element[] = [], top = () => above.some(each => each.scrollTop === 70);
     for (let each = row("Jonas Weber")?.parentElement; each; each = each.parentElement) above.push(each);
     for (const each of above) each.scrollTop = 300;
     await type("Ship it");
@@ -658,6 +681,28 @@ describe("a new comment", () => {
     fails = false;
     await press(button("Send"));
     assert.equal(top(), true);
+    viewSize = { ...viewSize, y: 0 };
+  });
+
+  it("is brought into sight once, and not again when more of the list loads", async () => {
+    const sample = sampleComments();
+    await open({ ...sample, async list(asked, cursor) {
+      const { items, ...page } = await sample.list(asked), start = Number(cursor ?? 0);
+      return { ...page, items: structuredClone(items.slice(start, start + 3)), nextCursor: items.length > start + 3 ? String(start + 3) : null };
+    } });
+    await type("Ship it");
+    await press(button("Send"));
+    await act(async () => show(false));
+    for (const id of ["1", "2", "3"]) await sample.create({ kind: "create", scope: { siteId: "report", versionId: "v4", entry: { kind: "main" } }, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } }, { body: `Later ${id}`, format: "lightweight", mentions: [], images: [] }, id);
+    await act(async () => show(true));
+    await settle();
+    const more = button("Load more comments")!, above: Element[] = [];
+    for (let each = more.parentElement; each; each = each.parentElement) above.push(each);
+    for (const each of above) each.scrollTop = 800;
+    assert.doesNotMatch(sheet(), /Ship it/);
+    await press(more);
+    assert.match(sheet(), /Ship it/);
+    assert.ok(above.every(each => each.scrollTop === 800));
   });
 
   it("is kept apart from every reply, also after the artifact was left", async () => {
