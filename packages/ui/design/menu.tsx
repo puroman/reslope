@@ -46,7 +46,7 @@ type ItemContent = {
 function MenuItemContent({ label, description, icon, shortcut, tone }: ItemContent) {
   return <>
     {icon != null && <span aria-hidden="true" className={cn("inline-flex shrink-0", tone !== "danger" && "text-muted-foreground")}>{icon}</span>}
-    <span className="grid flex-1 gap-0.5">{label}
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5 wrap-anywhere">{label}
       {description != null && <span className={cn(smallText, "text-muted-foreground")}>{description}</span>}
     </span>
     {shortcut != null && <Kbd aria-hidden="true">{shortcut}</Kbd>}
