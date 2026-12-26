@@ -1,9 +1,14 @@
+import { randomBytes } from "node:crypto";
 import { expect } from "vitest";
+import { sha256hex } from "@/lib/crypto";
+import { insertOauthTokens } from "@/lib/db-accounts";
+import { createId } from "@/lib/metadata-model";
 import { routes } from "../../apps/api/src/http/listener";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../../scripts/migration/openapi.mjs";
-import { home, type Member } from "./agent-account";
+import { bearer, home, type Member } from "./agent-account";
 import { schemaProblems } from "./openapi-schema";
+import type { Headers } from "./scoped-tokens";
 
 /** The operations whose success answer a test file has checked. */
 export const covered = new Set<string>();
@@ -43,4 +48,14 @@ export async function call(method: string, path: string, params: string[] = [], 
   const answer = await reply.json();
   expect(schemaProblems(document, described.content[type].schema, answer), name + " " + JSON.stringify(answer)).toEqual([]);
   return answer;
+}
+
+/** The access of a connected app. */
+export async function appToken({ id: userId }: Member, scope: string) {
+  const secret = "aho_" + randomBytes(24).toString("base64url"), grantId = createId("grant"), now = Date.now(), until = now + 3_600_000;
+  const row = { grantId, userId, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope, resource: home + "/api",
+    grantCreatedAt: now, createdAt: now, expiresAt: until, absoluteExpiresAt: until, lastUsedAt: null, revokedAt: null };
+  // A connection that can be renewed has both, and only such a one opens a browser session.
+  await insertOauthTokens([{ ...row, id: sha256hex(secret), kind: "access" }, { ...row, id: createId("refresh"), kind: "refresh" }]);
+  return { grantId, headers: bearer(secret) as Headers };
 }

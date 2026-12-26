@@ -1,28 +1,16 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
-import { insertOauthTokens } from "@/lib/db-accounts";
-import { createId } from "@/lib/metadata-model";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
 import { bearer, home, member, separateAccounts, signInEnabled, type Member } from "./fixtures/agent-account";
-import { call, covered } from "./fixtures/openapi-call";
+import { appToken, call, covered } from "./fixtures/openapi-call";
 import { administers, send, token, type Headers } from "./fixtures/scoped-tokens";
 
 separateAccounts();
 
 const paste = { mode: "paste", title: "Survey", html: "<title>Survey</title><h1>Harbour depths</h1>" };
 const elsewhere = { origin: "http://elsewhere.example.org" };
-
-async function appToken({ id: userId }: Member, scope: string) {
-  const secret = "aho_" + randomBytes(24).toString("base64url"), grantId = createId("grant"), now = Date.now(), until = now + 3_600_000;
-  const row = { grantId, userId, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope, resource: home + "/api",
-    grantCreatedAt: now, createdAt: now, expiresAt: until, absoluteExpiresAt: until, lastUsedAt: null, revokedAt: null };
-  // A connection that can be renewed has both, and only such a one opens a browser session.
-  await insertOauthTokens([{ ...row, id: sha256hex(secret), kind: "access" }, { ...row, id: createId("refresh"), kind: "refresh" }]);
-  return { grantId, headers: bearer(secret) as Headers };
-}
 
 it("answers of folder and pin operations match their description", async () => {
   const as = await member(), reader = (await appToken(as, "artifacts:read")).headers;

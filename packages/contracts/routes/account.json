@@ -3593,15 +3593,108 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for authorization bindings."
+            "description": "Roles given on the resource, 50 at a time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "bindings",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "bindings": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RoleBinding"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`resourceType` or `resourceId` is missing or invalid. Also a cursor that is not a number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "You may not manage this: an artifact needs the right to manage its members, a workspace its administrator. A personal token needs `workspaces` or `admin` for a workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact or workspace, a deleted artifact, a disabled workspace, or an artifact that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "resourceType",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "site",
+                "tenant"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "resourceId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The `siteId` of an artifact, not its slug, or the ID of a workspace."
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,6}$"
+            },
+            "description": "`nextCursor` of the last answer."
+          }
+        ]
       },
       "post": {
         "operationId": "createBindings",
@@ -3627,17 +3720,174 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Successful response for authorization bindings."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+          "200": {
+            "description": "The role as saved. The same role given again answers the one that exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleBinding"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body, a role that does not fit subject and resource, a user who is not an active member or who owns the artifact, or an anonymous artifact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A browser request without an Origin header of this server, or a token or session that has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators. Also a guest as subject or owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact or workspace, a deleted artifact, a disabled workspace, or an artifact that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The subject has another role there. Change that one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over 60 changes a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "resource",
+                  "subject",
+                  "roleId"
+                ],
+                "properties": {
+                  "resource": {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "id"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "site",
+                          "tenant"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "subject": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "user"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "tenant"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Only the artifact's own workspace."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "everyone"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "roleId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "`tenant-admin` for a user on a workspace. On an artifact `viewer`, `commenter`, `editor` or, for a user or the workspace, `site-admin`."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
           }
         }
       }
@@ -3668,19 +3918,74 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an authorization binding."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "The changed role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleBinding"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body, or a role that does not fit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A browser request without an Origin header of this server, or a token or session that has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such role, or one that you may not know about.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The role changed meanwhile: `expectedRevision` is not its revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over 60 changes a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -3690,9 +3995,37 @@
             "required": true,
             "schema": {
               "type": "string"
+            },
+            "description": "The ID of the role that was given."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "roleId",
+                  "expectedRevision"
+                ],
+                "properties": {
+                  "roleId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "`tenant-admin` for a user on a workspace. On an artifact `viewer`, `commenter`, `editor` or, for a user or the workspace, `site-admin`."
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           }
-        ]
+        }
       },
       "delete": {
         "operationId": "deleteBinding",
@@ -3719,16 +4052,82 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an authorization binding."
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, or the last active administrator of a workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "A browser request without an Origin header of this server, or a token or session that has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Not signed in, or you may not manage this. `site-admin` needs the right to manage the artifact's administrators.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No such role, or one that you may not know about.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The role changed meanwhile: `expectedRevision` is not its revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over 60 changes a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -3738,9 +4137,30 @@
             "required": true,
             "schema": {
               "type": "string"
+            },
+            "description": "The ID of the role that was given."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedRevision"
+                ],
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           }
-        ]
+        }
       }
     },
     "/api/v1/authorization/effective": {
@@ -3770,15 +4190,141 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for effective authorization."
+            "description": "For a workspace your role, or null. For an artifact what you may do and which given roles count for you.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "role"
+                      ],
+                      "properties": {
+                        "role": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "admin",
+                            "member",
+                            null
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "permissions",
+                        "sources"
+                      ],
+                      "properties": {
+                        "permissions": {
+                          "$ref": "#/components/schemas/ArtifactPermissions"
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "binding_id",
+                              "subject_type",
+                              "role"
+                            ],
+                            "properties": {
+                              "binding_id": {
+                                "type": "string"
+                              },
+                              "subject_type": {
+                                "type": "string",
+                                "enum": [
+                                  "user",
+                                  "tenant",
+                                  "everyone"
+                                ]
+                              },
+                              "role": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`resourceType` or `resourceId` is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app's token without the scope to read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact, or one that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "resourceType",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "site",
+                "tenant"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "resourceId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The `siteId` of an artifact, not its slug, or the ID of a workspace."
+          }
+        ],
+        "description": "Also without signing in."
       }
     },
     "/api/v1/authorization/resources": {
@@ -3807,15 +4353,109 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for authorization resources."
+            "description": "What you may give roles on, 50 at a time. An artifact also has `slug` and `tenant_id`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "resources",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "tenant_id": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A cursor that is not a number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in. The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "For `type=tenant`, a personal token without the scope `workspaces` or `admin` (`insufficient_scope`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string"
+            },
+            "description": "`tenant` for workspaces. Anything else, or nothing, lists artifacts."
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Part of the title or name. Only the first 100 characters count."
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,6}$"
+            },
+            "description": "`nextCursor` of the last answer."
+          }
+        ]
       }
     },
     "/api/v1/authorization/roles": {
@@ -3844,15 +4484,120 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for authorization roles."
+            "description": "The roles that can be given to this kind of subject.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "roles"
+                  ],
+                  "properties": {
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "permissions"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`resourceType` or `resourceId` is missing or invalid. Also an unknown `subjectType`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "You may not manage this: an artifact needs the right to manage its members, a workspace its administrator. A personal token needs `workspaces` or `admin` for a workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact or workspace, a deleted artifact, a disabled workspace, or an artifact that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "resourceType",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "site",
+                "tenant"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "resourceId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The `siteId` of an artifact, not its slug, or the ID of a workspace."
+          },
+          {
+            "in": "query",
+            "name": "subjectType",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "tenant",
+                "everyone"
+              ],
+              "default": "user"
+            }
+          }
+        ]
       }
     },
     "/api/v1/authorization/subjects": {
@@ -3881,15 +4626,178 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for authorization subjects."
+            "description": "Members of the resource's workspace who can be given a role, 50 at a time; with `type=tenant` the workspace itself. A guest gets an empty list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "subjects",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "subjects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "display_name",
+                              "email"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "display_name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "email": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "subjects"
+                      ],
+                      "properties": {
+                        "subjects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`resourceType` or `resourceId` is missing or invalid. Also a cursor that is not a number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "You may not manage this: an artifact needs the right to manage its members, a workspace its administrator. A personal token needs `workspaces` or `admin` for a workspace. An app's token needs `artifacts:write` to list people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact or workspace, a deleted artifact, a disabled workspace, or an artifact that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "resourceType",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "site",
+                "tenant"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "resourceId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The `siteId` of an artifact, not its slug, or the ID of a workspace."
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string"
+            },
+            "description": "`tenant` for the workspace. Anything else, or nothing, lists people."
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Part of the name or address. Only the first 100 characters count."
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,6}$"
+            },
+            "description": "`nextCursor` of the last answer."
+          }
+        ]
       }
     },
     "/api/v1/me/folders/{id}": {
@@ -5755,13 +6663,45 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspaces visible to the caller."
+            "description": "Your workspaces. All of them for an administrator of the server or the operator token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "tenants"
+                  ],
+                  "properties": {
+                    "tenants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkspaceEntry"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in. The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app's token without the scope to read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         }
       },
@@ -5790,18 +6730,116 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response for workspaces visible to the caller."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "The new workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "slug"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body or slug, no administrator named, or the account is unknown, disabled or a guest.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in as an administrator of the server, or a browser request without an Origin header of this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A personal token without the scope `admin` (`insufficient_scope`) or whose person is not an administrator (`role_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A workspace already uses the slug.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
-        }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "name"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "description": "2 to 63 letters, digits or hyphens beginning with a letter. Stored in lower case. `init` and `anonymous` are reserved."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Without the spaces around it."
+                  },
+                  "adminEmail": {
+                    "type": "string",
+                    "description": "Verified address of the first administrator. Wins over `adminUserId`."
+                  },
+                  "adminUserId": {
+                    "type": "string",
+                    "description": "ID of the first administrator. One of the two is needed."
+                  }
+                },
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "adminEmail"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "adminUserId"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "For an administrator of the server, or the operator token."
       }
     },
     "/api/v1/tenants/{tenantId}": {
@@ -5830,19 +6868,62 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspace details."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body, `id` or `slug`, a name of only spaces or over 100 characters, or `disabled: true` for a built-in workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A browser request without an Origin header of this server, or a token or session that has ended. Also `disabled` from a browser whose account is not an administrator of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator of the workspace or of the server, also without any sign-in. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server: `insufficient_scope` without it, `role_required` if its person lacks the role. An app's token is refused, and so is the anonymous workspace. `disabled` needs an administrator of the server, with the scope `admin` for a token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this ID. Only who may manage it learns this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -5852,9 +6933,34 @@
             "required": true,
             "schema": {
               "type": "string"
+            },
+            "description": "The ID of the workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Spaces around it are dropped, but count towards the length."
+                  },
+                  "disabled": {
+                    "type": "boolean",
+                    "description": "Only for an administrator of the server."
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           }
-        ]
+        },
+        "description": "An administrator of the workspace or of the server. A personal token needs the scope `workspaces` (`admin` for an administrator of the server). The operator token works too."
       },
       "get": {
         "operationId": "readTenant",
@@ -5881,16 +6987,153 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspace details."
+            "description": "The artifacts changed last and the newest log entries, up to 200 each.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sites",
+                    "audit"
+                  ],
+                  "properties": {
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "slug",
+                          "title",
+                          "owner_id",
+                          "deleted_at",
+                          "taken_down_at"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "owner_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "deleted_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "taken_down_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "audit": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "actor_id",
+                          "action",
+                          "target_id",
+                          "reason",
+                          "created_at",
+                          "token"
+                        ],
+                        "properties": {
+                          "actor_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "target_id": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "integer"
+                          },
+                          "token": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The personal token that made the change."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Not an administrator of the workspace or of the server, also without any sign-in. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server: `insufficient_scope` without it, `role_required` if its person lacks the role. An app's token is refused, and so is the anonymous workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No workspace with this ID. Only who may manage it learns this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -5900,9 +7143,11 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "The ID of the workspace."
           }
-        ]
+        ],
+        "description": "An administrator of the workspace or of the server. A personal token needs the scope `workspaces` (`admin` for an administrator of the server). The operator token works too."
       }
     },
     "/api/v1/tenants/{tenantId}/artifacts": {
@@ -6079,16 +7324,105 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspace membership."
+            "description": "The members.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "members"
+                  ],
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "user_id",
+                          "role",
+                          "display_name",
+                          "email",
+                          "disabled_at",
+                          "is_default",
+                          "site_count"
+                        ],
+                        "properties": {
+                          "user_id": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "admin",
+                              "member"
+                            ]
+                          },
+                          "display_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "email": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "disabled_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "is_default": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "1 if the account publishes here by default."
+                          },
+                          "site_count": {
+                            "type": "integer",
+                            "description": "Artifacts of this person here."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Not an administrator of the workspace or of the server, also without any sign-in. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server: `insufficient_scope` without it, `role_required` if its person lacks the role. An app's token is refused, and so is the anonymous workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No workspace with this ID. Only who may manage it learns this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6098,9 +7432,11 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "The ID of the workspace."
           }
-        ]
+        ],
+        "description": "An administrator of the workspace or of the server. A personal token needs the scope `workspaces` (`admin` for an administrator of the server). The operator token works too."
       },
       "put": {
         "operationId": "setTenantMembers",
@@ -6127,19 +7463,76 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for workspace membership."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "userId"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "userId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid JSON, a missing or unknown role, neither `userId` nor `email`, or `email` with the role null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A browser request without an Origin header of this server, or a token or session that has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator of the workspace or of the server, also without any sign-in. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server: `insufficient_scope` without it, `role_required` if its person lacks the role. An app's token is refused, and so is the anonymous workspace. Also a disabled workspace, a disabled, unknown or guest account, the last active administrator, a member who still owns artifacts there or publishes there by default.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, `user_not_found` for an address, or a change of `userId` alone for somebody who is not a member.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An `email` of somebody who is a member already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6149,9 +7542,58 @@
             "required": true,
             "schema": {
               "type": "string"
+            },
+            "description": "The ID of the workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "Verified address of the account to add."
+                  },
+                  "userId": {
+                    "type": "string",
+                    "description": "Alone: the member to change or remove. With `email`: the account that must have verified the address."
+                  },
+                  "role": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "admin",
+                      "member",
+                      null
+                    ],
+                    "description": "null removes the member."
+                  }
+                },
+                "anyOf": [
+                  {
+                    "required": [
+                      "email"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "userId"
+                    ]
+                  }
+                ]
+              }
             }
           }
-        ]
+        },
+        "description": "An administrator of the workspace or of the server. A personal token needs the scope `workspaces` (`admin` for an administrator of the server). The operator token works too. Adding takes `email`; changing and removing take `userId` alone."
       }
     },
     "/api/v1/tenants/{tenantId}/sharing-defaults": {
@@ -6177,16 +7619,67 @@
         ],
         "responses": {
           "200": {
-            "description": "Effective policy and whether it is inherited from the server."
+            "description": "The default for new artifacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "policy",
+                    "tenantPolicy",
+                    "inherited",
+                    "configured"
+                  ],
+                  "properties": {
+                    "policy": {
+                      "$ref": "#/components/schemas/SharingPolicy"
+                    },
+                    "tenantPolicy": {
+                      "$ref": "#/components/schemas/SharingPolicy",
+                      "description": "The same as `policy` for a workspace."
+                    },
+                    "inherited": {
+                      "type": "boolean",
+                      "description": "Whether the workspace has no default of its own and follows the server's."
+                    },
+                    "configured": {
+                      "type": "boolean",
+                      "description": "Whether the workspace or the installation has set a default."
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in: the operator token is refused here. The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Not an administrator of the workspace or of the server. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server. An app's token is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No workspace with this ID. Only who may manage it learns this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6199,7 +7692,7 @@
             }
           }
         ],
-        "description": "A workspace administrator with workspaces or a server administrator with admin. Browser sessions also work."
+        "description": "A workspace administrator or a server administrator. A personal token needs the scope `workspaces` or `admin`."
       },
       "put": {
         "operationId": "setTenantSharingDefaults",
@@ -6223,19 +7716,77 @@
         ],
         "responses": {
           "200": {
-            "description": "Effective policy and whether it is inherited from the server."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "policy",
+                    "tenantPolicy",
+                    "inherited",
+                    "configured"
+                  ],
+                  "properties": {
+                    "policy": {
+                      "$ref": "#/components/schemas/SharingPolicy"
+                    },
+                    "tenantPolicy": {
+                      "$ref": "#/components/schemas/SharingPolicy",
+                      "description": "The same as `policy` for a workspace."
+                    },
+                    "inherited": {
+                      "type": "boolean",
+                      "description": "Whether the workspace has no default of its own and follows the server's."
+                    },
+                    "configured": {
+                      "type": "boolean",
+                      "description": "Whether the workspace or the installation has set a default."
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body. A passcode belongs to one artifact and is refused, and so is null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: the operator token is refused here. The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator of the workspace or of the server. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server. An app's token is refused. Also a browser request without an Origin header of this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this ID. Only who may manage it learns this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6248,7 +7799,7 @@
             }
           }
         ],
-        "description": "A workspace administrator with workspaces or a server administrator with admin. Browser sessions also work.",
+        "description": "A workspace administrator or a server administrator. A personal token needs the scope `workspaces` or `admin`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6261,6 +7812,7 @@
                 ],
                 "properties": {
                   "audience": {
+                    "type": "string",
                     "enum": [
                       "private",
                       "tenant",
@@ -6303,16 +7855,82 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for whether viewers may edit a workspace's artifacts."
+            "description": "What signed-in people whom a main link admits may do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "choice",
+                    "effective",
+                    "inherited",
+                    "source"
+                  ],
+                  "properties": {
+                    "choice": {
+                      "type": "string",
+                      "enum": [
+                        "inherit",
+                        "edit",
+                        "view"
+                      ]
+                    },
+                    "effective": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "view"
+                      ]
+                    },
+                    "inherited": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "view"
+                      ],
+                      "description": "What `inherit` gives."
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "organization",
+                        "installation"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in: the operator token is refused here. The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Not an administrator of the workspace or of the server. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server. An app's token is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No workspace with this ID. Only who may manage it learns this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6324,7 +7942,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "description": "A workspace administrator or a server administrator. A personal token needs the scope `workspaces` or `admin`."
       },
       "put": {
         "operationId": "setTenantViewerAccess",
@@ -6348,19 +7967,92 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for whether viewers may edit a workspace's artifacts."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "choice",
+                    "effective",
+                    "inherited",
+                    "source"
+                  ],
+                  "properties": {
+                    "choice": {
+                      "type": "string",
+                      "enum": [
+                        "inherit",
+                        "edit",
+                        "view"
+                      ]
+                    },
+                    "effective": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "view"
+                      ]
+                    },
+                    "inherited": {
+                      "type": "string",
+                      "enum": [
+                        "edit",
+                        "view"
+                      ],
+                      "description": "What `inherit` gives."
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "organization",
+                        "installation"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in: the operator token is refused here. The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator of the workspace or of the server. A personal token needs the scope `workspaces`, or `admin` for an administrator of the server. An app's token is refused. Also a browser request without an Origin header of this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this ID. Only who may manage it learns this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6372,7 +8064,32 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "viewerAccess"
+                ],
+                "properties": {
+                  "viewerAccess": {
+                    "type": "string",
+                    "enum": [
+                      "inherit",
+                      "edit",
+                      "view"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "description": "A workspace administrator or a server administrator. A personal token needs the scope `workspaces` or `admin`."
       }
     },
     "/api/v1/me/folders": {
@@ -7967,6 +9684,190 @@
           }
         }
       ]
+    },
+    "WorkspaceEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "slug",
+        "disabledAt",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "disabledAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin",
+            "member",
+            "platform-admin"
+          ],
+          "description": "Your role there. `platform-admin` in the list of an administrator of the server."
+        },
+        "defaultUserCount": {
+          "type": "integer",
+          "description": "Accounts that publish there by default. Only for an administrator of the server."
+        },
+        "siteCount": {
+          "type": "integer",
+          "description": "Artifacts that are not deleted. Only for an administrator of the server."
+        }
+      }
+    },
+    "RoleBinding": {
+      "type": "object",
+      "required": [
+        "id",
+        "resource",
+        "subject",
+        "roleId",
+        "revision",
+        "createdAt",
+        "updatedAt",
+        "subjectName"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "object",
+          "required": [
+            "type",
+            "id"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "site",
+                "tenant"
+              ]
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        },
+        "subject": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "user",
+                "tenant",
+                "everyone"
+              ]
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        },
+        "roleId": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Send it back as `expectedRevision`."
+        },
+        "createdAt": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "integer"
+        },
+        "subjectName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "null in the answer to a change."
+        },
+        "canEdit": {
+          "type": "boolean",
+          "description": "Only in the list."
+        }
+      }
+    },
+    "ArtifactPermissions": {
+      "type": "object",
+      "required": [
+        "canEditContent",
+        "canRename",
+        "canRollback",
+        "canManageSharing",
+        "canManageLifecycle",
+        "canManageGrants",
+        "canManageAdmins",
+        "canReadAudit",
+        "canReadSource",
+        "canDelete",
+        "reason",
+        "needsLogin"
+      ],
+      "properties": {
+        "canEditContent": {
+          "type": "boolean"
+        },
+        "canRename": {
+          "type": "boolean"
+        },
+        "canRollback": {
+          "type": "boolean"
+        },
+        "canManageSharing": {
+          "type": "boolean"
+        },
+        "canManageLifecycle": {
+          "type": "boolean"
+        },
+        "canManageGrants": {
+          "type": "boolean"
+        },
+        "canManageAdmins": {
+          "type": "boolean"
+        },
+        "canReadAudit": {
+          "type": "boolean"
+        },
+        "canReadSource": {
+          "type": "boolean"
+        },
+        "canDelete": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why you cannot edit, or null."
+        },
+        "needsLogin": {
+          "type": "boolean",
+          "description": "Whether signing in could help."
+        }
+      }
     }
   }
 }
