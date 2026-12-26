@@ -695,6 +695,55 @@ describe("a thread in the sheet", () => {
     assert.deepEqual(gone.map(({ aborted }) => aborted), [true, true]);
   });
 
+  it("opens a picture over everything until it is closed, and what comes under it is not read", async () => {
+    const sample = sampleComments("long"), marked: unknown[] = [], thread = await sample.thread("picture");
+    const full = () => document.querySelector("[aria-modal=true]"), picture = () => document.querySelector("[role=dialog] [aria-label='Picture, chart.png']");
+    // The looks come twenty times as fast here.
+    const { setInterval } = globalThis, looks = () => act(() => new Promise(done => setTimeout(done, 70)));
+    globalThis.setInterval = ((run: () => void, ms: number) => setInterval(run, ms / 20)) as typeof setInterval;
+    let later = false;
+    await open({ ...sample,
+      list: async asked => structuredClone(await sample.list(asked)),
+      thread: async id => structuredClone(await sample.thread(id)),
+      unread: async scope => ({ ...await sample.unread(scope), messages: later ? [{ id: "later", threadId: "picture", createdAt: Date.now() }] : [] }),
+      markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); },
+    });
+    await press(row("Mei Tanaka"));
+    assert.equal(picture()!.getAttribute("aria-disabled"), "true");
+    await looks();
+    globalThis.setInterval = setInterval;
+    await press(picture());
+    assert.ok(full()!.querySelector("[aria-label='Picture, chart.png'] img[src^='data:image/png']"));
+    // One that cannot be drawn at its full size says so, and a tap tries it again.
+    await act(async () => { full()!.querySelector("img")!.dispatchEvent(new window.Event("error")); });
+    assert.equal(full()!.querySelector("img"), null);
+    await press([...full()!.querySelectorAll("[role=button]")].find(each => each.textContent === "PictureTry again"));
+    assert.ok(full()!.querySelector("img"));
+    later = true;
+    thread.messages.items = [...thread.messages.items, { ...thread.messages.items[0]!, id: "later", attachments: undefined, content: { state: "visible", body: "Look here" } }];
+    await act(async () => { refresh(); askUnread(); });
+    for (const seen of [[], [["later"]]]) {
+      await looks();
+      await act(async () => askUnread());
+      await settle();
+      assert.deepEqual([marked, sheet().includes("Look here")], [seen, true]);
+      if (full()) await press(full()!.querySelector("[aria-label=Close]"));
+      assert.deepEqual([Boolean(full()), Boolean(picture())], [false, true]);
+    }
+    // Android's way back and VoiceOver's.
+    for (const back of [() => document.dispatchEvent(new window.KeyboardEvent("keyup", { key: "Escape" })), () => voiceOverBack!()]) {
+      await press(picture());
+      assert.ok(full());
+      await act(async () => { back(); });
+      assert.equal(Boolean(full()), false);
+    }
+    await press(picture());
+    thread.messages.items = thread.messages.items.map(message => ({ ...message, attachments: undefined }));
+    await act(async () => refresh());
+    await settle();
+    assert.equal(Boolean(full()), false, "it goes with its comment");
+  });
+
   it("counts as read what was on the screen at two looks, and nothing in the list", async () => {
     const sample = sampleComments(), marked: unknown[] = [];
     await open({ ...sample, markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); } });

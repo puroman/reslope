@@ -1,6 +1,6 @@
 import { Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
 import { animateContentSize, fillMaxHeight, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from "react";
 import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { t } from "@/i18n";
@@ -15,7 +15,7 @@ import { waiting } from "./waiting";
 /** Material keeps what a sheet holds above the bar at the bottom of the screen. */
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export const SheetScroll = (props: ScrollViewProps) => <ScrollView className="absolute inset-0" keyboardShouldPersistTaps="handled" nestedScrollEnabled {...props} />;
+export const SheetScroll = (props: ScrollViewProps & { ref?: Ref<ComponentRef<typeof ScrollView>> }) => <ScrollView className="absolute inset-0" keyboardShouldPersistTaps="handled" nestedScrollEnabled {...props} />;
 
 /** Material's sheet. It is a window of its own that is there only while it is drawn, so it slides away first. */
 export function Sheet(props: SheetProps) {
@@ -49,7 +49,7 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 
 /** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
     changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
-function Shown({ sheet, onClose, title, count, button, resizable, footer, over, message, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
+function Shown({ sheet, onClose, title, count, button, resizable, footer, over, message, scroll, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
@@ -102,7 +102,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, over, 
               <View testID={testID} collapsable={false} className="flex-1">
                 {top}
                 <View className="flex-1">
-                  <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll>{children}</SheetScroll></View>
+                  <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll ref={scroll}>{children}</SheetScroll></View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
                   <SafeAreaInsetsContext.Provider value={none}>{message}</SafeAreaInsetsContext.Provider>
                 </View>
