@@ -1571,6 +1571,7 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
 
 /** Uses the menu under the person's picture in the interface. */
 async function switchInPage(view: number) {
+  await eventually(() => ask("run", view, `!!document.querySelector(".account-trigger > button")`), true);
   await ask("run", view, `void document.querySelector(".account-trigger > button").click()`);
   const find = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Switch account")`;
   await eventually(() => ask("run", view, `!!(${find})`), true);

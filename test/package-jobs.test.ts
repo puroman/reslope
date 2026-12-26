@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSharingPreference } from "@/lib/application/account/sharing-preferences";
 import { POST as publish } from "@/lib/application/publication";
+import { POST as create } from "@/lib/application/site-collection";
 import * as effects from "@/lib/application/publication-effects";
 import * as sharing from "@/lib/application/sharing";
 import { POST as commit } from "@/lib/application/upload-commit";
@@ -514,5 +515,47 @@ describe("A publisher whose default audience is public", () => {
     expect(result).toMatchObject({ visibility: "private", visibilityError: expect.stringContaining("content was saved") });
     expect((await getSiteBySlug(result.slug))?.visibility).toBe("private");
     expect(await audience(result.slug)).toBe("private");
+  });
+});
+
+describe("The access a person agreed to", () => {
+  const agreed = "expected_access=init:private", refusal = { code: "access_changed" };
+  async function planner() {
+    vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+    const { id, auth } = await member(), signedIn = new Request(origin, { method: "POST", headers: { origin, ...auth } });
+    return { auth, choose: (audience: "private" | "anyone") => setSharingPreference(signedIn, "init", { audience, comments: true }),
+      artifacts: () => db.rbacQuery("SELECT id FROM sites WHERE owner_id=$1", [id]) };
+  }
+
+  it("is compared before a page or a finished upload is published", async () => {
+    const { auth, choose, artifacts } = await planner();
+    const direct = () => create(post("/api/v1/artifacts?" + agreed, auth, { mode: "paste", html: page }));
+    const { id } = await prepare(auth), finish = () => commit(post(`/api/v1/uploads/${id}/commit?${agreed}`, auth), params(id));
+    await choose("anyone");
+    for (const answer of [await direct(), await finish()]) {
+      expect(answer.status).toBe(409);
+      expect(await answer.json()).toMatchObject(refusal);
+    }
+    expect(await artifacts()).toHaveLength(0);
+    await choose("private");
+    expect((await direct()).status).toBe(200);
+    expect((await finish()).status).toBe(201);
+    expect((await create(post("/api/v1/artifacts?expected_access=other:private", auth, { mode: "paste", html: page }))).status).toBe(409);
+    expect(await artifacts()).toHaveLength(2);
+  });
+
+  it("is compared when a package is queued, and again when it is published", async () => {
+    const { auth, choose, artifacts } = await planner(), job = await prepare(auth);
+    const queue = () => commit(post(`/api/v1/uploads/${job.id}/commit?async=1&${agreed}`, auth), params(job.id));
+    await choose("anyone");
+    expect(await (await queue()).json()).toMatchObject(refusal);
+    expect(await job.row()).toBeUndefined();
+    await choose("private");
+    expect((await commit(post(`/api/v1/uploads/${job.id}/commit?async=1&${agreed}`, auth, { visibility: "public" }), params(job.id))).status).toBe(400);
+    expect((await queue()).status).toBe(202);
+    await choose("anyone");
+    await job.runAvailable();
+    expect(await job.state()).toMatchObject({ status: "failed", retryable: false, failure: { status: 409, body: refusal } });
+    expect(await artifacts()).toHaveLength(0);
   });
 });

@@ -394,3 +394,17 @@ describe("a refusal", () => {
     expect((await answer(413, {})).message).toBe("Publish failed (413)");
   });
 });
+
+describe("an upload that a person agreed to for some readers", () => {
+  it.each([["a page", page, isPost("/api/v1/artifacts")], ["an archive", archive, isPost(COMMIT)]])("starts again for others after %s was refused", async (_name, content, sent) => {
+    const paths: string[] = [], uploads = screen({}, (input, init) => { paths.push(String(input)); return request(input, init); });
+    api.refuse(sent, 409, { code: "access_changed", error: "Changed" });
+    await expect(uploads.publish({ content: content(), access: "studio:private" })).rejects.toEqual(problem("access"));
+    expect(saved.size).toBe(0);
+    expect(await uploads.publish({ content: content(), access: "anonymous:public" })).toBeTruthy();
+    const asked = paths.filter(path => path.includes("expected_access")).map(path => new URL(path, "http://localhost").searchParams.get("expected_access"));
+    // A first-time visitor gets an identity by opening an upload, and then sends the page again.
+    expect([...new Set(asked)]).toEqual(["studio:private", "anonymous:public"]);
+    expect(paths.filter(path => path === "/api/v1/uploads").length).toBe(content === page ? 1 : 2);
+  });
+});

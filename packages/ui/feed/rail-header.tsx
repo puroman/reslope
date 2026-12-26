@@ -4,7 +4,8 @@ import { readLocal, subscribeStore, writeLocal } from "../local-store";
 import { useUi } from "../runtime";
 
 const preference = "reslope:rail-collapsed";
-const drawerQuery = "(max-width: 1024px)";
+/** Where the sidebar is a drawer: up to the `lg` breakpoint in tailwind.css. In rem as there, so that both follow the font size of the browser. */
+const drawerQuery = "(max-width: 64rem)";
 const no = () => false;
 const readDrawer = () => window.matchMedia(drawerQuery).matches;
 const readCollapsed = () => readLocal(preference) === "1";
@@ -41,6 +42,19 @@ export function useFeedRail() {
     if (readDrawer()) setMobileRailOpen(true);
     else setFallback(writeLocal(preference, "0") ? null : false);
   }, [expanded, focusSearch]);
+  // The page behind an open drawer is inert, so the focus moves with the drawer.
+  const drawer = narrow && mobileRailOpen;
+  useEffect(() => {
+    if (!drawer) return;
+    const rail = document.getElementById("feed-filters");
+    if (!pendingSearch.current) rail?.focus();
+    return () => {
+      const now = document.activeElement;
+      if (now && now !== document.body && !rail?.contains(now)) return;
+      // In the desktop app the button is outside the page.
+      (document.querySelector<HTMLElement>("[aria-controls=feed-filters]") ?? document.getElementById("main"))?.focus();
+    };
+  }, [drawer]);
   useEffect(() => {
     if (!pendingSearch.current || !expanded) return;
     focusSearch(pendingSearch.current);
@@ -61,15 +75,13 @@ export function useFeedRail() {
         toggleRail();
       } else if (event.key === "Escape" && mobileRailOpen && !editing) {
         setMobileRailOpen(false);
-        // In the desktop app the button is outside the page.
-        (document.querySelector<HTMLElement>("[aria-controls=feed-filters]") ?? document.getElementById("main"))?.focus();
       }
     }
     window.addEventListener("keydown", shortcuts);
     return () => window.removeEventListener("keydown", shortcuts);
   }, [mobileRailOpen, toggleRail, openSearch]);
 
-  return { railCollapsed, mobileRailOpen, setMobileRailOpen, searchInputRef, toggleRail, narrow, expanded };
+  return { railCollapsed, mobileRailOpen, setMobileRailOpen, searchInputRef, toggleRail, drawer, expanded };
 }
 
 const never = () => () => {};

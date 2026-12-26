@@ -47,6 +47,8 @@ button, #dl { padding: 4px 10px; border: 1px solid #4a505a; border-radius: 6px; 
 button:hover { background: #3d434e; }
 #dl { padding: 4px 12px; border-color: #5a80a8; background: #33455c; color: #cfe0f2; text-decoration: none; white-space: nowrap; }
 #dl:hover { background: #3a4a5e; }
+@media (max-width: 480px) { .bar { flex-wrap: wrap; gap: 6px; padding: 6px 10px; } .name { flex-basis: 70%; } }
+@media (pointer: coarse) { .bar button, #dl, #shx { min-width: 44px; min-height: 44px; } #dl { display: inline-flex; align-items: center; } }
 #stage { padding: 18px 0 40px; }
 .pdf-page { position: relative; width: fit-content; margin: 0 auto 14px; }
 .pg { display: block; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.45); }

@@ -16,6 +16,8 @@ import { Header, useTopSpace } from "@/parts/header";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import { Message } from "@/parts/message";
+import { Comments } from "@/screens/comment-list";
+import { useComments } from "@/screens/comments";
 import { Controls, useControls } from "@/screens/controls";
 import { useReading, type Reading } from "@/screens/reading";
 import { tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
@@ -42,6 +44,7 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
   const { previewAddress, sendFor, openInBrowser, openLink, recents } = useData(), [edges, setEdges] = useState<Edges>();
   const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), version);
   const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [failed, setFailed] = useState<{ text: string; key: number }>();
+  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false);
   /** This phone's web view is too old to show an artifact that uses anything. */
   const [unable, setUnable] = useState(false);
   /** The server is asked for another version. The page waits below, in case that does not open. */
@@ -49,6 +52,7 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
   const { answer, audience, again } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
   // Without the page there is nothing to choose a version for. A new one has taken its place then, or comes.
   if (list && !there) setList(false);
+  if (talk && !there) setTalk(false);
   if (choosing && !there) setChoosing(false);
   // The controls lie over the message, and once is enough.
   if (open && failed) setFailed(undefined);
@@ -93,7 +97,8 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
         </View>
       )}
       {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={tagOf(known)} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-        open={open} setOpen={setOpen} onVersions={() => setList(true)} onLeave={onLeave} />}
+        comments={comments} open={open} setOpen={setOpen} onComments={() => setTalk(true)} onVersions={() => setList(true)} onLeave={onLeave} />}
+      <Comments library={library} comments={comments} open={talk} onClose={() => setTalk(false)} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
       {there && failed && <Message key={failed.key} text={failed.text} onDone={() => setFailed(undefined)} />}
       {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}

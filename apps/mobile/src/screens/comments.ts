@@ -2,7 +2,7 @@ import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discu
 import { createDiscussionFeed, isRefused, statusOf, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
 import { openOnes, type ReaderAccess } from "@reslope/ui/comments/core/view";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useData, type CommentServer, type Library } from "@/data";
 
@@ -187,6 +187,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     /** Asks again at once whether the person may read them. By itself that waits longer after every failure. */
     again: () => enter().then(may => { if (!may) refuse(); }, () => {}),
     choose,
+    picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     /** The person opens or closes the comments. */
     look(on: boolean) {
       looking = on;
@@ -202,10 +203,16 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   };
 }
 
-/** The comments of the artifact on the screen, for as long as it is there. `versionId` is the version that the person sees. */
-export function useComments(library: Library, slug: string, versionId: string) {
+/** The comments of the artifact on the screen, for as long as it is there. `versionId` is the version that the person sees, if they see one. */
+export function useComments(library: Library, slug: string, versionId = "") {
   const { commentServer } = useData();
   const comments = useMemo(() => createComments(signal => commentServer(library, slug, signal), versionId), [commentServer, library, slug, versionId]);
-  useEffect(() => comments.start(), [comments]);
+  useEffect(() => versionId ? comments.start() : undefined, [comments, versionId]);
   return comments;
+}
+
+/** How many of them are unread, and nothing while the server does not let the person read them. */
+export function useUnread({ subscribe, now, unread }: ReturnType<typeof createComments>) {
+  const { canRead } = useSyncExternalStore(subscribe, now), { messages, hasMore } = useSyncExternalStore(unread.subscribe, unread.getState);
+  return canRead ? { count: messages.length, text: `${messages.length}${hasMore ? "+" : ""}` } : undefined;
 }

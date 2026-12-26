@@ -964,6 +964,21 @@ test("a visitor who searches from the agent guide stays in Public", { timeout: 3
   assert.equal(new URL(page.url()).search, "?q=field&scope=public");
 });
 
+test("old links into the agent guide still open the part they name", { timeout: 30_000 }, async t => {
+  const api = await startFixtureApi(t, { focusSurfaces: true });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const page = await (await openChromium(t)).newPage();
+  page.setDefaultTimeout(5000);
+  for (const [old, now] of [["file-limits", "check-size-and-shape"], ["connection-help", "when-an-operation-fails"]]) {
+    await page.goto("about:blank");
+    await page.goto(api.apiUrl + "/for-agents#" + old);
+    await page.waitForFunction(id => location.pathname.endsWith("/for-agents/reference") && location.hash === "#" + id && document.getElementById(id), {}, now);
+  }
+  const ids = await page.$$eval("main h2[id], main h3[id]", all => all.map(({ id }) => id));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(!ids.includes(""));
+});
+
 test("Back returns to the place before, not to each typed letter", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "");
   await at("All", "");

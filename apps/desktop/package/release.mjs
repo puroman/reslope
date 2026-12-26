@@ -9,16 +9,11 @@ import { join, resolve } from "node:path";
 /** What people download, from each of the computers that the workflow builds on. */
 export const files = version => [`Reslope-${version}-mac-arm64.dmg`, `Reslope-${version}-mac-arm64.zip`, `reslope_${version}_amd64.deb`, `reslope_${version}_arm64.deb`];
 
-/** Goes when the app is signed. The person who publishes the draft reads this first. */
-const unsigned = "> [!CAUTION]\n> Do not publish this yet. No developer has signed the app for macOS, so a Mac refuses to open it.\n\n";
-
-/** The version of a tag and its notes, if the code is really that version. */
+/** The version of a tag, if the code is really that version. */
 export function check(tag, root) {
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   if (tag !== "v" + version) throw Error(`The code at ${tag} has the version ${version}`);
-  const section = readFileSync(join(root, "CHANGELOG.md"), "utf8").split(/^(?=## )/m).find(part => part.startsWith(`## ${version} (`));
-  if (!section) throw Error(`CHANGELOG.md has nothing about ${version}`);
-  return { version, notes: unsigned + section.slice(section.indexOf("\n")).trim() + "\n" };
+  return version;
 }
 
 /** Where an app finds the newest version. src/updates.ts reads the first field, and Squirrel, which replaces the app on macOS, reads the others. */
@@ -33,9 +28,6 @@ export function gather(version, folder) {
 }
 
 if (import.meta.main) {
-  const [what, tag, folder] = process.argv.slice(2), { version, notes } = check(tag, resolve(import.meta.dirname, "../../.."));
-  if (what === "gather") {
-    gather(version, folder);
-    writeFileSync("notes.md", notes);
-  }
+  const [what, tag, folder] = process.argv.slice(2), version = check(tag, resolve(import.meta.dirname, "../../.."));
+  if (what === "gather") gather(version, folder);
 }

@@ -13,9 +13,11 @@ import Start from "../src/app/index.tsx";
 import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
+import { Picture } from "../src/parts/picture.tsx";
 import { DataProvider, type Data } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
+import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { createFeed } from "../src/screens/feed.ts";
 import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
@@ -359,7 +361,9 @@ describe("a cover", () => {
     for (const name of await readdir(folder, { recursive: true })) {
       if (/\.tsx?$/.test(name) && /\bImage(Background)?\b[^;]*from "react-native"|expo-image|Image\.(prefetch|getSize)/.test(await readFile(folder + name, "utf8"))) places.push(name);
     }
-    assert.deepEqual(places, ["parts/cover.tsx"]);
+    assert.deepEqual(places, ["parts/picture.tsx"]);
+    const shown = ["https://elsewhere.example.test/a.png", "//elsewhere.example.test/data:", "file:///cache/a", "data:image/png;base64,"].filter(address => Picture({ address }));
+    assert.deepEqual(shown, ["file:///cache/a", "data:image/png;base64,"]);
   });
 });
 
@@ -384,7 +388,7 @@ describe("the page of a library", () => {
   let page = <Start />, world: Partial<Data> = {};
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);

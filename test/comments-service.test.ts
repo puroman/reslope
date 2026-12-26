@@ -282,6 +282,9 @@ describe("Finding a conversation", () => {
     const { site, reader, main, slug } = await board();
     const permissions = () => service.getCommentPermissions(visit(reader), slug, main);
     expect(await permissions()).toMatchObject({ canReadVersions: false, canAggregate: false });
+    // Somebody who may comment sees the current version only, like the pages of the versions themselves.
+    await putUserSiteRole(sql, site.id, reader.id, "commenter", null);
+    expect(await permissions()).toMatchObject({ canReadVersions: false });
     await putUserSiteRole(sql, site.id, reader.id, "editor", null);
     expect(await permissions()).toMatchObject({ canReadVersions: true, canAggregate: true });
   });
