@@ -6,12 +6,12 @@ import { setTenantViewerAccess, tenantViewerAccess } from "@/lib/main-link";
 import { requireTenantManager, serverManager } from "@/lib/rbac-access";
 import { auditor } from "@/lib/token-powers";
 
-type Context = { params: Promise<{ tenantId: string }> };
+type Context = { params: Promise<{ workspaceId: string }> };
 const changeSchema = z.object({ viewerAccess: z.enum(viewerAccessChoices) }).strict();
 
 export async function GET(request: Request, context: Context): Promise<Response> {
   try {
-    const { tenantId } = await context.params;
+    const { workspaceId: tenantId } = await context.params;
     await sharingSession(request);
     await requireTenantManager(request, tenantId);
     return privateJson(await tenantViewerAccess(tenantId));
@@ -22,7 +22,7 @@ export async function GET(request: Request, context: Context): Promise<Response>
 
 export async function PUT(request: Request, context: Context): Promise<Response> {
   try {
-    const { tenantId } = await context.params;
+    const { workspaceId: tenantId } = await context.params;
     const { viewerAccess } = changeSchema.parse(await request.json());
     return privateJson(await commitSharing(request, async (q, session) => {
       await requireTenantManager(request, tenantId, session);
