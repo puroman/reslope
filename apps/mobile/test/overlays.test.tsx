@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AccessibilityInfo, PanResponder } from "react-native";
+import { AccessibilityInfo, Dimensions, PanResponder } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import * as iosFloating from "../src/parts/floating.tsx";
 import * as androidFloating from "../src/parts/floating.android.tsx";
 import * as iosMenu from "../src/parts/menu.tsx";
@@ -133,6 +134,37 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       assert.deepEqual(calls, ["back"]);
     });
 
+    it("keeps what it holds when a footer comes and goes", async () => {
+      // An iPhone's sheet took no more taps after React Native's part of it was made anew.
+      const sheet = (footer?: ReactElement) => <Sheet open onClose={call("close")} title="Comments" resizable="half" footer={footer}><p>Content</p></Sheet>;
+      const content = () => [...document.querySelectorAll("p")].find(each => each.textContent === "Content");
+      await draw(sheet());
+      const before = content();
+      assert.ok(before);
+      for (const footer of [<p>Footer</p>, undefined]) {
+        await draw(sheet(footer));
+        assert.equal(content() === before, true);
+      }
+    });
+
+    it("has a button with a word for what lies over it, and can still be closed without that", async () => {
+      const sheet = (button?: { label: string; onPress: () => void; busy?: boolean }) => (
+        <Sheet open onClose={call("close")} title="Comments" resizable="half" over={{ back: "Back to comments", onBack: call("back"), content: <p>One thread</p>, button }}><p>The list</p></Sheet>
+      );
+      await draw(sheet({ label: "Resolve", onPress: call("resolve") }));
+      assert.equal(named("Close"), undefined);
+      await press(named("Resolve"));
+      await draw(sheet({ label: "Resolve", onPress: call("again"), busy: true }));
+      await press(named("Resolve"));
+      assert.deepEqual(calls, ["resolve"]);
+      await draw(sheet());
+      assert.equal(named("Resolve"), undefined);
+      if (system === "iPhone") {
+        await press(named("Close"));
+        assert.deepEqual(calls, ["resolve", "close"]);
+      }
+    });
+
     it("starts at the height it was given each time it opens", async () => {
       const sheet = (open: boolean) => <Sheet open={open} onClose={call("close")} title="Comments" resizable="half"><p>Content</p></Sheet>;
       const small = () => system === "Android" ? !!named("Make larger") : document.querySelector("[data-height]")!.getAttribute("data-height") !== '"large"';
@@ -222,6 +254,18 @@ describe("Android's message", () => {
       mock.timers.reset();
     }
   });
+});
+
+it("ends an iPhone's footer above the line at the bottom, or right above the keyboard", async () => {
+  await draw(<SafeAreaInsetsContext.Provider value={{ top: 60, right: 0, bottom: 34, left: 0 }}>
+    <iosSheet.Sheet open onClose={call("close")} title="Comments" resizable="half" footer={<p>Footer</p>}><p>Content</p></iosSheet.Sheet>
+  </SafeAreaInsetsContext.Provider>);
+  const { height } = Dimensions.get("window"), space = () => [...document.querySelectorAll("p")].at(-1)!.parentElement!.style.paddingBottom, spaces = [space()];
+  for (const screenY of [height - 300, height]) {
+    await act(async () => keyboard.keyboardWillChangeFrame!({ endCoordinates: { height: 300, screenY } } as never));
+    spaces.push(space());
+  }
+  assert.deepEqual(spaces, ["34px", "0px", "34px"]);
 });
 
 describe("Android's sheet", () => {
