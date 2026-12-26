@@ -76,7 +76,7 @@ function followApp(app: string, root: string, names: typeof FRAME_MESSAGES, pixe
   let inside = 0, above = 0, timer = 0;
   let sheet: CSSStyleSheet | undefined, sizes: ResizeObserver | undefined;
   let measured = "", fits = false, moves = true, held: Element | undefined, passing = new Map<Element, { top: number; scrolled: number }>();
-  let said: boolean | undefined, takenBack = 0;
+  let said: boolean | undefined, tookBack = false;
 
   // A page can replace the whole list with its own sheets.
   const inUse = () => !!sheet && document.adoptedStyleSheets.includes(sheet);
@@ -135,10 +135,10 @@ function followApp(app: string, root: string, names: typeof FRAME_MESSAGES, pixe
     // A header that only slides away for a moment still belongs to the top.
     if (held && !(held.isConnected && held.getClientRects().length && /fixed|sticky/.test(getComputedStyle(held).position))) held = undefined;
     held ??= atTop(page);
-    // Each answer gives the page another height, and a page can be short in one and long in the other. So it ends with yes.
-    const stays = fits || !moves || !!held || !!said && takenBack > 1;
+    // Each answer gives the page another height, and a page can be short in one and long in the other. So the second yes is the last word.
+    const stays = fits || !moves || !!held || !!said && tookBack;
     if (stays === said) return;
-    if (said) takenBack++;
+    if (said) tookBack = true;
     parent.postMessage({ type: names.stays, stays: said = stays }, app);
   }
   const soon = () => { timer ||= window.setTimeout(look, 100); };
@@ -160,7 +160,8 @@ function followApp(app: string, root: string, names: typeof FRAME_MESSAGES, pixe
       if (!sizes) {
         sizes = new ResizeObserver(soon);
         sizes.observe(html, { box: "border-box" }); // also sees when the space is gone
-        for (const name of ["load", "resize", "scroll"]) window.addEventListener(name, soon, { passive: true });
+        // A tap can open or close a dialog over the whole screen, at once or with an animation.
+        for (const name of ["load", "resize", "scroll", "click", "transitionend", "animationend"]) window.addEventListener(name, soon, { capture: true, passive: true });
       }
       soon();
     }
