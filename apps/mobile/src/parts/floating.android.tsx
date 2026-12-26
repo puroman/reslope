@@ -38,7 +38,7 @@ function FloatingButton({ icon, label, badge, onPress, menu, onMenu }: FloatingA
       {/* The button cuts off a badge that grows with the text. Its number is in the label too. */}
       {badge ? (
         <BadgedBox>
-          <BadgedBox.Badge><Badge containerColor={colors["avatar-2"]} contentColor={colors["on-avatar"]}><Text style={{ fontSize: 11 / fontScale, lineHeight: 16 / fontScale }}>{String(badge)}</Text></Badge></BadgedBox.Badge>
+          <BadgedBox.Badge><Badge containerColor={colors["avatar-2"]} contentColor={colors["on-avatar"]}><Text style={{ fontSize: 11 / fontScale, lineHeight: 16 / fontScale }}>{badge}</Text></Badge></BadgedBox.Badge>
           {drawn}
         </BadgedBox>
       ) : drawn}
