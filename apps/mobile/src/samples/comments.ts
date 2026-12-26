@@ -20,6 +20,10 @@ const samples: Sample[] = [
   { id: "plan", spot: "9% above plan", resolved: ["Priya Nair", 5 * day], said: [["Priya Nair", 6 * day, "Which plan is this, the one from March?"], ["You", 5 * day, "Yes, the approved one from March."]] },
 ];
 
+const image = { mimeType: "image/png", byteSize: 400, width: 640, height: 400 } as const;
+/** A few bars. */
+const chart = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAADIAgMAAADkatA4AAAADFBMVEX///+Z4tgPdm6co6+sFK5bAAAAgUlEQVR42u3aMQ6AIBBFQY5o4/2svaSS0JAYDQTQEOcVv5xqyw1BkiRJkiQNao9tQOAHYI4AW8B8gUDgLOAaW4AdwLRA4JtgfszAFvC6QOBo8O6YgbXg8wKBI8CSYwaWgOULBPYFaykgEAgEAoFAIBAIBAKBQCBwEvDolmdWSfpzJ6lbAX0ND1h8AAAAAElFTkSuQmCC";
+
 const sentence = "The totals in this table and the ones on the first page are not the same, and I cannot tell which of them the board has seen. ";
 /** Not in the prototype: what is longer than its place, and what a comment can be besides a text. */
 const long: Sample[] = [
@@ -27,7 +31,7 @@ const long: Sample[] = [
     ["Sam Okafor", minute, "Is it https://handbook.example.test/totals or https://hаndbook.example.test/totals? The second one has another а in it."]], rest: [["Priya Nair", minute, "The first one."]] },
   { id: "word", said: [["Sam Okafor", hour, "https://team.example.test/" + "revenue-by-region-".repeat(12)]] },
   { id: "marks", said: [["Priya Nair", 40 * day, "@Alex see [the plan](https://team.example.test/plan) and run `total(q3)` again."]] },
-  { id: "picture", spot: "41 days", said: [["Mei Tanaka", day, ""]], also: { attachments: [{ id: "a", name: "chart.png", mimeType: "image/png", byteSize: 1, width: 1, height: 1 }] } },
+  { id: "picture", spot: "41 days", said: [["Mei Tanaka", day, ""]], also: { attachments: [{ ...image, id: "chart", name: "chart.png" }, { ...image, id: "gone", name: "photo.png" }] } },
   { id: "deleted", said: [["Jonas Weber", 2 * day, ""], ["Mei Tanaka", day, "I still agree with this."]], also: { content: { state: "deleted", deletedAt: 1, deletedBy: "jonas-weber" } } },
   { id: "own", said: [["You", 3 * day, "I have asked for the numbers of May."]], also: { authorDisplayName: "Alexandra-Magdalena Morgan-Featherstonehaugh" } },
 ];
@@ -78,5 +82,6 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       messageIds.forEach(id => read.add(id));
       return left();
     },
+    picture: async id => id === "chart" ? chart : undefined,
   };
 }

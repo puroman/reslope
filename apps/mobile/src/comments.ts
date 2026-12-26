@@ -4,13 +4,15 @@ import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import { scopeQuery } from "@reslope/ui/comments/core/view";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
-import { within } from "@/artifacts";
+import { inMemory, readPicture, within } from "@/artifacts";
 import { readAccess, readDiscussion, readReplies, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
 
 /** So many threads at a time, each with its first 30 comments of at most 10,000 characters. In Chinese that is 9 MB, and with everything
     else that a comment can have less than 14. */
 const threads = 10, answerSize = 16 * 1024 * 1024;
+/** The most that a server takes for one. */
+const pictureSize = 5 * 1024 * 1024;
 
 /** The comments of one artifact on its server, until the signal ends. A refused question rejects with its HTTP status. */
 export function commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer {
@@ -47,5 +49,9 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
     unread: scope => ask("/comments/unread", readUnread, history(scope)),
     markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
+    picture: (id, gone) => within(60_000, gone, async stop => {
+      const picture = await readPicture(await fetchFor(library.id)(`${artifact}/comments/attachments/${encodeURIComponent(id)}`, { signal: stop }), pictureSize);
+      return picture && inMemory(picture);
+    }),
   };
 }

@@ -8,6 +8,7 @@ import { DataProvider, type CommentServer, type Data } from "../src/data.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { Comments } from "../src/screens/comment-list.tsx";
+import { hold } from "../src/screens/comment-thread.tsx";
 import { CommentText } from "../src/screens/comment-text.tsx";
 import { useComments } from "../src/screens/comments.ts";
 import { isInSight, useSights } from "../src/screens/sights.ts";
@@ -296,7 +297,7 @@ describe("the sheet with comments", () => {
     const [long, , marks, picture, deleted] = rows();
     assert.match(long!, /^Maximiliane-Charlotte von Hohenberg-Wittelsbach, /);
     assert.match(marks!, /@Alex see the plan and run total\(q3\) again\.$/);
-    assert.match(picture!, /41 days, Picture$/);
+    assert.match(picture!, /41 days, 2 pictures$/);
     assert.match(deleted!, /This comment was deleted\., 1 reply$/);
     assert.equal(document.querySelectorAll("[role=dialog] a, [role=dialog] img").length, 0);
   });
@@ -471,6 +472,44 @@ describe("a thread in the sheet", () => {
     browser = undefined;
   });
 
+  it("shows a picture once its comment is on the screen, and a word for one that does not come", async () => {
+    const images = () => [...document.querySelectorAll("[role=dialog] img")].map(each => each.getAttribute("src")!.slice(0, 22)), words = () => sheet().split("Picture").length - 1;
+    const asked: string[] = [], waiting: (() => void)[] = [], sample = sampleComments("long");
+    let gone: AbortSignal[] = [];
+    const picture: CommentServer["picture"] = async (id, signal) => {
+      asked.push(id);
+      gone.push(signal);
+      await new Promise<void>(done => waiting.push(done));
+      if (id === "gone") throw new Error("No route");
+      return sample.picture(id, signal);
+    };
+    await open({ ...sample, picture });
+    await look();
+    await look();
+    assert.deepEqual(asked, []);
+    await press(row("Mei Tanaka"));
+    assert.deepEqual(asked, []);
+    await look();
+    await look();
+    assert.deepEqual([asked, images(), words()], [["chart", "gone"], [], 0]);
+    await act(async () => waiting.forEach(done => done()));
+    await settle();
+    assert.deepEqual([images(), words()], [["data:image/png;base64,"], 1]);
+    assert.ok(document.querySelector("[aria-label='Picture, chart.png']"));
+    await look();
+    assert.equal(asked.length, 2);
+    await act(async () => { document.querySelector("[role=dialog] img")!.dispatchEvent(new window.Event("error")); });
+    assert.deepEqual([images(), words()], [[], 2]);
+    gone = [];
+    await press(button("Back to comments"));
+    await press(row("Mei Tanaka"));
+    await look();
+    await look();
+    assert.deepEqual(gone.map(({ aborted }) => aborted), [false, false]);
+    await press(button("Back to comments"));
+    assert.deepEqual(gone.map(({ aborted }) => aborted), [true, true]);
+  });
+
   it("counts as read what was on the screen at two looks, and nothing in the list", async () => {
     const sample = sampleComments(), marked: unknown[] = [];
     await open({ ...sample, markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); } });
@@ -492,6 +531,14 @@ describe("a thread in the sheet", () => {
     await press(button("Back to comments"));
     assert.deepEqual(rows().map(each => each.includes("Unread")), [true, false, false, false]);
   });
+});
+
+it("pictures are held for what is on the screen and for the last four before it", () => {
+  let held = ["a"];
+  for (const seen of [["b"], ["c", "d"], ["e"], ["f"]]) held = hold(held, seen);
+  assert.deepEqual(held, ["b", "c", "d", "e", "f"]);
+  assert.deepEqual(hold(held, ["a", "g"]), ["c", "d", "e", "f", "a", "g"]);
+  assert.equal(hold(held, ["f"]), held, "the same ones draw nothing anew");
 });
 
 it("a thing that is gone does not count as seen in the place that it had", async () => {
