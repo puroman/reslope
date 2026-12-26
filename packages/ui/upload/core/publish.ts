@@ -152,7 +152,8 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey,
   async function sendWhole({ content, title, official, draft, capabilities, access, version }: Upload, attempt: Attempt) {
     // Another order here would refuse a retry that spans an update of the app.
     const form = { mode: "file", file: content.files[0].file, official: String(Boolean(official)), ...(draft && { draft: "true" }), ...(title && { title }), ...(capabilities && { capabilities: JSON.stringify(capabilities) }) };
-    const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : `/api/v1/artifacts${access ? `?${new URLSearchParams({ expected_access: access })}` : ""}`;
+    const query = String(new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(access && { expected_access: access }) }));
+    const path = `/api/v1/artifacts${version ? `/${encodeURIComponent(version.slug)}/versions` : ""}${query && `?${query}`}`;
     const answer = await publishOnce(path, attempt, { form });
     return accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Publish failed ({status})", { status: answer.status }));
   }

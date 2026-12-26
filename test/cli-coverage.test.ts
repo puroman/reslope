@@ -164,7 +164,7 @@ it("keeps the readable page up to date", () => {
 it("teaches no command name that help hides", () => {
   const old = buildProgram().commands.filter(command => (command as unknown as { _hidden: boolean })._hidden).map(command => command.name());
   expect(old).toContain("visibility");
-  const taught = new RegExp(`\\breslope (?:${old.join("|")})(?![\\w-]).*`, "g");
+  const taught = new RegExp(`(?:\\breslope |\\bCLI \`)(?:${old.join("|")})(?![\\w-]).*`, "g");
   const texts = globSync(["*.md", "docs/**/*.md", "skills/**/*.md", "src/**/*.{md,txt,ts}", "cli/*.md", "cli/src/**/*.{ts,json}", "packages/contracts/src/**/*.{ts,json}", "apps/*/src/**/*.{ts,tsx}"]);
   expect(texts.flatMap(path => {
     const text = readFileSync(path, "utf8");

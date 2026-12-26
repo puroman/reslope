@@ -118,6 +118,7 @@ export async function writePublicationVersion(q: RbacQuery, site: Site, version:
   const authorized = context.kind === "authorized";
   if (!authorized) assertPublicationFixture();
   await assertQuotaRoom(quotaOwnerFor(site), { bytes: version.byteSize }, q);
+  if (authorized) await assertExpectedAccess(context.request, null, () => getSiteSharing(site, q));
   const now = Date.now();
   const { before, after, changed } = await insertVersion(q, site.id, version, now, site.currentVersionId);
   if (changed && authorized && context.keepCapabilities) {
