@@ -99,6 +99,8 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
   let page: FeedPage | null = null;
 
   let turn: { asked: boolean; live: boolean } | null = null;
+  /** The replies the reader asked for. Once another discussion is open, nobody waits for them. */
+  let replies: { id: string; live: boolean } | null = null;
   /** No read for the current filters has ended yet. */
   let untried = true;
   let waiting: "asked" | "quiet" | null = null;
@@ -139,6 +141,17 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     waiting = turn.asked || waiting === "asked" ? "asked" : "quiet";
     turn.live = false;
     turn = null;
+  }
+
+  /** The server knows this discussion no more. */
+  function lose(id: string, cause: unknown) {
+    const isOpen = state.selected?.thread.id === id;
+    opened.delete(id);
+    checkedAt.delete(id);
+    update({ rows: state.rows.filter(row => row.thread.id !== id), ...(isOpen && { selected: null }) });
+    if (isOpen) page?.selectionLost(cause);
+    discardRead();
+    schedule(0);
   }
 
   /** What is left to say after a good read: a failed change stays until the reader acts. */
@@ -276,9 +289,14 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       // The session may have ended between two requests of the same read.
       const access = await source.access(view.scope).catch(() => null);
       if (!own.live) return;
-      if (access && access.userId !== viewerId) { const around = page; stop(); around?.identityChanged(access.userId); return; }
+      if (access && access.userId !== viewerId) {
+        const around = page;
+        stop();
+        // A feed that was stopped has nobody to hand over to.
+        if (around) { around.identityChanged(access.userId); return; }
+      }
     }
-    if (refused) update({ access: null, denied: true, ...empty });
+    if (refused) update({ access: null, denied: true, loading: false, ...empty });
     if (refused || awaited) update({ problem: { cause, from: "read" } });
   }
 
@@ -298,11 +316,11 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
   }
 
   /** Runs one request of the reader at a time and answers whether it succeeded; a second one while it runs is ignored. */
-  async function occupy(work: () => Promise<void>, from: "read" | "change" = "change"): Promise<boolean> {
+  async function occupy(work: () => Promise<void>): Promise<boolean> {
     if (state.busy) return false;
     update({ busy: true });
     try { await work(); return true; }
-    catch (cause) { update({ problem: { cause, from } }); return false; }
+    catch (cause) { report(cause); return false; }
     finally { update({ busy: false }); }
   }
   function report(cause: unknown) { update({ problem: { cause, from: "change" } }); }
@@ -366,19 +384,40 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       wanted = shown + 1;
       return read(true);
     },
-    select(row: CommentThreadDetail | null) { update({ selected: row }); },
+    /** Opens a discussion, or none. That ends the wait for replies of another one, but never a change under way. */
+    select(row: CommentThreadDetail | null) {
+      const leaves = replies !== null && replies.id !== row?.thread.id;
+      if (replies && leaves) { replies.live = false; replies = null; }
+      update({ selected: row, ...(leaves && { busy: false }) });
+    },
     clearProblem() { if (state.problem) update({ problem: null }); },
 
-    loadReplies: () => occupy(async () => {
-      const row = state.selected;
-      const cursor = row?.messages.nextCursor;
-      if (!row || !cursor) return;
-      const { id } = row.thread;
-      const more = await source.replies(id, cursor);
-      opened.set(id, (opened.get(id) ?? 1) + 1);
-      patchRow(id, current => withReplies(current, more));
-      if (turn) { discardRead(); schedule(0); }
-    }, "read"),
+    async loadReplies(): Promise<boolean> {
+      const row = state.selected, cursor = row?.messages.nextCursor;
+      if (state.busy || !row || !cursor) return false;
+      const { id } = row.thread, own = replies = { id, live: true };
+      update({ busy: true });
+      try {
+        const more = await source.replies(id, cursor);
+        if (!own.live) return false;
+        opened.set(id, (opened.get(id) ?? 1) + 1);
+        patchRow(id, current => withReplies(current, more));
+        if (turn) { discardRead(); schedule(0); }
+        return true;
+      } catch (cause) {
+        // A refusal counts also after the reader has left the discussion, or the feed was stopped.
+        if (statusOf(cause) === 404) lose(id, cause);
+        else if (isRefused(cause)) {
+          discardRead();
+          stopTimer();
+          await readFailed(cause, true, true, { live: true });
+          if (!turn) scheduleNext();
+        } else if (own.live) update({ problem: { cause, from: "read" } });
+        return false;
+      } finally {
+        if (own.live) { replies = null; update({ busy: false }); }
+      }
+    },
     react: (row: CommentThreadDetail, message: CommentMessage, emoji: string, reacted: boolean) => change(async () => {
       const reactions = await source.react(row.thread.id, message.id, emoji, reacted);
       patchRow(row.thread.id, current => ({ ...current, messages: { ...current.messages,
