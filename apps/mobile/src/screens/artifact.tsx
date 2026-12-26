@@ -1,9 +1,8 @@
-import type { PreviewAddress } from "@reslope/contracts/browser";
 import { NavigationBar } from "expo-navigation-bar";
-import { Stack, useFocusEffect } from "expo-router";
+import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library, type Version } from "@/data";
@@ -26,6 +25,8 @@ interface Props {
   library: Library;
   slug: string;
   title: string;
+  /** As the server names it: `document` for a file that it turns into pages. */
+  kind?: string;
   /** Without it the newest one opens. */
   version?: string;
   /** To the library. */
@@ -34,18 +35,16 @@ interface Props {
   onLeave: () => void;
 }
 
-/** What an artifact can use of the server while the app shows it, by the server's names. */
-const able = ["db", "user"];
-/** Without a list there is nothing special about it. A name that the app does not know is something it cannot do. */
-const opensHere = ({ uses = [] }: PreviewAddress) => uses.every(name => able.includes(name));
+/** What an artifact shows of its server, by the server's names. Only the app's own page around it can answer that. */
+const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title, version, onBack, onLeave }: Props) {
-  const { previewAddress, sendFor, openInBrowser, openLink, recents } = useData(), [edges, setEdges] = useState<Edges>();
+export function ArtifactPage({ library, slug, title, kind, version, onBack, onLeave }: Props) {
+  const { previewAddress, sendFor, openInBrowser, openLink, recents } = useData(), [colors, setColors] = useState<Edges>();
   const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), version);
-  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [failed, setFailed] = useState<{ text: string; key: number }>();
+  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number }>();
   const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false);
-  /** This phone's web view is too old to show an artifact that uses anything. */
+  /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The server is asked for another version. The page waits below, in case that does not open. */
   const [choosing, setChoosing] = useState(false), seen = shown && !choosing;
@@ -55,27 +54,28 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
   if (talk && !there) setTalk(false);
   if (choosing && !there) setChoosing(false);
   // The controls lie over the message, and once is enough.
-  if (open && failed) setFailed(undefined);
-  const pageOf = (id?: string) => `/s/${encodeURIComponent(slug)}${id ? `?version=${encodeURIComponent(id)}` : ""}`;
+  if (open && said) setSaid(undefined);
+  const say = (text: string) => setSaid({ text, key: Date.now() });
   // The plain link always opens the newest version, whatever that is by then. An older or the official one has its own.
-  const page = pageOf((known ? !known.current || known.official : chosen) ? address?.versionId : undefined), elsewhere = address && (unable || !opensHere(address)) && page;
-  const shared = address?.uses?.length ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
+  const named = (known ? !known.current || known.official : chosen) && address?.versionId, page = `/s/${encodeURIComponent(slug)}${named ? `?version=${encodeURIComponent(named)}` : ""}`;
+  // The server offers a document as a download only if it could not make pages of it.
+  const uses = address?.uses ?? [], unreadable = kind === "document" && uses.includes("downloads"), edges = seen && !unreadable ? colors : undefined;
+  // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
+  const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
+  const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
   const choose = async ({ id, number: n }: Version) => {
     setList(false);
     if (id === address?.versionId) return;
     setChoosing(true);
-    const refused = await reading.choose(id, opensHere);
+    const refused = await reading.choose(id);
     if (!refused) return;
     setChoosing(false);
-    if (refused.ok) openInBrowser(library.baseUrl, pageOf(id));
-    else setFailed({ key: Date.now(), text: n === undefined ? t("Couldn’t open that version") : t("Couldn’t open version {n}", { n }) });
+    say(n === undefined ? t("Couldn’t open that version") : t("Couldn’t open version {n}", { n }));
   };
-  // Only in front: something else can lie above this page by now, and going back would close that.
-  useFocusEffect(useCallback(() => {
-    if (!elsewhere) return;
-    openInBrowser(library.baseUrl, elsewhere);
-    onLeave();
-  }, [elsewhere, library, openInBrowser, onLeave]));
+  const show = () => {
+    reading.shown();
+    if (!framed && uses.some(name => live.includes(name))) say(t("Its live data needs the browser"));
+  };
   if (problem) {
     return (
       <View className="flex-1 bg-background">
@@ -86,24 +86,32 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
     );
   }
   return (
-    <Screen edges={seen ? edges : undefined} onEscape={open ? () => setOpen(false) : onLeave}>
-      <Bars edges={seen ? edges : undefined} />
+    <Screen edges={edges} onEscape={open ? () => setOpen(false) : onLeave}>
+      <Bars edges={edges} />
       <Header title={title} hidden={!stopped} />
-      {address && !elsewhere && (
+      {address && (
         // Hears of a touch as the page does, and takes nothing from it.
         <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
-          <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
-            onFail={why => void reading.failed(why)} onLink={openLink} />
+          {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
+            : <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
+                onFail={why => void reading.failed(why)} onLink={openLink} />}
         </View>
       )}
       {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={tagOf(known)} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
         comments={comments} open={open} setOpen={setOpen} onComments={() => setTalk(true)} onVersions={() => setList(true)} onLeave={onLeave} />}
       <Comments library={library} comments={comments} open={talk} onClose={() => setTalk(false)} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
-      {there && failed && <Message key={failed.key} text={failed.text} onDone={() => setFailed(undefined)} />}
+      {there && said && <Message key={said.key} text={said.text} onDone={() => setSaid(undefined)} />}
       {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
     </Screen>
   );
+}
+
+/** In place of a document that has no pages. It can only be downloaded, which the web view does not do. */
+function Unreadable({ title, onShow, onBrowser }: { title: string; onShow: () => void; onBrowser: () => void }) {
+  const show = useEffectEvent(onShow);
+  useEffect(() => show(), []);
+  return <Centered icon="document" title={title} text={t("This file can’t be shown here")}><Button label={t("Open in browser")} onPress={onBrowser} /></Centered>;
 }
 
 /** Makes the clock and Android's buttons light or dark as the page behind them needs it, and as the app has them without one. */
