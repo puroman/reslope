@@ -1,7 +1,8 @@
 import type { createConnections } from "./index";
 import { cleanName } from "./names";
-import { matches, secondsToWait, server } from "./server";
+import { matches, server } from "./server";
 import { ConnectionError, type Account, type Connection, type Tokens } from "./storage";
+import { secondsToWait } from "./wait";
 
 /**
  * The app's `fetch`, or a function that does the same. It must obey `redirect: "error"` and must not add `Origin`: the
