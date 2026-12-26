@@ -7,6 +7,7 @@ import { AccountLanding } from "../../apps/web/src/account-page";
 import { SessionGuard } from "../../apps/web/src/session-guard";
 import { sha256Hex } from "../../apps/web/src/sha256";
 import { useSameViewer } from "../../apps/web/src/use-same-viewer";
+import { useWorkspaceAccount } from "../../apps/web/src/use-workspace-account";
 
 const viewer = { userId: "sam" };
 /** Sends as every screen does. */
@@ -23,7 +24,13 @@ function Reader() {
   useEffect(() => { Object.assign(window, { read: async () => (await request("/api/v1/artifacts/board/data")).status }); }, [request]);
   return <Writer />;
 }
+/** A page that asks by itself who is signed in, as a shared folder does. */
+function SharedFolder() {
+  const { account } = useWorkspaceAccount(true);
+  return <p id="who">{account.loading ? "" : account.user?.id ?? "visitor"}</p>;
+}
 const screens = {
+  "/folder": <SharedFolder />,
   "/library": <SessionGuard feedIdentityDigest={sha256Hex("sam")}><Writer /><p id="ready">Library</p></SessionGuard>,
   "/landing": <MemoryRouter><AccountLanding instance={undefined} /></MemoryRouter>,
 };
