@@ -200,7 +200,7 @@ export function ActivityPanel({ children, close, thread, typing }: {
   return <>
     {sheet && full && <div className={cn("activity-scrim bg-(--color-scrim) transition-opacity starting:opacity-0 in-data-leaving:opacity-0", withBar, quickly, behindClass)} onClick={() => setStep("peek")} />}
     {target && <div className={cn("activity-dock-guide pointer-events-none w-95 bg-(--color-accent-subtle) data-[side=left]:right-auto data-[side=right]:left-auto", behindClass)} data-side={target} />}
-    <div ref={root} className={cn("activity-panel [--panel-tools:2.75rem] data-[mode=sheet]:[--panel-tools:3.25rem] pointer-coarse:[--panel-tools:3.25rem] fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={sheet && typing ? "typing" : step} data-put={floats && put !== null || undefined}
+    <div ref={root} className={cn("activity-panel [--panel-tools:2.75rem] data-[mode=sheet]:[--panel-tools:3.25rem] pointer-coarse:[--panel-tools:52px] pointer-coarse:data-[mode=sheet]:[--panel-tools:52px] fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={sheet && typing ? "typing" : step} data-put={floats && put !== null || undefined}
       style={{
         "--panel-width": sheet ? undefined : `${side ? docked : box.width}px`,
         "--panel-left": floats ? `${box.left}px` : undefined,

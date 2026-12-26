@@ -3,8 +3,8 @@ import { useSyncExternalStore } from "react";
 /** The phone layout's breakpoint. Keep in step with the `max-width: 720px` block in globals.css. */
 export const PHONE_QUERY = "(max-width: 720px)";
 
-/** A window so low, for example at 200% zoom, that fixed bars would leave no room for what they belong to. */
-const LOW_QUERY = "(max-height: 560px)";
+/** A window so low for the text in it, for example at 200% zoom, that fixed bars would leave no room for what they belong to. */
+const LOW_QUERY = "(max-height: 35em)";
 
 function subscribeQuery(queryText: string) {
   return (onChange: () => void) => {
