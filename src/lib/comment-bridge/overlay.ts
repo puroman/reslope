@@ -8,6 +8,7 @@ export function bridgeOverlay(geometry: ReturnType<typeof bridgeGeometry>, view:
   const teal = "#23988f", brand = "#76ded340";
   const layer = document.createElement("div"), highlight = document.createElement("div"), style = document.createElement("style");
   layer.dataset.artifactCommentOverlay = "true";
+  layer.dataset.artifactBootstrap = style.dataset.artifactBootstrap = ""; // A page that publishes itself leaves both out.
   layer.style.cssText = "all:revert;position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden";
   highlight.style.cssText = `all:revert;position:absolute;box-sizing:border-box;border-bottom:2px solid ${teal};border-radius:4px 4px 0 0;background:${brand};display:none`;
   layer.append(highlight);
