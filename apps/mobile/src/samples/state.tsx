@@ -163,6 +163,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-undo": { screen: <Reader state="comments-undo" thread="split" tap={["Resolve", "Undo"]} />, tap: ["Resolve", "Undo"] },
   "comments-reply": { screen: <Reader state="comments-reply" thread="split" text={written} /> },
   "comments-reply-long": { screen: <Reader state="comments-reply-long" height="full" thread="split" text={`${written} `.repeat(9)} /> },
+  "comments-mention": { screen: <Reader state="comments-mention" height="full" thread="split" text={`${written.slice(0, -1)}, @Jo`} /> },
   "comments-sending": { screen: <Reader state="comments-sending" thread="split" text={written} sends />, data: comments({ send: () => never }) },
   "comments-unsent": { screen: <Reader state="comments-unsent" thread="split" text={written} sends />, data: comments({ send: async () => { throw new Error("No route"); } }) },
   "comments-no-reply": { screen: <Reader state="comments-no-reply" thread="split" text={written} sends />, data: comments({ send: async () => { throw new ArtifactApiError(403, "Replies are not allowed"); } }) },

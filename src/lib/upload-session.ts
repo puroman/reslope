@@ -62,7 +62,7 @@ export const {
   openedBefore: time => listUploadSessionsBefore(time),
   parts: upload => listUploadSessionsForTarget(`mcp-parts:${upload.ownerKey}`, upload.versionId),
   isPublished: async id => Boolean(await getVersion(id)),
-  swapReceipts: (id, before, after) => compareUploadSessionFiles(id, before, after),
+  swapReceipts: (id, before, after, open) => compareUploadSessionFiles(id, before, after, open ? leaseOn(id) : undefined),
   // The transaction waits for a commit that is still in flight.
   forgetIfFree: async id => (await rbacTransaction(q => q(`DELETE FROM upload_sessions
     WHERE version_id=$1 AND (package_lease IS NULL OR package_lease_until<$2 OR package_lease=$3) RETURNING version_id`,
