@@ -2,7 +2,7 @@ export const personalPrefix = "ahp_", accessPrefix = "aho_";
 /** What an ordinary token may do: everything that its person may do with their artifacts, or only read. */
 export const TOKEN_ACCESS = ["full", "read"] as const;
 export type TokenAccess = typeof TOKEN_ACCESS[number];
-/** Kept beside the scopes. It is no power, and a token with powers never has it. */
+/** Kept in place of the scopes. It is no power, and a token with powers never has it. */
 const readOnly = "read";
 export const accessText = (access: TokenAccess) => access === "read" ? readOnly : null;
 export const tokenAccess = (stored: string | null): TokenAccess => stored?.split(" ").includes(readOnly) ? "read" : "full";

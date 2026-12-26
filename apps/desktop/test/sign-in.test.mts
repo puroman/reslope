@@ -8,10 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import electron from "electron";
 import { build } from "../build.mjs";
 import { startReslope } from "./reslope.mts";
 import { listen } from "./server.mts";
+import { quietElectron } from "../parts/quiet-electron.mts";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 async function eventually<T>(read: () => Promise<T> | T, expected: T, ms = 15_000) {
@@ -38,7 +38,7 @@ function ask(action: string, ...values: unknown[]): Promise<any> {
   });
 }
 function launch(...options: string[]) {
-  const child = spawn(String(electron), ["--disable-backgrounding-occluded-windows", "--password-store=basic", "--use-mock-keychain", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
+  const child = spawn(quietElectron(), ["--disable-backgrounding-occluded-windows", "--password-store=basic", "--use-mock-keychain", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["ignore", "pipe", "pipe", "ipc"] });
   for (const stream of [child.stdout, child.stderr]) stream!.on("data", part => { printed += part; });
   return child;

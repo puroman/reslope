@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
 
+// macOS then never brings this app in front of what the person at this computer does, also when Electron itself asks for it with a new window.
+app.setActivationPolicy?.("prohibited");
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
@@ -46,6 +48,11 @@ autoUpdater.quitAndInstall = () => {
   process.send({ installs: BaseWindow.getAllWindows().length });
   app.quit();
 };
+/** With this, a start of the library counts as slow after a second, and not after half a minute. */
+if (process.argv.includes("--soon-slow")) {
+  const { setTimeout } = globalThis;
+  globalThis.setTimeout = (done, ms, ...values) => setTimeout(done, ms === 30_000 ? 1000 : ms, ...values);
+}
 /** The free space of the disk is another one at each look, as it can be on a busy computer. */
 let looks = 0;
 promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });

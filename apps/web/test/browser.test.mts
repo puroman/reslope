@@ -341,6 +341,24 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.click("main button[type=submit]");
     await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Allowed");
     assert.deepEqual(api.approvals.at(-1).scopes, ["sign-ins", "workspaces", "admin"]);
+    // A program that asks to read only: the page says so, names no end and no powers.
+    await page.goto(api.apiUrl + "/activate?code=READ-1234");
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+    await page.click("main button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Allow this program to read as you?");
+    const card = await page.$eval("main", main => main.textContent);
+    assert.match(card, /reader on sample-mac.*Sample Member can open\. It cannot change or delete anything\..*revoke it in Settings at any time/);
+    assert.doesNotMatch(card, /1970|Access ends|publish/);
+    assert.equal(await page.$('main [aria-label="Requested permissions"]'), null);
+    await page.click("main button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Allowed");
+    assert.deepEqual([api.approvals.at(-1).code, api.approvals.at(-1).scopes], ["READ-1234", ["read"]]);
+    // Together with a power it is nothing that this page can explain.
+    await page.goto(api.apiUrl + "/activate?code=BOTH-1234");
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+    await page.click("main button[type=submit]");
+    await page.waitForSelector("main [role=alert]");
+    assert.equal(api.approvals.at(-1).code, "READ-1234");
     await page.goto(api.apiUrl + "/activate?code=ABCD-1234");
     const named = (name: string) => page.waitForFunction(name => document.querySelector("main header b")?.textContent === name, { timeout: 10_000 }, name);
     await named("Sample Member");
