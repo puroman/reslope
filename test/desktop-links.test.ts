@@ -542,7 +542,7 @@ it.each(["page", "folder"].flatMap(kind => ["/operations/", "/artifacts/"].flatM
     if (failed || !String(input).includes(part)) return there(input, init);
     failed = true;
     if (failure === "offline") throw lost;
-    return Response.json({ error: "Insufficient space" }, { status: failure });
+    return Response.json({ error: "Insufficient space" }, { status: 507 });
   };
   await (await open()).firstSend(target).catch(() => {});
   expect(failed).toBe(true);
