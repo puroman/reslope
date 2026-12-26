@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { accountsFor, linkIn, readLink } from "../src/browser-link.ts";
+import { accountsFor, linkIn, readLink, wordsAgain } from "../src/browser-link.ts";
 
 const link = (page: string, more: Record<string, string> = {}) => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: page, ...more });
 
@@ -39,4 +39,10 @@ it("finds the accounts of exactly this server, and the one that the page names",
 it("finds the link among the words that the app starts with", () => {
   assert.equal(linkIn(["reslope", "--flag", link("https://pages.example.test/s/plan"), "more"]), link("https://pages.example.test/s/plan"));
   assert.equal(linkIn(["reslope", "https://pages.example.test/s/plan", "--x=dev.reslope.desktop:/open"]), undefined);
+});
+
+it("starts a new app without the link of this start, and with the one that came at the end", () => {
+  const old = "dev.reslope.desktop:/open?url=old", next = "dev.reslope.desktop:/open?url=next";
+  assert.deepEqual(wordsAgain(["--no-sandbox", old]), ["--no-sandbox"]);
+  assert.deepEqual(wordsAgain(["--no-sandbox", old], next), ["--no-sandbox", next]);
 });
