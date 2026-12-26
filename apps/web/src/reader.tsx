@@ -159,7 +159,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     focusControls();
   };
   const viewHistoryVersion = useCallback((selected: string | null) => setHistory({ root: version.id, selected }), [version.id]);
-  useSameViewer(discussion);
+  const dataRequest = useSameViewer(discussion);
   const gallery = query.get("imageCache") !== "0" && !shareToken && artifact.kind === "folder";
   useEffect(() => {
     if (!gallery) return;
@@ -194,18 +194,18 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     const frame = frameRef.current;
     if (!frame || !binding) return;
     const bridge = bindArtifactHost(frame, { binding, slug, versionId: selectedVersion, shareToken, account: discussion?.userId ?? undefined,
-      commentComposer: servesComposer ? commentComposer : undefined, confirmDownload }, request);
+      commentComposer: servesComposer ? commentComposer : undefined, confirmDownload }, dataRequest);
     dataBridge.current = bridge;
     return () => {
       dataBridge.current = null;
       bridge.dispose();
     };
-  }, [frameRef, frameKey, binding, slug, selectedVersion, shareToken, discussion?.userId, servesComposer, confirmDownload, request]);
+  }, [frameRef, frameKey, binding, slug, selectedVersion, shareToken, discussion?.userId, servesComposer, confirmDownload, dataRequest]);
   useLayoutEffect(() => {
     if (!controls) return;
     const stop = dataBridge.current?.watchFreshness(time => setDataTime(time === undefined ? undefined : { frame: frameKey, time }));
     return () => { stop?.(); setDataTime(undefined); };
-  }, [controls, frameKey, servesComposer, confirmDownload, request]);
+  }, [controls, frameKey, servesComposer, confirmDownload, dataRequest]);
   const freshness = controls && dataTime?.frame === frameKey &&
     <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
