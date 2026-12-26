@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { connections, dropUnnamedSecrets, listIsNewer, requests, signIn } from "@/connections";
 import { allowCovers, dropCovers } from "@/covers";
 import { tellApart, type Accounts, type Library, type SigningIn } from "@/data";
+import { allowDrafts, dropDrafts } from "@/drafts";
 import { dropPins } from "@/pins";
 import { dropRecents } from "@/recents";
 
@@ -109,6 +110,7 @@ async function forget(id: string) {
   if (!ended.ok) throw new Error("The phone could not delete the secrets");
   try {
     dropCovers(id);
+    dropDrafts(id);
     dropPins(id);
     dropRecents(id);
     await connections.remove(id);
@@ -116,6 +118,7 @@ async function forget(id: string) {
     dropRecents(id);
   } catch (error) {
     allowCovers(id);
+    allowDrafts(id);
     throw error;
   }
   return ended.value.endedOnServer;
