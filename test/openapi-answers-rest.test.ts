@@ -162,5 +162,9 @@ it("answers an app that may only read as described", async () => {
   const as = await member(), { slug } = await call("POST", "artifacts", [], { as, body: paste });
   const reader = (await appToken(as, "artifacts:read")).headers;
   await call("GET", item + "/permissions", [slug], { headers: reader });
+  const without = (await appToken(as, "openid")).headers;
+  for (const path of [item + "/permissions", item + "/admin-activity", "anonymous-feed"]) {
+    await call("GET", path, path.startsWith(item) ? [slug] : [], { headers: without, status: 403 });
+  }
   await call("PUT", item + "/main-sharing", [slug], { headers: reader, body: { action: "stop" }, status: 403 });
 });

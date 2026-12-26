@@ -275,7 +275,7 @@
             }
           },
           "403": {
-            "description": "Only the active artifact owner may make this change. A token without the scope `sign-ins` gets `insufficient_scope`, one whose person is not the owner `role_required`.",
+            "description": "Only the active artifact owner may make this change. A token without the scope `sign-ins` gets `insufficient_scope`, one whose person is not the owner `role_required`. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -505,7 +505,7 @@
             "description": "Missing or invalid credentials or request origin."
           },
           "403": {
-            "description": "The caller cannot edit the active artifact."
+            "description": "The caller cannot edit the active artifact. Also an app's token without the scope for this method: `insufficient_scope`."
           },
           "404": {
             "description": "The artifact or connector was not found."
