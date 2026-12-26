@@ -114,10 +114,30 @@ it("says that a batch can never pass instead of asking to wait, and charges noth
   expect([refused.status, refused.headers.get("retry-after"), await refused.json()]).toEqual([400, null, { code: "batch_too_large", error: expect.stringContaining("at most 2 at a time") }]);
   expect((await post(headers, messages.slice(0, 2))).status).toBe(200);
   // File parts have twelve times the room.
-  const parts = Array.from({ length: 3 }, (_, id) => rpc("upload_write", {}, id + 31));
-  expect((await post(headers, parts)).status).toBe(200);
+  const parts = Array.from({ length: 25 }, (_, id) => rpc("upload_write", {}, id + 31));
+  expect((await post(headers, parts.slice(1))).status).toBe(200);
+  expect(await (await post(headers, parts)).json()).toMatchObject({ code: "batch_too_large", error: expect.stringContaining("at most 24 at a time") });
   vi.stubEnv("RESLOPE_RATE_LIMIT", "off");
   expect((await post(headers, messages)).status).toBe(200);
+});
+
+it("lets a batch through after the wait it was told, and takes no places before", async () => {
+  const headers = { ...streamHeaders, ...bearer((await account()).token) };
+  metered(3);
+  vi.stubEnv("RESLOPE_RATE_LIMIT_PER_MIN", "4");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const messages = [21, 22, 23].map(id => rpc("folders", {}, id));
+    expect((await post(headers, messages.slice(0, 2))).status).toBe(200);
+    const refused = await post(headers, messages);
+    expect([refused.status, refused.headers.get("retry-after")]).toEqual([429, "30"]);
+    expect((await post(headers, messages[0])).status).toBe(200);
+    vi.setSystemTime(Date.now() + 30_000);
+    const again = await post(headers, messages);
+    expect([again.status, again.headers.get("retry-after")]).toEqual([429, "15"]);
+    vi.setSystemTime(Date.now() + 15_000);
+    expect((await post(headers, messages)).status).toBe(200);
+  } finally { vi.useRealTimers(); }
 });
 
 it("accounts for a dispatched search exactly once", async () => {
