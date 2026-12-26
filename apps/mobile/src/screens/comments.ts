@@ -187,6 +187,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     /** Asks again at once whether the person may read them. By itself that waits longer after every failure. */
     again: () => enter().then(may => { if (!may) refuse(); }, () => {}),
     choose,
+    picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     /** The person opens or closes the comments. */
     look(on: boolean) {
       looking = on;
