@@ -1,4 +1,5 @@
 import type { Artifact, Data, Library, Version, Where } from "@/data";
+import { sampleComments } from "@/samples/comments";
 
 /** The servers of the approved prototype. */
 export const servers = {
@@ -102,14 +103,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   sendFor: () => async () => { throw new Error("There is no server"); },
   readVersions: async () => ({ ok: true, versions: versions() }),
   readAudience: async () => "tenant",
+  commentServer: () => sampleComments(),
   openInBrowser() {},
-  openLink() {},
+  openLink: async () => {},
 };
-
-/** What its report holds. */
-export const comments = [
-  { who: "Sam Okafor", when: "25m", spot: "Central Europe", text: "@Alex does this include the Vienna office?", unread: true },
-  { who: "Priya Nair", when: "2h", spot: "Net revenue closed at $4.82M", text: "Can we split expansion from new business here? The board will ask which one moved.", replies: "2 replies", unread: true },
-  { who: "Jonas Weber", when: "1d", text: "Can this go to the board on Friday? If so, let’s settle the open numbers first." },
-  { who: "Mei Tanaka", when: "1d", spot: "41 days", text: "The approval step alone is nine of these days.", replies: "1 reply" },
-];

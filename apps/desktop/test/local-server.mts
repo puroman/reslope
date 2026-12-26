@@ -9,7 +9,7 @@ const { port } = new URL(process.env.RESLOPE_PUBLIC_URL!);
 const server = createServer((request, response) => {
   const path = pathOf(request);
   if (existsSync(join(process.argv[2], "error-500"))) return response.writeHead(500).end("{}");
-  if (path === "/api/v1/auth/local-session" && request.headers.authorization === "Bearer " + proof) return response.writeHead(204, { "set-cookie": cookie + "; HttpOnly; Path=/" }).end();
+  if (path === "/api/v1/auth/local-session" && request.headers.authorization === "Bearer " + proof) return response.writeHead(200, { "set-cookie": cookie + "; HttpOnly; Path=/", "content-type": "application/json" }).end(JSON.stringify({ account: { id: "local" } }));
   const known = request.headers.cookie?.includes(cookie);
   if (path === "/api/v1/notifications") return sendJson(response, known ? { items: [{}, {}], nextCursor: null } : { status: 401 });
   // The interface loads its page again when the feed of a person who is there is refused.

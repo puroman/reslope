@@ -1,12 +1,17 @@
 import { Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
 import { animateContentSize, fillMaxHeight, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import { Host } from "./host";
 import { Icon } from "./icon";
+import type { IconName } from "./icons";
+import { Menu } from "./menu.android";
 import type { SheetProps } from "./sheet";
+import { waiting } from "./waiting";
+
+export const SheetScroll = (props: ScrollViewProps) => <ScrollView className="absolute inset-0" keyboardShouldPersistTaps="handled" nestedScrollEnabled {...props} />;
 
 /** Material's sheet. It is a window of its own that is there only while it is drawn, so it slides away first. */
 export function Sheet(props: SheetProps) {
@@ -29,9 +34,18 @@ export function Sheet(props: SheetProps) {
   return shown ? <Shown key={opening} {...props} sheet={sheet} /> : null;
 }
 
+function Round({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} android_ripple={{ borderless: true, color: colors["bg-active"] }} className="size-12 items-center justify-center">
+      <Icon name={icon} />
+    </Pressable>
+  );
+}
+
 /** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
     changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
-function Shown({ sheet, onClose, title, count, button, resizable, footer, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
+function Shown({ sheet, onClose, title, count, button, resizable, footer, over, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
@@ -60,15 +74,12 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, testID
           <View className="h-1 w-8 rounded-full bg-muted-foreground" />
         </Pressable>
       )}
-      <View className="min-h-12 flex-row items-center gap-2 pl-6 pr-3">
-        <Text accessibilityRole="header" className="flex-1 text-[22px]/[28px] text-foreground">
+      <View className={`min-h-12 flex-row items-center gap-2 pr-3 ${over ? "pl-2" : "pl-6"}`}>
+        {over && <Round icon="back" label={over.back} onPress={over.onBack} />}
+        {!over && <Text accessibilityRole="header" className="flex-1 text-[22px]/[28px] text-foreground">
           {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
-        </Text>
-        {button && (
-          <Pressable accessibilityRole="button" accessibilityLabel={button.label} onPress={button.onPress} android_ripple={{ borderless: true, color: colors["bg-active"] }} className="size-12 items-center justify-center">
-            <Icon name={button.icon} />
-          </Pressable>
-        )}
+        </Text>}
+        {!over && (button?.menu ? <Menu icon={button.icon} label={button.label} groups={button.menu} /> : button && <Round {...button} />)}
       </View>
     </View>
   );
@@ -82,7 +93,8 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, testID
               <View testID={testID} collapsable={false} className="flex-1">
                 {top}
                 <View className="flex-1">
-                  <ScrollView className="absolute inset-0" keyboardShouldPersistTaps="handled" nestedScrollEnabled>{children}</ScrollView>
+                  <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll>{children}</SheetScroll></View>
+                  {over && <View className="absolute inset-0">{over.content}</View>}
                 </View>
                 {footer}
               </View>
