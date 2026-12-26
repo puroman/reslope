@@ -73,13 +73,17 @@ function followApp(app: string, root: string, names: typeof FRAME_MESSAGES, pixe
   let address = new URL(root, base.href).href, written = base.href;
 
   // `inside` is the space this page leaves at its top, `above` what the app keeps free above the frame.
-  let inside = 0, above = 0, asked = false, timer = 0;
+  let inside = 0, above = 0, timer = 0;
   let sheet: CSSStyleSheet | undefined, sizes: ResizeObserver | undefined;
   let measured = "", fits = false, moves = true, held: Element | undefined, passing = new Map<Element, { top: number; scrolled: number }>();
-  let said: boolean | undefined;
+  let said: boolean | undefined, takenBack = 0;
+
+  // A page can replace the whole list with its own sheets.
+  const inUse = () => !!sheet && document.adoptedStyleSheets.includes(sheet);
 
   function leave(space: number) {
-    if (!sheet) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet = new CSSStyleSheet()];
+    sheet ??= new CSSStyleSheet();
+    if (!inUse()) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     sheet.replaceSync("");
     if (!space) return;
     const { paddingTop, scrollPaddingTop } = getComputedStyle(html), own = (value: string) => parseFloat(value) || 0;
@@ -126,12 +130,16 @@ function followApp(app: string, root: string, names: typeof FRAME_MESSAGES, pixe
     if (document.readyState !== "complete" || !(inside + above)) return;
     const page = document.scrollingElement ?? html;
     if (document.body) sizes?.observe(document.body);
+    if (!inUse()) leave(inside);
     measure(page);
     // A header that only slides away for a moment still belongs to the top.
     if (held && !(held.isConnected && held.getClientRects().length && /fixed|sticky/.test(getComputedStyle(held).position))) held = undefined;
     held ??= atTop(page);
-    const stays = fits || !moves || !!held;
-    if (stays !== said) parent.postMessage({ type: names.stays, stays: said = stays }, app);
+    // Each answer gives the page another height, and a page can be short in one and long in the other. So it ends with yes.
+    const stays = fits || !moves || !!held || !!said && takenBack > 1;
+    if (stays === said) return;
+    if (said) takenBack++;
+    parent.postMessage({ type: names.stays, stays: said = stays }, app);
   }
   const soon = () => { timer ||= window.setTimeout(look, 100); };
 
@@ -149,10 +157,9 @@ function followApp(app: string, root: string, names: typeof FRAME_MESSAGES, pixe
       if (space === null || outside === null) return;
       if (space !== inside) leave(space);
       [inside, above] = [space, outside];
-      if (!asked) {
-        asked = true;
+      if (!sizes) {
         sizes = new ResizeObserver(soon);
-        sizes.observe(html);
+        sizes.observe(html, { box: "border-box" }); // also sees when the space is gone
         for (const name of ["load", "resize", "scroll"]) window.addEventListener(name, soon, { passive: true });
       }
       soon();
