@@ -76,6 +76,11 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   function feed(status: "open" | "resolved") {
     const made = createDiscussionFeed({ ...server, setStatus: notYet, remove: notYet, react: notYet }, clock, about.userId);
     made.show(about.scope, { ...openOnes, status, sort: "activity" });
+    // What is new is offered only above open ones that somebody reads. Otherwise the list draws itself anew.
+    made.subscribe(() => {
+      const { arrived, rows, loading, problem } = made.getState();
+      if (arrived && !loading && !problem && (status === "resolved" || !rows.length)) void made.refresh();
+    });
     return made;
   }
 

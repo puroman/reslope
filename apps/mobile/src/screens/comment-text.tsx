@@ -17,11 +17,11 @@ export function CommentText({ content }: { content: Said }) {
   return partsOf(content).flatMap(({ text, start }) => {
     const pieces = [];
     let done = 0;
-    for (const { label, start: from, end } of mentions) {
-      const [at, to] = [from - start, end - start];
-      if (at < done || text.slice(at, to) !== `@${label}`) continue;
-      pieces.push(text.slice(done, at), <Text key={from} className="font-medium text-accent-text">{text.slice(at, to)}</Text>);
-      done = to;
+    for (const { label, start: from } of mentions) {
+      const at = from - start, name = `@${label}`;
+      if (at < done || !text.startsWith(name, at)) continue;
+      pieces.push(text.slice(done, at), <Text key={from} className="font-medium text-accent-text">{name}</Text>);
+      done = at + name.length;
     }
     return [...pieces, text.slice(done)];
   });
