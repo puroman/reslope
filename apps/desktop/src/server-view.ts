@@ -30,6 +30,8 @@ interface Host {
   signIn(): void;
   /** The person wants to go on as somebody else on this server. */
   switchAccount(): void;
+  /** The interface asks for the window about Get and Send of this artifact. */
+  move(artifact: string): void;
 }
 
 export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
@@ -39,6 +41,8 @@ export interface ServerView {
   sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** Opens an artifact of this server. */
+  show(artifact: string): void;
   /** Goes back with -1 and forward with 1. */
   step(by: number): void;
   /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
@@ -50,7 +54,7 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -60,7 +64,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void signInAgain(), switchAccount);
+  guardContents(contents, server, () => void signInAgain(), switchAccount, move);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
     else onDownload();
@@ -288,5 +292,5 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
+  return { view, sidebar, reload, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }

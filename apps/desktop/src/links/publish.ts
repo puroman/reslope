@@ -83,7 +83,7 @@ export async function publish(ask: Ask, accountId: string, upload: Upload, first
       const file = form?.file as File | undefined;
       if (file && inlineLimit !== undefined && file.size > inlineLimit) {
         const message = t("The Office file {name} is too large to copy. The maximum is {limit} bytes.", { name: file.name, limit: inlineLimit });
-        throw Object.assign(new UploadProblem("refused", message), { reason: "too-large" });
+        throw Object.assign(new UploadProblem("refused", message), { reason: "too-large", office: { name: file.name, size: file.size, limit: inlineLimit } });
       }
       path = "/api/v1/publications";
       headers = { ...headers, "content-type": "application/json" };
