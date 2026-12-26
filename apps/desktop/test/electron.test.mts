@@ -1575,9 +1575,8 @@ it("says that a page is loading until the interface has drawn something", async 
   const seen = () => ask("run", 2, "document.body.innerText.trim()");
   /** How bright the middle of a shape and what is behind it are, from 0 to 1 as WCAG counts it. A canvas turns every way to write a colour into numbers. */
   const brightness = (): Promise<[shape: number, behind: number]> => ask("run", 2, `(() => {
-    const paint = document.createElement("canvas").getContext("2d"), probe = document.querySelector("[role=status]").appendChild(document.createElement("b"));
-    probe.style.color = "var(--color-bg-active)";
-    return [getComputedStyle(probe).color, getComputedStyle(document.body).backgroundColor].map(colour => {
+    const paint = document.createElement("canvas").getContext("2d"), shape = document.querySelector("[role=status] .ds-skeleton");
+    return [getComputedStyle(shape).backgroundImage.match(/[a-z]+\\([^()]+\\)/g)[1], getComputedStyle(document.body).backgroundColor].map(colour => {
       paint.fillStyle = colour;
       paint.fillRect(0, 0, 1, 1);
       const [red, green, blue] = [...paint.getImageData(0, 0, 1, 1).data].map(value => (value /= 255) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
