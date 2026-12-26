@@ -551,6 +551,7 @@ describe("The access a person agreed to", () => {
     expect(await (await queue()).json()).toMatchObject(refusal);
     expect(await job.row()).toBeUndefined();
     await choose("private");
+    expect((await commit(post(`/api/v1/uploads/${job.id}/commit?async=1&${agreed}`, auth, { visibility: "public" }), params(job.id))).status).toBe(400);
     expect((await queue()).status).toBe(202);
     await choose("anyone");
     await job.runAvailable();

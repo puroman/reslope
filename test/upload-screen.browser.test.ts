@@ -342,7 +342,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
   it("asks again when the server says that the access has changed, and never uploads without knowing it", async () => {
     const file = await save("audience.html", "<h1>Who</h1>"), upload = '[role="dialog"][data-open] .ds-dialog-foot button:last-child';
-    let own = "private", works = false;
+    let own = "private", works = false, reads = 0, late = () => {};
     const agreed: (string | null)[] = [];
     await page.setRequestInterception(true);
     page.on("request", request => {
@@ -354,6 +354,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
         else if (access === `a:${own}`) answer(201, { slug: "who", versionId: "one" });
         else answer(409, { code: "access_changed", error: "Changed" });
       } else if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
+      else if (url.searchParams.has("tenantId") && ++reads === 2) late = () => answer(200, { policy: { audience: "anyone" } });
       else answer(works ? 200 : 401, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
         : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] });
     });
@@ -363,12 +364,15 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     await page.waitForSelector('[role="dialog"] [role="alert"]');
     expect(await page.$eval(upload, button => (button as HTMLButtonElement).disabled)).toBe(true);
     works = true;
-    await page.locator('[role="dialog"] .ds-banner button').click();
+    await page.$eval('[role="dialog"] .ds-banner button', button => { (button as HTMLElement).click(); (button as HTMLElement).click(); });
     await asks("Only you and administrators will be able to open it.");
     await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, upload);
+    // What counts is the sentence at the press, not an answer that arrives while the question closes.
+    await expect.poll(() => reads).toBe(2);
     // The first try fails, and the access changes before the second.
     works = false;
     await page.keyboard.press("Enter");
+    late();
     await failed();
     works = true;
     own = "anyone";

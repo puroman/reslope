@@ -8,7 +8,6 @@ import { smallText } from "../design/overlay";
 import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { readNewArtifactPolicy } from "../sharing/new-artifact-policy";
-import { refusedWith } from "../sharing/sharing-request";
 import { fmtBytes, sizeOf, type Picked } from "./core/files";
 import type { NextVersion } from "./use-upload";
 
@@ -31,17 +30,16 @@ function useReaders(guest: boolean, account: string | null | undefined, version?
   const open = (audience: Audience) => audience === "login" && emailDomains.length ? t("People at {domains} will be able to open it.", { domains: emailDomains.join(", ") }) : t(READERS[audience]);
   /** Undefined until the server has answered. */
   const [next, setNext] = useState<NewPolicy | "failed">();
-  const asks = !guest && !version && account !== null, signedIn = Boolean(account);
-  const read = useCallback(() => readNewArtifactPolicy(json, answerInTime())
-    .catch(error => !signedIn && refusedWith(error, 401, 403, 404) ? null : "failed" as const).then(setNext), [json, signedIn]);
+  const asks = !guest && !version && account !== null;
+  const read = useCallback(() => readNewArtifactPolicy(json, answerInTime()).catch(() => "failed" as const).then(setNext), [json]);
   useEffect(() => { if (asks) void read(); }, [asks, read]);
   const known = next === "failed" ? undefined : next;
   return {
     text: guest ? t(READERS.private) : version ? version.audience && (version.audience === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(version.audience))
-      : known && (known.several && known.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: known.workspace.name }) : open(known.policy.audience)),
+      : known === null ? t("Your workspace decides who will be able to open it.") : known && (known.several && known.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: known.workspace.name }) : open(known.policy.audience)),
     /** What the server compares before it publishes. */
     access: known ? `${known.workspace.id}:${known.policy.audience}` : undefined,
-    ready: !asks || known !== undefined, failed: next === "failed", read,
+    ready: !asks || known !== undefined, failed: asks && next === "failed", read,
   };
 }
 
@@ -52,17 +50,17 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
 }) {
   const { t } = useUi();
   const [open, setOpen] = useState(true);
-  const agreed = useRef(false), again = useRef(false), upload = useRef<HTMLButtonElement>(null);
+  const agreed = useRef<{ access?: string }>(null), again = useRef(false), upload = useRef<HTMLButtonElement>(null);
   const readers = useReaders(guest, account, version);
   // The banner with the focus is gone once another try has worked.
   useEffect(() => { if (readers.ready && again.current) upload.current?.focus(); }, [readers.ready]);
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
-  return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current, readers.access); }}
+  return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
     title={t(overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
     footer={<>
       <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>
-      <Button variant="primary" ref={upload} disabled={!readers.ready} onClick={() => { agreed.current = true; setOpen(false); }}>{t("Upload")}</Button>
+      <Button variant="primary" ref={upload} disabled={!readers.ready} onClick={() => { agreed.current = { access: readers.access }; setOpen(false); }}>{t("Upload")}</Button>
     </>}>
     <div className="upload-content flex items-center gap-3 rounded-xl border border-border px-3.5 py-2.5">
       <FileUp className="size-5 flex-none text-muted-foreground" aria-hidden="true" />
