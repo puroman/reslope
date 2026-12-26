@@ -35,6 +35,8 @@ export type Ending =
   | { is: "gone" }
   /** The artifact here belongs to another account of the same server. */
   | { is: "other-account"; account?: string }
+  /** Another account of the same server gets the artifact at this moment. */
+  | { is: "other-gets"; account?: string }
   /** The copy that a lost first Get had made has a link of its own now. */
   | { is: "linked-elsewhere" }
   /** The library on this computer failed, the file with the links cannot be read, a write here got no clear answer, or something else went wrong. */
@@ -191,6 +193,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   const placeOf = (account: Account) => known.find(place => same(place, account));
   const nameOf = (account: Account) => (placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl))?.server ?? new URL(account.baseUrl).host;
   const linksOf = (slug: string) => (engine?.list(slug) ?? []).sort(byNeed);
+  /** The first Get of the same artifact by another account. */
+  const rivalOf = (from: Source) => [...runs.values()].find(({ target, there }) => there === from.there && target.baseUrl === from.baseUrl && !same(target, from));
   const linkFrom = ({ baseUrl, there }: Source) => engine?.list().find(link => link.baseUrl === baseUrl && link.there === there);
   const linkOf = (target: Target) => linksOf(target.here).find(link => same(link, target));
   const pressOf = (link?: Link, to?: Target): Press => ({ move: !link?.pair || link.state === "gone-there" ? "new" : link.state === "newer-there" ? "get" : isChoice(link) ? "take" : "send", state: link?.state, place: to && placeOf(to)?.id,
@@ -251,7 +255,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     }
     const from = mine.from = { baseUrl: place.baseUrl, accountId: place.accountId, there }, link = linkFrom(from);
     if (link?.here && same(link, from)) return show(link.here, targetOf(link), true);
-    mine.slug = JSON.stringify(["get", from.baseUrl, there]);
+    mine.slug = JSON.stringify(["get", from.baseUrl, from.accountId, there]);
     mine.target = { here: "", baseUrl: from.baseUrl, accountId: from.accountId };
     if (!runs.has(mine.slug)) endings.delete(mine.slug);
     if (link?.here) endings.set(mine.slug, { is: "other-account", account: placeOf(link)?.account, target: mine.target });
@@ -365,7 +369,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
 
   /** Makes a private artifact here of the newest version there. */
   function firstGet(slug: string, target: Target, from: Source) {
-    if (!engine || runs.has(slug) || life.signal.aborted) return;
+    if (!engine || runs.has(slug) || rivalOf(from) || life.signal.aborted) return;
     const control = new AbortController(), end = life.signal, signal = AbortSignal.any([control.signal, end]);
     endings.delete(slug);
     runs.set(slug, { target, there: from.there, move: "first-get", n: 1, total: 1, control });
@@ -402,6 +406,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         changed();
         await facts(mine, link);
       }
+      // Another account waited for this in its own window.
+      if (mine?.from && mine.slug !== slug && mine.from.there === from.there && mine.from.baseUrl === from.baseUrl) return mine.again!();
       changed();
     });
     changed();
@@ -446,6 +452,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
     const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
     if (run) return { ...base, ...place, server: nameOf(run.target), at: "run", move: run.move, n: run.n, total: run.total };
+    const rival = from && rivalOf(from);
+    if (rival) return { ...base, ...place, at: "problem", move: "first-get", ending: { is: "other-gets", account: placeOf(rival.target)?.account } };
     if (from) return { ...base, ...place, at: ending && isProblem(ending) ? "problem" : "get", move: "first-get", ending, press: { move: "first-get", place: place?.place } };
     if (problemOf(slug)) return { ...base, ...place, at: "problem", move, ending, press: about && pressOf(linkOf(about), about) };
     if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link) })), more: free(slug).length > 0 };
