@@ -122,6 +122,22 @@ for (const mount of ["", "/migration"]) {
     assert.equal(simultaneous.filter(result => result === "conflict").length, 1);
     assert.equal((await state()).version.id, simultaneous.find(result => result !== "conflict").versionId);
 
+    // The obvious way for a page to save itself. Its next version has to be able to do the same again.
+    let own = await render(owner, route);
+    for (const round of [1, 2]) {
+      const saved = await own!.evaluate(async round => {
+        const line = document.createElement("p");
+        line.textContent = "Round " + round;
+        document.body.append(line);
+        return window.publish("<!doctype html>" + document.documentElement.outerHTML);
+      }, round);
+      assert.match(saved.versionId ?? saved, /^ver_/);
+      const { content } = await ok(api + "?file=index.html");
+      assert.match(content, new RegExp("<p>Round " + round + "</p>"));
+      assert.doesNotMatch(content, /data-artifact|data-theme|<base/);
+      own = await render(owner, route);
+    }
+
     const single = await ok("/api/v1/publications", "POST", {
       html, capabilities: { artifact: {} }, title: "Single file",
     });
