@@ -39,7 +39,8 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     await next();
     if (/^\/api\/v\d/.test(c.req.path.slice(basePath.length))) {
       c.header(API_VERSION_HEADER, API_VERSION);
-      if (getPath(c.req.raw) !== c.req.path) c.header("Link", `<${c.req.path}>; rel="successor-version"`);
+      // The path is decoded, and a header takes only ASCII. An escape that was left in it stays as it is.
+      if (getPath(c.req.raw) !== c.req.path) c.header("Link", `<${encodeURI(c.req.path).replaceAll("%25", "%")}>; rel="successor-version"`);
     }
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
   });

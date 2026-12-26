@@ -341,7 +341,7 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 | --- | --- | --- |
 | `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
 | `workspaces` | `GET, PATCH /workspaces/<workspaceId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
-| `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /workspaces`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
+| `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /workspaces`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /workspaces` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
 | `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `versions`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` and `versions` also of the workspace that the artifact is in |
 
 All addresses start with `/api/v1`.
