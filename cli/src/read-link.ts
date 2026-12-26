@@ -9,7 +9,7 @@ import { inPlace } from "./link.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 
 /** The one place that says which commands these are. A command that can also write is not one of them. */
-const READS = new Set(["info", "read", "outline", "ls", "grep", "export", "open", "pull", "status", "likes", "activity", "versions list", "versions diff", "versions wait",
+const READS = new Set(["info", "read", "outline", "grep", "export", "open", "pull", "status", "likes", "activity", "versions list", "versions diff", "versions wait",
   "comments list", "comments summary", "comments unread", "comments read", "comments context", "comments handoff", "comments image", "data ls", "data get", "data query", "data profiles"]);
 
 /** What this call opens. It stays in memory: nothing here is stored or printed, except `link` and `notice`. */

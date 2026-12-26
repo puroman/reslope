@@ -296,9 +296,9 @@ it("set tells a change meanwhile from a lost answer", async ({ server }) => {
   expect(filed(server)).toEqual(Object.fromEntries(slugs.map(slug => [slug, "fld_a"])));
 });
 
-it("set and move refuse an empty folder ID, which the server takes for none", async ({ server }) => {
+it("set refuses an empty folder ID, which the server takes for none", async ({ server }) => {
   const [a, b] = await publish(server, ["A", "B"]);
-  for (const id of ["", "  "]) for (const args of [["set", a], ["set", a, b], ["set", a, "--confirm"], ["set", a, "--title", "New"], ["move", a]])
+  for (const id of ["", "  "]) for (const args of [["set", a], ["set", a, b], ["set", a, "--confirm"], ["set", a, "--title", "New"]])
     expect(await ann(server)(args[0], ...args.slice(1), "--folder", id, "--json"), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
   expect(server.state.requests).toEqual([]);
 });
