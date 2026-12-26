@@ -20,7 +20,7 @@ function shownName(value: string | null | undefined, { providerSubject, email }:
 export async function upsertUser(input: UpsertUserInput): Promise<User & { created: boolean }> {
   const { authProvider, providerSubject, email = null, emailVerified = false } = input;
   const now = Date.now(), newId = createId("usr");
-  const { row, matches } = await rbacTransaction(async q => {
+  const { row, matches } = await joinTransaction(async q => {
     const matches = input.migrateVerifiedEmail && emailVerified && email ? await q(
       `SELECT id, provider_subject FROM users
        WHERE auth_provider=$1 AND email_verified AND lower(email)=lower($2)

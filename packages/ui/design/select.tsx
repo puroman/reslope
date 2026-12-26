@@ -10,6 +10,6 @@ export function Select({ id, "aria-describedby": describedBy, className, variant
   const fieldProps = useFieldControl(id, describedBy);
   const opens = !props.multiple && !props.size;
   return <select {...props} {...fieldProps} data-variant={variant}
-    className={cn(controlFrame, "ds-select pointer-coarse:min-h-11 [&_option]:bg-popover [&_option]:text-popover-foreground",
+    className={cn(controlFrame, "ds-select text-ellipsis pointer-coarse:min-h-11 [&_option]:bg-popover [&_option]:text-popover-foreground",
       opens && chevron, variant === "ghost" && ghost, className)} />;
 }

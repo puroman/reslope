@@ -13,6 +13,7 @@ import { GET as activity } from "@/lib/application/site-admin-activity";
 import { GET as versions } from "@/lib/application/versions";
 import { auditRow } from "@/lib/audit";
 import { config } from "@/lib/config";
+import * as db from "@/lib/db";
 import { rbacQuery } from "@/lib/db";
 import { getUser, upsertUser } from "@/lib/db-accounts";
 import { insertAdminLog, listAdminLog } from "@/lib/db-admin";
@@ -513,6 +514,18 @@ it("gives an artifact only to the named account when several have verified the a
   expect(given.status).toBe(200);
   expect(await given.json()).toEqual({ ok: true, ownerId: twin.id });
   expect(await owner()).toBe(twin.id);
+});
+
+it("gives no artifact to an account that loses the address just before", async () => {
+  const { admin, recipient, claim, owner } = await recovery(), run = db.rbacTransaction;
+  const moved = vi.spyOn(db, "rbacTransaction").mockImplementationOnce(async work => {
+    await rbacQuery("UPDATE users SET email=NULL WHERE id=$1", [recipient.id]);
+    return run(work);
+  });
+  const refused = await claim(admin.headers);
+  expect(moved).toHaveBeenCalledOnce();
+  expect([refused.status, await refused.json()]).toMatchObject([404, { code: "user_not_found" }]);
+  expect(await owner()).toBeNull();
 });
 
 it("does not give an artifact to a guest", async () => {

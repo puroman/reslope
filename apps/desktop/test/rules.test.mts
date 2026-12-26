@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
+import { destination, isArtifact, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -175,6 +175,14 @@ describe("The interface", () => {
     }
     for (const user of ["ada@", "ada:x@", ":x@"]) assert.equal(destination(hosted.replace("//", "//" + user) + "/tools/for-agents", tools), null, user);
   });
+});
+
+it("knows the page of an artifact or a collection of a server in the list", () => {
+  const tools = serverOf({ origin: hosted, baseUrl: hosted + "/tools" });
+  for (const [address, is] of [["/tools/s/page", true], ["/tools/s/page/", true], ["/tools/s/page?version=ver_1#comment=cm_1", true], ["/tools/c/set?folder=f1", true], ["/tools/v/token", true],
+    ["/s/page", false], ["/toolshed/s/page", false], ["/tools/", false], ["/tools/me", false], ["/tools/account", false], ["/tools/s/", false], ["/tools/s/page/more", false], ["/tools/s/..%2Fapi", false],
+    ["/tools/activate?code=ABCD-EFGH", false], ["/tools/api/auth/login", false], ["/tools/s/../api/v1/feed", false]] as const) assert.equal(isArtifact(hosted + address, tools), is, address);
+  for (const address of ["https://other.example.org/tools/s/page", hosted.replace("//", "//ada@") + "/tools/s/page", "javascript:alert(1)", "/tools/s/page"]) assert.equal(isArtifact(address, tools), false, address);
 });
 
 it("counts one press of a mouse button or key once", () => {

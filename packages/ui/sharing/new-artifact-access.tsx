@@ -34,20 +34,22 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
   async function save(shown: Access, policy: SharingPolicy | null) {
     setBusy(true);
     setError("");
+    const elsewhere = t("This setting was changed somewhere else. Look at it and choose again.");
     let sent = false;
     try {
-      // The server keeps the whole policy, so one that was read before another change would undo that change.
+      // A shared library or another workspace may decide by now. The revision then covers a change of this default until it is saved.
       const signal = answerInTime(), latest = await readNewArtifactPolicy(json, signal);
       if (!latest || decided(latest) !== decided(shown)) {
         access.set(latest && { ...latest, sharedFolder: shown.sharedFolder });
-        setError(t("This setting was changed somewhere else. Look at it and choose again."));
+        setError(elsewhere);
       } else {
         sent = true;
-        const own = await json<Defaults>(PREFERENCES, { method: "PUT", body: { tenantId: shown.workspace.id, policy }, signal });
+        const own = await json<Defaults>(PREFERENCES, { method: "PUT", body: { tenantId: shown.workspace.id, policy, expectedRevision: latest.own?.revision }, signal });
         access.set({ ...shown, own, policy: own.policy });
       }
     } catch (cause) {
-      setError(sent && unanswered(cause) ? t("No answer from the server. The change may have been saved, so check it here.") : t("Could not save this setting. Try again."));
+      setError(sent && unanswered(cause) ? t("No answer from the server. The change may have been saved, so check it here.")
+        : (cause as { status?: number }).status === 409 ? elsewhere : t("Could not save this setting. Try again."));
       access.retry();
     }
     setBusy(false);

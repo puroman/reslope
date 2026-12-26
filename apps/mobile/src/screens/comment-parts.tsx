@@ -33,13 +33,17 @@ export const Spot = ({ children }: { children: string }) => (
   <View className="border-l-2 border-brand pl-2"><Text numberOfLines={1} className="text-[14px]/[20px] text-text-secondary">{children}</Text></View>
 );
 
+export const Initial = ({ id, name }: { id?: string; name: string }) => (
+  <View className={`size-8 items-center justify-center rounded-full ${tones[participantTone(id ?? name)]}`}>
+    <Text allowFontScaling={false} className="text-[13px]/[18px] font-medium text-on-avatar">{[...name][0]!.toUpperCase()}</Text>
+  </View>
+);
+
 /** The initial of who wrote something, with what they wrote beside it. */
 export function Beside({ id, name, children }: { id?: string; name: string; children: ReactNode }) {
   return (
     <>
-      <View className={`size-8 items-center justify-center rounded-full ${tones[participantTone(id ?? name)]}`}>
-        <Text allowFontScaling={false} className="text-[13px]/[18px] font-medium text-on-avatar">{[...name][0]!.toUpperCase()}</Text>
-      </View>
+      <Initial id={id} name={name} />
       <View className="flex-1 gap-1">{children}</View>
     </>
   );
