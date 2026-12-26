@@ -436,6 +436,40 @@ describe("a thread in the sheet", () => {
     assert.equal(rows().length, 3);
   });
 
+  it("says nothing of a late answer over another thread or after the comments were closed", async () => {
+    for (const fails of [false, true]) for (const closes of [false, true]) for (const next of ["Jonas Weber", closes ? undefined : "Lena Fischer"]) {
+      const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
+      await open({ ...sample, async setStatus(...asked) { await promise; if (fails) throw new Error("No route"); return sample.setStatus(...asked); } });
+      await press(button("Show resolved (2)"));
+      await press(row("Priya Nair"));
+      await press(button("Resolve"));
+      await press(button("Back to comments"));
+      if (closes) {
+        await press(button("Close"));
+        await act(async () => show(true));
+        await settle();
+      }
+      if (next) await press(row(next));
+      resolve();
+      await settle();
+      assert.deepEqual([button("Undo"), button("Try again")], [undefined, undefined]);
+      assert.doesNotMatch(sheet(), /No answer|Resolved$/);
+      if (next) await press(button("Back to comments"));
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("is in one list only, even if the other one cannot be read again", async () => {
+    const sample = sampleComments();
+    let changed = false;
+    await open({ ...sample, async setStatus(...asked) { changed = true; return sample.setStatus(...asked); }, async list(request) { if (changed && request.query.status === "open") throw refusal(502); return sample.list(request); } });
+    await press(button("Show resolved (2)"));
+    await press(row("Priya Nair"));
+    await press(button("Resolve"));
+    assert.equal(rows().filter(name => name.includes("Can we split")).length, 1);
+    assert.equal(rows().length, 6);
+  });
+
   it("is gone if somebody deleted it before", async () => {
     const sample = sampleComments(), gone = async () => { throw refusal(404); };
     let deleted = false;
