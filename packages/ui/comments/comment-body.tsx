@@ -3,7 +3,7 @@ import type { CommentMention } from "@reslope/contracts/discussions/mention-type
 import { smallText } from "../design/overlay";
 import { cn } from "../cn";
 import { CommentHighlight } from "./comment-highlight";
-import { commentTextParts, type CommentTextPart } from "./format";
+import { commentTextParts, type CommentTextPart } from "./core/format";
 
 type Reading = { mentions?: CommentMention[]; query?: string };
 

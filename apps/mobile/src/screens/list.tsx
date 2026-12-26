@@ -1,7 +1,8 @@
 import { useState, type ReactElement, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View, type FlatListProps } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, Text, View, type FlatListProps } from "react-native";
 import type { Library } from "@/data";
 import { t } from "@/i18n";
+import { Again } from "@/parts/again";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { useScrollSpace, useTopSpace } from "@/parts/header";
@@ -70,10 +71,7 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, qui
           ListFooterComponent={next === undefined && !long ? undefined : (
             <View className="min-h-18 items-center justify-center pt-5.5">
               {next === undefined ? null : stuck ? (
-                <Pressable accessibilityRole="button" onPress={() => void moreAgain()} className="min-h-12 flex-row flex-wrap items-center justify-center gap-x-1.5 active:opacity-60">
-                  <Text className="text-base text-text-secondary">{t("The rest didn’t load.")}</Text>
-                  <Text className="text-base font-medium text-foreground">{t("Try again")}</Text>
-                </Pressable>
+                <Again text={t("The rest didn’t load.")} onPress={() => void moreAgain()} />
               ) : <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />}
             </View>
           )}

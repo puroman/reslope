@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState, type ReactElement, type ReactNode } f
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
-import { DataProvider, useData, type Appearance, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
+import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
+import { addresses, texts, wrongLinks } from "@/samples/comment-links";
 import { library, sampleData, servers, studio, team } from "@/samples/data";
+import { sampleComments } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
@@ -49,6 +51,17 @@ const two = { accounts: { libraries: [team, studio], current: team } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
 
+/** The rules for links in comments, tried on the engine of this phone. */
+function CommentLinks() {
+  const { top } = useSafeAreaInsets(), wrong = wrongLinks();
+  return (
+    <ScrollView contentContainerClassName="px-5" contentContainerStyle={{ paddingTop: top + 24 }}>
+      <Text accessibilityRole="header" className="text-xl font-semibold text-foreground">{`${addresses.length + texts.length} cases, ${wrong.length} wrong`}</Text>
+      {wrong.map(line => <Text key={line} className="mt-3 text-base text-foreground">{line}</Text>)}
+    </ScrollView>
+  );
+}
+
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
@@ -58,6 +71,9 @@ const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddre
 const preview = (url: string): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
 
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
+
+const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
+const filter: [string, string] = ["Filter", "Show resolved (2)"];
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -130,9 +146,21 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-problem": unopened("problem"),
   "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
-  "comments-list": { screen: <Reader sheet="half" /> },
-  "comments-full": { screen: <Reader sheet="full" /> },
+  "comments-list": { screen: <Reader state="comments-list" /> },
+  "comments-full": { screen: <Reader state="comments-full" height="full" /> },
+  "comments-filter": { screen: <Reader state="comments-filter" tap={filter} />, tap: filter },
+  "comments-resolved": { screen: <Reader state="comments-resolved" height="full" resolved /> },
+  "comments-none": { screen: <Reader state="comments-none" />, data: { commentServer: () => sampleComments("none") } },
+  // These are not in the prototype.
+  "comments-loading": { screen: <Reader state="comments-loading" />, data: comments({ list: () => never }) },
+  "comments-refused": { screen: <Reader state="comments-refused" />, data: comments({ access: async scope => ({ ...await sampleComments().access(scope), canRead: false }) }) },
+  "comments-offline": { screen: <Reader state="comments-offline" />, data: comments({ list: async () => { throw new Error("No route"); } }) },
+  "comments-thread": { screen: <Reader state="comments-thread" thread="split" /> },
+  "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
+  "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
+  "comments-long": { screen: <Reader state="comments-long" height="full" />, data: { commentServer: () => sampleComments("long") } },
   "header-and-icons": { screen: <HeaderAndIcons /> },
+  "comment-links": { screen: <CommentLinks /> },
   "hostile-page": { screen: <Hostile /> },
 };
 

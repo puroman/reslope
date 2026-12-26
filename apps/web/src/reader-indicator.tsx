@@ -75,7 +75,7 @@ export function ReaderIndicator({ toggle, slot, open, word, spot, placed, move }
     onLostPointerCapture={e => { if (start.current?.pointer === e.pointerId) { start.current = null; setDrag(null); } }}
     onClick={e => { if (!e.detail || !moved.current) open(); moved.current = false; }}>
     {word && <span className="reader-word">{word}</span>}
-    <span id="reader-news" className="indicator-content pointer-events-none inline-flex items-center empty:hidden" ref={slot} />
+    <span id="reader-news" className="indicator-content pointer-events-none contents" ref={slot} />
     <Ellipsis aria-hidden="true" />
   </Pressable>;
 }
