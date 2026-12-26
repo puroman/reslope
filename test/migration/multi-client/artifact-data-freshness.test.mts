@@ -144,11 +144,12 @@ test("Reader controls show only audience-visible data freshness", { timeout: 120
   assert.match(await owner.$eval(badge, el => el.textContent), /The data has not changed yet/);
   await capture(owner, "empty-reader");
   await openPage(owner, publicUrl + "/s/" + plain.slug);
-  const [unavailable] = await Promise.all([
-    owner.waitForResponse(res => res.url().includes("/data/freshness")),
-    controls(owner),
-  ]);
-  assert.equal(unavailable.status(), 404);
+  // Without shared data there is nothing to ask for: the page sends no request that can only fail.
+  const asked: string[] = [];
+  owner.on("request", request => { if (request.url().includes("/data/freshness")) asked.push(request.url()); });
+  await controls(owner);
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.deepEqual(asked, []);
   assert.equal(await owner.$(badge), null);
   await capture(owner, "no-capability-reader");
 

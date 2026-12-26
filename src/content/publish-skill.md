@@ -769,7 +769,7 @@ to clear them.
 Accept static PNG, JPEG and WebP up to 5 MiB, 16 million pixels and 8192 pixels on either axis. The server
 strips metadata and re-encodes JPEG as JPEG and other formats as PNG. It can shrink proportionally to fit.
 `x-artifact-image-resized: true` signals this only on upload. Stored dimensions reflect the result. Check codes
-`image_invalid` (400), `image_too_large` (413) and `image_unavailable` (409 for removed, expired or wrong-scope
+`image_invalid` (400), `image_too_large` (413), `image_limit` (429 while 40 images wait in unsent comments) and `image_unavailable` (409 for removed, expired or wrong-scope
 references).
 
 Files live outside public version trees. Revocation or deletion blocks reads immediately. Unclaimed images
