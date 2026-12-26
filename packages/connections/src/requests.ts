@@ -1,7 +1,6 @@
-import type { createConnections } from "./index";
 import { matches } from "./server";
 import type { Failure, Send, SignIn } from "./sign-in";
-import { ConnectionError } from "./storage";
+import { ConnectionError, type Connection } from "./storage";
 import { secondsToWait } from "./wait";
 
 /** One session cookie, with the server and the person it is for. Keep it in the keychain or secure store. */
@@ -92,7 +91,7 @@ async function until<T>(work: () => Promise<T>, signals: AbortSignal[], reason: 
 
 /** Every request of the app, each bound to one connection. Use one instance for each `signIn`. */
 export function createRequests<A extends Answer>({ connections, signIn, network }: {
-  connections: ReturnType<typeof createConnections>; signIn: Pick<SignIn, "openSession" | "signOut">; network: Network<A>;
+  connections: { get(id: string): Promise<Pick<Connection, "baseUrl" | "account"> | null | undefined> }; signIn: Pick<SignIn, "openSession" | "signOut">; network: Network<A>;
 }) {
   const { cookies } = network;
   const accounts = new Map<string, Account>();
