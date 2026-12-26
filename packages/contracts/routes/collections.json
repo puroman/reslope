@@ -43,6 +43,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "500": {
             "description": "The collection could not be read."
           }

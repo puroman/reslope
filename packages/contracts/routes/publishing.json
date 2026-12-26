@@ -199,6 +199,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
@@ -745,6 +748,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
@@ -832,6 +838,9 @@
               "application/json": {"schema": {"type": "object", "required": ["description"], "properties": {"description": {"type": ["string", "null"]}}}}
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
@@ -915,6 +924,7 @@
         ],
         "responses": {
           "200": {"description": "The chosen preview.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FeedPreview"}}}},
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "404": {
             "description": "Not found, or the caller may not know it exists.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
@@ -1598,7 +1608,7 @@
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "403": {
-            "description": "The caller lacks permission.",
+            "description": "The caller lacks permission. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "404": {
@@ -1610,13 +1620,14 @@
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           }
         },
-        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404."
+        "description": "Without an account, send the cookie that opening the upload set. Otherwise the answer is 404. Takes no body."
       }
     },
     "/api/v1/uploads/{versionId}/handoff": {
       "post": {
         "operationId": "createUploadTicket",
         "summary": "Get a one-time ticket to send an archive from a shell",
+        "description": "Takes no body. The upload must have been started with a `package` whose `source` is `archive`, and a `name` for the archive.",
         "security": [
           {"SessionCookie": []},
           {"DevelopmentSessionCookie": []},
@@ -1656,7 +1667,7 @@
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "403": {
-            "description": "The caller lacks permission.",
+            "description": "The caller lacks permission. Also an app's token without the scope for this method: `insufficient_scope`.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}}
           },
           "404": {

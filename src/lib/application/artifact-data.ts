@@ -187,8 +187,9 @@ function browserWritable({ session, access }: Admission) {
   return Boolean(session && !isTokenSession(session) && access.viewerId && access.level !== "view");
 }
 
-function pageWriteBinding({ session, site, servedVersionId, shareId }: Admission) {
-  return createHash("sha256").update(JSON.stringify([session?.id, site.id, servedVersionId, shareId])).digest("hex");
+/** For whom and where a page may write. It names the person, not the session: a page stays open when that is renewed. No secret. */
+function pageWriteBinding({ access, site, servedVersionId, shareId }: Admission) {
+  return createHash("sha256").update(JSON.stringify([access.viewerId, site.id, servedVersionId, shareId])).digest("hex");
 }
 
 function requirePageWrite(request: Request, admission: Admission) {

@@ -156,7 +156,17 @@
         "operationId": "listOpenUploads",
         "summary": "List the caller’s open uploads, newest first",
         "description": "Without an account, send the cookie that opening an upload set. Otherwise the list is empty.",
-        "security": [{}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "ArtifactSession": [] }, { "ArtifactBearer": [] }],
+        "security": [
+          {},
+          { "AnonymousCookie": [] },
+          { "DevelopmentAnonymousCookie": [] },
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] }
+        ],
         "responses": {
           "200": {
             "description": "Up to 50 uploads that have not been submitted or expired. Files count once complete. Bytes include unfinished chunks. Times are Unix milliseconds.",
@@ -262,12 +272,30 @@
         "summary": "Give up an open upload",
         "description": "Without an account, send the cookie that opening the upload set. Otherwise nothing is cancelled.",
         "security": [
-          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
+          {},
           {
-            "ArtifactSession": []
+            "AnonymousCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentAnonymousCookie": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "parameters": [
@@ -316,14 +344,27 @@
         "operationId": "exportArtifactVersion",
         "summary": "Download an authorized version's original files or read its export manifest",
         "security": [
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           },
           {
             "OperatorBearer": []
+          },
+          {
+            "EditToken": []
           }
         ],
         "parameters": [
@@ -386,6 +427,9 @@
           "400": {
             "description": "ZIP options are incompatible or the source cannot be bundled with data."
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "403": {
             "description": "The caller lacks source export access or data-manager access for an opt-in data export."
           },
@@ -407,9 +451,18 @@
         "summary": "Get an address that shows one version in an app's web view",
         "description": "The address works without cookies and is a secret until it ends. Send the web session cookie. A bearer token is refused.",
         "security": [
-          {},
+          {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "EditToken": [] },
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
           }
         ],
         "parameters": [
@@ -471,6 +524,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
           },
           "403": {
             "description": "The request carries a bearer token instead of a web session.",
