@@ -6,8 +6,7 @@ import { jsonFile } from "@/files";
 const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 /** The entry with the names of all others, because the phone does not list them. */
 const list = "names";
-/** `pending` until the secrets of an earlier installation are gone. */
-const installed = jsonFile("installed.json"), pending = '"pending"';
+const installed = jsonFile("installed.json");
 
 let clean = false;
 /** What this run of the app has written. */
@@ -19,26 +18,21 @@ const setNames = (all: string[]) => SecureStore.setItemAsync(list, JSON.stringif
 
 /** An iPhone keeps the secrets of an app that was deleted. A new installation has none of its files, and starts without them. Android deletes both. */
 async function forgetEarlier() {
-  if (clean ||= Platform.OS !== "ios") return;
-  // A file that the app cannot read seems to be missing too. Then the claim is refused, and nothing is deleted.
-  if (installed.read() === null) installed.claim(pending);
-  const state = installed.read();
-  if (state === null) throw new Error("The app cannot read its files now");
-  if (state === pending) {
-    for (const name of [...await names(), list]) await SecureStore.deleteItemAsync(name);
-    installed.write("{}");
-  }
-  clean = true;
+  if (clean ||= Platform.OS !== "ios" || installed.read() !== null) return;
+  // A file that the app cannot read seems to be missing too. Then this is refused, and nothing is deleted.
+  installed.claim("{}");
+  // If this breaks off, no connection names the rest, and `keepSecretsOf` removes it later. For that the names go last.
+  for (const name of [...await names(), list]) await SecureStore.deleteItemAsync(name);
 }
 
-/** One at a time, and none before the secrets of an earlier installation are gone. */
+/** One at a time, and none before the app knows whether it is a new installation. */
 function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const result = last.then(forgetEarlier).then(work);
   last = result.catch(() => {});
   return result;
 }
 
-// Also if this person never signs in. If it fails, the next use tries again.
+// Also if this person never signs in.
 inTurn(async () => {}).catch(() => {});
 
 /** Removes the secrets of all other connections. Those of a sign-in that is being saved stay, although no list names it yet. */

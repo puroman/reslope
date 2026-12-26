@@ -20,7 +20,7 @@ export function jsonFile(name: string) {
     },
     /** Writes the first text on an iPhone. If there is a file, also one that seems to be missing because the app cannot read it, this fails and leaves it alone. */
     claim(json: string) {
-      // Not the file beside: `read` would take what a refused move leaves there. And not `create`, which deletes a file that it cannot see.
+      // Not the file beside, because `read` would take what a refused move leaves there. Not `create`, because it deletes a file that it cannot see.
       const first = place(`${name}.claim`);
       first.writeSync(json);
       first.moveSync(place(name));
