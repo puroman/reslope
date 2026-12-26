@@ -1,6 +1,6 @@
 /** The library on this computer in the switcher, in the menu bar and on its screens. Its programs only pretend, so that each state stays for as long as a test looks at it. */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -27,10 +27,10 @@ beforeEach(() => {
   pretend(parts);
 });
 afterEach(async () => {
-  app.kill("SIGKILL");
-  await app.gone;
+  app?.kill("SIGKILL");
+  await app?.gone;
   rmSync(profile, { recursive: true, force: true });
-  assert.deepEqual(app.faults, []);
+  assert.deepEqual(app?.faults ?? [], []);
 });
 
 /** Empty until the window has a view. */
@@ -45,6 +45,7 @@ const press = (label: string) => app.ask("run", 0, `[...document.querySelectorAl
 const steps = () => app.ask<string[]>("run", 0, `[...document.querySelectorAll(".steps li")].map(step => (step.className || "now") + ": " + step.textContent)`);
 /** The lines of the switcher, which is open only for this moment. */
 async function lines() {
+  await until(() => app.ask("run", 0, `!!document.querySelector(".switch")`), "There is no switcher");
   await app.ask("run", 0, `document.querySelector(".switch").click()`);
   const found = await app.ask<string[]>("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.innerText.replace(/\\s+/g, " "))`);
   await app.ask("run", 0, `document.querySelector(".switch").click()`);
@@ -57,6 +58,31 @@ async function quit() {
   assert.equal(code, 0, `The app ended with ${code ?? signal}\n${log()}`);
 }
 const key = process.platform === "darwin" ? "⌘" : "Ctrl+";
+
+it("answers each question of a test, also while the first page loads", async () => {
+  app = openApp(profile, parts);
+  app.setMaxListeners(0);
+  let open = 0, page = false;
+  // Without a wait for an answer, so that there are always some on their way.
+  for (const end = Date.now() + 10_000; !page; await pause(2)) {
+    assert.ok(Date.now() < end, "The page is not there");
+    open++;
+    app.ask<string>("run", 0, "new Promise(done => setTimeout(done, 1000, location.protocol))").then(at => { page ||= at === "file:"; }, () => {}).finally(() => { open--; });
+  }
+  await until(() => !open, "A question has no answer");
+});
+
+it("ends with a test that ends without it", async () => {
+  const script = `const app = (await import("${join(import.meta.dirname, "../parts/open-app.mts")}")).openApp("${profile}", "${parts}");
+    while (!await app.ask("run", 0, "document.body.innerText").catch(() => "")) await Bun.sleep(50);
+    app.ask("run", 0, "new Promise(done => setTimeout(done, 1000))");
+    await Bun.sleep(100);
+    await Bun.write("${join(profile, "pid")}", String(app.pid));
+    process.kill(process.pid, "SIGKILL");`;
+  spawnSync(process.execPath, ["-e", script], { stdio: "ignore", timeout: 20_000 });
+  const pid = Number(readFileSync(join(profile, "pid"), "utf8"));
+  try { await until(() => { try { return !process.kill(pid, 0); } catch { return true; } }, "The app is still there"); } finally { try { process.kill(pid, "SIGKILL"); } catch {} }
+});
 
 it("starts nothing before a person chooses the library, shows its first start, and then its page", async () => {
   set("hold-initdb");
