@@ -629,7 +629,8 @@ creating a copy.
 | Roll back | `reslope_restore_version` or POST `/api/v1/artifacts/<slug>/rollback` with `{"versionId":"…"}` |
 | Delete on explicit request | `reslope_delete` or DELETE `/api/v1/artifacts/<slug>`. Soft deletion allows administrator recovery during retention (default 30 days). |
 
-Keep the same kind. Wrong shapes and document source edits give 400. Don't edit package files or their generated
+Keep the same kind. Wrong shapes and document source edits give 400. One exception: a `folder` that is only one HTML
+page, as a page sent in parts becomes, also accepts a single page and keeps its file name. Don't edit package files or their generated
 directory via `/edit`. Content saves create immutable versions with new IDs at the existing address. History
 stays available for rollback. Editing a historical snapshot loads that snapshot's HTML and resources and saves a
 new latest version.
