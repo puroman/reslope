@@ -68,6 +68,9 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       read: async id => kept.get(id) ?? null, write: async (id, cookie) => { kept.set(id, cookie); }, remove: async id => { kept.delete(id); },
     } } }).fetchFor(done.value.connection.id) as Fetch;
   }
+  const endSessions = (user: Member) => rbacQuery("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND grant_id IS NOT NULL", [Date.now(), user.id]);
+  /** Whether each session of the app has ended, the oldest first. */
+  const sessions = async (user: Member) => (await rbacQuery("SELECT revoked_at FROM sessions WHERE user_id=$1 AND grant_id IS NOT NULL ORDER BY created_at", [user.id])).map(row => row.revoked_at !== null);
   const browserOf = (user: Member): Fetch => (address, init) => fetch(address, { ...init, headers: { ...init?.headers as Record<string, string>, ...user.headers } });
   async function addressOf(user: Member, slug: string, query = "", send = browserOf(user)): Promise<PreviewAddress> {
     const reply = await send(`${base()}/api/v1/artifacts/${slug}/preview-address${query}`);
@@ -137,12 +140,16 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(Date.now() - written).toBeLessThan(5000);
   }, 30_000);
 
-  it("reads and writes with the app's own session, which it opens and names itself", async () => {
+  it("reads and writes with the app's own session, also after that was renewed while the page is open", async () => {
     const owner = await member(server.origin), slug = await publish(owner), { frame, reads } = await open(owner, slug, { as: await app(owner) });
     await reads("");
     await vote(frame(), "votes/one", true);
     await reads("one=true");
-    expect(await frame().evaluate(async () => (await (window as unknown as Artifact).user.me()).id)).toBeTruthy();
+    await endSessions(owner);
+    // The app opens another session with this request.
+    await vote(frame(), "votes/two", true);
+    await reads("one=true,two=true");
+    expect(await sessions(owner)).toEqual([true, false]);
   });
 
   it("goes on under a new address with what was typed and the data, and takes the color of the page", async () => {
