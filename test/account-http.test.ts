@@ -69,7 +69,7 @@ it("treats a JSON null like an empty body", async () => {
   const reader = { origin, cookie: cookie.split(";")[0] };
   for (const [method, route, headers] of [
     ["POST", "/me/folders", reader], ["PATCH", "/me/folders/missing", reader], ["PUT", "/me/folders/assignments", reader],
-    ["POST", "/me/pins", reader], ["PUT", "/tenants/init/members", { ...operator, origin }],
+    ["POST", "/me/pins", reader], ["PUT", "/workspaces/init/members", { ...operator, origin }],
   ] as const) {
     const empty = await call(method, route, headers, {});
     expect(empty[0]).toBe(route === "/me/pins" ? 200 : 400);

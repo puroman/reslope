@@ -16,9 +16,9 @@ export const NEW_NAMES: Readonly<Record<string, string>> = {
 export const KEPT = ["assign", "byId", "capabilities", "cards", "permissions", "states", "discussion", "scope", "space"];
 
 /** The addresses whose answers have an old name. Every other answer, such as an artifact's own data, passes untouched. */
-const ANSWERS = /^\/api\/v1\/(?:admin\/(?:artifacts|overview|users)|anonymous-feed|artifacts\/[^/]+\/(?:rollback|sharing|versions|views)|authorization\/resources|collections|explore|feed|me\/(?:adopt|artifacts|folders\/import|sharing)|notifications|tenants)(?=\/|$)|^\/api\/v1\/artifacts$/;
+const ANSWERS = /^\/api\/v1\/(?:admin\/(?:artifacts|overview|users)|anonymous-feed|artifacts\/[^/]+\/(?:rollback|sharing|versions|views)|authorization\/resources|collections|explore|feed|me\/(?:adopt|artifacts|folders\/import|sharing)|notifications|workspaces)(?=\/|$)|^\/api\/v1\/artifacts$/;
 /** The addresses that take an old name in the body or the query. */
-const REQUESTS = /^\/api\/v1\/(?:admin\/users\/[^/]+\/tenant|me\/adopt|me\/sharing\/preferences)$/;
+const REQUESTS = /^\/api\/v1\/(?:admin\/users\/[^/]+\/workspace|me\/adopt|me\/sharing\/preferences)$/;
 
 export const answersOldNames = (path: string) => ANSWERS.test(path);
 export const takesOldNames = (path: string) => REQUESTS.test(path);

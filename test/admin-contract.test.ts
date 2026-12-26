@@ -30,7 +30,7 @@ interface Operation { parameters?: Parameter[]; requestBody?: Body; responses: R
 const app = routes("", new AbortController().signal);
 const operations = {
   overview: ["GET", "/api/v1/admin/overview"], log: ["GET", "/api/v1/admin/log"], users: ["GET", "/api/v1/admin/users"],
-  account: ["PATCH", "/api/v1/admin/users/{id}"], workspace: ["PATCH", "/api/v1/admin/users/{id}/tenant"],
+  account: ["PATCH", "/api/v1/admin/users/{id}"], workspace: ["PATCH", "/api/v1/admin/users/{id}/workspace"],
   artifact: ["PATCH", "/api/v1/admin/artifacts/{slug}"], deletion: ["DELETE", "/api/v1/admin/artifacts/{slug}"],
 } as const;
 type Name = keyof typeof operations;

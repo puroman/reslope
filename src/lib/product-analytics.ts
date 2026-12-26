@@ -186,8 +186,8 @@ const ROUTE_WORDS = new Set(("access admin admin-activity adopt agent-context ag
   "files folders fork grants import jobs likes log login logout main-sharing maintenance me members mentions messages " +
   "move notifications oauth official operations options overview owner ownership permissions pins poll preferences " +
   "preview preview-address preview-key reactions reconcile resources result retry roles rollback scopes search settings " +
-  "shares sharing sharing-defaults start status subjects subscription summary tag-groups tags tenant tenants text " +
-  "thumbnails tokens unlock unread uploads users v1 versions views").split(" "));
+  "shares sharing sharing-defaults start status subjects subscription summary tag-groups tags text " +
+  "thumbnails tokens unlock unread uploads users v1 versions views workspace workspaces").split(" "));
 const SLUG_PARENTS = new Set(["/api/v1/artifacts", "/api/preview", "/api/thumbnails"]);
 
 export function normalizeApiRoute(pathname: string): { route: string; slug: string | null } {

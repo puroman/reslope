@@ -189,7 +189,7 @@ it.each([
   const tenantId = "disabled" in change ? "init" : await openOffice((await signIn()).id);
   if (tenantId !== "init") await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [tenantId]);
   const patch = submit(change);
-  expect((await teams.edit(patch, route({ tenantId }))).status).toBe(400);
+  expect((await teams.edit(patch, route({ workspaceId: tenantId }))).status).toBe(400);
 });
 
 it("failed default changes leave the same account and both workspaces protected", async () => {
@@ -202,8 +202,8 @@ it("failed default changes leave the same account and both workspaces protected"
   expect((await choose(id, team)).status).toBe(400);
   expect((await getUser(id))?.tenantId).toBe("init");
   expect((await choose(id, "anonymous")).status).toBe(400);
-  expect((await teams.edit(submit({ disabled: true }), route({ tenantId: "init" }))).status).toBe(400);
-  expect((await teams.edit(submit({ slug: "changed" }), route({ tenantId: team }))).status).toBe(400);
+  expect((await teams.edit(submit({ disabled: true }), route({ workspaceId: "init" }))).status).toBe(400);
+  expect((await teams.edit(submit({ slug: "changed" }), route({ workspaceId: team }))).status).toBe(400);
 });
 
 it("the winning registration keeps a member who selects it during removal", async () => {
@@ -318,7 +318,7 @@ for (const caller of ["browser", "operator"]) {
     const headers = await jsonAdministrator(caller);
     const tenantId = "disabled" in values ? "init" : await disabledOffice((await signIn()).id);
     const patch = request("/api/v1/tenants/" + tenantId, headers, "PATCH", values);
-    expect((await teams.edit(patch, route({ tenantId }))).status).toBe(400);
+    expect((await teams.edit(patch, route({ workspaceId: tenantId }))).status).toBe(400);
   });
 }
 

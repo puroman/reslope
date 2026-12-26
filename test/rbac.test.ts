@@ -410,7 +410,7 @@ it("accepts one rotation per revision without including secrets in either respon
 });
 
 it.each(["details", "edit"])("returns 404 for a missing tenant during %s", async action => {
-  const headers = operator("test-platform-operator"), tenant = params({ tenantId: "missing" });
+  const headers = operator("test-platform-operator"), tenant = params({ workspaceId: "missing" });
   const result = action === "details"
     ? await organizations.details(api("", headers), tenant)
     : await organizations.edit(api("", headers, { name: "Missing" }), tenant);
@@ -422,7 +422,7 @@ it("reports a duplicate tenant separately from a missing user", async () => {
   expect((await create()).status).toBe(201);
   expect((await create()).status).toBe(409);
   const missing = api("", headers, { email: "missing@example.com", role: "member" });
-  const result = await organizations.changeMember(missing, params({ tenantId: "init" }));
+  const result = await organizations.changeMember(missing, params({ workspaceId: "init" }));
   expect(result.status).toBe(404);
   expect((await result.json()).code).toBe("user_not_found");
 });
