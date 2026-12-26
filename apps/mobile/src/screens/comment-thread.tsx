@@ -23,11 +23,11 @@ export function hold(before: string[], seen: CommentMessage[]) {
 export function Thread({ row: { thread, messages: { items, nextCursor } }, feed, onSee, load }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture }) {
   const [held, setHeld] = useState<string[]>([]);
   const see = (ids: string[]) => { onSee(ids); setHeld(before => hold(before, items.filter(({ id }) => ids.includes(id)))); };
-  const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onBox, onScroll, onThing } = useSights(see, items.map(({ id }) => id));
+  const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onTouch, onBox, onScroll, onThing } = useSights(see, items.map(({ id }) => id));
   const { openLink } = useData(), spot = spotOf(thread), { resolution } = thread;
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
-    <View onLayout={onBox} className="flex-1">
+    <View onLayout={onBox} onTouchStart={onTouch} className="flex-1">
       <SheetScroll onScroll={onScroll} scrollEventThrottle={100}>
         {spot && <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>}
         {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onLink={address => void behind(openLink(address))} onLayout={onThing(message.id)} />)}
