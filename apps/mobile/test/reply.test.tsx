@@ -714,6 +714,120 @@ describe("a new comment", () => {
     }
   });
 
+  it("is about the version on the screen once what the server may have in the other one was erased", async () => {
+    let lost = true;
+    const { server, sent } = creating((sample, ...given) => { if (lost) { lost = false; return Promise.reject(new Error("No answer")); } return sample.create(...given); });
+    await open(server);
+    await type("Ship it");
+    await press(button("Send"));
+    await leave();
+    await open(server, "v5");
+    await type(" ");
+    await type("About v5");
+    await press(button("Send"));
+    assert.deepEqual(sent.map(({ version, body }) => `${version} ${body}`), ["v4 Ship it", "v5 About v5"]);
+    assert.notEqual(sent[0]!.id, sent[1]!.id);
+  });
+
+  it("stays below the list as a new wording of the one that the server has, and is never a reply in its thread", async () => {
+    for (const left of [false, true]) {
+      let step = 0, first: Awaited<ReturnType<Create>>;
+      const sample = sampleComments(), edits: string[] = [];
+      const { server } = creating(async (_, ...given) => {
+        if (step++) return first;
+        first = await sample.create(...given);
+        throw new Error("No answer");
+      }, { ...sample, async send(target, text, id) {
+        edits.push(`${target.kind} ${text.body}`);
+        if (edits.length === 1) throw new Error("No route");
+        return sample.send(target, text, id);
+      } });
+      await open(server);
+      await type("Ship it");
+      await press(button("Send"));
+      await type("Ship it on Friday");
+      await press(button("Send"));
+      assert.match(sheet(), /Not sent/);
+      await type("Ship it on Monday");
+      if (left) {
+        await leave();
+        await open(server);
+      }
+      await act(async () => refresh());
+      await settle();
+      await press(row("Alex Morgan"));
+      assert.deepEqual([label(), field()!.value], ["Reply", ""]);
+      await type("One more thing");
+      await press(button("Send"));
+      await press(button("Back to comments"));
+      assert.deepEqual([label(), field()!.value], ["Add a comment", "Ship it on Monday"]);
+      await press(button("Send"));
+      assert.deepEqual(edits, ["edit Ship it on Friday", "reply One more thing", "edit Ship it on Monday"]);
+      assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Ship it on Monday", "One more thing"]);
+      assert.equal(field()!.value, "");
+      await leave();
+      assert.deepEqual(drafts(server), []);
+    }
+  });
+
+  it("does not come back if its new wording arrived after the artifact was left, which takes nothing else away", async () => {
+    for (const other of [undefined, "Another one"]) {
+      let first: Awaited<ReturnType<Create>> | undefined;
+      const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
+      const { server } = creating(async (_, ...given) => {
+        if (first) { await promise; return first; }
+        first = await sample.create(...given);
+        throw new Error("No answer");
+      }, { ...sample });
+      await open(server);
+      await type("Ship it");
+      await press(button("Send"));
+      await type("Ship it on Friday");
+      await press(button("Send"));
+      await leave();
+      if (other) {
+        await open(server);
+        await type("");
+        await type(other);
+        await leave();
+      }
+      await act(async () => resolve());
+      await settle();
+      assert.deepEqual(drafts(server), other ? [`create ${other}`] : []);
+      assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Ship it on Friday"]);
+    }
+  });
+
+  it("still says why it was not sent after a reply went out", async () => {
+    await open(creating(async () => { throw refusal(429); }).server);
+    await type("Ship it");
+    await press(button("Send"));
+    await press(row("Priya Nair"));
+    assert.doesNotMatch(sheet(), /Not sent/);
+    await type("Yes");
+    await press(button("Send"));
+    await press(button("Back to comments"));
+    assert.equal(field()!.value, "Ship it");
+    assert.match(sheet(), /Not sent\. Try again\./);
+  });
+
+  it("goes out below the list after the open thread is gone", async () => {
+    let gone = false;
+    const sample = sampleComments(), { server, sent } = creating(undefined, {
+      async list(...asked) { const page = await sample.list(...asked); return gone ? { ...page, items: page.items.filter(({ thread }) => thread.id !== "split") } : page; },
+      async thread(id) { if (gone) throw refusal(404); return sample.thread(id); },
+    });
+    await open(server);
+    await press(row("Priya Nair"));
+    gone = true;
+    await act(async () => refresh());
+    await settle();
+    assert.equal(label(), "Add a comment");
+    await type("New topic");
+    await press(button("Send"));
+    assert.deepEqual([sent.map(({ body }) => body), field()!.value], [["New topic"], ""]);
+  });
+
   it("says over another thread that it was not sent, and is still below the list", async () => {
     const { promise, reject } = Promise.withResolvers<never>();
     await open(creating(() => promise).server);
