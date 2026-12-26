@@ -360,6 +360,8 @@ const actions = {
     await send("mouseReleased", x, y);
   },
   zoom: view => views[view].getZoomLevel(),
+  /** Whether the window is there for the person. */
+  visible: () => BaseWindow.getAllWindows()[0].isVisible(),
   minimize: () => BaseWindow.getAllWindows()[0].minimize(),
   restore: () => BaseWindow.getAllWindows()[0].restore(),
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),
