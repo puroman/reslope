@@ -1,7 +1,7 @@
 /** The library on this computer in the switcher, in the menu bar and on its screens. Its programs only pretend, so that each state stays for as long as a test looks at it. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
@@ -264,6 +264,16 @@ it("asks before a new version opens the library without a copy, and offers the c
   await press("Get that version");
   await until(() => opened.length > 1, "The browser does not open");
   assert.equal(opened[1], "https://github.com/puroman/reslope/releases");
+  await quit();
+
+  unset("fail-server");
+  symlinkSync(profile, join(profile, "library/database-18/pg_wal"));
+  app = openApp(profile, parts);
+  await says("Your library is not open yet");
+  await says("because a folder of the database is a link to another place.");
+  await press("Open without a copy");
+  await until(async () => await inFront() === 1, "The page is not there");
+  assert.equal(copy(), false);
 });
 
 it("opens the library at another address when a program has taken its port", async () => {
@@ -728,7 +738,7 @@ it("looks for a newer version only when the person wants it, and installs it aft
   await app.ask("run", 0, `${looks}.click()`);
   await until(() => app.ask("run", 0, `${looks}.ariaChecked === "true"`), "It is not on");
   if (process.platform === "darwin") {
-    await says("Downloading version 99.0.0. It is installed when you quit the app.");
+    await says("Downloading version 99.0.0. After the download, it is installed when you quit the app.");
     await app.ask("updater", "error", "It is signed by somebody else");
     await says("Version 99.0.0 could not be downloaded.");
     await press("Get version 99.0.0");

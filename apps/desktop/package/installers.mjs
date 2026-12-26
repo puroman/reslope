@@ -41,7 +41,8 @@ StartupWMClass=reslope
 Categories=Office;
 `;
 /** Newer releases of Ubuntu let only programs with a profile open the namespaces of Chromium's sandbox. This one allows that and restricts nothing. */
-const profile = `abi <abi/4.0>,
+const profile = `# The next version of the package replaces this file. Changes of your own go in /etc/apparmor.d/local/reslope.
+abi <abi/4.0>,
 include <tunables/global>
 
 profile reslope ${linuxHome}/reslope flags=(unconfined) {
@@ -49,13 +50,17 @@ profile reslope ${linuxHome}/reslope flags=(unconfined) {
   include if exists <local/reslope>
 }
 `;
-// An older AppArmor cannot read the profile, and does not need it.
+// An older AppArmor cannot read the profile, and does not need it. A newer one cannot when the person's own additions have a mistake, and then the app may not start.
 const installed = `#!/bin/sh
 set -e
 from=${linuxHome}/resources/apparmor-profile
-if [ "$1" = configure ] && [ -d /etc/apparmor.d ] && apparmor_parser --skip-kernel-load --skip-cache "$from" >/dev/null 2>&1; then
-  cp "$from" /etc/apparmor.d/reslope
-  if aa-enabled --quiet 2>/dev/null; then apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/reslope; fi
+if [ "$1" = configure ] && [ -d /etc/apparmor.d ]; then
+  if apparmor_parser --skip-kernel-load --skip-cache "$from" >/dev/null 2>&1; then
+    cp "$from" /etc/apparmor.d/reslope
+    if aa-enabled --quiet 2>/dev/null; then apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/reslope; fi
+  elif [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+    echo "Reslope may not start, because its AppArmor profile could not be loaded. If you have changed /etc/apparmor.d/local/reslope, correct it and install the package again." >&2
+  fi
 fi
 `;
 const removed = `#!/bin/sh
