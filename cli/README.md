@@ -53,7 +53,8 @@ reached, does not confirm it or is too old, they are only forgotten here: the co
 no change is sent. An exact ID wins over a slug, so in a script that repeats a call, and together with a share link, name the ID.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
-`powers` has the extra powers and when they end, as the server says, or is `null`.
+`powers` has the extra powers and when they end, as the server says, or is `null`. `access` is `read` for a token that can only read, `full` for
+any other personal token, and `null` without one.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
 leave operators unidentified. `token_not_admitted`: the token is good, but the server does not let its account in. Ask an administrator of
@@ -1064,7 +1065,8 @@ reslope notifications mark-read --all
 ```
 
 - **`tokens list`** marks the tokens that this connection uses (`usedHere` in `--json`: `sign-in`, `extra-powers` or, if it is
-  set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing.
+  set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing. `access` is `read` for a token that
+  can only read. With such a token in `RESLOPE_TOKEN`, commands that change something exit with 3. `tokens create` cannot make one yet.
 - **`tokens revoke`** ends tokens at once and for good. It refuses the everyday sign-in of this connection: `logout` ends that
   one. The extra powers of this connection go last, and are then forgotten here too. With `RESLOPE_TOKEN` set, it knows only
   that token as its own, not the stored sign-in.

@@ -36,7 +36,7 @@ function summary({ id, authorUserId, authorDisplayName, createdAt, content, atta
   return { id, author: authorDisplayName || authorUserId, createdAt, firstLine: line.length > 200 ? line.slice(0, 200) + "…" : line, images: attachments.length };
 }
 
-export const refuse = (message: string, cause?: unknown) => new CliError(t(message) + " " + t("Comments may also be off or limited here, an administrator may have taken the artifact down, or this sign-in may only read."),
+export const refuse = (message: string, cause?: unknown) => answer(cause)?.code === "insufficient_scope" ? new CliError("", undefined, { cause }) : new CliError(t(message) + " " + t("Comments may also be off or limited here, an administrator may have taken the artifact down, or this sign-in may only read."),
   EXIT.failed, { cause, denied: true, ...!cause && { code: "forbidden" } });
 
 /** What reading and writing share. */
