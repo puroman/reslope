@@ -131,7 +131,7 @@ it.each([["page", page], ["archive", archive]] as const)("survives a restart bef
     if (!cut) count = n;
     else expect(n).toBeGreaterThanOrEqual(cut);
     const restarted = await open();
-    const link = (await restarted.firstSend(target))!;
+    const link = (await (restarted.list(first.slug)[0]?.pair ? restarted.send(target) : restarted.firstSend(target)))!;
     expect(link.state, "cut " + cut + " after " + after).toBe("same");
     expect((await api.publishedTitles()).length).toBe(start + 1);
     expect(await contents(there, link.there!)).toEqual(original);
@@ -436,6 +436,34 @@ it("does not send private edits to an old artifact when access returns after gon
   expect(await history(other.slug)).toHaveLength(1);
 });
 
+it.each([
+  ["page", "send"], ["page", "check then firstSend"],
+  ["folder", "send"], ["folder", "check then firstSend"],
+])("protects the old %s after an interrupted replacement and restart with %s", async (kind, move) => {
+  const content = kind === "page" ? page : (title: string) => tree({ "index.html": title, "file.txt": title });
+  const first = await publish(content("Public")), target = key(first.slug), links = await open();
+  const slug = (await links.firstSend(target))!.there!, original = await history(slug);
+  await publish(content("Private"), first);
+  api.refuse(x => x.path === artifact(slug), 404, {}, 2);
+  expect((await links.check(target))?.state).toBe("gone-there");
+  const there = remote, stop = new AbortController();
+  remote = async (input, init) => {
+    if (String(input).endsWith("/publications")) stop.abort();
+    stop.signal.throwIfAborted();
+    return there(input, init);
+  };
+  await expect(links.firstSend(target, { signal: stop.signal })).rejects.toMatchObject({ name: "AbortError" });
+  remote = there;
+  api.reset();
+  const restarted = await open();
+  expect(restarted.list(first.slug)[0]).toMatchObject({ state: "gone-there", there: slug });
+  if (move !== "send") await restarted.check(target);
+  const result = move === "send" ? await restarted.send(target) : await restarted.firstSend(target);
+  expect(api.log.every(x => x.method === "GET")).toBe(true);
+  expect(await history(slug)).toEqual(original);
+  expect(result).toMatchObject({ state: "not-sent", notSent: 1, there: slug });
+});
+
 it("resumes an interrupted first Send after its first pair is saved", async () => {
   const first = await publish(page("One")), target = key(first.slug);
   await publish(page("Two"), first);
@@ -444,7 +472,7 @@ it("resumes an interrupted first Send after its first pair is saved", async () =
     signal: stop.signal, progress: n => { if (n === 2) stop.abort(); },
   })).rejects.toMatchObject({ name: "AbortError" });
   const links = await open(), [saved] = links.list(first.slug);
-  expect(await links.firstSend(target)).toMatchObject({ state: "same", there: saved.there });
+  expect(await links.send(target)).toMatchObject({ state: "same", there: saved.there });
   expect(await history(saved.there!)).toHaveLength(2);
 });
 
@@ -764,4 +792,34 @@ it.each(["metadata", "versions"])("refuses incomplete server %s without creating
   api.refuse(x => x.path === artifact(first.slug) + (missing === "versions" ? "/versions" : ""), 200, {});
   await expect((await open()).firstGet(source(first.slug))).rejects.toThrow(/missing.*(metadata|versions)/i);
   expect(await api.publishedTitles()).toHaveLength(1);
+});
+
+it("refreshes a saved gone-there state before Keep mine can send", async () => {
+  const { links, target, theirs } = await diverge();
+  api.refuse(x => x.path === artifact(theirs.slug), 404);
+  expect((await links.check(target))?.state).toBe("gone-there");
+  api.reset();
+  expect(await (await open()).keepMine(target, theirs.versionId)).toMatchObject({
+    state: "both-changed", latestThere: theirs.versionId, notSent: 2,
+  });
+  expect(api.log.every(x => x.method === "GET")).toBe(true);
+  expect(await history(theirs.slug)).toHaveLength(2);
+});
+
+it("only reads the server during first Get, Get and Take theirs", async () => {
+  const owner = remote;
+  const first = await publish(page("One"), undefined, undefined, owner);
+  remote = (address, init) => {
+    expect(init?.method ?? "GET").toBe("GET");
+    return owner(address, init);
+  };
+  const links = await open(), link = (await links.firstGet(source(first.slug)))!;
+  const next = await publish(page("Two"), first, undefined, owner);
+  expect((await links.get(link))?.state).toBe("same");
+  await publish(page("Local"), await last(link.here));
+  const newer = await publish(page("Three"), next, undefined, owner);
+  const result = await links.takeTheirs(link, newer.versionId);
+  expect(result?.state).toBe("same");
+  expect(await textOf(result!.savedHere!)).toContain("Local");
+  expect(await textOf(link.here)).toContain("Three");
 });

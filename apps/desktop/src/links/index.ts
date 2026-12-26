@@ -170,12 +170,15 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return saved;
   }
 
-  async function run(move: Move, target: Link, { signal, progress, seen }: Options, replacing?: string): Promise<Link | undefined> {
+  async function run(move: Move, target: Link, { signal, progress, seen }: Options): Promise<Link | undefined> {
     if (move === "first-get") target = resolveSource({ ...target, there: target.there! });
     const id = key(target), existing = records.find(item => key(item.link) === id);
     if (existing && existing.link.accountId !== target.accountId) throw Object.assign(new Error("Linked to a different account"), { code: "wrong-account" });
     if (move === "split") { await save(id); return; }
     if (!existing && move !== "first" && move !== "first-get") return;
+    // First Send can create a replacement, but only a fresh Send can append to a recovered link.
+    const checkOnly = move === "first" ? !!existing?.link.pair
+      : (move === "send" || move === "keep") && existing?.link.state === "gone-there";
     const { here, baseUrl, accountId } = target;
     const record: RecordOfLink = structuredClone(existing ?? { link: { here, baseUrl, accountId, there: target.there } });
     const { link } = record;
@@ -256,7 +259,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
           delete link.pair;
           delete link.latestThere;
           delete record.pending;
-        } else if (replacing === link.there) return finish();
+        } else if (checkOnly) return finish();
         else if (take || keep) {
           if (!versions.length || seen !== link.latestThere || (link.state !== "both-changed" && link.state !== "unknown-here")) return finish();
         } else if (move === "get") {
@@ -347,8 +350,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   function move(action: Move, target: Link, options: Options = {}) {
     const id = key(target), current = running.get(id);
     if (current?.action === action && current.accountId === target.accountId) return current.work;
-    const prior = action === "first" ? records.find(item => key(item.link) === id)?.link : undefined;
-    const start = () => run(action, target, options, prior?.state === "gone-there" ? prior.there : undefined);
+    const start = () => run(action, target, options);
     const work = (current ? current.work.then(start, start) : start()).finally(() => {
       if (running.get(id)?.work === work) running.delete(id);
     });
