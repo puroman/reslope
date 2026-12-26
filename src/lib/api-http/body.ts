@@ -36,6 +36,12 @@ export async function readBodyWithinUploadLimit(input: Request, max = limits.inl
   return new Response(await readRequestBytes(input, max), { headers });
 }
 
+/** For requests that may come without a body. A body that is there must be JSON, or what it asks for would be lost without a word. */
+export async function readOptionalJson(input: Request | Response): Promise<unknown> {
+  const text = await input.text();
+  return text.trim() ? JSON.parse(text) : {};
+}
+
 const version = z.object({ official: z.boolean().optional(), draft: z.boolean().optional(), capabilities: capabilityField });
 const bytesOf = async (file: File) => new Uint8Array(await file.arrayBuffer());
 

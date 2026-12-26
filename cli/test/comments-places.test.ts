@@ -28,8 +28,29 @@ const sent = (server: FakeServer) => server.state.requests.filter(row => row.met
 const last = (server: FakeServer) => server.state.threads.at(-1)!;
 const lose = (): never => { throw new TypeError("socket closed"); };
 
-it("a quote that stands in the page once becomes a place, without the words beside it", async ({ server }) => {
+const older = (server: FakeServer) => { server.state.features = server.state.features.filter(name => name !== "comments-unique-quote"); };
+
+it("the server looks for the quote as the website reads the page, and writes only if it is there once", async ({ server, dir }) => {
+  const { slug } = await fixture(server), cli = comments(server), quote = (text: string, ...more: string[]) => cli("add", slug, "Unit?", "--quote", text, "--json", ...more);
+  for (const text of ["Low  water,\nat noon.", "at noon. High"]) {
+    const exact = text.replace(/\s+/g, " ");
+    expect(await quote(text), text).toMatchObject({ code: 0, value: { file: "index.html", passage: exact } });
+    expect(last(server).anchor).toEqual({ kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)", viewport: { width: 1, height: 1 }, quote: { exact, prefix: "", suffix: "" } });
+  }
+  expect(server.state.requests.filter(row => row.path.endsWith("/text"))).toEqual([]);
+
+  server.state.requests = [];
+  expect(await quote("Tab title")).toMatchObject({ code: 1, value: undefined, error: { code: "quote_not_found", message: expect.stringContaining("Nothing was written. The text of index.html does not have this passage") } });
+  // A picture that went up before the answer does not stay.
+  const twice = await quote("Low water", "--image", put(dir, "a.png", png));
+  expect(twice).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringMatching(/2 times[^]*longer quote[^]*…Tide table Low water, at noon[^]*six\. Low water again/) } });
+  expect(sent(server)).toEqual(["POST", "POST/attachments", "POST", "DELETE/attachments/ID"]);
+  expect(server.state.threads).toHaveLength(2);
+});
+
+it("an older server gives its text, and a quote that stands there once becomes a place", async ({ server }) => {
   const { slug, version } = await fixture(server), cli = comments(server);
+  older(server);
   server.state.textPage = 7;
   const add = async (quote: string) => { expect(await cli("add", slug, "Unit?", "--quote", quote, "--json")).toMatchObject({ code: 0, value: { file: "index.html", versionId: version.id, passage: quote.trim().replace(/\s+/g, " ") } }); return last(server).anchor; };
   expect(await add("High  water\nat six")).toEqual({ kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)", viewport: { width: 1, height: 1 }, quote: { exact: "High water at six", prefix: "", suffix: "" } });
@@ -40,7 +61,8 @@ it("a quote that stands in the page once becomes a place, without the words besi
   expect(hidden).toMatchObject({ code: 0, out: expect.stringContaining("the website cannot mark it") });
 });
 
-it("a quote that is not there, stands there twice, is empty or too long writes nothing", async ({ server }) => {
+it("a quote that is not there, stands there twice, is empty or too long writes nothing, with an older server", async ({ server }) => {
+  older(server);
   const { slug } = await fixture(server), quote = (text: string) => comments(server)("add", slug, "x", "--quote", text, "--json");
   expect(await quote("low water")).toMatchObject({ code: 1, value: undefined, error: { code: "quote_not_found" } });
   for (const text of ["Lo w water", "Highwater", "atnoon", "water, at noon", "water , at noon"]) expect(await quote(text), text).toMatchObject({ code: 1, error: { code: "quote_not_found" } });
@@ -56,6 +78,7 @@ it("a quote that is not there, stands there twice, is empty or too long writes n
 
 it("reads and comments on the same version when somebody publishes meanwhile", async ({ server }) => {
   const { slug, version } = await fixture(server), page = server.state.sites.get(slug)!;
+  older(server);
   const cli = comments(server, ann, { intercept: (_, url) => { if (url.pathname.endsWith("/text") && page.versions.length === 1) page.versions.push({ ...version, id: "ver_new", files: { "index.html": new Uint8Array() } }); } });
   expect(await cli("add", slug, "x", "--quote", "Tide table", "--json")).toMatchObject({ code: 0, value: { versionId: version.id } });
 });
