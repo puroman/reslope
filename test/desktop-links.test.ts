@@ -478,3 +478,236 @@ it("checks the operation when a package job fails after creating its artifact", 
   expect(await api.publishedTitles()).toHaveLength(2);
   expect(api.count(x => x.path.startsWith("/api/v1/operations/"))).toBe(1);
 });
+
+const source = (there: string) => ({ baseUrl: home, accountId, there });
+const last = async (slug: string, ask = local) => ({ slug, versionId: (await history(slug, ask))[0].id });
+const textOf = async (slug: string, ask = local) => (await (await ask(artifact(slug))).json()).content;
+
+it("gets only the newest version, privately, once, with metadata and declared capabilities", async () => {
+  const first = await publish(page("Early"), undefined, undefined, remote);
+  const newest = await publish(page("Latest"), first, caps, remote);
+  for (const [path, body] of [["tags", { tags: ["travel"] }], ["description", { description: "A journey" }]] as const) {
+    expect((await remote(artifact(first.slug) + "/" + path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).ok).toBe(true);
+  }
+  const links = await open(), from = source(first.slug), getting = links.firstGet(from);
+  expect(links.firstGet(from)).toBe(getting);
+  const link = (await getting)!;
+  expect(link).toMatchObject({ state: "same", pair: { there: newest.versionId }, maySend: true });
+  expect(await history(link.here, local)).toMatchObject([{ id: link.pair!.here, capabilities: caps }]);
+  expect(await textOf(link.here)).toContain("Latest");
+  expect(await (await local(reader(link.here))).json()).toMatchObject({
+    title: "Early", description: "A journey", details: { tags: ["travel"], visibility: "private" },
+  });
+  expect((await (await open()).firstGet(from))?.here).toBe(link.here);
+  expect(await api.publishedTitles()).toHaveLength(2);
+});
+
+it("gets from a read-only account but does not send to it", async () => {
+  const owner = remote;
+  const first = await publish(page("Public"), undefined, undefined, owner);
+  remote = api.visitor();
+  const links = await open(), link = (await links.firstGet(source(first.slug)))!;
+  expect(link).toMatchObject({ maySend: false, state: "same" });
+  await publish(page("Later"), first, undefined, owner);
+  expect(await links.get(link)).toMatchObject({ maySend: false, state: "same" });
+  expect(await textOf(link.here)).toContain("Later");
+  await publish(page("Local"), await last(link.here));
+  expect(await links.send(link)).toMatchObject({ maySend: false, state: "not-sent" });
+  expect(await history(first.slug, owner)).toHaveLength(2);
+});
+
+it("Get adds only the newest remote version and never replaces local changes", async () => {
+  const { links, first, target, other } = await pair();
+  expect((await links.get(target))?.state).toBe("same");
+  const newer = await publish(page("Two"), other, undefined, remote);
+  await publish(page("Three"), newer, undefined, remote);
+  expect((await links.get(target))?.state).toBe("same");
+  expect(await textOf(first.slug)).toContain("Three");
+  await publish(page("Mine"), await last(first.slug));
+  expect((await links.get(target))?.state).toBe("not-sent");
+  expect(await history(first.slug, local)).toHaveLength(3);
+});
+
+async function diverge() {
+  const pairOf = await pair();
+  const { first, links, target, other } = pairOf;
+  const mine = await publish(page("My latest"), await publish(page("My draft"), first));
+  const theirs = await publish(page("Their latest"), other, undefined, remote);
+  const checked = await links.check(target);
+  expect(checked).toMatchObject({ state: "both-changed", latestThere: theirs.versionId });
+  return { ...pairOf, mine, theirs };
+}
+
+it("refuses a stale choice and keeps only my latest version above the one I saw", async () => {
+  const { links, mine, target, other, theirs } = await diverge();
+  const newest = await publish(page("Even newer"), theirs, undefined, remote);
+  api.reset();
+  expect(await links.keepMine(target, theirs.versionId)).toMatchObject({ state: "both-changed", latestThere: newest.versionId });
+  expect(api.log.every(item => item.method === "GET")).toBe(true);
+  expect(await links.keepMine(target, newest.versionId)).toMatchObject({ state: "same", pair: { here: mine.versionId } });
+  expect(await history(other.slug)).toHaveLength(4);
+  expect(await textOf(other.slug, remote)).toContain("My latest");
+});
+
+it.each(["take", "keep"] as const)("can %s when a restored library lacks the pair", async choice => {
+  const { first, links, target, other, theirs, mine } = await diverge();
+  const versions = (await history(first.slug, local)).slice(0, 2);
+  api.refuse(x => x.path === artifact(first.slug) + "/versions", 200, { versions }, 2);
+  expect((await links.check(target))?.state).toBe("unknown-here");
+  const result = choice === "take" ? await links.takeTheirs(target, theirs.versionId) : await links.keepMine(target, theirs.versionId);
+  expect(result?.state).toBe("same");
+  if (choice === "take") {
+    expect(await textOf(result!.savedHere!)).toContain("My latest");
+    expect(await textOf(mine.slug)).toContain("Their latest");
+    expect(links.list(result!.savedHere!)).toEqual([]);
+  } else {
+    expect(await history(other.slug)).toHaveLength(3);
+    expect(await textOf(other.slug, remote)).toContain("My latest");
+  }
+});
+
+it("stops before changing anything here if the separate copy is refused", async () => {
+  const { first, links, target, theirs } = await diverge();
+  api.refuse(isPost("/api/v1/publications"), 413, { error: "Too large" });
+  await expect(links.takeTheirs(target, theirs.versionId)).rejects.toMatchObject({ kind: "refused" });
+  expect(await history(first.slug, local)).toHaveLength(3);
+  expect(await textOf(first.slug)).toContain("My latest");
+  expect((await open()).list(first.slug)[0].state).toBe("both-changed");
+});
+
+it("refuses a missing version endpoint without creating a copy", async () => {
+  const first = await publish(page("First"), undefined, undefined, remote);
+  api.refuse(x => x.path === artifact(first.slug) + "/versions", 404);
+  await expect((await open()).firstGet(source(first.slug))).rejects.toThrow(/read|version/i);
+  expect(await api.publishedTitles()).toHaveLength(1);
+});
+
+it.each(["firstGet", "get", "takeTheirs", "keepMine"] as const)("restarts %s before and after every request", async move => {
+  const here = local, there = remote, root = library;
+  let total = 0;
+  async function attempt(cut = 0, after = false) {
+    __resetRateLimitForTests();
+    library = join(root, move + cut + after);
+    const before = (await api.publishedTitles()).length;
+    const initial = move === "firstGet", take = move === "takeTheirs", keep = move === "keepMine";
+    const content = initial || move === "get" ? archive : page;
+    const first = await publish(content("Start"), undefined, undefined, there);
+    const from = source(first.slug), linked = initial ? undefined : (await (await open()).firstGet(from))!;
+    if (take || keep) await publish(content("Mine"), await last(linked!.here));
+    const newest = await publish(content("Theirs"), first, undefined, there);
+    const run = (links: Awaited<ReturnType<typeof open>>, signal?: AbortSignal) => {
+      if (initial) return links.firstGet(from, { signal });
+      if (move === "get") return links.get(linked!, { signal });
+      return links[move](linked!, newest.versionId, { signal });
+    };
+    let n = 0;
+    const stop = new AbortController();
+    function interrupt(ask: typeof fetch): typeof fetch {
+      return async (input, init) => {
+        expect(init?.signal).toBe(stop.signal);
+        const lost = ++n === cut;
+        if (lost && !after) stop.abort();
+        stop.signal.throwIfAborted();
+        const answer = await ask(input, init);
+        if (lost) stop.abort();
+        stop.signal.throwIfAborted();
+        return answer;
+      };
+    }
+    local = interrupt(here);
+    remote = interrupt(there);
+    const moving = run(await open(), stop.signal);
+    if (cut) await expect(moving).rejects.toMatchObject({ name: "AbortError" });
+    else { await moving; total = n; }
+    local = here;
+    remote = there;
+    const links = await open(), done = (await run(links))!;
+    expect(done.state, move + " " + cut + " " + after).toBe("same");
+    expect(links.list(done.here)).toHaveLength(1);
+    expect(await history(done.here, here)).toHaveLength(initial ? 1 : take ? 3 : 2);
+    expect(await history(first.slug)).toHaveLength(keep ? 3 : 2);
+    expect((await api.publishedTitles()).length - before).toBe(take ? 3 : 2);
+    if (take) {
+      expect(await textOf(done.savedHere!)).toContain("Mine");
+      expect(await textOf(done.here)).toContain("Theirs");
+      expect(links.list(done.savedHere!)).toEqual([]);
+    }
+  }
+  await attempt();
+  expect(total).toBeGreaterThan(3);
+  for (let cut = 1; cut <= total; cut++) for (const after of [false, true]) await attempt(cut, after);
+});
+
+it.each(cases)("gets %s with the same files and capabilities", async (_, content, capabilities) => {
+  const first = await publish(content, undefined, capabilities, remote);
+  const link = (await (await open()).firstGet(source(first.slug)))!;
+  expect(await contents(local, link.here)).toEqual(await contents(remote, first.slug));
+});
+
+it("does not retry Keep mine against a server edit made while publishing", async () => {
+  const { links, target, theirs } = await diverge();
+  const paused = api.hold(isPost(artifact(theirs.slug) + "/versions"));
+  const keeping = links.keepMine(target, theirs.versionId);
+  await paused.arrived;
+  const newer = await publish(page("Newer"), theirs, undefined, remote);
+  paused.release();
+  expect(await keeping).toMatchObject({ state: "both-changed", latestThere: newer.versionId });
+  expect(await history(theirs.slug)).toHaveLength(3);
+});
+
+it("throws when the library session ends during Get and settles its lost answer on restart", async () => {
+  const { target, first, other } = await pair();
+  const newest = await publish(page("Changed"), other, undefined, remote);
+  const here = local, ended = new RequestError({ ok: false, reason: "signed-out" }, true);
+  local = async (address, init) => {
+    const response = await here(address, init);
+    if (init?.method === "POST") throw ended;
+    return response;
+  };
+  await expect((await open()).get(target)).rejects.toBe(ended);
+  local = here;
+  const restarted = await open();
+  expect(restarted.list(target.here)[0].notChecked).toBeUndefined();
+  expect(await restarted.get(target)).toMatchObject({ state: "same", pair: { there: newest.versionId } });
+  expect(await history(first.slug, local)).toHaveLength(2);
+});
+
+it("does not adopt a matching independent local edit after a confirmed failure to send", async () => {
+  const { first, target, other } = await pair();
+  await publish(page("Matching"), other, undefined, remote);
+  const here = local, failure = new RequestError({ ok: false, reason: "signed-out" });
+  local = (input, init) => {
+    if (init?.method === "POST") return Promise.reject(failure);
+    return here(input, init);
+  };
+  await expect((await open()).get(target)).rejects.toBe(failure);
+  local = here;
+  await publish(page("Matching"), first);
+  expect(await (await open()).check(target)).toMatchObject({ state: "both-changed" });
+});
+
+it("refuses a second account on the same server artifact without making a second local copy", async () => {
+  const first = await publish(page("Theirs"), undefined, undefined, remote);
+  const links = await open(), from = source(first.slug);
+  const get = links.firstGet(from);
+  const another = links.firstGet({ ...from, accountId: "second" });
+  await get;
+  await expect(another).rejects.toMatchObject({ code: "wrong-account" });
+  expect(await api.publishedTitles()).toHaveLength(2);
+});
+
+it("identifies a local storage refusal and leaves both versions in place", async () => {
+  const { links, first, other, target } = await pair();
+  await publish(page("Updated"), other, undefined, remote);
+  api.refuse(isPost(artifact(first.slug) + "/versions"), 507, { error: "Not enough space" });
+  await expect(links.get(target)).rejects.toMatchObject({ kind: "refused", version: 2, message: "Not enough space" });
+  expect(await history(first.slug, local)).toHaveLength(1);
+  expect(await history(other.slug)).toHaveLength(2);
+});
+
+it.each(["metadata", "versions"])("refuses incomplete server %s without creating an artifact", async missing => {
+  const first = await publish(page("Server"), undefined, undefined, remote);
+  api.refuse(x => x.path === artifact(first.slug) + (missing === "versions" ? "/versions" : ""), 200, {});
+  await expect((await open()).firstGet(source(first.slug))).rejects.toThrow(/missing.*(metadata|versions)/i);
+  expect(await api.publishedTitles()).toHaveLength(1);
+});
