@@ -1,6 +1,6 @@
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { DiscussionFeed } from "@reslope/ui/comments/core/feed";
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
 import { ActivityIndicator, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { ago } from "@/ago";
 import { useData } from "@/data";
@@ -30,7 +30,9 @@ export function Thread({ row: { thread, messages: { items, nextCursor } }, feed,
   const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onTouch, onBox, onScroll, onThing } = useSights(see, items.map(({ id }) => id), Boolean(opened));
   const { openLink } = useData(), spot = spotOf(thread), { resolution } = thread;
   const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), [before] = useState(sent), came = sent !== before && items.some(({ id }) => id === sent);
-  useEffect(() => { if (came) scroll.current?.scrollToEnd(); }, [came, sent]);
+  // Under a picture it stays where it is, also for later.
+  const follow = useEffectEvent(() => { if (!opened) scroll.current?.scrollToEnd(); });
+  useEffect(() => { if (came) follow(); }, [came, sent]);
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
     <View onLayout={onBox} onTouchStart={onTouch} className="flex-1">
