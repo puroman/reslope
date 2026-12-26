@@ -35,7 +35,7 @@ if (recovery) Object.defineProperty(window, "crypto", { value: undefined });
 createRoot(document.getElementById("root")!).render(
   <FixtureLocale locale="en">
     {recovery
-      ? <FeedUpload write={(url, init) => fetch(url, init)} published={() => {}} renderJob={id => <output>{id}</output>}><UploadButton /></FeedUpload>
+      ? <FeedUpload account="curator" write={(url, init) => fetch(url, init)} published={() => {}} renderJob={id => <output>{id}</output>}><UploadButton /></FeedUpload>
       : <Transfer />}
   </FixtureLocale>,
 );

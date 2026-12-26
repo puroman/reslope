@@ -42,11 +42,12 @@ type Question = { content: Picked; version?: NextVersion; overtaken?: boolean };
 
 /** Uploads a new artifact or the next version of one: the choice of a file, the question, the progress and the outcome.
     `published` is only called while this page is still open. */
-export function useUpload({ request, guest, published, renderJob }: {
-  request: typeof fetch; guest?: boolean; published: (slug: string, version?: NextVersion) => void; renderJob?: (versionId: string) => ReactNode;
+export function useUpload({ request, guest, account, published, renderJob }: {
+  request: typeof fetch; guest?: boolean; /** The person signed in. Only new artifacts need it. */ account?: string; published: (slug: string, version?: NextVersion) => void; renderJob?: (versionId: string) => ReactNode;
 }) {
   const { t, path } = useUi();
-  const [uploads] = useState(() => browserUploads(request, t, path("/")));
+  const person = useRef(account);
+  const [uploads] = useState(() => browserUploads(request, t, path("/"), () => person.current));
   const [asking, setAsking] = useState<Question | null>(null);
   const [sending, setSending] = useState<{ resumable: boolean; done: number; total: number; job?: PackageJobStatus } | null>(null);
   const [previous, setPrevious] = useState<{ answer: (show: boolean | null) => void } | null>(null);
@@ -55,6 +56,7 @@ export function useUpload({ request, guest, published, renderJob }: {
   const target = useRef<NextVersion>(undefined), report = useRef<typeof published>(undefined);
   useEffect(() => {
     report.current = published;
+    person.current = account;
     return () => { report.current = undefined; };
   });
   const leave = useUploadLeaveGuard(sending !== null && !sending.job, Boolean(sending?.resumable), t);
