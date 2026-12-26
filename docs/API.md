@@ -28,7 +28,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-access` | With `expected_access=<workspace id>:<audience>` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact only if it goes to that workspace and opens to that audience. For a new version, there and at `POST /api/v1/artifacts/<slug>/versions`, `expected_access=<audience>` names who can open the artifact now. It excludes `visibility`. Otherwise they answer 409 with `access_changed`, and a package that already waits in the background fails with it |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
-| `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. A server without this name only has the old ones |
+| `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 | `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
@@ -71,7 +71,8 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 - If a request has both names with different values, the answer is `400` with `two_names`.
 - `siteId` in the `scope`, `space` or `discussion` of a comment has no second name yet, because released apps refuse a scope with another field.
-- Values such as `"audience": "tenant"` and the addresses under `/api/v1/tenants` are the same as before.
+- `/api/v1/tenants…`, `/api/v1/admin/tenants/availability` and `/api/v1/admin/users/<id>/tenant` still work, and answer with a `Link` header that names the new address.
+- Values such as `"audience": "tenant"` are the same as before.
 
 ### Say which account a request is for
 
@@ -271,12 +272,12 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 
 | Address | What it does |
 | --- | --- |
-| `GET, POST /api/v1/tenants` | Your workspaces; create one |
-| `GET, PATCH /api/v1/tenants/<tenantId>` | One workspace |
-| `GET /api/v1/tenants/<tenantId>/artifacts` | [Find an artifact in it](#find-an-artifact-in-a-workspace) |
-| `GET, PUT /api/v1/tenants/<tenantId>/members` | Its members |
-| `GET, PUT /api/v1/tenants/<tenantId>/sharing-defaults` | [Set workspace sharing defaults](#set-workspace-sharing-defaults) |
-| `GET, PUT /api/v1/tenants/<tenantId>/viewer-access` | Whether viewers may edit by default |
+| `GET, POST /api/v1/workspaces` | Your workspaces; create one |
+| `GET, PATCH /api/v1/workspaces/<workspaceId>` | One workspace |
+| `GET /api/v1/workspaces/<workspaceId>/artifacts` | [Find an artifact in it](#find-an-artifact-in-a-workspace) |
+| `GET, PUT /api/v1/workspaces/<workspaceId>/members` | Its members |
+| `GET, PUT /api/v1/workspaces/<workspaceId>/sharing-defaults` | [Set workspace sharing defaults](#set-workspace-sharing-defaults) |
+| `GET, PUT /api/v1/workspaces/<workspaceId>/viewer-access` | Whether viewers may edit by default |
 | `GET, POST /api/v1/authorization/bindings` | Roles given on a resource |
 | `PATCH, DELETE /api/v1/authorization/bindings/<id>` | Change or remove one |
 | `GET /api/v1/authorization/effective` | What you can do, and why |
@@ -295,12 +296,12 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET, POST /api/v1/admin/preview-key` | [Check or rotate the preview key](#rotate-the-preview-key) |
 | `GET, PUT /api/v1/admin/settings` | [Read live settings](#read-live-settings) or [change them](#change-live-settings) |
 | `GET, POST, DELETE /api/v1/admin/tag-groups` | [List or remove tag groups](#list-or-remove-tag-groups) or [save one](#save-a-tag-group) |
-| `GET /api/v1/admin/tenants/availability` | [Check a workspace slug](#check-a-workspace-slug) |
+| `GET /api/v1/admin/workspaces/availability` | [Check a workspace slug](#check-a-workspace-slug) |
 | `GET /api/v1/admin/overview` | [The state of the server](#administer-a-server) |
 | `GET /api/v1/admin/log` | What administrators did |
 | `GET /api/v1/admin/users` | Find accounts |
 | `PATCH /api/v1/admin/users/<id>` | Disable or enable an account |
-| `PATCH /api/v1/admin/users/<id>/tenant` | Set somebody's default workspace |
+| `PATCH /api/v1/admin/users/<id>/workspace` | Set somebody's default workspace |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>` | Take any artifact down, bring it back or delete it |
 | `GET /api/v1/admin/artifacts/<slug>/download` | Download any artifact, with a reason |
 | `GET /api/v1/admin/artifacts/<slug>/versions` | List its versions, with a reason |
@@ -314,7 +315,7 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 
 ## Find an artifact in a workspace
 
-`GET /api/v1/tenants/<tenantId>/artifacts` is for administrators of the workspace or of the server. It also lists private artifacts and those taken down, but not deleted ones. Finding one does not open it.
+`GET /api/v1/workspaces/<workspaceId>/artifacts` is for administrators of the workspace or of the server. It also lists private artifacts and those taken down, but not deleted ones. Finding one does not open it.
 
 - `q`: part of the title or the slug, up to 100 characters. Without it you get all
 - `cursor`: the `nextCursor` of the last answer
@@ -339,8 +340,8 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 | Scope | Opens | Role |
 | --- | --- | --- |
 | `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
-| `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
-| `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
+| `workspaces` | `GET, PATCH /workspaces/<workspaceId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
+| `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /workspaces`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
 | `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `versions`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` and `versions` also of the workspace that the artifact is in |
 
 All addresses start with `/api/v1`.
@@ -376,7 +377,7 @@ These operations use addresses under `/api/v1/admin/`. Reads return the current 
 
 A changed default workspace is the action `user.default_tenant.change`, and its reason names the old and the new workspace. Servers up to 0.3.3 record it only with the workspace.
 
-Other changes of a workspace are here if the person could make them only because they administer the server, or if the operator token was used: `tenant.create`, `tenant.update` (name, disabled), `authorization.grant` and `authorization.revoke` (roles on the workspace), `sharing.defaults` and `sharing.viewer-access`. For `tenant.member.change` the target is the person. What an administrator of the workspace changes stays in its own record, at `GET /api/v1/tenants/<id>`. Servers up to 0.3.8 record all of these only there.
+Other changes of a workspace are here if the person could make them only because they administer the server, or if the operator token was used: `tenant.create`, `tenant.update` (name, disabled), `authorization.grant` and `authorization.revoke` (roles on the workspace), `sharing.defaults` and `sharing.viewer-access`. For `tenant.member.change` the target is the person. What an administrator of the workspace changes stays in its own record, at `GET /api/v1/workspaces/<id>`. Servers up to 0.3.8 record all of these only there.
 
 **Accounts.** `GET /api/v1/admin/users` answers with `users` and `total`, the number of all that match. Behind the last page `total` is 0. Its parameters:
 
@@ -390,7 +391,7 @@ An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin` (the ver
 
 **Disable or enable.** `PATCH /api/v1/admin/users/<id>` takes `{"disabled": true, "reason": "Left the company"}`. The reason has up to 500 characters. It is required to disable, and the person sees it when they try to sign in. Disabling ends their sessions, tokens and connected apps for good. The answer is `user` with `id`, `disabledAt` and `disabledReason`.
 
-**Default workspace.** `PATCH /api/v1/admin/users/<id>/tenant` takes `{"tenantId": "<workspace id>"}` and no other field. The account joins the workspace if it is not a member. The answer has `tenantId` and `membershipAdded`. Repeating it changes nothing.
+**Default workspace.** `PATCH /api/v1/admin/users/<id>/workspace` takes `{"tenantId": "<workspace id>"}` and no other field. The account joins the workspace if it is not a member. The answer has `tenantId` and `membershipAdded`. Repeating it changes nothing.
 
 **Any artifact.** If the answer is a success, the change is in the log with its reason. The artifact's owner can see both, but not who did it. A reason has up to 500 characters.
 
@@ -504,7 +505,7 @@ Send a string of 1 to 100 characters or get 400. A stale revision, including a r
 
 ### Check a workspace slug
 
-`GET /api/v1/admin/tenants/availability?slug=maps` checks without reserving. Someone else can take the slug between calls. Use 2 to 63 ASCII letters, digits or hyphens, starting with a letter. Invalid or reserved names (`init`, `anonymous`) give 400.
+`GET /api/v1/admin/workspaces/availability?slug=maps` checks without reserving. Someone else can take the slug between calls. Use 2 to 63 ASCII letters, digits or hyphens, starting with a letter. Invalid or reserved names (`init`, `anonymous`) give 400.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -1024,7 +1025,7 @@ Each `policy`, `tenantPolicy`, `before` and `after` below has these fields.
 
 ### Set workspace sharing defaults
 
-`GET /api/v1/tenants/<tenantId>/sharing-defaults` shows the starting policy for new artifacts. `PUT` takes a [sharing policy](#sharing-policy) directly, for example `{"audience":"tenant","comments":false}`. Passcodes and null give 400. A repeat saves the policy again and records another change. Personal defaults still take precedence.
+`GET /api/v1/workspaces/<workspaceId>/sharing-defaults` shows the starting policy for new artifacts. `PUT` takes a [sharing policy](#sharing-policy) directly, for example `{"audience":"tenant","comments":false}`. Passcodes and null give 400. A repeat saves the policy again and records another change. Personal defaults still take precedence.
 
 Sign in as a workspace administrator (personal token scope `workspaces`) or server administrator (`admin`). App tokens and the operator token are refused. A browser change needs the server's `Origin`. Expect 401 without a sign-in, 403 without the role, scope or correct origin, and 404 for an unknown workspace you may look up.
 

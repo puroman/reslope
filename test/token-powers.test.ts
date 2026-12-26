@@ -48,26 +48,26 @@ async function appToken({ id: userId }: Member, scope: string): Promise<Headers>
 const opened = {
   "sign-ins": ["GET /api/v1/me/tokens", "DELETE /api/v1/me/tokens/:id", "GET /api/v1/me/connections", "DELETE /api/v1/me/connections/:id",
     "DELETE /api/v1/artifacts/:slug/connectors/:name/secret"],
-  workspaces: ["GET /api/v1/tenants/:tenantId", "PATCH /api/v1/tenants/:tenantId", "GET /api/v1/tenants/:tenantId/artifacts", "GET /api/v1/tenants/:tenantId/members", "PUT /api/v1/tenants/:tenantId/members",
-    "GET /api/v1/tenants/:tenantId/sharing-defaults", "PUT /api/v1/tenants/:tenantId/sharing-defaults",
-    "GET /api/v1/tenants/:tenantId/viewer-access", "PUT /api/v1/tenants/:tenantId/viewer-access",
+  workspaces: ["GET /api/v1/workspaces/:workspaceId", "PATCH /api/v1/workspaces/:workspaceId", "GET /api/v1/workspaces/:workspaceId/artifacts", "GET /api/v1/workspaces/:workspaceId/members", "PUT /api/v1/workspaces/:workspaceId/members",
+    "GET /api/v1/workspaces/:workspaceId/sharing-defaults", "PUT /api/v1/workspaces/:workspaceId/sharing-defaults",
+    "GET /api/v1/workspaces/:workspaceId/viewer-access", "PUT /api/v1/workspaces/:workspaceId/viewer-access",
     "GET /api/v1/authorization/bindings?", "POST /api/v1/authorization/bindings?", "PATCH /api/v1/authorization/bindings/:id?", "DELETE /api/v1/authorization/bindings/:id?",
     "GET /api/v1/authorization/roles?", "GET /api/v1/authorization/subjects?", "GET /api/v1/authorization/resources?"],
   admin: ["GET /api/v1/admin/log", "POST /api/v1/admin/maintenance", "GET /api/v1/admin/overview", "GET /api/v1/admin/preview-key", "POST /api/v1/admin/preview-key",
     "POST /api/v1/admin/reconcile", "GET /api/v1/admin/settings", "PUT /api/v1/admin/settings", "GET /api/v1/admin/artifacts", "PATCH /api/v1/admin/artifacts/:slug",
     "DELETE /api/v1/admin/artifacts/:slug", "POST /api/v1/admin/artifacts/:slug/owner", "GET /api/v1/admin/tag-groups", "POST /api/v1/admin/tag-groups",
-    "DELETE /api/v1/admin/tag-groups", "GET /api/v1/admin/tenants/availability", "GET /api/v1/admin/users", "PATCH /api/v1/admin/users/:id",
-    "PATCH /api/v1/admin/users/:id/tenant", "POST /api/v1/tenants"],
+    "DELETE /api/v1/admin/tag-groups", "GET /api/v1/admin/workspaces/availability", "GET /api/v1/admin/users", "PATCH /api/v1/admin/users/:id",
+    "PATCH /api/v1/admin/users/:id/workspace", "POST /api/v1/workspaces"],
   artifacts: ["GET /download", "GET /versions", "GET /sharing", "PUT /sharing", "GET /main-sharing", "PUT /main-sharing", "GET /shares", "POST /shares", "PATCH /shares/:shareId", "DELETE /shares/:shareId", "POST /shares/:shareId/grants", "DELETE /shares/:shareId/grants", "GET /bindings", "POST /bindings", "PATCH /bindings/:id", "DELETE /bindings/:id"]
     .map(name => name.replace(" ", " /api/v1/admin/artifacts/:slug")),
 };
 /** Open to every token, and `admin` shows more: every workspace, and that its person administers the server. */
-const fuller = ["GET /api/v1/tenants", "GET /api/v1/auth/me"];
+const fuller = ["GET /api/v1/workspaces", "GET /api/v1/auth/me"];
 
 /** Read before the role is checked, so an empty body would hide the answer. */
 const full: Record<string, unknown> = {
-  "PUT /api/v1/tenants/:tenantId/sharing-defaults": { audience: "private", comments: true },
-  "PUT /api/v1/tenants/:tenantId/viewer-access": { viewerAccess: "inherit" },
+  "PUT /api/v1/workspaces/:workspaceId/sharing-defaults": { audience: "private", comments: true },
+  "PUT /api/v1/workspaces/:workspaceId/viewer-access": { viewerAccess: "inherit" },
 };
 interface Call { name: string; method: string; path: string; data?: unknown }
 /** Every address once, with little enough that it changes nothing, and those that ask about a resource also about a workspace. */

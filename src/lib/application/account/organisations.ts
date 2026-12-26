@@ -14,7 +14,7 @@ import { changeTenantMember, requireTenantManager, serverManager } from "@/lib/r
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { auditor } from "@/lib/token-powers";
 
-type Route<Key extends string = "tenantId"> = { params: Promise<Record<Key, string>> };
+type Route<Key extends string = "workspaceId"> = { params: Promise<Record<Key, string>> };
 function endpoint<Args extends unknown[]>(run: (request: Request, ...args: Args) => Promise<unknown>, status = 200) {
   return async (request: Request, ...args: Args) => {
     try {
@@ -71,7 +71,7 @@ export const assign = endpoint(async (request, route: Route<"id">) => {
 
 function managed(read: (id: string, request: Request) => Promise<unknown>) {
   return endpoint(async (request, route: Route) => {
-    const { tenantId } = await route.params;
+    const { workspaceId: tenantId } = await route.params;
     await requireTenantManager(request, tenantId);
     return read(tenantId, request);
   });
@@ -89,7 +89,7 @@ function requireOrigin(request: Request) {
 
 export const edit = endpoint(async (request, route: Route) => {
   requireOrigin(request);
-  const { tenantId } = await route.params;
+  const { workspaceId: tenantId } = await route.params;
   const session = await requireTenantManager(request, tenantId);
   const edit = z.strictObject({
     name: z.string().optional(), disabled: z.boolean().optional(), id: z.unknown().optional(), slug: z.unknown().optional(),
@@ -108,7 +108,7 @@ export const edit = endpoint(async (request, route: Route) => {
 
 export const changeMember = endpoint(async (request, route: Route) => {
   requireOrigin(request);
-  const { tenantId } = await route.params;
+  const { workspaceId: tenantId } = await route.params;
   const input = await request.json() ?? {};
   await requireTenantManager(request, tenantId);
   const byEmail = typeof input.email === "string";

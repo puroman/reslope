@@ -148,7 +148,7 @@ it("shows the attributed declaration change in the workspace audit and rolls bac
     headers: { cookie: ownerSession.cookie.split(";")[0], origin, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const tenantContext = { params: Promise.resolve({ tenantId: "init" }) };
+  const tenantContext = { params: Promise.resolve({ workspaceId: "init" }) };
   const workspace = (cookie: string) => tenantDetails(new Request(origin + "/api/v1/tenants/init", {
     headers: { cookie: cookie.split(";")[0] },
   }), tenantContext);
