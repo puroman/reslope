@@ -791,6 +791,66 @@ describe("a new comment", () => {
     }
   });
 
+  it("keeps its new wording after the first one was in the field again", async () => {
+    let first: Awaited<ReturnType<Create>> | undefined;
+    const sample = sampleComments(), { server } = creating(async (_, ...given) => {
+      if (first) return first;
+      first = await sample.create(...given);
+      throw new Error("No answer");
+    }, { ...sample, async send() { throw new Error("No route"); } });
+    await open(server);
+    for (const text of ["Friday", "Friday at noon"]) {
+      await type(text);
+      await press(button("Send"));
+    }
+    // It is written to the phone a moment after each change.
+    for (const [text, kept] of [["Friday", []], ["Friday at six", ["create Friday at six"]]] as const) {
+      await type(text);
+      await settle(270);
+      assert.deepEqual(drafts(server), kept);
+    }
+    await leave();
+    await open(server);
+    assert.equal(field()!.value, "Friday at six");
+  });
+
+  it("is not taken away by the late answer to another one with the same words", async () => {
+    let first: Awaited<ReturnType<Create>> | undefined;
+    const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>(), { server } = creating(async (_, ...given) => {
+      if (first) return first;
+      first = await sample.create(...given);
+      throw new Error("No answer");
+    }, { ...sample, async send(...given) { await promise; return sample.send(...given); } });
+    await open(server);
+    for (const text of ["Friday", "Friday at noon"]) {
+      await type(text);
+      await press(button("Send"));
+    }
+    await leave();
+    await open(server, "v5");
+    for (const text of ["", "Friday at noon"]) await type(text);
+    await leave();
+    await act(async () => resolve());
+    await settle();
+    assert.deepEqual(drafts(server), ["create Friday at noon"]);
+  });
+
+  it("is sent also if the phone has no space for its new wording", async () => {
+    let first: Awaited<ReturnType<Create>> | undefined;
+    const sample = sampleComments(), { server } = creating(async (_, ...given) => {
+      if (first) return first;
+      first = await sample.create(...given);
+      throw new Error("No answer");
+    }, { ...sample, drafts: () => ({ read: () => [], write() { throw new Error("No space left"); } }) });
+    await open(server);
+    for (const text of ["Friday", "Friday at noon"]) {
+      await type(text);
+      await press(button("Send"));
+    }
+    assert.deepEqual([field()!.value, sheet().includes("Not sent")], ["", false]);
+    assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Friday at noon"]);
+  });
+
   it("does not come back if its new wording arrived after the artifact was left, which takes nothing else away", async () => {
     for (const [next, kept] of [[[], []], [["Ship it on Monday"], ["create Ship it on Monday"]], [["", "Another one"], ["create Another one"]]]) {
       let first: Awaited<ReturnType<Create>> | undefined;
@@ -937,6 +997,28 @@ describe("a new comment", () => {
       assert.match(sheet(), /more\/a\.html/);
       await asks();
       assert.equal(button(whole), undefined);
+    });
+
+    it("shows the file beside the words of the place if the artifact does not open with it", async () => {
+      await open(creating().server);
+      const long = { ...chart, quote: { exact: "Net revenue ".repeat(40) } };
+      for (const [target, file, shown] of [[chart, "index.html", false], [chart, "a.html", true], [chart, "b.html", true], [long, "a.html", true], [undefined, "b.html", true]] as const) {
+        await asks(target as typeof chart, file);
+        assert.equal(sheet().includes(file), shown);
+      }
+    });
+
+    it("stays about the whole artifact once the person has said so, also after the artifact was left", async () => {
+      const { server, sent } = creating();
+      await open(server);
+      await asks(chart);
+      await type("Moved");
+      await press(button(whole));
+      await leave();
+      await open(server);
+      assert.deepEqual([field()!.value, button(whole)], ["Moved", undefined]);
+      await send();
+      assert.deepEqual(about(sent), ["Moved: document in index.html"]);
     });
 
     it("waits for the server to say whether the person may write, and gives them no field if not", async () => {
