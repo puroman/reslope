@@ -49,6 +49,10 @@ function button(name: string) {
   return match;
 }
 const click = (name: string) => act(async () => button(name).click());
+/** The account menu lies outside of the header. */
+const accountMenu = () => document.querySelector<HTMLElement>(".auth-menu");
+const entry = (name: string) => [...accountMenu()!.querySelectorAll<HTMLElement>("[role=menuitem]")].find(el => el.textContent === name)!;
+const press = (name: string) => act(async () => entry(name).click());
 
 it("reserves the avatar during a check unless home can already offer sign-in", async () => {
   const account = { ...guest, loading: true };
@@ -71,24 +75,21 @@ it("offers a local owner the menu without sign-out or another account", async ()
   expect(host.querySelector("a,button")).toBeNull();
   await menu({ configured: false, account: { ...member, oidcEnabled: false, localOwner: true } });
   await click("Sam");
-  expect(host.querySelector('a[href="/account"]')).not.toBeNull();
-  expect(host.textContent).not.toMatch(/Sign out|Switch account/);
+  expect(entry("Settings").getAttribute("href")).toBe("/account");
+  expect(accountMenu()!.textContent).not.toMatch(/Sign out|Switch account/);
 });
 
 it("has the same menu for an administrator, and returns focus on Escape", async () => {
   await menu();
   await click("Sam");
-  const links = () => [...host.querySelectorAll("a")].map(link => link.getAttribute("href"));
-  expect(links()).toEqual(["/account"]);
-  expect(host.textContent).toContain(user.email);
+  const lines = () => [...accountMenu()!.querySelectorAll("[role=menuitem]")].map(line => line.textContent);
+  expect(lines()).toEqual(["Settings", "Switch account", "Sign out"]);
+  expect(accountMenu()!.textContent).toContain(user.email);
   await menu({ account: { ...member, isAdmin: true } });
-  expect(links()).toEqual(["/account"]);
-  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+  expect(lines()).toEqual(["Settings", "Switch account", "Sign out"]);
+  await act(async () => { entry("Settings").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(document.activeElement).toBe(button("Sam"));
-  expect(host.querySelector("[role=menu]")).toBeNull();
-  await click("Sam");
-  await act(async () => { document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
-  expect(host.querySelector("[role=menu]")).toBeNull();
+  expect(button("Sam").getAttribute("aria-expanded")).toBe("false");
 });
 
 it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes and permits retry on failure", async action => {
@@ -98,15 +99,15 @@ it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes a
   const loginHref = vi.fn(() => "/team/login?switch_account=1");
   await menu({ loginHref, logoutAuth });
   await click("Sam");
-  await click(action);
+  await press(action);
   if (action === "Switch account") expect(loginHref).toHaveBeenCalledWith(undefined, true);
   else expect(loginHref).not.toHaveBeenCalled();
-  expect(button("Sign out").disabled && button("Switch account").disabled).toBe(true);
-  await click(action);
+  expect(["Sign out", "Switch account"].every(name => entry(name).ariaDisabled === "true")).toBe(true);
+  await press(action);
   expect(logoutAuth).toHaveBeenCalledOnce();
   await act(async () => fail());
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("Could not sign out");
-  expect(button("Sign out").disabled || button("Switch account").disabled).toBe(false);
+  expect(accountMenu()!.querySelector("[role=alert]")?.textContent).toContain("Could not sign out");
+  expect(["Sign out", "Switch account"].some(name => entry(name).ariaDisabled === "true")).toBe(false);
 });
 
 it("signs out before it goes to the login for another account", async () => {
@@ -114,7 +115,7 @@ it("signs out before it goes to the login for another account", async () => {
   const logoutAuth = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
   await menu({ loginHref: (_returnTo, switching) => switching ? "#login-as-another" : "#login", logoutAuth });
   await click("Sam");
-  await click("Switch account");
+  await press("Switch account");
   expect(logoutAuth).toHaveBeenCalledOnce();
   expect(window.location.hash).toBe("");
   await act(async () => done());
@@ -124,7 +125,7 @@ it("signs out before it goes to the login for another account", async () => {
 
 type Answer = { status?: number; body: unknown } | "none";
 const workspace = { id: "studio", name: "Studio", disabledAt: null };
-const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };
+const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true, revision: "one" };
 const nothing: Record<string, Answer> = {
   "/uploads/jobs": { body: { jobs: [] } }, "/me/adopt": { body: { sites: [] } },
   "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace] } },
@@ -222,13 +223,13 @@ const choose = (value: string) => act(async () => {
 it("saves who can open new artifacts at once, and shows no old value after a failure", async () => {
   const { calls, change } = await settings();
   expect(host.textContent).toContain("Workspace default: ");
-  change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
+  change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false, revision: "two" } } });
   await choose("private");
-  expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true } }]]);
+  expect(calls).toEqual([["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: { audience: "private", comments: true }, expectedRevision: "one" }]]);
   expect(host.textContent).toContain("Only you and administrators.");
-  change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
+  change({ "PUT /me/sharing/preferences": refused, "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false, revision: "two" } } });
   await choose("inherit");
-  expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null }]);
+  expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null, expectedRevision: "two" }]);
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save");
   change({ "/me/sharing/preferences": refused });
   await choose("private");
@@ -263,6 +264,18 @@ it.each([
   expect(calls).toEqual([]);
   expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("changed somewhere else");
   expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe(own.body.inherited ? "inherit" : own.body.policy.audience);
+});
+
+it("saves nothing once a shared library decides, or when the default changed just before it was saved", async () => {
+  const { calls, change } = await settings();
+  change({ "PUT /me/sharing/preferences": { status: 409, body: {} } });
+  await choose("private");
+  expect(calls).toHaveLength(1);
+  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("changed somewhere else");
+  change({ "/me/sharing/scopes": { body: { enabled: true, policy: { audience: "anyone", comments: true } } } });
+  await choose("private");
+  expect(calls).toHaveLength(1);
+  expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/changed somewhere else.*Your shared library decides this.*Anyone with the link/);
 });
 
 it("offers no choice while a shared library decides, and says when a shared folder does", async () => {

@@ -66,10 +66,10 @@ function CommentLinks() {
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
-const report = (version?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" version={version} onBack={() => {}} onLeave={() => {}} />;
+const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onBack={() => {}} onLeave={() => {}} />;
 const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
-const preview = (url: string): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
+const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
 
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
@@ -146,6 +146,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-missing": unopened("missing"),
   "reader-unreachable": unopened("unreachable"),
   "reader-problem": unopened("problem"),
+  "reader-no-pages": { screen: report(undefined, "document"), data: preview(served, ["downloads"]) },
+  "reader-no-live-data": { screen: artifact, data: preview(served, ["db", "preview-frame"]) },
   "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "comments-list": { screen: <Reader state="comments-list" /> },

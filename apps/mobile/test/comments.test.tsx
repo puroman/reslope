@@ -162,7 +162,7 @@ describe("the comments on a server", () => {
 
   it("say why there is no answer", async () => {
     const why = () => server.list({ everyDiscussion: false, query: {} }).then(() => "an answer", (error: { status?: number }) => error.status);
-    for (status of [401, 403, 404, 500]) assert.equal(await why(), status);
+    for (status of [401, 403, 404, 500, 429]) assert.equal(await why(), status);
     status = 200;
     for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), 502);
     phone.fetch = async () => { throw new TypeError("No route"); };
@@ -464,15 +464,19 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
-  it("go at once with a 401 to a resolve, also while the app is away, unless the artifact was left", async () => {
-    for (const [status, end, now] of [[401, "stay", { canRead: false }], [401, "away", { canRead: false }], [401, "leave", {}], [403, "stay", undefined], [403, "away", undefined]] as const) {
+  it("go at once with a 401 to a resolve or a reply, also while the app is away, unless the artifact was left", async () => {
+    for (const what of ["setStatus", "send"]) for (const [status, end, now] of [[401, "stay", { canRead: false }], [401, "away", { canRead: false }], [401, "leave", {}], [403, "stay", undefined], [403, "away", undefined]] as const) {
       const { promise, reject } = Promise.withResolvers<never>(), offline = new Error("No route");
-      open({ ...sampleComments(), setStatus: () => promise });
+      open({ ...sampleComments(), [what]: () => promise });
       await pass(0);
       comments.look(true);
       await pass(0);
-      const list = comments.now().open!;
-      void comments.end(list, list.getState().rows[1]!, true);
+      const list = comments.now().open!, thread = list.getState().rows[1]!;
+      if (what === "send") {
+        comments.choose(list, thread);
+        comments.now().composer!.type("Yes");
+        void comments.send();
+      } else void comments.end(list, thread, true);
       if (end === "away") show("hidden");
       if (end === "leave") leave();
       fails = { access: offline, list: offline, unread: offline };
