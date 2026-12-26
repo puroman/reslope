@@ -1,12 +1,11 @@
-import type { pageOfMine } from "../db-sites";
-import { encodeListingCursor, leanListingRow, trimToListingBudget } from "../listing-page";
-import type { SiteSummary } from "../types";
+import { encodeListingCursor, leanListingRow, trimToListingBudget, type ListableRow } from "../listing-page";
 
-export async function mine(page: Awaited<ReturnType<typeof pageOfMine>>, decorate: (items: SiteSummary[]) => Promise<SiteSummary[]>) {
+type Page<T> = { rows: T[]; owned: Set<string>; total: number; hasMore: boolean };
+export async function mine<T extends ListableRow>(page: Page<T>, decorate: (items: T[]) => Promise<T[]>) {
   const items = await decorate(page.rows);
-  function response(rows: SiteSummary[], hasMore = true) {
+  function response(rows: T[], hasMore = true) {
     const next = hasMore && rows.length ? encodeListingCursor(rows[rows.length - 1]) : null;
-    const group = (owner: boolean) => rows.filter(row => page.owned.has(row.slug) === owner).map(row => leanListingRow({ ...row }));
+    const group = (owner: boolean) => rows.filter(row => page.owned.has(row.slug) === owner).map(row => leanListingRow({ ...row } as Record<string, unknown>));
     return { scope: "mine", owned: group(true), collaborating: group(false), total: page.total, hasMore, nextCursor: next, next };
   }
   const kept = trimToListingBudget(items, response);
