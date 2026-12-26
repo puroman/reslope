@@ -62,7 +62,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
             if (!mayType) return;
             composer.type(next);
             // What follows an erased text is one of its own, about the version on the screen.
-            if (target.kind !== "reply" && body.trim() && !next.trim()) void comments.decide(composer, false);
+            if (body.trim() && !next.trim()) void comments.decide(composer, false);
           }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
           className="max-h-35 flex-1 p-0 text-[16px] text-foreground" />
         <Pressable accessibilityRole="button" accessibilityLabel={t("Send")} aria-busy={sending} disabled={!maySend} onPress={() => void comments.send(composer)} className={`mx-1 -my-2 size-11 items-center justify-center rounded-full active:opacity-80 ${maySend ? "bg-foreground" : "ios:bg-bg-active"}`}>

@@ -158,7 +158,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     // And what this one has only read is not written back: it may have been sent since.
     const wording = (own: Draft[]) => JSON.stringify(own.map(({ kind, body, mentions, requestId }) => [kind, body, mentions, requestId]));
     const isOwn = (each: Draft) => each.threadId === threadId;
-    let last = "", asked = "";
+    let last = "";
     const store = {
       read() {
         const own = drafts.read().filter(isOwn);
@@ -169,20 +169,19 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
         if (wording(own) === last) return;
         // A new comment whose answer was lost goes on as a new wording in the thread that it began. It is kept as the request that it was, and
         // so it is never taken for a reply in that thread. Asked again, the server says that it has the comment.
-        const all = drafts.read(), begun = all.find(each => isOwn(each) && each.requestId === asked);
-        // After another visit the person may write something else there.
-        if (!begun && !own.every(isOwn)) return;
+        const all = drafts.read(), begun = all.find(isOwn);
+        // In a later visit the person may have changed it.
+        if (!own.every(isOwn) && !(begun && isHere())) return;
         drafts.write([...all.filter(each => !isOwn(each)), ...own.map(each => isOwn(each) ? each : { ...begun!, body: each.body, mentions: each.mentions, updatedAt: each.updatedAt })]);
         last = wording(own);
       },
     };
     const composer: Composer = createComposer({ clock, newId: randomUUID, store, outbox: {
       async send(target, text, id) {
-        if (target.kind === "create") asked = id;
         const no = refused(isSignedOut, isHere), thread = target.kind === "create" ? await server.create(target, text, id).catch(no) : target.thread;
         const message = target.kind === "create" ? thread.messages.items[0]! : await server.send(target, text, id).catch(no);
-        // If the artifact was left meanwhile, the composer does not find the request that was kept.
-        if (target.kind === "edit" && !threadId) drafts.write(drafts.read().filter(each => each.requestId !== asked || each.body.trim() !== text.body));
+        // If the artifact was left meanwhile, the composer does not find it by itself.
+        if (target.kind === "edit" && !threadId) drafts.write(drafts.read().filter(each => !isOwn(each) || each.body.trim() !== text.body));
         if (isHere()) set({ ...discussion, sent: message.id });
         return { thread, message };
       },
@@ -224,7 +223,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   async function send(composer: Composer) {
     const { open, resolved } = discussion, list = resolved?.getState().selected ? resolved : open, sight = looking;
     if (!list || list.getState().busy) return;
-    const id = composer === discussion.fresh ? undefined : chosen()?.thread.id, isHere = () => discussion.canRead && looking === sight;
+    const id = chosen()?.thread.id, isHere = () => discussion.canRead && looking === sight;
     let failed = false;
     set({ ...discussion, unsent: tried(composer), said: undefined });
     await list.occupy(async () => {
@@ -250,7 +249,6 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       return send(composer);
     }
     composer.discard();
-    set({ ...discussion, unsent: tried(composer) });
     aim();
   }
 

@@ -771,7 +771,7 @@ describe("a new comment", () => {
   });
 
   it("does not come back if its new wording arrived after the artifact was left, which takes nothing else away", async () => {
-    for (const other of [undefined, "Another one"]) {
+    for (const [next, kept] of [[[], []], [["Ship it on Monday"], ["create Ship it on Monday"]], [["", "Another one"], ["create Another one"]]]) {
       let first: Awaited<ReturnType<Create>> | undefined;
       const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
       const { server } = creating(async (_, ...given) => {
@@ -784,22 +784,24 @@ describe("a new comment", () => {
       await press(button("Send"));
       await type("Ship it on Friday");
       await press(button("Send"));
+      await press(row("Priya Nair"));
+      await type("Ship it on Friday");
       await leave();
-      if (other) {
-        await open(server);
-        await type("");
-        await type(other);
-        await leave();
-      }
+      await open(server);
+      for (const text of next!) await type(text);
+      await leave();
       await act(async () => resolve());
       await settle();
-      assert.deepEqual(drafts(server), other ? [`create ${other}`] : []);
+      assert.deepEqual(drafts(server).sort(), [...kept!, "reply Ship it on Friday"]);
       assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Ship it on Friday"]);
     }
   });
 
-  it("still says why it was not sent after a reply went out", async () => {
-    await open(creating(async () => { throw refusal(429); }).server);
+  it("still says why it was not sent after a reply went out, until it is on its way again", async () => {
+    let answer: () => ReturnType<Create> = async () => { throw refusal(429); };
+    await open(creating(() => answer()).server);
+    await type(" ");
+    assert.equal(field()!.value, " ");
     await type("Ship it");
     await press(button("Send"));
     await press(row("Priya Nair"));
@@ -809,6 +811,19 @@ describe("a new comment", () => {
     await press(button("Back to comments"));
     assert.equal(field()!.value, "Ship it");
     assert.match(sheet(), /Not sent\. Try again\./);
+    answer = () => new Promise(() => {});
+    await press(button("Send"));
+    assert.doesNotMatch(sheet(), /Not sent/);
+  });
+
+  it("is not said to be sent if the comments do not load after a no", async () => {
+    let offline = false;
+    const { server, sample } = creating(async () => { offline = true; throw refusal(403); });
+    await open({ ...server, async list(...asked) { if (offline) throw new Error("No route"); return sample.list(...asked); } });
+    await type("Ship it");
+    await press(button("Send"));
+    assert.match(sheet(), /Not sent/);
+    assert.doesNotMatch(sheet(), /was sent/);
   });
 
   it("goes out below the list after the open thread is gone", async () => {
