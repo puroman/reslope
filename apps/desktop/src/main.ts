@@ -11,7 +11,7 @@ import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
-import { createLinks } from "./links";
+import { createLinks, type Link } from "./links";
 import { createMoves } from "./links/moves";
 import { listen } from "./listener";
 import { spaceOf } from "./local/space";
@@ -256,9 +256,10 @@ async function start() {
       if (address) clipboard.writeText(address);
     },
     stopSignIn: async () => stopSignIn(),
-    move: async (act, value) => {
+    move: async (act, value, state) => {
       switch (act) {
-        case "send": return moves?.send(value || undefined);
+        case "new":
+        case "send": return moves?.send(act, state as Link["state"] || undefined, value || undefined);
         case "stop": return moves?.stop();
         case "compare": return moves?.compare();
         case "pick": return moves?.pick(value ? Number(value) : undefined);
@@ -503,7 +504,7 @@ async function start() {
   /** The library on this computer has started, stopped or come a step further. */
   async function hereChanged() {
     if (hereRuns()) moves?.start();
-    else moves?.close();
+    else moves?.libraryStopped();
     if (hereRuns()) {
       // The page can have found out that nothing answers, or that its session is lost.
       if (!["loading", undefined].includes(troubles.get(here))) void views.get(here)?.retry();

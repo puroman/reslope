@@ -113,11 +113,11 @@ export interface Calls {
   copyAddress(): Promise<void>;
   /** Ends the sign-in on the screen. Nothing listens for the browser any more. */
   stopSignIn(): Promise<void>;
-  /** Presses in the window about Get and Send. `value` is the account for "send" or the row for "pick", and otherwise empty. */
-  move(act: Act, value: string): Promise<void>;
+  /** Presses in the window about Get and Send. `value` is the account for "new" or the row for "pick", and otherwise empty. `state` is the one that the button of a Send was drawn for. */
+  move(act: Act, value: string, state: string): Promise<void>;
 }
 
-const acts = ["send", "stop", "compare", "pick", "split", "open", "file", "close"] as const;
+const acts = ["new", "send", "stop", "compare", "pick", "split", "open", "file", "close"] as const;
 export type Act = typeof acts[number];
 
 export interface Bridge extends Calls {
@@ -135,7 +135,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
-  move: [value => acts.includes(value as Act), id],
+  move: [value => acts.includes(value as Act), id, id],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

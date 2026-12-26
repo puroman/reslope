@@ -7,7 +7,7 @@ const t = translatorFor("en");
 
 interface Tools {
   mac: boolean;
-  act(act: Act, value?: string): void;
+  act(act: Act, value?: string, state?: string): void;
   close(): void;
   signIn(place?: string): void;
   settings(): void;
@@ -39,6 +39,8 @@ let chosen = "";
 export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, draw }: Tools) {
   const { title, versions, server = "", at, ending } = view, here = mac ? t("This Mac") : t("This computer"), names = { title, server, here };
   if (at !== "choose") chosen = "";
+  /** Sends what this drawing says, and nothing else. */
+  const send = (place?: string) => view.press && act(view.press.move, place, view.press.state);
   const primary = (label: string, click: () => void) => button(label, "btn primary", click);
   const plain = (label: string, click: () => void) => button(label, "btn", click);
   const fact = (drawing: string, name: string, text: string, more?: string) => h("div", { class: "fact" }, icon(drawing), h("dt", {}, name, more && h("span", {}, " · " + more)), h("dd", {}, text));
@@ -58,7 +60,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
           fact("server", versions === 1 ? t("Its version goes to {server}", to) : t("All {n} versions go to {server}", to), t("The title, description and tags go only this first time.")),
           fact("monitor", t("These stay on {here}", names), t("Comments, sharing, shared data, connections and the official mark."))),
       ],
-      foot: [plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => act("send", place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
+      foot: [plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => send(place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
     };
   }
 
@@ -73,7 +75,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
 
   function problem(ending: Exclude<Ending, { is: "stopped" }>): Parts {
     const say = (name: string, text: string, ...foot: Node[]): Parts => ({ body: [banner("bad", "circle-alert", name, text)], foot });
-    const again = primary(t("Send again"), () => act("send"));
+    const again = primary(t("Send again"), () => send());
     switch (ending.is) {
       case "refused": {
         const { version = 1, reason, first } = ending;
@@ -98,25 +100,25 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     if (notChecked) {
       const last = state ? " " + t("This is what was known last.") : "";
       say = (notChecked === "offline" ? t("{server} did not answer.", names) : notChecked === "busy" ? t("{server} is busy. Wait a minute, then try again.", names) : t("You are signed out of {server}.", names)) + last;
-      main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : state ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => act("send"));
+      main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : state ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => send());
     } else if (state === undefined) {
       say = t("The first Send did not get to its end. Send goes on from there.");
-      main = primary(t("Send"), () => act("send"));
+      main = primary(t("Send"), () => send());
     } else if (state === "not-sent" && !link.there) {
       say = t("Not sent to {server} yet.", names);
-      main = primary(t("Send to {server}", names), () => act("send"));
+      main = primary(t("Send to {server}", names), () => send());
     } else if (state === "same") {
       say = t("Both have the same newest version.");
       other = see;
     } else if (state === "not-sent") {
       say = notSent === 1 ? t("1 version from {here} is not on {server} yet.", n) : t("{n} versions from {here} are not on {server} yet.", n);
       other = see;
-      if (maySend) main = primary(notSent === 1 ? t("Send 1 version") : t("Send {n} versions", n), () => act("send"));
+      if (maySend) main = primary(notSent === 1 ? t("Send 1 version") : t("Send {n} versions", n), () => send());
       else refusal = t("You can open it on {server}, but not change it there. So you cannot send versions.", names);
     } else if (state === "gone-there") {
       say = t("It was deleted on {server}, or you lost access to it. Your artifact on {here} is not affected.", names);
       options = h("div", { class: "rows" },
-        option(t("Send it again as a new artifact"), t("It gets a new link on {server}. It is private there.", names), plain(t("Send as new artifact"), () => act("send"))),
+        option(t("Send it again as a new artifact"), t("It gets a new link on {server}. It is private there.", names), plain(t("Send as new artifact"), () => send())),
         option(t("Disconnect it from {server}", names), t("It stays on {here}. Reslope no longer looks for it on {server}.", names), plain(t("Disconnect"), () => act("split"))));
     } else {
       say = state === "newer-there" ? t("{server} has a newer version.", names)
