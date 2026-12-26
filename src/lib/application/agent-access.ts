@@ -50,10 +50,12 @@ export async function admitAgent(request: Request) {
         code: "insufficient_scope", scope, error: `This connection was authorized for reading only; authorize it again with ${scope} to use this tool`,
       }, scopes);
     }
-    captureMcpMessage(request, session?.userId ?? null, body);
-    for (const tool of tools) {
-      const transfer = tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && typeof tool.arguments?.path === "string");
-      charge((transfer ? "transfer:" : "operation:") + sha256hex(authorization), transfer ? 12 : 1);
+    const scales = tools.map(tool => tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && typeof tool.arguments?.path === "string") ? 12 : 1);
+    // Such a batch would never pass, however long the client waits.
+    if (rateLimit.enabled && [1, 12].some(scale => scales.filter(each => each === scale).length > rateLimit.burst * scale)) {
+      return Response.json({ code: "batch_too_large", error: `Too many messages in one request: send at most ${rateLimit.burst} at a time` }, { status: 400, headers: { "cache-control": "no-store" } });
     }
+    captureMcpMessage(request, session?.userId ?? null, body);
+    for (const scale of scales) charge((scale === 1 ? "operation:" : "transfer:") + sha256hex(authorization), scale);
   };
 }
