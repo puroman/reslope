@@ -331,7 +331,7 @@ export function getPendingDeviceGrant(userCode: string, now = Date.now()): Promi
 
 /** Extra powers have to be named here. Without them it approves an ordinary request only.
  *  Takes the shared lock: disabling the account finds the approval, or comes first and there is none. */
-export async function approveDeviceGrant(userCode: string, userId: string, now = Date.now(), extra?: { scopes: string; expiresAt: number }): Promise<boolean> {
+export async function approveDeviceGrant(userCode: string, userId: string, now = Date.now(), extra?: { scopes: string; expiresAt: number | null }): Promise<boolean> {
   const approved = await rbacTransaction(q => q(
     `UPDATE device_grants SET status='approved', user_id=$1, token_expires_at=$4
      WHERE user_code=$2 AND status='pending' AND expires_at>$3 AND COALESCE(scopes,'')=$5
@@ -341,12 +341,12 @@ export async function approveDeviceGrant(userCode: string, userId: string, now =
 }
 
 /** Trades an approved sign-in for a publishing token, once, while the account is active. Returns whose it is.
- *  An older release can approve without showing the powers. That sets no end, and such a sign-in gives no token. */
+ *  An older release can approve without showing the powers. That sets no end, and such a sign-in gives no token. One that can only read has no end. */
 export function redeemDeviceGrant(deviceCode: string, token: { id: string; name: string }, now = Date.now()): Promise<string | null> {
   return rbacTransaction(async q => {
     const [grant] = await q(
       `UPDATE device_grants SET status='consumed', consumed_at=$1 WHERE device_code=$2 AND status='approved' AND expires_at>$1
-         AND (scopes IS NULL OR token_expires_at IS NOT NULL)
+         AND (scopes IS NULL OR scopes='read' OR token_expires_at IS NOT NULL)
          AND EXISTS (SELECT 1 FROM users u WHERE u.id=device_grants.user_id AND u.disabled_at IS NULL) RETURNING *`, [now, deviceCode]);
     if (!grant) return null;
     const userId = String(grant.user_id), { name, scopes, tokenExpiresAt: expiresAt } = toDeviceGrant(grant);

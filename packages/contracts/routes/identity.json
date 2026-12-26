@@ -386,10 +386,12 @@
                       "enum": [
                         "sign-ins",
                         "workspaces",
-                        "admin"
+                        "admin",
+                        "artifacts",
+                        "read"
                       ]
                     },
-                    "description": "Powers beyond an ordinary token. A person sees and approves them, and the token ends after 30 days."
+                    "description": "Powers beyond an ordinary token. A person sees and approves them, and the token ends after 30 days. Or only `read`, for a token that can only read and does not end."
                   }
                 }
               }
@@ -472,7 +474,7 @@
             "description": "The requested object was not found for this account."
           },
           "409": {
-            "description": "`confirm_scopes`: the request asks for powers. Nothing was approved. Show `name`, `scopes` and `expiresAt`, then send the scopes."
+            "description": "`confirm_scopes`: the request asks for powers, or for a token that can only read. Nothing was approved. Show `name`, `scopes` and `expiresAt`, then send the scopes."
           }
         },
         "requestBody": {
@@ -494,10 +496,12 @@
                       "enum": [
                         "sign-ins",
                         "workspaces",
-                        "admin"
+                        "admin",
+                        "artifacts",
+                        "read"
                       ]
                     },
-                    "description": "The powers that the person has seen. They must equal the ones asked for."
+                    "description": "What the person has seen. It must equal what was asked for."
                   }
                 }
               }
@@ -2278,9 +2282,12 @@
             "enum": [
               "sign-ins",
               "workspaces",
-              "admin"
+              "admin",
+              "artifacts",
+              "read"
             ]
-          }
+          },
+          "description": "What was asked for, each once."
         }
       }
     },
@@ -2306,6 +2313,7 @@
             "status",
             "token",
             "user",
+            "access",
             "scopes",
             "expiresAt"
           ],
@@ -2337,13 +2345,22 @@
                 }
               }
             },
+            "access": {
+              "type": "string",
+              "enum": [
+                "full",
+                "read"
+              ],
+              "description": "`read` if the token can only read. Then it has no scopes."
+            },
             "scopes": {
               "type": "array",
               "items": {
                 "enum": [
                   "sign-ins",
                   "workspaces",
-                  "admin"
+                  "admin",
+                  "artifacts"
                 ]
               }
             },
