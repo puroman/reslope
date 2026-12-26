@@ -17,7 +17,7 @@ for (const end = Date.now() + 6000; Date.now() < end; await pause(60)) {
   front.add(says("front"));
   const mine = says("find", "pid=" + app.pid), kind = mine && says("info", "-only", "ApplicationType", mine);
   if (kind) kinds.add(kind);
-  if (!ready) ready = await Promise.race([app.ask("ready").catch(() => false), pause(40).then(() => false)]);
+  if (!ready) ready = await Promise.race([app.ask<boolean>("ready").catch(() => false), pause(40).then(() => false)]);
 }
 const mine = says("find", "pid=" + app.pid);
 app.kill(); const late = setTimeout(() => app.kill("SIGKILL"), 8000), gone = await app.gone; clearTimeout(late);
