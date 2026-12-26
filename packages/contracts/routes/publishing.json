@@ -582,7 +582,7 @@
             "name": "X-Management-Reason",
             "in": "header",
             "schema": {"type": "string"},
-            "description": "Recorded in the audit log when a manager opens someone else's artifact."
+            "description": "Why, in at most 500 characters. With it, an administrator of the workspace or of the server can download somebody else's artifact, from a browser session only. The audit log keeps it."
           },
           {"name": "X-Management-Reason-Encoding", "in": "header", "schema": {"type": "string"}}
         ],
