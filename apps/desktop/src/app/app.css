@@ -94,6 +94,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .msg svg { margin-top: 1px; }
 .msg b { display: block; font: var(--ui-strong); }
 .msg span { color: var(--color-text-secondary); }
+.msg .btn { display: flex; margin-top: 9px; }
 .msg.bad { background: var(--color-danger-subtle); }
 .msg.bad svg { color: var(--destructive); }
 .msg.warn { background: color-mix(in oklch, var(--warning) 14%, transparent); }

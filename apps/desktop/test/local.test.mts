@@ -138,6 +138,19 @@ it("does not try again what cannot change by itself", async () => {
   }
 });
 
+it("passes on what the person has chosen about the copy, only with that start", async () => {
+  const heard: unknown[] = [], local = watch(async (_progress, _signal, choice) => {
+    heard.push(choice);
+    throw Object.assign(new Ended(choice === "put-back" ? "put-back" : "no-copy", "No"), { before: "0.3.9" });
+  }, { say: () => {}, changed: () => {} });
+  for (const choice of ["no-copy", "put-back", undefined] as const) {
+    await local.start(choice);
+    const state = local.state();
+    assert.ok(state.is === "stopped" && state.restarts === 0 && state.before === "0.3.9");
+  }
+  assert.deepEqual(heard, ["no-copy", "put-back", undefined]);
+});
+
 it("waits for another app that may still be ending, without counting it as a failure", async () => {
   const { local, states, started, is } = fake({ rival: 500 });
   void local.start();
