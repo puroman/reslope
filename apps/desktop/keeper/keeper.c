@@ -1,7 +1,10 @@
 /*
  * Runs PostgreSQL for a library on this computer, and never leaves it running without the app.
  *
- *   keeper <data directory> <postgres> [arguments of postgres...]
+ *   keeper <data directory> [<postgres> [arguments of postgres...]]
+ *
+ * Without PostgreSQL it only stops what an earlier app has left, says "ready" and keeps everybody out until the app is gone, so that
+ * the app can copy or replace the directory.
  *
  * Standard input is a pipe of the app. When it ends, however the app ended, the database stops. "ready" on standard output says
  * that the database answers. The keeper ends when the database has ended: with 0 after the app asked for it, with 75 if somebody
@@ -155,8 +158,8 @@ static void become_database(char **values) {
 
 int main(int count, char **values) {
   int ready, locked;
-  if (count < 3) {
-    fputs("keeper <data directory> <postgres> [arguments of postgres...]\n", stderr);
+  if (count < 2) {
+    fputs("keeper <data directory> [<postgres> [arguments of postgres...]]\n", stderr);
     return WRONG_USE;
   }
   /* Takes 0 to 2 if the app has closed one, or a lock would get its number and be lost in the new process. */
@@ -197,6 +200,11 @@ int main(int count, char **values) {
     return IN_USE;
   }
   if (unlinkat(data, "postmaster.pid", 0) && errno != ENOENT) return failed("keeper: postmaster.pid");
+  if (count == 2) {
+    puts("ready");
+    fflush(stdout);
+    while (!gone) rest(-1);
+  }
   if (gone) return 0;
 
   pid_t database = fork();
