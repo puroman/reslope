@@ -584,6 +584,29 @@ describe("the comments of an artifact", () => {
     assert.ok(named("Show controls, 2 unread"));
   });
 
+  it("open for a place that the page names after a tap, and not over something else that is open", async () => {
+    discussion = sampleComments();
+    uses.v3 = ["db"];
+    await draw();
+    await act(async () => webView.told.onLoad!({} as never));
+    let nonce = "", id = 0;
+    new Function("artifactPage", webView.scripts.at(-1)!)((said: { start: { nonce: string } }) => { ({ nonce } = said.start); });
+    const says = (message: object) => act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++id, ...message }) } } as never); await settled(); });
+    await says({ op: "shown" });
+    await act(settled);
+    const asks = async () => {
+      await touch();
+      await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
+      await says({ op: "compose", file: "index.html", target: { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: "By product" }, viewport: { width: 390, height: 700 } } });
+      return webView.scripts.at(-1)!.includes(`{"id":${id},"status":200}`);
+    };
+    const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
+    assert.equal(await asks(), true);
+    for (let each = 0; each < 20 && !sheet().includes("By product"); each++) await act(settled);
+    assert.match(sheet(), /Comments4.*By product/);
+    assert.equal(await asks(), false);
+  });
+
   it("have no number if nothing is unread, and one with a plus if the server left some out", async () => {
     const nothing = { since: 1, snapshotAt: 2, hasMore: false, messages: [], initialized: true };
     discussion = { ...sampleComments(), unread: async () => nothing };
