@@ -48,8 +48,8 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
   /** The window as the app draws it, with its buttons. */
   function draw() {
     const view = moves.view()!;
-    return moveWindow(view, { mac: true, act: (act, value, state) => {
-      if (act === "new" || act === "send" || act === "get") moves.begin(act, state as Link["state"], value);
+    return moveWindow(view, { mac: true, act: (act, value, state, seen) => {
+      if (act === "new" || act === "send" || act === "get" || act === "keep" || act === "take") moves.begin(act, state as Link["state"], value, seen);
       else if (act === "compare") void moves.compare();
       else if (act === "pick") void moves.pick(value ? Number(value) : undefined);
       else throw new Error(act);
@@ -684,4 +684,92 @@ it("stops a Get, and changes nothing here", async () => {
   await moves.until({ at: "link", ending: { is: "stopped" } as never, link: { state: "newer-there" } as never });
   expect(moves.text()).toContain("Stopped. Nothing was changed.");
   expect(await countHere(slug)).toBe(1);
+});
+
+/** The same with a change on each side. */
+async function bothChanged(moves: ReturnType<typeof open>, slug: string) {
+  await newerThere(moves, slug);
+  await add(slug);
+  await moves.compare();
+  await moves.until({ press: { move: "take", state: "both-changed", place: "acme", seen: expect.any(String) as never }, comparing: false });
+}
+const countThere = async (moves: ReturnType<typeof open>) => (await (await remote(`${home}/api/v1/artifacts/${moves.there()!.there}/versions`)).json()).versions.length;
+
+it("brings theirs here after it has saved mine as an artifact of its own", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  expect(moves.text()).toContain("Which one do you want as the newest on both?");
+  moves.press("Take theirs");
+  expect(moves.text()).toContain("Saving your version");
+  await moves.until({ at: "link", ending: { is: "taken", title: "Plan (my version)" }, link: { state: "same" } as never });
+  expect(moves.text()).toContain("Your version is saved as “Plan (my version)”, a separate private artifact on This Mac.");
+  expect(await countHere(slug)).toBe(3);
+  expect(await countHere(moves.saved()!)).toBe(1);
+  expect(moves.button("Open your version")).toBeTruthy();
+});
+
+it("puts mine on top of theirs there", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  moves.press("Keep mine");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  expect(moves.view()!.ending).toBeUndefined();
+  expect([await countHere(slug), await countThere(moves)]).toEqual([2, 3]);
+  expect(moves.saved()).toBeUndefined();
+});
+
+it.each(["Keep mine", "Take theirs"])("changes nothing with “%s” for a version of the server that the person did not see", async choice => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  const { press } = moves.view()!;
+  await add(moves.there()!.there, (path, init) => remote(home + path, init));
+  moves.press(choice);
+  await moves.until({ at: "link", ending: { is: "moved-on" }, link: { state: "both-changed" } as never });
+  expect(moves.text()).toContain("Acme got another version while you were choosing. Nothing was changed.");
+  expect([await countHere(slug), await countThere(moves)]).toEqual([2, 3]);
+  expect(moves.saved()).toBeUndefined();
+  // The old button, which can still be on its way, starts nothing.
+  moves.begin("take", press!.state, "acme", press!.seen);
+  expect(moves.view()!.at).toBe("link");
+  moves.press(choice);
+  await moves.until({ at: "link", link: { state: "same" } as never });
+});
+
+it("offers only theirs when the account may not change it there", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  const { there } = moves.there()!;
+  intercept = async (path, method) => {
+    if (method !== "GET" || !path.startsWith(`/api/v1/artifacts/${there}?`)) return;
+    const site = await (await remote(home + path)).json();
+    return Response.json({ ...site, permissions: { ...site.permissions, canEditContent: false } });
+  };
+  await moves.compare();
+  await moves.until({ link: { maySend: false } as never, comparing: false });
+  expect(moves.button("Keep mine")).toBeUndefined();
+  const { press } = moves.view()!;
+  moves.begin("keep", press!.state, "acme", press!.seen);
+  expect(moves.view()!.at).toBe("link");
+  expect(moves.button("Take theirs")).toBeTruthy();
+});
+
+it("shows both sides again after a choice that did not work, and saves mine only once", async () => {
+  const moves = open(), slug = await make(1), plain = local;
+  await bothChanged(moves, slug);
+  let writes = 0;
+  local = async (path, init) => isWrite(String(path), init?.method ?? "GET") && ++writes > 1 ? Response.json({ error: "No space left" }, { status: 507 }) : plain(path, init);
+  moves.press("Take theirs");
+  await moves.until({ at: "problem", move: "take" });
+  expect(moves.text()).toContain("Your artifact was not changed.");
+  expect(moves.button("Get again")).toBeUndefined();
+  expect(await countHere(slug)).toBe(2);
+  const saved = moves.saved();
+  expect(saved).toBeTruthy();
+  local = plain;
+  moves.press("Choose again");
+  await moves.until({ at: "link", comparing: false, link: { state: "both-changed" } as never });
+  moves.press("Take theirs");
+  await moves.until({ at: "link", ending: { is: "taken" } as never });
+  expect(moves.saved()).toBe(saved);
+  expect(await countHere(slug)).toBe(3);
 });

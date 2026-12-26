@@ -5,7 +5,7 @@ import { useUi } from "@reslope/ui/runtime";
 import type { Move } from "../moves";
 
 /** The app writes this into the page of the library on this computer, and into no other. */
-interface Word { server: string; state?: "same" | "not-sent" | "newer-there" | "both-changed" | "unknown-here" | "gone-there"; maySend?: boolean; move?: "new" | "send" | "get"; n?: number; total?: number }
+interface Word { server: string; state?: "same" | "not-sent" | "newer-there" | "both-changed" | "unknown-here" | "gone-there"; maySend?: boolean; move?: "new" | "send" | "get" | "keep" | "take"; n?: number; total?: number }
 declare global { interface Window { reslopeMoves?: Record<string, Word> } }
 
 const subscribe = (changed: () => void) => {
@@ -24,11 +24,11 @@ export function useMoves() {
     const open = () => window.location.assign(path("/api/desktop/move?" + new URLSearchParams({ artifact: slug })));
     if (!word) return { open, line: <MenuItem label={t("Send to a server")} icon={<Server size={16} />} onClick={open} /> };
     const { server, state = "same", maySend, move, n, total = 1 } = word;
-    const text = n ? move === "get" ? t("Getting…") : total > 1 ? t("Sending {n} of {total}", { n, total }) : t("Sending…")
+    const text = n ? move === "get" || move === "take" ? t("Getting…") : total > 1 ? t("Sending {n} of {total}", { n, total }) : t("Sending…")
       : { same: "", "not-sent": t("Changes not sent"), "newer-there": t("Newer on {server}", { server }), "both-changed": t("Changed on both"), "unknown-here": t("Changed on both"), "gone-there": t("Not found on {server}", { server }) }[state];
     return {
       open, line: <MenuItem label={t("On {server}", { server })} description={text || t("Same on both")} icon={<Server size={16} />} onClick={open} />,
-      word: text ? { text, loud: !n && loud.includes(state), next: n ? t("Show") : state === "gone-there" ? t("See options") : state === "not-sent" && maySend ? t("Send") : state === "newer-there" ? t("Get") : t("Show") } : undefined,
+      word: text ? { text, loud: !n && loud.includes(state), next: n ? t("Show") : state === "gone-there" ? t("See options") : state === "not-sent" && maySend ? t("Send") : state === "newer-there" ? t("Get") : state === "both-changed" || state === "unknown-here" ? t("Choose") : t("Show") } : undefined,
     };
   }, [words, t, path]);
 }

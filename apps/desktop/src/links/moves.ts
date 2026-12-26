@@ -19,13 +19,17 @@ export type Ending =
   | { is: "got" }
   /** This side got a version of its own before the Get could write, so nothing was replaced. */
   | { is: "changed-here" }
+  /** The version of the server is here now, and the one from here is an artifact of its own with this title. */
+  | { is: "taken"; title?: string }
+  /** The server got another version while the person chose, so nothing was changed. */
+  | { is: "moved-on" }
   /** `reason` is the text of the side that refused. `nothing` says that nothing of a first Send is there for sure. */
   | { is: "refused"; reason: string; version?: number; first: boolean; nothing: boolean }
   | { is: "too-large"; name: string; size: number; limit: number }
   /** The library on this computer failed, the file with the links cannot be read, a write here got no clear answer, or something else went wrong. */
   | { is: "library" | "file" | "unsure" | "failed" };
 
-export type Problem = Exclude<Ending, { is: "stopped" | "back" | "got" | "changed-here" }>;
+export type Problem = Exclude<Ending, { is: "stopped" | "back" | "got" | "changed-here" | "taken" | "moved-on" }>;
 
 /** What the window about one artifact shows. The app draws it above the page. It has no account's id, and the host of a server only when the app no longer has its name. */
 export interface MoveView {
@@ -56,8 +60,8 @@ export interface MoveView {
   ending?: Ending;
 }
 
-/** "new" makes a private artifact there, "send" adds versions to the one that is linked, and "get" takes its newest version. `place` is the account that it goes to, and is missing while the person still chooses one. */
-export interface Press { move: "new" | "send" | "get"; state?: Link["state"]; place?: string }
+/** "new" makes a private artifact there, "send" adds versions to the one that is linked, "get" takes its newest version, and "keep" and "take" are the two choices when both sides changed. `seen` is the version of the server that the person chose about. `place` is the account that it goes to, and is missing while the person still chooses one. */
+export interface Press { move: "new" | "send" | "get" | "keep" | "take"; state?: Link["state"]; place?: string; seen?: string }
 
 /** What the interface of this computer may know about an artifact: the state, the server's name, and what runs. */
 export interface Word { server: string; state?: Link["state"]; maySend?: boolean; move?: Press["move"]; n?: number; total?: number }
@@ -90,8 +94,11 @@ const same = (one: Account, other: Account) => one.baseUrl === other.baseUrl && 
 /** After a refusal, the engine keeps a link only if something can be there. One to an artifact that is gone stays for the next try. */
 const nothingThere = (link?: Link) => !link || !link.notChecked && (link.state === "gone-there" || link.state === "not-sent" && !link.pair);
 const isBack = (before?: Link, now?: Link) => before?.state === "gone-there" && now?.there === before.there && now?.state !== "gone-there";
+const isChoice = (link?: Link) => link?.state === "both-changed" || link?.state === "unknown-here";
+/** These write to this computer. */
+const comes = (move: Press["move"]) => move === "get" || move === "take";
 /** These need a window of their own. The others say something above the state. */
-const isProblem = (ending: Ending): ending is Problem => !["stopped", "back", "got", "changed-here"].includes(ending.is);
+const isProblem = (ending: Ending): ending is Problem => !["stopped", "back", "got", "changed-here", "taken", "moved-on"].includes(ending.is);
 const targetOf = ({ here, baseUrl, accountId }: Target): Target => ({ here, baseUrl, accountId });
 const idOf = ({ here, baseUrl }: Target) => JSON.stringify([here, baseUrl]);
 /** What needs a decision comes first. */
@@ -106,7 +113,7 @@ function endingOf(error: unknown, move: Press["move"], left?: Link): Ending {
   }
   // The engine keeps what a server does not answer in the link. So an error like that is the library's.
   const { status } = Object(error);
-  if (move === "get" && error instanceof UploadProblem) return { is: "unsure" };
+  if (comes(move) && error instanceof UploadProblem) return { is: "unsure" };
   return { is: error instanceof RequestError || status === 401 || status === 429 || status >= 500 ? "library" : "failed" };
 }
 
@@ -154,7 +161,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   const nameOf = (account: Account) => (placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl))?.server ?? new URL(account.baseUrl).host;
   const linksOf = (slug: string) => (engine?.list(slug) ?? []).sort(byNeed);
   const linkOf = (target: Target) => linksOf(target.here).find(link => same(link, target));
-  const pressOf = (link?: Link, to?: Target): Press => ({ move: !link?.pair || link.state === "gone-there" ? "new" : link.state === "newer-there" ? "get" : "send", state: link?.state, place: to && placeOf(to)?.id });
+  const pressOf = (link?: Link, to?: Target): Press => ({ move: !link?.pair || link.state === "gone-there" ? "new" : link.state === "newer-there" ? "get" : isChoice(link) ? "take" : "send", state: link?.state, place: to && placeOf(to)?.id,
+    ...isChoice(link) && { seen: link?.latestThere } });
   /** Whom the window is about: the account of the move that failed, or the one that it compares. */
   function aboutOf({ slug, target }: Shown) {
     const ending = endings.get(slug);
@@ -221,34 +229,43 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (there) mine.there = { at: there.at, by: there.by };
   }
 
-  /** What a Get led to, by the link after it. Nothing if the state in the window says it all. */
-  function gotOf(link?: Link): Ending | undefined {
-    if (link?.notChecked) return;
-    return link?.state === "same" ? { is: "got" } : link?.state === "both-changed" ? { is: "changed-here" } : undefined;
+  /** What a Get or a choice led to, by the link after it. Nothing if the state in the window says it all. */
+  async function resultOf(move: Press["move"], link?: Link, seen?: string): Promise<Ending | undefined> {
+    if (!link || link.notChecked) return;
+    if (isChoice(link)) return seen !== undefined && seen !== link.latestThere ? { is: "moved-on" } : comes(move) ? { is: "changed-here" } : undefined;
+    if (link.state !== "same" || !comes(move)) return;
+    if (move === "get") return { is: "got" };
+    return { is: "taken", title: link.savedHere && await readSite(library, link.savedHere).then(({ title }) => title, () => undefined) };
   }
 
-  function begin(target: Target, move: Press["move"], total: number) {
+  function begin(target: Target, move: Press["move"], total: number, seen = "") {
     const { here: slug } = target, first = move === "new";
     if (!engine || runs.has(slug) || life.signal.aborted) return;
     const control = new AbortController(), end = life.signal, signal = AbortSignal.any([control.signal, end]);
     const run: Run = { target, move, n: 1, total, control };
-    const options = { signal, progress(n: number, total: number) { Object.assign(run, { n, total }); changed(); } };
+    const options = { signal, progress(n: number, total: number) {
+      // Take theirs first saves the version from here.
+      Object.assign(run, move === "take" ? { n: 2, total: 2 } : { n, total });
+      changed();
+    } };
     endings.delete(slug);
     runs.set(slug, run);
     async function go(engine: Engine): Promise<Ending | undefined> {
       const before = linkOf(target);
       try {
-        const link = first ? await engine.firstSend(target, options) : move === "get" ? await engine.get(target, options) : await engine.send(target, options);
+        const link = first ? await engine.firstSend(target, options) : move === "get" ? await engine.get(target, options)
+          : move === "keep" ? await engine.keepMine(target, seen, options) : move === "take" ? await engine.takeTheirs(target, seen, options) : await engine.send(target, options);
         // The answer about its first version was lost, and is found now. The rest goes with a Send.
         if (first && before && !before.pair && link?.state === "not-sent" && link.maySend) await engine.send(target, options);
-        return isBack(before, link) ? { is: "back" } : move === "get" ? gotOf(link) : undefined;
+        return isBack(before, link) ? { is: "back" } : resultOf(move, link, seen || undefined);
       } catch (error) {
         if (end.aborted) return;
         await engine.check(target, patient()).catch(() => {});
         const link = linkOf(target);
         // What the check found wins. No button here may send to the old artifact before the person knows that it is back.
         if (isBack(before, link)) return { is: "back" };
-        if (move === "get" && link?.state !== "newer-there") return gotOf(link);
+        // It arrived all the same, or there is something else to decide now.
+        if (comes(move) && link?.state !== before?.state || seen && isChoice(link) && link?.latestThere !== seen) return resultOf(move, link, seen || undefined);
         const ending = control.signal.aborted ? undefined : endingOf(error, move, link);
         // The refused first version is there.
         if (first && link?.pair && link.state !== "gone-there" && ending?.is === "refused" && (ending.version ?? 1) === 1) return;
@@ -346,18 +363,22 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       changed();
     },
     /** Starts a move with this account, which the person has chosen or which the button was about. If the window is about something else now than its button said, nothing starts, and the window shows what is. */
-    begin(move: Press["move"], state?: Link["state"], placeId?: string) {
+    begin(move: Press["move"], state?: Link["state"], placeId?: string, seen?: string) {
       if (!shown || shown.at === "loading" || shown.at === "file" || shown.at === "library") return;
       const { slug, versions, at } = shown, about = aboutOf(shown), place = known.find(({ id }) => id === placeId);
       if (!place || !(about ? same(about, place) : at === "choose" && free(slug).includes(place))) return changed();
       const to = { here: slug, baseUrl: place.baseUrl, accountId: place.accountId };
       const link = linkOf(to), now = pressOf(link);
-      if (now.move !== move || now.state !== state) {
-        if (!runs.has(slug)) endings.delete(slug);
+      if (now.state !== state || now.seen !== seen || (now.seen === undefined ? now.move !== move : move !== "take" && !(move === "keep" && link?.maySend))) {
+        if (!runs.has(slug)) {
+          endings.delete(slug);
+          // The engine would say the same.
+          if (seen !== undefined && now.seen !== undefined && now.seen !== seen) endings.set(slug, { is: "moved-on" });
+        }
         return changed();
       }
       // While a comparison still runs, the engine asks once more before it writes, and a first Send never adds to an artifact that is there.
-      begin(to, move, move === "get" ? 1 : link?.pair && move === "send" ? link.notSent ?? 1 : versions);
+      begin(to, move, move === "get" ? 1 : move === "take" ? 2 : link?.pair && move !== "new" ? link.notSent ?? 1 : versions, seen);
       // The window shows the move, whatever it was about before.
       if (runs.has(slug)) shown.target = to;
       changed();
@@ -390,6 +411,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       await engine.splitOff(target);
       this.close();
     },
+    /** The artifact here that Take theirs made of the version from here. */
+    saved: () => shown?.target && linkOf(shown.target)?.savedHere,
     /** Where the artifact of the window is on its server. */
     there() {
       const link = shown?.target && linkOf(shown.target);
