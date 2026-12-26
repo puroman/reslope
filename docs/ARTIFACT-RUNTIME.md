@@ -110,6 +110,10 @@ The visitor writes and sends the comment. A page cannot read, write or change co
 - `publish(html)` replaces the entry page. `publish([{path, content, ifMatch}])` changes or adds text files
   and keeps the rest. `ifMatch` is optional: the SHA-256 of the file as it was. Both return `{versionId}`.
 
+A page can send its own HTML: `publish("<!doctype html>" + document.documentElement.outerHTML)`. The server
+takes out what it added to the page: its scripts, its `<base>`, the reader's theme and the comment marks. What
+your own scripts changed on the page is saved with it.
+
 Only someone who can edit the content can publish, through the main link or an edit link. Otherwise the
 call rejects with `not_writer`. If another version was published meanwhile, or `ifMatch` differs, it rejects
 with `conflict`. Reload the page and try again. Declare `"publish": false` to offer `metadata()` only.

@@ -41,6 +41,7 @@ import { csrfSafe, isSameOrigin } from "@/lib/session";
 import { canReadVersion, requestShareAccess } from "@/lib/share";
 import { editSite } from "@/lib/sites";
 import { auditor } from "@/lib/token-powers";
+import { authoredSource } from "@/lib/viewing/page";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 type DataCode = "invalid_argument" | "conflict" | "quota_exceeded" | "resource_exhausted" |
@@ -436,7 +437,8 @@ export const runtimePublish = dataHandler(async (request, siteId) => {
     }
     const parsed = runtimePublishRequest.safeParse(raw);
     if (!parsed.success) invalid("Expected HTML or a list of file edits.");
-    const files = typeof parsed.data === "string" ? [{ path: served.entry, content: parsed.data }] : parsed.data;
+    const sent = typeof parsed.data === "string" ? [{ path: served.entry, content: parsed.data }] : parsed.data;
+    const files = sent.map(file => /\.html?$/i.test(file.path) ? { ...file, content: authoredSource(file.content) } : file);
     // The page may save its files. Naming the capabilities keeps it from giving itself others through reslope.json.
     const result = await editSite(site.slug, { files, capabilities: current.capabilities }, {
       ...apiAuditContext(request, actor),
