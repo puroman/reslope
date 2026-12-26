@@ -141,6 +141,13 @@
    ]
   },
   {
+   "name": "expo-intent-launcher",
+   "license": "MIT",
+   "texts": [
+    12
+   ]
+  },
+  {
    "name": "expo-keep-awake",
    "license": "MIT",
    "texts": [

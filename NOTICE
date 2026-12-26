@@ -70,6 +70,8 @@ Mobile
   Source https://github.com/google/material-design-icons
 - It shows artifacts with react-native-webview, MIT, changed by the patch in patches/ so that a
   page reaches nothing of the app. Source https://github.com/react-native-webview/react-native-webview
+- On Android it saves files with expo-intent-launcher, MIT, changed by a patch there so that it tells
+  where the new file is. Source https://github.com/expo/expo
 
 Source and packaging
 - The RAR fixtures are from libarchive v3.8.2. See test/fixtures/archives/LICENSE

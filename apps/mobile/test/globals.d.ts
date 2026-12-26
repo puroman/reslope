@@ -18,6 +18,9 @@ declare const phone: {
   locked?: boolean;
   /** What the system's browser does with an address. */
   browser: (address: string, returnAddress: string, options?: { createTask?: boolean }) => Promise<{ type: string; url?: string }>;
+  /** Android's question for a place, and the iPhone's sheet. */
+  place: (action: string, params: { type: string; extra: Record<string, string> }) => Promise<{ resultCode: number; data?: string }>;
+  sheet: (content: { url: string }) => Promise<{ action: string }>;
   /** Where the app's own pages wanted to go, for example "navigate /settings". */
   went: string[];
 };

@@ -14,7 +14,7 @@ const refreshWindowMs = 250;
 
 /** `account` is the signed-in person that the view was opened for, or null for a visitor. The server then answers for them or refuses, whoever is signed in by now. */
 type Scope = { binding: string; slug: string; versionId: string; shareToken?: string; account?: string | null } &
-  Pick<Parameters<typeof pageCalls>[0], "commentComposer" | "confirmDownload">;
+  Pick<Parameters<typeof pageCalls>[0], "commentComposer" | "confirmDownload"> & Partial<Pick<Parameters<typeof pageCalls>[0], "save">>;
 type Channel = { id: string; port: MessagePort; granted: boolean; writeBinding?: string; lastUse: number };
 
 /** Sends requests to one site's data routes, always with the version and link this reader was opened with. */
@@ -85,7 +85,7 @@ export function bindArtifactHost(frame: HTMLIFrameElement, scope: Scope, request
     refused: reply => { if (accessLost(reply)) refused(reply); }, lost: refresh,
   });
   const calls = pageCalls({
-    ...scope, tasks, site: site.data, send, refused, showWrite: reads.showWrite, save: downloadBlobFile,
+    ...scope, tasks, site: site.data, send, refused, showWrite: reads.showWrite, save: scope.save ?? downloadBlobFile,
     live: () => ready && frame.isConnected,
     staleBinding: binding => { if (channel?.writeBinding === binding) channel.writeBinding = undefined; },
     published: () => { if (!frame.isConnected) close(); else if (!ready && !tasks.entries().length) end(); },
