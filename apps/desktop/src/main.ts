@@ -10,6 +10,7 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
+import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
@@ -54,6 +55,16 @@ app.on("before-quit", () => { quitting = true; });
 function readOn(path: string): boolean | undefined {
   try { return JSON.parse(readFileSync(path, "utf8")).on === true; } catch { return undefined; }
 }
+
+/** The last link that the browser gave to the app before it could open one. On Linux it is among the words that the app starts with. */
+let early = linkIn(process.argv), openLink = (link: string) => { early = link; };
+app.on("open-url", (event, link) => {
+  event.preventDefault();
+  openLink(link);
+});
+
+/** Without a window this app is about to end, and a new one starts then. */
+const startAgain = (link?: string) => app.relaunch({ args: wordsAgain(process.argv.slice(1), link) });
 
 async function start() {
   // From the source, the second value is the app itself.
@@ -128,6 +139,8 @@ async function start() {
   let maximize = before.maximized;
   let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
+  /** The artifact of a link from the browser, while the person adds its server. */
+  let wanted = "";
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -156,6 +169,13 @@ async function start() {
       arrange();
       // The menu and Settings say what is new.
       if (on) void unread.look(true);
+    },
+    openLink: async (address, id) => {
+      if (!id) wanted = address;
+      else if (await servers.open(id)) {
+        await update();
+        await openLinked(address);
+      }
     },
     open: async id => {
       if (await servers.open(id)) await update();
@@ -300,6 +320,7 @@ async function start() {
   });
   function stopSignIn() {
     signIns++;
+    wanted = "";
     flow.stop();
   }
   async function signInTo(id: string, another = false) {
@@ -699,8 +720,27 @@ async function start() {
 
   /** Shows a server that was just added or signed in to. */
   async function settled({ replaced }: Awaited<ReturnType<typeof servers.settle>>) {
+    const address = wanted;
+    wanted = "";
     if (replaced) void leave(replaced, forget(replaced));
     await update();
+    if (address) await openLinked(address);
+  }
+  /** Only in the server on the screen, because the person can have gone on to another one meanwhile. */
+  async function openLinked(address: string) {
+    const now = await servers.current();
+    if (now && isArtifact(address, serverOf(now))) void views.get(now.id)?.openLink(address, () => ownView.offer({ address, server: now.baseUrl, accounts: [now.id], unfinished: true }));
+  }
+  /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question. The app's own view decides, because it knows what is on the screen. */
+  async function takeLink(text: string) {
+    const link = readLink(text);
+    if (window.isDestroyed()) return startAgain(link ? text : undefined);
+    toFront();
+    if (!link) return;
+    const accounts = accountsFor(link, await servers.connections()).map(({ id }) => id);
+    // First, so that the view has all accounts of the link, and a window about Get and Send that has just opened.
+    ownView.sendState(await state());
+    ownView.offer({ address: link.address, server: link.server, accounts });
   }
 
   /** Takes a server out of the list at once, then clears all that the app stored for it. */
@@ -879,6 +919,7 @@ async function start() {
     local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
     covered = false;
     moves?.close();
+    wanted = "";
     flow.stop();
     await ownView.load();
     arrange();
@@ -924,11 +965,15 @@ async function start() {
   powerMonitor.on("resume", () => unread.sleep(false));
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
-  // Without a window this app is about to end, and a new one starts then.
-  app.on("second-instance", () => window.isDestroyed() ? app.relaunch() : toFront());
+  app.on("second-instance", (_event, words) => {
+    const link = linkIn(words);
+    if (link) openLink(link);
+    else if (window.isDestroyed()) startAgain();
+    else toFront();
+  });
   // A click in the Dock, or the app opened again. macOS itself brings a window back that is not hidden.
   app.on("activate", () => {
-    if (window.isDestroyed()) app.relaunch();
+    if (window.isDestroyed()) startAgain();
     else if (hidden) toFront();
   });
   // The window is closed by now. What does not end in this time ends at the next start.
@@ -953,6 +998,8 @@ async function start() {
   updates?.start();
   if (atLogin) void local?.start();
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
+  openLink = link => void takeLink(link);
+  if (early) openLink(early);
 }
 
 // The easy ways to read a session from outside, which none of Electron's fuses closes. Electron looks at these only after this file has run.

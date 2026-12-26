@@ -30,7 +30,7 @@ app.on("web-contents-created", (_event, contents) => {
   contents.on("console-message", ({ message }) => { if (message.startsWith(copies)) process.send({ copied: message.slice(copies.length) }); });
 });
 app.focus = () => note("to the front");
-app.relaunch = () => note("starts again");
+app.relaunch = ({ args }) => note("starts again", { args });
 const { show } = BaseWindow.prototype;
 BaseWindow.prototype.show = function () {
   note("takes the keyboard");
@@ -218,6 +218,8 @@ const actions = {
   },
   /** Asks the app's own view for a screen, as the app does it. */
   show: screen => views[0].send("show", screen),
+  /** macOS gives the app a link from the browser. */
+  link: address => app.emit("open-url", { preventDefault() {} }, address),
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
   /** What each menu offers: its items with a tick, those that are off, and their keys. */
@@ -327,6 +329,13 @@ const actions = {
   },
   focus: view => views[view].focus(),
   reload: view => views[view].reload(),
+  /** Runs a script at the start of each page of a view from now on. */
+  async atStart(view, script) {
+    const input = views[view].debugger;
+    if (!input.isAttached()) input.attach();
+    await input.sendCommand("Page.enable");
+    await input.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: script });
+  },
   loading: view => views[view].isLoading(),
   enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),
   size: (width, height) => BaseWindow.getAllWindows()[0].setSize(width, height),
