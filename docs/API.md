@@ -1045,7 +1045,7 @@ A stale `expectedRevision` or `expectedFollow` gives 409. Read again before retr
 
 Use `POST` and `DELETE shares/<shareId>/grants` with `site.sharing.manage`. Invitations give access through a live `people` link. Repeating an invitation to the same account or pending address leaves it in place.
 
-Send `{"userId":"…"}` or `{"email":"reader@example.org"}` in the `POST` body. An id wins if you give both. An unknown id gives 404 with `user_not_found`. Use a valid email of at most 254 characters. The server trims it and matches without regard to case.
+Send `{"userId":"…"}` or `{"email":"reader@example.org"}` in the `POST` body. An id wins if you give both. An unknown id gives 404 with `user_not_found`. A revoked link gives 409 with `share_revoked`; servers up to 0.3.9 answer 200, although the invitation opens nothing. Use a valid email of at most 254 characters. The server trims it and matches without regard to case.
 
 | Field | Type | What it says |
 | --- | --- | --- |
