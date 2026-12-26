@@ -550,7 +550,8 @@ describe("somebody named in a reply", () => {
     for (let count = 0; count < 20; count++) {
       await type(field()!.value.replace("mei@tanaka", "") + "@Mei");
       await point(field()!.value.length);
-      await settle(190);
+      // After the first time they are offered at once.
+      if (!count) await settle(190);
       await press(button("Mention Mei Tanaka"));
     }
     asked.length = 0;
