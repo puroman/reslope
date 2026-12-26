@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one on the whole screen. Documents still open in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens every one on the whole screen. The browser opens only when you ask for it. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -170,7 +170,9 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **Readable over every page:** on an iPhone the glass is dark over a dark page and light over a light one, whatever the phone has. An iPhone only says which color is at the top. On Android the controls have a surface in the app's own color, with a line or a shadow where it ends.
 - **A link to another site** opens in the system's browser sheet over the app, which shows the host.
 - **A document** is a page of the server like any other: it draws a PDF, a Word file or a slide deck with PDF.js, and the app only shows that page. The whole file comes at once, so a page far down needs no new address.
-- **The browser** opens what the app cannot show: an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as connectors, and a document that can only be downloaded, because the web view takes no downloads. The server says both in the `uses` of the page's address. An artifact with shared data goes there too if the server does not know the feature `preview-frame`, if its address is an IPv6 number, or if an Android phone's web view is older than version 133: it cannot tell the app's own page from a frame in it, or not say when its storage is empty (`WEB_MESSAGE_LISTENER` and `DELETE_BROWSING_DATA`). Web views that are kept up to date have both from Android 8 on. Android 7 gets no newer one than 119.
+- **Every artifact opens here**, whatever the `uses` of its address name, and the browser opens only when a person taps "Open in browser". One that uses anything is in the app's own page, described below.
+- **Without its live data** an artifact is a plain page, and a short message says that its data needs the browser. That happens if the server does not know the feature `preview-frame`, if its address is an IPv6 number, or if an Android phone's web view is older than version 133: it cannot tell the app's own page from a frame in it, or not say when its storage is empty (`WEB_MESSAGE_LISTENER` and `DELETE_BROWSING_DATA`). Web views that are kept up to date have both from Android 8 on. Android 7 gets no newer one than 119.
+- **A document without pages**, because the server could not make them, can only be downloaded, and the web view takes no downloads. The app names it and offers the browser. It knows one by its kind together with `downloads`.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
 ## An artifact with shared data
@@ -183,7 +185,8 @@ An artifact speaks to the page around it when it uses shared data or asks who is
 - **Whether it came:** the system only knows about the app's page, so the artifact counts as shown when it gives its first sign. If its frame has loaded without one, or if nothing comes in 20 seconds, the app asks for the address again and shows what the server says.
 - **Where it can move:** to addresses of previews on its server, as in the web's reader, and nowhere else. The app answers only for the artifact that was opened, so another one that loads there gets nothing. A link that opens another app does nothing, as in every artifact.
 - **When something else takes its place:** each page of the artifact says that it begins. If the frame has loaded without that word, the page tells the app, and also whether its policy refused a move. On Android an error has then taken the artifact's place, so the app says that the page isn't here and offers the first one. An iPhone leaves the artifact where it is. A dead link looks like a plain file, such as a picture, so there the patched web view tells the status of the answer, or on Android that there was none. A plain file stays on the screen, below the clock and in the colors that the system gives it.
-- **Not possible:** publishing, connectors, downloads and comments. An answer of more than 8 MB counts as none.
+- **Connectors** run from the page as in the browser, and it hears why one did not. A run may take the five minutes that the page's host allows, because neither system ends the app's requests sooner.
+- **Not possible yet:** publishing, downloads and comments from the page. It is told so at once. An answer of more than 8 MB counts as none.
 
 ## How it fits the repository
 
