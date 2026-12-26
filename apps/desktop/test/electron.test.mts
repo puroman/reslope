@@ -8,9 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import electron from "electron";
 import { build } from "../build.mjs";
 import { answerApi, listen, pathOf, sendJson, sendUpload } from "./server.mts";
+import { quietElectron } from "../parts/quiet-electron.mts";
 
 type Report = Record<"where" | "node" | "popup" | "notifications" | "geolocation" | "states" | "address", string>;
 
@@ -211,9 +211,8 @@ function ask(action: string, ...values: unknown[]): Promise<any> {
 }
 
 function start(...options: string[]) {
-  // The package's types describe the module inside the app. Outside it, the export is the program's path.
   // Behind other windows or a locked screen, a page counts as hidden and gets no clicks. The switch turns that off.
-  app = spawn(String(electron), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
+  app = spawn(quietElectron(), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["inherit", "inherit", "inherit", "ipc"] }).on("message", message => {
       const { opened: address, load, note: text, id, result, error, box, download, fault } = message as {
         opened?: string; load?: string; note?: string; id?: number; result?: unknown; error?: string; box?: string; download?: string; fault?: string;
