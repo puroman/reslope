@@ -21,6 +21,7 @@ import { askSignIn, askVersions, fetchIn, loadUpdate, platform } from "./network
 import { read } from "./read";
 import { isArtifact, mayRequest, partition, serverOf } from "./rules";
 import { secretFiles } from "./secrets";
+import { scripts } from "./sidebar";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers, type Entry } from "./servers/list";
@@ -103,7 +104,10 @@ async function start() {
   };
   const places = async () => Promise.all((await servers.kept.list()).flatMap(({ id, baseUrl, label, account }) => account.subject && cleanUp.get(id) !== "remove" ? [{ id, baseUrl, server: label, accountId: account.subject, account: nameOf(account) ?? "" }] : [])
     .map(async place => ({ ...place, signedIn: await isSignedIn(place.id) })));
-  const moves = local ? createMoves({ open: () => createLinks(local.folder, local.fetch, asAccount), library: local.fetch, server: asAccount, places, changed: () => void state().then(ownView.sendState) }) : null;
+  const moves = local ? createMoves({ open: () => createLinks(local.folder, local.fetch, asAccount), library: local.fetch, server: asAccount, places, changed: () => {
+    tellMoves();
+    void state().then(ownView.sendState);
+  } }) : null;
 
   const views = new Map<string, ServerView>();
   const troubles = new Map<string, Trouble>();
@@ -567,6 +571,7 @@ async function start() {
         move: artifact => {
           if (server.view === front() && id === here) void askMove(artifact);
         },
+        onRead: artifact => { if (id === here) void moves?.look(artifact); },
         openHere: address => openHere(address, () => server.view === front()),
         onSidebar: () => {
           if (views.get(id) !== server || server.view !== shown) return;
@@ -606,6 +611,7 @@ async function start() {
       });
       troubles.set(id, "loading");
       views.set(id, server);
+      if (id === here) tellMoves();
       window.contentView.addChildView(view, 0);
     }
     shown = current ? views.get(current.id)?.view : undefined;
@@ -619,6 +625,8 @@ async function start() {
     void unread.look(true);
   }
 
+  /** Only the page of the library on this computer hears which of its artifacts are on a server. */
+  function tellMoves() { if (moves) views.get(here)?.tell(scripts.moves(moves.words())); }
   /** Without any account there is nothing to choose, so the person first adds a server. */
   async function askMove(artifact: string) {
     if ((await places()).length) await moves?.show(artifact);
@@ -815,8 +823,9 @@ async function start() {
   }
 
   // Without this view there is no strip. A new one starts without a menu or a screen. The pause keeps a view that always fails from using all the time.
-  ownView.view.webContents.on("render-process-gone", () => setTimeout(async () => {
+  ownView.view.webContents.on("render-process-gone", (_event, { reason, exitCode }) => setTimeout(async () => {
     if (window.isDestroyed()) return;
+    local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
     covered = false;
     moves?.close();
     flow.stop();
@@ -856,7 +865,10 @@ async function start() {
     window.setFullScreen(false);
   });
   window.on("resize", arrange);
-  window.on("focus", () => void unread.look());
+  window.on("focus", () => {
+    void unread.look();
+    if (onHere) void moves?.look();
+  });
   powerMonitor.on("suspend", () => unread.sleep(true));
   powerMonitor.on("resume", () => unread.sleep(false));
   // On Linux no view has the keyboard after the window was minimised.
