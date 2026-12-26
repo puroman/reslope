@@ -1,20 +1,23 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// @ts-expect-error jsdom ships no types
+import { JSDOM } from "jsdom";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { RequestError } from "@reslope/connections/requests";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { uploadBrowser } from "@reslope/ui/upload/browser-uploads";
 import { pickedFiles } from "@reslope/ui/upload/core/files";
 import { createUploads, type Published } from "@reslope/ui/upload/core/publish";
-import { createLinks } from "../apps/desktop/src/links";
+import { moveWindow } from "../apps/desktop/src/app/move";
+import { createLinks, type Link } from "../apps/desktop/src/links";
 import { createMoves, type MoveView, type Place } from "../apps/desktop/src/links/moves";
 import { home, member, separateAccounts } from "./fixtures/agent-account";
 import { uploadApi } from "./fixtures/upload-api";
 
 separateAccounts();
 const api = uploadApi();
-let library: string, local: typeof fetch, place: Place, places: Place[], intercept: (path: string, method: string, signal?: AbortSignal | null) => unknown;
+let library: string, local: typeof fetch, place: Place, places: Place[], intercept: (path: string, method: string, signal: AbortSignal | null | undefined, server: string) => unknown;
 let asked: string[];
 
 beforeEach(async () => {
@@ -32,26 +35,42 @@ beforeEach(async () => {
 });
 let remote: typeof fetch;
 
-function open(rest?: number) {
-  const server = () => async (address: string, init?: RequestInit) => {
-    const path = address.slice(home.length);
+function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = {}) {
+  const server = ({ baseUrl }: { baseUrl: string }) => async (address: string, init?: RequestInit) => {
+    const path = address.slice(baseUrl.length);
     asked.push(path);
-    const instead = await intercept(path, init?.method ?? "GET", init?.signal);
+    const instead = await intercept(path, init?.method ?? "GET", init?.signal, baseUrl);
     if (instead instanceof Response) return instead;
     init?.signal?.throwIfAborted();
-    return remote(address, init);
+    return remote(home + path, init);
   };
-  const moves = createMoves({ open: () => createLinks(library, (path, init) => local(path, init), server), library: (path, init) => local(path, init), server, places: async () => places, changed: () => {}, rest });
-  return { ...moves, until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
+  const moves = createMoves({ open: () => createLinks(library, (path, init) => local(path, init), server), library: (path, init) => local(path, init), server, places: async () => places, changed: () => {}, rest, ...more });
+  /** The window as the app draws it, with its buttons. */
+  function draw() {
+    const view = moves.view()!;
+    return moveWindow(view, { mac: true, act: (act, value, state) => {
+      if (act === "new" || act === "send") moves.send(act, state as Link["state"], value);
+      else if (act === "compare") void moves.compare();
+      else if (act === "pick") void moves.pick(value ? Number(value) : undefined);
+      else throw new Error(act);
+    }, close: moves.close, signIn: () => {}, settings: () => {}, draw: () => {} });
+  }
+  const button = (label: string, drawn = draw()) => [...drawn.querySelectorAll("button")].find(({ textContent }) => textContent === label)!;
+  return { ...moves, button, text: () => draw().textContent!, press: (label: string) => button(label).click(), until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
 }
+const { document } = new JSDOM().window;
+Object.assign(globalThis, { document, ICONS: new Proxy({}, { get: () => [] }) });
 /** An artifact on this computer with this many versions. */
-async function make(count: number) {
+async function make(count: number, last?: Published) {
   const uploads = createUploads({ ...uploadBrowser(local), wait: async () => {} }, translatorFor("en"));
-  let last: Published | undefined;
   for (let n = 1; n <= count; n++) {
     last = await uploads.publish({ content: pickedFiles([new File([`<title>Plan</title>${n}`], "plan.html")]), version: last && { slug: last.slug, expected: last.versionId } }) as Published;
   }
   return last!.slug;
+}
+async function add(slug: string) {
+  const { versions } = await (await local(`/api/v1/artifacts/${slug}/versions`)).json();
+  await make(1, { slug, versionId: versions[0].id } as Published);
 }
 const isWrite = (path: string, method: string) => method === "POST" && /publications|\/versions|uploads$/.test(path);
 
@@ -96,7 +115,7 @@ it("goes on in a closed window, stops when told to and goes on with the next Sen
   moves.stop();
   await moves.until({ at: "link", ending: { is: "stopped", n: 1, total: 3, first: true }, link: { state: "not-sent", notSent: 2 } as never });
   intercept = () => {};
-  moves.send("send", "not-sent");
+  moves.send("send", "not-sent", "acme");
   await moves.until({ at: "link", link: { state: "same" } as never });
   expect(moves.view()!.ending).toBeUndefined();
   const { versions } = await (await remote(`/api/v1/artifacts/${moves.there()!.there}/versions`)).json();
@@ -135,7 +154,7 @@ it("names the version that the server refused, and what it said", async () => {
   intercept = (path, method) => isWrite(path, method) && ++writes === 2 ? Response.json({ error: "The file is too large", code: "too_large" }, { status: 413 }) : undefined;
   await moves.show(slug);
   moves.send("new", undefined, "acme");
-  await moves.until({ at: "problem", ending: { is: "refused", reason: "The file is too large", version: 2, first: true } });
+  await moves.until({ at: "problem", ending: { is: "refused", reason: "The file is too large", version: 2, first: true, nothing: false } });
   await moves.compare();
   expect(moves.view()).toMatchObject({ at: "link", link: { state: "not-sent", notSent: 2 } });
 });
@@ -188,7 +207,7 @@ it("starts from the first version again when the server has none of them", async
   await writeFile(join(library, "links.json"), JSON.stringify([{ link: { here: slug, baseUrl: home, accountId: place.accountId, state: "not-sent", notSent: 2 } }]));
   await moves.show(slug);
   expect(moves.view()).toMatchObject({ at: "link", link: { state: "not-sent", there: false } });
-  moves.send("new", "not-sent");
+  moves.send("new", "not-sent", "acme");
   await moves.until({ at: "link", link: { state: "same", there: true } as never });
   const { versions } = await (await remote(`/api/v1/artifacts/${moves.there()!.there}/versions`)).json();
   expect(versions).toHaveLength(2);
@@ -234,10 +253,10 @@ async function drawn(state: "gone-there" | "not-sent", gone: boolean) {
 it("never adds to the old artifact when the button said a new one", async () => {
   for (const late of [true, false]) {
     const { moves, slug, go, shown, writes, press } = await drawn("gone-there", false);
-    expect(press).toEqual({ move: "new", state: "gone-there" });
+    expect(press).toEqual({ move: "new", state: "gone-there", place: "acme" });
     // The comparison finds the old one again, before the press or while the press waits for it.
-    if (late) { go(); await shown; moves.send(press.move, press.state); }
-    else { moves.send(press.move, press.state); go(); await shown; }
+    if (late) { go(); await shown; moves.send(press.move, press.state, press.place); }
+    else { moves.send(press.move, press.state, press.place); go(); await shown; }
     await moves.until({ at: "link", link: { state: "not-sent" } as never });
     expect(writes).toEqual([]);
     expect((await linkIn(slug)).state).toBe("not-sent");
@@ -248,9 +267,9 @@ it("never adds to the old artifact when the button said a new one", async () => 
 it("never makes a new artifact when the button said more versions", async () => {
   for (const late of [true, false]) {
     const { moves, go, shown, writes, press } = await drawn("not-sent", true);
-    expect(press).toEqual({ move: "send", state: "not-sent" });
-    if (late) { go(); await shown; moves.send(press.move, press.state); }
-    else { moves.send(press.move, press.state); go(); await shown; }
+    expect(press).toEqual({ move: "send", state: "not-sent", place: "acme" });
+    if (late) { go(); await shown; moves.send(press.move, press.state, press.place); }
+    else { moves.send(press.move, press.state, press.place); go(); await shown; }
     await moves.until({ at: "link", link: { state: "gone-there" } as never });
     expect(writes).toEqual([]);
     await moves.end();
@@ -293,4 +312,134 @@ it("reads the file again with each start of the library, after the last write of
   expect(moves.words()[slug]).toMatchObject({ state: "newer-there" });
   await moves.end();
   expect(JSON.parse(await readFile(path, "utf8"))[0].link).toMatchObject({ there: "x", pair: { here: "a", there: "b" } });
+});
+
+it("sends only to the account that the button was about", async () => {
+  const north: Place = { ...place, id: "north", baseUrl: "https://north.example.test", server: "Studio North" }, slug = await make(1), moves = open(), writes: string[] = [];
+  places = [place, north];
+  const offline = () => { throw new TypeError("Connection lost"); };
+  intercept = (path, method, _, server) => server === home ? offline() : undefined;
+  await moves.show(slug);
+  moves.send("new", undefined, "acme");
+  await moves.until({ at: "link", server: "Acme", link: { notChecked: "offline" } as never });
+  const old = moves.button("Try again");
+  await add(slug);
+  await moves.pick();
+  intercept = (path, method, _, server) => {
+    if (method === "POST") writes.push(server);
+    if (server === north.baseUrl && isWrite(path, method)) return Response.json({ error: "Not today" }, { status: 422 });
+  };
+  moves.send("new", undefined, "north");
+  await moves.until({ at: "problem", server: "Studio North", ending: { is: "refused" } as never });
+  // The window can still show Acme's button for a moment.
+  old.click();
+  expect(moves.view()!.at).toBe("problem");
+  writes.length = 0;
+  moves.press("Send again");
+  expect(moves.view()).toMatchObject({ at: "run", server: "Studio North" });
+  await moves.until({ at: "problem", server: "Studio North" });
+  expect(new Set(writes)).toEqual(new Set([north.baseUrl]));
+  // Without the ending it is about nobody, and does not go over to the other server.
+  await moves.compare();
+  expect(moves.view()).toMatchObject({ at: "choose", places: [{ id: "north" }] });
+});
+
+it("does not wait for good for a server that goes on processing after a stop", async () => {
+  const slug = await make(3), moves = open(undefined, { patience: 200 });
+  let writes = 0, hold!: () => void;
+  const held = new Promise<void>(done => { hold = done; }), never = (signal?: AbortSignal | null) => new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  intercept = (path, method, signal) => {
+    if (writes > 1 || isWrite(path, method) && ++writes > 1) { hold(); return never(signal); }
+  };
+  await moves.show(slug);
+  moves.send("new", undefined, "acme");
+  await held;
+  moves.stop();
+  await moves.until({ at: "link", ending: { is: "stopped", n: 1, total: 3, first: true } });
+});
+
+it("offers to go on once the account is signed in again", async () => {
+  const slug = await make(2), moves = open();
+  await moves.show(slug);
+  intercept = () => { throw new RequestError({ ok: false, reason: "signed-out" }); };
+  moves.send("new", undefined, "acme");
+  // The app can still think that it is signed in.
+  await moves.until({ at: "link", link: { notChecked: "signed-out" } as never });
+  expect(moves.button("Sign in to Acme")).toBeTruthy();
+  places = [{ ...place, signedIn: false }];
+  await moves.show(slug);
+  expect(moves.button("Sign in to Acme")).toBeTruthy();
+  places = [place];
+  intercept = () => {};
+  await moves.show(slug);
+  expect(moves.button("Sign in to Acme")).toBeUndefined();
+  moves.press("Send");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+});
+
+it("forgets a slow answer about the accounts from before a restart of the library", async () => {
+  const slug = await make(1), moves = open(undefined, { places: () => ask() });
+  let answer!: (places: Place[]) => void;
+  const old = new Promise<Place[]>(done => { answer = done; });
+  let ask: () => Promise<Place[]> = () => old;
+  moves.start();
+  const waits = moves.show(slug);
+  await new Promise(done => setTimeout(done, 100));
+  moves.libraryStopped();
+  ask = async () => [{ ...place, server: "New name" }];
+  moves.start();
+  await moves.show(slug);
+  answer([{ ...place, server: "Old name" }]);
+  await waits;
+  expect(moves.view()).toMatchObject({ at: "choose", places: [{ server: "New name" }] });
+});
+
+it("says that nothing was sent only when that is sure", async () => {
+  const slug = await make(1);
+  let moves = open();
+  const create = (path: string, method: string) => method === "POST" && path === "/api/v1/publications";
+  // The server says no.
+  intercept = (path, method) => create(path, method) ? Response.json({ error: "Not today" }, { status: 422 }) : undefined;
+  await moves.show(slug);
+  moves.send("new", undefined, "acme");
+  await moves.until({ at: "problem", ending: { is: "refused" } as never });
+  expect(moves.text()).toContain("Nothing was sent.");
+  // It makes the copy, but its answer is lost.
+  let lost = false;
+  intercept = (path, method) => { if (lost) throw new TypeError("Connection lost"); if (create(path, method)) lost = true; };
+  await moves.end();
+  moves = open();
+  await moves.show(slug);
+  const through = remote;
+  remote = async (input, init) => { const answer = await through(input, init); if (lost) throw new TypeError("Connection lost"); return answer; };
+  moves.send("new", undefined, "acme");
+  await moves.until({ at: "link", link: { notChecked: "offline" } as never });
+  expect(moves.text()).toContain("Acme did not answer.");
+  expect(moves.text()).not.toMatch(/Nothing (is|was)/);
+  remote = through;
+  intercept = () => {};
+  await moves.compare();
+  expect(moves.view()).toMatchObject({ link: { state: "same" } });
+});
+
+it("does not say that nothing was sent when a package fails after its creation", async () => {
+  const uploads = createUploads({ ...uploadBrowser(local), wait: async () => {} }, translatorFor("en"));
+  const files = [new File(["<title>Plan</title>"], "index.html"), new File(["a{}"], "a.css")];
+  const { job } = await uploads.publish({ content: pickedFiles(files) }) as { job: string }, moves = open();
+  const { result: { slug } } = await (await local("/api/v1/uploads/" + job)).json();
+  let failed = false;
+  intercept = async path => {
+    if (failed || !/^\/api\/v1\/uploads\/[^/]+$/.test(path)) return;
+    const answer = await remote(home + path);
+    if ((await answer.clone().json()).status !== "completed") return answer;
+    failed = true;
+    return Response.json({ status: "failed", error: "Could not finish metadata" });
+  };
+  await moves.show(slug);
+  moves.send("new", undefined, "acme");
+  await moves.until({ at: "problem", ending: { is: "refused" } as never });
+  expect(moves.text()).toContain("We could not confirm what arrived on Acme.");
+  expect(moves.text()).not.toContain("Nothing was sent");
+  moves.press("Check again");
+  await moves.until({ at: "link", link: { state: "same" } as never });
 });
