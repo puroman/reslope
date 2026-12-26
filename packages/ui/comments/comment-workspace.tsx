@@ -238,10 +238,10 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const filtered = hidesSome(filters);
   /** The comments with a pin: those in the list, and every open one that the list has not loaded or leaves out. */
   const everyPin = useMemo(() => {
-    const ended = new Set(rows.filter(({ thread }) => thread.resolution.status === "resolved").map(({ thread }) => thread.id));
+    const ended = new Set([...state.gone, ...rows.filter(({ thread }) => thread.resolution.status === "resolved").map(({ thread }) => thread.id)]);
     if (state.undo) ended.add(state.undo.thread.id);
     return allPins(listed, view === "resolved" ? null : overview, ended);
-  }, [rows, listed, view, overview, state.undo]);
+  }, [rows, listed, view, overview, state.gone, state.undo]);
   /** Whether some comment may be answered. The overview knows every open one, up to its limit; of the resolved ones only the loaded are known.
    *  Until the first rows of a view are here, `hasMore` is about the view before. */
   const answered = everyPin.some(pin => pin.answered)
