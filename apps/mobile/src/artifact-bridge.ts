@@ -1,6 +1,6 @@
 import { MAX_DOCUMENT_BYTES } from "@reslope/contracts/artifact-data";
 import { dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRuntimeRequest } from "@reslope/contracts/artifact-data-http";
-import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
+import { dataRuntimeProtocol, downloadLimits, validateDownload } from "@reslope/contracts/artifact-data-runtime";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { commentComposerTargetSchema, type CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
@@ -14,15 +14,23 @@ const { maxSubscriptions, dbDisabledHeader } = dataRuntimeProtocol;
 /** A document of the largest size, with its path and what goes around it. */
 const longestMessage = MAX_DOCUMENT_BYTES + 8 * 1024;
 const largestAnswer = 8 * 1024 * 1024;
+/** How much of a file comes in one message: as base64 it is as long as a document. */
+const partBytes = MAX_DOCUMENT_BYTES / 4 * 3;
 /** As many as the page's host has at a time, its stream of events and its look at how fresh the data is. */
 const most = 2 * maxSubscriptions + 2;
-/** What the first sign of the artifact may take, in milliseconds. */
+/** What the first sign of the artifact may take, and each part of a file, in milliseconds. */
 const slow = 20_000;
 
 const paths = { discover: "/data", read: "/data/read", write: "/data/write", freshness: "/data/freshness", runtime: "/data/runtime", events: "/events" };
 /** All that the page's host reads. */
 const answerHeaders = [dataPageWriteHeader, dbDisabledHeader, "retry-after"];
 const runtimeActions = ["permissions", "roles", "metadata", "me", "can", "profiles", "search", "connector_status", "connector_run"];
+
+/** The rules of the page's host, in the form that it gives a name. */
+function isFileName(name: string) {
+  const file = validateDownload({ filename: name, data: "" }, downloadLimits, canonicalPreviewPath);
+  return typeof file !== "string" && file.filename === name;
+}
 
 const common = { nonce: z.string(), id: z.number() };
 /** Everything that the page can say. A message with anything more in it is refused as a whole. */
@@ -36,14 +44,17 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("stop"), call: z.number() }),
   z.strictObject({ ...common, op: z.literal("link"), address: z.string().max(2048) }),
   z.strictObject({ ...common, op: z.literal("compose"), file: z.string().max(1024), target: commentComposerTargetSchema.optional() }),
+  z.strictObject({ ...common, op: z.literal("save"), name: z.string().refine(isFileName), size: z.int().min(0).max(downloadLimits.maxBytes) }),
+  z.strictObject({ ...common, op: z.literal("part"), save: z.number(), at: z.number(), data: z.string().regex(/^[A-Za-z\d+/]*={0,2}$/) }),
 ]);
-type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" | "compose" }>;
+type Said<Op> = Extract<z.infer<typeof message>, { op: Op }>;
+type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" | "compose" | "save" | "part" }>;
 
 /** What the page says, before it adds the one-time value and the number. */
 export type FromPage = { op: string; [argument: string]: unknown };
 /** What the app says. An answer without a status means that there was none. */
 export type ToPage =
-  | { start: { nonce: string; address: string; binding: string } }
+  | { start: { nonce: string; address: string; binding: string; part: number } }
   | { renew: string }
   | { id: number; status?: number; headers?: Record<string, string>; body?: string; events?: true }
   | { id: number; event: string }
@@ -53,6 +64,14 @@ export type ToPage =
 export const pageAround = (baseUrl: string) =>
   // A policy ends a part at these characters, and a server may have them in its path.
   page.replace("PREVIEWS", () => `${baseUrl}/api/preview/`.replace(/[^\w:/.~%-]/g, each => `%${each.charCodeAt(0).toString(16).padStart(2, "0")}`));
+
+/** A file on its way to where the person puts it. */
+export interface Saving {
+  add(base64: string): void;
+  /** All of it is there. Opens the system's own sheet, and says whether the person kept the file. Nothing of it stays in the app. */
+  keep(): Promise<boolean>;
+  drop(): void;
+}
 
 interface Opening {
   baseUrl: string;
@@ -69,6 +88,9 @@ interface Opening {
   /** The page asks for a new comment about a place in one of the artifact's files, or about all of that file. Whether a person has just tapped
       is for the caller to know. Says whether the comments opened, which is all that the page hears. */
   onCompose: (file: string, target?: CommentComposerTarget) => boolean;
+  /** The page asks to save a file. Shows the person this name and this size, and gives a place for the bytes only if they agree. Whether they
+      have just tapped is for the caller to know. The signal says that the page has given up. */
+  onSave: (name: string, size: number, signal: AbortSignal) => Promise<Saving | undefined>;
   onShow: () => void;
   /** Nothing of the artifact came: ask for its address again, and show what the server says to that. */
   onLate: () => void;
@@ -82,7 +104,7 @@ interface Opening {
  * trusted: server, account, artifact and version are fixed here for as long as the page is open. The page names one of a few
  * operations, and the request is built anew from checked arguments.
  */
-export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onShow, onLate, onEmpty }: Opening) {
+export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onSave, onShow, onLate, onEmpty }: Opening) {
   const running = new Map<number, AbortController>();
   let last = 0, closed = false, known = false, late: ReturnType<typeof setTimeout> | undefined;
 
@@ -94,7 +116,56 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
     tell();
   }
 
-  const tell = (said: ToPage) => run(`artifactPage(${JSON.stringify(said)});void 0`);
+  const tell = (said: ToPage) => { if (!closed) run(`artifactPage(${JSON.stringify(said)});void 0`); };
+
+  /** The one file that the page saves now, from the question on. `given`: the bytes that are here. `keeping`: the system has all of it. */
+  interface Save { id: number; size: number; given: number; stop: AbortController; file?: Saving; late?: ReturnType<typeof setTimeout>; keeping?: true }
+  let saving: Save | undefined;
+
+  /** The page gave up, or said something wrong. Once the system has the file, only the person decides. */
+  function endSave() {
+    if (!saving || saving.keeping) return;
+    clearTimeout(saving.late);
+    saving.stop.abort();
+    saving.file?.drop();
+    saving = undefined;
+  }
+
+  async function save({ id, name, size }: Said<"save">) {
+    if (saving) return tell({ id });
+    const mine: Save = saving = { id, size, given: 0, stop: new AbortController() };
+    const file = await onSave(name, size, mine.stop.signal).catch(() => null);
+    if (saving !== mine) {
+      file?.drop();
+      return tell({ id });
+    }
+    if (file) Object.assign(mine, { file, late: setTimeout(endSave, slow) });
+    else saving = undefined;
+    tell({ id, ...file !== null && { status: file ? 200 : 403 } });
+  }
+
+  /** Only the next part of the file that the person agreed to, and just as long as it has to be. */
+  async function take({ id, save, at, data }: Said<"part">) {
+    const mine = saving, bytes = data.length / 4 * 3 - (data.split("=").length - 1);
+    if (!mine?.file || mine.keeping || save !== mine.id || at !== mine.given || bytes !== Math.min(partBytes, mine.size - at)) {
+      endSave();
+      return tell({ id });
+    }
+    clearTimeout(mine.late);
+    let kept;
+    try {
+      mine.file.add(data);
+      mine.given += bytes;
+      if (mine.given < mine.size) {
+        mine.late = setTimeout(endSave, slow);
+        return tell({ id, status: 202 });
+      }
+      mine.keeping = true;
+      kept = await mine.file.keep();
+    } catch { mine.file.drop(); }
+    saving = undefined;
+    tell({ id, ...kept !== undefined && { status: kept ? 200 : 403 } });
+  }
 
   async function answer(call: Call) {
     const { id, op } = call, stop = new AbortController();
@@ -137,7 +208,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
     /** Once the page is there. A bridge is for one opening, so only the first time counts. */
     start() {
       if (closed || late) return;
-      tell({ start: { nonce, address: address.url, binding: address.binding } });
+      tell({ start: { nonce, address: address.url, binding: address.binding, part: partBytes } });
       late = setTimeout(() => came(onLate), slow);
     },
 
@@ -154,6 +225,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
         case "stop":
           running.get(asked.call)?.abort();
           running.delete(asked.call);
+          if (asked.call === saving?.id) endSave();
           return;
         case "shown": return came(onShow);
         case "empty": return known ? onEmpty(asked.left) : came(onLate);
@@ -167,6 +239,8 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
           const file = canonicalPreviewPath(asked.file, true);
           return tell({ id, ...file !== null && onCompose(file, asked.target) && { status: 200 } });
         }
+        case "save": return void save(asked);
+        case "part": return void take(asked);
         default:
           if (running.size >= most) tell({ id, status: 429 });
           else void answer(asked);
@@ -186,6 +260,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
       clearTimeout(late);
       for (const stop of running.values()) stop.abort();
       running.clear();
+      endSave();
     },
   };
 }

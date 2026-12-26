@@ -103,6 +103,7 @@
         "expo-constants": "~58.0.16",
         "expo-crypto": "~58.0.9",
         "expo-file-system": "~58.0.18",
+        "expo-intent-launcher": "~58.0.3",
         "expo-linking": "~58.0.18",
         "expo-navigation-bar": "~58.0.4",
         "expo-router": "~58.1.2",
@@ -212,6 +213,7 @@
   "patchedDependencies": {
     "react-native-webview@14.0.1": "patches/react-native-webview@14.0.1.patch",
     "puppeteer-core@25.19.0": "patches/puppeteer-core@25.19.0.patch",
+    "expo-intent-launcher@58.0.3": "patches/expo-intent-launcher@58.0.3.patch",
   },
   "overrides": {
     "@tailwindcss/node": "4.3.5",
@@ -1304,6 +1306,8 @@
     "expo-font": ["expo-font@58.0.12", "", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }, "sha512-5m8TJrQ27DT1815P066HBtcHINgD8yuIqH4ca2ZyYwCsPa4QZ8UzOBDtrHnAMWMAlAgol+PGVj9aKeoYov70JA=="],
 
     "expo-glass-effect": ["expo-glass-effect@58.0.6", "", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }, "sha512-2lkGh1LucDm9rG6jjXf1ZoqIqfsrVaSBYPyL5PT+MDmyZIp0iFxNb3kt6rxJRH8zsSoOvre2+yHoUbD/hxxAgg=="],
+
+    "expo-intent-launcher": ["expo-intent-launcher@58.0.3", "", { "peerDependencies": { "expo": "*" } }, "sha512-m+InwjvC5z9mAEqNhOmen5TkAFU6vqGdr+CSL9XSQmEpT1YfanJsHg9mc8P5g5mCepKk39If7v9vz8v9iekrsg=="],
 
     "expo-keep-awake": ["expo-keep-awake@58.0.4", "", { "peerDependencies": { "expo": "*", "react": "*" } }, "sha512-zXJJRBwMpWl2Q2Aj9rksMe1ncz6aphOPqYnG3rTkCFALZiM22xQCqpQqBloDcQ6g4RdGTy++lRnsDX7MWpK1qw=="],
 
