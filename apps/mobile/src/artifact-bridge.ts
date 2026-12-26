@@ -1,5 +1,5 @@
 import { MAX_DOCUMENT_BYTES } from "@reslope/contracts/artifact-data";
-import { dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRuntimeRequest } from "@reslope/contracts/artifact-data-http";
+import { dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRuntimeRequest, runtimePublishRequest } from "@reslope/contracts/artifact-data-http";
 import { dataRuntimeProtocol, downloadLimits, validateDownload } from "@reslope/contracts/artifact-data-runtime";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { commentComposerTargetSchema, type CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
@@ -13,6 +13,8 @@ import { isPreview, web } from "./web-address";
 const { maxSubscriptions, dbDisabledHeader } = dataRuntimeProtocol;
 /** A document of the largest size, with its path and what goes around it. */
 const longestMessage = MAX_DOCUMENT_BYTES + 8 * 1024;
+/** A new version with all its text, as long as a file may be. */
+const longestVersion = downloadLimits.maxBytes + 8 * 1024;
 const largestAnswer = 8 * 1024 * 1024;
 /** How much of a file comes in one message: as base64 it is as long as a document. */
 const partBytes = MAX_DOCUMENT_BYTES / 4 * 3;
@@ -21,7 +23,7 @@ const most = 2 * maxSubscriptions + 2;
 /** What the first sign of the artifact may take, and each part of a file, in milliseconds. */
 const slow = 20_000;
 
-const paths = { discover: "/data", read: "/data/read", write: "/data/write", freshness: "/data/freshness", runtime: "/data/runtime", events: "/events" };
+const paths = { discover: "/data", read: "/data/read", write: "/data/write", freshness: "/data/freshness", runtime: "/data/runtime", publish: "/data/runtime/publish", events: "/events" };
 /** All that the page's host reads. */
 const answerHeaders = [dataPageWriteHeader, dbDisabledHeader, "retry-after"];
 const runtimeActions = ["permissions", "roles", "metadata", "me", "can", "profiles", "search", "connector_status", "connector_run"];
@@ -39,6 +41,7 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("read"), body: dataReadRequest.refine(({ action, as_level }) => action !== "profiles" && !as_level) }),
   z.strictObject({ ...common, op: z.literal("write"), body: dataPageWriteRequest, binding: z.string().regex(/^[a-f\d]{64}$/), key: z.string().regex(/^[a-f\d]{32}$/) }),
   z.strictObject({ ...common, op: z.literal("runtime"), body: dataRuntimeRequest.refine(({ action }) => runtimeActions.includes(action)) }),
+  z.strictObject({ ...common, op: z.literal("publish"), body: runtimePublishRequest }),
   z.strictObject({ ...common, op: z.literal("shown") }),
   z.strictObject({ ...common, op: z.literal("empty"), left: z.boolean() }),
   z.strictObject({ ...common, op: z.literal("stop"), call: z.number() }),
@@ -91,6 +94,8 @@ interface Opening {
   /** The page asks to save a file. Shows the person this name and this size, and gives a place for the bytes only if they agree. Whether they
       have just tapped is for the caller to know. The signal says that the page has given up. */
   onSave: (name: string, size: number, signal: AbortSignal) => Promise<Saving | undefined>;
+  /** The page has tried to publish its next version. The one on the screen may be an older one now, also if the page heard of an error. */
+  onPublish: () => void;
   onShow: () => void;
   /** Nothing of the artifact came: ask for its address again, and show what the server says to that. */
   onLate: () => void;
@@ -104,9 +109,9 @@ interface Opening {
  * trusted: server, account, artifact and version are fixed here for as long as the page is open. The page names one of a few
  * operations, and the request is built anew from checked arguments.
  */
-export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onSave, onShow, onLate, onEmpty }: Opening) {
+export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onSave, onPublish, onShow, onLate, onEmpty }: Opening) {
   const running = new Map<number, AbortController>();
-  let last = 0, closed = false, known = false, late: ReturnType<typeof setTimeout> | undefined;
+  let last = 0, closed = false, known = false, publishing = false, late: ReturnType<typeof setTimeout> | undefined;
 
   /** Whether the artifact came is said once. */
   function came(tell: () => void) {
@@ -172,6 +177,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
     // The page or the end of it may have stopped this meanwhile.
     const reply = (said: Omit<Extract<ToPage, { status?: number }>, "id"> | { event: string } | { end: true }) => { if (running.get(id) === stop) tell({ id, ...said }); };
     running.set(id, stop);
+    if (op === "publish") publishing = true;
     try {
       const response = await send(`${baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}${paths[op]}?version_id=${encodeURIComponent(address.versionId)}`, {
         signal: stop.signal,
@@ -201,6 +207,10 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
       if (running.get(id) === stop) running.delete(id);
       // Ends what is still coming in.
       stop.abort();
+      if (op === "publish") {
+        publishing = false;
+        if (!closed) onPublish();
+      }
     }
   }
 
@@ -214,11 +224,11 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
 
     /** A message of the page, as text. */
     hear(text: string) {
-      if (closed || text.length > longestMessage) return;
+      if (closed || text.length > longestVersion) return;
       let said;
       try { said = JSON.parse(text); } catch { return; }
       // Each number counts once, so nothing can be said again.
-      if (said?.nonce !== nonce || !Number.isSafeInteger(said.id) || said.id <= last) return;
+      if (said?.nonce !== nonce || text.length > longestMessage && said.op !== "publish" || !Number.isSafeInteger(said.id) || said.id <= last) return;
       const id: number = last = said.id, asked = message.safeParse(said).data;
       if (!asked) return tell({ id });
       switch (asked.op) {
@@ -242,7 +252,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
         case "save": return void save(asked);
         case "part": return void take(asked);
         default:
-          if (running.size >= most) tell({ id, status: 429 });
+          if (running.size >= most || publishing && asked.op === "publish") tell({ id, status: 429 });
           else void answer(asked);
       }
     },

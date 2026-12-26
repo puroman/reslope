@@ -12,7 +12,7 @@ const place = { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: 
 const file = { op: "save", name: "votes.csv", size: 9 };
 const wait = (time = 0) => new Promise(done => setTimeout(done, time));
 
-let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], opens: boolean, saves: string[], givePlace: () => Promise<Saving | undefined>;
+let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], opens: boolean, publishes: number, saves: string[], givePlace: () => Promise<Saving | undefined>;
 let answer: (init: RequestInit) => Promise<Response>, bridge: ReturnType<typeof openBridge>;
 const say = (message: object) => { bridge.hear(JSON.stringify({ nonce, id: ++last, ...message })); return wait(); };
 const count = () => sent.length;
@@ -20,14 +20,14 @@ const count = () => sent.length;
 const open = () => {
   last = 0;
   bridge = openBridge({
-    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; },
+    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; }, onPublish: () => { publishes++; },
     onSave: (name, size, signal) => { saves.push(`ask ${name} ${size}`); signal.addEventListener("abort", () => saves.push("stopped")); return givePlace(); }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
     send: async (to, init = {}) => { sent.push({ address: String(to), init }); return answer(init); },
     run: script => { new Function("artifactPage", script)((message: ToPage) => { told.push(message); }); },
   });
 };
 beforeEach(() => {
-  sent = []; told = []; links = []; empty = []; composes = []; saves = []; opens = true; shows = lates = 0;
+  sent = []; told = []; links = []; empty = []; composes = []; saves = []; opens = true; shows = lates = publishes = 0;
   answer = async () => Response.json({ document: null });
   open();
 });
@@ -154,6 +154,54 @@ describe("a file that the page saves", () => {
   });
 });
 
+describe("a new version that the page publishes", () => {
+  const publish = { op: "publish", body: "<h1>Mine</h1>" };
+
+  it("tells the page what the server says, and the app that there may be another version, whatever that was", async () => {
+    const said: [Response, object][] = [
+      [Response.json({ versionId: "v2" }), { status: 200, body: '{"versionId":"v2"}' }],
+      [Response.json({ code: "conflict", error: "Changed" }, { status: 409 }), { status: 409, body: '{"code":"conflict","error":"Changed"}' }],
+      [Response.json({ code: "not_writer" }, { status: 404 }), { status: 404, body: '{"code":"not_writer"}' }],
+    ];
+    for (const [reply, heard] of said) {
+      answer = async () => reply;
+      await say(publish);
+      assert.deepEqual(told.at(-1), { id: last, headers: {}, ...heard });
+    }
+    answer = async () => { throw new RequestError({ ok: false, reason: "offline" }, true); };
+    await say(publish);
+    assert.deepEqual([told.at(-1), publishes], [{ id: last }, 4]);
+    await say({ op: "discover" });
+    assert.equal(publishes, 4);
+  });
+
+  it("is one at a time, and tells the app nothing once the page is gone", async () => {
+    let done = () => {};
+    answer = () => new Promise(resolve => { done = () => resolve(Response.json({ versionId: "v2" })); });
+    await say(publish);
+    await say(publish);
+    assert.deepEqual([count(), told], [1, [{ id: 2, status: 429 }]]);
+    done();
+    await wait(5);
+    await say(publish);
+    assert.deepEqual([count(), publishes], [2, 1]);
+    const publishing = done;
+    await say({ op: "discover" });
+    assert.equal(count(), 3);
+    // The page's host waits no longer. The server may have it all the same.
+    await say({ op: "stop", call: last - 1 });
+    assert.equal(sent[1]!.init.signal!.aborted, true);
+    publishing();
+    await wait(5);
+    assert.equal(publishes, 2);
+    await say(publish);
+    bridge.close();
+    done();
+    await wait(5);
+    assert.deepEqual([count(), publishes], [4, 2]);
+  });
+});
+
 describe("the operations", () => {
   const at = `${baseUrl}/api/v1/artifacts/a%20trip%2F..`, json = { accept: "application/json" }, body = { ...json, "content-type": "application/json" };
   const operations: [object, string, string, object, object?][] = [
@@ -164,6 +212,7 @@ describe("the operations", () => {
       .map((read): [object, string, string, object, object] => [{ op: "read", body: read }, "POST", "/data/read", body, read]),
     ...["permissions", "roles", "metadata", "me"].map(action => ({ action })).concat({ action: "connector_status" } as never, { action: "connector_run", name: "mail" } as never, { action: "can", operation: "read", path: "votes" } as never, { action: "profiles", ids: ["u1"] } as never, { action: "search", query: "Zoë" } as never)
       .map((asked): [object, string, string, object, object] => [{ op: "runtime", body: asked }, "POST", "/data/runtime", body, asked]),
+    ...["<h1>Mine</h1>", [{ path: "more.html", content: "", ifMatch: binding }]].map((asked): [object, string, string, object, object] => [{ op: "publish", body: asked }, "POST", "/data/runtime/publish", body, asked as object]),
     [{ op: "write", body: set, binding, key }, "POST", "/data/write", { ...body, "x-artifact-data-page-write": binding, "idempotency-key": key }, set],
   ];
   for (const [message, method, path, headers, asked] of operations) {
@@ -214,7 +263,7 @@ describe("a message that is refused", () => {
   const refused: Record<string, object> = {
     "another artifact": { ...get, slug: "other" }, "another version": { ...get, version: "v2" }, "another server": { ...get, baseUrl: "https://evil.test" }, "an address": { ...get, url: `${baseUrl}/api/v1/me` },
     "an account": { ...get, account: "somebody" }, "a header": { ...get, headers: { cookie: "x" } }, "a method": { ...get, method: "DELETE" }, "an argument that it does not take": { op: "discover", body: {} },
-    "another operation": { op: "publish", body: "<h1>Mine</h1>" }, "a path as operation": { op: "/data/restore" }, "a name that every object has": { op: "constructor" },
+    "another operation": { op: "restore", body: "v1" }, "a new version without a page": { op: "publish" }, "a new version of no files": { op: "publish", body: [] }, "a new version with other rights": { op: "publish", body: [{ path: "a.html", content: "", capabilities: { db: {} } }] }, "a path as operation": { op: "/data/restore" }, "a name that every object has": { op: "constructor" },
     "a connector with something else": { op: "runtime", body: { action: "connector_run", name: "mail", key: "x" } }, "a connector without a name": { op: "runtime", body: { action: "connector_run" } }, "a connector's key": { op: "runtime", body: { action: "connector_key", name: "mail" } },
     "something else in the body": { op: "read", body: { ...get.body, slug: "other" } }, "another level": { op: "read", body: { ...get.body, as_level: "owner" } }, "people as data": { op: "read", body: { action: "profiles" } },
     "a body that is text": { op: "read", body: JSON.stringify(get.body) }, "several writes": { ...write, body: { action: "batch", writes: [set] } },
@@ -247,6 +296,13 @@ describe("a message that is refused", () => {
     await say(write(256 * 1024 - 20));
     assert.equal(count(), 1);
     await say(write(270 * 1024));
+    assert.equal(count(), 1);
+  });
+
+  it("is too long for a new version, which may be as long as a file", async () => {
+    await say({ op: "publish", body: "a".repeat(10 * 1024 * 1024) });
+    assert.equal(count(), 1);
+    await say({ op: "publish", body: "a".repeat(10 * 1024 * 1024 + 9 * 1024) });
     assert.equal(count(), 1);
   });
 
