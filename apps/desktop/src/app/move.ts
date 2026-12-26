@@ -1,9 +1,9 @@
 import { translatorFor } from "@reslope/contracts/i18n";
 import type { Change, Ending, MoveView } from "../links/moves";
-import type { Act } from "./calls";
 import { button, h, icon, type Child } from "./elements";
 
 const t = translatorFor("en");
+export type Act = "new" | "send" | "stop" | "compare" | "pick" | "split" | "open" | "file" | "close";
 
 interface Tools {
   mac: boolean;
@@ -40,7 +40,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   const { title, versions, server = "", at, ending } = view, here = mac ? t("This Mac") : t("This computer"), names = { title, server, here };
   if (at !== "choose") chosen = "";
   /** Sends what this drawing says, and nothing else. */
-  const send = (place?: string) => view.press && act(view.press.move, place, view.press.state);
+  const send = (place = view.press?.place) => view.press && act(view.press.move, place, view.press.state);
   const primary = (label: string, click: () => void) => button(label, "btn primary", click);
   const plain = (label: string, click: () => void) => button(label, "btn", click);
   const fact = (drawing: string, name: string, text: string, more?: string) => h("div", { class: "fact" }, icon(drawing), h("dt", {}, name, more && h("span", {}, " · " + more)), h("dd", {}, text));
@@ -78,7 +78,8 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     const again = primary(t("Send again"), () => send());
     switch (ending.is) {
       case "refused": {
-        const { version = 1, reason, first } = ending;
+        const { version = 1, reason, first, nothing } = ending;
+        if (first && version === 1 && !nothing) return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + t("We could not confirm what arrived on {server}.", names), plain(t("Close"), close), primary(t("Check again"), () => act("compare")));
         const left = !first ? t("The versions before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
         return say(t("{server} did not take version {n}", { server, n: version }), left + " " + t("{server} says: “{reason}”", { server, reason }), plain(t("Close"), close), again);
       }
@@ -130,7 +131,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     return {
       body: [stopped && banner("", "info", null, stopped), !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
         !options && h("dl", {}, mine && fact("monitor", here, changed(mine)),
-          fact("server", server, sent?.first && counts ? sent.n === 1 ? t("Has the first version") : t("Has the first {n} versions", counts) : there ? changed(there) : !link.there ? t("Nothing is there yet") : comparing ? t("Asking…") : t("Not known now"), account)),
+          fact("server", server, sent?.first && counts ? sent.n === 1 ? t("Has the first version") : t("Has the first {n} versions", counts) : there ? changed(there) : !link.there && state === "not-sent" && !notChecked ? t("Nothing is there yet") : comparing ? t("Asking…") : t("Not known now"), account)),
         options,
         more && button(t("Send to another server"), "link", () => act("pick"))],
       foot: [h("small", {}, comparing ? t("Comparing…") : checkedAt ? compared(checkedAt) : ""), other, main],
