@@ -779,7 +779,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       onScroll={event => { listTop.current = event.currentTarget.scrollTop; }}>
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
-      {error && !target && !selected && <div className="comment-error my-3">
+      {error && (!target || (state.denied && !pinned)) && !selected && <div className="comment-error my-3">
         <Banner tone="danger" announce="assertive" again={state.problem?.from === "read" && mayPass(state.problem.cause) && !loading ? () => void feed.refresh() : undefined}>{error}</Banner>
       </div>}
       {state.arrived > 0 && <Button variant="ghost" size="sm" className="comment-updates mt-2 w-full bg-(--color-accent-subtle)" onClick={() => void feed.refresh()}>
