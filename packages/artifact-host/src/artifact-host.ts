@@ -12,15 +12,16 @@ import { taskList, type Task } from "./artifact-runtime/tasks";
 const { maxSubscriptions, timeoutMs, pollMs, readerReady, dbDisabledHeader } = dataRuntimeProtocol;
 const refreshWindowMs = 250;
 
-type Scope = { binding: string; slug: string; versionId: string; shareToken?: string } &
+/** `account` is the signed-in person that the view was opened for, or null for a visitor. The server then answers for them or refuses, whoever is signed in by now. */
+type Scope = { binding: string; slug: string; versionId: string; shareToken?: string; account?: string | null } &
   Pick<Parameters<typeof pageCalls>[0], "commentComposer" | "confirmDownload">;
 type Channel = { id: string; port: MessagePort; granted: boolean; writeBinding?: string; lastUse: number };
 
 /** Sends requests to one site's data routes, always with the version and link this reader was opened with. */
-function siteRequests({ slug, versionId, shareToken }: Scope, request: typeof fetch) {
+function siteRequests({ slug, versionId, shareToken, account }: Scope, request: typeof fetch) {
   const url = (path: string) => `/api/v1/artifacts/${encodeURIComponent(slug)}${path}?${new URLSearchParams({ version_id: versionId })}`;
   const options = { credentials: "same-origin", cache: "no-store", redirect: "error" } as const;
-  const headers = (entries: Record<string, string>) => new Headers({ ...entries, ...(shareToken && { "x-artifact-share": shareToken }) });
+  const headers = (entries: Record<string, string>) => new Headers({ ...entries, ...(shareToken && { "x-artifact-share": shareToken }), ...(account !== undefined && { "reslope-account": account ?? "visitor" }) });
   const describe = ({ status, headers }: Response): SiteReply => ({
     status, dbDisabled: headers.has(dbDisabledHeader), retryDelay: retryDelay(headers.get("retry-after"), Date.now()),
     writeBinding: headers.get(dataPageWriteHeader),

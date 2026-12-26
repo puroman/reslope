@@ -17,7 +17,7 @@ import { googleAuthorizationUrl, googleDocsOAuthConfig, googleDocsToken } from "
 import { linearAuthorizationUrl, linearOAuthConfig, linearToken } from "@/lib/linear-oauth";
 import { isGuestUser } from "@/lib/guest";
 import { requestBase } from "@/lib/public-base";
-import { isTokenSession } from "@/lib/publish-token";
+import { isTokenSession, presentsToken } from "@/lib/publish-token";
 import { accountSiteRole, recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { assertMutationOrigin } from "@/lib/request-auth";
@@ -71,7 +71,7 @@ async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
 }
 
 async function requireOwnerBrowserSession(request: Request, sameOrigin = true) {
-  if (request.headers.has("authorization") || backgroundSession(request)) throw new AuthError("Browser session required");
+  if (presentsToken(request) || backgroundSession(request)) throw new AuthError("Browser session required");
   const session = await resolveSession(request);
   if (!session || isTokenSession(session)) throw new AuthError("Browser session required");
   if (sameOrigin && !isSameOrigin(request)) throw new AuthError("Cross-site request rejected");

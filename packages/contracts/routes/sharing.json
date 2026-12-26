@@ -2267,7 +2267,8 @@
           "type": "boolean"
         },
         "requiresManagementReason": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "This account administers the workspace and has to send `X-Management-Reason` to manage the artifact. The sharing panel up to 0.3.8 asks for the reason then."
         },
         "bindings": {
           "type": "array",

@@ -45,7 +45,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Leaving a transfer in the browser", ()
       await page.goto(screen.origin + "/uploader?status=" + status);
       await page.waitForSelector('input[type="file"]');
       await page.$eval('input[type="file"]', input => {
-        localStorage.setItem('archive-upload::curator:server-verified:3:["",false,"report.zip"]', "old");
+        localStorage.setItem('archive-upload::curator:server-verified:3:["",false,"report.zip"]', `${Date.now() + 60_000} key old`);
         const selection = new DataTransfer();
         selection.items.add(new File(["new"], "report.zip"));
         (input as HTMLInputElement).files = selection.files;

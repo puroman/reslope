@@ -29,6 +29,8 @@ export const serverFeatures = {
 
 /** Names the account a request is for. The answer repeats it. */
 export const ACCOUNT_HEADER = "Reslope-Account";
+/** In that header: the request is for a visitor, and is refused once somebody is signed in. An account id never looks like this. */
+export const VISITOR = "visitor";
 
 export type ServerFeature = keyof typeof serverFeatures;
 

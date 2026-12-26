@@ -303,6 +303,10 @@ for (const mount of ["", "/migration"]) {
     await follow(active!, 'a[href="reports/index.html"]');
     await output(active!, "Pinned first", false);
     await json(owner, "/api/v1/admin/users/" + guestUser.id, "PATCH", { disabled: true, reason: "Reader discovery fixture" });
-    await assertInvalidated(active!);
+    // The session is over, so the reader loads again and asks to sign in.
+    const previewAddress = active!.url();
+    await active!.evaluate(() => { void window.readData(); });
+    await guest.waitForFunction(() => document.querySelector("main")?.textContent.includes("Sign in to view") && !document.querySelector("iframe.fs-frame"));
+    assert.equal((await fetch(previewAddress)).status, 404);
   });
 }

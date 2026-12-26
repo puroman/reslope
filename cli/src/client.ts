@@ -282,6 +282,11 @@ export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: numb
 export const refusedToken = ({ user, operator }: Pick<Me, "user" | "operator">) =>
   user || operator ? null : operator === false ? "token_unknown" : undefined;
 
+/** The token is good, but the sign-in rules of the server do not let its account in, so a new sign-in would not help. */
+export const NOT_ADMITTED = "token_not_admitted";
+/** Whether the server refused a token for good. One whose account is not admitted works again when it is. */
+export const tokenEnded = (error: unknown) => error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_") && error.code !== NOT_ADMITTED;
+
 export interface AdminAccount {
   id: string; email: string | null; emailVerified: boolean; displayName: string | null; isAdmin: boolean;
   tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
@@ -659,7 +664,7 @@ export class ReslopeClient {
       if (!Array.isArray(features) || !features.includes("token-sign-out")) return false;
       const { ok } = await this.request<{ ok?: unknown }>("DELETE", "/api/v1/me/tokens/current", { retry: false, mcp: { signal } });
       return ok === true;
-    } catch (error) { return error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_"); }
+    } catch (error) { return tokenEnded(error); }
   }
   devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
   tokens() { return this.get<{ tokens: TokenRow[] }>("/api/v1/me/tokens"); }

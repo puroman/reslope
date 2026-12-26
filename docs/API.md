@@ -63,18 +63,28 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | Answer | What it means |
 | --- | --- |
 | `401` with `code: "session_ended"` | The request is not signed in as this account. Sign in again and repeat it. A write was refused before it began. A read may have counted as a view. |
-| `400` with `code: "two_credentials"` | The request carries an `Authorization` header and a session cookie, which can belong to different people. Send one of them. |
+| `400` with `code: "two_credentials"` | The request carries a token (`Authorization: Bearer`) and a session cookie, which can belong to different people. Send one of them. |
 | `400` with `code: "account_not_used"` | A code or ticket decides whose account this address works for, not the sign-in. Leave the header out. |
 | Any answer that repeats the header with the same id | The server checked the account before it began. |
 | Any other answer without the header | The server did not check, or the session ended while it worked. It may also be older than this feature. |
 
-- No request with the header is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
+- No request that names an account is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
 - When a write fails in any other way, its outcome is unknown, like after a lost answer. Look at what is there before you repeat it.
 - Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session. `POST /api/v1/device/start`, `POST /api/v1/device/poll` and `PUT /api/v1/uploads/<id>/handoff` refuse it with `account_not_used`.
-- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With the header, such a request gets `401`.
+- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With an account id in the header, such a request gets `401`.
+- To ask as a visitor, send `Reslope-Account: visitor`. The server refuses the request with `session_ended` if somebody is signed in, with a cookie or a person's token. Servers 0.3.4 to 0.3.9 always refuse it, and older ones ignore it.
 - The header gives no access. It can only make the server refuse.
 - Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
 - Without the header nothing changes.
+
+### Too many requests
+
+A request that a limit refuses gets `429`. `Retry-After` is the number of seconds until that limit lets the next request through. Wait at least that long. Requests that share the limit, for example from the same network address, can use the place up first. Then you get another `429` with a new time.
+
+- The `429` for more than 40 images that wait for their comment has no `Retry-After`, because waiting alone does not help.
+- A tool of `/mcp` that reaches the limit of the data or another address reports it as the tool's error, without a time.
+- The passcode form and the consent page in the browser say it on the page.
+- Servers up to 0.3.9 send `Retry-After` only for connector runs. Wait a minute there.
 
 ## Public addresses
 
@@ -99,6 +109,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` one of the server, and `artifacts` either of them. A server without the feature `workspace-admin-sharing` wants an administrator of the server for `artifacts` too.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
 - A personal or app token that was revoked or that the server does not know gets `401` with `token_revoked` or `token_unknown`, or `session_ended` if it also names an account, wherever the request would otherwise be refused or the artifact not found. Public pages can still be read with it. Servers up to 0.3.9 often answer `403` or `404` instead.
+- If the token is good, but the server's sign-in rules do not admit its account, the code is `token_not_admitted`, or `session_ended` if the request also names an account. The text of the first says who is admitted. A new token does not help. `/mcp` gives `token_not_admitted` and the same text. Servers up to 0.3.9 answer `token_unknown`, and `invalid_token` at `/mcp`.
 - The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
 
 ### Artifacts
@@ -360,7 +371,7 @@ These three answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownA
 **Act on any artifact, with a reason.** This is for the addresses in the next three parts.
 
 - **Reason:** required in the header `X-Management-Reason`, up to 500 characters. With `X-Management-Reason-Encoding: percent` the server decodes it, which you need for anything but plain ASCII. Without a usable reason you get `400` with the code `reason_required`.
-- **Log:** `site.download`, `site.versions_view`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
+- **Log:** `site.download`, `site.versions_view`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was. `site.download` is also there if an administrator of the server uses the browser to download or copy an artifact that nothing else lets them read, and with a reason for any artifact they do not own. Without a reason of theirs it says how the artifact was open, such as `private` or `taken down`. Servers up to 0.3.9 do not record that.
 - **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused. With that scope an administrator of a workspace may also see and change who can open the artifacts in it, but not download them or list their versions.
 - **Not found:** `404` if the artifact does not exist or is deleted, or if its workspace is disabled. An administrator of a workspace gets the same answer for an artifact in another one.
 
@@ -386,7 +397,7 @@ While an artifact is taken down, only the operator token can change who can open
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. For a personal or app token that no longer works, `code` says why |
 | `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download`, `versions` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
-| `429` | Too many requests, except when setting the default workspace or checking a workspace slug |
+| `429` | Too many requests, except when setting the default workspace or checking a workspace slug. `Retry-After` says [how long to wait](#too-many-requests) |
 
 Every error has `error`, a sentence for people.
 
