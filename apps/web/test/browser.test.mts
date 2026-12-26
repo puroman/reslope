@@ -886,7 +886,8 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   await page.keyboard.down("Control");
   await page.keyboard.press("k");
   await page.keyboard.up("Control");
-  assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), "search");
+  // Right after the resize the page can still have the phone's menu, which gives the focus once it is open.
+  await page.waitForFunction(() => (document.activeElement as HTMLInputElement | null)?.type === "search", { timeout: 5000 });
 });
 
 async function openLibrary(t: TestContext, search: string, signedIn = true) {
