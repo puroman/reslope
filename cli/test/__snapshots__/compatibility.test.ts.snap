@@ -2680,7 +2680,7 @@ Options:
   --read-only   make a token that can only read
   --no-open     do not try to open the browser
   -h, --help    display help for command
-The token publishes and changes what you can, without extra powers, and has no end. With --read-only it reads what you can read and changes nothing. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke.",
+The token publishes and changes what you can, without extra powers, and has no end, also if the sign-in here can only read. With --read-only it reads what you can read and changes nothing. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke.",
   "reslope tokens list": "Usage: reslope tokens list [options]
 
 Show my tokens with their last use, what they may do, their end, and which of

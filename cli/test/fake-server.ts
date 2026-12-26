@@ -171,6 +171,8 @@ export class Library {
   administrators = new Set<string>();
   /** What the server gives instead of the powers that were asked for. */
   givenScopes?: string[];
+  /** What the device reply says about a token that was to be able to only read, whatever it can do. */
+  saidAccess?: string;
   uploadLimits?: UploadLimits;
   dataLimits?: DataLimits;
   shares: Link[] = [];
@@ -309,7 +311,7 @@ export class Library {
     if (grant.scopes?.join() === "read") {
       const access = this.givenScopes ? "full" : "read";
       this.tokens.get(grant.token)!.access = access;
-      return json({ user: { email }, status: "approved", token: grant.token, access, scopes: [], expiresAt: null });
+      return json({ user: { email }, status: "approved", token: grant.token, access: this.saidAccess ?? access, scopes: [], expiresAt: null });
     }
     const scopes = grant.scopes && (this.givenScopes ?? grant.scopes), expiresAt = scopes?.length ? Date.now() + 30 * DAY_MS : null;
     if (scopes?.length) Object.assign(this.tokens.get(grant.token)!, { scopes, expiresAt });
