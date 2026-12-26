@@ -3,6 +3,7 @@ import { ensureAnonId } from "@/lib/anon";
 import { GET as ownSites } from "@/lib/application/account/inventory";
 import { POST as adopt } from "@/lib/application/identity/adopt";
 import { GET as publicSites } from "@/lib/application/site-collection";
+import { projectStatus, projectStatuses } from "@/lib/artifact-status";
 import { describePermissions } from "@/lib/authz";
 import { readDirectory } from "@/lib/browse-service";
 import * as database from "@/lib/db";
@@ -73,9 +74,42 @@ it("asks for one artifact and for many with the same statements", async () => {
     }
     expect((await listSitesNeedingContentIndex(policy, 10, [])).map(row => row.siteId).sort()).toEqual([...ids].sort());
     expect(await listSitesNeedingContentIndex(policy, 10, ids)).toEqual([]);
-    return new Set(spy.mock.calls.map(([sql]) => sql));
+    return spy.mock.calls.map(([sql]) => sql).sort();
   }
   expect(await statements(3)).toEqual(await statements(1));
+});
+
+it("the public list says about each artifact what a visitor may see of it", async () => {
+  const { id: ownerId } = await account();
+  await rbacQuery("INSERT INTO tenants(id, name) VALUES('closed','Closed')");
+  const states = {
+    plain: "", official: "official_version_id=$1", draft: "draft=TRUE", "official draft": "draft=TRUE, official_version_id=$1",
+    retired: "lifecycle_state='retired', lifecycle_reason='Old'", unlisted: "visibility='unlisted'", private: "visibility='private'",
+    "taken down": "taken_down_at=1, official_version_id=$1", deleted: "deleted_at=1", "closed workspace": "tenant_id='closed', official_version_id=$1", paused: "",
+  };
+  const found = new Map<string, Site & { version: string }>();
+  for (const [state, change] of Object.entries(states)) {
+    const site = await publication({ ownerId, tenantId: "init", visibility: "public" }), later = createId("version");
+    await rbacQuery("INSERT INTO versions(id,site_id,source,entry,file_count,byte_size,created_at) VALUES($1,$2,'upload','index.html',1,1,2)", [later, site.id]);
+    await rbacQuery("UPDATE sites SET current_version_id=$1 WHERE id=$2", [later, site.id]);
+    if (change) await rbacQuery(`UPDATE sites SET ${change} WHERE id=${change.includes("$1") ? "$2" : "$1"}`, change.includes("$1") ? [site.version, site.id] : [site.id]);
+    found.set(state, { ...(await getSiteBySlug(site.slug) ?? site) as Site, version: site.version });
+  }
+  await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id='closed'");
+  const paused = found.get("paused")!;
+  await rbacQuery(`INSERT INTO site_sharing_state(site_id,owner_id,audience,comments,source,updated_at) VALUES($1,$2,'public',0,'folder',1)
+    ON CONFLICT(site_id) DO UPDATE SET source='folder', source_id=NULL`, [paused.id, ownerId]);
+
+  const listed = await projectStatuses(undefined, [...found.values()].map(site => site.slug), true);
+  const stateOf = new Map([...found].map(([state, site]) => [site.slug, state]));
+  expect([...listed.keys()].map(slug => stateOf.get(slug)).sort()).toEqual(["draft", "official", "official draft", "plain", "retired"]);
+  for (const [slug, status] of listed) {
+    const site = found.get(stateOf.get(slug)!)!;
+    const { lifecycle: { reason: _, ...lifecycle }, ...alone } = await projectStatus(request("/"), site, null, undefined, false);
+    expect(status, stateOf.get(slug)).toEqual({ ...alone, lifecycle });
+  }
+  expect(listed.get(found.get("official")!.slug)).toMatchObject({ official: { versionId: found.get("official")!.version, number: 1 }, recommended: { basis: "official" } });
+  expect(listed.get(found.get("plain")!.slug)).toMatchObject({ official: null, recommended: { versionId: found.get("plain")!.currentVersionId, basis: "latest" } });
 });
 
 it("claims exactly the artifacts it was given", async () => {

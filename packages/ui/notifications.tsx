@@ -4,6 +4,7 @@ import type { NotificationItem, NotificationPage } from "@reslope/contracts/noti
 import { cn } from "./cn";
 import { Avatar, Banner, Button, Dialog, Dot, EmptyState, Segmented, Tooltip, Waiting } from "./design";
 import { smallText } from "./design/overlay";
+import { useNextRow } from "./next-row";
 import { relTime } from "./rel-time";
 import { useUi } from "./runtime";
 
@@ -115,6 +116,7 @@ function useInbox() {
 function NotificationList() {
   const { t } = useUi();
   const { filter, page, busy, mark, choose, more, failed } = useInbox();
+  const remember = useNextRow(".notification-list", ".notification-row", busy);
   return <div className="flex min-h-0 flex-col">
     <div className="notification-filters flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
       <Segmented aria-label={t("Filter notifications")} value={filter} onValueChange={value => choose(value as Filter)}
@@ -123,7 +125,7 @@ function NotificationList() {
         <Check size={14} aria-hidden="true" /> {t("Mark all read")}
       </Button>
     </div>
-    <div className="notification-list min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]" aria-busy={busy}>
+    <div tabIndex={-1} className="notification-list min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]" aria-busy={busy}>
       {failed && <Banner again={failed.again}>{t(failed.text)}</Banner>}
       {!page && busy && <Waiting picture className="grid gap-18 px-4 pt-3" />}
       {page && !page.items.length && !more && <div className="notification-empty grid min-h-90 place-items-center">
@@ -131,13 +133,13 @@ function NotificationList() {
           {t("When you follow a discussion, its replies appear here.")}
         </EmptyState>
       </div>}
-      {page?.items.map(item => <div key={item.id} className={cn("notification-row flex flex-wrap content-start items-start justify-end gap-2 hover:bg-accent data-[unread=true]:bg-muted data-[unread=true]:hover:bg-accent", rowClass)} data-unread={item.available && !item.readAt}>
+      {page?.items.map(item => <div key={item.id} tabIndex={-1} className={cn("notification-row flex flex-wrap content-start items-start justify-end gap-2 hover:bg-accent data-[unread=true]:bg-muted data-[unread=true]:hover:bg-accent", rowClass)} data-unread={item.available && !item.readAt}>
         {item.available ? <Entry item={item} /> : <p className="my-1 min-w-0 flex-1 basis-44 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("You can no longer open this discussion.")}</p>}
         <div className="notification-read min-w-20 text-end">
           {!item.readAt && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void mark(item.id)}>{t("Mark read")}</Button>}
         </div>
       </div>)}
-      {more && <Button className="mx-auto my-4 flex" disabled={busy} onClick={more}>{t("Load more")}</Button>}
+      {more && <Button className="mx-auto my-4 flex" aria-disabled={busy || undefined} onClick={event => { if (!busy) { remember(event); more(); } }}>{t("Load more")}</Button>}
     </div>
   </div>;
 }
