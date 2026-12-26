@@ -886,7 +886,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "404": {
-            "description": "No such artifact, or the scope belongs to another one.",
+            "description": "No such artifact, or the caller may not know it exists, or the scope belongs to another one.",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
           },
           "409": {
