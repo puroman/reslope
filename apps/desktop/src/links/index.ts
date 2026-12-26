@@ -132,11 +132,13 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return saved;
   }
 
-  async function run(move: Move, target: Target, { signal, progress }: SendOptions, replacing?: string): Promise<Link | undefined> {
+  async function run(move: Move, target: Target, { signal, progress }: SendOptions): Promise<Link | undefined> {
     const id = key(target), existing = records.find(item => key(item.link) === id);
     if (existing && existing.link.accountId !== target.accountId) throw Object.assign(new Error("Linked to a different account"), { code: "wrong-account" });
     if (move === "split") { await save(id); return; }
     if (!existing && move !== "first") return;
+    // First Send can create a replacement, but only a fresh Send can append to a recovered link.
+    const checkOnly = move === "first" ? !!existing?.link.pair : existing?.link.state === "gone-there";
     const { here, baseUrl, accountId } = target;
     const record: RecordOfLink = structuredClone(existing ?? { link: { here, baseUrl, accountId } });
     const { link } = record;
@@ -184,7 +186,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
           delete link.there;
           delete link.pair;
           delete record.pending;
-        } else if (move === "check" || replacing === link.there || link.state !== "not-sent" || !link.maySend) {
+        } else if (move === "check" || checkOnly || link.state !== "not-sent" || !link.maySend) {
           await persist();
           return link;
         }
@@ -254,8 +256,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   function move(action: Move, target: Target, options: SendOptions = {}) {
     const id = key(target), current = running.get(id);
     if (current?.action === action && current.accountId === target.accountId) return current.work;
-    const prior = action === "first" ? records.find(item => key(item.link) === id)?.link : undefined;
-    const start = () => run(action, target, options, prior?.state === "gone-there" ? prior.there : undefined);
+    const start = () => run(action, target, options);
     const work = (current ? current.work.then(start, start) : start()).finally(() => {
       if (running.get(id)?.work === work) running.delete(id);
     });

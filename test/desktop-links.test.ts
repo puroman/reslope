@@ -131,7 +131,7 @@ it.each([["page", page], ["archive", archive]] as const)("survives a restart bef
     if (!cut) count = n;
     else expect(n).toBeGreaterThanOrEqual(cut);
     const restarted = await open();
-    const link = (await restarted.firstSend(target))!;
+    const link = (await (restarted.list(first.slug)[0]?.pair ? restarted.send(target) : restarted.firstSend(target)))!;
     expect(link.state, "cut " + cut + " after " + after).toBe("same");
     expect((await api.publishedTitles()).length).toBe(start + 1);
     expect(await contents(there, link.there!)).toEqual(original);
@@ -434,6 +434,34 @@ it("does not send private edits to an old artifact when access returns after gon
   expect(await history(other.slug)).toHaveLength(1);
 });
 
+it.each([
+  ["page", "send"], ["page", "check then firstSend"],
+  ["folder", "send"], ["folder", "check then firstSend"],
+])("protects the old %s after an interrupted replacement and restart with %s", async (kind, move) => {
+  const content = kind === "page" ? page : (title: string) => tree({ "index.html": title, "file.txt": title });
+  const first = await publish(content("Public")), target = key(first.slug), links = await open();
+  const slug = (await links.firstSend(target))!.there!, original = await history(slug);
+  await publish(content("Private"), first);
+  api.refuse(x => x.path === artifact(slug), 404, {}, 2);
+  expect((await links.check(target))?.state).toBe("gone-there");
+  const there = remote, stop = new AbortController();
+  remote = async (input, init) => {
+    if (String(input).endsWith("/publications")) stop.abort();
+    stop.signal.throwIfAborted();
+    return there(input, init);
+  };
+  await expect(links.firstSend(target, { signal: stop.signal })).rejects.toMatchObject({ name: "AbortError" });
+  remote = there;
+  api.reset();
+  const restarted = await open();
+  expect(restarted.list(first.slug)[0]).toMatchObject({ state: "gone-there", there: slug });
+  if (move !== "send") await restarted.check(target);
+  const result = move === "send" ? await restarted.send(target) : await restarted.firstSend(target);
+  expect(api.log.every(x => x.method === "GET")).toBe(true);
+  expect(await history(slug)).toEqual(original);
+  expect(result).toMatchObject({ state: "not-sent", notSent: 1, there: slug });
+});
+
 it("resumes an interrupted first Send after its first pair is saved", async () => {
   const first = await publish(page("One")), target = key(first.slug);
   await publish(page("Two"), first);
@@ -442,7 +470,7 @@ it("resumes an interrupted first Send after its first pair is saved", async () =
     signal: stop.signal, progress: n => { if (n === 2) stop.abort(); },
   })).rejects.toMatchObject({ name: "AbortError" });
   const links = await open(), [saved] = links.list(first.slug);
-  expect(await links.firstSend(target)).toMatchObject({ state: "same", there: saved.there });
+  expect(await links.send(target)).toMatchObject({ state: "same", there: saved.there });
   expect(await history(saved.there!)).toHaveLength(2);
 });
 
