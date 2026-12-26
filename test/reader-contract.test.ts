@@ -5,6 +5,7 @@ import { applyPublicationEffects } from "@/lib/application/publication-effects";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
+import { createSite } from "@/lib/sites";
 import { routes } from "../apps/api/src/http/listener";
 import { configureLogin, connectApp, operator, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
@@ -151,7 +152,8 @@ it("counts a like only once and limits activity to signed-in readers on the main
 });
 
 it("gives a decision for each separate link and accepts a passcode for either kind of link", async () => {
-  const { id, headers } = await signIn(), { slug } = await publication({ ownerId: id });
+  const { id, headers } = await signIn();
+  const { site: { slug } } = await createSite({ mode: "paste", html: "<h1>Field guide</h1>", capabilities: { downloads: {} } }, { ownerId: id });
   const path = "artifacts/" + slug;
   const link = (policy: string) => call(headers, "POST", path + "/shares", { policy }, 201);
   const locked = await link("passcode"), login = await link("login"), people = await link("people");
