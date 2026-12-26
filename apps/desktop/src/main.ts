@@ -10,6 +10,7 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
+import { accountsFor, linkIn, readLink, type BrowserLink } from "./browser-link";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
@@ -54,6 +55,13 @@ app.on("before-quit", () => { quitting = true; });
 function readOn(path: string): boolean | undefined {
   try { return JSON.parse(readFileSync(path, "utf8")).on === true; } catch { return undefined; }
 }
+
+/** The last link that the browser gave to the app before it could open one. On Linux it is among the words that the app starts with. */
+let early = linkIn(process.argv), openLink = (link: string) => { early = link; };
+app.on("open-url", (event, link) => {
+  event.preventDefault();
+  openLink(link);
+});
 
 async function start() {
   // From the source, the second value is the app itself.
@@ -126,8 +134,10 @@ async function start() {
   let hidden = false;
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
-  let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
+  let shown: WebContentsView | undefined, onHere = false, covered = false, busy = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
+  /** A link from the browser while the person chooses the account for it, and one whose server is being added. */
+  let asked: { link: BrowserLink; accounts: string[] } | null = null, wanted: BrowserLink | null = null;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -151,11 +161,19 @@ async function start() {
   });
   const ownView = createAppView(isolated, {
     state,
-    cover: async on => {
+    cover: async (on, asks) => {
       covered = on;
+      busy = asks;
+      // The person has left the form for the server of the link, or its sign-in.
+      if (!asks) wanted = null;
       arrange();
       // The menu and Settings say what is new.
       if (on) void unread.look(true);
+    },
+    openLink: async id => {
+      const link = asked?.link, fits = !!asked?.accounts.includes(id);
+      asked = null;
+      if (link && fits) await goTo(id, link);
     },
     open: async id => {
       if (await servers.open(id)) await update();
@@ -473,7 +491,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined,
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined, link: asked ? { address: asked.link.server.replace(/^https:\/\//, ""), accounts: asked.accounts } : undefined,
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
@@ -689,8 +707,32 @@ async function start() {
 
   /** Shows a server that was just added or signed in to. */
   async function settled({ replaced }: Awaited<ReturnType<typeof servers.settle>>) {
+    const link = wanted, now = await servers.current();
+    wanted = null;
     if (replaced) void leave(replaced, forget(replaced));
     await update();
+    if (link && now && accountsFor({ ...link, account: undefined }, [now]).length) views.get(now.id)?.go(link.address);
+  }
+
+  async function goTo(id: string, { address }: BrowserLink) {
+    if (!await servers.open(id)) return;
+    await update();
+    views.get(id)?.go(address);
+  }
+  /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question, and never takes the place of another question. */
+  async function takeLink(text: string) {
+    const link = readLink(text);
+    if (window.isDestroyed()) return;
+    toFront();
+    if (!link || busy || asked) return;
+    const accounts = accountsFor(link, await servers.connections()).map(({ id }) => id);
+    if (busy || asked) return;
+    // Closes a menu or Settings.
+    ownView.show(accounts.length ? null : { add: link.server });
+    if (accounts.length === 1) return goTo(accounts[0], link);
+    if (accounts.length) asked = { link, accounts };
+    else wanted = link;
+    ownView.sendState(await state());
   }
 
   /** Takes a server out of the list at once, then clears all that the app stored for it. */
@@ -914,7 +956,12 @@ async function start() {
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
   // Without a window this app is about to end, and a new one starts then.
-  app.on("second-instance", () => window.isDestroyed() ? app.relaunch() : toFront());
+  app.on("second-instance", (_event, words) => {
+    const link = linkIn(words);
+    if (window.isDestroyed()) app.relaunch();
+    else if (link) openLink(link);
+    else toFront();
+  });
   // A click in the Dock, or the app opened again. macOS itself brings a window back that is not hidden.
   app.on("activate", () => {
     if (window.isDestroyed()) app.relaunch();
@@ -942,6 +989,8 @@ async function start() {
   updates?.start();
   if (atLogin) void local?.start();
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
+  openLink = link => void takeLink(link);
+  if (early) openLink(early);
 }
 
 // The easy ways to read a session from outside, which none of Electron's fuses closes. Electron looks at these only after this file has run.

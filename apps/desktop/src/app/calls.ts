@@ -9,8 +9,8 @@ import type { Unread } from "../unread";
 import type { Updates } from "../updates";
 
 export type Screen = "add" | "servers" | "sign-in";
-/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, or no screen. */
-export type Show = Screen | "switch-account" | "next-part" | null;
+/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, the form for a server with the address that a link in the browser leads to, or no screen. */
+export type Show = Screen | "switch-account" | "next-part" | { add: string } | null;
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
@@ -54,6 +54,8 @@ export interface State {
   updates?: Updates;
   /** The window about Get and Send of one artifact, while it is open. */
   move?: MoveView;
+  /** A link from the browser that more than one account can open: the server, and their connections. */
+  link?: { address: string; accounts: string[] };
   /** The name of the password store on Linux. */
   keychain?: string;
 }
@@ -61,8 +63,10 @@ export interface State {
 /** Everything that the app's own view can ask for. Server views have none of this. */
 export interface Calls {
   state(): Promise<State>;
-  /** Puts the app's own view above the server, for a menu or a screen, or back below it. */
-  cover(on: boolean): Promise<void>;
+  /** Puts the app's own view above the server, for a menu or a screen, or back below it. `asks` says that the person is in the middle of something there. */
+  cover(on: boolean, asks: boolean): Promise<void>;
+  /** Opens the link from the browser with one of its accounts. An empty one drops the link. */
+  openLink(id: string): Promise<void>;
   open(id: string): Promise<void>;
   /** Opens or closes the sidebar of the page on the screen. */
   toggleSidebar(): Promise<void>;
@@ -133,7 +137,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
+  state: [], cover: [flag, flag], openLink: [id], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id],
 };
