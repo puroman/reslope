@@ -58,7 +58,7 @@ it("gives an administrator of the workspace what the browser gives them, with a 
     // The panel tells a browser that it has to send a reason, and only this address names the artifact.
     const { artifact, ...answer } = power.json;
     expect({ ...answer, requiresManagementReason: 0 }, path).toEqual({ ...web.json, requiresManagementReason: 0 });
-    expect(artifact, path).toEqual(path === "/main-sharing" ? { title: expect.any(String), tenantId: INIT_TENANT, ownerId: ben.id, takenDownAt: null } : undefined);
+    expect(artifact, path).toEqual(path === "/main-sharing" ? { title: expect.any(String), tenantId: INIT_TENANT, workspaceId: INIT_TENANT, ownerId: ben.id, takenDownAt: null } : undefined);
   }
   for (const [method, path, ...data] of calls) expect((await send(method, admin(mine.slug) + path, sent, ...data)).status, method + path).toBeLessThan(300);
   const saved = await entries(mine.slug);
