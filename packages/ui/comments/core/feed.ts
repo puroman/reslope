@@ -48,12 +48,14 @@ export interface FeedState {
   selected: CommentThreadDetail | null;
   /** The discussion the reader resolved a moment ago and may reopen. */
   undo: CommentThreadDetail | null;
+  /** Discussions the server knows no more, so that a pin from an older answer goes too. */
+  gone: ReadonlySet<string>;
   /** A change is on its way to the server. */
   busy: boolean;
   problem: { cause: unknown; from: "read" | "change" } | null;
 }
 
-const empty = { rows: [] as CommentThreadDetail[], total: 0, counts: null, hasMore: false, drawn: false, arrived: 0, selected: null, undo: null };
+const empty = { rows: [] as CommentThreadDetail[], total: 0, counts: null, hasMore: false, drawn: false, arrived: 0, selected: null, undo: null, gone: new Set<string>() };
 const IDLE = 10_000;
 const LONGEST_IDLE = 30_000;
 const LONGEST_RETRY = 120_000;
@@ -161,7 +163,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     const isOpen = state.selected?.thread.id === id;
     opened.delete(id);
     checkedAt.delete(id);
-    update({ rows: state.rows.filter(row => row.thread.id !== id), ...(isOpen && { selected: null }) });
+    update({ rows: state.rows.filter(row => row.thread.id !== id), gone: new Set(state.gone).add(id), ...(isOpen && { selected: null }) });
     if (isOpen) page?.selectionLost(cause);
   }
 
@@ -228,7 +230,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     }
 
     const kept = new Map<string, CommentThreadDetail>();
-    const asIs = new Set<string>();
+    const asIs = new Set<string>(), gone = new Set<string>();
     let openRow: CommentThreadDetail | undefined;
     if (!drawAnew && !filters.search) for (const old of state.rows) {
       const { id } = old.thread;
@@ -242,7 +244,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
         else if (isOpen) openRow = row;
       } catch (cause) {
         if (cause === superseded) throw cause;
-        if (!isGone(cause)) { kept.set(id, old); asIs.add(id); }
+        if (isGone(cause)) gone.add(id); else { kept.set(id, old); asIs.add(id); }
       }
     }
 
@@ -250,7 +252,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     let lost: unknown;
     if (openId && !openRow && !found.has(openId) && !kept.has(openId)) {
       try { openRow = await need(source.thread(openId)); }
-      catch (cause) { if (cause === superseded) throw cause; if (isGone(cause)) lost = cause; }
+      catch (cause) { if (cause === superseded) throw cause; if (isGone(cause)) { lost = cause; gone.add(openId); } }
     }
 
     // A discussion the reader opened further keeps its replies; one that vanished meanwhile leaves alone.
@@ -266,6 +268,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
         } catch (cause) {
           if (!isGone(cause)) throw cause;
           rows.delete(id);
+          gone.add(id);
           if (id === state.selected?.thread.id) lost = cause;
         }
       }
@@ -278,14 +281,14 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     const fresh = new Map([...kept, ...found]);
     const before = new Set(state.rows.map(row => row.thread.id));
     const open = state.selected && (fresh.get(state.selected.thread.id) ?? separate.get(state.selected.thread.id) ?? state.selected);
-    const gone = lost !== undefined && open?.thread.id === openId;
+    const closed = lost !== undefined && open?.thread.id === openId;
     shown = wanted = pages;
     update({ total, counts, hasMore: cursor !== null, drawn: true,
       rows: drawAnew ? [...found.values()] : state.rows.flatMap(row => fresh.get(row.thread.id) ?? []),
       arrived: drawAnew ? 0 : [...found.keys()].filter(id => !before.has(id)).length,
-      selected: gone ? null : open,
+      selected: closed ? null : open, gone: new Set([...state.gone, ...gone].filter(id => !fresh.has(id))),
       problem: remaining(awaited) });
-    if (gone) page?.selectionLost(lost);
+    if (closed) page?.selectionLost(lost);
 
     const answer = JSON.stringify([key, access, [...found.values()], [...kept.values()], cursor]);
     idle = drawAnew || touched || answer !== lastAnswer ? IDLE : Math.min(LONGEST_IDLE, idle + IDLE);

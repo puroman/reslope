@@ -19,7 +19,7 @@ import { Collection } from "./collection";
 import { ForgetUnavailableVisit } from "./recent-directory";
 import { Directory } from "./directory";
 import { Document, DocumentContext } from "./document";
-import { translator } from "./i18n";
+import { localeFor, translator } from "./i18n";
 import { mountedPath } from "./paths";
 import type { ShellPage } from "./presentation";
 import { ThemeProvider } from "@reslope/ui/theme";
@@ -33,8 +33,12 @@ export function AccountWatch({ signInEnabled, madeFor }: { signInEnabled: boolea
   return null;
 }
 
-export function Shell() {
-  const data = useLoaderData<ShellPage>();
+export const Shell = () => <Screen data={useLoaderData<ShellPage>()} />;
+
+/** Takes the place of a screen that failed while it was drawn, instead of the router's page with the stack trace. The console has the error. */
+export const Crashed = () => <Screen data={{ page: "unavailable", locale: localeFor(globalThis.document?.documentElement.lang) ?? "en" }} />;
+
+function Screen({ data }: { data: ShellPage }) {
   const { pathname, search, key } = useLocation();
   const t = useMemo(() => translator(data.locale), [data.locale]);
   const name = data.instance?.displayName ?? SITE_NAME;
