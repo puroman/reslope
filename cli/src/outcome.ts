@@ -83,7 +83,8 @@ export function describe(error: unknown): Failure {
   return {
     exit, code, message: own && !own.message && detail.cause ? text(detail.cause) : text(error),
     next: detail.next === undefined && connection ? "reslope accounts" : detail.next,
-    denied, barred: denied && (unwritable || ["forbidden", "not_deletable", "not_granted"].includes(code)),
+    // For a change, the server names a token that can only read. So its own "forbidden" is about something that the command read.
+    denied, barred: denied && (unwritable || code === "not_granted" || ["forbidden", "not_deletable"].includes(detail.code ?? "")),
     told: detail.told ?? false,
   };
 }
