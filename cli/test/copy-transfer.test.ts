@@ -76,7 +76,7 @@ it("fork does not trust a server that does not say whether it can copy data or a
 
 it("fork after a lost or strange answer never says done, and names a command that only looks", async ({ server }) => {
   const { me, copies } = await setup(server);
-  const strange = [() => Response.json({}), () => Response.json({ ok: true }), () => new Response("", { status: 502 }), () => new Response("<html>", { status: 504 })];
+  const strange = [() => Response.json({}), () => Response.json({ ok: true }), () => Response.json({ ok: false, ownerId: "user_1" }), () => new Response("", { status: 502 }), () => new Response("<html>", { status: 504 })];
   for (const options of [lose("/fork"), ...strange.map(answer => reply("/fork", "POST", answer))]) for (const flags of [[], ["--with-data"]]) {
     const { code, value, error } = await me("fork", options)("tide", ...flags, "--json");
     expect({ code, value, error }).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may be one"), next: expect.stringMatching(/ find$/) } });
@@ -240,7 +240,7 @@ it("transfer passes on why the server refuses", async ({ server }) => {
 
 it("transfer after a lost or strange answer never says done, and names a command that only looks", async ({ server }) => {
   const { me, page, id } = await setup(server);
-  const strange = [() => Response.json({}), () => Response.json({ ok: true }), () => new Response("", { status: 502 }), () => new Response("<html>", { status: 200 })];
+  const strange = [() => Response.json({}), () => Response.json({ ok: true }), () => Response.json({ ok: false, ownerId: "user_1" }), () => new Response("", { status: 502 }), () => new Response("<html>", { status: 200 })];
   for (const options of [...strange.map(answer => reply("/ownership", "POST", answer)), lose("/ownership")]) {
     const { code, value, error } = await me("transfer", options)("tide", "--to", BO, "--yes", "--json");
     expect({ code, value, error }).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have a new owner"), next: expect.stringMatching(/access show tide$/) } });

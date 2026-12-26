@@ -1,7 +1,7 @@
 import { ensureAnonId } from "@/lib/anon";
 import { errorResponse, json, parseExpectedVersion, parseUploadInput, versionConflictResponse } from "@/lib/api-http";
 import { auditRequestMeta, type AuditContext } from "@/lib/audit";
-import { describePermissions, requirePermission } from "@/lib/authz";
+import { describePermissions, requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { rbacQuery } from "@/lib/db";
 import { withPublishOperation } from "@/lib/publish-operation";
 import { checkRateLimit } from "@/lib/ratelimit";
@@ -59,7 +59,7 @@ async function publishVersion(request: Request, slug: string): Promise<Response>
   const site = (await getSiteView(slug))?.site;
   if (!site) return notFound();
   const { anonId, cookie } = ensureAnonId(request);
-  const { actor } = await requirePermission(request, site, "site.content.edit");
+  const { actor } = await requireVisiblePermission(request, site, "site.content.edit");
   await assertMutationOrigin(request, site);
 
   const input = await parseUploadInput(request);

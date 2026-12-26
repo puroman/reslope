@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { json, errorResponse } from "@/lib/api-http";
 import { EditForbiddenError } from "@/lib/auth";
-import { requirePermission } from "@/lib/authz";
+import { requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { toSite } from "@/lib/metadata-model";
 import { publicationEffect } from "@/lib/publication-effect-context";
@@ -35,7 +35,7 @@ export const GET = route(false, async (request, site) => {
 });
 
 export const PUT = route(true, async (request, site) => {
-  const { viewer } = await requirePermission(request, site, "site.rename");
+  const { viewer } = await requireVisiblePermission(request, site, "site.rename");
   await assertMutationOrigin(request, site);
   const { tags } = schema.parse(await request.json());
   const session = viewer.session ?? null;

@@ -1,5 +1,6 @@
 import { assertCanCreate, assertPresentedBearerAlive } from "@/lib/auth";
 import { requirePermission } from "@/lib/authz";
+import { BadRequestError } from "@/lib/errors";
 import { creationTenant } from "@/lib/rbac-access";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
@@ -13,6 +14,13 @@ export const uploadGone = () => notFound("The upload session does not exist or h
 export async function assertUploadOrigin(request: Request, { targetSlug }: Target): Promise<void> {
   const view = targetSlug ? await getSiteView(targetSlug) : null;
   await assertMutationOrigin(request, view?.site);
+}
+
+/** An upload stays in the workspace it was started for. An update stays where the artifact is, whatever is named. */
+export function assertSameWorkspace(request: Request, { targetSlug, tenantId }: Target): void {
+  const named = request.headers.get("x-artifact-tenant");
+  if (named && !targetSlug && named !== tenantId)
+    throw new BadRequestError("This upload was started for another workspace. Leave the workspace out, or start a new upload in the one you want");
 }
 
 /** Checked for every file: rights can end while an upload is open. Opening it has already been audited. */

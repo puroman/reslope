@@ -334,6 +334,24 @@ it("a redirect takes neither the proof nor the token to another host, nor the pr
   expect(calls.find(call => call.path.includes("/other/"))).toMatchObject({ cookie: null });
 });
 
+it("a redirect to another artifact leaves the token of the link behind, also when the call is repeated", async ({ server }) => {
+  const { url, slug, link } = await shared(server);
+  const through = async (location: string) => (await cli(server, ["read", url], { intercept: ({ path }) => path === `/api/v1/artifacts/${slug}/text` ? new Response(null, { status: 307, headers: { location } })
+    : path.startsWith("/moved") || path.includes("/other/") ? new Response("busy", { status: 503 }) : undefined })).calls.filter(call => !call.path.includes("/shares/")).map(call => call.share);
+  expect(await through("/api/v1/artifacts/other/text")).toEqual([link.token, null, link.token, null, link.token, null, link.token, null]);
+  expect(new Set(await through("/moved"))).toEqual(new Set([link.token]));
+});
+
+it("content that holds the token of the link does not print it, however the call names the link", async ({ server }) => {
+  const { slug, link } = await shared(server), echo: Intercept = ({ path }) => path.endsWith("/text") ? Response.json({ slug, text: "Tide " + link.token, url: "/s/" + slug, versionId: "ver_1", chars: 4 }) : undefined;
+  const flag = await cli(server, ["--share-token", link.token, "read", slug], { intercept: echo });
+  vi.stubEnv("RESLOPE_SHARE_TOKEN", link.token);
+  for (const { code, out, err } of [flag, await cli(server, ["read", slug], { intercept: echo }), await cli(server, ["read", slug, "--json"], { intercept: echo })]) {
+    expect({ code, out }).toEqual({ code: 0, out: expect.stringContaining("Tide [redacted]") });
+    expect(out + err).not.toContain(link.token);
+  }
+});
+
 it("a follow-up command says what it needs, without the secrets", async ({ server, dir }) => {
   const { url, link, file, slug } = await locked(server, dir);
   const more: Intercept = ({ path }) => path.endsWith("/text") ? Response.json({ slug, text: "Ti", url: "/s/" + slug, next: "p2", versionId: "ver_1", chars: 4 }) : undefined;
