@@ -50,6 +50,19 @@ describe("Selecting a name in the editor", () => {
     expect(rebaseMentions(text, "@森 yep", [mark])).toEqual([]);
     expect(normalizedMentions(" \t " + text + " ", [tag("one", "森🚲", 3)])).toEqual([mark]);
   });
+  it("forgets a person whose name became another one, and nobody else", () => {
+    const ann = tag("ann", "Ann");
+    for (const [before, after] of [["@Ann", "@Anna"], ["@Ann then", "@Annthen"], ["@Ann-", "@Ann-M"], ["@Ann", "@Annémone"], ["@Ann ", "@An "]]) expect(rebaseMentions(before!, after!, [ann]), after).toEqual([]);
+    for (const [before, after] of [["@Ann", "@Ann."], ["@Ann", "@Ann’s"], ["@Ann ", "@Ann"], ["@Ann-", "@Ann- "], ["@Annas", "@Annas Text"], ["@Annas", "@Annas"], ["@Ann", "@Ann様"]]) expect(rebaseMentions(before!, after!, [ann]), after).toEqual([ann]);
+    expect(rebaseMentions("@Ann ", "@@Ann ", [ann])).toEqual([tag("ann", "Ann", 1)]);
+    expect(rebaseMentions("@Ann", "@Anna @Ann", [ann])).toEqual([tag("ann", "Ann", 6)]);
+    expect(rebaseMentions("@민수", "@민수가", [tag("minsu", "민수")])).toEqual([tag("minsu", "민수")]);
+  });
+  it("names one person in one place, and nobody if two could be meant", () => {
+    const two = (other: string) => normalizedMentions("@Ann", rebaseMentions("@Ann @Ann", "@Ann", [tag("ann", "Ann"), tag(other, "Ann", 5)]));
+    expect(two("ann")).toEqual([tag("ann", "Ann")]);
+    expect(two("other")).toEqual([]);
+  });
   it("locates names in inline code and link captions in the source text", () => {
     const text = "`@Owner` [@Reader](https://example.com) @Owner";
     const parts = commentTextParts(text);

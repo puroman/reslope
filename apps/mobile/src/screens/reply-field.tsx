@@ -25,7 +25,7 @@ export function ReplyField({ comments, composer, thread: { thread: { id }, permi
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
   const { body } = text, cause = unsent?.threadId === id && unsent.body === body ? unsent.cause : undefined, status = statusOf(cause);
   const over = gone ? t("This thread is gone.") : !permissions.canReply ? t("You can’t reply here any more.") : undefined;
-  const line = over ?? (conflict ? t("This reply was changed somewhere else.") : cause ? status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
+  const line = over ?? (conflict ? t("This reply was changed somewhere else.") : cause ? status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
     : unkept && !saved && body ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
   useEffect(() => { if (line) AccessibilityInfo.announceForAccessibility(line); }, [line]);
   const mayType = target && !sending, maySend = mayType && !busy && !over && !conflict && body.trim() !== "";
@@ -55,7 +55,12 @@ export function ReplyField({ comments, composer, thread: { thread: { id }, permi
       <Pressable accessible={false} onPress={() => field.current?.focus()} className={`flex-row items-end rounded-[26px] border py-3 pl-5 android:bg-bg-active ${focused ? "border-ring" : "border-border-field android:border-transparent"}`}>
         <TextInput ref={field} accessibilityLabel={t("Reply")} placeholder={t("Reply")} placeholderTextColorClassName="accent-muted-foreground" multiline maxLength={COMMENT_LIMITS.body} value={body}
           // Without this the keyboard would close while the reply is on its way.
-          onChangeText={next => { if (mayType) composer.type(next); }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
+          onChangeText={next => {
+            if (!mayType) return;
+            composer.type(next);
+            // What follows an erased new wording is a reply of its own.
+            if (target.kind === "edit" && !next.trim()) void comments.decide(false);
+          }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
           className="max-h-35 flex-1 p-0 text-[16px] text-foreground" />
         <Pressable accessibilityRole="button" accessibilityLabel={t("Send")} aria-busy={sending} disabled={!maySend} onPress={() => void comments.send()} className={`mx-1 -my-2 size-11 items-center justify-center rounded-full active:opacity-80 ${maySend ? "bg-foreground" : "ios:bg-bg-active"}`}>
           {sending ? <ActivityIndicator colorClassName="accent-text-secondary" /> : <Icon name="send" size={20} color={maySend ? "background" : "muted-foreground"} />}

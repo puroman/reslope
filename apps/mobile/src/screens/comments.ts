@@ -151,7 +151,21 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   function write(threadId: string) {
     const drafts = server.drafts(about.userId, about.scope.siteId), isHere = () => composers.get(threadId) === composer;
     // The others can change what is theirs meanwhile, also one of an earlier visit that still waits for its answer.
-    const store = { read: () => drafts.read().filter(each => each.threadId === threadId), write: (own: Draft[]) => drafts.write([...drafts.read().filter(each => each.threadId !== threadId), ...own]) };
+    // And what this one has only read is not written back: it may have been sent since.
+    const wording = (own: Draft[]) => JSON.stringify(own.map(({ kind, body, mentions, requestId }) => [kind, body, mentions, requestId]));
+    let last = "";
+    const store = {
+      read() {
+        const own = drafts.read().filter(each => each.threadId === threadId);
+        last = wording(own);
+        return own;
+      },
+      write(own: Draft[]) {
+        if (wording(own) === last) return;
+        drafts.write([...drafts.read().filter(each => each.threadId !== threadId), ...own]);
+        last = wording(own);
+      },
+    };
     const composer: Composer = createComposer({ clock, newId: randomUUID, store, outbox: {
       async send(target, text, id) {
         if (target.kind === "create") return notYet();
@@ -339,7 +353,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     send,
     decide,
     hush,
-    people: (scope: CommentScope, word: string) => server.people(scope, word),
+    people(scope: CommentScope, word: string) {
+      const sight = looking;
+      return server.people(scope, word).catch(refused(isSignedOut, () => Boolean(sight) && looking === sight));
+    },
     picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     /** The person opens or closes the comments. */
     look(on: boolean) {
