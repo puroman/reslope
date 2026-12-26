@@ -25,6 +25,8 @@ export interface Upload {
   title?: string;
   official?: boolean;
   draft?: boolean;
+  /** The workspace and audience the person agreed to for a new artifact. The server refuses to publish it for others. */
+  access?: string;
   /** Publishes a version of this artifact, provided the expected one is still current. */
   version?: { slug: string; expected: string };
 }
@@ -74,7 +76,7 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
 
   function failure({ status, data }: Answer, fallback: string, noAnswer = unconfirmed) {
     const quota = quotaDetails(data);
-    const kind = quota ? "quota" : status === 409 && (data.code === "version_conflict" || data.currentVersionId) ? "conflict"
+    const kind = quota ? "quota" : data.code === "access_changed" ? "access" : status === 409 && (data.code === "version_conflict" || data.currentVersionId) ? "conflict"
       : status === 0 || isPassing({ status, data }) && data.code !== "idempotency_conflict" ? "unknown" : "refused";
     const message = data.error === "internal error"
       ? t("The server could not process this upload. Try again. If it still fails, ask the administrator to look at the upload logs.")
@@ -139,14 +141,14 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
     }
   }
 
-  async function sendWhole({ content, title, official, draft, version }: Upload, attempt: Attempt) {
+  async function sendWhole({ content, title, official, draft, access, version }: Upload, attempt: Attempt) {
     const form = new FormData();
     form.set("mode", "file");
     form.set("file", content.files[0].file, content.files[0].file.name);
     form.set("official", String(Boolean(official)));
     if (draft) form.set("draft", "true");
     if (title) form.set("title", title);
-    const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : "/api/v1/artifacts";
+    const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : `/api/v1/artifacts${access ? `?${new URLSearchParams({ expected_access: access })}` : ""}`;
     const answer = await publishOnce(path, attempt, { body: form });
     return accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Publish failed ({status})", { status: answer.status }));
   }
@@ -203,8 +205,8 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
   }
   function forget({ name }: Attempt) { if (name) saved.delete(name); }
   /** Finds what an earlier run of the app left of this upload. */
-  async function recall({ content, title, official, draft }: Upload, archive: File | null): Promise<Attempt> {
-    const person = account(), choices = [title ?? "", Boolean(official), ...(archive ? [archive.name] : []), ...(draft ? ["draft"] : [])], files = [];
+  async function recall({ content, title, official, draft, access }: Upload, archive: File | null): Promise<Attempt> {
+    const person = account(), choices = [title ?? "", Boolean(official), ...(archive ? [archive.name] : []), ...(draft ? ["draft"] : []), ...(access ? [access] : [])], files = [];
     for (const { path, file } of content.files) {
       const hashes = [];
       for (let offset = 0; offset < file.size; offset += CHUNK) hashes.push(await digest(file.slice(offset, offset + CHUNK)));
@@ -219,7 +221,7 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
   }
 
   async function sendParts(upload: Upload, attempt: Attempt, events: UploadEvents): Promise<UploadResult> {
-    const { content, title, official, draft, version } = upload, options = packageFor(content), total = sizeOf(content);
+    const { content, title, official, draft, access, version } = upload, options = packageFor(content), total = sizeOf(content);
     const archive = archiveIn(content);
     const progress = (done: number) => events.progress?.(done, total);
     const startOver = () => {
@@ -260,7 +262,7 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
       startOver();
     }
 
-    const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(options && { async: "1" }) });
+    const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(access && { expected_access: access }), ...(options && { async: "1" }) });
     const answer = await publishOnce(`/api/v1/uploads/${attempt.session}/commit?${query}`, attempt, json({ official: Boolean(official), draft: draft || undefined }));
     const data = accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Could not finish the upload"));
     if (!jobIn(answer)) return published(data, upload);
@@ -288,8 +290,8 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
       } catch (problem) {
         if (problem instanceof UploadProblem && problem.kind !== "unknown") {
           unfinished = null;
-          // The server still has the parts of a refused archive, so another try need not send them again.
-          if (archive && attempt.session) remember({ ...attempt, key: undefined });
+          // The server still has the parts of a refused archive, so another try need not send them again. One in another workspace is of no use.
+          if (archive && attempt.session && problem.kind !== "access") remember({ ...attempt, key: undefined });
           else forget(attempt);
         }
         throw problem;
