@@ -9,12 +9,16 @@ export const API_VERSION = "1";
 const MOVED = /^\/api\/(?:admin|auth\/(?:me|logout)|authorization|collections|device|grep|me|notifications|operations|search|shares|sites|tags|tenants|uploads|users)(?=[/?]|$)/;
 const ALWAYS_V1 = /^\/api\/v1\/(?:anonymous-feed|auth\/app-session|explore|feed|instance|oauth|publications)(?=[/?]|$)/;
 
-/** Turns an address from before 0.3, such as /api/sites/x, or from before 0.4, such as /api/v1/tenants, into today's. Others stay as they are. */
+/** Turns an address from before 0.4, such as /api/v1/tenants, into today's. Others stay as they are. */
 export function currentApiPath(path: string): string {
-  const v1 = !MOVED.test(path) ? path
-    : path.replace(/^\/api\/((?:me|admin)\/)?sites(?=[/?]|$)/, "/api/$1artifacts").replace(/^\/api\//, "/api/v1/");
-  return v1.replace(/^\/api\/v1\/(admin\/)?tenants(?=[/?]|$)/, "/api/v1/$1workspaces")
+  return path.replace(/^\/api\/v1\/(admin\/)?tenants(?=[/?]|$)/, "/api/v1/$1workspaces")
     .replace(/^(\/api\/v1\/admin\/users\/[^/?]+)\/tenant(?=[/?]|$)/, "$1/workspace");
+}
+
+/** Today's address for one from before 0.3, such as /api/sites/x, which no longer works. Null for any other. */
+export function replacedApiPath(path: string): string | null {
+  if (!MOVED.test(path)) return null;
+  return currentApiPath(path.replace(/^\/api\/((?:me|admin)\/)?sites(?=[/?]|$)/, "/api/$1artifacts").replace(/^\/api\//, "/api/v1/"));
 }
 
 /** The address the same call had before 0.3. */

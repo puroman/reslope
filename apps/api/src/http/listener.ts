@@ -1,4 +1,4 @@
-import { API_VERSION, API_VERSION_HEADER } from "@reslope/contracts/api-paths";
+import { API_VERSION, API_VERSION_HEADER, replacedApiPath } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse, privateJson } from "@/lib/api-http";
@@ -33,7 +33,7 @@ import { readAnonymousFeed, readExplore, readFeed } from "../directory";
 import { readInstance } from "../instance";
 
 export function routes(basePath: string, shutdown: AbortSignal) {
-  // Addresses from before 0.3 reach the same handlers until 0.4. Issue 76 lists what to remove then.
+  // Addresses from before 0.4, such as /api/v1/tenants, reach the same handlers.
   const app = new Hono({ getPath: request => routePath(request, basePath) });
   app.use(async (c, next) => {
     await next();
@@ -44,6 +44,11 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
   });
   const misplaced = (error: string, code: string) => privateJson({ error, code }, 400);
+  app.use(basePath + "/api/*", async (c, next) => {
+    const address = replacedApiPath(c.req.path.slice(basePath.length));
+    if (!address) return next();
+    return privateJson({ error: `Reslope 0.4 removed this address. Update the program that asks for it, or use ${address} in your own.`, code: "address_removed" }, 410);
+  });
   app.use(basePath + "/api/v1/*", async (c, next) => {
     const path = c.req.path.slice(basePath.length), request = await requestInOldNames(c.req.raw, path);
     if (!request) return misplaced("An old and a new name for the same field have different values. Send one of them.", "two_names");
