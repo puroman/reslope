@@ -7,7 +7,7 @@ export type Act = "first-get" | "new" | "send" | "get" | "keep" | "take" | "skip
 
 interface Tools {
   mac: boolean;
-  act(act: Act, value?: string, state?: string, seen?: string): void;
+  act(act: Act, value?: string, state?: string, seen?: string, here?: string): void;
   close(): void;
   signIn(place?: string): void;
   settings(): void;
@@ -40,12 +40,15 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   const { title, versions, server = "", at, ending } = view, here = mac ? t("This Mac") : t("This computer"), names = { title, server, here };
   if (at !== "choose") chosen = "";
   /** Starts what this drawing says, and nothing else. */
-  const start = (place = view.press?.place, move = view.press?.move) => view.press && move && act(move, place, view.press.state, view.press.seen);
+  const start = (place = view.press?.place, move = view.press?.move) => view.press && move && act(move, place, view.press.state, view.press.seen, view.press.here);
   const primary = (label: string, click: () => void) => button(label, "btn primary", click);
   const plain = (label: string, click: () => void) => button(label, "btn", click);
   const fact = (drawing: string, name: string, text: string, more?: string) => h("div", { class: "fact" }, icon(drawing), h("dt", {}, name, more && h("span", {}, " · " + more)), h("dd", {}, text));
   const option = (name: string, text: string, control: Child) => h("div", { class: "row option" }, h("div", { class: "main" }, h("b", {}, name), h("small", {}, text)), control);
   const banner = (tone: string, drawing: string, name: string | null, text: string, more?: Child) => h("div", { class: "banner", "data-tone": tone, role: tone === "bad" ? "alert" : "status" }, icon(drawing, 18), h("div", {}, name && h("b", {}, name), text, more));
+
+  const newer = view.press?.seen === undefined ? t("{here} got a newer version, so nothing was sent. Look at what goes now, then send again.", names)
+    : t("{here} got a newer version, so nothing was sent. Look at both, then choose again.", names);
 
   function choose(): Parts {
     const places = view.places ?? [], place = places.find(({ id }) => id === chosen) ?? places.find(({ signedIn }) => signedIn) ?? places[0];
@@ -53,6 +56,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     const to = { server: place.server, n: versions };
     return {
       body: [
+        ending?.is === "newer-here" && banner("", "info", null, newer),
         h("div", { class: "rows clip", role: "radiogroup", "aria-label": t("Account") }, ...places.map(({ id, server, account, signedIn }) => h("label", { class: "row choice" },
           h("input", { type: "radio", name: "place", value: id, checked: id === place.id, change: () => { chosen = id; draw(); } }),
           h("div", { class: "main wrap" }, h("b", {}, server), h("small", {}, signedIn ? account : t("{account} · Signed out", { account })))))),
@@ -172,6 +176,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       : t("{here} now has the version of {server}.", names) + (taken ? " " + t("Your version is saved as “{title}”, a separate private artifact on {here}.", { title: taken, here }) : "");
     const note = stopped || (ending?.is === "stopped" ? view.move === "take" ? t("Stopped. Your artifact was not changed.") : t("Stopped. Nothing was changed.") : ending?.is === "changed-here" ? t("It was changed on {here} before the new version could come. Nothing was replaced.", names)
       : ending?.is === "moved-on" ? ending.sent ? t("{server} got another version. Look at it and choose again.", names) : t("{server} got another version while you were choosing. Nothing was changed. Look at it and choose again.", names)
+      : ending?.is === "newer-here" ? newer
       : ending?.is === "back" ? t("It is on {server} again. People who can open it there will see what you send.", names) : "");
     return {
       body: [note && banner("", "info", null, note), done && banner("good", "circle-check", null, done, taken && button(t("Open your version"), "link", () => act("mine"))), !(done && state === "same") && !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
