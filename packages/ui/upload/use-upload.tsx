@@ -73,12 +73,13 @@ export function useUpload({ request, guest, account, published, renderJob }: {
     try { ask({ content: await droppedFiles(transfer, t) }); } catch (error) { setStopped({ problem: problemFrom(error, t("Upload failed")) }); }
   }
 
-  /** Someone else's version is never replaced unasked: the same file gets the question again, with its new place. */
-  async function askAgain({ content, version }: Question) {
-    const list = await call<VersionList>(request, `/api/v1/artifacts/${encodeURIComponent(version!.slug)}/versions`, "").catch(() => null);
+  /** Someone else's version is never replaced unasked, and other readers are never let in unasked: the same file gets the question again, with its place of now. */
+  async function askAgain({ content, version }: Question, changed: boolean) {
+    if (!version) return setAsking({ content, changed });
+    const list = await call<VersionList>(request, `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions`, "").catch(() => null);
     const place = list && nextPlace(list);
-    if (!place) throw new UploadProblem("refused", t("Someone else published a new version. Try again to continue after it."));
-    setAsking({ content, version: { ...version!, ...place }, overtaken: true });
+    if (!place && !changed) throw new UploadProblem("refused", t("Someone else published a new version. Try again to continue after it."));
+    setAsking({ content, version: { ...version, ...place }, changed, overtaken: place ? place.after !== version.after : false });
   }
 
   async function send(question: Question) {
@@ -108,9 +109,8 @@ export function useUpload({ request, guest, account, published, renderJob }: {
     } catch (error) {
       const problem = problemFrom(error, t(version ? "Could not confirm the new version. Try again to check." : "Upload failed"));
       try {
-        if (problem.kind === "access") setAsking({ content, version, changed: true });
-        else if (!version || problem.kind !== "conflict") throw problem;
-        else await askAgain(question);
+        if (problem.kind !== "access" && (!version || problem.kind !== "conflict")) throw problem;
+        await askAgain(question, problem.kind === "access");
       } catch (left) { setStopped({ problem: left as UploadProblem, sent: question }); }
     }
     setSending(null);
