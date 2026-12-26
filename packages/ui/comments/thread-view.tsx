@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Ellipsis, MoreHorizontal, PanelRight, RotateCcw, X } from "lucide-react";
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
 import { Button, Dot, Menu, MenuItem, Popover, Pressable } from "../design";
+import { useNextRow } from "../next-row";
 import { useUi } from "../runtime";
 import { besideAvatar, bodyText, inlineLink, messageTool, quietText, touchRow } from "./classes";
 import { CommentAuthor } from "./comment-author";
@@ -73,7 +74,8 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
   const resolved = thread.resolution.status === "resolved" ? thread.resolution : null;
   const answer = thread.resultVersionId ? thread : null;
   const answered = thread.resultVersionNumber ? t("Answered in version {n}", { n: thread.resultVersionNumber }) : t("Answered in a linked version");
-  const once = (run: () => void) => ({ "aria-disabled": busy || undefined, onClick: () => { if (!busy) run(); } });
+  const once = (run: (event: MouseEvent<HTMLElement>) => void) => ({ "aria-disabled": busy || undefined, onClick: (event: MouseEvent<HTMLElement>) => { if (!busy) run(event); } });
+  const remember = useNextRow(".comment-conversation", "[data-message-id]", busy);
 
   return <article className="comment-conversation comment-thread">
     {thread.anchor.kind !== "document" && actions.locate
@@ -100,7 +102,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
       const allowed = permissions.messages[message.id];
       if (editing?.messageId === message.id) return <div key={message.id} className={messageClass} data-message-id={message.id}>{editing.form}</div>;
       const react = (emoji: string, reacted: boolean) => actions.react(message, emoji, reacted);
-      return <div key={message.id} className={messageClass} data-message-id={message.id} data-sight={message.id}>
+      return <div key={message.id} className={messageClass} tabIndex={-1} data-message-id={message.id} data-sight={message.id}>
         <CommentAuthor message={message} userId={userId} />
         {visible
           ? <p className={cn("comment-body my-0 wrap-anywhere whitespace-pre-wrap", besideAvatar, bodyText)}><CommentBody body={content.body} format={content.format} mentions={content.mentions} query={query} /></p>
@@ -116,7 +118,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
         </div>
       </div>;
     })}
-    {messages.nextCursor && <Button variant="ghost" size="xs" className={cn("comment-text-button mt-2", besideAvatar)} {...once(actions.moreReplies)}>
+    {messages.nextCursor && <Button variant="ghost" size="xs" className={cn("comment-text-button mt-2", besideAvatar)} {...once(event => { remember(event); actions.moreReplies(); })}>
       {t("Load more replies")}{unreadReplies && <Dot label={t("Unread")} />}
     </Button>}
 

@@ -1,12 +1,11 @@
 import type { ArtifactStatus } from "@reslope/contracts/artifact-status";
 import { describePermissions } from "@/lib/authz";
 import { config } from "@/lib/config";
-import { rbacQuery } from "@/lib/db";
+import { isIn, rbacQuery } from "@/lib/db";
 import { toSite, type ListViewer } from "@/lib/metadata-model";
 import { publicationPolicy } from "@/lib/publication-policy";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { canReadSite, canReadVersion, readableVersionFilter } from "@/lib/share";
-import { publicDiscoverySql } from "@/lib/sharing-sql";
 import { siteUrl } from "@/lib/sites";
 import { findableSitesSql } from "@/lib/tags";
 import type { Session, Site } from "@/lib/types";
@@ -42,7 +41,8 @@ async function project(site: Site, request: Request, session: Session | null, op
   if (options.canManage) status.revision = site.lifecycleRevision ?? 0;
   if (!options.publicOnly && state === "retired" && site.lifecycleReason) status.lifecycle.reason = site.lifecycleReason;
 
-  const allows = options.publicOnly || options.listVersionNumber === undefined
+  // A list has only rows this person may open.
+  const allows = options.listVersionNumber === undefined
     ? await readableVersionFilter(request, site, session)
     : (id: string) => !site.takenDownAt && (id === site.currentVersionId || id === site.officialVersionId);
   const readable = (version: string) => allows(version) && publicationPolicy.allowsRequestVersion(request, site, version);
@@ -89,16 +89,16 @@ export async function projectStatuses(viewer: ListViewer | undefined, slugs: rea
   const statuses = new Map<string, ArtifactStatus>();
   if (!slugs.length) return statuses;
   const unique = [...new Set(slugs)];
-  const identity = publicOnly ? [] : [viewer?.userId ?? null, viewer?.anonId ?? null];
-  const params = unique.map((_, i) => `$${i + identity.length + 1}`).join(",");
+  // Without a person or a browser, only public artifacts match.
+  const identity = publicOnly ? [null, null] : [viewer?.userId ?? null, viewer?.anonId ?? null];
   const order = config.dbDriver === "postgres" ? "seq" : "rowid";
-  const scope = publicOnly ? publicDiscoverySql : `(${findableSitesSql("$1")} OR (s.owner_id IS NULL AND s.anon_owner_id=$2))`;
+  const scope = `(${findableSitesSql("$1")} OR (s.owner_id IS NULL AND s.anon_owner_id=$2))`;
   const rows = await rbacQuery(`SELECT s.*,
     (SELECT COUNT(*) FROM versions ov WHERE ov.site_id=s.id AND ov.${order}<=(SELECT ${order} FROM versions WHERE id=s.official_version_id)) AS official_number
-    FROM sites s WHERE s.slug IN (${params}) AND s.deleted_at IS NULL AND (${scope})`, [...identity, ...unique]);
+    FROM sites s WHERE s.slug ${isIn(identity.length + 1)} AND s.deleted_at IS NULL AND ${scope}`, [...identity, JSON.stringify(unique)]);
   const sites = rows.map(row => ({ site: toSite(row), officialNumber: Number(row.official_number) }));
   const ids = !publicOnly ? [...new Set(sites.flatMap(({ site }) => site.lifecycleReplacementId ? [site.lifecycleReplacementId] : []))] : [];
-  const targets = new Map(ids.length ? (await rbacQuery(`SELECT * FROM sites WHERE id IN (${ids.map((_, i) => `$${i + 1}`).join(",")})`, ids)).map(row => [String(row.id), toSite(row)] as const) : []);
+  const targets = new Map(ids.length ? (await rbacQuery(`SELECT * FROM sites WHERE id ${isIn(1)}`, [JSON.stringify(ids)])).map(row => [String(row.id), toSite(row)] as const) : []);
   const session = viewer?.session ?? null;
   for (const { site, officialNumber } of sites) {
     const status = await project(site, directRequest(site.slug), session, {
