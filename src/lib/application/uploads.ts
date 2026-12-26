@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { archiveFormat } from "@reslope/contracts/package-contract";
 import { ensureAnonId } from "../anon";
-import { errorResponse, json, privateJson } from "../api-http";
+import { errorResponse, json, privateJson, readOptionalJson } from "../api-http";
 import { assertCanCreate, assertPresentedBearerAlive } from "../auth";
 import { requireVisiblePermission } from "../authz";
 import { listOpenUploads } from "../db-uploads";
@@ -54,7 +54,7 @@ async function start(request: Request) {
   void sweepExpiredSessions().catch(() => {});
   const session = await resolveSession(request);
   await assertPresentedBearerAlive(request, session);
-  const { package: packageOptions, slug, title } = input.parse(await request.json().catch(() => ({})));
+  const { package: packageOptions, slug, title } = input.parse(await readOptionalJson(request));
   for (const directory of packageOptions?.directories ?? []) packagePath(directory);
   if (packageOptions?.source === "archive") {
     const name = packageOptions.name ?? "";
