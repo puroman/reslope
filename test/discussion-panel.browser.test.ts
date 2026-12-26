@@ -5,7 +5,7 @@ import { discussionBrowser } from "./fixtures/discussion-browser";
 const panel = ".activity-panel", separator = '[role="separator"]', grabber = ".activity-grabber", sizeKey = "reslope:activity-size", sideKey = "reslope:activity-side";
 
 describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", () => {
-  const { api, page: current, visit, painted, focused, photograph } = discussionBrowser();
+  const { api, page: current, visit, painted, focused, photograph, withKeyboard } = discussionBrowser();
   let page: Page, held: { identifier: string } | undefined;
   beforeEach(async () => { page = current(); held = undefined; await remember(null, "float"); });
 
@@ -224,6 +224,48 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(await mode()).toBe("full");
       expect(await focused()).toBe("Adjust sheet height");
       expect(await page.$(separator)).toBeNull();
+    });
+
+    it("does not press what comes under the finger when a tap on the handle opens it", async () => {
+      for (const minutesAgo of [1, 2, 3, 4, 5, 6]) api.add("u-ben", `Comment ${minutesAgo}`, { minutesAgo });
+      await open({ width: 375, height: 667 });
+      await page.setViewport({ width: 375, height: 667, isMobile: true, hasTouch: true });
+      await still();
+      api.log.length = 0;
+      for (const [part, wanted] of [[.92, "full"], [.5, "peek"], [.5, "full"]] as const) {
+        const { x, y, width, height } = await box(grabber);
+        await page.touchscreen.tap(x + width * part, y + height / 2);
+        await still();
+        expect(await mode()).toBe(wanted);
+      }
+      expect(api.log.filter(({ method }) => method !== "GET")).toEqual([]);
+      expect(await page.$(".comment-conversation")).toBeNull();
+    });
+
+    it.each([[320, 568, 0], [375, 667, 0], [320, 568, 300]])("keeps Send in reach under a long comment and failed pictures at %i by %i with a keyboard of %i", async (width, height, keyboard) => {
+      const show = await withKeyboard();
+      for (const minutesAgo of [1, 2, 3, 4, 5, 6]) api.add("u-ben", `Comment ${minutesAgo}`, { minutesAgo });
+      await open({ width, height });
+      const write = '.comment-composer[data-kind="create"] textarea';
+      await page.focus(write);
+      await show(keyboard);
+      await page.keyboard.type("Line");
+      for (let line = 0; line < 11; line++) { await page.keyboard.press("Enter"); await page.keyboard.type("Line"); }
+      const inReach = async () => {
+        await still();
+        const { top, bottom } = await page.$eval('.comment-composer[data-kind="create"] button[type="submit"]', node => node.getBoundingClientRect().toJSON());
+        expect(top).toBeGreaterThan(0);
+        expect(bottom).toBeLessThanOrEqual(height - keyboard);
+      };
+      await inReach();
+      api.refuse(500, ({ method, path }) => method === "POST" && path.endsWith("/attachments"), 9);
+      await page.$eval(write, node => {
+        const files = new DataTransfer();
+        for (const name of ["a", "b", "c", "d"]) files.items.add(new File([name], `${name}.png`, { type: "image/png" }));
+        node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true }));
+      });
+      await page.waitForFunction(() => document.querySelectorAll('.comment-upload-pending [role="alert"]').length === 4);
+      await inReach();
     });
 
     it("moves by one step with a short swipe and by two with a long one", async () => {
