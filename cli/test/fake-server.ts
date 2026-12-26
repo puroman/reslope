@@ -12,7 +12,7 @@ type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
 export const tokenId = (key: string) => createHash("sha256").update(key).digest("hex");
 /** `ended` is why the server does not accept the token any more. */
-type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" | "account_not_admitted"; guest?: true };
+type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" | "token_not_admitted"; guest?: true };
 type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };

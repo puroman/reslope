@@ -13,7 +13,7 @@ import { checkAnonymous, claiming, made, proofFor, published, refusedWithout } f
 import { quote, range, reads } from "./arguments.js";
 import { accessLevels } from "./audience.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
-import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
+import { ApiError, NOT_ADMITTED, PackageError, refusedToken, tokenEnded, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
   type Me, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
@@ -33,7 +33,7 @@ import { asking, interruptible, loginStart, loginWait, tokensPage } from "./logi
 import { notifying } from "./notifications.js";
 import { link, linkCommands, parsePolicy } from "./links.js";
 import { peopleAndRoles } from "./people-roles.js";
-import { advice, answer, CliError, describe, EXIT, input, NOT_ADMITTED, notAdmitted, usage } from "./outcome.js";
+import { advice, answer, CliError, describe, EXIT, input, notAdmitted, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { serverInfo } from "./server-info.js";
 import { settingUp } from "./setup.js";
@@ -462,7 +462,7 @@ function identity(session: Session) {
         try { return tokenPowers(await make(baseUrl, token).me()); }
         catch (error) {
           if (!(error instanceof ApiError && error.status === 401)) throw error;
-          if (error.code?.startsWith("token_")) await dropPowers(id, token).catch(() => {});
+          if (tokenEnded(error)) await dropPowers(id, token).catch(() => {});
           return null;
         }
       }
