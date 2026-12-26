@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { launch, type Browser, type BrowserContext, type Frame } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
+import { revokeBrowserSessions } from "@/lib/db-accounts";
 import { getSiteBySlug } from "@/lib/db-sites";
-import { closeSiteEventsForTests } from "@/lib/site-events";
+import { mintSession } from "@/lib/session";
+import { closeSiteEventsForTests, notifySiteVersion } from "@/lib/site-events";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
@@ -74,7 +77,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
         asked.push(`${init.method} ${String(to).replace(base(), "")}`);
         peak = Math.max(peak, ++now);
         const signal = AbortSignal.any([init.signal!, cut.signal]);
-        try { return await fetch(to, { ...init, signal, headers: { ...init.headers as Record<string, string>, ...user.headers } }); } finally { now--; }
+        try { return await fetch(to, { ...init, signal, headers: { ...init.headers as Record<string, string>, ...user.headers, [ACCOUNT_HEADER]: user.id } }); } finally { now--; }
       },
     });
     phones.push({ phone, close: bridge.close });
@@ -166,6 +169,30 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
     await vi.waitFor(async () => { expect([await room(), await page.evaluate(() => document.querySelector("iframe")!.getBoundingClientRect().top)]).toEqual(["0px", 59]); });
   });
+
+  it.each([["goes on", "the same person", "editor"], ["ends", "somebody else", "editor"], ["ends", "somebody who may only read", "viewer"]] as const)(
+    "%s after the session was ended and %s has signed in", async (result, _, role) => {
+      const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner), { id } = (await getSiteBySlug(slug))!;
+      await putUserSiteRole(rbacQuery, id, guest.id, role, null);
+      const reader = { ...owner }, { frame, reads, greeted } = await open(reader, slug);
+      await vi.waitFor(() => { expect(greeted()).toBe(1); }, 5000);
+      await vote(frame(), "votes/one", true);
+      await reads("one=true");
+      // The page was opened for the owner. From now on the requests carry this session, as in a browser.
+      const { cookie } = await mintSession(new Request(server.origin), result === "ends" ? guest.id : owner.id);
+      reader.headers = { ...owner.headers, cookie: cookie.split(";")[0] };
+      await revokeBrowserSessions([owner.session.id]);
+      if (result === "ends") {
+        const read = () => frame().evaluate(async () => (await (window as unknown as Artifact).db.doc("votes/one").get()).data());
+        await expect(read()).rejects.toThrow();
+        return reads("ended unavailable");
+      }
+      // The feed looks when the artifact changes, and otherwise every 25 seconds.
+      await notifySiteVersion(id, "none");
+      await vi.waitFor(() => { expect(greeted()).toBe(2); }, 12_000);
+      await vote(frame(), "votes/two", false);
+      await reads("one=true,two=false");
+    }, 30_000);
 
   it("ends all of it when access is taken away", async () => {
     const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner), { id } = (await getSiteBySlug(slug))!;

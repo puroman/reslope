@@ -221,12 +221,16 @@ for (const mount of ["", "/migration"]) {
     await signIn(otherTab, "team");
     await otherTab.close();
     await writer.evaluate(() => { window.writeTest.hold = false; window.writeTest.resume(); });
-    assert.deepEqual(await active!.evaluate(() => window.oldEdits), ["not_granted", "not_granted"]);
+    // The page was opened for the collaborator, so it ends here, and nothing of it is written as somebody else.
+    assert.deepEqual(await active!.evaluate(() => window.oldEdits), ["unavailable", "unavailable"]);
     assert.equal(await writer.evaluate(() => window.writeTest.calls.length), writesBeforeRotation + 1);
-    await snapshot(active!, "live", 5);
     await snapshot(observer!, "live", 5);
-    await active!.evaluate(() => window.operations.set(8));
-    await snapshot(active!, "live", 8);
+    assert.equal(await active!.evaluate(() => window.operations.set(8).catch((error: any) => error.code)), "unavailable");
+    assert.equal(await writer.evaluate(() => window.writeTest.calls.length), writesBeforeRotation + 1);
+    const again = await preview(writer, writerUrl, "First version");
+    await snapshot(again!, "live", 5);
+    await again!.evaluate(() => window.operations.set(8));
+    await snapshot(again!, "live", 8);
     await snapshot(observer!, "live", 8);
 
     const history = await request(api + "/versions", "GET");
