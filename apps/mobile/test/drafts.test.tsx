@@ -5,7 +5,10 @@ import { createComposer, type Outbox } from "@reslope/ui/comments/core/composer"
 import type { Draft } from "@reslope/ui/comments/core/drafts";
 import { accountsNow, loadAccounts, signOut } from "../src/accounts.ts";
 import { connections } from "../src/connections.ts";
+import { keepCover } from "../src/covers.ts";
+import type { Artifact, Library } from "../src/data.ts";
 import { draftsOf } from "../src/drafts.ts";
+import { rememberWord } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { phoneClock } from "../src/screens/comments.ts";
 
@@ -92,6 +95,19 @@ describe("comments that were not sent yet", () => {
     try { assert.equal(await signOut(alex), false); } finally { connections.remove = remove; }
     write(alex, "Still here");
     assert.deepEqual(words(alex), ["Still here"]);
+  });
+
+  it("cannot be saved again once the account is gone, also if the phone fails to delete what came after them", async () => {
+    const { remove } = connections, { files: kept } = phone, library = { id: alex } as Library;
+    connections.remove = async id => {
+      await remove(id);
+      rememberWord(library, "revenue");
+      kept.delete = name => { if (name.includes("recent-")) throw new Error("Not now"); return Map.prototype.delete.call(kept, name); };
+    };
+    try { assert.equal(await signOut(alex), false); } finally { connections.remove = remove; Reflect.deleteProperty(kept, "delete"); }
+    assert.ok(!accountsNow()!.libraries.some(({ id }) => id === alex));
+    write(alex, "After");
+    assert.deepEqual([words(alex), files(), keepCover(library, { slug: "report", cover: "1.png" } as Artifact, new Uint8Array(8))], [[], "", undefined]);
   });
 
   it("go out under the same id after the app was ended before the answer came", async () => {
