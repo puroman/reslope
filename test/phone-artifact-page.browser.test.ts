@@ -257,6 +257,20 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
   });
 
+  it("waits for the word of the last page when one load follows another", async () => {
+    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    await reads("");
+    await frame().evaluate(() => { addEventListener("message", ({ data }) => { if (JSON.stringify(data).includes("reader-ready")) document.querySelector("h1")!.textContent = "Ready"; }); });
+    await page.evaluate(() => {
+      const iframe = document.querySelector("iframe")!, load = () => { iframe.dispatchEvent(new Event("load")); };
+      load();
+      setTimeout(load, 250);
+      setTimeout(() => { window.dispatchEvent(new MessageEvent("message", { source: iframe.contentWindow, data: { type: "artifact:platform-navigation-ready" } })); }, 320);
+    });
+    await pause(1000);
+    expect([empty, await frame().$eval("h1", node => node.textContent), await page.evaluate(() => document.documentElement.style.colorScheme)]).toEqual([[], "Ready", ""]);
+  });
+
   it("gives a tapped link to the app, and stays where it is", async () => {
     const owner = await member(server.origin), { frame, links, said, reads } = await open(owner, await publish(owner));
     await reads("");
