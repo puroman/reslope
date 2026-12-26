@@ -434,6 +434,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         await delay(wait);
         return response.writeHead(status, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(body);
       }
+      if (actor && route === "/api/v1/artifacts/q3/sharing") return read({ audience: "private" });
       if (route === "/api/v1/artifacts/q3/official" || route === "/api/v1/artifacts/q3/versions") {
         return read({ versions: readerVersions.map(item => ({ ...item, actor: creator })),
           currentVersionId: readerVersions[0].id, officialVersionId: readerVersions[0].id, canManage: false });
