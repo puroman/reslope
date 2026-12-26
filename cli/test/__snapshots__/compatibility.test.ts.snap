@@ -2656,8 +2656,9 @@ Options:
   -h, --help                display help for command
 
 Commands:
-  list                      Show my tokens with their last use, extra powers and
-                            end, and which of them this connection uses
+  list                      Show my tokens with their last use, what they may
+                            do, their end, and which of them this connection
+                            uses
   revoke [options] <id...>  End tokens on the server. Whatever uses them is
                             signed out at once
   create [options] <name>   Make a personal token for another program, and write
@@ -2679,8 +2680,8 @@ Options:
 The token does what your everyday sign-in does, without extra powers, and has no end. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke.",
   "reslope tokens list": "Usage: reslope tokens list [options]
 
-Show my tokens with their last use, extra powers and end, and which of them this
-connection uses
+Show my tokens with their last use, what they may do, their end, and which of
+them this connection uses
 
 Options:
   -h, --help  display help for command
@@ -3299,6 +3300,7 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "email": null,
   "operator": false,
   "tokenStatus": "ok",
+  "access": "full",
   "powers": null,
   "uploadLimits": null,
   "dataLimits": null

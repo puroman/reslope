@@ -53,9 +53,9 @@ it("tokens list shows each token and marks the two that this connection uses", a
   other(server, "Bob's", null, BOB);
   const { value } = await cli("tokens", "list", "--json");
   expect(value.tokens).toEqual([
-    { id: tokenId(everyday), name: "Laptop", createdAt: 1000, lastUsedAt: null, powers: [], expiresAt: null, usedHere: "sign-in" },
-    { id: tokenId(power), name: expect.stringMatching(/^reslope on/), createdAt: 1000, lastUsedAt: null, powers: ["sign-ins"], expiresAt: expect.any(Number), usedHere: "extra-powers" },
-    { id: backup.id, name: nasty, createdAt: 1000, lastUsedAt: 86_400_000, powers: [], expiresAt: null, usedHere: null }]);
+    { id: tokenId(everyday), name: "Laptop", createdAt: 1000, lastUsedAt: null, access: "full", powers: [], expiresAt: null, usedHere: "sign-in" },
+    { id: tokenId(power), name: expect.stringMatching(/^reslope on/), createdAt: 1000, lastUsedAt: null, access: "full", powers: ["sign-ins"], expiresAt: expect.any(Number), usedHere: "extra-powers" },
+    { id: backup.id, name: nasty, createdAt: 1000, lastUsedAt: 86_400_000, access: "full", powers: [], expiresAt: null, usedHere: null }]);
   const { out } = await cli("tokens", "list");
   expect(out.split("\n")).toEqual(["3 tokens", expect.stringMatching(/Laptop\tcreated 1970.*\tnever used\tno extra powers\tno end\tthis connection: everyday sign-in$/),
     expect.stringMatching(/extra powers: sign-ins\tuntil \d{4}-.*this connection: extra powers$/), expect.stringMatching(/last used 1970-01-02T.*no end$/)]);
@@ -76,6 +76,30 @@ it("needs the power sign-ins, which admin does not include, and asking for it ke
   const help = (await cli("login", "--help")).out;
   expect(help).toContain("you are asked for them and the new ones together");
   expect(help).not.toContain("no command");
+});
+
+it("says which token can only read, and ends with 3 when it should change something", async ({ server }) => {
+  const { state } = server, { cli, terminal } = await ann(server, ["sign-ins"]), reader = other(server, "Reader");
+  state.tokens.get(reader.key)!.access = "read";
+  // An older server has only tokens with full access, and says nothing.
+  expect((await cli("whoami", "--json")).value).toMatchObject({ access: "full" });
+  state.features.push("token-read");
+  expect((await cli("tokens", "list", "--json")).value.tokens).toContainEqual(expect.objectContaining({ id: reader.id, access: "read", powers: [] }));
+  expect((await cli("tokens", "list")).out).toMatch(/\tReader\t.*\tonly reads\tno end$/m);
+  expect((await cli("whoami")).out).not.toContain("only read");
+
+  const refuse: Send = async (input, init) => init.method === "GET" || !new Headers(init.headers).get("authorization")?.endsWith(reader.key) ? fetch(input, init)
+    : Response.json({ error: "This personal token can only read. Use one with full access for this.", code: "insufficient_scope", scope: "artifacts:write" }, { status: 403 });
+  const program = terminal(refuse);
+  vi.stubEnv("RESLOPE_TOKEN", reader.key);
+  expect((await program("whoami", "--json")).value).toMatchObject({ email: ANN, tokenStatus: "ok", access: "read", powers: null });
+  expect((await program("whoami")).out).toContain("This token can only read.");
+  state.requests = [];
+  const refused = await program("folders", "create", "New", "--json");
+  expect(refused).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringMatching(/can only read. Use one with full access for this.$/) } });
+  // A new sign-in would not be used, and nothing else has to be asked.
+  expect(refused.error).not.toHaveProperty("next");
+  expect(state.requests.filter(row => row.path.endsWith("/auth/me"))).toEqual([]);
 });
 
 it("tokens revoke asks with name and last use, and ends only what was named", async ({ dir, server }) => {

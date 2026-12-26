@@ -466,7 +466,7 @@ function identity(session: Session) {
           return null;
         }
       }
-      let user: Me["user"] = null, operator = false, tokenStatus = "none", refused: string | null | undefined;
+      let user: Me["user"] = null, access: "full" | "read" | null = null, operator = false, tokenStatus = "none", refused: string | null | undefined;
       let limits: ReturnType<typeof limitsView> = { uploadLimits: null, dataLimits: null };
       if (c.authenticated) {
         try {
@@ -475,6 +475,7 @@ function identity(session: Session) {
           refused = refusedToken(me);
           limits = limitsView(me);
           powers = tokenPowers(me);
+          if (user) access = me.token?.access ?? "full";
           tokenStatus = user ? "ok" : operator ? "operator" : "unidentified";
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 401)) throw e;
@@ -494,10 +495,11 @@ function identity(session: Session) {
         if (refused) return `the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``;
         return c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate";
       }
-      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus, powers, ...limits }, () => {
+      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus, access, powers, ...limits }, () => {
         out("base: " + baseUrl);
         if (connection) out("connection: " + oneLine(connection.name) + (connection.current ? " (current)" : ""));
         out(standing());
+        if (access === "read") out("This token can only read. A command that changes something is refused.");
         if (powers) out(powersLine(powers));
         limitLines(limits).forEach(out);
       });

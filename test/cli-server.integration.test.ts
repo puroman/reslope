@@ -2079,6 +2079,19 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await done({ token: "not-a-token" }, "server", "info", "--check")).toMatchObject({ version: release, features: expect.arrayContaining(["exact-account"]), checks: { up: { result: "ok" }, ready: { result: "ok" } } });
   });
 
+  it("a token that only reads", async () => {
+    const made = await fetch(server!.base + "/api/v1/me/tokens", { method: "POST", headers: { ...await cookie("owner"), "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ name: "Reader", access: "read" }) });
+    expect(made.status).toBe(201);
+    const reader: Caller = await made.json(), slug = await publish(), before = await done("owner", "info", slug);
+    expect(await done("owner", "whoami")).toMatchObject({ access: "full" });
+    expect(await done(reader, "whoami")).toMatchObject({ email: "owner@team.example.test", tokenStatus: "ok", access: "read", powers: null });
+    for (const args of [["find"], ["read", slug], ["info", slug, "--shares"], ["access", slug], ["comments", "list", slug], ["folders", "list"], ["notifications", "list"], ["workspace", "list"], ["export", slug, "-o", join(dir, "read.zip")]]) await done(reader, ...args);
+    for (const args of [["access", slug, "public"], ["access", "links", "create", slug], ["set", slug, "--title", "X"], ["set", slug, "--folder", "none"], ["publish", page], ["update", slug, page, "--expected-version", before.currentVersionId], ["fork", slug],
+      ["comments", "add", slug, "Hi"], ["comments", "policy", slug, "off"], ["folders", "create", "New"], ["delete", slug, "--yes"], ["tokens", "list"], ["admin", "status"]])
+      expect(await reslope(reader, ...args), args.join(" ")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
+    expect(await done("owner", "info", slug)).toEqual(before);
+  }, 60_000);
+
   it("tokens, apps, a connector key and notifications, with the power sign-ins", async () => {
     const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");
     /** With the token of the file, as another program. */
@@ -2097,7 +2110,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       await ok("login", "--allow", "sign-ins");
       const { tokens } = await ok("tokens", "list"), used = (where: string) => tokens.find((row: { usedHere: string | null }) => row.usedHere === where);
       expect(tokens).toHaveLength(3);
-      expect(tokens).toContainEqual(expect.objectContaining({ id: created.id, name: "Nightly backup", powers: [], expiresAt: null, lastUsedAt: expect.any(Number), usedHere: null }));
+      expect(tokens).toContainEqual(expect.objectContaining({ id: created.id, name: "Nightly backup", access: "full", powers: [], expiresAt: null, lastUsedAt: expect.any(Number), usedHere: null }));
       expect(used("extra-powers")).toMatchObject({ powers: ["sign-ins"], expiresAt: expect.any(Number) });
       expect(await cli("tokens", "revoke", used("sign-in").id, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("logout") });
       expect(await program("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
