@@ -324,7 +324,7 @@ it("answers of comment lists, changes, images and likes match their description"
   const kept = await call("POST", images, [slug], { as, body: form, status: 201 });
   const spare = await call("POST", images, [slug], { as, body: form, status: 201 });
   await call("POST", images, [slug], { body: form, status: 401 });
-  await call("POST", images, [slug], { as: stranger, body: form, status: 403 });
+  await call("POST", images, [slug], { as: stranger, body: form, status: 404 });
   await call("GET", image, [slug, spare.id], { as });
   await call("GET", image, [slug, spare.id], { as: colleague, status: 404 });
   await call("DELETE", image, [slug, spare.id], { as });
