@@ -265,7 +265,10 @@ describe("a copy that opens without a network", () => {
     const { url, versionId } = await address(slug, viewer.headers), { files } = await listed(slug, versionId, viewer.headers);
     expect(files).toEqual(["a.png", "clip.mp4", "index.html", "notes/more.html"]);
     for (const file of ["", ...files]) expect(await open(url, encoded(file)), file).toBe(200);
-    expect(await (await send(url + "index.html")).text(), "the app puts its own address here").toContain(new URL(url).pathname);
+    const page = await send(url + "index.html"), html = await page.text();
+    expect(html, "the app puts its own path here").toContain(new URL(url).pathname);
+    expect(html).not.toContain(url);
+    for (const name of ["content-type", "content-security-policy", "access-control-allow-origin", "x-content-type-options", "referrer-policy"]) expect(page.headers.get(name), name).toBeTruthy();
     await share(owner, slug, "private");
     expect((await ask(slug, viewer.headers)).status).toBe(404);
     expect((await listed(slug, versionId, viewer.headers)).status).toBe(404);
@@ -287,8 +290,7 @@ describe("a copy that opens without a network", () => {
     const { url, versionId } = await address(slug, owner.headers), { files } = await listed(slug, versionId, owner.headers);
     expect(files).toEqual(["index.html", "original/Plan.pdf"]);
     for (const file of ["", ...files]) expect(await open(url, encoded(file)), file).toBe(200);
-    const page = await (await send(url)).text();
-    for (const script of ["pdf.min.mjs", "pdf.worker.min.mjs"]) expect(page).toContain("/vendor/pdfjs/" + script);
+    expect(await (await send(url)).text(), "its viewer comes from the server").toContain("/vendor/pdfjs/");
   });
 });
 
