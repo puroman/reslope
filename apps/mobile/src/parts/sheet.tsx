@@ -25,6 +25,8 @@ export interface SheetProps {
   /** Takes the place of the title and of what a resizable sheet holds, which waits below it where it was. It scrolls in a `SheetScroll`.
       Its button has a word, and on an iPhone the place of "Close", which is there again after the way back. It cannot be pressed while it is `busy`. */
   over?: { onBack: () => void; back: string; content: ReactNode; button?: { label: string; onPress: () => void; busy?: boolean } };
+  /** A short message over the bottom of what a resizable sheet holds. It would lie behind the sheet on the page. */
+  message?: ReactNode;
   testID?: string;
   children: ReactNode;
 }
@@ -49,7 +51,7 @@ function Footer({ children }: { children: ReactNode }) {
 }
 
 /** The system's sheet over the bottom of the page. Keep it drawn while it is closed, so that it can slide away. */
-export function Sheet({ open, onClose, title, count, button, resizable, footer, over, testID, children }: SheetProps) {
+export function Sheet({ open, onClose, title, count, button, resizable, footer, over, message, testID, children }: SheetProps) {
   const colors = useColors();
   const { height } = useWindowDimensions();
   const start = resizable === "full" ? "large" : half;
@@ -99,6 +101,7 @@ export function Sheet({ open, onClose, title, count, button, resizable, footer, 
                 <View className="flex-1">
                   <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll footer={Boolean(footer)}>{children}</SheetScroll></View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
+                  {message}
                 </View>
                 {footer && <Footer>{footer}</Footer>}
               </View>

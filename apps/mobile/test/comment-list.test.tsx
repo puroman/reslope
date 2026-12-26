@@ -343,6 +343,111 @@ describe("a thread in the sheet", () => {
     assert.match(sheet(), /Resolved by Priya Nair · 5d/);
   });
 
+  it("is resolved, which closes it, and opened again by who may do that", async () => {
+    await open();
+    await press(button("Show resolved (2)"));
+    await press(row("Priya Nair"));
+    await press(button("Resolve"));
+    assert.equal(button("Back to comments"), undefined);
+    assert.match(sheet(), /Comments3.*ResolvedUndo$/);
+    assert.deepEqual(rows().map(name => name.split(", ")[0]), ["Sam Okafor", "Jonas Weber", "Mei Tanaka", "Priya Nair", "Lena Fischer", "Priya Nair"]);
+    await press(button("Undo"));
+    assert.match(sheet(), /Comments4.*Open again$/);
+    assert.equal(rows().length, 6);
+    await press(row("Lena Fischer"));
+    await press(button("Reopen"));
+    assert.ok(button("Back to comments"), "it stays, now as an open one");
+    assert.doesNotMatch(sheet(), /Resolved by/);
+    await press(button("Resolve"));
+    assert.match(sheet(), /Comments4.*ResolvedUndo$/);
+    await press(button("Close"));
+    await act(async () => show(true));
+    await settle();
+    assert.doesNotMatch(sheet(), /Undo/);
+  });
+
+  it("has no button for who may not resolve it or open it again", async () => {
+    const sample = sampleComments(), may = (rights: object): CommentServer => ({ ...sample, async list(request) { const page = await sample.list(request); return { ...page, items: page.items.map(each => ({ ...each, permissions: { ...each.permissions, ...rights } })) }; } });
+    await open(may({ canResolve: false, canReopen: false }));
+    await press(button("Show resolved (2)"));
+    for (const name of ["Priya Nair", "Lena Fischer"]) {
+      await press(row(name));
+      assert.deepEqual([button("Resolve"), button("Reopen")], [undefined, undefined]);
+      await press(button("Back to comments"));
+    }
+    await act(async () => root.render(null));
+    await open(may({ canReopen: false }));
+    await press(row("Priya Nair"));
+    await press(button("Resolve"));
+    assert.match(sheet(), /Resolved$/);
+  });
+
+  it("says why it is not resolved, and stays as it is", async () => {
+    for (const [no, words] of [[new Error("No route"), "No answer from the server. Try again."], [refusal(502), "The server had a problem. Try again in a moment."], [refusal(403), "You can’t do that any more."], [refusal(409), "Somebody changed this thread. Try again."]] as const) {
+      const sample = sampleComments();
+      let fails = true;
+      await open({ ...sample, setStatus: async (...asked) => { if (fails) throw no; return sample.setStatus(...asked); } });
+      await press(row("Priya Nair"));
+      await press(button("Resolve"));
+      assert.ok(sheet().endsWith(words), sheet());
+      assert.doesNotMatch(sheet(), /didn’t load/);
+      fails = false;
+      await press(button("Resolve"));
+      assert.match(sheet(), /ResolvedUndo$/);
+      fails = true;
+      await press(button("Undo"));
+      assert.ok(sheet().endsWith(no instanceof Error && !("status" in no) || words.startsWith("The server") ? `${words}Try again` : words), sheet());
+      assert.equal(rows().length, 3);
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("goes back to the list if somebody else resolved it before, and takes a lost answer for its own", async () => {
+    for (const [by, words] of [["sam", "Already resolved by Sam Okafor"], ["alex", "ResolvedUndo"]]) {
+      const sample = sampleComments();
+      await open({ ...sample, async setStatus(row, status) {
+        const { resolution } = await sample.setStatus(row, status);
+        if (status === "open") throw refusal(409);
+        Object.assign(resolution, by === "sam" && { resolvedBy: "sam", resolvedByDisplayName: "Sam Okafor" });
+        throw refusal(409);
+      } });
+      await press(row("Priya Nair"));
+      await press(button("Resolve"));
+      assert.ok(sheet().endsWith(words!), sheet());
+      assert.equal(rows().length, 3);
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("is resolved once, however often the button is pressed, and leaves a thread open that was opened meanwhile", async () => {
+    const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
+    let times = 0;
+    await open({ ...sample, async setStatus(...asked) { times++; await promise; return sample.setStatus(...asked); } });
+    await press(row("Priya Nair"));
+    await press(button("Resolve"));
+    await press(button("Resolve"));
+    assert.equal(times, 1);
+    await press(button("Back to comments"));
+    await press(row("Jonas Weber"));
+    resolve();
+    await settle();
+    assert.match(sheet(), /Can this go to the board/);
+    await press(button("Back to comments"));
+    assert.equal(rows().length, 3);
+  });
+
+  it("is gone if somebody deleted it before", async () => {
+    const sample = sampleComments(), gone = async () => { throw refusal(404); };
+    let deleted = false;
+    await open({ ...sample, setStatus: gone, thread: id => deleted ? gone() : sample.thread(id), async list(request) { const page = await sample.list(request); return { ...page, items: page.items.filter(({ thread }) => !deleted || thread.id !== "split") }; } });
+    await press(row("Priya Nair"));
+    deleted = true;
+    await press(button("Resolve"));
+    assert.equal(button("Back to comments"), undefined);
+    assert.match(sheet(), /This thread is gone\.$/);
+    assert.equal(rows().length, 3);
+  });
+
   it("is closed when the sheet opens again, or when somebody has deleted it", async () => {
     const sample = sampleComments();
     let gone = false;
