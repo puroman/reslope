@@ -25,6 +25,8 @@ const expected = [
   [shared + "timezonesets/", 13, 100],
   [shared + "tsearch_data/", 24, 40],
   ["server/app/local/local-server.mjs", 1, 6500],
+  ["server/app/local/agent-bridge.mjs", 1, 1500],
+  ["server/app/src/mcp-tools.json", 1, 400],
   // The build gives the files of the web app new names, and more or fewer of them.
   ["server/app/client/", null, 5000],
   [packages + "sharp/", 33, 900],

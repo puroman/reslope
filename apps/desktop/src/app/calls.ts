@@ -1,3 +1,4 @@
+import { names, type Access, type Agent } from "../agents/names";
 import type { Problem } from "../servers/check";
 import type { Choice, LocalState } from "../local/watch";
 import type { Entry } from "../servers/list";
@@ -25,8 +26,8 @@ export type Sidebar = "open" | "closed" | null;
 /** What the person has chosen in the interface. */
 export type Theme = "system" | "light" | "dark";
 
-/** The data folder if there is a library, in bytes what it takes and what is free on its disk, as far as the system tells, and whether the app opens when the person logs in. macOS can want their approval first. Elsewhere the app cannot do it. */
-export interface LibraryFacts { folder?: string; used?: number; free?: number; login?: "on" | "off" | "approval" }
+/** The data folder and the connected agents if there is a library, in bytes what it takes and what is free on its disk, as far as the system tells, and whether the app opens when the person logs in. macOS can want their approval first. Elsewhere the app cannot do it. */
+export interface LibraryFacts { folder?: string; used?: number; free?: number; login?: "on" | "off" | "approval"; agents?: Access[] }
 
 export interface State {
   /** Counts up, because Electron can deliver an older state after a newer one. */
@@ -81,6 +82,12 @@ export interface Calls {
   /** Opens the page with the version of the app that made the copy, in the browser. */
   getVersionBefore(): Promise<void>;
   showFolder(): Promise<void>;
+  /** Gives an agent full access to the library on this computer. Fails if the library does not run. */
+  connectAgent(agent: Agent): Promise<void>;
+  /** Ends that. If it fails, the agent still has the access. */
+  disconnectAgent(agent: Agent): Promise<void>;
+  /** Copies what connects the agent. */
+  copyForAgent(agent: Agent): Promise<void>;
   /** Whether the app looks for a newer version by itself. */
   lookByItself(on: boolean): Promise<void>;
   lookForUpdate(): Promise<void>;
@@ -112,13 +119,14 @@ export interface Bridge extends Calls {
 }
 
 const id = (value: unknown) => typeof value === "string" && value.length <= 100;
+const agent = (value: unknown) => names.includes(value as Agent);
 const flag = (value: unknown) => typeof value === "boolean";
 const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value as number) < 100_000;
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
-  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

@@ -127,8 +127,8 @@ it("makes a library that only this person can read, and keeps its address", asyn
   assert.ok(env.includes("DO_NOT_TRACK=1"), env.join("\n"));
   assert.deepEqual(env.map(pair => pair.split("=")[0]).filter(name => !name.startsWith("__")).sort(), ["BUN_RUNTIME_TRANSPILER_CACHE_PATH", "DO_NOT_TRACK", "LC_ALL", "NODE_ENV", "PATH",
     "RESLOPE_ARCHIVE_READER", "RESLOPE_DATABASE_URL", "RESLOPE_DATA_DIR", "RESLOPE_PUBLIC_URL", "TMPDIR", "TZ"]);
-  assert.deepEqual(readdirSync(library).sort(), ["address.json", "database-18", "files", "opened-by.json"]);
-  for (const name of ["", "address.json", "database-18", "files", "../log.txt"]) assert.equal(statSync(join(library, name)).mode & 0o077, 0, name);
+  assert.deepEqual(readdirSync(library).sort(), ["address.json", "database-18", "files", "opened-by.json", "running.json"]);
+  for (const name of ["", "address.json", "running.json", "database-18", "files", "../log.txt"]) assert.equal(statSync(join(library, name)).mode & 0o077, 0, name);
   assert.equal((await app.ask("/feed")).status, 200);
   await app.quit();
   assert.match(app.log(), /Stopped after \d+ ms\n$/);
@@ -264,7 +264,7 @@ it("clears a first start that was cut off by the end of the app", async () => {
   app.programs();
   kill("SIGKILL", app.pid);
   const next = await start(folder);
-  assert.deepEqual(readdirSync(join(folder, "My Library")).sort(), ["address.json", "database-18", "files", "opened-by.json"]);
+  assert.deepEqual(readdirSync(join(folder, "My Library")).sort(), ["address.json", "database-18", "files", "opened-by.json", "running.json"]);
   await next.quit();
 });
 
@@ -349,7 +349,8 @@ function version(release: string, server?: string) {
   return other;
 }
 const whole = ["address.json", "database-18", "files", "opened-by.json"], withCopy = [...whole.slice(0, 2), "database-18.before-update", ...whole.slice(2)];
-const inside = () => readdirSync(library).sort(), { release } = JSON.parse(readFileSync(join(parts, "version.json"), "utf8"));
+/** Without the file that is there only while the library runs. */
+const inside = () => readdirSync(library).filter(name => name !== "running.json").sort(), { release } = JSON.parse(readFileSync(join(parts, "version.json"), "utf8"));
 
 it("copies the database before a new version opens it, and puts the copy back if that one fails", async () => {
   await (await start()).quit();
