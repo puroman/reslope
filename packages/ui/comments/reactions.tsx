@@ -7,7 +7,7 @@ import { SmilePlus } from "lucide-react";
 import { COMMENT_EMOJI, type CommentReaction } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
 import { Pressable, Waiting } from "../design";
-import { overlaySurface, smallText } from "../design/overlay";
+import { opaque, overlaySurface, smallText } from "../design/overlay";
 import { besideAvatar, messageTool } from "./classes";
 import { useT } from "./locale";
 
@@ -18,7 +18,7 @@ const pickerClass = cn("comment-reaction-picker relative", messageTool,
   "after:pointer-events-none after:invisible after:absolute after:top-1/2 after:right-[calc(100%+6px)] after:z-(--layer-sticky) after:-translate-y-1/2 after:rounded-sm after:bg-(--color-tooltip) after:px-2 after:py-1.5 after:text-xs/4 after:whitespace-nowrap after:text-(--color-on-tooltip) after:opacity-0 after:transition-opacity after:duration-(--duration-fast) after:content-[attr(aria-label)]",
   "not-aria-expanded:hover:after:visible not-aria-expanded:hover:after:opacity-100 not-aria-expanded:focus-visible:after:visible not-aria-expanded:focus-visible:after:opacity-100");
 /* It stands outside the workspace. */
-const menuClass = cn("comment-emoji-menu fixed top-(--emoji-top) left-(--emoji-left) z-(--layer-popover) max-h-[var(--emoji-max-height,calc(100dvh-16px))] w-74 max-w-[calc(100vw-16px)] overflow-auto p-1", overlaySurface);
+const menuClass = cn("comment-emoji-menu fixed top-(--emoji-top) left-(--emoji-left) z-(--layer-popover) max-h-[var(--emoji-max-height,calc(100dvh-16px))] w-74 max-w-[calc(100vw-16px)] overflow-auto p-1", overlaySurface, opaque);
 /** As tall as the full set, so the menu does not change its size and place twice. */
 const fullHeight = "h-[350px]";
 const emojiClass = "inline-flex size-9.5 items-center justify-center rounded-lg hover:bg-accent focus-visible:-outline-offset-2 aria-pressed:bg-(--color-accent-subtle)";
