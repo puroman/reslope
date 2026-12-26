@@ -1,8 +1,10 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
-import type { CommentScope } from "@reslope/contracts/discussions/contracts";
+import type { CommentMessage, CommentScope } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
+import type { Target, Text } from "@reslope/ui/comments/core/composer";
+import type { DraftStore } from "@reslope/ui/comments/core/drafts";
 import type { DiscussionSource } from "@reslope/ui/comments/core/feed";
 import type { ReadMark, Unread } from "@reslope/ui/comments/core/unread";
 import { createContext, useContext } from "react";
@@ -132,6 +134,10 @@ export interface CommentServer extends Pick<DiscussionSource, "access" | "list" 
   unread(scope: CommentScope): Promise<Unread>;
   /** Records what this person has read, and gives the rest. */
   markRead(scope: CommentScope, userId: string, read: ReadMark): Promise<Unread>;
+  /** Sends a reply, or a new wording of one. It goes on when the artifact is left. The same id again gives the reply that is there already. */
+  send(target: Exclude<Target, { kind: "create" }>, text: Text, requestId: string): Promise<CommentMessage>;
+  /** What this person has begun to write under the artifact. It is kept on this phone. */
+  drafts(userId: string, siteId: string): DraftStore;
   /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. */
   picture(id: string, signal: AbortSignal): Promise<string | undefined>;
 }
