@@ -98,7 +98,7 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
-The app contacts only your servers, and GitHub [if you let it look for updates](#updates). Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
+The app contacts only your servers, and GitHub, where it looks for [updates](#updates) at its start and once a day. To turn that off, use the switch in **Settings**. Then it asks GitHub only when you press "Look now". Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
 
 Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
 
@@ -234,7 +234,7 @@ On macOS the workflow does not run `sign-in.test.mts`, which needs Docker. Run t
 
 The job `sign` takes the app that was tried before. `package/release-mac.mjs` signs it in the name of the developer, sends it to Apple, and puts Apple's answer into it, so that a Mac without internet can open it. The same happens with the disk image. Then it unpacks both files and asks Gatekeeper, which decides on each Mac whether an app may open. After that, the job starts the signed app and its library.
 
-Only this job gets the secrets. They are in the environment `desktop-release` of the repository, which should allow only the branch `main` and the tags `v*`. The certificate is in a keychain of its own, which the job deletes when it has signed. If a secret is missing, the job says which one. Add it, and start the failed job again. The other jobs do not run again for that.
+Only this job gets the secrets. They are in the environment `desktop-release` of the repository, which should allow only the branch `main` and the tags `v*`. The certificate is in a keychain of its own, which the job deletes when Apple has answered. If a secret is missing, the job says which one. Add it, and start the failed job again. The other jobs do not run again for that.
 
 | Secret | What it is |
 | --- | --- |

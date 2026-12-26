@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, it } from "node:test";
 import sharp from "sharp";
-import { checkApp, linuxHome } from "./installers.mjs";
-import { inside } from "./package.mjs";
+import { linuxHome } from "./installers.mjs";
+import { checkApp, inside } from "./mac.mjs";
 import { developerIn, refused, withKeychain } from "./release-mac.mjs";
 import { checkSignature, contents } from "./sign.mjs";
 

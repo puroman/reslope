@@ -9,7 +9,8 @@ import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
 import { openApp, openProgram } from "../parts/open-app.mts";
-import { fuses, identifier, inside, pack } from "./package.mjs";
+import { inside } from "./mac.mjs";
+import { fuses, identifier, pack } from "./package.mjs";
 import { checkSignature, contents } from "./sign.mjs";
 
 const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));

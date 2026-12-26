@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { build } from "../build.mjs";
 import { check } from "../parts/files.mjs";
 import { macIcon } from "./icon.mjs";
+import { inside } from "./mac.mjs";
 import { checkSignature, contents, signing } from "./sign.mjs";
 
 /** The name of the app for macOS, which never changes: with another one, macOS takes a new version for a different app. No file or folder of a person has it in its name. */
@@ -16,12 +17,6 @@ export const identifier = "dev.reslope.desktop";
 const desktop = resolve(import.meta.dirname, ".."), root = resolve(desktop, "../.."), dist = join(import.meta.dirname, "dist"), parts = join(desktop, "parts/dist/local");
 const { platform, arch } = process, mac = platform === "darwin";
 const json = async path => JSON.parse(await readFile(path, "utf8"));
-
-/** Where the programs and files of a packed app are. */
-export const inside = folder => ({
-  program: join(folder, mac ? "Reslope.app/Contents/MacOS/Reslope" : "reslope"),
-  resources: join(folder, mac ? "Reslope.app/Contents/Resources" : "resources"),
-});
 
 /** What Electron itself allows in a packed app. A newer Electron with one more of these stops the packing until somebody has decided about it. */
 export const fuses = {
