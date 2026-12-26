@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import type { Artifact, Library } from "@/data";
 
-// Covers are pictures of other people's pages. Only `src/parts/cover.tsx` ever gets one. They lie in the system's cache, one
+// Covers are pictures of other people's pages. Only `src/parts/picture.tsx` ever shows one. They lie in the system's cache, one
 // folder for each account, where the phone can delete them when it needs the space.
 const folder = (id: string) => new Directory(Paths.cache, "covers", id);
 /** Accounts that are leaving or gone. A late picture can still come. */
