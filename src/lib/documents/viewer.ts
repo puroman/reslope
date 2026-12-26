@@ -142,6 +142,44 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
 
     const clearText = ({ frame }: Sheet) => frame.querySelector(".textLayer")?.remove();
 
+    type Place = { number: number; kind?: { name: string }; at: (number | null)[] };
+
+    /** The place that a link in the document names: a page, and often a height on it. Nothing when the document has no such page. */
+    async function placeOf(named: unknown): Promise<Place | undefined> {
+      const place = typeof named === "string" ? await source.getDestination(named) : named;
+      if (!Array.isArray(place)) return;
+      const [ref, kind, ...at] = place, number = 1 + (typeof ref === "number" ? ref : await source.getPageIndex(ref));
+      return sheets[number - 1] && { number, kind, at };
+    }
+
+    async function goTo({ number, kind, at }: Place) {
+      const page = await source.getPage(number), viewport = page.getViewport({ scale: scaleFor(page.getViewport({ scale: 1 })) || 1 });
+      const [left, top] = kind?.name === "XYZ" ? at : /^FitB?H$/.test(kind?.name ?? "") ? [0, at[0]] : [];
+      const down = typeof top === "number" ? viewport.convertToViewportPoint(left ?? 0, top)[1] : 0;
+      window.scrollBy(0, sheets[number - 1].canvas.getBoundingClientRect().top + down - document.querySelector<HTMLElement>(".bar")!.offsetHeight - 12);
+    }
+
+    /** In the text layer, which turns with the page and where a comment finds its page. The reader asks before it opens another site. */
+    async function addLinks(page: PdfPage, layer: HTMLElement) {
+      const [x, y, right, top] = page.view, share = (part: number, whole: number) => `${100 * part / whole}%`;
+      for (const { subtype, rect, url, dest, overlaidText } of await page.getAnnotations()) {
+        const outside = /^https?:/i.test(url ?? "");
+        if (subtype !== "Link" || !(outside || dest)) continue;
+        const place = outside ? undefined : await placeOf(dest).catch(() => undefined);
+        if (!outside && !place) continue;
+        const link = document.createElement(outside ? "a" : "button");
+        link.className = "link";
+        link.ariaLabel = overlaidText?.trim() || (outside ? url : "Go to another place in this document");
+        if (link instanceof HTMLAnchorElement) Object.assign(link, { href: url, target: "_blank", rel: "noopener noreferrer", title: url });
+        else link.addEventListener("click", () => { goTo(place!).catch(error => console.error("[document-viewer] link:", error)); });
+        link.style.left = share(rect[0] - x, right - x);
+        link.style.top = share(top - rect[3], top - y);
+        link.style.width = share(rect[2] - rect[0], right - x);
+        link.style.height = share(rect[3] - rect[1], top - y);
+        layer.append(link);
+      }
+    }
+
     async function drawSheet(sheet: Sheet) {
       if (sheet.failedAt === zoom) return;
       const page = await source.getPage(sheet.number), scale = scaleFor(page.getViewport({ scale: 1 }));
@@ -157,7 +195,8 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
       container.style.setProperty("--total-scale-factor", String(viewport.scale));
       sheet.frame.append(container);
       try { await new pdf.TextLayer({ textContentSource: await page.getTextContent(), container, viewport }).render(); }
-      catch { container.remove(); } // the drawing is still good, and comments can mark an area of it
+      catch { container.replaceChildren(); } // the drawing is still good, and comments can mark an area of it
+      await addLinks(page, container).catch(error => console.error(`[document-viewer] links of page ${sheet.number}:`, error));
       sheet.drawn = wanted;
       painted = true;
       notice.style.display = "none";

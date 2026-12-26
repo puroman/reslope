@@ -1,6 +1,6 @@
 import type { TextKind } from "@reslope/contracts/retrieval";
 import { config } from "@/lib/config";
-import { first, rbacQuery, transaction } from "@/lib/db";
+import { first, isIn, rbacQuery, transaction } from "@/lib/db";
 import type { Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 
@@ -187,8 +187,8 @@ export async function listSitesNeedingContentIndex(policy: ContentIndexPolicy, l
       AND (i.site_id IS NULL OR i.version_id<>s.current_version_id OR i.indexed_at=0
         OR i.extractor_version<$1 OR i.text_limit<>$2 OR i.artifact_limit<>$3
         OR EXISTS (SELECT 1 FROM site_files f JOIN texts t ON t.hash=f.hash WHERE f.site_id=s.id AND f.chars<t.chars))
-      ${exclude.length ? `AND s.id NOT IN (${exclude.map((_, i) => `$${i + 5}`).join(",")})` : ""}
-    ORDER BY s.updated_at DESC, s.id LIMIT $4`, [policy.extractorVersion, policy.textLimit, policy.artifactLimit, limit, ...exclude]);
+      AND NOT (s.id ${isIn(5)})
+    ORDER BY s.updated_at DESC, s.id LIMIT $4`, [policy.extractorVersion, policy.textLimit, policy.artifactLimit, limit, JSON.stringify(exclude)]);
   return rows.map(row => ({ siteId: String(row.id), versionId: String(row.current_version_id) }));
 }
 

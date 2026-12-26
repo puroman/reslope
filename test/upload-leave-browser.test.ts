@@ -17,6 +17,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Leaving a transfer in the browser", ()
       const path = new URL(request.url!, "http://localhost").pathname;
       const reply = (data: object, status = 200) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(data));
       if (path === "/api/v1/auth/me") reply({ user: { id: "curator" }, uploadLimits: { archiveChunks: 1, packageUploads: 1 } });
+      else if (path === "/api/v1/me/sharing/preferences") reply({ defaultTenant: null, tenants: [] });
       else if (path === "/api/v1/uploads/old") reply({ versionId: "old", status: previous });
       else if (path === "/api/v1/uploads" && request.method === "POST") {
         starts++;

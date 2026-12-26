@@ -15,6 +15,8 @@ export interface Source extends Account { there: string }
 export interface Link extends Target {
   /** Pass back the version shown when the person chose a side. */
   latestThere?: string;
+  /** The newest local version that the state and `notSent` are about. Pass it back as `seenHere`. */
+  latestHere?: string;
   /** The independent copy made by Take theirs. */
   savedHere?: string;
   there?: string;
@@ -25,7 +27,13 @@ export interface Link extends Target {
   maySend?: boolean;
   notChecked?: "offline" | "signed-out" | "busy";
 }
-export interface SendOptions { skip?: string; signal?: AbortSignal; progress?(n: number, total: number): void }
+export interface SendOptions {
+  skip?: string;
+  /** The newest local version shown to the person. With a newer one here, nothing is written and the link comes back as it is now. */
+  seenHere?: string;
+  signal?: AbortSignal;
+  progress?(n: number, total: number): void;
+}
 // "here" is the local version being sent or saved, or the parent of the incoming version.
 // "there" pins the server version read by Get or explicitly accepted for Keep mine.
 interface Transfer {
@@ -40,6 +48,8 @@ interface RecordOfLink {
   refused?: string;
   skipped?: string; // Before the first successful creation there is no pair to advance.
   pending?: Transfer & { signature: string; job?: string };
+  /** A creation that its side did not know when asked. It may still arrive, so the same creation uses its key again. */
+  late?: Pick<RecordOfLink, "creating" | "pending">;
 }
 
 // Until the first Get has a local slug, the server artifact identifies its journal.
@@ -72,6 +82,7 @@ function advance(record: RecordOfLink, result: Published) {
     link.savedHere = result.slug;
   } else if (pending.to === "library") {
     link.here = result.slug;
+    link.latestHere = result.versionId;
     link.pair = { here: result.versionId, there: pending.there! };
   } else {
     link.there = result.slug;
@@ -80,6 +91,7 @@ function advance(record: RecordOfLink, result: Published) {
   }
   delete record.pending;
   delete record.creating;
+  delete record.late;
   delete record.refused;
   delete record.skipped;
 }
@@ -120,7 +132,8 @@ async function settle(record: RecordOfLink, ask: Ask, signal?: AbortSignal) {
   // A creation has no destination slug to inspect. Only a missing request may still arrive late.
   delete record.pending;
   delete record.creating;
-  if (operation.status === 404) return { pending, creating };
+  delete record.late;
+  if (operation.status === 404) record.late = { pending, creating };
 }
 
 async function matches(ask: Ask, slug: string, kind: Artifact["kind"], [head, previous]: Version[], expected: string, signature: string) {
@@ -152,8 +165,12 @@ async function check(record: RecordOfLink, versions: Version[], ask: Ask, mac: A
   const sent = pending && !pending.to ? versions.findIndex(v => v.id === pending.here) : -1;
   if (pending && sent >= 0 && (pending.there || sent === count - 1) && newest !== (pending.there ?? pair.there) && link.maySend) {
     const remote = await history(ask, slug);
-    if (remote[0]?.id === newest && await matches(ask, slug, site.kind, remote, pending.there ?? pair.there, pending.signature)) {
-      advance(record, { slug, versionId: newest });
+    // Somebody may have published on top of it since.
+    const sentThere = remote.findIndex(v => v.id === (pending.there ?? pair.there)) - 1;
+    if (remote[0]?.id === newest && sentThere >= 0 &&
+      await matches(ask, slug, site.kind, remote.slice(sentThere), pending.there ?? pair.there, pending.signature)) {
+      advance(record, { slug, versionId: remote[sentThere].id });
+      link.latestThere = newest;
       count = sent;
     }
   }
@@ -200,7 +217,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return saved;
   }
 
-  async function run(move: Move, target: Link, { signal, progress, seen, skip, automatic }: Options): Promise<Link | undefined> {
+  async function run(move: Move, target: Link, { signal, progress, seen, seenHere, skip, automatic }: Options): Promise<Link | undefined> {
     if (move === "first-get" && !target.here) {
       // A first Send with a lost answer may already link this server artifact.
       for (const { link, creating, pending } of records) {
@@ -260,7 +277,6 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       }
     };
     let version: Version | undefined, outgoing: number[] | undefined;
-    let retry: Awaited<ReturnType<typeof settle>>;
     async function transfer(site: Artifact, next: Version, pending: Transfer,
       destination?: { slug: string; expected: string }, kindThere?: Artifact["kind"]) {
       version = next;
@@ -272,7 +288,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       // A local checkpoint can survive a failed library request. Clear the prior server warning only on success.
       if (to === mac && existing?.link.notChecked) link.notChecked = existing.link.notChecked;
       if (!destination) {
-        const { pending: last, creating } = retry ?? {};
+        const { pending: last, creating } = record.late ?? {};
         record.creating = last && last.to === pending.to && last.here === pending.here && last.there === pending.there
           ? creating : creation(site, pending.to);
       }
@@ -290,15 +306,16 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       return link;
     }
     try {
-      retry = await settle(record, record.pending?.to ? mac : server, signal);
+      await settle(record, record.pending?.to ? mac : server, signal);
       const versions = !link.here ? [] : await history(mac, link.here).catch(error => {
         if (link.pair && missing(error)) return [];
         throw error;
       });
-      const keep = move === "keep", take = move === "take";
+      const keep = move === "keep", take = move === "take", changedHere = seenHere !== undefined && seenHere !== versions[0]?.id;
       let remote: Artifact | undefined;
       if (link.pair) {
         remote = await check(record, versions, server, mac);
+        link.latestHere = versions[0]?.id;
         // Only the person may reopen a gone artifact. Otherwise their next Send would reach it unannounced.
         if (automatic && existing?.link.state === "gone-there" && link.there === existing.link.there) {
           link.state = "gone-there";
@@ -309,6 +326,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
           delete record.refused;
           delete record.skipped;
         }
+        if (changedHere) return finish();
         if (move === "first" && link.state === "gone-there") {
           // Save this state first. If the replacement stops and access returns, Send must not reach the old artifact.
           await persist();
@@ -353,7 +371,13 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       const count = link.pair ? link.notSent ?? 1 : record.skipped ? versions.findIndex(v => v.id === record.skipped) : versions.length;
       if (count < 0) { state(link, -1, false); return finish(); }
       const queue = versions.slice(0, count).reverse();
-      if (!link.pair) { link.state = "not-sent"; link.notSent = count; }
+      if (!link.pair) {
+        link.state = "not-sent";
+        link.notSent = count;
+        link.latestHere = versions[0]?.id;
+        // Nothing of a new link is there yet, so there is nothing to keep.
+        if (changedHere) return existing && finish();
+      }
       if (skip !== undefined) {
         if (skip !== record.refused || queue.length < 2 || queue[0].id !== skip || record.pending) return finish();
         queue.shift();
@@ -397,6 +421,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
             }
             delete record.pending;
             delete record.creating;
+            delete record.late;
             // Only a job recovered on restart needs its direction and version from the journal.
             if (!version && pending && !pending.to) {
               version = (await history(mac, here)).find(v => v.id === pending.here);

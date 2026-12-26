@@ -238,10 +238,10 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const filtered = hidesSome(filters);
   /** The comments with a pin: those in the list, and every open one that the list has not loaded or leaves out. */
   const everyPin = useMemo(() => {
-    const ended = new Set(rows.filter(({ thread }) => thread.resolution.status === "resolved").map(({ thread }) => thread.id));
+    const ended = new Set([...state.gone, ...rows.filter(({ thread }) => thread.resolution.status === "resolved").map(({ thread }) => thread.id)]);
     if (state.undo) ended.add(state.undo.thread.id);
     return allPins(listed, view === "resolved" ? null : overview, ended);
-  }, [rows, listed, view, overview, state.undo]);
+  }, [rows, listed, view, overview, state.gone, state.undo]);
   /** Whether some comment may be answered. The overview knows every open one, up to its limit; of the resolved ones only the loaded are known.
    *  Until the first rows of a view are here, `hasMore` is about the view before. */
   const answered = everyPin.some(pin => pin.answered)
@@ -462,6 +462,18 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     source.thread(initialThreadId).then(detail => { if (current) openLinked(detail); }, cause => { if (current) setNotice(explain(cause, written, true)); });
     return () => { current = false; };
   }, [initialThreadId, restoringDraft, source, explain, accessKnown, setNotice, overviewAllowed]);
+
+  /** A discussion that goes away by itself takes the keyboard along. It comes to the list. */
+  const reading = useRef(false);
+  useEffect(() => {
+    const left = reading.current && !selected;
+    reading.current = Boolean(selected);
+    if (!left) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
 
   // Whoever followed a link to a discussion waits for it, so a failed look says so and offers to try again.
   const lostOnTheWay = Boolean(initialThreadId) && !accessKnown && !state.denied && state.problem?.from === "read";
@@ -779,7 +791,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       onScroll={event => { listTop.current = event.currentTarget.scrollTop; }}>
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
-      {error && !target && !selected && <div className="comment-error my-3">
+      {error && (!target || (state.denied && !pinned)) && !selected && <div className="comment-error my-3">
         <Banner tone="danger" announce="assertive" again={state.problem?.from === "read" && mayPass(state.problem.cause) && !loading ? () => void feed.refresh() : undefined}>{error}</Banner>
       </div>}
       {state.arrived > 0 && <Button variant="ghost" size="sm" className="comment-updates mt-2 w-full bg-(--color-accent-subtle)" onClick={() => void feed.refresh()}>
