@@ -21,9 +21,10 @@ export async function reserveImage(q: Query, viewer: DiscussionViewer, scope: Co
   await assertCanAttach(viewer, scope);
   const [{ count }] = await q("SELECT COUNT(*) AS count FROM comment_attachments WHERE owner_id=$1 AND message_id IS NULL AND deleted_at IS NULL AND created_at>$2",
     [viewer.userId, now - DRAFT_IMAGE_TTL_MS]);
-  if (Number(count) >= DRAFTS_PER_AUTHOR) fail(429, "Too many pending image attachments");
+  if (Number(count) >= DRAFTS_PER_AUTHOR) return false;
   await q("INSERT INTO comment_attachments(id,site_id,version_id,share_id,owner_id,name,mime_type,byte_size,width,height,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
     [image.id, scope.siteId, scope.versionId, scope.entry.kind === "share" ? scope.entry.shareId : null, viewer.userId, image.name, image.mimeType, image.byteSize, image.width, image.height, now]);
+  return true;
 }
 
 export async function finishImage(q: Query, viewer: DiscussionViewer, scope: CommentScope, id: string) {

@@ -79,6 +79,27 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", history: true, readerId: "alex", messageIds: ["m1"] }]);
   });
 
+  it("take a reply and a new wording of it, also after the artifact was left, and only an answer to that", async () => {
+    const thread = row as unknown as CommentThreadDetail, text = { body: "Yes", format: "lightweight", mentions: [], images: [] } as const, id = crypto.randomUUID();
+    const send = (edit?: object) => server.send(edit ? { kind: "edit", thread, message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);
+    says = { ...message, id: "m/2", isRoot: false };
+    stop.abort();
+    assert.equal((await send()).id, "m/2");
+    assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/t1/messages", { body: "Yes", bodyFormat: "lightweight", mentions: [], clientRequestId: id }]);
+    assert.equal((await send({ id: "m/2", revision: 3 })).id, "m/2");
+    assert.deepEqual(was(), ["alex", "PATCH", "a%20b/comments/t1/messages/m%2F2", { body: "Yes", bodyFormat: "lightweight", mentions: [], expectedRevision: 3 }]);
+    await assert.rejects(send({ id: "m3", revision: 1 }), { status: 502 });
+    says = { ...message, threadId: "t2" };
+    await assert.rejects(send(), { status: 502 });
+    for (status of [401, 403, 404, 409]) await assert.rejects(send(), { status });
+  });
+
+  it("keep what this person has begun to write for the account", () => {
+    const draft = { kind: "reply", scope, threadId: "t1", body: "Half", requestId: null, updatedAt: Date.now() } as const;
+    server.drafts("alex", "site").write([draft]);
+    assert.deepEqual([server.drafts("alex", "site").read(), server.drafts("mei", "site").read()], [[draft], []]);
+  });
+
   it("bring nothing of another host and no name that hides something, and one that cannot be read leaves the others", async () => {
     const resolution = { status: "resolved", resolvedBy: "x", resolvedByDisplayName: "\u202e\n", resolvedAt: 7 }, place = { ...row.thread, id: "t2", anchor: { kind: "hologram" }, resolution };
     const picture = { id: "../p", name: "a", mimeType: "image/svg+xml", byteSize: 1, width: 1, height: 1 }, mentions = [{ userId: "a b", label: "", start: 0, end: 1 }];
@@ -135,7 +156,7 @@ describe("the comments on a server", () => {
 
   it("say why there is no answer", async () => {
     const why = () => server.list({ everyDiscussion: false, query: {} }).then(() => "an answer", (error: { status?: number }) => error.status);
-    for (status of [401, 403, 404, 500]) assert.equal(await why(), status);
+    for (status of [401, 403, 404, 500, 429]) assert.equal(await why(), status);
     status = 200;
     for (says of ["no json", "null", {}, { items: {}, nextCursor: null }, { items: [], nextCursor: null, more: "x".repeat(17 * 1024 * 1024) }]) assert.equal(await why(), 502);
     phone.fetch = async () => { throw new TypeError("No route"); };
@@ -184,7 +205,7 @@ describe("the comments of the artifact on the screen", () => {
     document.dispatchEvent(new window.Event("visibilitychange"));
   }
   function open(answers = sampleComments()) {
-    server = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, async (...given: unknown[]) => {
+    server = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, name === "drafts" ? answer : async (...given: unknown[]) => {
       const query = (given[0] as { query?: { status?: string } })?.query;
       asked.push(query ? `${name}-${query.status}` : name);
       if (fails[name as keyof CommentServer]) throw fails[name as keyof CommentServer];
@@ -437,15 +458,19 @@ describe("the comments of the artifact on the screen", () => {
     }
   });
 
-  it("go at once with a 401 to a resolve, also while the app is away, unless the artifact was left", async () => {
-    for (const [status, end, now] of [[401, "stay", { canRead: false }], [401, "away", { canRead: false }], [401, "leave", {}], [403, "stay", undefined], [403, "away", undefined]] as const) {
+  it("go at once with a 401 to a resolve or a reply, also while the app is away, unless the artifact was left", async () => {
+    for (const what of ["setStatus", "send"]) for (const [status, end, now] of [[401, "stay", { canRead: false }], [401, "away", { canRead: false }], [401, "leave", {}], [403, "stay", undefined], [403, "away", undefined]] as const) {
       const { promise, reject } = Promise.withResolvers<never>(), offline = new Error("No route");
-      open({ ...sampleComments(), setStatus: () => promise });
+      open({ ...sampleComments(), [what]: () => promise });
       await pass(0);
       comments.look(true);
       await pass(0);
-      const list = comments.now().open!;
-      void comments.end(list, list.getState().rows[1]!, true);
+      const list = comments.now().open!, thread = list.getState().rows[1]!;
+      if (what === "send") {
+        comments.choose(list, thread);
+        comments.now().composer!.type("Yes");
+        void comments.send();
+      } else void comments.end(list, thread, true);
       if (end === "away") show("hidden");
       if (end === "leave") leave();
       fails = { access: offline, list: offline, unread: offline };
@@ -458,6 +483,54 @@ describe("the comments of the artifact on the screen", () => {
       leave();
       fails = {};
     }
+  });
+
+  it("go when more replies are refused while the app is away, also without a network after that", async () => {
+    for (const status of [401, 403]) for (const left of [false, true]) {
+      const { promise, reject } = Promise.withResolvers<never>();
+      open({ ...sampleComments("long"), replies: () => promise });
+      await pass(0);
+      comments.look(true);
+      await pass(0);
+      const list = comments.now().open!;
+      comments.choose(list, list.getState().rows.find(({ thread }) => thread.id === "long")!);
+      void list.loadReplies();
+      if (left) leave(); else show("hidden");
+      fails = { who: new Error("No route"), access: new Error("No route"), list: new Error("No route"), unread: new Error("No route") };
+      reject(refusal(status));
+      await pass(0);
+      show("visible");
+      await pass(60);
+      assert.deepEqual(comments.now(), left ? {} : { canRead: false });
+      leave();
+      fails = {};
+    }
+  });
+
+  it("have one thread open, also if a row of each list is tapped in the same moment", async () => {
+    open();
+    await pass(0);
+    comments.look(true);
+    comments.showResolved(true);
+    await pass(0);
+    const { open: list, resolved } = comments.now();
+    comments.choose(list!, list!.getState().rows[0]!);
+    comments.choose(resolved!, resolved!.getState().rows[0]!);
+    assert.deepEqual([list!.getState().selected, resolved!.getState().selected?.thread.id], [null, "title"]);
+  });
+
+  it("have what somebody began to write on the phone as soon as the app goes away", async () => {
+    const sample = sampleComments(), kept = () => sample.drafts("alex", "report").read().map(({ body }) => body);
+    open(sample);
+    await pass(0);
+    comments.look(true);
+    await pass(0);
+    const list = comments.now().open!;
+    comments.choose(list, list.getState().rows[1]!);
+    comments.now().composer!.type("Half");
+    assert.deepEqual(kept(), []);
+    show("hidden");
+    assert.deepEqual(kept(), ["Half"]);
   });
 
   it("are resolved also if the app goes away before the answer, and the lists tell when it is back", async () => {

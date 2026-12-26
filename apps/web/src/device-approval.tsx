@@ -2,6 +2,7 @@ import type { BrowserIdentity } from "@reslope/contracts/browser";
 import type { Translator } from "@reslope/contracts/i18n";
 import { power } from "@reslope/ui/account/token-powers";
 import { Banner, Button, ButtonLink, Field, FocusCard, Input, Row, Rows } from "@reslope/ui/design";
+import { pageFetch } from "@reslope/ui/page-account";
 import { useUi } from "@reslope/ui/runtime";
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -17,7 +18,7 @@ type Submission = { state: "ready"; error?: string } | { state: "sending" | "con
 
 async function submitCode(endpoint: string, code: string, t: Translator, powers?: Powers): Promise<Submission> {
   try {
-    const response = await fetch(endpoint, {
+    const response = await pageFetch(endpoint, {
       method: "POST", credentials: "same-origin", redirect: "error",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ user_code: code, scopes: powers?.scopes }),
