@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import ConfirmDialog from "@reslope/ui/confirm-dialog";
 import { useUi } from "@reslope/ui/runtime";
-import type { ConfirmRuntimeDownload } from "./artifact-runtime/calls";
+import type { ConfirmRuntimeDownload } from "@reslope/artifact-host/calls";
 
 type Question = { filename: string; size: number; accept: () => Promise<void>; close: () => void; decline: () => void };
 

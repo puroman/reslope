@@ -105,6 +105,8 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
 
 Limits:
 
+- If `connections.json` is damaged, or a newer `reslope` wrote it, commands that use a sign-in stop with exit code 2 and send
+  nothing. `RESLOPE_TOKEN` and `--anonymous` still work. Update `reslope`, or move the file away and sign in again.
 - A sign-in or sign-out made by an earlier `reslope` after that first run is not picked up for a
   server with a connection. Sign in again.
 - Tokens that earlier versions saved for servers with no connection still work with `--base`. They
@@ -864,6 +866,8 @@ the app only. An ambiguous gateway error gives no such assurance.
    where to look. While a publication still runs, or the server answers 5xx, repeat it later.
    `idempotency_conflict` (exit 4) means that the key stands for other files or options, or for an upload that was cancelled:
    that attempt published nothing. `reslope uploads operation KEY` shows what the key published.
+   Two rare limits: do not repeat a command on a machine with another `RESLOPE_ONE_SHOT_LIMIT`, or while the first attempt may
+   still run after more than five minutes. The server may not recognize it then, and the files can be published twice.
 4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
    repeat the same inputs and key. If `next` is `reslope access SLUG`, look first instead: the access is
    not the one you asked for, or could not be read, and somebody may have changed it. If it is
