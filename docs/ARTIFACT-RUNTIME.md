@@ -132,7 +132,8 @@ The result is `{status: "saved"}`, or the call rejects with:
 | `rate_limited` | Another download is still open |
 | `rejected_extension` | The extension is not in the list |
 | `bad_request` | The name or data is not valid, or too large |
-| `unavailable` | Not allowed here any more |
+| `unavailable` | Not allowed here any more, or the file could not be saved |
+| `request_unknown` | The call has a `requestId` or an `exportToken`, which are not supported |
 
 ## Connectors
 

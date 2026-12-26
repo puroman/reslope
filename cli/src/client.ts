@@ -264,7 +264,8 @@ export interface SharePanel {
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
 /** A personal token as its owner sees it: never the secret. */
-export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; scopes: string[]; expiresAt: number | null }
+/** Servers without the feature `token-read` leave out `access`: every token there has full access. */
+export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; access?: "full" | "read"; scopes: string[]; expiresAt: number | null }
 /** An app that works for me. `clientHost` is where its description comes from; without one it chose its own name. */
 export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
 /** `addedAt` is null when no key or connection is stored. The answer also has `hint`, the last characters of the key, and `addedBy`: never show them. */
@@ -273,7 +274,7 @@ export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; h
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
   siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
-export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; isAdmin?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
+export interface Me { token?: { id?: string; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; isAdmin?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -643,14 +644,12 @@ export class ReslopeClient {
   private put<T>(path: string, body: object, query?: Query) { return this.request<T>("PUT", path, { body, query }); }
 
   me() { return this.request<Me>("GET", "/api/v1/auth/me", { anywhere: true }); }
-  /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
-  async refusal() { return (await this.standing()).refused; }
-  /** The same, whether this is the operator token or one with extra powers, and which. */
-  async standing(): Promise<{ refused?: string | null; able?: boolean; scopes?: string[] }> {
+  /** `refusedToken` for the token of this client: the server answers most reads as if the caller had sent none. Also whether this is the operator token or one with extra powers, and which, or one that can only read. */
+  async standing(): Promise<{ refused?: string | null; able?: boolean; scopes?: string[]; reads?: boolean }> {
     if (!this.authenticated) return {};
     try {
       const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false, anywhere: true }));
-      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length, scopes: token?.scopes };
+      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length, scopes: token?.scopes, reads: token?.access === "read" };
     } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
   /** A name and extra powers need the feature `token-scopes`. */
