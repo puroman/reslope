@@ -134,10 +134,10 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     expect(await page.$eval("#err a", link => link.getAttribute("href"))).toBe("original/Report.pdf?__artifact_download=1");
   });
 
-  it.each([["Chrome", 0], ["Chrome", 90], ["Android", 0], ["Android", 90]] as const)("opens the links in %s on a page turned by %i degrees", async (where, rotation) => {
+  it.each([["Chrome", 0], ["Chrome", 90], ["Android", 0], ["Android", 90]] as const)("opens the links in %s on a page turned by %i degrees, and shows none to a missing page", async (where, rotation) => {
     const [box, [wide, high]] = rotation ? [[690, 60, 30, 140], [792, 612]] : [[60, 72, 140, 30], [612, 792]];
     if (where === "Android") { await page.close(); await visit(android); }
-    linked = buildCommentPdf(5, rotation, [["60 690 200 720", "https://example.org/a?b=1"], ["60 600 200 630", 4], ["60 500 200 530", "mailto:ada@example.org"], ["60 400 200 430", "javascript:alert\\(1\\)"]]);
+    linked = buildCommentPdf(5, rotation, [["60 690 200 720", "https://example.org/a?b=1"], ["60 600 200 630", 4], ["60 500 200 530", "mailto:ada@example.org"], ["60 400 200 430", "javascript:alert\\(1\\)"], ["60 300 200 330", 55]]);
     await open();
     await page.waitForSelector("button.link");
     expect(await page.$$eval(".link", all => all.map(link => [link.tagName, link.getAttribute("href"), link.getAttribute("rel"), link.ariaLabel]))).toEqual([["A", "https://example.org/a?b=1", "noopener noreferrer", "Page 1 of 5"], ["BUTTON", null, null, "Go to another place in this document"]]);
