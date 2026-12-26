@@ -1,3 +1,4 @@
+import { ArtifactApiError } from "@reslope/client";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
@@ -11,7 +12,7 @@ import { library, sampleData, servers, studio, team } from "@/samples/data";
 import { sampleComments } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
-import { FooterSheet, Reader } from "@/samples/over";
+import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
 import { ArtifactPage } from "@/screens/artifact";
@@ -73,6 +74,7 @@ const preview = (url: string): Partial<Data> => ({ previewAddress: async (_libra
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
+const written = "Good, I’ll round it. The chart is yours.";
 const filter: [string, string] = ["Filter", "Show resolved (2)"];
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
@@ -157,13 +159,17 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-offline": { screen: <Reader state="comments-offline" />, data: comments({ list: async () => { throw new Error("No route"); } }) },
   "comments-thread": { screen: <Reader state="comments-thread" thread="split" /> },
   "comments-undo": { screen: <Reader state="comments-undo" thread="split" tap={["Resolve", "Undo"]} />, tap: ["Resolve", "Undo"] },
+  "comments-reply": { screen: <Reader state="comments-reply" thread="split" text={written} /> },
+  "comments-reply-long": { screen: <Reader state="comments-reply-long" height="full" thread="split" text={`${written} `.repeat(9)} /> },
+  "comments-sending": { screen: <Reader state="comments-sending" thread="split" text={written} sends />, data: comments({ send: () => never }) },
+  "comments-unsent": { screen: <Reader state="comments-unsent" thread="split" text={written} sends />, data: comments({ send: async () => { throw new Error("No route"); } }) },
+  "comments-no-reply": { screen: <Reader state="comments-no-reply" thread="split" text={written} sends />, data: comments({ send: async () => { throw new ArtifactApiError(403, "Replies are not allowed"); } }) },
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
   "comments-picture": { screen: <Reader state="comments-picture" height="full" thread="picture" />, data: { commentServer: () => sampleComments("long") } },
   "comments-long": { screen: <Reader state="comments-long" height="full" />, data: { commentServer: () => sampleComments("long") } },
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },
-  "sheet-footer": { screen: <FooterSheet state="sheet-footer" /> },
   "hostile-page": { screen: <Hostile /> },
 };
 
