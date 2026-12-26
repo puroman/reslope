@@ -49,7 +49,8 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
   async function leave(address: string) {
     // The reader asks before an artifact opens another page of its own server.
     if (!/^https?:/i.test(address) || destination(address, server) || !spendPress()) return;
-    if (!await openHere(address) && opensInBrowser(address, server.origin)) await shell.openExternal(address);
+    // Without the list of servers the browser opens it.
+    if (!await openHere(address).catch(() => false) && opensInBrowser(address, server.origin)) await shell.openExternal(address);
   }
   /** An upload can ask for a window right after a press in the interface. A pressed link has the focus, so that link has to lead to the address. */
   async function openPressed(address: string) {
