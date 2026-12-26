@@ -129,6 +129,11 @@ async function quiet() {
   for (let count = -1; count !== server.calls.length; await pause(500)) count = server.calls.length;
 }
 const ofApp = (path: string) => server.calls.filter(call => call.path === path && !call.headers["user-agent"]?.startsWith("Bun"));
+/** No check of the session goes on. One that has begun with the cookie would still find a session after the cookie is gone. */
+async function checked() {
+  await quiet();
+  await eventually(() => ofApp("/api/v1/auth/me").at(-1)?.status, 200);
+}
 
 before(async () => {
   await build();
@@ -200,9 +205,7 @@ it("opens a new session when the old one is lost, without the browser and withou
 
 it("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
   try {
-    // A check that has begun with the cookie would still find the session.
-    await quiet();
-    await eventually(() => ofApp("/api/v1/auth/me").at(-1)?.status, 200);
+    await checked();
     // The page itself waits 5 s in a browser.
     server.delay("/api/v1/auth/app-session", 5500);
     await ask("loseCookies", 1, server.address);
@@ -210,6 +213,7 @@ it("waits for a slow server while a new session opens, also longer than the web 
     await pause(1000);
     await showsPage(1, "Owned 13");
     // Who is signed in, which each return to the window asks again, waits 10 s.
+    await checked();
     server.delay("/api/v1/auth/app-session", 10_500);
     await ask("loseCookies", 1, server.address);
     const asked = ofApp("/api/v1/auth/app-session").length;
@@ -275,6 +279,7 @@ it("names the account in what the interface asks for, so that nothing is publish
   const before = server.calls.length;
   const upload = (credentials: string) => `fetch("/api/v1/uploads", { method: "POST", credentials: "${credentials}", headers: { "content-type": "application/json" }, body: "{}" }).then(async answer => [answer.status, (await answer.json()).code])`;
   assert.deepEqual(await ask("run", 1, upload("omit")), [401, "session_ended"]);
+  await checked();
   await ask("loseCookies", 1);
   assert.deepEqual(await ask("run", 1, upload("include")), [201, null]);
   const named = server.calls.slice(before).filter(({ path }) => path.startsWith("/api/v1/")).map(({ path, headers }) => ({ path, account: headers["reslope-account"] }));
