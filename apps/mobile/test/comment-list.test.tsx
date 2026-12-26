@@ -534,6 +534,21 @@ describe("a thread in the sheet", () => {
     }
   });
 
+  it("cannot be opened again once it is gone, even if the person left it before the answer", async () => {
+    const sample = sampleComments("long"), gone = Promise.withResolvers<never>();
+    let away = false;
+    await open({ ...sample, replies: () => gone.promise, async list(request) { if (away) throw new Error("No route"); return sample.list(request); } });
+    const before = rows().length;
+    await press(row("Maximiliane"));
+    await press(button("Load more replies"));
+    await press(button("Back to comments"));
+    away = true;
+    gone.reject(refusal(404));
+    await settle();
+    assert.equal(rows().length, before - 1);
+    assert.equal(row("Maximiliane"), undefined);
+  });
+
   it("goes with all the others if the server refuses to say what became of it", async () => {
     const sample = sampleComments();
     let fails = false;
@@ -607,6 +622,24 @@ describe("a thread in the sheet", () => {
       await settle();
       assert.deepEqual(marked, seen);
       await act(async () => closed.resolve());
+    }
+    browser = undefined;
+  });
+
+  it("counts as read again once somebody touches it, even if the browser never says that it is closed", async () => {
+    const sample = sampleComments(), marked: unknown[] = [];
+    (await sample.thread("split")).messages.items[0]!.content = { state: "visible", format: "lightweight", body: "https://example.test" };
+    browser = new Promise(() => {});
+    await open({ ...sample, markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); } });
+    await press(row("Priya Nair"));
+    await press(document.querySelector("[role=link]"));
+    for (const seen of [[], [["split-2"]]]) {
+      await look();
+      await look();
+      await act(async () => askUnread());
+      await settle();
+      assert.deepEqual(marked, seen);
+      await act(async () => document.querySelector("[role=link]")!.dispatchEvent(new window.Event("touchstart", { bubbles: true })));
     }
     browser = undefined;
   });
