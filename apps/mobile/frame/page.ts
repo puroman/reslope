@@ -2,6 +2,7 @@ import { bindArtifactHost } from "@reslope/artifact-host";
 import { dataPageWriteHeader } from "@reslope/contracts/artifact-data-http";
 import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
+import { downloadLimits } from "@reslope/contracts/artifact-data-runtime";
 import { platformDestination } from "@reslope/contracts/preview-navigation";
 import type { FromPage, ToPage } from "../src/artifact-bridge";
 
@@ -37,12 +38,14 @@ function tell(message: FromPage) {
   return last;
 }
 
-const operations: Record<string, string> = { "/data": "discover", "/data/read": "read", "/data/write": "write", "/data/freshness": "freshness", "/data/runtime": "runtime", "/events": "events" };
+const operations: Record<string, string> = { "/data": "discover", "/data/read": "read", "/data/write": "write", "/data/freshness": "freshness", "/data/runtime": "runtime", "/data/runtime/publish": "publish", "/events": "events" };
 
 /** The host asks with an address. The app gets the name of the operation, and knows by itself which artifact it is for. */
 const request = ((asked: string, { body, headers, signal }: RequestInit = {}) => new Promise<Response>((resolve, reject) => {
   const op = operations[asked.replace(/^\/api\/v1\/artifacts\/[^/?]+|\?.*$/g, "")], sent = new Headers(headers);
   if (!op) throw new TypeError("The app does not do this");
+  // The app would not even read it.
+  if (op === "publish" && String(body).length > downloadLimits.maxBytes) return resolve(Response.json({ code: "quota_exceeded", error: "The app publishes at most 10 MB of text" }, { status: 413 }));
   let events: ReadableStreamDefaultController | undefined;
   const id = tell({ op, ...body != null && { body: JSON.parse(String(body)) }, ...op === "write" && { binding: sent.get(dataPageWriteHeader), key: sent.get("idempotency-key") } });
   const done = () => { calls.delete(id); signal?.removeEventListener("abort", stop); };

@@ -666,6 +666,25 @@ describe("a file that an artifact saves", () => {
   });
 });
 
+describe("a new version that an artifact publishes", () => {
+  const tag = () => document.querySelector("[aria-label$='. Versions']")?.textContent;
+
+  it("leaves the page as it is, which then says that it is an older one, also if the server can not say it at once", async () => {
+    world = { sendFor: () => async () => { versions = [version(4, { current: true }), version(3, { official: false })]; return Response.json({ versionId: "v4" }); } };
+    const wants = await framed(), publish = { op: "publish", body: "<h1>Mine</h1>" }, view = document.querySelector("iframe");
+    assert.equal(tag(), undefined);
+    did = [];
+    assert.equal(await wants(publish), 200);
+    await act(settled);
+    assert.deepEqual([did, tag(), document.querySelector("iframe") === view], [["versions"], "Older · v3", true]);
+    world = { sendFor: () => async () => { versions = "unreachable"; return Response.json({ code: "conflict" }, { status: 409 }); } };
+    await draw();
+    assert.equal(await wants(publish), 409);
+    await act(settled);
+    assert.equal(tag(), "Older · v3");
+  });
+});
+
 describe("the comments of an artifact", () => {
   const sheet = () => document.querySelector("[role=dialog]")?.textContent;
   /** The page, and what the server says about its comments. */
