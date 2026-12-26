@@ -99,6 +99,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` one of the server, and `artifacts` either of them. A server without the feature `workspace-admin-sharing` wants an administrator of the server for `artifacts` too.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
 - A personal or app token that was revoked or that the server does not know gets `401` with `token_revoked` or `token_unknown`, or `session_ended` if it also names an account, wherever the request would otherwise be refused or the artifact not found. Public pages can still be read with it. Servers up to 0.3.9 often answer `403` or `404` instead.
+- If the token is good, but the server's sign-in rules do not admit its account, the code is `token_not_admitted`, or `session_ended` if the request also names an account. The text of the first says who is admitted. A new token does not help. Servers up to 0.3.9 answer `token_unknown`.
 - The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
 
 ### Artifacts
@@ -1045,7 +1046,7 @@ A stale `expectedRevision` or `expectedFollow` gives 409. Read again before retr
 
 Use `POST` and `DELETE shares/<shareId>/grants` with `site.sharing.manage`. Invitations give access through a live `people` link. Repeating an invitation to the same account or pending address leaves it in place.
 
-Send `{"userId":"…"}` or `{"email":"reader@example.org"}` in the `POST` body. An id wins if you give both. An unknown id gives 404 with `user_not_found`. Use a valid email of at most 254 characters. The server trims it and matches without regard to case.
+Send `{"userId":"…"}` or `{"email":"reader@example.org"}` in the `POST` body. An id wins if you give both. An unknown id gives 404 with `user_not_found`. A revoked link gives 409 with `share_revoked`; servers up to 0.3.9 answer 200, although the invitation opens nothing. Use a valid email of at most 254 characters. The server trims it and matches without regard to case.
 
 | Field | Type | What it says |
 | --- | --- | --- |
