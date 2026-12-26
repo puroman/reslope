@@ -62,6 +62,21 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect([unusable, await failure()]).toEqual([["Could not start the download."], ["Could not start the download."]]);
   });
 
+  it("lets the reader give up a download that does not start", async () => {
+    const slow = hold();
+    answers["GET /download"] = { wait: slow.wait };
+    for (const leave of [() => press("Cancel"), () => page.keyboard.press("Escape")]) {
+      await open("download"); await page.locator("[data-ui-action=download]").click();
+      const dropped = new Promise<void>(resolve => { page.on("requestfailed", request => { if (request.url().includes("/download?")) resolve(); }); });
+      await page.locator('dialog button[type="submit"]').click();
+      await page.waitForSelector('dialog button[type="submit"]:disabled');
+      await leave();
+      await page.waitForSelector("dialog", { hidden: true });
+      await dropped;
+    }
+    slow.release();
+  });
+
   it("shows each version with its author, its age and how it was made, and marks the open and the official one", async () => {
     await openHistory();
     expect(await text(".ver-row small")).toEqual(["You · 3 days ago · Uploaded", "Mei · 7 days ago · Restored"]);
