@@ -64,6 +64,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "403": {
             "description": "Editor access is required."
           },

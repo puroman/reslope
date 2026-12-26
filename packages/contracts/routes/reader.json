@@ -33,6 +33,7 @@
         "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": {
           "200": { "description": "Up to 200 entries, newest first, and whether the list was truncated." },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "403": { "description": "Permission to read the audit trail is required." },
           "404": { "description": "Artifact not found." },
           "429": { "description": "Too many requests." }
@@ -50,6 +51,7 @@
         ],
         "responses": {
           "200": { "description": "Server-sent hello, version and data events.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "403": { "description": "A fixed-version link cannot follow changes." },
           "404": { "description": "Artifact unavailable." },
           "429": { "description": "Too many requests." }

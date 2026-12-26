@@ -14,6 +14,9 @@
               }
             }
           },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
           "500": {
             "description": "The authorization request could not be evaluated."
           }
@@ -95,7 +98,16 @@
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
           }
         ]
       }
@@ -124,10 +136,22 @@
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ]
       }
@@ -187,7 +211,7 @@
         },
         "security": [
           {
-            "ArtifactBearer": []
+            "AppBearer": []
           }
         ]
       }
@@ -220,7 +244,16 @@
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
           }
         ]
       }
@@ -432,7 +465,16 @@
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
           }
         ]
       }
@@ -489,7 +531,16 @@
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
           }
         ]
       }
@@ -717,7 +768,7 @@
         },
         "security": [
           {
-            "ArtifactBearer": []
+            "AppBearer": []
           }
         ]
       },
@@ -757,7 +808,7 @@
         },
         "security": [
           {
-            "ArtifactBearer": []
+            "AppBearer": []
           }
         ]
       }
@@ -958,7 +1009,7 @@
         },
         "security": [
           {
-            "ArtifactBearer": []
+            "UserBearer": []
           }
         ]
       }
@@ -1107,7 +1158,19 @@
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ]
       },
@@ -1126,7 +1189,19 @@
         },
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ]
       }
@@ -1537,6 +1612,13 @@
           }
         }
       ]
+    }
+  },
+  "securitySchemes": {
+    "AppBearer": {
+      "type": "http",
+      "scheme": "bearer",
+      "description": "The OAuth access token of a connected app. A personal token and the operator token are refused."
     }
   }
 }
