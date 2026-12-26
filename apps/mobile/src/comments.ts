@@ -21,8 +21,10 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
 
   async function asked<T>(work: (signal: AbortSignal) => Promise<T>, until = signal) {
     try { return await within(20_000, until, work); } catch (error) {
-      // Nobody is signed in any more, which no server had to say.
-      if (error instanceof RequestError && error.failure.reason === "signed-out") throw new ArtifactApiError(401, "Signed out");
+      // Nobody is signed in any more, which no server had to say. A busy one has said so and done nothing.
+      const reason = error instanceof RequestError && error.failure.reason;
+      if (reason === "signed-out") throw new ArtifactApiError(401, "Signed out");
+      if (reason === "busy") throw new ArtifactApiError(429, "Too many requests");
       throw error;
     }
   }

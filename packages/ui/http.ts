@@ -1,10 +1,11 @@
 import type { MountedPath } from "@reslope/contracts/mount-path";
+import { pageFetch } from "./page-account";
 
 type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal };
 
 export function createJsonRequest(path: MountedPath) {
   return async function request<T>(route: string, options: RequestOptions = {}): Promise<T> {
-    const response = await fetch(path(route), {
+    const response = await pageFetch(path(route), {
       method: options.method ?? "GET",
       credentials: "same-origin",
       signal: options.signal,
