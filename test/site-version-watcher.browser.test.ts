@@ -142,6 +142,20 @@ describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", 
     expect(await asked()).toEqual([{ versionId: "v2", automatic: true }]);
   });
 
+  it("waits behind the comments sheet of a phone, and is there when the sheet closes", async () => {
+    await page.evaluate(() => {
+      window.watcherFixture.blocked = true;
+      document.body.insertAdjacentHTML("beforeend", '<div class="activity-panel" data-mode="sheet"></div>');
+      window.watcherFixture.announce("v2", 2);
+    });
+    await expect.poll(() => page.$eval(toast, notice => notice.checkVisibility())).toBe(false);
+    // Whoever works in the sheet has not seen the notice, so nothing puts it away.
+    await page.mouse.click(5, 5);
+    await page.keyboard.press("Escape");
+    await page.$eval(".activity-panel", sheet => sheet.remove());
+    await page.waitForSelector(toast, { visible: true });
+  });
+
   it("stays silent while the page tells about its own upload, unless the update waits for the reader", async () => {
     await page.evaluate(() => { window.watcherFixture.setQuiet(true); });
     await page.evaluate(() => { window.watcherFixture.announce("v2", 2); });
