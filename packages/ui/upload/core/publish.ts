@@ -11,6 +11,8 @@ export interface Answer { status: number; data: Record<string, unknown> }
  */
 type Message = { method?: string; headers?: Record<string, string>; body?: Blob | string; form?: Record<string, string | File> };
 export interface UploadBrowser {
+  /** A transport that encodes the file can leave room for that encoding. */
+  inlineLimit?: number;
   /** Status 0 means that no answer arrived. The server may have acted on the request all the same. */
   send(path: string, message?: Message): Promise<Answer>;
   now(): number;
@@ -75,7 +77,7 @@ const json = (body: object) => ({ headers: { "content-type": "application/json" 
  * is kept: the same upload, chosen again, continues it and gets the earlier result if there was one. A new page is also
  * saved, for an app that was closed in between. Without a digest only an archive is, because the server can compare it.
  */
-export function createUploads({ send, now, wait, digest, account, saved, newKey }: UploadBrowser, t: Translator) {
+export function createUploads({ send, now, wait, digest, account, saved, newKey, inlineLimit }: UploadBrowser, t: Translator) {
   let unfinished: { signature: string; attempt: Attempt } | null = null;
   const unconfirmed = t("It is not clear whether the upload arrived. Try again to check.");
   const interrupted = t("The upload stopped. Choose the same file again to go on.");
@@ -274,7 +276,7 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
   return {
     async publish(upload: Upload, events: UploadEvents = {}): Promise<UploadResult> {
       const { content } = upload;
-      const whole = !packageFor(content) && !content.folder && fitsOneRequest(content.files[0]);
+      const whole = !packageFor(content) && !content.folder && fitsOneRequest(content.files[0], inlineLimit);
       if (!content.files.every(({ path }) => isSafePath(path))) {
         throw new UploadProblem("refused", t("Upload paths must be relative and cannot contain parent-directory segments."));
       }
