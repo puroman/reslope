@@ -841,7 +841,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const { effects } = await admin("config", "set", "signInPolicy=restricted", "--yes");
     expect(effects.join()).toMatch(/can no longer open or change artifacts as themselves.*Check that at least one administrator matches/);
     // Not even a private artifact's "not found" sends them to a new sign-in, which would not help.
-    for (const args of [["whoami"], ["list"], ["info", slug], ["publish", page], ["admin", "status"]]) {
+    for (const args of [["whoami"], ["find"], ["info", slug], ["publish", page], ["admin", "status"]]) {
       const { code, err } = await reslope("guest", ...args), { error } = JSON.parse(err.split("\n").at(-1)!);
       expect({ code, error }, args.join(" ")).toEqual({ code: 3, error: { code: "token_not_admitted", message: expect.stringMatching(/does not admit the account of this token[^]*ask an administrator/) } });
       expect(error.message).not.toContain("reslope login");

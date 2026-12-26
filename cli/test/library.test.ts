@@ -35,21 +35,11 @@ it("maps filing and unfiling to explicit assignments", async () => {
     "/api/v1/me/artifacts": { owned: [{ slug: "chart", title: "Chart" }, { slug: "tide", title: "Tide" }], collaborating: [] },
     "/api/v1/me/sharing/summary": { states: {}, sharedFolders: [folder.id], allShared: false } });
   expect(JSON.parse(await command(0, "--json", "folders", "list"))).toEqual({ scope: "mine", folders: [{ ...folder, createdAt: 7, artifactCount: 1, shared: true }], unfiled: 1, libraryShared: false });
-  await command(0, "--json", "move", "chart", "--folder", folder.id);
-  await command(0, "move", "chart", "--unfiled");
+  await command(0, "--json", "set", "chart", "--folder", folder.id);
+  await command(0, "set", "chart", "--folder", "none");
   expect(history.slice(3)).toEqual([folder.id, null].map(folderId => ({
     path: "/api/v1/me/folders/assignments", method: "PUT", body: { slug: "chart", folderId },
   })));
-});
-
-it.each([
-  { reason: "no destination", flags: [] },
-  { reason: "two destinations", flags: ["--folder", "fld_maps", "--unfiled"] },
-  { reason: "blank destination", flags: ["--folder", ""] },
-])("rejects $reason before contacting the catalog", async ({ flags }) => {
-  const { history, command } = session();
-  await command(2, "move", "chart", ...flags);
-  expect(history).toEqual([]);
 });
 
 it("never falls back to public results when personal listing requires login", async () => {

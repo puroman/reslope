@@ -44,17 +44,17 @@ async function chart(dir: string, server: FakeServer) {
 }
 
 it("explains how to select a server when none is configured", async ({ dir }) => {
-  expect((await terminal().command(2, "list")).firstError).toMatch(/--base/);
+  expect((await terminal().command(2, "find")).firstError).toMatch(/--base/);
 });
 
 for (const base of ["file:///local", "not a url"]) {
   it("refuses base " + base, async ({ dir }) => {
-    const result = await terminal().command(2, "--base", base, "list");
+    const result = await terminal().command(2, "--base", base, "find");
     if (base.startsWith("file:")) expect(result.firstError).toMatch(/must start with http/);
   });
 }
 
-for (const args of [["list"], ["info", "chart", "--shares"]]) {
+for (const args of [["find"], ["info", "chart", "--shares"]]) {
   it("requires login before " + args.join(" "), async ({ server }) => {
     const response = await terminal().command(3, "--base", server.url, ...args);
     expect(response.firstError).toContain("reslope login");
@@ -81,19 +81,19 @@ it("prints the device code first and persists the approved account for later com
   const plain = await command(0, "publish", file, "--share", "none");
   expect(plain.text).toMatch(/Published chart \(single, slug \w+\)/);
   expect(plain.text).not.toContain("share:");
-  expect((await json("list")).owned.length).toBeGreaterThanOrEqual(2);
+  expect((await json("find")).owned.length).toBeGreaterThanOrEqual(2);
   const { slug } = published;
   const info = await json("info", slug);
   expect(info.files).toEqual(["chart.html"]);
-  expect((await json("share", slug, "--policy", "passcode", "--expires", "7")).passcode).toBe("123456");
+  expect((await json("access", "links", "create", slug, "--policy", "passcode", "--expires", "7")).passcode).toBe("123456");
   const archive = join(dir, "chart.zip");
   const { versionId } = await json("export", slug, "-o", archive);
   expect(versionId).toBe(info.currentVersionId);
   expect(statSync(archive).size).toBeGreaterThan(0);
   const updated = await json("update", slug, file, "--expected-version", versionId);
   expect(updated.versionId).not.toBe(versionId);
-  await json("rollback", slug, versionId);
-  expect((await json("rename", slug, "Pilot book")).title).toBe("Pilot book");
+  await json("versions", "restore", slug, versionId);
+  expect((await json("set", slug, "--title", "Pilot book")).title).toBe("Pilot book");
   expect(await json("delete", slug)).toEqual({ deleted: true, slug });
   expect((await command(1, "info", slug)).error).toBe("error 404: site not found");
 });
@@ -145,32 +145,29 @@ it("routes Live setup to stderr or structured output for both creation and repla
 it("changes the audience independently of creating and revoking a link", async ({ server }) => {
   const { json, show } = connected(server);
   const { slug } = await json("publish", "-");
-  expect((await json("visibility", slug)).visibility).toBe("private");
-  expect((await json("visibility", slug, "unlisted")).visibility).toBe("unlisted");
-  const audience = await show("visibility", slug, "team");
+  expect((await json("access", slug)).visibility).toBe("private");
+  expect((await json("access", slug, "unlisted")).visibility).toBe("unlisted");
+  const audience = await show("access", slug, "team");
   expect(audience).toContain("team: ");
   expect(audience).toContain("(People signed in with @example.com)");
   expect(server.state.shares).toHaveLength(0);
-  await json("share", slug);
-  expect(await show("visibility", slug, "private")).toContain("not revoked");
+  await json("access", "links", "create", slug);
+  expect(await show("access", slug, "private")).toContain("not revoked");
   expect(server.state.shares).toHaveLength(1);
-  await json("revoke-share", slug, server.state.shares[0].id);
+  await json("access", "links", "revoke", slug, server.state.shares[0].id);
   expect(server.state.shares).toHaveLength(0);
 });
 
-it("joins description words and reports a card revision followed by the default", async ({ server }) => {
+it("reports a card revision followed by the default", async ({ server }) => {
   const { json, show } = connected(server);
   const { slug } = await json("publish", "-");
-  const words = ["North", "Sea", "chart"];
-  expect(await show("description", slug, ...words)).toBe(words.join(" "));
-  expect((await json("description", slug)).description).toBe(words.join(" "));
   const card = JSON.stringify({ headline: "Tides", facts: ["Low water"] });
   expect(await show("preview", slug, "--card", card)).toBe("preview: card (revision 1)");
   expect(await show("preview", slug, "--clear")).toBe("preview: default");
 });
 
 for (const args of [
-  ["visibility", "chart", "invalid"], ["share", "chart", "--policy", "bogus"],
+  ["access", "chart", "invalid"], ["access", "links", "create", "chart", "--policy", "bogus"],
   ["preview", "chart", "--auto", "--page"], ["preview", "chart", "--card", "null"], ["preview", "chart", "--card", "[1]"],
   ["update", "chart"], ["update", "chart", "chart.html", "--title", "ambiguous"], ["find", "chart", "--limit", "0"],
   ["update", "chart", "--expected-version", "ver_before", "--description", "text"],
@@ -233,7 +230,7 @@ it("edits the selected file from stdin and refuses a second edit against the old
   expect((await json("read", slug)).text).toContain("New tide marks");
   await command(4, ...edit);
   expect((await json("fork", slug)).slug).not.toBe(slug);
-  await json("share", slug);
+  await json("access", "links", "create", slug);
   expect((await json("info", slug, "--shares")).shares).toHaveLength(1);
 });
 
@@ -246,10 +243,10 @@ it("searches by two words and distinguishes text, HTML and bounded output", asyn
   const file = put(dir, "birds.html", "<html><head><title>Egret notes</title></head><body>the egret nesting season</body></html>");
   const { json, command, show } = connected(server);
   const { slug } = await json("publish", file, "--share", "none");
-  const { results } = await json("search", "egret", "nesting");
+  const { results } = await json("find", "egret", "nesting");
   expect(results).toContainEqual(expect.objectContaining({ slug }));
   expect(results[0].url).toMatch(/^http/);
-  expect(await show("search", "unrecorded-species")).toBe("no matches");
+  expect(await show("find", "unrecorded-species")).toBe("no matches");
   expect(await show("read", slug)).toContain("egret nesting season");
   const { files } = await json("info", slug);
   const raw = await json("read", slug, "--file", files[0]);
@@ -275,7 +272,7 @@ it("allows description edits and clearing without a revision until the file chan
   const initial = await json("publish", file, "--description", "Spring tides");
   const { slug } = initial;
   expect(initial.description).toBe("Spring tides");
-  expect((await json("description", slug)).description).toBe("Spring tides");
+  expect((await json("info", slug)).description).toBe("Spring tides");
   const version = (await json("info", slug)).currentVersionId;
   expect(await show("update", slug, "--description", "Summer tides")).toBe("Description of " + slug + ": Summer tides");
   expect(await json("update", slug, "--title", "Tides", "--description", "")).toMatchObject({ title: "Tides", description: null });
@@ -288,14 +285,14 @@ it("allows description edits and clearing without a revision until the file chan
 it("prefers a revoked environment credential to a working saved token", async ({ server }) => {
   const { command } = connected(server);
   vi.stubEnv("RESLOPE_TOKEN", "ahp_withdrawn");
-  expect((await command(3, "list")).lastError).toContain("error 401");
+  expect((await command(3, "find")).lastError).toContain("error 401");
 });
 
 it("prints the served guide and requires login again after logout", async ({ server }) => {
   const { command } = connected(server);
   expect((await command(0, "skill")).text).toContain("**Base URL**");
   await command(0, "logout");
-  await command(3, "list");
+  await command(3, "find");
 });
 
 it("reports the version of the installed package", async ({ dir }) => {
@@ -309,11 +306,11 @@ it("installs rslp as a second name for the same program", () => {
   expect(bin).toEqual({ reslope: "./bin/reslope.js", rslp: bin.reslope });
 });
 
-it("documents find and leaves compatibility aliases out of help", async ({ dir }) => {
+it("documents find and leaves old names out of help", async ({ dir }) => {
   const { text } = await terminal().command(0, "--help");
   expect(text).toContain("my published artifacts");
   expect(text).not.toContain("Run `reslope mcp`");
-  expect(text).not.toMatch(/^  (list|search|rename) /m);
+  expect(text).not.toMatch(/^  (list|search|rename|visibility|share) /m);
   expect(text).toMatch(/^  find /m);
 });
 
@@ -326,10 +323,10 @@ it("publishes and replaces the official version, pins an older one and clears it
   const next = await json("update", slug, file, "--official", "--expected-version", officialVersionId);
   expect(next.officialVersionId).toBe(next.versionId);
   expect(next.officialVersionId).not.toBe(officialVersionId);
-  const restored = await json("official", "set", slug, officialVersionId);
+  const restored = await json("versions", "official", slug, officialVersionId);
   expect(restored.previousOfficialVersionId).toBe(next.versionId);
   expect(await json("info", slug)).toMatchObject({ officialVersionId, currentVersionId: next.versionId });
-  expect((await json("official", "clear", slug)).officialVersionId).toBeNull();
+  expect((await json("versions", "official", slug, "--clear")).officialVersionId).toBeNull();
 });
 
 for (const [slug, args] of [
@@ -350,7 +347,7 @@ for (const [slug, args] of [
 
 it("protects dash-leading folder IDs and leaves attached options and explicit separators alone", () => {
   const slug = "-Q1234567890", folder = "-A1234567890";
-  expect(protectDashSlugs(["move", slug, "--folder", folder])).not.toContain(folder);
+  expect(protectDashSlugs(["set", slug, "--folder", folder])).not.toContain(folder);
   for (const args of [["update", "chart", "-tAtlas2026XY"], ["read", "--", slug]]) {
     expect(protectDashSlugs([...args])).toEqual(args);
   }

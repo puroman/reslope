@@ -641,8 +641,6 @@ function publishing(s: Session) {
       if (missing ?? filed?.error) throw missing ?? filed?.error;
     });
   const states = t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)");
-  program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
-    .argument("<slug>").argument("[state]", states).action(setAccess);
   program.command("access").description(t("Inspect or change who can open an artifact's main link; change several with access set; manage independent links with access links"))
     .argument("<slug>").argument("[state]", states)
     .option("--viewers <choice>", t("whether signed-in people who can open it may edit: edit, view or inherit (the default)"))
@@ -873,17 +871,12 @@ function linking(s: Session) {
 
 function revisions(s: Session) {
   const { program, emit, out, client, source } = s;
-  const official = program.command("official", { hidden: true }).description(t("Compatibility alias: use versions official"));
   async function designate(slug: string, versionId: string | null) {
     const c = client(), { officialRevision } = await c.getOfficial(slug);
     emit(await c.setOfficial(slug, versionId, officialRevision), r => out(versionId === null
       ? "Official designation removed. Version contents unchanged."
       : `Official version: ${r.officialVersionId}; previous designation: ${r.previousOfficialVersionId ?? "none"}. Latest unchanged.`));
   }
-  official.command("set").argument("<slug>").argument("<versionId>")
-    .action(designate);
-  official.command("clear").argument("<slug>")
-    .action((slug: string) => designate(slug, null));
   const versions = program.command("versions").description(t("List, compare, await, restore and designate versions of an artifact"));
   reads(versions.command("list", { isDefault: true })).description(t("Show the version history, newest first, and who made each version")).argument("<slug>")
     .action(async (slug: string) => {
@@ -893,18 +886,13 @@ function revisions(s: Session) {
         [row.id === currentVersionId && "current", row.id === officialVersionId && "official"].filter(Boolean).join(","), authorText(row.author)].join("\t"))));
     });
   versions.command("restore").description(t("Restore an earlier version as a new current version")).argument("<slug>").argument("<versionId>")
-    .action(async (slug: string, id: string) => restore(slug, id));
+    .action(async (slug: string, id: string) => emit(await client().rollback(slug, id), r => out(`Restored ${slug}: new version ${r.versionId}`)));
   versions.command("official").description(t("Designate the single official version, or clear it; latest contents are unchanged"))
     .argument("<slug>").argument("[versionId]").option("--clear", t("remove the official designation"))
     .action((slug: string, id: string | undefined, flags: { clear?: boolean }) => {
       if (!!id === !!flags.clear) usage("Give a version ID or --clear");
       return designate(slug, id ?? null);
     });
-  async function restore(slug: string, id: string) {
-    emit(await client().rollback(slug, id), r => out(`Restored ${slug}: new version ${r.versionId}`));
-  }
-  program.command("rollback", { hidden: true }).description(t("Compatibility alias: use versions restore")).argument("<slug>").argument("<versionId>")
-    .action(restore);
   program.command("lifecycle").description(t("Manage artifact lifecycle"))
     .command("set").description(t("Mark an artifact as active, retired or superseded by another")).argument("<slug>").addArgument(new Argument("<state>", t("the new state")).choices(["active", "retired", "superseded"]))
     .option("--replacement <slug>", t("Same-workspace replacement"))
@@ -1036,8 +1024,6 @@ function library(s: Session) {
     } }));
   }
 
-  reads(program.command("list", { hidden: true })).description(t("Compatibility alias: use find without keywords"))
-    .action(() => browse({}));
   reads(program.command("info")).description(t("Inspect a remote artifact: kind, current version, files and history; optionally sharing records")).argument("<slug>").option("--shares", t("include share summaries (requires owner permission)"))
     .option("--version-id <id>", t("show the files and details of this version"), identifier)
     .action(async (slug: string, opts: { shares?: boolean; versionId?: string }) => {
@@ -1155,15 +1141,6 @@ function library(s: Session) {
       });
       if (failures.length) throw new CliError(`Some changes were not saved (${failures.join("; ")}). The others were saved; rerun set with only the failed options.`, EXIT.partly);
     });
-  program.command("description", { hidden: true }).description(t("Compatibility alias: use set --description"))
-    .argument("<slug>", t("artifact identifier"))
-    .argument("[text...]", t("the new description"))
-    .option("--clear", t("remove the description"))
-    .action(async (slug: string, words: string[], { clear }: { clear?: boolean }) => {
-      const write = !!(clear || words.length), c = client(write);
-      const r = write ? await c.setSiteDescription(slug, clear ? "" : words.join(" ")) : await c.siteDescription(slug);
-      emit(r, value => out(value.description ?? "no description"));
-    });
   type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string; save?: string; for?: "link" };
   program.command("preview").description(t("Show or set an artifact's feed card without a new version; works for single pages too"))
     .argument("<slug>", t("artifact identifier"), identifier)
@@ -1197,20 +1174,7 @@ function library(s: Session) {
       }
       emit(await request(), r => out("preview: " + r.source + (r.revision ? " (revision " + r.revision + ")" : "")));
     });
-  reads(program.command("search", { hidden: true })).description(t("Compatibility alias: use find <keywords>"))
-    .argument("<query...>").option("-n, --limit <n>", t("maximum results (1-50)"), resultLimit)
-    .action(search);
   const move = filing(s);
-  program.command("move", { hidden: true }).description(t("Compatibility alias: use set --folder"))
-    .argument("<slug>", t("existing artifact slug, including a just-published artifact"))
-    .option("--folder <id>", t("folder ID from folders list"))
-    .option("--unfiled", t("remove the current folder assignment"))
-    .addHelpText("after", t("Choose exactly one of --folder or --unfiled. Repeating a move is safe. Missing/inaccessible targets fail explicitly. If publication succeeded but moving failed, retry only the move."))
-    .action(async (slug: string, { folder, unfiled }: { folder?: string; unfiled?: boolean }) => {
-      if (unfiled ? folder !== undefined : !folder?.trim()) usage("Choose exactly one nonempty --folder <id> or --unfiled");
-      emit(await client().moveToFolder(slug, folder ?? null), r =>
-        out(`${r.slug} moved to ${r.folderId ?? "Unfiled"}. Content and sharing are unchanged.`));
-    });
 }
 
 function reading(s: Session) {
@@ -1260,8 +1224,7 @@ function reading(s: Session) {
       // As in grep: nothing went wrong, and there is nothing to report.
       if (!matched) throw new CliError("", EXIT.failed);
     });
-  for (const command of [reads(program.command("ls", { hidden: true })).description(t("Compatibility alias: use outline")),
-    reads(program.command("outline")).description(t("Show the extracted text outline of an artifact"))]) command
+  reads(program.command("outline")).description(t("Show the extracted text outline of an artifact"))
     .argument("<slug>").option("--version-id <id>", t("Read this exact authorized version"))
     .action(async (slug: string, flags: { versionId?: string }) => {
       const { outline = [] } = await client(false).readText(slug, { ...flags, maxChars: 1 });
@@ -1537,10 +1500,6 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   administration(s);
   serverInfo(s);
   readingLinks(s);
-  program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
-    .action(async (slug: string, title: string) => {
-      emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
-    });
   deleting(s);
   transferring(s);
   claiming(s);
@@ -1562,9 +1521,16 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
     .action(async () => emit({ content: await client(false).skill() }, r => out(r.content)));
   settingUp(s);
   helping(s);
+  for (const [old, now] of Object.entries(renamed)) reads(program.command(old, { hidden: true })).description(t("Renamed: use {now}", { now }))
+    .argument("[words...]").allowUnknownOption()
+    .action(() => { throw new CliError(t("reslope {old} is now: reslope {now}", { old, now }), EXIT.usage, { next: `reslope ${now.split(" --")[0]} --help` }); });
   return s;
 }
 export const buildProgram = () => assemble().program;
+
+/** Names up to 0.3.10. They do nothing any more but say the new one, for guides and scripts from before. */
+const renamed = { visibility: "access", share: "access links create", "revoke-share": "access links revoke", rollback: "versions restore", official: "versions official",
+  ls: "outline", list: "find", search: "find", rename: "set --title", description: "set --description", move: "set --folder" };
 
 /** The parser takes any next word as a value. With a forgotten one, "--reason --dry-run" would lose the preview and send the change. */
 function refuseSwallowedOptions(command: Command) {
