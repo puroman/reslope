@@ -405,6 +405,25 @@
               ]
             },
             "description": "Include a fresh, rule-filtered SQLite export at .artifact-data/snapshot.sqlite. Requires source-export permission, data-manager access and a db declaration. Cannot be combined with manifest=1."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters; the audit log keeps it. For a browser session. With it, an administrator of the workspace can download somebody else's artifact. An administrator of the server needs it for older versions."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
           }
         ],
         "responses": {

@@ -103,6 +103,11 @@ to 500 characters. Set `X-Management-Reason-Encoding: percent` if the reason is 
 works only in a browser session, and the website does not ask for a reason. With a token they can only
 [see and change who can open it](API.md#administer-a-server). The access and its reason go into the
 audit log.
+
+From the browser session this includes a download, at `/api/v1/artifacts/<slug>/download` and `/export`.
+No page and no command offers it to them. Whoever may change who opens an artifact can also let themselves in, so
+refusing it would protect nothing.
+
 A server administrator can also [download and share any artifact](API.md#administer-a-server) with a
 token that was approved for it, at addresses of their own.
 
