@@ -97,6 +97,10 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
 - **`login` again for the same account** stores the new token and does not end the earlier one on the server, because another
   machine may use a copy of it. If that one still works, the command says so and names the [`tokens revoke`](#your-tokens-apps-and-notifications) that ends it, which needs the power
   `sign-ins`, and the page in the browser that needs none (`earlierSignIn` in `--json`, with `id` and `next`; both are `null` if the server does not say which token it is, and `confirmed` is `false` if it does not say whether that one still works). To replace a token without leaving it behind, run `logout` first.
+- **`login --read-only`** keeps a sign-in that can only read, for example for an agent that should change nothing. It replaces the one
+  this computer has for the account and ends its extra powers. Commands that change something then exit with 3. A plain `login`
+  gives full access again, once a person approves it. Powers that you add later with
+  `login --allow` can change things again. It needs the feature `token-read`, as `tokens create --read-only` does.
 - **Ctrl+C while `login` waits** stores nothing. If you had just approved, a token may exist that nobody has: the command names the
   page that ends it, and exits with 130. `login --allow` and `tokens create` do the same.
 - **Storage:** `connections.json` lists connections without tokens. Each token is in
@@ -1056,6 +1060,7 @@ reslope logout --powers                    # ends them; you stay signed in
 reslope login --allow sign-ins             # once, for tokens list and revoke, apps, and connectors disconnect
 reslope tokens list
 reslope tokens create "Nightly backup" --out backup.token
+reslope tokens create "Weekly summary" --read-only --out summary.token
 reslope tokens revoke TOKEN_ID --dry-run
 reslope apps list
 reslope apps disconnect APP_ID --yes
@@ -1066,14 +1071,16 @@ reslope notifications mark-read --all
 
 - **`tokens list`** marks the tokens that this connection uses (`usedHere` in `--json`: `sign-in`, `extra-powers` or, if it is
   set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing. `access` is `read` for a token that
-  can only read. With such a token in `RESLOPE_TOKEN`, commands that change something exit with 3. `tokens create` cannot make one yet.
+  can only read. With such a token in `RESLOPE_TOKEN`, commands that change something exit with 3.
 - **`tokens revoke`** ends tokens at once and for good. It refuses the everyday sign-in of this connection: `logout` ends that
   one. The extra powers of this connection go last, and are then forgotten here too. With `RESLOPE_TOKEN` set, it knows only
   that token as its own, not the stored sign-in.
 - **`tokens create`** makes a token for another program. A person approves it in the browser, with the account that is signed in
-  here. It needs no extra powers and gets none: it does what your everyday sign-in does, until you end it. The token goes only
+  here. It needs no extra powers and gets none. It publishes and changes what you can, also if the sign-in here can only read, until you end it. The token goes only
   into the new file, which only you can read, for example for `RESLOPE_TOKEN="$(cat backup.token)"`. An existing file is
   refused before the browser opens. If another account approves or the file cannot be written, the token is ended.
+  With `--read-only` it reads what you can read and changes nothing. That needs a server with the feature `token-read`. On an older
+  one the command stops before the browser opens, because the token would have full access.
 - **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. The
   host stands before the name. An app without a `host` chose its name itself, and the list says so.
 - **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the

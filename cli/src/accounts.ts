@@ -199,10 +199,11 @@ function settleSingleToken() {
 }
 
 /**
- * Renews the connection of this account on this server, or adds one, and makes it current. Forgets extra powers of another or an unknown person.
+ * Renews the connection of this account on this server, or adds one, and makes it current. Forgets extra powers of another or an unknown person,
+ * and all of them for a sign-in that can only read.
  * `earlier` is the everyday token that a renewed connection had: it still works on the server.
  */
-async function keep(baseUrl: string, token: string, user: Account, gone: Forgotten[] = []) {
+async function keep(baseUrl: string, token: string, user: Account, gone: Forgotten[] = [], onlyReads = false) {
   // A server sends null for what it does not know.
   const account = { subject: user.subject || undefined, email: user.email || undefined };
   const list = book(), rows = await list.list();
@@ -214,7 +215,7 @@ async function keep(baseUrl: string, token: string, user: Account, gone: Forgott
   const earlier = row && await tokenOf(row);
   if (row) {
     await list.replaceTokens(row.id, { accessToken: token }, { ...account, email: account.email ?? row.account.email });
-    if (!account.subject || storedPowers(row)?.userId !== account.subject) await forget(row.id, gone, true);
+    if (onlyReads || !account.subject || storedPowers(row)?.userId !== account.subject) await forget(row.id, gone, true);
   } else {
     const { hostname } = new URL(baseUrl);
     const host = /^([\d.]+|\[.*\]|localhost)$/.test(hostname) ? hostname : hostname.split(".")[0];
@@ -263,8 +264,8 @@ export async function takeOver() {
 }
 
 /** Stores a new sign-in. */
-export function renewed(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}, gone?: Forgotten[]) {
-  return change(() => keep(server(baseUrl, true).baseUrl, token, { subject: user.id, email: user.email ?? undefined }, gone));
+export function renewed(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}, gone?: Forgotten[], onlyReads?: boolean) {
+  return change(() => keep(server(baseUrl, true).baseUrl, token, { subject: user.id, email: user.email ?? undefined }, gone, onlyReads));
 }
 
 /** The same, for who needs only the name of the connection. */
