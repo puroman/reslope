@@ -5,6 +5,7 @@ import { openOnes, type ReaderAccess } from "@reslope/ui/comments/core/view";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useData, type CommentServer, type Library } from "@/data";
+import { t } from "@/i18n";
 
 /** Nothing runs while the app is not in front. */
 export const phoneClock: FeedClock = {
@@ -24,13 +25,22 @@ export interface Discussion {
   resolved?: DiscussionFeed;
   /** The person wants to see the resolved ones too, until they close the comments. */
   withResolved?: boolean;
+  /** What came of the last thread that the person resolved or opened again. */
+  said?: { key: number; text: string; action?: { label: string; onPress: () => void } };
 }
 
 /** Ends a question whose answer no longer counts. */
 const ended = new Error("Ended");
 /** For one thread a 404 says no more than that it is not there. */
 const isForbidden = (cause: unknown) => isRefused(cause) && statusOf(cause) !== 404;
-const notYet = async () => { throw new Error("This version of the app only reads comments"); };
+const notYet = async () => { throw new Error("This version of the app cannot do that yet"); };
+function whyNot(cause: unknown) {
+  const status = statusOf(cause);
+  if (!status) return t("No answer from the server. Try again.");
+  if (status === 409) return t("Somebody changed this thread. Try again.");
+  if (status === 404) return t("This thread is gone.");
+  return isRefused(cause) ? t("You can’t do that any more.") : t("The server had a problem. Try again in a moment.");
+}
 
 /** Follows the comments of an artifact while it is on the screen. What is unread is asked all that time, the lists only while somebody looks at them. */
 export function createComments(connect: (signal: AbortSignal) => CommentServer, versionId: string, clock = phoneClock) {
@@ -79,7 +89,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   function feed(status: "open" | "resolved") {
     const made = createDiscussionFeed({
-      ...server, setStatus: notYet, remove: notYet, react: notYet,
+      ...server, remove: notYet, react: notYet,
+      // An answer that comes while the app is away still counts, and what a no means is told by the question that follows.
+      setStatus: (...asked) => server.setStatus(...asked),
       list: (...asked) => heard(server.list(...asked)),
       access: scope => heard(server.access(scope), mayRead),
       thread: id => heard(server.thread(id), undefined, isForbidden),
@@ -110,6 +122,34 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     leaveThread();
     list.clearProblem();
     list.select(row);
+  }
+
+  /** What was said is over. */
+  function hush() { if (discussion.said) set({ ...discussion, said: undefined }); }
+
+  function say(text: string, action?: NonNullable<Discussion["said"]>["action"]) {
+    if (looking && discussion.canRead) set({ ...discussion, said: { key: (discussion.said?.key ?? 0) + 1, text, action } });
+  }
+
+  /** Resolves a thread of a list, which closes it, or opens it again. */
+  async function end(list: DiscussionFeed, row: CommentThreadDetail, resolved: boolean): Promise<void> {
+    hush();
+    if (list.getState().busy) return;
+    const done = await list.setEnded(row, resolved), { problem, selected } = list.getState();
+    if (!done) {
+      list.clearProblem();
+      // The thread that is open has its button. After a 409 its copy here is too old to try again.
+      const again = selected || isRefused(problem?.cause) || statusOf(problem?.cause) === 409 ? undefined : { label: t("Try again"), onPress: () => void end(list, row, resolved) };
+      if (problem) say(whyNot(problem.cause), again);
+      return;
+    }
+    const { thread, thread: { resolution } } = done, by = resolution.status === "resolved" && resolution.resolvedBy !== about.userId ? resolution.resolvedByDisplayName || t("Participant") : undefined;
+    if (resolved && selected?.thread.id === thread.id) choose(list, null);
+    drawAnew(list === discussion.open ? discussion.resolved : discussion.open);
+    if (!resolved) say(t("Open again"));
+    // Its own answer may have been lost, and then it was this person who was faster.
+    else if (done.already && by) say(t("Already resolved by {name}", { name: by }));
+    else say(t("Resolved"), row.permissions.canReopen ? { label: t("Undo"), onPress: () => void end(list, { ...row, thread }, false) } : undefined);
   }
 
   /** An answer changes nothing once the artifact was left or the app went away, and nothing more is asked. */
@@ -187,13 +227,15 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     /** Asks again at once whether the person may read them. By itself that waits longer after every failure. */
     again: () => enter().then(may => { if (!may) refuse(); }, () => {}),
     choose,
+    end,
+    hush,
     picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     /** The person opens or closes the comments. */
     look(on: boolean) {
       looking = on;
       unread.poll.watched(on);
       if (!on) for (const list of [discussion.open, discussion.resolved]) if (list) choose(list, null);
-      set(on ? discussion : { ...discussion, withResolved: false });
+      set(on ? discussion : { ...discussion, withResolved: false, said: undefined });
       if (on) drawAnew(discussion.open);
     },
     showResolved(on: boolean) {

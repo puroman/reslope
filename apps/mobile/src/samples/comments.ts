@@ -77,6 +77,12 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       const { said, rest = [] } = those.find(each => each.id === id)!;
       return { items: messages(id, rest, said.length), nextCursor: null, permissions: {} };
     },
+    async setStatus({ thread: { id } }, status) {
+      const at = threads.findIndex(each => each.thread.id === id), before = threads[at]!;
+      const resolution = status === "open" ? { status } : { status, resolvedBy: me, resolvedByDisplayName: nameOf("You"), resolvedAt: Date.now() };
+      threads[at] = { ...before, thread: { ...before.thread, revision: before.thread.revision + 1, resolution } };
+      return threads[at].thread;
+    },
     unread: async () => left(),
     async markRead(_scope, _userId, { messageIds = [] }) {
       messageIds.forEach(id => read.add(id));
