@@ -4,7 +4,7 @@ export interface Upload {
   name: string;
   /** How much was sent. At 100 the server still has to process it. */
   percent: number;
-  problem: "image_too_large" | "image_invalid" | "failed" | null;
+  problem: "image_too_large" | "image_invalid" | "image_limit" | "failed" | null;
 }
 
 export const MOST_IMAGES = 4;
