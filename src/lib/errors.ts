@@ -33,7 +33,7 @@ export class CommentQuoteError extends ClientError {
 export class AccessChangedError extends ClientError {
   readonly statusCode = 409;
   readonly code = "access_changed";
-  constructor() { super("Who can open new artifacts has changed. Check it, then upload again."); }
+  constructor() { super("Who can open this has changed. Check it, then upload again."); }
 }
 
 class Conflict extends ClientError {
