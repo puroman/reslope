@@ -9,6 +9,7 @@ export const reasons = {
   parts: t("A part of the app is missing or damaged. Install the app again."),
   "no-room": t("Before a new version opens your library for the first time, the app makes a copy of the database. There is too little space for it."),
   "no-copy": t("Before a new version opens your library for the first time, the app makes a copy of the database. This time it could not."),
+  linked: t("Before a new version opens your library for the first time, the app makes a copy of the database. It cannot do that here, because a folder of the database is a link to another place."),
   "put-back": t("The database is as it was before the update."),
   failed: t("The library could not be started. The log says more."),
 };
