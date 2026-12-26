@@ -8,6 +8,7 @@
     "./mount-path": "./src/portable/paths.ts",
     "./session-change": "./src/session-change.ts",
     "./agent-recovery": "./src/agent-recovery.ts",
+    "./api-names": "./src/api-names.ts",
     "./api-paths": "./src/api-paths.ts",
     "./artifact-data": "./src/artifact-data.ts",
     "./artifact-file": "./src/artifact-file.ts",

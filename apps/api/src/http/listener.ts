@@ -19,6 +19,7 @@ import * as uploadHandoff from "@/lib/application/upload-handoff";
 import { DELETE as cancelUpload, GET as uploadStatus } from "@/lib/application/upload-status";
 import { GET as listUploads, POST as openUpload } from "@/lib/application/uploads";
 import { routePath } from "./api-paths";
+import { answerInBothNames, requestInOldNames } from "./names";
 import { agentDocumentRoutes } from "./agent-document-routes";
 import { previewRoutes } from "./preview-routes";
 import { accountRoutes } from "./account-routes";
@@ -43,6 +44,16 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
   });
   const misplaced = (error: string, code: string) => privateJson({ error, code }, 400);
+  app.use(basePath + "/api/v1/*", async (c, next) => {
+    const path = c.req.path.slice(basePath.length), request = await requestInOldNames(c.req.raw, path);
+    if (!request) return misplaced("An old and a new name for the same field have different values. Send one of them.", "two_names");
+    c.req.raw = request;
+    await next();
+    const answer = await answerInBothNames(c.res, path);
+    if (answer === c.res) return;
+    c.res = undefined;
+    c.res = answer;
+  });
   // A ticket decides whose account these are for, whoever is signed in.
   for (const [method, path] of [["POST", "/api/v1/device/start"], ["POST", "/api/v1/device/poll"], ["PUT", "/api/v1/uploads/:versionId/handoff"]]) {
     app.on(method, basePath + path, async (c, next) => c.req.raw.headers.has(ACCOUNT_HEADER)

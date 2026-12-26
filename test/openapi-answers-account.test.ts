@@ -35,7 +35,7 @@ it("answers of folder and pin operations match their description", async () => {
 
   const kept = { folders: [{ id: "a", name: "Depths" }, { id: "b" }], assign: { [slug]: "b", absent: "a" } };
   const { report } = await call("POST", folders + "/import", [], { as, body: kept });
-  expect(report).toEqual({ foldersCreated: 1, foldersMatched: 1, sitesFiled: 1, sitesSkipped: 1 });
+  expect(report).toEqual({ foldersCreated: 1, foldersMatched: 1, sitesFiled: 1, sitesSkipped: 1, artifactsFiled: 1, artifactsSkipped: 1 });
   await call("POST", folders + "/import", [], { as, body: "unreadable" });
 
   await call("POST", "me/sharing/scopes", [], { as, body: await confirmed(as, "me/sharing/scopes", { folderId: folder.id, enabled: true }) });
@@ -182,7 +182,7 @@ it("answers of operations that claim what a browser published match their descri
   const as = await member(), sent: { cookie?: string } = {};
   await call("POST", "artifacts", [], { body: paste, sent });
   const both = { cookie: as.headers.cookie + "; " + sent.cookie }, path = "me/adopt";
-  expect(await call("GET", path, [], { as })).toEqual({ sites: [] });
+  expect(await call("GET", path, [], { as })).toEqual({ sites: [], artifacts: [] });
   const { sites } = await call("GET", path, [], { as, headers: both });
   const claim = { tenantId: "init", accountId: as.id, siteIds: [sites[0].id] };
   await call("POST", path, [], { as, headers: both, body: { ...claim, tenantId: "anonymous" }, status: 400 });
