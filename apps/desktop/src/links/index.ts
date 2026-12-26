@@ -143,7 +143,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     const record: RecordOfLink = structuredClone(existing ?? { link: { here, baseUrl, accountId } });
     const { link } = record;
     // Keep the old link with the new operation key until the replacement is confirmed.
-    const persist = () => save(id, !link.pair && record.creating && existing?.link.pair ? { ...record, link: existing.link } : record);
+    let replaced: Link | undefined;
+    const persist = () => save(id, !link.pair && record.creating && replaced ? { ...record, link: replaced } : record);
     const there = forAccount({ baseUrl, accountId });
     const server: Ask = async (path, init) => {
       signal?.throwIfAborted();
@@ -183,6 +184,9 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
           delete record.pending;
         }
         if (move === "first" && link.state === "gone-there") {
+          // Save this state first. If the replacement stops and access returns, Send must not reach the old artifact.
+          await persist();
+          replaced = structuredClone(link);
           delete link.there;
           delete link.pair;
           delete record.pending;
@@ -239,7 +243,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
             delete record.pending;
             delete record.creating;
             if (link.pair) await persist();
-            else if (error.kind === "refused" || error.kind === "quota") await save(id, existing?.link.pair ? { link: existing.link } : undefined);
+            else if (error.kind === "refused" || error.kind === "quota") await save(id, replaced && { link: replaced });
             throw Object.assign(error, { version: version?.number });
           }
           throw error;
