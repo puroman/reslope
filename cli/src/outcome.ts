@@ -1,14 +1,12 @@
 /** The one rule for how a command ends: its exit code, and the error that --json prints. cli/README.md has the table. */
 import { AccountError } from "./accounts.js";
-import { ApiError } from "./client.js";
+import { ApiError, NOT_ADMITTED } from "./client.js";
 import { AddressError } from "./config.js";
 import { t } from "./i18n.js";
 
 /** Only `admin diff` and `versions diff` end with `differences`. It is a result, so it prints no error. */
 export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5, differences: 6 } as const;
 
-/** The token is good, but the sign-in rules of the server do not let its account in, so a new sign-in would not help. */
-export const NOT_ADMITTED = "account_not_admitted";
 export const notAdmitted = () => t("The server does not admit the account of this token. Signing in again with this account does not help: ask an administrator of the server.");
 
 interface Detail {
@@ -74,7 +72,7 @@ export function describe(error: unknown): Failure {
   const api = answer(error), own = error instanceof CliError ? error : undefined, detail: Detail = own?.detail ?? {};
   const connection = error instanceof AccountError;
   // A 401 that names the token is certain. Any other can also mean that the token has no personal account.
-  const doubtful = api !== undefined && ([403, 404].includes(api.status) || api.status === 401 && !api.code?.startsWith("token_") && api.code !== NOT_ADMITTED);
+  const doubtful = api !== undefined && ([403, 404].includes(api.status) || api.status === 401 && !api.code?.startsWith("token_"));
   const exit = own?.exitCode ?? (connection || error instanceof AddressError ? EXIT.usage : api ? statusExit(api) : EXIT.failed);
   const code = detail.code ?? (connection ? "connection" : exit === EXIT.partly || !api ? ownCodes[exit] : api.code ?? statusCodes[api.status] ?? ownCodes[exit]);
   return {

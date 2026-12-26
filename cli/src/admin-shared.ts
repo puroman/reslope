@@ -3,9 +3,9 @@ import { InvalidArgumentError } from "commander";
 import { dropPowers } from "./accounts.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import { isRefusal, NotSent, type ReslopeClient } from "./client.js";
+import { isRefusal, NOT_ADMITTED, NotSent, type ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { answer, CliError, describe, EXIT, NOT_ADMITTED, notAdmitted } from "./outcome.js";
+import { answer, CliError, describe, EXIT, notAdmitted } from "./outcome.js";
 import { covers, wordFor, type Need, type Power } from "./powers.js";
 
 /** Who may, by the power that a command needs. */
@@ -82,7 +82,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login, make, 
   async function refusal(c: ReslopeClient, error: unknown, power: Need, personal?: true) {
     const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope ?? "";
     if (code === "role_required") return new CliError([describe(error).message, t(giver[Object.hasOwn(giver, scope) && (scope !== "artifacts" || await servesWorkspaces()) ? scope as Power : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
-    const scoped = code === "insufficient_scope", { refused, able, scopes } = code?.startsWith("token_") || code === NOT_ADMITTED ? { refused: code } : scoped && power !== "artifacts" ? {} : await c.standing();
+    const scoped = code === "insufficient_scope", { refused, able, scopes } = code?.startsWith("token_") ? { refused: code } : scoped && power !== "artifacts" ? {} : await c.standing();
     // Not the token but the change was refused, like removing the last administrator. Or nobody can tell.
     if (status === 403 && !scoped && (able || refused === undefined)) return error;
     // The powers stay: they work again when the server admits the account.

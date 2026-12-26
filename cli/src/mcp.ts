@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
-import { ReslopeClient } from "./client.js";
-import { NOT_ADMITTED, notAdmitted } from "./outcome.js";
+import { NOT_ADMITTED, ReslopeClient } from "./client.js";
+import { notAdmitted } from "./outcome.js";
 import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";

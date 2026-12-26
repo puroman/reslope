@@ -6,10 +6,10 @@ import { hostname } from "node:os";
 import { InvalidArgumentError } from "commander";
 import { keepPowers, type Forgotten, type Selection } from "./accounts.js";
 import type { Session } from "./cli.js";
-import type { DeviceApproval, DeviceStart, Me, ReslopeClient } from "./client.js";
+import { NOT_ADMITTED, type DeviceApproval, type DeviceStart, type Me, type ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { approval, interruptible, tokensPage, type Ask } from "./login.js";
-import { answer, CliError, describe, EXIT, NOT_ADMITTED } from "./outcome.js";
+import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
   "admin": "the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded",
