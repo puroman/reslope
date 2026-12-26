@@ -138,6 +138,46 @@ it("sends an artifact for the first time, later sends only what is new, and open
   assert.equal(await dialog(), null);
 });
 
+/** Waits for the first element of the page with this selector and text, and presses it. */
+async function pressIn(view: number, selector: string, words = "") {
+  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(words)}))`;
+  await until(() => app.ask("run", view, `!!(${find})`), `The page has no ${selector} “${words}”`);
+  await app.ask("run", view, `void ${find}.click()`);
+}
+
+it("shows in the library what is on a server, and opens the window from the menus and from the reader", async () => {
+  const plan = await publish(1);
+  await start();
+  const other = await signIn(), view = await openLibrary();
+  const card = `[data-slug="${plan.slug}"]`, word = () => app.ask<string>("run", view, `document.querySelector('${card} .lib-word')?.innerText ?? ""`);
+  await pressIn(view, card + " .ds-card-actions button");
+  await pressIn(view, "[role=menuitem]", "Send to a server");
+  await says("Send “Autumn plan” to a server");
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  await press("Close");
+  assert.equal(await word(), "");
+  await pressIn(view, card + " .ds-card-actions button");
+  await until(() => app.ask("run", view, `document.querySelector("[role=menuitem]")?.innerText.replace(/\\s+/g, " ").trim() === "On Reslope Same on both"`), "The menu does not say where it is");
+  // The page gets the server's name and the state, and neither an address nor an account.
+  assert.deepEqual(await app.ask("run", view, "window.reslopeMoves"), { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
+
+  await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
+  await until(() => app.ask("run", view, `!!document.querySelector(".fs-viewer")`), "The reader does not open");
+  await publish(1, plan);
+  // The reader finds the new version by itself, and the app hears of it from what the reader asks for.
+  await until(() => app.ask("run", view, `!!document.querySelector(".reader-indicator .reader-word")?.innerText.includes("Changes not sent")`), "The reader does not say it", 40_000);
+  await pressIn(view, ".reader-indicator");
+  await pressIn(view, ".reader-state button", "Send");
+  await says("1 version from " + name + " is not on Reslope yet.");
+  // An artifact, and a page of a server, get none of it.
+  assert.equal(await app.ask("runInUpload", view, "let seen; try { seen = typeof top.reslopeMoves; } catch { seen = 'refused'; } [typeof window.reslopeMoves, seen].join()"), "undefined,refused");
+  assert.equal(await app.ask("run", other, "typeof window.reslopeMoves"), "undefined");
+  await press("Close");
+  await app.ask("run", view, `void location.assign("/")`);
+  await until(async () => await word() === "Changes not sent", "The card does not say it");
+});
+
 it("goes on with its window closed, stops when told to, and goes on from there", async () => {
   const plan = await publish(4);
   await start();

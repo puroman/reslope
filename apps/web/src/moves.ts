@@ -9,6 +9,6 @@ export interface Move {
   open(): void;
 }
 
-const nothing = (): Move | undefined => undefined;
+const nothing = () => undefined;
 /** Only the desktop app has a library on this computer. */
-export const useMoves = () => nothing;
+export const useMoves = (): (slug: string) => Move | undefined => nothing;

@@ -180,3 +180,10 @@ it("presses nothing on a page without a sidebar or behind another one", async ()
   await sidebar.toggle();
   assert.equal(waiting(scripts.toggle).length, 0);
 });
+
+it("tells the page what is on a server, whatever the name of the server is", () => {
+  const words = { plan: { server: `"); alert(1); ("\u2028</script>\\`, state: "same" as const } }, window: { reslopeMoves?: unknown } = {}, events: string[] = [];
+  new Function("window", "dispatchEvent", scripts.moves(words))(window, (event: Event) => events.push(event.type));
+  assert.deepEqual(window.reslopeMoves, { plan: words.plan });
+  assert.deepEqual(events, ["reslope:moves"]);
+});
