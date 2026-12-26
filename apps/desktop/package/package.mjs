@@ -55,7 +55,7 @@ export async function pack({ test = false } = {}) {
     const [folder] = await packager({
       dir: app, out, platform, arch, name: productName, executableName: mac ? productName : "reslope", overwrite: true, quiet: true, prune: false, asar: true,
       electronVersion: devDependencies.electron, download: { checksums: await json(join(root, "node_modules/electron/checksums.json")) },
-      appBundleId: identifier, appVersion: version, icon: mac ? join(work, "icon.icns") : undefined, extraResource: parts,
+      appBundleId: identifier, protocols: [{ name: productName, schemes: [identifier] }], appVersion: version, icon: mac ? join(work, "icon.icns") : undefined, extraResource: parts,
       // Without it macOS also installs an older app when the list says that it is a newer one.
       // The one for tests has no place in the Dock and does not come to the front (parts/quiet-electron.mts).
       extendInfo: mac ? { ElectronSquirrelPreventDowngrades: true, ...test && { LSUIElement: true } } : undefined,

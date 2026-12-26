@@ -11,6 +11,7 @@ html, body { height: 100%; margin: 0; background: transparent; }
 body { display: flex; flex-direction: column; overflow: hidden; color: var(--foreground); font: var(--body); -webkit-font-smoothing: antialiased; user-select: none; }
 button, input { font: inherit; color: inherit; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; list-style: none; }
+[tabindex="-1"]:focus-visible { outline: none; }
 :is(button, input):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 svg { flex: none; display: block; }
 

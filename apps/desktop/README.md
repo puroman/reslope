@@ -91,6 +91,7 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 | **Requests** of an uploaded page | The server's own address, and `https:` and `wss:` to names on the internet | IP addresses, `localhost`, names of a local network, other ports on the server's host name, and plain `http:` |
 | **Leaving the page** | The pages of the interface, from the app's files. An uploaded page may embed a page from another site, such as a video | New windows, and any other address in the view or in the reader. An uploaded page that sends itself elsewhere ends as an empty frame |
 | **Links to another server** in your list | An artifact or a collection opens in the app, at that server, one for each click, Enter or Space. If you have several accounts there, one that is signed in opens it | Every other address there follows the next row |
+| **Links from the browser** (`dev.reslope.desktop:/open?url=…&account=…`) | An artifact (`/s/…`) with its version and discussion, at a server in your list. With several accounts there the page's own one opens it, or the app asks. For any other server the app only fills in the address under **Add server**. A link signs in, sends and changes nothing | Shared links and collections, whose address is a secret, this library, `localhost`, and addresses with a user name. While the app waits for your answer, only a later link to the same server counts, in place of the first. A page with an unfinished upload or comment stays, and the app says so. An uploaded page that someone has clicked in can ask for the same, until the person leaves it |
 | **Links to other sites** | Open in the system browser, one for each click, Enter or Space | Links that a page opens by itself, links to local addresses or to the server's host name, and links with a user name or password in them |
 | **Permissions** | Copying to the clipboard and full screen, for the interface, because “Copy link” and the reader's full screen need them | Everything else, and everything for uploaded pages: notifications, location, camera, microphone, reading the clipboard, devices |
 | **Downloads** | From the page in front | From a page behind another one, or behind a menu or a screen of the app |
@@ -301,4 +302,13 @@ While it does not run, the app's own view shows the steps of the start, or why a
 
 ```sh
 bun run --cwd apps/desktop test:local
+```
+
+### All that needs macOS
+
+`test/mac/run.sh` runs everything that only a Mac can show, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. The app has no Dock icon and never takes the focus, and the run stops if it does.
+
+```sh
+apps/desktop/test/mac/run.sh          # All parts, or `from 5`
+apps/desktop/test/mac/run.sh gui      # The same over ssh, in the session of the person who is signed in
 ```
