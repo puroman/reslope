@@ -6,11 +6,12 @@ import { previousNames } from "../../src/lib/sign-in/cookies.ts";
 
 const root = process.cwd();
 const owners = {
-  "apps/web": ["packages/client", "packages/contracts", "packages/ui"],
+  "apps/web": ["packages/artifact-host", "packages/client", "packages/contracts", "packages/ui"],
+  "packages/artifact-host": ["packages/contracts", "packages/ui"],
   "packages/ui": ["packages/contracts"],
   "apps/api": ["packages/core", "packages/contracts"],
   "apps/desktop": ["packages/client", "packages/connections"],
-  "apps/mobile": ["packages/client", "packages/connections", "packages/contracts"],
+  "apps/mobile": ["packages/artifact-host", "packages/client", "packages/connections", "packages/contracts"],
   "packages/client": ["packages/contracts"],
   "packages/connections": [],
   "packages/core": ["packages/contracts"],
@@ -54,7 +55,7 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
     "node:crypto", "node:path", "parse5", "@reslope/contracts/capabilities", "@reslope/contracts/i18n",
     "@reslope/contracts/package-contract", "@reslope/contracts/preview-navigation", "@reslope/contracts/raster-image"],
   "src/lib/documents": ["src/lib/types.ts", "pdfjs-dist"],
-  "apps/web/src/artifact-runtime": ["zod", "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime",
+  "packages/artifact-host/src/artifact-runtime": ["zod", "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime",
     "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/preview-path"],
   "src/lib/live": ["node:events"],
   "packages/ui/shell/core": ["@reslope/contracts/i18n"],
@@ -64,6 +65,8 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "packages/ui/upload/core": ["@reslope/contracts/i18n", "@reslope/contracts/package-contract", "@reslope/contracts/package-job", "@reslope/contracts/upload-contract"],
   "apps/web/src/data-view.ts": ["@reslope/contracts/artifact-data-http"],
   "apps/web/src/live-view.ts": ["@reslope/contracts/capabilities", "@reslope/contracts/i18n"],
+  "apps/mobile/src/artifact-bridge.ts": ["zod", "apps/mobile/src/answer.ts", "apps/mobile/src/artifact-page.ts", "apps/mobile/src/web-address.ts", "@reslope/connections/requests",
+    "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime", "@reslope/contracts/browser"],
   "packages/ui/reader/version-feed.ts": [], "packages/ui/reader/viewer-return.ts": [],
   "src/lib/comments/permissions.ts": ["src/lib/rbac.ts", "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/permissions"] };
 const guardedCore = file => Object.keys(guarded).find(directory => inside(file, directory));
@@ -112,7 +115,7 @@ function violation(importer, specifier) {
   if (/^(hono|@hono\/[^/]+)(\/|$)/.test(specifier) && !inside(importer, "apps/api/src/http")) return "HTTP framework outside the API adapter";
   if ((from === "packages/core" || server) && /^(react|react-dom)(\/|$)/.test(specifier)) return "presentation dependency in server or core code";
   if (from !== "apps/api" && !server && /^(pg|postgres|better-sqlite3|node:sqlite|@aws-sdk\/client-s3)(\/|$)/.test(specifier)) return "persistence driver outside the API";
-  if (["packages/contracts", "packages/client", "packages/ui"].includes(from) && specifier.startsWith("node:")) return "Node dependency in a portable package";
+  if (["packages/artifact-host", "packages/contracts", "packages/client", "packages/ui"].includes(from) && specifier.startsWith("node:")) return "Node dependency in a portable package";
 
   const name = specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
   const named = packageRoots.get(name);
@@ -199,7 +202,7 @@ function violations(file, source) {
     if (screenCore && ts.isIdentifier(node) && /^(window|document|globalThis|navigator|crypto|location|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|setTimeout|setInterval|Date)$/.test(node.text)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — ${screenCore} receives the browser from its caller`);
     }
-    if (inside(file, "apps/web/src/artifact-runtime") && ts.isIdentifier(node) && /^(window|document|globalThis|navigator|location|crypto|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|postMessage|MessagePort|HTMLIFrameElement)$/.test(node.text) &&
+    if (inside(file, "packages/artifact-host/src/artifact-runtime") && ts.isIdentifier(node) && /^(window|document|globalThis|navigator|location|crypto|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|postMessage|MessagePort|HTMLIFrameElement)$/.test(node.text) &&
         !(node.text === "document" && ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — only the artifact host touches the frame, the browser and the network`);
     }
@@ -339,11 +342,12 @@ for (const [file, source] of [
   ["src/lib/documents/probe.ts", 'import("@/lib/app-path")'],
   ["src/lib/documents/probe.ts", 'export const convert = (url: string) => fetch(url)'],
   ["src/lib/live/probe.ts", 'import pg from "pg"'],
-  ["apps/web/src/artifact-runtime/probe.ts", 'import { downloadBlobFile } from "@reslope/ui/reader/download"'],
-  ["apps/web/src/artifact-runtime/probe.ts", 'import { bindArtifactHost } from "../artifact-host"'],
-  ["apps/web/src/artifact-runtime/probe.ts", 'export const load = () => fetch("/api/v1/artifacts")'],
-  ["apps/web/src/artifact-runtime/probe.ts", 'export const reply = (port, message) => port.postMessage(message)'],
-  ["apps/web/src/artifact-runtime/probe.ts", 'export const title = () => document.title'],
+  ["packages/artifact-host/src/artifact-runtime/probe.ts", 'import { downloadBlobFile } from "@reslope/ui/reader/download"'],
+  ["packages/artifact-host/src/artifact-runtime/probe.ts", 'import { bindArtifactHost } from "../artifact-host"'],
+  ["packages/artifact-host/src/artifact-runtime/probe.ts", 'export const load = () => fetch("/api/v1/artifacts")'],
+  ["packages/artifact-host/src/artifact-runtime/probe.ts", 'export const reply = (port, message) => port.postMessage(message)'],
+  ["packages/artifact-host/src/artifact-runtime/probe.ts", 'export const title = () => document.title'],
+  ["packages/artifact-host/src/probe.ts", 'import { readFile } from "node:fs/promises"'],
   ["src/lib/live/probe.ts", 'import { rbacQuery } from "@/lib/db"'],
   ["src/lib/live/probe.ts", 'import { canReadSite } from "../share"'],
   ["src/lib/live/probe.ts", 'export const open = () => new Response()'],
@@ -452,6 +456,9 @@ for (const [file, source] of [
   ["apps/web/src/data-view.ts", 'export const read = (url: string) => fetch(url)'],
   ["apps/web/src/live-view.ts", 'import { useUi } from "@reslope/ui/runtime"'],
   ["apps/web/src/live-view.ts", 'export const send = (key: string) => fetch("/api", { body: key })'],
+  ["apps/mobile/src/artifact-bridge.ts", 'import { fetchFor } from "@/accounts"'],
+  ["apps/mobile/src/artifact-bridge.ts", 'import { useState } from "react"'],
+  ["apps/mobile/src/artifact-bridge.ts", 'export const read = (address: string) => fetch(address)'],
   ["packages/ui/reader/version-feed.ts", 'import { useEffect } from "react"'],
   ["packages/ui/reader/viewer-return.ts", 'import { useUi } from "../runtime"'],
   ["packages/contracts/src/skill-text.ts", 'import { readFileSync } from "node:fs"'],

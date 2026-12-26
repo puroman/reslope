@@ -2,6 +2,7 @@ import type { createConnections } from "./index";
 import { matches } from "./server";
 import type { Failure, Send, SignIn } from "./sign-in";
 import { ConnectionError } from "./storage";
+import { secondsToWait } from "./wait";
 
 /** One session cookie, with the server and the person it is for. Keep it in the keychain or secure store. */
 export interface SessionCookie { baseUrl: string; subject: string; cookie: string }
@@ -56,8 +57,6 @@ interface Account {
   leaving?: ReturnType<SignIn["signOut"]>;
 }
 
-/** The server's advice when it does not say how long, as for signing in. */
-const defaultWait = 60;
 /** Names the person a request is for. The server repeats it, or refuses the request. Servers up to 0.3.3 ignore it. */
 const accountHeader = "reslope-account";
 
@@ -172,8 +171,7 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
       // Reslope explains its own errors in JSON. Anything else comes from a proxy in front of it.
       const down = response.status >= 500 && !response.headers.get("content-type")?.includes("json");
       if (response.redirected || down) throw failed("offline", write);
-      const retryAfter = Math.ceil(Number(response.headers.get("retry-after"))) || defaultWait;
-      if (response.status === 429) throw new RequestError({ ok: false, reason: "busy", retryAfter }, write);
+      if (response.status === 429) throw new RequestError({ ok: false, reason: "busy", retryAfter: secondsToWait(response) }, write);
       return { response, refused: withSession && await sessionEnded(response) };
     }
 

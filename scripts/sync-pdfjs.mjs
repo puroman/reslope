@@ -11,7 +11,8 @@ const stamp = new Date(Date.UTC(2020, 0, 1, 0, 0, major * 1e6 + minor * 1e4 + pa
 rmSync(into, { force: true, recursive: true });
 mkdirSync(into, { recursive: true });
 // The viewer needs fonts, character maps and colour profiles, and leaves PDF scripting off.
-for (const file of ["LICENSE", "build/pdf.min.mjs", "build/pdf.worker.min.mjs", "cmaps", "standard_fonts", "wasm", "iccs"]) {
+// The legacy build also runs in browsers and web views that are a year or more old.
+for (const file of ["LICENSE", "legacy/build/pdf.min.mjs", "legacy/build/pdf.worker.min.mjs", "cmaps", "standard_fonts", "wasm", "iccs"]) {
   cpSync(resolve(from, file), resolve(into, basename(file)), {
     recursive: true, filter: source => file !== "wasm" || !source.includes("quickjs-eval."),
   });

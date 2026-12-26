@@ -142,7 +142,7 @@ The result is `{status: "saved"}`, or the call rejects with:
 ## How the frame talks to the server
 
 `src/lib/artifact-data-runtime.ts` is added to each page before its own scripts. It sends JSON-RPC
-messages to the reader (`apps/web/src/artifact-host.ts`), which accepts them only from its own frame and calls
+messages to the reader (`packages/artifact-host/src/artifact-host.ts`), which accepts them only from its own frame and calls
 `/api/v1/artifacts/<slug>/data/*` with the visitor's session or share link. The page never sees either of them. The
 messages are typed in `packages/contracts/src/artifact-data-runtime.ts`.
 

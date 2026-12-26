@@ -29,7 +29,7 @@ export interface OpenVersion extends Pick<Version, "entry" | "packageMeta" | "ca
 }
 
 /** What the browser asked for, on behalf of a reader who may see this version. */
-export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader" | "readerBinding"> {
+export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader" | "readerBinding" | "forApp"> {
   /** Decoded path parts, not yet checked. None opens the entry page. */
   path?: string[];
   connectSrc?: readonly string[];
@@ -121,7 +121,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
   const send = (status: number, body: ServedFile["body"], headers: Record<string, string>): ServedFile => ({ status, body, headers: { ...policy, ...headers } });
   const refuse = (status: number, error: string) => refusal(status, error, policy);
   const sendPage = (html: string, frame: Partial<PageFrame> & { path: string }, headers = {}) => {
-    const page = framePage(html, { root, mount, reader, packaged, ...frame });
+    const page = framePage(html, { root, mount, reader, packaged, forApp: ask.forApp, ...frame });
     return send(200, ask.thumbnail ? stillPage(page) : ask.captureScript ? insertInHead(page, ask.captureScript) : page, { "content-type": TYPES[".html"], "cache-control": NEVER, ...headers });
   };
   const listed = (name: string) => !packageMeta || packageMeta.files.some(file => file.path === name);
@@ -151,7 +151,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     }
     if (packaged && ask.download) return refuse(403, "Individual package downloads are not supported");
     const original = version.kind === "document" && target.startsWith("original/");
-    if (ask.navigation && extension === ".pdf" && !ask.download && !original) return sendPage(bundledPdfViewer(mount, target, ask.thumbnail), { path: target, document: true });
+    if (ask.navigation && extension === ".pdf" && !ask.download && !original) return sendPage(bundledPdfViewer(mount, target, ask.thumbnail, ask.forApp), { path: target, document: true });
     const location = packaged ? packageLocationScript(directory, reader) : "";
     if (ask.image && PICTURE.test(target)) return sendPage(insertInHead(imagePage(target), location), { path: target });
 
@@ -170,7 +170,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const fragment = !ask.download && (target === entry || target === index) ? completeFragment(html) : null;
     if (fragment) html = fragment.html;
     if (directory) html = html.replaceAll("<details open>", "<details>"); // lists stored by earlier releases
-    if (document) html = refreshDocumentWrapper(mount, html, ask.thumbnail) ?? html;
+    if (document) html = refreshDocumentWrapper(mount, html, ask.thumbnail, ask.forApp) ?? html;
     if (packaged && !directory) ({ html, base } = packageHtml(html, target, root));
     if (ask.gallery) html = prepareRasterGallery(html, base, root, () => { extra = rasterBootstrap(root) + location; });
     const page = sendPage(insertInHead(html, extra), {

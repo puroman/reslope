@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
-import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { ACCOUNT_HEADER, VISITOR } from "@reslope/contracts/features";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { disableUser } from "@/lib/admin";
 import { config } from "@/lib/config";
@@ -320,7 +320,7 @@ it.each(names)("%s: is never done for a visitor when the session ends on the way
 const post = (path: string, data: unknown = {}): Call => ({ method: "POST", path, data });
 const refusal = ({ status, json, echo }: Answer) => [status, json.code, echo];
 
-it("refuses any Authorization next to a session cookie, and touches neither account", async () => {
+it("refuses any bearer token next to a session cookie, and touches neither account", async () => {
   const ada = await withToken(), ben = await person(), both = { ...ada.headers, ...ben.headers };
   const before = await dump(), refused = [400, "two_credentials", null], operator = { ...ben.headers, authorization: "Bearer operator" };
   for (const account of [ada.id, ben.id]) for (const call of [post("auth/logout"), post("artifacts", draft), { path: "feed" }]) {
@@ -329,6 +329,22 @@ it("refuses any Authorization next to a session cookie, and touches neither acco
   expect((await getSession(ben.session.id))?.revokedAt).toBeNull();
   expect(await dump()).toEqual(before);
   expect((await send({ path: "feed" }, both)).status).toBe(200);
+  // A browser sends the password of a proxy in front of the server along. It names nobody here.
+  const behindProxy = { ...ben.headers, authorization: "Basic " + btoa("office:door") };
+  expect(await send({ path: "feed" }, behindProxy, ben.id)).toMatchObject({ status: 200, echo: ben.id });
+  expect(ended(await send({ path: "feed" }, behindProxy, ada.id))).toBe(true);
+});
+
+it("serves a request for a visitor only while nobody is signed in", async () => {
+  const ada = await withToken(), ben = await person(), { slug, versionId } = await library(ben.headers), nobody = { origin: home };
+  const read: Call = post(`artifacts/${slug}/data/read`, { action: "get", path: "docs/first" });
+  expect(await send(read, nobody, VISITOR)).toMatchObject({ status: 200, echo: VISITOR });
+  // Notes when the token was used, once in a while.
+  await send({ path: "feed" }, ada.headers);
+  const before = await dump();
+  const calls = [read, { path: `artifacts/${slug}/events?version_id=${versionId}` }, post(`artifacts/${slug}/data/write`, observation("second")), post("publications", { ...draft, slug })];
+  for (const call of calls) for (const { headers } of [ada, ben]) expect(ended(await send(call, headers, VISITOR)), call.path).toBe(true);
+  expect(await dump()).toEqual(before);
 });
 
 it("refuses the header where a ticket decides whose account it is", async () => {

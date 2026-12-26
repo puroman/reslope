@@ -5,12 +5,12 @@ import { cleanName } from "@reslope/connections/names";
 import { RequestError } from "@reslope/connections/requests";
 import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
+import { readBytes } from "@/answer";
 import { keepCover, tidyCovers } from "@/covers";
-import type { Artifact, Data, Folder, Library, Page, Where } from "@/data";
+import type { Artifact, Audience, Data, Folder, Library, Page, Unopened, Version, Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
-import { readBytes } from "@/request";
 
 const pageSize = 24;
 /** Titles can be longer than names. */
@@ -19,6 +19,7 @@ const longestTitle = 500;
 const coverSize = 4 * 1024 * 1024;
 /** One has at most 50 folders, but any number of artifacts in them. */
 const foldersSize = 4 * 1024 * 1024;
+const versionsSize = 4 * 1024 * 1024;
 const tidied = new Set<string>();
 
 /** One piece of work that ends with the caller's signal or after this time, whichever comes first. */
@@ -99,17 +100,48 @@ export function openArtifact({ slug, title, page }: Artifact) {
   router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, ...(version && { version }) } });
 }
 
-export async function previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): ReturnType<Data["previewAddress"]> {
-  const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+/** What came of a question about one artifact. */
+async function about<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: Unopened }> {
   let late = false;
   try {
-    return { ok: true, address: await within(20_000, signal, async stop => {
-      try { return await client.previewAddress(slug, { ...known, signal: stop }); } finally { late = stop.aborted; }
+    return { ok: true, ...await within(20_000, signal, async stop => {
+      try { return await work(stop); } finally { late = stop.aborted; }
     }) };
   } catch (error) {
     if (error instanceof ArtifactApiError && [404, 410].includes(error.status)) return { ok: false, reason: "missing" };
     return { ok: false, reason: late || isOffline(error) ? "unreachable" : "problem" };
   }
+}
+
+export function previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): ReturnType<Data["previewAddress"]> {
+  const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+  return about(signal, async stop => ({ address: await client.previewAddress(slug, { ...known, signal: stop }) }));
+}
+
+/** A version as the server describes it, or nothing if that cannot be one. Its id becomes part of an address. */
+function version(said: unknown): Version[] {
+  const { id, number, current, official, createdAt, actor } = Object(said);
+  if (typeof id !== "string" || !/^[\w-]{1,100}$/.test(id) || !Number.isFinite(createdAt)) return [];
+  const { name, own } = Object(actor);
+  return [{
+    id, createdAt, current: current === true, official: official === true, own: own === true, author: typeof name === "string" && cleanName(name) || undefined,
+    ...(Number.isSafeInteger(number) && number > 0 && { number }),
+  }];
+}
+
+export function readVersions(library: Library, slug: string, signal: AbortSignal): ReturnType<Data["readVersions"]> {
+  return about(signal, async stop => {
+    const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity`, { signal: stop, headers: { accept: "application/json" } });
+    const bytes = response.status === 200 ? await readBytes(response, versionsSize) : undefined, said = JSON.parse(new TextDecoder().decode(bytes))?.versions;
+    if (!Array.isArray(said)) throw new Error("These are no versions");
+    return { versions: said.flatMap(version) };
+  });
+}
+
+export async function readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined> {
+  const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+  const answer = await about(signal, stop => client.artifact(slug, { controls: "reader", signal: stop }));
+  return answer.ok ? answer.details?.audience : undefined;
 }
 
 /** Goes on after the page is closed: the person has asked for it. */

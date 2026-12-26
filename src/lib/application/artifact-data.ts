@@ -33,10 +33,10 @@ import { BadRequestError, QuotaExceededError } from "@/lib/errors";
 import { isGuestUser } from "@/lib/guest";
 import { managementReason } from "@/lib/management-reason";
 import { publicationPolicy } from "@/lib/publication-policy";
-import { isTokenSession } from "@/lib/publish-token";
+import { isTokenSession, presentsToken } from "@/lib/publish-token";
 import { memberRole, recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
-import { checkRateLimit, clientKey, RateLimitError } from "@/lib/ratelimit";
+import { checkRateLimit, clientKey, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { csrfSafe, isSameOrigin } from "@/lib/session";
 import { canReadVersion, requestShareAccess } from "@/lib/share";
 import { editSite } from "@/lib/sites";
@@ -74,7 +74,7 @@ export function respondArtifactDataError(error: unknown, canRead?: (path: string
     return privateJson({ error: "Data request exceeds 1 MiB.", code: "quota_exceeded" }, 413);
   }
   if (error instanceof TokenRejectedError) return errorResponse(error);
-  if (error instanceof RateLimitError) return privateJson({ error: error.message, code: "resource_exhausted" }, 429);
+  if (error instanceof RateLimitError) return withRetryAfter(privateJson({ error: error.message, code: "resource_exhausted" }, 429), error);
   console.error("[artifact data] request failed:", error);
   return privateJson({ error: "Artifact data is unavailable.", code: "unavailable" }, 503);
 }
@@ -187,8 +187,9 @@ function browserWritable({ session, access }: Admission) {
   return Boolean(session && !isTokenSession(session) && access.viewerId && access.level !== "view");
 }
 
-function pageWriteBinding({ session, site, servedVersionId, shareId }: Admission) {
-  return createHash("sha256").update(JSON.stringify([session?.id, site.id, servedVersionId, shareId])).digest("hex");
+/** For whom and where a page may write. It names the person, not the session: a page stays open when that is renewed. No secret. */
+function pageWriteBinding({ access, site, servedVersionId, shareId }: Admission) {
+  return createHash("sha256").update(JSON.stringify([access.viewerId, site.id, servedVersionId, shareId])).digest("hex");
 }
 
 function requirePageWrite(request: Request, admission: Admission) {
@@ -367,7 +368,7 @@ export const runtime = dataHandler(async (request, siteId) => {
       return privateJson({ connectors: status.connectors.filter(connector => names.has(connector.name)).map(connectorStatus) });
     }
     case "connector_run": {
-      if (!session || request.headers.has("authorization")) {
+      if (!session || presentsToken(request)) {
         throw new DataHttpError(403, "not_granted", "A browser sign-in is required to run connectors from the page.");
       }
       assertPageConnectorRun(admission, input.name, session.id);

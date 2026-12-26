@@ -4,7 +4,7 @@ import { reads } from "./arguments.js";
 import { dropPowers } from "./accounts.js";
 import { adminTools, count, when } from "./admin-shared.js";
 import type { Session } from "./cli.js";
-import { ApiError, type AppRow, type ReslopeClient, type TokenRow } from "./client.js";
+import { ApiError, tokenEnded, type AppRow, type ReslopeClient, type TokenRow } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { tools } from "./library.js";
 import { asking } from "./login.js";
@@ -52,7 +52,7 @@ export function signIns(session: Session) {
     const { everyday } = chosen().selection!, idOf = async (c: ReslopeClient) => (await c.me()).token?.id;
     return { powers: await idOf(c), everyday: everyday ? await idOf(make(c.baseUrl, everyday).setContext(context())).catch(error => {
       // It has ended already.
-      if (answer(error)?.status === 401 && answer(error)!.code?.startsWith("token_")) return null;
+      if (tokenEnded(answer(error))) return null;
       throw error;
     }) : null };
   }

@@ -299,6 +299,8 @@ it.each(["Error POSTing to endpoint: ", "Error POSTing to endpoint (HTTP 403): "
 it.each([
   [403, 'Error POSTing to endpoint: {"error":"Cross-site request rejected"}',
     base + ' refused the request (Cross-site request rejected): the token may be invalid or expired. Run "reslope login --base ' + base + '" again, or set a new RESLOPE_TOKEN.'],
+  [401, 'Error POSTing to endpoint: {"error":"Only people of example.com may sign in.","code":"token_not_admitted"}',
+    "Only people of example.com may sign in. The server does not admit the account of this token. Signing in again with this account does not help: ask an administrator of the server."],
   [429, "Error POSTing to endpoint: ", base + "/mcp answered HTTP 429"],
   [502, "Error POSTing to endpoint: <html>Bad Gateway</html>", base + "/mcp answered HTTP 502: <html>Bad Gateway</html>"],
   [502, "Streamable HTTP error: Error POSTing to endpoint: error code: 502", base + "/mcp answered HTTP 502: error code: 502"],

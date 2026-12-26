@@ -13,7 +13,7 @@ import { checkAnonymous, claiming, made, proofFor, published, refusedWithout } f
 import { quote, range, reads } from "./arguments.js";
 import { accessLevels } from "./audience.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
-import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
+import { ApiError, NOT_ADMITTED, PackageError, refusedToken, tokenEnded, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
   type Me, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
@@ -33,7 +33,7 @@ import { asking, interruptible, loginStart, loginWait, tokensPage } from "./logi
 import { notifying } from "./notifications.js";
 import { link, linkCommands, parsePolicy } from "./links.js";
 import { peopleAndRoles } from "./people-roles.js";
-import { advice, answer, CliError, describe, EXIT, input, usage } from "./outcome.js";
+import { advice, answer, CliError, describe, EXIT, input, notAdmitted, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { serverInfo } from "./server-info.js";
 import { settingUp } from "./setup.js";
@@ -116,7 +116,7 @@ function session(place: Io, make: Factory, argv: string[]) {
   const opened: Opened = {};
   /** Also when the server repeats the token of a link, or the proof that `claim` sends. */
   const hidden = (line: string) => {
-    const shown = [opened.token, opened.claimed].reduce<string>((text, secret) => secret ? text.replaceAll(secret, "[redacted]") : text, line);
+    const shown = [opened.token, opened.claimed, program.opts<{ shareToken?: string }>().shareToken, process.env.RESLOPE_SHARE_TOKEN].reduce<string>((text, secret) => secret ? text.replaceAll(secret, "[redacted]") : text, line);
     return used?.anonymous ? used.redact(shown) : shown;
   };
   const io: Io = { ...place, out: line => place.out(hidden(line)), err: line => place.err(hidden(line)), ask: place.ask && (question => place.ask!(hidden(question))) };
@@ -305,6 +305,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     if (code === null) return { code, notice: stored
       ? t("{base} accepts the stored token, but this command needs a personal sign-in: {login}", values)
       : t("{base} accepts the token in RESLOPE_TOKEN, but this command needs a personal sign-in. Unset RESLOPE_TOKEN and run {login}", values) };
+    if (code === NOT_ADMITTED) return { code, notice: notAdmitted() };
     return { code, notice: stored
       ? t("{base} does not accept the stored token and answers as to a visitor. Sign in again: {login}", values)
       : t("{base} does not accept the token in RESLOPE_TOKEN and answers as to a visitor. Replace RESLOPE_TOKEN or unset it.", values) };
@@ -371,7 +372,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     }
     if (denied && used?.anonymous && code !== "account_required") message += "\n" + refusedWithout(used);
     // With a token that has ended, no other command would help first.
-    if (exit === EXIT.signIn && (next === undefined || token?.code)) next = signIn();
+    if (exit === EXIT.signIn && (next === undefined || token?.code)) next = code === NOT_ADMITTED ? null : signIn();
     if (code === "usage") next ??= named().help;
     const look = next === undefined ? lookAfter(error) : undefined;
     if (look || next && [EXIT.failed, EXIT.changed].includes(exit as 1) && (opened.token || opened.proof)) {
@@ -428,7 +429,7 @@ function identity(session: Session) {
       const { account, base: flag } = program.opts();
       const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await ask(c);
       const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
-      const { result: { email, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone })));
+      const { result: { email, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone, end: token => make(c.baseUrl, token).endToken() })));
       if (gone.length) err("The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
       const earlierSignIn = earlier ? await stillWorks(c.baseUrl, earlier, connection) : undefined;
       if (earlierSignIn) err(t(earlierSignIn.confirmed ? "The earlier sign-in of this connection still works on the server, because another machine may use a copy of it. If none does, end it: {how}"
@@ -461,7 +462,7 @@ function identity(session: Session) {
         try { return tokenPowers(await make(baseUrl, token).me()); }
         catch (error) {
           if (!(error instanceof ApiError && error.status === 401)) throw error;
-          if (error.code?.startsWith("token_")) await dropPowers(id, token).catch(() => {});
+          if (tokenEnded(error)) await dropPowers(id, token).catch(() => {});
           return null;
         }
       }
@@ -485,6 +486,7 @@ function identity(session: Session) {
       function standing() {
         if (user) return "signed in as " + oneLine(user.email ?? user.id);
         if (operator) return "operator credential: connected, but no personal account or folder library";
+        if (refused === NOT_ADMITTED) return notAdmitted();
         if (refused && (process.env.RESLOPE_TOKEN || refused !== "token_unknown")) {
           const why = { token_revoked: "was revoked", token_expired: "has expired", token_unknown: "is not known to this server" }[refused] ?? "is not accepted by this server";
           return process.env.RESLOPE_TOKEN ? `the token in RESLOPE_TOKEN ${why}: replace it or unset RESLOPE_TOKEN` : `the stored token ${why}: run \`reslope login\` again`;
@@ -608,7 +610,7 @@ function publishing(s: Session) {
     .addHelpText("after", t("Tags, card and folder are checked first, and saved right after the content. If one of them is not saved, the exit code is 5 and the message has a command for each that finishes it. A repeated publication does not replace them: it says what is not as you asked."))
     .action(async (target: string, flags: PublicationFlags & FilingFlags) => {
       if (flags.official && flags.draft) usage("Draft and Official cannot be set together");
-      if (flags.visibility && flags.share) usage("--visibility changes main-link access. Create an independent link with reslope share after publishing.");
+      if (flags.visibility && flags.share) usage("--visibility changes main-link access. Create an independent link with reslope access links create after publishing.");
       const asked = await readFiling(target, flags), c = client(), opts = await options(flags), file = asked && await prepareFiling(s, c, asked, flags.operationKey);
       const result = target === "-" ? await publishHtml(c, await io.stdin(), { ...opts, onProgress: undefined }) : await publishPath(c, target, opts);
       const { site, siteUrl, readerUrl, route, share, shareError } = result;
@@ -670,7 +672,7 @@ function publishing(s: Session) {
     .action(async (slug: string, path: string | undefined, flags: PublicationFlags) => {
       const { expectedVersion, visibility, title, operationKey, description, official } = flags;
       if (!path && flags.capabilities === undefined) {
-        if (visibility) usage("--visibility requires a replacement path. To change access alone, use reslope visibility <slug> <state>.");
+        if (visibility) usage("--visibility requires a replacement path. To change access alone, use reslope access <slug> <state>.");
         if ((!title?.trim() && description === undefined) || expectedVersion || official) usage("Without a path, supply --title and/or --description and omit --expected-version and --official");
         const c = client();
         const renamed = title?.trim() ? await c.rename(slug, title) : undefined;

@@ -40,3 +40,5 @@ declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
 /** How the clock and Android's buttons are drawn now. */
 declare const bars: { clock?: string; buttons?: string };
+/** What each button that marks a finger on it was given last, by its name. */
+declare const pressables: Record<string, { onPressIn: () => void; onPress: () => void }>;

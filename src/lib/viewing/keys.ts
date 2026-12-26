@@ -14,6 +14,8 @@ export interface PreviewGrant {
   versionId: string;
   readerBinding?: string;
   publicReader?: true;
+  /** Asked for by an app, which has its own controls and may put a page of its own around this one. */
+  forApp?: true;
   shareId: string | null;
   userId: string | null;
   anonOwnerHash: string | null;
