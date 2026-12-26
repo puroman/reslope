@@ -9,7 +9,7 @@ import type { ConnectorKey, ReslopeClient } from "./client.js";
 import { DATA_BATCH_MAX_BYTES, DATA_BATCH_MAX_WRITES, dataBatchWrites, type DataDocument, type DataMutation, type DataWriteRequest, MAX_DOCUMENT_BYTES, RESERVATION } from "./data-contract.js";
 import { dataObject, parseJson } from "./data-import.js";
 import { jsonText, oneLine, t } from "./i18n.js";
-import { answer, CliError, EXIT, input, usage } from "./outcome.js";
+import { answer, CliError, EXIT, NO_DATA_WRITE, input, usage } from "./outcome.js";
 import { distinct } from "./sign-ins.js";
 
 type Flags = { versionId?: string; operationKey?: string };
@@ -125,7 +125,7 @@ export function dataWriting(session: Session) {
           : t("{path} changed meanwhile: the command was for version {before}, and now it has version {version}.", { path: single.path, before: single.if_version ?? "-", version }));
       if (reason === "if_version is required for existing documents.") throw changed(single ? t("There is a document at {path} already.", { path: single.path }) : t("There is a document already where an entry without if_version creates one."));
       // It checks this once more after saving, so a refusal does not prove that nothing happened.
-      if (reason === "Data write is not allowed.") throw new CliError(noted(t("The server does not let you write there. The rules of the artifact may not allow it, an administrator may have taken the artifact down, or this sign-in may only read. An operator token cannot write shared data at all.")),
+      if (reason === NO_DATA_WRITE) throw new CliError(noted(t("The server does not let you write there. The rules of the artifact may not allow it, an administrator may have taken the artifact down, or this sign-in may only read. An operator token cannot write shared data at all.")),
         EXIT.failed, { cause: error, code: "forbidden", denied: true, next: look });
       throw error;
     });

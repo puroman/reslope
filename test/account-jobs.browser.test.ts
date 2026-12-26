@@ -11,7 +11,7 @@ const row = '[data-job-id="ver_one"]';
 
 describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
   let screen: Awaited<ReturnType<typeof openScreen>>, page: Page;
-  let account: string | null, status: string, claimed: boolean;
+  let account: string | null, status: string, claimed: boolean, tokens: object[];
   const api = recordedApi(call => {
     const job = {
       versionId: "ver_one", status, title: "Research notes", stage: status, attempts: 1,
@@ -26,12 +26,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     if (call.path === "/api/v1/auth/me") return [200, { user: account ? { id: account } : null }];
     if (call.path === "/api/v1/me/sharing/scopes") return [200, { enabled: false }];
     if (call.path === "/api/v1/me/sharing/summary") return [200, { sharedFolders: [], allShared: false }];
-    if (call.path === "/api/v1/me/tokens") return [200, { tokens: [] }];
+    if (call.path === "/api/v1/me/tokens") return [200, { tokens }];
     if (call.path === "/api/v1/me/connections") return [200, { connections: [] }];
     if (call.path === "/api/v1/me/folders") return [200, { folders: [] }];
     if (call.path === "/api/v1/tenants") return [200, { tenants: [] }];
     return [200, { hasUnread: false }];
-  }, () => { account = "sam"; status = "processing"; claimed = false; });
+  }, () => { account = "sam"; status = "processing"; claimed = false; tokens = []; });
 
   beforeAll(async () => { screen = await openScreen("test/fixtures/account-jobs.tsx", api.handle); }, 60000);
   afterAll(() => screen?.close());
@@ -64,6 +64,21 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     await page.reload();
     await page.waitForSelector("#apps");
     expect(await page.$("[data-notice=welcome]")).toBeNull();
+  });
+
+  it.each([[320, 16, true], [320, 32, false], [402, 32, false], [1280, 32, true]])("keeps the name of a token readable at %i px with a font of %i px", async (width, fontSize, beside) => {
+    tokens = [{ id: "laptop", name: "Command line on my laptop", createdAt: 1000, lastUsedAt: null, access: "full" }];
+    await page.setViewport({ width, height: 800, hasTouch: width < 500, isMobile: width < 500 });
+    await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
+    await open();
+    await page.waitForSelector('[aria-label="Revoke “Command line on my laptop”"]');
+    const [title, revoke] = await page.$eval("#apps .ds-row", row => [".ds-row-title", "button"].map(part => {
+      const { left, right, top, bottom } = row.querySelector(part)!.getBoundingClientRect(); return { left, right, top, bottom };
+    }));
+    expect([revoke.left > title.right, revoke.top > title.bottom]).toEqual([beside, !beside]);
+    const lines = await page.$eval("#apps .ds-row-title", node => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size; });
+    expect(lines).toBeLessThanOrEqual(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 
   it("shows the current task and recovery links beside the upload", async () => {
