@@ -3,7 +3,7 @@ import type { Locale, Translator } from "@reslope/contracts/i18n";
 import type { Draft } from "./core/drafts";
 import { pinOf } from "./core/overview";
 import { relTime } from "../rel-time";
-import { commentTextParts } from "./format";
+import { commentTextParts } from "./core/format";
 
 export function commentQuote(text: string, length = 30) {
   const line = text.trim().replace(/\s+/g, " ");

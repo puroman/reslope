@@ -58,8 +58,8 @@ const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
   keyboard[name] = event => { for (const each of all) each(event); };
   return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
 } };
-/** How large each view is that asks. */
-globalThis.viewSize = { width: 400, height: 800 };
+/** Where each view is that asks, and how large. */
+globalThis.viewSize = { x: 0, y: 0, width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
     children, and then the gesture does not come from inside them. */
 const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
@@ -229,7 +229,7 @@ mock.module("@expo/ui/swift-ui", () => ({
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
-    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "multilineTextAlignment", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
+    "ignoreSafeArea", "lineLimit", "menuOrder", "menuStyle", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "multilineTextAlignment", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
     .concat([["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],

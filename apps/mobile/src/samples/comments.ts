@@ -1,0 +1,82 @@
+import type { CommentAnchor, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentServer } from "@/data";
+
+const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
+const me = "alex", scope = { siteId: "report", versionId: "v4", entry: { kind: "main" } } as const;
+
+type Said = [author: string, age: number, text: string];
+interface Sample { id: string; also?: Partial<CommentMessage>; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[]; /** What comes only on demand. */ rest?: Said[] }
+/** Those of the prototype's report. */
+const samples: Sample[] = [
+  { id: "vienna", spot: "Central Europe", unread: true, said: [["Sam Okafor", 25 * minute, "@Alex does this include the Vienna office?"]] },
+  { id: "split", spot: "Net revenue closed at $4.82M", unread: true, said: [
+    ["Priya Nair", 2 * hour, "Can we split expansion from new business here? The board will ask which one moved."],
+    ["You", hour, "Yes. I will put both numbers in this line."],
+    ["Priya Nair", 40 * minute, "@Alex thanks. Rounded to one decimal is enough."],
+  ] },
+  { id: "board", said: [["Jonas Weber", day, "Can this go to the board on Friday? If so, let’s settle the open numbers first."]] },
+  { id: "cycle", spot: "41 days", said: [["Mei Tanaka", day + hour, "The approval step alone is nine of these days."], ["Jonas Weber", day + minute, "I can show that as its own bar."]] },
+  { id: "title", spot: "Monthly revenue, thousand dollars", resolved: ["You", 2 * day], said: [["Lena Fischer", 3 * day, "Say the currency in the title, not on every bar."], ["You", 2 * day, "Done in version 3."]] },
+  { id: "plan", spot: "9% above plan", resolved: ["Priya Nair", 5 * day], said: [["Priya Nair", 6 * day, "Which plan is this, the one from March?"], ["You", 5 * day, "Yes, the approved one from March."]] },
+];
+
+const sentence = "The totals in this table and the ones on the first page are not the same, and I cannot tell which of them the board has seen. ";
+/** Not in the prototype: what is longer than its place, and what a comment can be besides a text. */
+const long: Sample[] = [
+  { id: "long", spot: "Revenue by region, by product and by the month in which the work was delivered to the customer", unread: true, said: [["Maximiliane-Charlotte von Hohenberg-Wittelsbach", minute, sentence.repeat(8)], ["You", minute, "The rule is in [the handbook](https://handbook.example.test/totals), and `total(q3)` follows it."],
+    ["Sam Okafor", minute, "Is it https://handbook.example.test/totals or https://hаndbook.example.test/totals? The second one has another а in it."]], rest: [["Priya Nair", minute, "The first one."]] },
+  { id: "word", said: [["Sam Okafor", hour, "https://team.example.test/" + "revenue-by-region-".repeat(12)]] },
+  { id: "marks", said: [["Priya Nair", 40 * day, "@Alex see [the plan](https://team.example.test/plan) and run `total(q3)` again."]] },
+  { id: "picture", spot: "41 days", said: [["Mei Tanaka", day, ""]], also: { attachments: [{ id: "a", name: "chart.png", mimeType: "image/png", byteSize: 1, width: 1, height: 1 }] } },
+  { id: "deleted", said: [["Jonas Weber", 2 * day, ""], ["Mei Tanaka", day, "I still agree with this."]], also: { content: { state: "deleted", deletedAt: 1, deletedBy: "jonas-weber" } } },
+  { id: "own", said: [["You", 3 * day, "I have asked for the numbers of May."]], also: { authorDisplayName: "Alexandra-Magdalena Morgan-Featherstonehaugh" } },
+];
+
+const idOf = (name: string) => name === "You" ? me : name.toLowerCase().replace(" ", "-");
+const nameOf = (name: string) => name === "You" ? "Alex Morgan" : name;
+
+const messages = (id: string, said: Said[], first = 0) => said.map(([author, age, body], at): CommentMessage => ({
+  id: `${id}-${first + at}`, threadId: id, isRoot: first + at === 0, revision: 1, createdAt: Date.now() - age, editedAt: null, authorUserId: idOf(author), authorDisplayName: nameOf(author),
+  content: { state: "visible", body, format: "lightweight", mentions: body.startsWith("@Alex") ? [{ userId: me, label: "Alex", start: 0, end: 5 }] : [] },
+}));
+
+function thread({ id, spot, resolved, said, also, rest }: Sample): CommentThreadDetail {
+  const now = Date.now(), createdAt = now - said[0]![1], base = { schemaVersion: 1, filePath: "index.html" } as const;
+  const anchor: CommentAnchor = spot ? { ...base, kind: "html", selector: "p", quote: { exact: spot }, viewport: { width: 390, height: 844 } } : { ...base, kind: "document" };
+  const items = messages(id, said).map((message, at) => at ? message : { ...message, ...also });
+  return {
+    space: { ...scope, id: "main", createdAt },
+    thread: {
+      id, revision: 1, createdAt, spaceId: "main", createdBy: idOf(said[0]![0]), updatedAt: items.at(-1)!.createdAt, anchor,
+      context: { schemaVersion: 1, excerpt: spot ?? null, originalFilePath: null, rendition: null, assetIds: [] },
+      resolution: resolved ? { status: "resolved", resolvedBy: idOf(resolved[0]), resolvedByDisplayName: nameOf(resolved[0]), resolvedAt: now - resolved[1] } : { status: "open" },
+    },
+    messages: { items, nextCursor: rest ? id : null }, permissions: { canReply: true, canResolve: true, canReopen: true, messages: {} },
+  };
+}
+
+/** Answers from memory: with the comments of the prototype, with none or with long ones. */
+export function sampleComments(which: "report" | "none" | "long" = "report"): CommentServer {
+  const those = { report: samples, none: [], long }[which], threads = those.map(thread), read = new Set<string>();
+  const fresh = those.filter(({ unread }) => unread).map(({ id, said }) => ({ id: `${id}-${said.length - 1}`, threadId: id, createdAt: Date.now() - said.at(-1)![1] }));
+  const left = () => ({ initialized: true, since: Date.now() - day, snapshotAt: Date.now(), hasMore: false, messages: fresh.filter(({ id }) => !read.has(id)) });
+  const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
+  return {
+    who: async () => ({ siteId: scope.siteId, userId: me }),
+    access: async () => ({
+      canRead: true, canCreate: true, canReply: true, canAggregate: false, canManageSettings: false, canModerate: false, canResolveAny: true,
+      userId: me, isAuthenticated: true, needsLogin: false, canReadVersions: true,
+    }),
+    list: async ({ query }) => ({ items: all(query.status), nextCursor: null, total: all(query.status).length, counts: { open: all("open").length, resolved: all("resolved").length } }),
+    thread: async id => threads.find(each => each.thread.id === id)!,
+    async replies(id) {
+      const { said, rest = [] } = those.find(each => each.id === id)!;
+      return { items: messages(id, rest, said.length), nextCursor: null, permissions: {} };
+    },
+    unread: async () => left(),
+    async markRead(_scope, _userId, { messageIds = [] }) {
+      messageIds.forEach(id => read.add(id));
+      return left();
+    },
+  };
+}

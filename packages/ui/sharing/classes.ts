@@ -10,9 +10,6 @@ export const fieldset = cn(stack, "m-0 border-0 p-0");
 export const small = cn(smallText, "text-(--color-text-secondary)");
 export const hint = cn(small, "m-0");
 
-/** Over the text of a dialog, a menu is not see-through. */
-export const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
-
 /** The heading of a <details>. A chevron inside turns when it opens. */
 export const disclosure = cn(focusRing,
   "flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg sm:min-h-8 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden",
