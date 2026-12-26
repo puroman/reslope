@@ -1,7 +1,7 @@
-import { Button, Host, HStack, Image, Menu, Overlay, Text } from "@expo/ui/swift-ui";
+import { Button, Host, HStack, Image, Menu, Overlay, Spacer, Text } from "@expo/ui/swift-ui";
 import { accessibilityHidden, accessibilityLabel, background, buttonStyle, contentShape, font, foregroundStyle, frame, glassEffect, menuOrder, offset, shapes } from "@expo/ui/swift-ui/modifiers";
-import type { ComponentProps } from "react";
-import { Platform } from "react-native";
+import type { ComponentProps, ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { useColors } from "@/theme";
 import { icons, type IconName } from "./icons";
 import { MenuItems, type MenuGroup } from "./menu";
@@ -72,7 +72,25 @@ export function Floating({ actions, page }: FloatingProps) {
   );
 }
 
-/** What a round button looks like. `Round` makes it one. */
-export const Face = ({ icon, page }: { icon: IconName; page?: PageBehind }) => (
-  <Host colorScheme={page} style={{ width: 44, height: 44 }}><HStack modifiers={useSurface(page)}>{symbolOf(icon, frame({ width: 44, height: 44 }))}</HStack></Host>
-);
+/** The capsule alone, as wide as what lies on it. That takes the touches: `Round` makes buttons of it. */
+export function Capsule({ page, children }: { page?: PageBehind; children: ReactNode }) {
+  const surface = useSurface(page);
+  return (
+    <View>
+      <Host colorScheme={page} pointerEvents="none" style={StyleSheet.absoluteFill}><HStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity }), ...surface]}><Spacer /></HStack></Host>
+      {children}
+    </View>
+  );
+}
+
+/** The icon of a round button on a `Capsule`. */
+export function CapsuleIcon({ icon, page }: { icon: IconName; page?: PageBehind }) {
+  const colors = useColors();
+  return <Host colorScheme={page} style={{ width: 44, height: 44 }}><HStack modifiers={glass ? [] : [foregroundStyle(colors.foreground)]}>{symbolOf(icon, frame({ width: 44, height: 44 }))}</HStack></Host>;
+}
+
+/** The color of a text of React Native on a `Capsule`. Glass follows the page behind it. */
+export const useCapsuleInk = (page?: PageBehind) => {
+  const { foreground } = useColors();
+  return glass && page ? page === "dark" ? "#ffffff" : "#000000" : foreground;
+};

@@ -4,7 +4,7 @@ import { ensureAnonId } from "@/lib/anon";
 import { errorResponse, json, parseExpectedVersion, readBodyWithinUploadLimit, versionConflictResponse } from "@/lib/api-http";
 import { publicationDataGuidance } from "@/lib/application/publication-data-hints";
 import { auditRequestMeta } from "@/lib/audit";
-import { requirePermission } from "@/lib/authz";
+import { requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { withPublishOperation } from "@/lib/publish-operation";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { assertMutationOrigin } from "@/lib/request-auth";
@@ -56,7 +56,7 @@ async function saveEdit(request: Request, slug: string): Promise<Response> {
   const view = await getSiteView(slug);
   if (!view) return json({ error: "site not found" }, 404);
   const { anonId, cookie } = ensureAnonId(request);
-  const { actor } = await requirePermission(request, view.site, "site.content.edit");
+  const { actor } = await requireVisiblePermission(request, view.site, "site.content.edit");
   // Only a cookie travels without the caller's intent. A token or bearer header needs no matching origin.
   await assertMutationOrigin(request, view.site);
 

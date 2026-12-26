@@ -86,12 +86,14 @@ it("opts this browser out for 400 days without contacting the provider", async (
   mountAt("/work");
   const network = vi.fn();
   vi.stubGlobal("fetch", network);
-  async function preference(cookie?: string) {
-    const request = new Request(origin + "/work/api/v1/auth/me");
+  async function preference(cookie?: string, authorization?: string) {
+    const request = new Request(origin + "/work/api/v1/auth/me", { headers: { ...(authorization && { authorization }) } });
     if (cookie !== undefined) request.headers.set("cookie", cookie);
     return (await (await whoAmI(request)).json()).autoLogin;
   }
   expect(await preference()).toBe(true);
+  expect(await preference(undefined, "Bearer unknown")).not.toBe(true);
+  expect(await preference(undefined, "Basic " + btoa("office:door"))).toBe(true);
   const response = await logout(signOutRequest());
   const optOut = response.headers.getSetCookie().find(line => line.startsWith(current.optOut + "="))!;
   expect(optOut).toContain("Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000; Secure");

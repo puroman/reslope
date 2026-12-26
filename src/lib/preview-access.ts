@@ -34,6 +34,7 @@ export interface PreviewAccess {
   /** Null when the version is open to everyone, so its files keep addresses that caches can share. */
   key: string | null;
   readerBinding?: string;
+  forApp?: true;
   sessionId?: string;
   thumbnailRenderer?: true;
 }
@@ -104,18 +105,18 @@ async function stillOpens(request: Request, site: Site, grant: PreviewGrant): Pr
 async function reopen(request: Request, site: Site, key: string, sameSession: boolean): Promise<PreviewAccess | null> {
   const grant = await readScopedPreviewKey(key, site);
   if (!grant) return null;
-  const { versionId, readerBinding, sessionId } = grant, asked = new URL(request.url).searchParams.get("v");
+  const { versionId, readerBinding, forApp, sessionId } = grant, asked = new URL(request.url).searchParams.get("v");
   if ((asked && asked !== versionId) || (await getVersion(versionId))?.siteId !== site.id) return null;
   if (sameSession) {
     const session = await resolveSession(request);
     if (!session || session.id !== sessionId || session.userId !== grant.userId) return null;
   }
   if (grant.renderer) return !sameSession && await thumbnailCaptureCurrent(site, versionId) ? { versionId, key, readerBinding, thumbnailRenderer: true } : null;
-  return await stillOpens(request, site, grant) ? { versionId, key, readerBinding, sessionId } : null;
+  return await stillOpens(request, site, grant) ? { versionId, key, readerBinding, forApp, sessionId } : null;
 }
 
 /** With a key, checks that it still opens. Without one, decides from the request and issues a key if the files need it. */
-export async function authorizePreview(request: Request, stored: Site, key: string | null, sameSession = false, readerBinding?: string): Promise<PreviewAccess | null> {
+export async function authorizePreview(request: Request, stored: Site, key: string | null, sameSession = false, readerBinding?: string, forApp?: true): Promise<PreviewAccess | null> {
   if (stored.deletedAt || !await tenantActive(stored.tenantId)) return null;
   if (key) return reopen(request, stored, key, sameSession);
 
@@ -127,7 +128,7 @@ export async function authorizePreview(request: Request, stored: Site, key: stri
   const receipt = direct || shareTokenFromRequest(request) ? null : await sessionReceiptShare(site, versionId, session);
   if (!direct && !receipt) return null;
 
-  const nobody = { versionId, readerBinding, shareId: null, userId: null, anonOwnerHash: null, fingerprint: "" };
+  const nobody = { versionId, readerBinding, forApp, shareId: null, userId: null, anonOwnerHash: null, fingerprint: "" };
   if (!version.packageMeta && !link && versionId === site.currentVersionId && await openToAll(site) && await publicationPolicy.allowsVersion(site, versionId)) {
     return { versionId, readerBinding, key: readerBinding ? await mintScopedPreviewKey(site, { ...nobody, publicReader: true }) : null };
   }

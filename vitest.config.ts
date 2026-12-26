@@ -22,6 +22,8 @@ export default defineConfig({
     maxWorkers: 1,
     sequence: { concurrent: false },
     testTimeout: 60_000,
+    // Tests write to the console directly. Otherwise a line in the last moment of a file can fail a run in which every test passed.
+    disableConsoleIntercept: true,
   },
   resolve: {
     alias: {

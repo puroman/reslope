@@ -1,9 +1,7 @@
 import { readAddress, type Answer } from "@reslope/connections/check";
 import { fetch } from "expo/fetch";
+import { readBytes, type Send } from "@/answer";
 import { allowsHttp } from "@/settings";
-
-/** Like `fetch`, but it takes no `Request`. */
-export type Send = (address: string | URL, init?: RequestInit) => Promise<Response>;
 
 /**
  * The only way out of the app: a `fetch` for one server. It sends no cookies, follows no redirect and refuses every
@@ -37,22 +35,4 @@ export async function ask(server: string, address: string, { time = 10_000, size
     // Ends what is still coming in.
     stop.abort();
   }
-}
-
-/** The whole answer, or `undefined` as soon as it is longer than that. */
-export async function readBytes({ body }: Pick<Response, "body">, size: number) {
-  const reader = body?.getReader(), parts: Uint8Array[] = [];
-  let length = 0;
-  for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
-    length += part.value.byteLength;
-    if (length > size) return;
-    parts.push(part.value);
-  }
-  const bytes = new Uint8Array(length);
-  let at = 0;
-  for (const part of parts) {
-    bytes.set(part, at);
-    at += part.byteLength;
-  }
-  return bytes;
 }

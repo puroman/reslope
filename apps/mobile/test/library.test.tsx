@@ -10,7 +10,7 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { loadCover, openArtifact, previewAddress, readArtifacts, readFolders, setPinned } from "../src/artifacts.ts";
+import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { DataProvider, type Data } from "../src/data.ts";
@@ -164,6 +164,55 @@ describe("the address of a preview", () => {
     const alex = await add("alex"), [before, went] = [new Map(phone.files), phone.went.length];
     await previewAddress(alex, "a", never, {});
     assert.deepEqual([phone.files, phone.went.length], [before, went]);
+  });
+});
+
+describe("what the server says beside the page of an artifact", () => {
+  /** Signing in goes on as before. */
+  const says = (value: unknown, status = 200) => {
+    const before = phone.fetch;
+    phone.fetch = async (address, init) => {
+      const url = new URL(address);
+      if (!url.pathname.startsWith("/api/v1/artifacts/")) return before(address, init);
+      asked.push({ path: url.pathname, url, headers: new Headers(init.headers), person: new Headers(init.headers).get("cookie")?.split("=")[1] });
+      return new Response(typeof value === "string" ? value : JSON.stringify(value), { status, headers: { "content-type": "application/json", "reslope-account": new Headers(init.headers).get("reslope-account") ?? "" } });
+    };
+  };
+  const version = { id: "v2", number: 2, current: true, official: false, createdAt: 5, actor: { name: "Mei Tanaka", own: false, avatar: "https://elsewhere.example.test/a.png" } };
+
+  it("is its versions, asked for as the account, with names that hide nothing", async () => {
+    const alex = await add("alex");
+    says({ versions: [version, { id: "v1", createdAt: 4, official: true, number: "1", current: "yes", actor: { name: "Mei\u202e\nTan", own: true } }], currentVersionId: "v2" });
+    assert.deepEqual(await readVersions(alex, "a b", never), { ok: true, versions: [
+      { id: "v2", number: 2, current: true, official: false, createdAt: 5, own: false, author: "Mei Tanaka" }, { id: "v1", current: false, official: true, createdAt: 4, own: true, author: "Mei Tan" },
+    ] });
+    const { url, person } = asked.at(-1)!;
+    assert.deepEqual([url.href, person], [`${team}/api/v1/artifacts/a%20b/versions?activity`, "alex"]);
+  });
+
+  it("is nothing that the app could stumble over", async () => {
+    const alex = await add("alex");
+    says({ versions: [null, 7, {}, { ...version, id: "../../me" }, { ...version, id: 5 }, { ...version, createdAt: "today" }, { ...version, actor: 3 }] });
+    assert.deepEqual(await readVersions(alex, "a", never), { ok: true, versions: [{ id: "v2", number: 2, current: true, official: false, createdAt: 5, own: false, author: undefined }] });
+    for (const wrong of ["no json", "null", {}, { versions: {} }]) {
+      says(wrong);
+      assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "problem" });
+    }
+    says({ versions: [version] }, 500);
+    assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "problem" });
+    phone.fetch = async () => { throw new Error("No route"); };
+    assert.deepEqual([await readVersions(alex, "a", never), await readAudience(alex, "a", never)], [{ ok: false, reason: "unreachable" }, undefined]);
+  });
+
+  it("is who can open it, and nothing if it says something else", async () => {
+    const alex = await add("alex"), details = { audience: "tenant", visibility: "private", pinned: false, tags: [], tagGroups: [], participants: [] };
+    const metadata = { slug: "a", title: "A", description: null, kind: "single", version: { id: "v2" }, details };
+    says(metadata);
+    assert.equal(await readAudience(alex, "a", never), "tenant");
+    for (const wrong of [{ ...metadata, details: { ...details, audience: "everybody" } }, { ...metadata, details: undefined }, {}]) {
+      says(wrong);
+      assert.equal(await readAudience(alex, "a", never), undefined);
+    }
   });
 });
 
@@ -332,7 +381,7 @@ describe("the page of a library", () => {
   let page = <Start />, world: Partial<Data> = {};
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -370,13 +419,13 @@ describe("the page of a library", () => {
     assert.deepEqual(went, []);
   });
 
-  it("opens a document in the browser", async () => {
+  it("opens a document like every other artifact", async () => {
     sites.alex = [site("a", { kind: "document" })];
     await add("alex");
     await draw();
-    phone.went.length = 0;
     await press("Title of a");
-    assert.deepEqual([went, phone.went], [[`${team}/s/a`], []]);
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"a","title":"Title of a"}}');
+    assert.deepEqual(went, []);
   });
 
   describe("the page of an artifact", () => {
@@ -481,10 +530,10 @@ describe("the page of a library", () => {
         return [...here, ...went, ...phone.went];
       };
       for (const nothing of [undefined, []]) assert.deepEqual(await opens(nothing), ["the app"]);
-      for (const name of ["db", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
-      // The browser gets the version that the server has, not the one that was on the card.
+      for (const name of ["db", "downloads", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
+      // The one on the card is gone, and the plain link opens the newest.
       refuses = { "a v3": 404 };
-      assert.deepEqual(await opens(["db"]), [`${team}/s/a?version=newest`, "back"]);
+      assert.deepEqual(await opens(["db"]), [`${team}/s/a`, "back"]);
     });
 
     it("goes to the browser only while it is in front, and otherwise when the person is back", async () => {

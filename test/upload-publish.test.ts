@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { limits } from "@/lib/config";
+import { UPLOAD_SESSION_TTL_MS } from "@/lib/upload-session";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { pickedFiles, pickedFolder, type Picked } from "@reslope/ui/upload/core/files";
 import { createUploads, type UploadBrowser } from "@reslope/ui/upload/core/publish";
@@ -27,6 +27,8 @@ const folder = (): Picked => pickedFolder(["index.html", "style.css", "logo.svg"
 const zipped = zipSync({ "index.html": Buffer.from("<h1>Hi</h1>") }) as Uint8Array<ArrayBuffer>;
 const archive = (body: string | Uint8Array<ArrayBuffer> = zipped) => pickedFiles([new File([body], "site.zip", { lastModified: 1 })]);
 const problem = (kind: UploadProblem["kind"]) => expect.objectContaining({ kind });
+/** The upload that the only saved entry names. */
+const opened = () => [...saved.values()][0].split(" ")[2];
 const big = () => page("large.html", "<title>Large</title>" + " ".repeat(21 * MiB));
 
 beforeEach(async () => {
@@ -69,6 +71,117 @@ describe("a publication whose outcome is unknown", () => {
     api.loseAnswer(isPost("/api/v1/artifacts"), 1);
     await uploads.publish({ content: page() }).catch(() => {});
     expect(await uploads.publish({ content: page() })).toMatchObject({ slug: expect.any(String), editToken: expect.any(String) });
+  });
+});
+
+describe("an app that was closed before the outcome was known", () => {
+  const PAGE = isPost("/api/v1/artifacts");
+  const lose = async (upload = { content: page() }, changes: Partial<UploadBrowser> = {}) => {
+    api.loseAnswer(isPost(/^\/api\/v1\/(artifacts|uploads\/[^/]+\/commit)$/));
+    await expect(screen(changes).publish(upload)).rejects.toEqual(problem("unknown"));
+  };
+
+  it.each([["a page", page], ["a large page", big], ["a folder", folder]])("finds the first publication of %s", async (_name, content) => {
+    await lose({ content: content() });
+    expect(await screen().publish({ content: content() })).toBeTruthy();
+    expect(await api.publishedTitles()).toHaveLength(1);
+    expect(saved.size).toBe(0);
+  });
+
+  it("forgets every clear answer, so the same page can be published twice on purpose", async () => {
+    await screen().publish({ content: page() });
+    expect(saved.size).toBe(0);
+    await screen().publish({ content: page() });
+    api.refuse(PAGE, 422);
+    await expect(screen().publish({ content: page() })).rejects.toEqual(problem("refused"));
+    expect(saved.size).toBe(0);
+    await screen().publish({ content: folder() });
+    await screen().publish({ content: folder() });
+    expect(await api.publishedTitles()).toEqual(["Report", "Report", "site", "site"]);
+  });
+
+  it.each([["another content", { content: page("report.html", "<title>Other</title>") }], ["another title", { content: page(), title: "Other" }]])("does not take %s for the lost page", async (_name, other) => {
+    await lose();
+    await screen().publish(other);
+    expect(await api.publishedTitles()).toEqual(["Report", "Other"]);
+  });
+
+  it("saves nothing that a person could read, and asks for nothing more", async () => {
+    await screen().publish({ content: page() }); // Gives the guest an identity.
+    api.log.length = 0;
+    await lose({ content: page("secret plan.html"), title: "Secret" } as { content: Picked });
+    expect(api.log.map(({ path }) => path)).toEqual(["/api/v1/artifacts"]);
+    await lose({ content: folder() });
+    const entries = [...saved].map(entry => entry.join(" "));
+    expect(entries).toEqual([expect.stringMatching(/^anonymous:[0-9a-f]{64} \d+ [\w-]+ $/), expect.stringMatching(/^anonymous:[0-9a-f]{64} \d+ [\w-]+ ver_\w+$/)]);
+  });
+
+  it("forgets the upload before the server does", async () => {
+    await lose();
+    const [[name, entry]] = saved, [until, key] = entry.split(" ");
+    expect(Number(until)).toBeLessThan(Date.now() + UPLOAD_SESSION_TTL_MS);
+    saved.set(name, `${Date.now() - 1} ${key} `);
+    await screen().publish({ content: page() });
+    expect(await api.publishedTitles()).toHaveLength(2);
+  });
+
+  it("sends a page as before where the browser has no digest or no storage", async () => {
+    for (const changes of [{ digest: async () => null }, { saved: { get: () => null, set() {}, delete() {} } }]) {
+      await lose({ content: page() }, changes);
+      expect(saved.size).toBe(0);
+      expect(await screen(changes).publish({ content: page() })).toMatchObject({ slug: expect.any(String) });
+    }
+  });
+
+  it("belongs to the person who sent it, also when that becomes known on the way", async () => {
+    let person: string | null | undefined = null;
+    const uploads = screen({ account: () => person }), sent = api.hold(PAGE), first = uploads.publish({ content: page() });
+    await sent.arrived;
+    expect([...saved.keys()]).toEqual([expect.stringMatching(/^anonymous:/)]);
+    person = "ann";
+    sent.release();
+    await first;
+    expect(saved.size).toBe(0);
+  });
+
+  it("is not remembered while the person is not known, but goes on in the open app", async () => {
+    let person: string | undefined;
+    const uploads = screen({ account: () => person });
+    api.loseAnswer(PAGE);
+    await expect(uploads.publish({ content: page() })).rejects.toEqual(problem("unknown"));
+    expect(saved.size).toBe(0);
+    person = "ann";
+    await uploads.publish({ content: page() });
+    expect(await api.publishedTitles()).toEqual(["Report"]);
+    expect(saved.size).toBe(0);
+  });
+
+  it("starts anew when a visitor whose cookies were cleared finds what the last one left", async () => {
+    await lose({ content: big() });
+    request = api.visitor();
+    expect(await screen().publish({ content: big() })).toMatchObject({ slug: expect.any(String) });
+    expect(await api.publishedTitles()).toHaveLength(2);
+    expect(saved.size).toBe(0);
+  });
+
+  it.each([["a page", page], ["a large page", big], ["a folder", folder], ["an archive", archive]])("keeps two people who send %s in one browser apart", async (_name, content) => {
+    const items = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); }, removeItem: (key: string) => { items.delete(key); } });
+    try {
+      const visitors = { ann: api.visitor(), bo: api.visitor() }, confirmPrevious = vi.fn(async () => true);
+      const open = (person: keyof typeof visitors) => createUploads({ ...uploadBrowser(visitors[person], "", () => person), wait: async () => {} }, translatorFor("en"));
+      const own = async () => { await api.publishedTitles(); return Number((await rbacQuery("SELECT COUNT(DISTINCT anon_owner_id) AS n FROM sites WHERE deleted_at IS NULL"))[0].n); };
+      api.loseAnswer(isPost(/^\/api\/v1\/(artifacts|uploads\/[^/]+\/commit)$/));
+      await expect(open("ann").publish({ content: content() })).rejects.toEqual(problem("unknown"));
+      const kept = [...items];
+      await open("bo").publish({ content: content() }, { confirmPrevious });
+      expect(await own()).toBe(2);
+      expect([...items]).toEqual(kept);
+      await open("ann").publish({ content: content() }, { confirmPrevious });
+      expect(await api.publishedTitles()).toHaveLength(2);
+      expect(items.size).toBe(0);
+      expect(confirmPrevious).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 
@@ -131,9 +244,17 @@ describe("an archive", () => {
   it("shows the earlier upload when it was submitted before the reload", async () => {
     api.loseAnswer(isPost(COMMIT));
     await expect(screen().publish({ content: archive() })).rejects.toEqual(problem("unknown"));
-    const [session] = saved.values();
+    const session = opened();
     expect(await screen().publish({ content: archive() })).toEqual({ job: session });
     expect(await api.publishedTitles()).toHaveLength(1);
+  });
+
+  it("is not sent again after a refusal, for example for want of space", async () => {
+    api.refuse(isPost(COMMIT), 403, { error: "Storage limit reached" });
+    await expect(screen().publish({ content: archive() })).rejects.toEqual(problem("refused"));
+    expect(await screen().publish({ content: archive() })).toEqual({ job: expect.any(String) });
+    expect(api.count(isPut(CHUNKS))).toBe(1);
+    expect(saved.size).toBe(0);
   });
 
   it("recognises contents and choices, not only names", async () => {
@@ -141,9 +262,6 @@ describe("an archive", () => {
     const uploads = screen();
     for (const upload of [{ content: archive("one") }, { content: archive("two") }, { content: archive("one"), draft: true }]) await uploads.publish(upload).catch(() => {});
     expect(new Set(saved.keys()).size).toBe(3);
-    const content = createHash("sha256").update("one").digest("hex");
-    const whole = createHash("sha256").update(JSON.stringify([3, [content]])).digest("hex");
-    expect([...saved.keys()][0]).toBe(`anonymous:${whole}:["",false,"site.zip"]`);
   });
 
   describe("without a digest", () => {
@@ -161,13 +279,13 @@ describe("an archive", () => {
       expect(await screen(plain).publish({ content: archive("two") })).toEqual({ job: expect.any(String) });
       expect(api.count(isPost("/api/v1/uploads"))).toBe(2);
     });
-    it.each([[true, 1], [false, 2], [null, 1]])("asks whether a submitted archive is the same one (%s)", async (answer, opened) => {
+    it.each([[true, 1], [false, 2], [null, 1]])("asks whether a submitted archive is the same one (%s)", async (answer, uploads) => {
       api.loseAnswer(isPost(COMMIT));
       await screen(plain).publish({ content: archive() }).catch(() => {});
-      const [earlier] = saved.values();
+      const earlier = opened();
       const result = await screen(plain).publish({ content: archive() }, { confirmPrevious: async () => answer });
       expect(result).toEqual(answer === null ? null : { job: answer ? earlier : expect.not.stringMatching(earlier) });
-      expect(api.count(isPost("/api/v1/uploads"))).toBe(opened);
+      expect(api.count(isPost("/api/v1/uploads"))).toBe(uploads);
       expect(saved.size).toBe(answer === null ? 1 : 0);
     });
   });

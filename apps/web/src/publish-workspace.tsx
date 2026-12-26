@@ -109,7 +109,8 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const closeRail = () => rail.setMobileRailOpen(false);
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
-  const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} renderJob={versionId =>
+  const person = account.loading || account.error ? undefined : !account.user || account.user.guest ? null : account.user.id;
+  const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} account={person} renderJob={versionId =>
     <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}     side={<FeedFilters listing={navigationListing} visitor={isVisitor(navigationListing)} createLocalFolder={anonymous ? localFolders.create : undefined} recent={recent} close={closeRail}
       search={(listing || recent) && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
       change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>
