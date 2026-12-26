@@ -538,7 +538,7 @@ while preserving reads. Respect older discussions' visibility and version bounda
 ### Independent review links
 
 Only create a separate `/v/<token>` entrance on request, for example for a customer review, password, deadline
-or isolated discussion. MCP `reslope_share` and CLI `share` create one. The compatibility publish option `share`
+or isolated discussion. MCP `reslope_share` and CLI `access links create` create one. The compatibility publish option `share`
 (CLI `--share`) does this too. `share:"public"` opens a separate entrance without making the main artifact
 publicly searchable.
 
@@ -547,7 +547,7 @@ publicly searchable.
 - `view` is the default. `comment` allows signed-in participation in that link's discussion. `edit` requires
   sign-in and grants content edits only. A null or omitted version follows latest. A pinned link cannot grant
   editing.
-- GET the same endpoint to list links. Use `reslope_revoke_share`, CLI `revoke-share` or DELETE
+- GET the same endpoint to list links. Use `reslope_revoke_share`, CLI `access links revoke` or DELETE
   `/api/v1/artifacts/<slug>/shares/<shareId>` to revoke one. Neither replacement nor switching the main URL to private
   revokes old links. To stop external sharing, make the main URL private and revoke the applicable links too.
   Review named memberships independently.

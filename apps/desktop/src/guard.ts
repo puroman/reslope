@@ -33,8 +33,8 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   session.setPermissionCheckHandler((contents, permission, _origin, { isMainFrame }) => allowed(contents, permission, isMainFrame));
 }
 
-export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void, move: (artifact: string) => void) {
-  // Pages can open windows by themselves, so one click, Enter or Space opens at most one address in the browser.
+export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void, move: (artifact: string) => void, openHere: (address: string) => Promise<boolean>) {
+  // Pages can open windows by themselves, so one click, Enter or Space opens at most one address.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
   const press = (_event: unknown, input: Parameters<typeof isPress>[0]) => { if (isPress(input)) pressed = performance.now(); };
@@ -45,20 +45,27 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     pressed = -Infinity;
     return true;
   }
-  function leave(address: string) {
-    if (opensInBrowser(address, server.origin) && spendPress()) void shell.openExternal(address);
+  /** An artifact of another server in the list opens in the app, and any other address in the browser. */
+  async function leave(address: string) {
+    // The reader asks before an artifact opens another page of its own server.
+    if (!/^https?:/i.test(address) || destination(address, server) || !spendPress()) return;
+    // Without the list of servers the browser opens it.
+    if (!await openHere(address).catch(() => false) && opensInBrowser(address, server.origin)) await shell.openExternal(address);
   }
   /** An upload can ask for a window right after a press in the interface. A pressed link has the focus, so that link has to lead to the address. */
   async function openPressed(address: string) {
     const link = await contents.mainFrame.executeJavaScript(`document.activeElement?.closest("a")?.href`).catch(() => null);
-    if (link === address) await shell.openExternal(address);
+    if (link !== address) return;
+    // The app has no tabs.
+    if (destination(address, server) === "page") contents.loadURL(address).catch(() => {});
+    else await shell.openExternal(address);
   }
 
   contents.setWindowOpenHandler(({ url }) => {
     const to = destination(url, server);
     // Electron does not say which frame asks. The press was in the frame that has the focus.
-    if (!to || contents.focusedFrame !== contents.mainFrame) leave(url);
-    else if ((to === "sign-in" || to === "browser") && spendPress()) {
+    if (!to || contents.focusedFrame !== contents.mainFrame) void leave(url);
+    else if (to !== "switch-account" && to !== "move" && spendPress()) {
       if (to === "sign-in") signIn();
       else void openPressed(url);
     }
@@ -76,7 +83,7 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
       if (to === "move") move(movedArtifact(event.url)!);
       else switchAccount();
     }
-    else leave(event.url);
+    else void leave(event.url);
   });
   // The server can also send a frame elsewhere. Such an address may belong to this session, so it is not passed on.
   contents.on("will-redirect", event => {

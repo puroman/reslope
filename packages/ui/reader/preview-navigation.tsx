@@ -3,6 +3,7 @@ import { externalDestination, platformDestination } from "@reslope/contracts/pre
 import ConfirmDialog from "../confirm-dialog";
 import { useUi } from "../runtime";
 import { useFrameMessage } from "./frame-message";
+import { newTabs } from "./new-tabs";
 import { prepareViewerNavigation } from "./viewer-return";
 
 type Destination = { external: true; url: string } | { external: false; path: string; newTab: boolean };
@@ -20,7 +21,7 @@ export default function PreviewNavigation({ frameRef }: { frameRef: RefObject<HT
     const path = data.type === "artifact:platform-navigation" && platformDestination(data.path);
     // The question on screen stays the one being answered.
     if (url) setDestination(current => current ?? { external: true, url });
-    if (path) setDestination(current => current ?? { external: false, path, newTab: data.newTab === true });
+    if (path) setDestination(current => current ?? { external: false, path, newTab: newTabs && data.newTab === true });
   });
   if (!destination) return null;
   const close = () => setDestination(undefined);

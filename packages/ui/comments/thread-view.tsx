@@ -145,7 +145,7 @@ export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, on
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>
     <span className={cn("thread-count min-w-0 flex-1 truncate px-1 whitespace-nowrap max-sm:invisible max-sm:w-0 max-sm:px-0 tabular-nums", quietText)}>{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
-    {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" className="pointer-coarse:min-w-11" aria-disabled={busy || undefined}
+    {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" className="pointer-coarse:min-w-[44px]" aria-disabled={busy || undefined}
       title={resolved ? t("Reopen") : `${t("Resolve and open the next comment")} (E)`} onClick={() => { if (!busy) onToggleResolved(); }}>
       {resolved ? <RotateCcw /> : <Check />}<span className="@max-[18rem]:sr-only">{t(resolved ? "Reopen" : "Resolve")}</span>
     </Button>}

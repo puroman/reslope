@@ -197,6 +197,8 @@ describe("Opening the package link", () => {
     }
     expect((await servePreviewFile(slug, PACKAGE_ORIGINAL.split("/"))).status).toBe(404);
     expect((await servePreviewFile(slug, ["missing"])).status).toBe(404);
+    const lost = await servePreviewFile(slug, ["coast", "<i>.html"], { root, navigation: true });
+    expect([lost.status, lost.headers["content-type"], String(lost.body).includes("no page coast/&lt;i&gt;.html"), String(lost.body).includes(`<a href="${root}">`)]).toEqual([404, "text/html; charset=utf-8", true, true]);
     expect((await servePreviewFile(slug, ["coast", "index.html"], { root: "/", download: true })).status).toBe(403);
   });
 

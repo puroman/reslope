@@ -377,12 +377,77 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     works = true;
     own = "anyone";
     await page.locator(".inline-upload-feedback .ds-banner button").click();
-    await asks("Who can open it has changed. Anyone with the link will be able to open it.");
+    await asks("Anyone with the link will be able to open it.");
+    expect(await page.$eval('[role="dialog"] h2', title => title.textContent)).toBe("Who can open it has changed");
     expect(await page.$(".inline-upload-feedback")).toBeNull();
     expect(await page.$eval('[role="dialog"]', dialog => dialog.contains(document.activeElement))).toBe(true);
     await page.locator(upload).click();
     await published();
     expect(agreed).toEqual(["a:private", "a:private", "a:anyone"]);
+  });
+
+  describe("when the access changes while the question is open", () => {
+    const upload = '[role="dialog"][data-open] .ds-dialog-foot button:last-child', status = '[role="dialog"][data-open] [role=status]';
+    let own: string, known: boolean, agreed: (string | null)[];
+    beforeEach(async () => {
+      [own, known, agreed] = ["private", true, []];
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      await page.setRequestInterception(true);
+      page.on("request", request => {
+        const url = new URL(request.url()), answer = (status: number, body: unknown) => void request.respond({ status, contentType: "application/json", body: JSON.stringify(body) });
+        if (request.method() === "POST" && url.pathname === "/api/v1/artifacts") {
+          agreed.push(url.searchParams.get("expected_access"));
+          if (agreed.at(-1) === `a:${own}`) answer(201, { slug: "who", versionId: "one" });
+          else answer(409, { code: "access_changed", error: "Changed" });
+        } else if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
+        else answer(known ? 200 : 500, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
+          : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] });
+      });
+      await page.goto(origin + "/?account=ann");
+    });
+    const says = (text: string) => page.waitForFunction((place, wanted) => document.querySelector(place)?.textContent === wanted, {}, status, text);
+
+    it("does not take the second press of a double tap for a yes", async () => {
+      await pick(() => page.click(".home-upload-trigger"), await save("private.html", "<h1>Private</h1>"));
+      await page.waitForSelector(upload + ":enabled");
+      own = "anyone";
+      const { x, y } = await (await page.$(upload))!.clickablePoint();
+      await page.mouse.click(x, y);
+      await says("Anyone with the link will be able to open it.");
+      for (let press = 0; press < 3; press++) { await page.mouse.click(x, y); await new Promise(resolve => setTimeout(resolve, 100)); }
+      expect(agreed).toEqual(["a:private"]);
+      await page.waitForSelector(upload + ":enabled");
+      await page.click(upload);
+      await published();
+      expect(agreed).toEqual(["a:private", "a:anyone"]);
+    });
+
+    it("does not take a key that is held down on Try again for a yes", async () => {
+      known = false;
+      await pick(() => page.click(".home-upload-trigger"), await save("held.html", "<h1>Held</h1>"));
+      await page.waitForSelector('[role="dialog"] .ds-banner button');
+      [known, own] = [true, "anyone"];
+      await page.focus('[role="dialog"] .ds-banner button');
+      for (let press = 0; press < 30; press++) { await page.keyboard.down("Enter"); await new Promise(resolve => setTimeout(resolve, 60)); }
+      await page.waitForFunction(place => document.activeElement === document.querySelector(place), {}, upload);
+      expect(agreed).toEqual([]);
+      await page.keyboard.up("Enter");
+      await page.keyboard.press("Enter");
+      await published();
+      expect(agreed).toEqual(["a:anyone"]);
+    });
+
+    it("shows who can open it now, also in a small window with large text", async () => {
+      await page.setViewport({ width: 320, height: 568 });
+      await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+      await pick(() => page.$eval(".home-upload-trigger", trigger => (trigger as HTMLElement).click()), await save("Review.html", "<h1>Review</h1>"));
+      await page.waitForSelector(upload + ":enabled");
+      own = "anyone";
+      await page.click(upload);
+      await says("Anyone with the link will be able to open it.");
+      await page.waitForSelector(upload + ":enabled");
+      expect(await page.$eval(status, text => { const { x, top } = text.getBoundingClientRect(); return document.elementFromPoint(x + 5, top + 5) === text; })).toBe(true);
+    });
   });
 
   it("leaves nothing behind when the person cancels before sending", async () => {
@@ -408,14 +473,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     const choose = async (file: string) => { await pick(next, file); await page.waitForSelector('[role="dialog"][data-open]'); };
     const question = () => page.$eval('[role="dialog"][data-open]', dialog => [dialog.querySelector("h2")!.textContent, dialog.querySelector(".upload-content")!.textContent, dialog.querySelector("[role=status]")!.textContent]);
     const ready = (number: number) => says(`Version ${number} is ready`);
-    const someoneElse = (slug: string) => replaceSiteContent(slug, { mode: "folder", files: folderFiles({ "index.html": "<h1>Someone else</h1>" }) }, testAudit());
+    const someoneElse = (slug: string, content: UploadInput = { mode: "folder", files: folderFiles({ "index.html": "<h1>Someone else</h1>" }) }) => replaceSiteContent(slug, content, testAudit());
     const writes = () => api.count(({ method }) => method !== "GET");
 
     it("opens the file dialog at once, asks the small question and looks like any upload", async () => {
       const site = await open();
       await choose(await zip("second.zip", "second"));
       expect(await question()).toEqual(["Upload a new version", expect.stringMatching(/^second\.zip\d+ B$/),
-        "It becomes version 2 of “Quarterly report”. Members of this workspace will be able to open it."]);
+        "It becomes version 2 of “Quarterly report”. Everyone will be able to find and open it."]);
       expect(await page.$$eval(".ds-dialog-foot button", buttons => buttons.map(button => button.textContent))).toEqual(["Cancel", "Upload"]);
       expect(await page.$("[role=dialog] [role=checkbox], [role=dialog] input")).toBeNull();
       expect(writes()).toBe(0);
@@ -467,6 +532,44 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
     });
 
+    describe.each(["page", "archive"])("when others can open the artifact by now: %s", kind => {
+      const opensTo = async (id: string, audience: string) => {
+        await rbacQuery("UPDATE sites SET visibility=$1 WHERE id=$2", [audience === "anyone" ? "unlisted" : "private", id]);
+        await rbacQuery("UPDATE site_sharing_state SET audience=$1 WHERE site_id=$2", [audience, id]);
+      };
+      const start = async () => {
+        const site = await (kind === "page" ? open({ mode: "paste", html: "<h1>First</h1>" }) : open());
+        await opensTo(site.id, "private");
+        await choose(kind === "page" ? await save("wider.html", "<h1>Second</h1>") : await zip("wider.zip", "wider"));
+        await says("The owner and everyone it is shared with will be able to open it.");
+        await opensTo(site.id, "anyone");
+        return site;
+      };
+
+      it("asks again", async () => {
+        const site = await start();
+        await confirm();
+        await says("Who can open it has changed");
+        await says("Anyone with the link will be able to open it. It becomes version 2");
+        expect(await versions(site.id)).toBe(1);
+        await confirm();
+        await ready(2);
+        expect(await versions(site.id)).toBe(2);
+      });
+
+      it("asks once for both when someone also published a version", async () => {
+        const site = await start();
+        await someoneElse(site.slug, kind === "page" ? { mode: "paste", html: "<h1>Someone else</h1>" } : undefined);
+        await confirm();
+        await says("Anyone with the link will be able to open it. It becomes version 3");
+        await says("Version 2, published since");
+        expect(await versions(site.id)).toBe(2);
+        await confirm();
+        await ready(3);
+        expect(await versions(site.id)).toBe(3);
+      });
+    });
+
     it("is published once when the answer is lost, and offers only the same upload until then", async () => {
       const site = await open();
       await choose(await zip("lost.zip", "lost"));
@@ -485,7 +588,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       await someoneElse(site.slug);
       await confirm();
       await says("Someone published a newer version");
-      expect((await question())[2]).toBe("It becomes version 3 of “Quarterly report”. Version 2, published since you chose this file, stays in the list. Members of this workspace will be able to open it.");
+      expect((await question())[2]).toBe("Everyone will be able to find and open it. It becomes version 3 of “Quarterly report”. Version 2, published since you chose this file, stays in the list.");
       expect(await versions(site.id)).toBe(2);
       // Once more: the second question holds no longer either.
       await someoneElse(site.slug);
