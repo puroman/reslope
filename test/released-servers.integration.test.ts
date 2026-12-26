@@ -3,13 +3,14 @@
  * RESLOPE_RELEASED_SERVERS_TEST=1 bun --bun vitest run test/released-servers.integration.test.ts
  * It needs the release tags, Docker, or an empty PostgreSQL 18 in RESLOPE_TRANSPORT_TEST_DATABASE_URL, and a built server: bun run --cwd apps/api build
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkServer } from "@reslope/connections/check";
 import { RequestError } from "@reslope/connections/requests";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run } from "../cli/src/cli";
+import { ReslopeClient } from "../cli/src/client";
 import { disposableDatabase } from "../apps/api/test/fixture.mjs";
 import { CURRENT, installApp, newestRelease, startRelease, type ReleasedServer } from "./fixtures/released-servers";
 
@@ -46,7 +47,8 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
     vi.stubEnv("RESLOPE_URL", server.base);
     vi.stubEnv("RESLOPE_TOKEN", server.actors[account].token);
     const out: string[] = [], err: string[] = [];
-    const code = await run([...args, "--json"], { out: line => out.push(line), err: line => err.push(line), stdin: async () => "" });
+    const code = await run([...args, "--json"], { out: line => out.push(line), err: line => err.push(line), stdin: async () => "" },
+      (baseUrl, token) => new ReslopeClient({ baseUrl, token, sleep: async () => {} }));
     return { code, value: out.length ? JSON.parse(out.join("\n")) : undefined, err: err.join("\n") };
   }
 
@@ -67,6 +69,52 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
     writeFileSync(page, "<!doctype html><title>Tide</title><p>Too late</p>");
     expect((await reslope(server, "owner", "update", slug, page, "--expected-version", first)).code).toBe(4);
     expect(JSON.parse((await reslope(server, "team", "info", slug)).err)).toMatchObject({ error: { code: "not_found" } });
+  });
+
+  it.each(roles)("a folder that changed on both sides stays as it is until the person picks a side: %s", async role => {
+    const server = servers[role], [mine, theirs] = ["mine", "theirs"].map(name => join(dir, `${name} ${role}`));
+    const cli = async (code: number, ...args: string[]) => {
+      const result = await reslope(server, "owner", ...args);
+      expect(result.code, `${args.join(" ")}: ${result.err}`).toBe(code);
+      return result.value;
+    };
+    const write = (folder: string, text: string) => writeFileSync(join(folder, "index.html"), text);
+    const files = (folder: string) => Object.fromEntries(readdirSync(folder).map(name => [name, readFileSync(join(folder, name), "utf8")]));
+    const versions = async () => (await server.database.pool.query("SELECT v.id FROM versions v JOIN sites s ON s.id=v.site_id WHERE s.slug=$1 ORDER BY v.created_at", [slug])).rows.map(row => row.id);
+    mkdirSync(mine);
+    write(mine, "First");
+    const { slug } = await cli(0, "push", mine, "--title", "Folder");
+    await cli(0, "pull", slug, theirs);
+
+    write(theirs, "Theirs");
+    await cli(0, "push", theirs);
+    write(mine, "Mine");
+    const before = files(mine), published = await versions();
+    expect(published).toHaveLength(2);
+    expect(await cli(0, "status", mine)).toMatchObject({ state: "changed-on-both", currentVersionId: published[1] });
+    await cli(4, "push", mine);
+    await cli(4, "pull", mine);
+    expect(files(mine)).toEqual(before);
+    expect(await versions()).toEqual(published);
+
+    // My side, first without a server: nothing is lost, and the repeat adds one version.
+    const push = ["push", mine, "--expected-version", published[1]];
+    await server.offline(async () => {
+      const { code, err } = await reslope(server, "owner", ...push);
+      expect([code, JSON.parse(err)]).toMatchObject([1, { error: { code: "failed" } }]);
+      expect(files(mine)).toEqual(before);
+    });
+    await cli(0, ...push);
+    expect(await versions()).toHaveLength(3);
+
+    // The other folder takes the server's side.
+    write(theirs, "Theirs again");
+    const edited = files(theirs);
+    await cli(4, "pull", theirs);
+    expect(files(theirs)).toEqual(edited);
+    await cli(0, "pull", theirs, "--take-server");
+    expect(files(theirs)["index.html"]).toBe("Mine");
+    expect(await cli(0, "status", theirs)).toMatchObject({ state: "same" });
   });
 
   it.each(roles)("an app is told whether it can work with the server: %s", async role => {
@@ -118,6 +166,31 @@ describe.skipIf(process.env.RESLOPE_RELEASED_SERVERS_TEST !== "1")("clients agai
       expect(rows, title).toEqual([]);
     }
     expect(app.secrets.size).toBeGreaterThan(18);
+    expect(app.leaks).toEqual([]);
+  });
+
+  it.each(withSignIn)("a server that is away signs nobody out and holds up no other server: %s", async role => {
+    const app = installApp(), server = servers[role], other = servers[withSignIn.find(name => name !== role)!];
+    const [here, there] = [(await app.connect(server, "owner")).id, (await app.connect(other, "owner")).id];
+    const who = async (id: string, { base }: ReleasedServer) => (await (await app.requests.fetchFor(id)(base + "/api/v1/auth/me")).json()).user.id;
+    const publish = () => app.requests.fetchFor(here)(server.base + "/api/v1/artifacts", { method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ mode: "paste", html: "<p>Late</p>", title: "Late on " + role }) });
+    const key = crypto.randomUUID(), failure = (work: Promise<unknown>) => work.then(() => "no failure", error => error.failure);
+    expect(await who(here, server)).toBe(server.actors.owner.id);
+
+    await server.offline(async () => {
+      expect(await failure(who(here, server))).toEqual({ ok: false, reason: "offline" });
+      expect(await failure(publish())).toEqual({ ok: false, reason: "offline" });
+      expect(await who(there, other)).toBe(other.actors.owner.id);
+      // The session runs out meanwhile.
+      await server.database.pool.query("UPDATE sessions SET revoked_at=$1 WHERE revoked_at IS NULL", [Date.now()]);
+    });
+
+    const answers = [await publish(), await publish()];
+    expect(answers.map(({ ok }) => ok)).toEqual([true, true]);
+    const { rows } = await server.database.pool.query("SELECT slug, owner_id FROM sites WHERE title=$1", ["Late on " + role]);
+    expect(rows).toEqual([{ slug: expect.any(String), owner_id: server.actors.owner.id }]);
+    for (const answer of answers) expect((await answer.json()).slug).toBe(rows[0].slug);
     expect(app.leaks).toEqual([]);
   });
 });
