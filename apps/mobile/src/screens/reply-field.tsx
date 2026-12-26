@@ -8,7 +8,7 @@ import type { Person } from "@/comment-answers";
 import { t } from "@/i18n";
 import { Icon } from "@/parts/icon";
 import type { createComments } from "@/screens/comments";
-import { aboutOf, Spot } from "@/screens/comment-parts";
+import { Spot, spotOf } from "@/screens/comment-parts";
 import { People, usePeople } from "@/screens/people";
 
 interface Props {
@@ -49,7 +49,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
       {line && <Text className={`px-1 text-[13px]/[18px] ${over ? "text-text-secondary" : "text-destructive"}`}>{line}</Text>}
       {place && (
         <View className="flex-row items-center gap-2 pl-1">
-          <View className="flex-1"><Spot>{aboutOf(place.anchor)}</Spot></View>
+          <View className="flex-1"><Spot file={place.file}>{spotOf(place)}</Spot></View>
           {place.leave && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on the whole artifact")} onPress={place.leave} className="size-11 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="muted-foreground" /></Pressable>}
         </View>
       )}

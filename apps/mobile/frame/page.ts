@@ -91,9 +91,9 @@ const shownFile = () => new Promise<string | undefined>(resolve => {
 });
 
 /** The app opens its comments for the place that the artifact names. */
-async function compose(target?: CommentComposerTarget) {
+async function compose(target: CommentComposerTarget | undefined, signal: AbortSignal) {
   const file = await shownFile();
-  return file !== undefined && allows({ op: "compose", file, target });
+  return file !== undefined && !signal.aborted && allows({ op: "compose", file, target });
 }
 
 /** What is behind the clock, and behind a page that has no color itself. */

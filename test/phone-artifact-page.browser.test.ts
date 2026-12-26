@@ -188,6 +188,36 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(asked.filter(each => each.includes("comment"))).toEqual([]);
   });
 
+  it("asks for no comment once the page that wanted it is gone", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { page, frame, reads, composes } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    // The word about the file comes when the test says so.
+    await page.evaluate(() => {
+      const slow = window as unknown as { held?: MessageEvent };
+      window.addEventListener("message", event => {
+        if (event.data?.event?.type !== "ready" || !event.isTrusted) return;
+        event.stopImmediatePropagation();
+        slow.held = event;
+      }, true);
+    });
+    const asks = async (then: () => Promise<unknown>) => {
+      await page.evaluate(() => { delete (window as unknown as { held?: MessageEvent }).held; });
+      await frame().evaluate(() => { void (window as unknown as Artifact).reslope.use("comments").then(comments => comments!.openComposer!()).catch(() => {}); });
+      await page.waitForFunction(() => "held" in window);
+      await then();
+      await page.evaluate(() => { const { data } = (window as unknown as { held: MessageEvent }).held; window.dispatchEvent(new MessageEvent("message", { source: document.querySelector("iframe")!.contentWindow, data })); });
+      await pause(100);
+    };
+    await asks(async () => {
+      await frame().click("#more");
+      await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
+      await pause();
+    });
+    expect(composes).toEqual([]);
+    await asks(async () => {});
+    expect(composes).toEqual([["more.html", undefined]]);
+  });
+
   it("follows the data again after the connection broke off", async () => {
     const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
     await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "editor", null);
