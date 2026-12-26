@@ -158,6 +158,11 @@ document.paths["/api/v1/artifacts/{slug}/text"] = {
     },
   },
 };
+// Any limit says how long to wait. The one for images that wait for their comment is a number of images, and has no time.
+const wait = { description: "Seconds to wait before the next try. Missing if waiting alone does not help.", schema: { type: "integer", minimum: 1 } };
+for (const path of Object.values(document.paths)) for (const { responses } of Object.values(path)) {
+  if (responses?.[429]) responses[429] = { ...responses[429], headers: { "Retry-After": wait, ...responses[429].headers } };
+}
 const output = JSON.stringify(document, null, 2) + "\n";
 // Tests import the description and must not write the file that others read at the same time.
 if (process.argv[1] === fileURLToPath(import.meta.url)) writeFileSync(join(root, "openapi.json"), output);

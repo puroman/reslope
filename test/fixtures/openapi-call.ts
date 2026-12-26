@@ -34,6 +34,13 @@ export async function call(method: string, path: string, params: string[] = [], 
   expect(reply.status, name + " " + (reply.status === status ? "" : await reply.clone().text())).toBe(status);
   const described = operation.responses[status];
   expect(described, `${name} describes ${status}`).toBeDefined();
+  // What a test sends is described, and what the server did without is not called required.
+  const inQuery = [...document.paths["/api/v1/" + path].parameters ?? [], ...operation.parameters ?? []].filter(each => each.in === "query");
+  const sentNames = [...new URLSearchParams(query).keys()];
+  if (status < 400) {
+    expect(inQuery.map(each => each.name), name + " describes its query").toEqual(expect.arrayContaining(sentNames));
+    expect(sentNames, name + " needs what it calls required").toEqual(expect.arrayContaining(inQuery.filter(each => each.required).map(each => each.name)));
+  }
   const set = reply.headers.get("set-cookie");
   if (sent && set) {
     expect(Object.keys(described.headers ?? {}), name + " describes its cookie").toContain("Set-Cookie");

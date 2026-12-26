@@ -449,13 +449,17 @@ it("says how long to wait when the server is busy", async () => {
   const { server, app, connection } = await one();
   server.fault = on("/api/v1/auth/app-session", refusing(429, {}, { "retry-after": "7" }));
   expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 7 });
+  // Servers up to 0.3.9 do not say it.
+  server.fault = on("/api/v1/auth/app-session", refusing(429));
+  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 60 });
   server.fault = undefined;
   vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
+  vi.stubEnv("RESLOPE_RATE_LIMIT_PER_MIN", "4");
   vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "1");
   __resetRateLimitForTests();
   expect(await app.open(connection.id)).toMatchObject({ ok: true });
   app.jars.clear();
-  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 60 });
+  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 15 });
   expect(await app.connections.readTokens(connection.id)).not.toBeNull();
 });
 

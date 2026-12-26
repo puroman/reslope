@@ -7,6 +7,7 @@ import { getSiteBySlug } from "@/lib/db-sites";
 import { BadRequestError } from "@/lib/errors";
 import { packageJobStatus, retryPackageJob, updateRecoveredPackageResult } from "@/lib/package-jobs";
 import { operationErrorResponse, operationId, operationOwner, OperationError, recoverPublicationOperation } from "@/lib/publish-operation";
+import { withRetryAfter } from "@/lib/ratelimit";
 import { assertOperationKey } from "@/lib/publishing/operations";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
@@ -221,7 +222,7 @@ export async function POST(request: Request): Promise<Response> {
     for (const cookie of cookies) response.headers.append("set-cookie", cookie);
     return response;
   } catch (error) {
-    if (error instanceof ApplicationResponseError) return privateJson(error.data, error.statusCode);
+    if (error instanceof ApplicationResponseError) return withRetryAfter(privateJson(error.data, error.statusCode), error);
     const response = operationErrorResponse(error);
     if (error instanceof OperationError) response.headers.set("cache-control", "private, no-store");
     return response;
