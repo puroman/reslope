@@ -20,7 +20,7 @@ for (const mount of ["", "/migration"]) {
     await writeFile(file, "<!doctype html><h1>Protected latest revision</h1>");
     const latest = await cli.run("update", "--expected-version", versionId, "--operation-key", randomUUID(), "--", slug, file);
     assert.notEqual(latest.versionId, versionId);
-    await cli.run("official", "set", "--", slug, versionId);
+    await cli.run("versions", "official", "--", slug, versionId);
     const source = publicUrl + "/api/v1/artifacts/" + slug;
     const settings = source + "/main-sharing";
     const unlock = settings + "/unlock";
