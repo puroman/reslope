@@ -169,6 +169,7 @@ describe("The interface", () => {
       ["/tools/oauth%2Fauthorize", "page"], ["/tools/activate%", "page"], ["/tools/x/for-agents", "page"], ["/for-agents", null], ["/tools/for-agents/../api/v1/feed", null], ["/tools/for-agents/%2e%2e/api/v1/feed", null],
       ["/tools/api/auth/login?return_to=/", "sign-in"], ["/tools/api/auth/login?silent=1&return_to=/", null],
       ["/tools/api/auth/login?return_to=/&switch_account=1", "switch-account"], ["/tools/api/auth/login?silent=1&switch_account=1", null], ["/api/auth/login?switch_account=1", null], ["/tools/api/v1/feed?switch_account=1", null],
+      ["/tools/api/desktop/move?artifact=plan-1_a", "move"], ["/api/desktop/move?artifact=plan", null], ["/tools/api/desktop/move", null], ["/tools/api/desktop/move?artifact=../x", null], ["/tools/api/desktop/other?artifact=plan", null],
       ["/tools/api/v1/instance", null], ["/tools/oauth/decision", null], ["/", null], ["/toolshed", null], ["/api/auth/login", null]] as const) {
       assert.equal(destination(hosted + address, tools), to, address);
       assert.equal(mayOpenPage(hosted + address, tools), to === "page", address);

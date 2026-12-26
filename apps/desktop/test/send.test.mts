@@ -1,0 +1,282 @@
+/** Send, with two real servers: one stands behind the library on this computer, and the other is the one that a person signs in to. */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, afterEach, before, beforeEach, it } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { build } from "../build.mjs";
+import { openApp, type App } from "../parts/open-app.mts";
+import { pretend } from "./local-programs.mts";
+import { startReslope } from "./reslope.mts";
+
+type Server = Awaited<ReturnType<typeof startReslope>>;
+const name = process.platform === "darwin" ? "This Mac" : "This computer";
+let mine: Server, acme: Server, profile = "", app: App, opened: string[] = [];
+/** Asks a server as its owner, without the app. */
+const asOwner = async (server: Server) => {
+  const person = server.browser("owner");
+  await person.signIn();
+  const cookie = "reslope_session=" + person.session();
+  const ask = ((path: string, init?: RequestInit) => fetch(server.address + path, { ...init, headers: { ...init?.headers as Record<string, string>, cookie, origin: server.address } })) as typeof fetch;
+  const { user } = await (await ask("/api/v1/auth/me")).json();
+  return { ask, cookie, id: user.id as string, person };
+};
+let library: Awaited<ReturnType<typeof asOwner>>, there: Awaited<ReturnType<typeof asOwner>>;
+
+before(async () => {
+  await build();
+  const { status, stderr } = spawnSync(process.execPath, ["run", "build"], { cwd: join(import.meta.dirname, "../../api"), encoding: "utf8" });
+  assert.equal(status, 0, stderr);
+  [mine, acme] = await Promise.all([startReslope(), startReslope()]);
+  [library, there] = await Promise.all([asOwner(mine), asOwner(acme)]);
+});
+after(async () => { await Promise.all([mine?.stop(), acme?.stop()]); });
+beforeEach(() => {
+  profile = realpathSync(mkdtempSync("/tmp/reslope-"));
+  pretend(join(profile, "parts"));
+  writeFileSync(join(profile, "parts/upstream"), JSON.stringify({ address: mine.address, cookie: library.cookie, id: library.id }));
+});
+afterEach(async () => {
+  acme.answerInstead(null);
+  app?.kill("SIGKILL");
+  await app?.gone;
+  rmSync(profile, { recursive: true, force: true });
+  assert.deepEqual(app?.faults ?? [], []);
+});
+
+async function until(ready: () => unknown, what: string, ms = 8000) {
+  for (const end = Date.now() + ms; !await ready(); await pause(50)) if (Date.now() > end) throw new Error(`${what}. The app shows: ${await text()}`);
+}
+const text = () => app.ask<string>("run", 0, "document.body.innerText").catch(() => "");
+const says = (words: string) => until(async () => (await text()).replace(/\s+/g, " ").includes(words), `It does not say “${words}”`);
+async function press(label: string) {
+  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
+  await until(() => app.ask("run", 0, `!!(${find})`), `There is no button “${label}”`);
+  await app.ask("run", 0, `void ${find}.click()`);
+}
+const dialog = () => app.ask<string | null>("run", 0, `document.querySelector("[role=dialog]")?.innerText ?? null`);
+async function start() {
+  opened = [];
+  app = openApp(profile, join(profile, "parts"));
+  app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
+  await until(() => app.ask("ready").catch(() => false), "The app does not start");
+}
+/** The view of the page of this computer's library, which comes to the front. */
+async function openLibrary() {
+  await app.ask("menu", "Servers", name);
+  let view = 0;
+  await until(async () => {
+    view = (await app.ask<number[]>("order")).at(-1)!;
+    return view && !(await app.ask<string>("address", view)).startsWith(acme.address) && await app.ask("run", view, `!!document.querySelector("#feed-results, .fs-viewer")`).catch(() => false);
+  }, "The library is not there");
+  return view;
+}
+async function signIn() {
+  await app.ask("menu", "File", "Add server…");
+  await until(() => app.ask("run", 0, `!!document.querySelector("#address")`), "There is no field for the address");
+  await app.ask("run", 0, `void (document.querySelector("#address").value = ${JSON.stringify(acme.address)})`);
+  await press("Continue");
+  await until(() => opened.length, "The browser does not open");
+  assert.equal((await fetch(await there.person.approve(opened.at(-1)!))).status, 200);
+  await says("Signed in to Reslope");
+  await press("Open Reslope");
+  await until(async () => (await app.ask<number[]>("order")).at(-1), "The server is not there");
+  return (await app.ask<number[]>("order")).at(-1)!;
+}
+/** A new artifact in the library on this computer, or more versions of one. */
+async function publish(count: number, last?: { slug: string; versionId: string }) {
+  for (let n = 1; n <= count; n++) {
+    const answer = await library.ask(last ? `/api/v1/artifacts/${last.slug}/versions` : "/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode: "paste", title: "Autumn plan", html: `<title>Autumn plan</title><p>${crypto.randomUUID()}</p>`, ...last && { expectedVersion: last.versionId } }) });
+    const result = await answer.json();
+    assert.ok(answer.ok, JSON.stringify(result));
+    last = { slug: result.slug, versionId: result.versionId };
+  }
+  return last!;
+}
+const askFor = (view: number, slug: string) => app.ask("run", view, `void location.assign("/api/desktop/move?artifact=${slug}")`);
+const links = () => JSON.parse(readFileSync(join(profile, "library/links.json"), "utf8")) as { link: { here: string; there: string; state: string } }[];
+const versionsThere = async (slug: string) => (await (await there.ask(`/api/v1/artifacts/${slug}/versions`)).json()).versions as { number: number }[];
+/** Requests of the app that could publish something on the other server. */
+const writes = () => acme.calls.filter(({ method, path }) => method === "POST" && /\/(publications|versions|commit)$/.test(path));
+/** Lets the first versions through, and gives no answer to the one after them. */
+function holdAfter(count: number) {
+  let seen = 0;
+  acme.answerInstead((path, _response, request) => request.method === "POST" && /\/(publications|versions)$/.test(path) && ++seen > count);
+}
+
+it("sends an artifact for the first time, later sends only what is new, and opens it there", async () => {
+  const plan = await publish(3);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  await askFor(view, plan.slug);
+  await says("Send “Autumn plan” to a server");
+  await says("All 3 versions go to Reslope");
+  // Only the app's own view is in front, with the page still below it.
+  assert.deepEqual((await app.ask<number[]>("order")).slice(-2), [view, 0]);
+  assert.equal(await app.ask("run", 0, "document.activeElement.ariaLabel"), "Close");
+  assert.equal(writes().length, 0);
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  const [{ link }] = links();
+  assert.deepEqual([link.here, link.state], [plan.slug, "same"]);
+  assert.equal((await versionsThere(link.there)).length, 3);
+  assert.equal((await (await there.ask(`/api/v1/artifacts/${link.there}?view=metadata&controls=reader`)).json()).details.visibility, "private");
+  await press("Close");
+  await until(async () => (await app.ask<number[]>("order")).at(-1) === view, "The page is not back");
+
+  await publish(1, plan);
+  await askFor(view, plan.slug);
+  await says("1 version from " + name + " is not on Reslope yet.");
+  await press("Send 1 version");
+  await says("Both have the same newest version.");
+  assert.equal((await versionsThere(link.there)).length, 4);
+  await press("Open on Reslope");
+  await until(async () => (await app.ask<string>("address", (await app.ask<number[]>("order")).at(-1)!)) === `${acme.address}/s/${link.there}`, "It does not open there");
+  assert.equal(await dialog(), null);
+});
+
+it("goes on with its window closed, stops when told to, and goes on from there", async () => {
+  const plan = await publish(4);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  holdAfter(2);
+  await askFor(view, plan.slug);
+  await press("Send to Reslope");
+  await says("Sending version 3 of 4");
+  await app.ask("run", 0, `void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  await until(async () => await dialog() === null, "Escape does not close the window");
+  await askFor(view, plan.slug);
+  await says("Sending version 3 of 4");
+  acme.answerInstead(null);
+  await press("Stop");
+  await says("Stopped. 2 of 4 versions are on Reslope. The next Send goes on from there.");
+  await press("Send 2 versions");
+  await says("Both have the same newest version.");
+  assert.deepEqual((await versionsThere(links()[0].link.there)).map(({ number }) => number), [4, 3, 2, 1]);
+});
+
+it("ends a Send with a quit, and goes on only when the person asks for it", async () => {
+  const plan = await publish(3);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  holdAfter(1);
+  await askFor(view, plan.slug);
+  await press("Send to Reslope");
+  await says("Sending version 2 of 3");
+  const began = Date.now();
+  app.kill();
+  assert.deepEqual(await app.gone, [0, null]);
+  assert.ok(Date.now() - began < 5000, "The quit waits for the Send");
+  acme.answerInstead(null);
+  const before = writes().length;
+  await start();
+  const next = await openLibrary();
+  await askFor(next, plan.slug);
+  await says("2 versions from " + name + " are not on Reslope yet.");
+  assert.equal(writes().length, before);
+  await press("Send 2 versions");
+  await says("Both have the same newest version.");
+  assert.equal((await versionsThere(links()[0].link.there)).length, 3);
+});
+
+it("says what a server refused, that it is not there any more, and that the person is signed out", async () => {
+  const plan = await publish(2);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  let seen = 0;
+  acme.answerInstead((path, response, request) => {
+    if (request.method !== "POST" || !/\/(publications|versions)$/.test(path) || ++seen !== 2) return false;
+    request.resume().once("end", () => response.writeHead(413, { "content-type": "application/json" }).end(JSON.stringify({ error: "<b>Too large</b>" })));
+    return true;
+  });
+  await askFor(view, plan.slug);
+  await press("Send to Reslope");
+  await says("Reslope did not take version 2");
+  await says("Reslope says: “<b>Too large</b>” Version 1 is there.");
+  acme.answerInstead(null);
+  await press("Send again");
+  await says("Both have the same newest version.");
+
+  const first = links()[0].link.there;
+  assert.ok((await there.ask("/api/v1/artifacts/" + first, { method: "DELETE" })).ok);
+  await press("Close");
+  await askFor(view, plan.slug);
+  await says("It was deleted on Reslope, or you lost access to it.");
+  await press("Send as new artifact");
+  await says("Both have the same newest version.");
+  assert.notEqual(links()[0].link.there, first);
+  assert.equal((await versionsThere(links()[0].link.there)).length, 2);
+  await press("Close");
+
+  await app.ask("menu", process.platform === "darwin" ? "Reslope" : "File", "Settings…").catch(() => app.ask("show", "servers"));
+  await until(() => app.ask("run", 0, `!!document.querySelector("[aria-label^='Sign out of']")`), "Nobody is signed in");
+  await app.ask("run", 0, `void document.querySelector("[aria-label^='Sign out of']").click()`);
+  await press("Sign out");
+  await says("Signed out");
+  await app.ask("show", null);
+  await publish(1, plan);
+  await askFor(view, plan.slug);
+  await says("You are signed out of Reslope. This is what was known last.");
+  const count = writes().length;
+  await press("Sign in to Reslope");
+  await says("Finish signing in in your browser");
+  assert.equal(writes().length, count);
+});
+
+it("opens the window only for the interface of this computer, and never for an artifact", async () => {
+  const plan = await publish(1);
+  await start();
+  // Without a server the person first adds one.
+  const view = await openLibrary();
+  await askFor(view, plan.slug);
+  await until(() => app.ask("run", 0, `!!document.querySelector("#address")`), "There is no field for the address");
+  await press("Cancel");
+  const other = await signIn();
+  await askFor(other, plan.slug);
+  await pause(500);
+  assert.equal(await dialog(), null);
+
+  await openLibrary();
+  await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
+  const frame = (script: string) => app.ask("runInUpload", view, script).then(() => true, () => false);
+  await until(() => frame("0"), "The artifact is not there");
+  const { origin } = new URL(await app.ask("address", view));
+  for (const script of [`top.location.href = "${origin}/api/desktop/move?artifact=${plan.slug}"`, `location.href = "${origin}/api/desktop/move?artifact=${plan.slug}"`, `open("${origin}/api/desktop/move?artifact=${plan.slug}")`]) {
+    await frame(`try { ${script}; } catch {} 0`);
+    await pause(400);
+    assert.equal(await dialog(), null, script);
+  }
+  // Neither page can call the app or read the links.
+  for (const page of [view, other]) assert.deepEqual(await app.ask("run", page, "[typeof window.reslope?.move, typeof window.reslope?.state]"), ["undefined", "undefined"]);
+  await askFor(view, "../../x");
+  await pause(300);
+  assert.equal(await dialog(), null);
+  assert.equal(writes().filter(({ headers }) => headers.origin === origin).length, 0);
+});
+
+it("opens the library when the file with the links is damaged, and only this window says so", async () => {
+  const plan = await publish(1);
+  await start();
+  await signIn();
+  await openLibrary();
+  app.kill();
+  await app.gone;
+  writeFileSync(join(profile, "library/links.json"), "{");
+  await start();
+  const view = await openLibrary();
+  await askFor(view, plan.slug);
+  await says("Get and Send do not work now");
+  await press(process.platform === "darwin" ? "Show in Finder" : "Show in folder");
+  await until(() => app.shown.length, "The file is not shown");
+  assert.deepEqual(app.shown, [join(profile, "library/links.json")]);
+  assert.equal(readFileSync(join(profile, "library/links.json"), "utf8"), "{");
+  rmSync(join(profile, "library/links.json"));
+  await press("Try again");
+  await says("Send “Autumn plan” to a server");
+});

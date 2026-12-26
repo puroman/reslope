@@ -5,8 +5,12 @@ export interface QuotaDetails { kind: "sites" | "bytes"; limit: number; used: nu
  * repeated under its old key. After every other kind nothing was published.
  */
 export class UploadProblem extends Error {
-  constructor(readonly kind: "conflict" | "quota" | "refused" | "unknown", message: string, readonly quota?: QuotaDetails) {
+  readonly kind: "conflict" | "quota" | "refused" | "unknown";
+  readonly quota?: QuotaDetails;
+  constructor(kind: UploadProblem["kind"], message: string, quota?: QuotaDetails) {
     super(message);
+    this.kind = kind;
+    this.quota = quota;
   }
 }
 
