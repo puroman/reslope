@@ -10,7 +10,7 @@ export type FloatingAction = {
   icon: IconName;
   /** What it says to a screen reader, with the number on the badge. */
   label: string;
-  badge?: number;
+  badge?: string;
 } & (
   | { onPress: () => void; menu?: undefined }
   /** It opens a menu. */
@@ -58,7 +58,7 @@ export function Floating({ actions, page }: FloatingProps) {
                   <Text modifiers={[
                     font({ size: 11, weight: "semibold" }), foregroundStyle(colors["on-avatar"]), frame({ minWidth: 18, minHeight: 18 }),
                     background(colors["avatar-2"], shapes.capsule()), offset({ x: 13, y: -12 }), accessibilityHidden(true),
-                  ]}>{String(badge)}</Text>
+                  ]}>{badge}</Text>
                 </Overlay.Content>
               ) : null}
             </Overlay>

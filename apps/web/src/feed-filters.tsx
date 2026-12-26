@@ -1,6 +1,7 @@
 import { Clock3, Folder, Globe, Hash, House, Pin, Plus, User2, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, Count, NavButton, NavGroup, useConfirm } from "@reslope/ui/design";
+import { MAX_FOLDER_NAME } from "@reslope/contracts/folders";
 import { errorClass } from "@reslope/ui/feed/classes";
 import { useUi } from "@reslope/ui/runtime";
 import type { Presentation } from "./presentation";
@@ -42,7 +43,7 @@ export function FeedFilters({ listing, close, change, recent, createLocalFolder,
     change({ ...start, ...place });
   }
   async function newFolder() {
-    const name = (await prompt({ title: t("New folder"), label: t("Folder name"), required: true, confirmLabel: t("Create") }))?.trim();
+    const name = (await prompt({ title: t("New folder"), label: t("Folder name"), required: true, maxLength: MAX_FOLDER_NAME, confirmLabel: t("Create") }))?.trim();
     if (!name) return;
     setError("");
     try {

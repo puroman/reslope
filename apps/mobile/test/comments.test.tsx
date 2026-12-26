@@ -26,12 +26,12 @@ describe("the comments on a server", () => {
     [asked, says, status, stop] = [[], {}, 200, new AbortController()];
     phone.fetch = async (address, init) => {
       const { origin, pathname } = new URL(address), headers = new Headers(init.headers), person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
-      const answer = (body: string, code = 200, more = {}) => new Response(body, { status: code, headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
+      const answer = (body: string | Uint8Array<ArrayBuffer>, code = 200, more = {}) => new Response(body, { status: code, headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
       if (pathname === "/api/v1/auth/app-session") return answer(JSON.stringify({ account: { id: person }, expiresAt: Date.now() + 1e6 }), 200, { "set-cookie": `__Host-reslope_session=${person}; Path=/` });
       if (pathname === "/api/v1/auth/me") return answer(JSON.stringify({ user: person ? { id: person } : null }));
       if (!pathname.startsWith("/api/v1/artifacts/")) return new Response(null, { status: 404 });
       asked.push({ address: address.slice(`${origin}/api/v1/artifacts/`.length), method: init.method ?? "GET", person, ...(init.body ? { body: JSON.parse(String(init.body)) } : {}) });
-      return answer(typeof says === "string" ? says : JSON.stringify(says), status);
+      return answer(typeof says === "string" || says instanceof Uint8Array ? says as string : JSON.stringify(says), status);
     };
     const { id } = await connections.add({ baseUrl: "https://team.example.test", allowInsecureHttp: false, label: "Team", account: { subject: "alex", email: "alex@example.test" } }, { accessToken: "alex", refreshToken: "alex" });
     await loadAccounts();
@@ -89,6 +89,24 @@ describe("the comments on a server", () => {
     says = { items: long, nextCursor: null };
     assert.equal((await server.list({ everyDiscussion: false, query: { status: "open" } })).items.length, 10);
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments?status=open&limit=10"]);
+  });
+
+  it("have pictures from this server only, told by their first bytes and at most 5 MiB large", async () => {
+    const png = (more = 0) => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array.from({ length: more }, () => 1)]), kept = [...phone.files], picture = (id = "p 1") => server.picture(id, stop.signal), limit = 5 * 1024 * 1024;
+    says = png();
+    assert.equal(await picture(), "data:image/png;base64,iVBORw0KGgo=");
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/attachments/p%201"]);
+    await assert.rejects(picture("../p"));
+    says = png(limit - 8);
+    assert.ok(await picture());
+    says = png(limit - 7);
+    assert.equal(await picture(), undefined);
+    for (says of ["", "<svg onload=alert(1)>", "GIF89a", { url: "https://elsewhere.example.test/a.png" }]) assert.equal(await picture(), undefined);
+    says = png();
+    for (status of [302, 401, 403, 404, 500]) assert.equal(await picture(), undefined);
+    assert.deepEqual([...phone.files], [...kept], "nothing of it is written to the phone");
+    stop.abort();
+    await assert.rejects(picture());
   });
 
   it("do not begin with an answer that is too long", async () => {

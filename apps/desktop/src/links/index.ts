@@ -101,17 +101,26 @@ async function settle(record: RecordOfLink, ask: Ask, signal?: AbortSignal) {
   if (pending.job) {
     try {
       const job = await jobResult(ask, pending.job, signal);
-      if (creating && job) return advance(record, job);
+      if (creating && job) { advance(record, job); return; }
     } catch (error) {
-      if (!missing(error)) throw error;
+      if (!missing(error) && Object(error).status !== 410) throw error;
     }
   }
   if (!creating) return;
   const operation = await ask("/api/v1/operations/" + encodeURIComponent(creating.key));
-  if (operation.status === 404) return;
-  if (!operation.ok) throw Object.assign(new Error("Could not confirm creation"), { status: operation.status });
-  const { result } = await operation.json() as { result?: Published };
-  if (result?.slug && result.versionId) advance(record, result);
+  if (operation.ok) {
+    const { status, result, upload } = await operation.json() as { status: string; result?: Published; upload?: { status: string } };
+    if (result?.slug && result.versionId) { advance(record, result); return; }
+    // A failed package retains its operation lease until the upload expires.
+    if (status !== "retryable" && status !== "failed" && upload?.status !== "failed")
+      throw new UploadProblem("unknown", "Could not confirm creation");
+  } else if (operation.status !== 404 && operation.status !== 410) {
+    throw Object.assign(new Error("Could not confirm creation"), { status: operation.status });
+  }
+  // A creation has no destination slug to inspect. Only a missing request may still arrive late.
+  delete record.pending;
+  delete record.creating;
+  if (operation.status === 404) return { pending, creating };
 }
 
 async function matches(ask: Ask, slug: string, kind: Artifact["kind"], [head, previous]: Version[], expected: string, signature: string) {
@@ -122,10 +131,11 @@ async function matches(ask: Ask, slug: string, kind: Artifact["kind"], [head, pr
 /** The paired version must be the immediate predecessor. Matching an older edition would silently skip somebody's work. */
 async function check(record: RecordOfLink, versions: Version[], ask: Ask, mac: Ask) {
   const { link, pending } = record, slug = link.there!, pair = link.pair!;
-  if (pending?.to === "library" && versions[1]?.id === pending.here) {
+  const parent = pending?.to === "library" ? versions.findIndex(v => v.id === pending.here) : -1;
+  if (pending && parent > 0) {
     const local = await readSite(mac, link.here);
-    if (await matches(mac, link.here, local.kind, versions, pending.here, pending.signature))
-      advance(record, { slug: link.here, versionId: versions[0].id });
+    if (await matches(mac, link.here, local.kind, versions.slice(parent - 1), pending.here, pending.signature))
+      advance(record, { slug: link.here, versionId: versions[parent - 1].id });
   }
   let count = versions.findIndex(version => version.id === link.pair!.here);
   let site: Artifact;
@@ -147,6 +157,7 @@ async function check(record: RecordOfLink, versions: Version[], ask: Ask, mac: A
       count = sent;
     }
   }
+  delete record.pending;
   state(link, count, newest !== link.pair!.there);
   return site;
 }
@@ -172,17 +183,29 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   // Each move edits its own copy. Serialize just the replacement of the shared file.
   function save(id: string, record?: RecordOfLink) {
     const saved = writing.then(async () => {
-      const next = records.filter(item => key(item.link) !== id && (!record || key(item.link) !== key(record.link)));
-      if (record) next.push(structuredClone(record));
+      const next = records.filter(item => key(item.link) !== id);
+      // After a lost first Get the local artifact may already have a link of its own.
+      const taken = record && next.some(item => key(item.link) === key(record.link));
+      if (record && !taken) next.push(structuredClone(record));
       await replaceFile(path, JSON.stringify(next));
       records = next;
+      if (taken) throw Object.assign(new Error("Already linked to another artifact"), { code: "already-linked" });
     });
     writing = saved.catch(() => {});
     return saved;
   }
 
   async function run(move: Move, target: Link, { signal, progress, seen, skip }: Options): Promise<Link | undefined> {
-    if (move === "first-get") target = resolveSource({ ...target, there: target.there! });
+    if (move === "first-get" && !target.here) {
+      // A first Send with a lost answer may already link this server artifact.
+      for (const { link, creating, pending } of records) {
+        if (!creating || !pending || pending.to || link.baseUrl !== target.baseUrl || link.accountId !== target.accountId) continue;
+        const checked = await checkLink(link, signal);
+        if (checked?.notChecked) return { ...target, notChecked: checked.notChecked };
+      }
+      target = resolveSource({ ...target, there: target.there! });
+      if (target.here) return checkLink(target, signal);
+    }
     const id = key(target), existing = records.find(item => key(item.link) === id);
     if (existing && existing.link.accountId !== target.accountId) throw Object.assign(new Error("Linked to a different account"), { code: "wrong-account" });
     if (move === "split") { await save(id); return; }
@@ -195,13 +218,17 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     const record: RecordOfLink = structuredClone(existing ?? { link: { here, baseUrl, accountId, there: target.there } });
     const { link } = record;
     // Keep the old link with the new operation key until the replacement is confirmed.
-    const persist = () => save(id, !link.pair && existing?.link.pair ? { ...record, link: existing.link } : record);
+    let replaced: Link | undefined;
+    const persist = () => save(id, !link.pair && replaced ? { ...record, link: replaced } : record);
     const there = forAccount({ baseUrl, accountId });
     const server: Ask = async (path, init) => {
       signal?.throwIfAborted();
       if (!there) throw new RequestError({ ok: false, reason: "signed-out" });
       const answer = await there(baseUrl + path, { ...init, signal }).catch(error => {
-        if (init?.method === "POST" && error instanceof RequestError && !error.unconfirmed) delete record.pending;
+        if (init?.method === "POST" && error instanceof RequestError && !error.unconfirmed) {
+          delete record.pending;
+          delete record.creating;
+        }
         if (error instanceof TypeError) throw new RequestError({ ok: false, reason: "offline" }, init?.method === "POST");
         throw error;
       });
@@ -228,6 +255,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       }
     };
     let version: Version | undefined;
+    let retry: Awaited<ReturnType<typeof settle>>;
     async function transfer(site: Artifact, next: Version, pending: Transfer,
       destination?: { slug: string; expected: string }, kindThere?: Artifact["kind"]) {
       version = next;
@@ -238,7 +266,11 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       const { content, capabilities, signature } = await contentOf(from, receiving ? link.there! : link.here, kind, next);
       // A local checkpoint can survive a failed library request. Clear the prior server warning only on success.
       if (to === mac && existing?.link.notChecked) link.notChecked = existing.link.notChecked;
-      if (!destination) record.creating ??= creation(site, pending.to);
+      if (!destination) {
+        const { pending: last, creating } = retry ?? {};
+        record.creating = last && last.to === pending.to && last.here === pending.here && last.there === pending.there
+          ? creating : creation(site, pending.to);
+      }
       const result = await publish(to, accountId, { content, capabilities, version: destination, title: record.creating?.metadata.title },
         record.creating, async job => {
           record.pending = { ...pending, signature, job };
@@ -252,7 +284,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       return link;
     }
     try {
-      await settle(record, record.pending?.to ? mac : server, signal);
+      retry = await settle(record, record.pending?.to ? mac : server, signal);
       const versions = !link.here ? [] : await history(mac, link.here).catch(error => {
         if (link.pair && missing(error)) return [];
         throw error;
@@ -261,12 +293,10 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       let remote: Artifact | undefined;
       if (link.pair) {
         remote = await check(record, versions, server, mac);
-        // A recovered target must never receive the private replacement or inherit its key.
-        if (record.creating && !record.pending?.to && link.state !== "gone-there") {
-          delete record.creating;
-          delete record.pending;
-        }
         if (move === "first" && link.state === "gone-there") {
+          // Save this state first. If the replacement stops and access returns, Send must not reach the old artifact.
+          await persist();
+          replaced = structuredClone(link);
           delete link.there;
           delete link.pair;
           delete link.latestThere;
@@ -278,10 +308,11 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
           if (link.state !== "newer-there") return finish();
         } else if ((move !== "send" && move !== "first") || link.state !== "not-sent") return finish();
         if ((move === "send" || move === "first" || keep) && link.pair && !link.maySend) return finish();
-      } else if (link.there ? move !== "first-get" : move !== "first" && move !== "send") return link;
+      } else if (link.there ? move !== "first-get" : move !== "first" && move !== "send") {
+        delete link.notChecked;
+        return finish();
+      }
 
-      // Never reuse the key for an interrupted backup for a different publication.
-      if (record.pending?.to === "backup" && (!take || record.pending.here !== versions[0]?.id)) return finish();
       if (move === "first-get" || move === "get" || take) {
         remote ??= await readSite(server, link.there!);
         link.latestThere = remote.version.id;
@@ -289,7 +320,9 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         const newest = (await history(server, link.there!))[0];
         if (!newest || newest.id !== link.latestThere) throw new Error("Cannot confirm the latest server version");
         const localSite = link.here ? await readSite(mac, link.here) : undefined;
-        if (take && record.savedVersion !== versions[0].id) {
+        const saved = take && record.savedVersion === versions[0].id && link.savedHere &&
+          await readSite(mac, link.savedHere).catch(error => { if (!missing(error)) throw error; });
+        if (take && !saved) {
           await transfer(localSite!, versions[0], { here: versions[0].id, to: "backup" });
           await persist();
         }
@@ -303,7 +336,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       // Only a missing local pair leaves the number of unsent versions unknown.
       const count = link.pair ? link.notSent ?? 1 : record.skipped ? versions.findIndex(v => v.id === record.skipped) : versions.length;
       const queue = versions.slice(0, count).reverse();
-      if (count < 0 || !link.pair && record.pending && record.pending.here !== queue[0]?.id) {
+      if (count < 0) {
         state(link, -1, false);
         return finish();
       }
@@ -360,7 +393,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
               }
             }
             if (link.pair || record.refused || record.skipped) await persist();
-            else if (error.kind === "refused" || error.kind === "quota") await save(id, existing?.link.pair ? { link: existing.link } : undefined);
+            else if (error.kind === "refused" || error.kind === "quota") await save(id, replaced && { link: replaced });
             throw Object.assign(error, { version: version?.number });
           }
           throw error;
@@ -369,7 +402,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       }
       await persist();
       // An uncertain write warrants one read-only check, never another publication.
-      if (move !== "check" && record.pending && link.notChecked === "offline") return run("check", target, { signal });
+      if (version && record.pending && link.notChecked === "offline") return run("check", target, { signal });
       return link;
     }
   }
@@ -379,7 +412,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return { ...source, here: item?.link.here ?? "" };
   }
 
-  function move(action: Move, target: Link, options: Options = {}) {
+  function move(action: Move, target: Link, options: Options = {}): Promise<Link | undefined> {
     const id = key(target), current = running.get(id);
     if (current?.action === action && current.accountId === target.accountId) return current.work;
     const start = () => run(action, target, options);
@@ -390,9 +423,10 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     return work;
   }
 
+  const checkLink = (target: Target, signal?: AbortSignal) => move("check", target, { signal });
   return {
     list: (here: string) => records.filter(item => item.link.here === here).map(item => structuredClone(item.link)),
-    check: (target: Target, signal?: AbortSignal) => move("check", target, { signal }),
+    check: checkLink,
     firstGet: (source: Source, options?: SendOptions) => move("first-get", resolveSource(source), options),
     get: (target: Target, options?: SendOptions) => move("get", target, options),
     keepMine: (target: Target, seen: string, options?: SendOptions) => move("keep", target, { ...options, seen }),
