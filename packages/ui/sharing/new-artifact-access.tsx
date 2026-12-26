@@ -27,14 +27,20 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const { status, value } = access;
 
-  async function save(workspace: Access, policy: SharingPolicy | null) {
+  async function save(shown: Access, change: (policy: SharingPolicy) => SharingPolicy | null) {
     setBusy(true);
     setError("");
+    let sent = false;
     try {
-      const own = await json<Defaults>(PREFERENCES, { method: "PUT", body: { tenantId: workspace.workspace.id, policy }, signal: answerInTime() });
-      access.set({ ...workspace, own, policy: own.policy });
+      // The server keeps the whole policy. Another tab may have changed the rest of it since this one was read.
+      const signal = answerInTime(), latest = await readNewArtifactPolicy(json, signal);
+      if (latest?.own) {
+        sent = true;
+        const own = await json<Defaults>(PREFERENCES, { method: "PUT", body: { tenantId: latest.workspace.id, policy: change(latest.policy) }, signal });
+        access.set({ ...shown, ...latest, own, policy: own.policy });
+      } else access.retry();
     } catch (cause) {
-      setError(unanswered(cause) ? t("No answer from the server. The change may have been saved, so check it here.") : t("Could not save this setting. Try again."));
+      setError(sent && unanswered(cause) ? t("No answer from the server. The change may have been saved, so check it here.") : t("Could not save this setting. Try again."));
       access.retry();
     }
     setBusy(false);
@@ -54,14 +60,14 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
     return <>
       <SettingsItem title={several ? t("Who can open them in {workspace}", { workspace: workspace.name }) : t("Who can open them")} description={about}>
         {own ? <Select variant="ghost" aria-label={t("Who can open new artifacts")} disabled={busy} value={own.inherited ? "inherit" : audience}
-          onChange={({ target }) => void save(value, target.value === "inherit" ? null : { ...policy, audience: target.value as SharingPolicy["audience"] })}>
+          onChange={({ target: { value: chosen } }) => void save(value, latest => chosen === "inherit" ? null : { ...latest, audience: chosen as SharingPolicy["audience"] })}>
           <option value="inherit">{t("Workspace default: {level}", { level: words.label(own.tenantPolicy.audience) })}</option>
           {options.map(option => <option key={option} value={option}>{words.label(option)}</option>)}
         </Select> : <span>{words.label(audience)}</span>}
       </SettingsItem>
       {own && !own.inherited && <SettingsItem inline title={t("Comments")} description={t(policy.comments ? "People who can open them can comment." : "Comments are off.")}>
         <Switch aria-label={t("Allow comments on new artifacts")} disabled={busy} checked={policy.comments}
-          onChange={({ target }) => void save(value, { ...policy, comments: target.checked })} />
+          onChange={({ target: { checked } }) => void save(value, latest => ({ ...latest, comments: checked }))} />
       </SettingsItem>}
     </>;
   }
