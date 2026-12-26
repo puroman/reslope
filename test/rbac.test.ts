@@ -175,7 +175,7 @@ it("records nothing when nobody has the address of the new owner", async () => {
   await manager.manage();
   const send = (email: string) => transfer(api(manager.cookie, reason("handover"), { email }), route);
   const entries = () => sql("SELECT action FROM rbac_audit WHERE target_id=$1 AND actor_id=$2", [site.id, manager.id]);
-  const refused = await send("nobody@example.com");
+  const refused = await send(createId("nobody") + "@example.com");
   expect([refused.status, await refused.json()]).toMatchObject([404, { code: "user_not_found" }]);
   expect(await entries()).toEqual([]);
   expect((await send(manager.email)).status).toBe(200);

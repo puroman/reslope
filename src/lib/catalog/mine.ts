@@ -1,13 +1,12 @@
-import { encodeListingCursor, leanListingRow, listingPage, sortNewestFirst, trimToListingBudget, type ListableRow, type ListingPageParams } from "../listing-page";
+import type { pageOfMine } from "../db-sites";
+import { encodeListingCursor, leanListingRow, trimToListingBudget } from "../listing-page";
+import type { SiteSummary } from "../types";
 
-export async function mine<T extends ListableRow>(owned: T[], shared: T[], params: ListingPageParams, decorate: (items: T[]) => Promise<T[]>) {
-  const unique = new Map(shared.concat(owned).map(site => [site.slug, site]));
-  const owners = new Set(owned.map(site => site.slug));
-  const page = listingPage(sortNewestFirst(Array.from(unique.values())), params);
+export async function mine(page: Awaited<ReturnType<typeof pageOfMine>>, decorate: (items: SiteSummary[]) => Promise<SiteSummary[]>) {
   const items = await decorate(page.rows);
-  function response(rows: T[], hasMore = true) {
+  function response(rows: SiteSummary[], hasMore = true) {
     const next = hasMore && rows.length ? encodeListingCursor(rows[rows.length - 1]) : null;
-    const group = (owner: boolean) => rows.filter(row => owners.has(row.slug) === owner).map(row => leanListingRow({ ...row } as Record<string, unknown>));
+    const group = (owner: boolean) => rows.filter(row => page.owned.has(row.slug) === owner).map(row => leanListingRow({ ...row }));
     return { scope: "mine", owned: group(true), collaborating: group(false), total: page.total, hasMore, nextCursor: next, next };
   }
   const kept = trimToListingBudget(items, response);
