@@ -4,7 +4,7 @@ import type { Found } from "@reslope/connections/check";
 import { RequestError } from "@reslope/connections/requests";
 import { openAuthSessionAsync } from "expo-web-browser";
 import { useSyncExternalStore } from "react";
-import { connections, listIsNewer, requests, signIn } from "@/connections";
+import { connections, dropUnnamedSecrets, listIsNewer, requests, signIn } from "@/connections";
 import { allowCovers, dropCovers } from "@/covers";
 import { tellApart, type Accounts, type Library, type SigningIn } from "@/data";
 import { dropPins } from "@/pins";
@@ -47,6 +47,7 @@ export async function loadAccounts() {
   show({ libraries, current: libraries.find(({ id }) => id === last?.id) });
   void keepAlive();
   greet();
+  void dropUnnamedSecrets();
 }
 
 /** Nobody is signed in to this one any more. If the person has signed in again meanwhile, another object has taken its place. */
@@ -168,7 +169,7 @@ export const returnAddress = "dev.reslope.app:/signed-in";
 /** Signs in to a server that the app can use, or again to the library with this id. The attempt lives in memory: if the app
     was closed, the person starts again. */
 export function signInTo({ baseUrl, allowInsecureHttp, name }: Found, again?: string): SigningIn {
-  const start = (chooseAccount: boolean) => signIn.start({ baseUrl, allowInsecureHttp, redirectUri: returnAddress, connectionId: again, chooseAccount });
+  const start = (chooseAccount: boolean) => signIn.start({ baseUrl, allowInsecureHttp, redirectUri: returnAddress, connectionId: again, label: name, chooseAccount });
   // The browser is still signed in with the account that is here already, and would take it again without a question.
   let attempt = start(!again && accounts?.libraries.some(library => library.baseUrl === baseUrl) === true);
   let cancelled = false;
@@ -184,10 +185,7 @@ export function signInTo({ baseUrl, allowInsecureHttp, name }: Found, again?: st
       // The next try has to ask which account, or the browser would take the same one again.
       if (!result.ok && result.reason === "wrong-account") attempt = start(true);
       if (!result.ok) return result;
-      const { connection, added } = result.value;
-      // It is saved with the person's email as its name. If the phone cannot save another one now, the sign-in still counts.
-      if (added) await connections.rename(connection.id, name).catch(() => {});
-      const signedIn = library(added ? { ...connection, label: name } : connection);
+      const { connection } = result.value, signedIn = library(connection);
       // What the phone has kept, not what the screen shows.
       const rows = await connections.list().catch(() => [connection]);
       // The person has signed it out meanwhile.

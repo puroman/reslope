@@ -111,9 +111,11 @@ mock.module("expo-file-system", () => ({
   File: class {
     constructor(folder, name) { Object.assign(this, { path: at(folder, name), name }); }
     get uri() { return `file:///${this.path}`; }
-    get exists() { return phone.files.has(this.path); }
+    // Expo says the same of a file that it may not read.
+    get exists() { return !phone.unreadable && !phone.unseen?.test(this.path) && phone.files.has(this.path); }
     textSync() { return phone.files.get(this.path); }
     writeSync(text) {
+      if (phone.unreadable) throw new Error("No access");
       if (phone.full) {
         phone.files.set(this.path, text.slice(0, 1));
         throw new Error("No space left");
@@ -123,7 +125,8 @@ mock.module("expo-file-system", () => ({
     delete() { phone.files.delete(this.path); }
     // As on both systems, what is in the way goes first and the move comes second.
     moveSync(to, { overwrite } = {}) {
-      if (to.exists && !overwrite) throw new Error("Already there");
+      // An iPhone looks itself, and finds also what Expo says is missing.
+      if (phone.files.has(to.path) && !overwrite) throw new Error("Already there");
       phone.files.delete(to.path);
       if (phone.ends) throw new Error("The app was ended");
       phone.files.set(to.path, phone.files.get(this.path));
