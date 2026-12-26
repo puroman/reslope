@@ -131,6 +131,11 @@
                   "scope": { "$ref": "#/components/schemas/CommentScope" },
                   "clientRequestId": { "type": "string", "format": "uuid", "description": "Repeat it to retry without writing twice." },
                   "anchor": { "$ref": "#/components/schemas/CommentAnchor" },
+                  "uniqueQuote": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Start the thread only if the web page has `anchor.quote.exact` exactly once. Needs an `html` anchor with a quote and without its `end`. Servers with the feature `comments-unique-quote`."
+                  },
                   "body": { "type": "string", "maxLength": 10000 },
                   "mentions": {
                     "type": "array",
@@ -187,6 +192,10 @@
           "413": {
             "description": "The body exceeds 64 KiB.",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentError" } } }
+          },
+          "422": {
+            "description": "With `uniqueQuote`: the page does not have the quote, or has it more than once. Nothing is written.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentQuoteRefusal" } } }
           },
           "429": {
             "description": "Too many requests.",
@@ -2118,6 +2127,16 @@
         "versionId": { "type": "string" },
         "entry": { "$ref": "#/components/schemas/CommentEntry" },
         "createdAt": { "type": "integer" }
+      }
+    },
+    "CommentQuoteRefusal": {
+      "type": "object",
+      "required": ["error", "code", "count", "places"],
+      "properties": {
+        "error": { "type": "string" },
+        "code": { "type": "string", "enum": ["quote_not_found", "quote_not_unique"] },
+        "count": { "type": "integer", "minimum": 0, "description": "How often the page has the quote. 0 for `quote_not_found`." },
+        "places": { "type": "array", "items": { "type": "string" }, "maxItems": 5, "description": "The first places, each with the words around it." }
       }
     },
     "CommentAnchor": {

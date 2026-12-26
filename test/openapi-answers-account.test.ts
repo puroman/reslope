@@ -86,7 +86,7 @@ it("answers of operations on the sharing of your own artifacts match their descr
   await call("POST", move, [], { as, body: { ...moving, folderId: "fld_absent" }, status: 404 });
   await call("POST", scopes, [], { as, body: { folderId: null, enabled: true, policy: { audience: "passcode", comments: true } }, status: 400 });
   await call("POST", scopes, [], { as, body: { folderId: "fld_absent", enabled: true }, status: 404 });
-  expect((await call("POST", scopes, [], { as, body: { folderId: "", enabled: false } })).scope.enabled).toBe(false);
+  await call("POST", scopes, [], { as, body: { folderId: "", enabled: false }, status: 400 });
 
   const summary = await call("GET", "me/sharing/summary", [], { as, query: `?slug=${slug}&slug=absent` });
   expect([Object.keys(summary.states), summary.sharedFolders]).toEqual([[slug], [folder.id]]);
