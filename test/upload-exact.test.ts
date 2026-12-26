@@ -35,13 +35,15 @@ const next = async (before: Published, upload: Upload) => {
 describe("capabilities that are sent with an upload", () => {
   it.each([["a page", page], ["a large page", large], ["a folder", () => folder({ "a.txt": "a" })]])("belong to the new artifact and to each version of %s", async (_name, content) => {
     const first = await publish({ content: content(), capabilities: votes });
-    expect(await newest(first.slug)).toMatchObject({ capabilities: votes });
-    expect(await next(first, { content: content(), capabilities: {} })).toMatchObject({ number: 2, capabilities: {} });
+    expect((await newest(first.slug)).capabilities).toEqual(votes);
+    const second = await next(first, { content: content(), capabilities: {} });
+    expect([second.number, second.capabilities]).toEqual([2, {}]);
   });
 
   it("stay as they are in a version that names none", async () => {
     const first = await publish({ content: page(), capabilities: votes });
-    expect(await next(first, { content: page("Two") })).toMatchObject({ number: 2, capabilities: votes });
+    const second = await next(first, { content: page("Two") });
+    expect([second.number, second.capabilities]).toEqual([2, votes]);
   });
 });
 

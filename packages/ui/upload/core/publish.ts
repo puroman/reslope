@@ -29,7 +29,7 @@ export interface Upload {
   title?: string;
   official?: boolean;
   draft?: boolean;
-  /** What the pages may use. Without it a new version keeps what the one before it had. */
+  /** What the pages may use. Without it a new version keeps what the one before it had. In another order it counts as another upload. */
   capabilities?: object;
   /** Publishes a version of this artifact, provided the expected one is still current. */
   version?: { slug: string; expected: string };
