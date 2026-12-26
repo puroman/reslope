@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
+import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, readArtifact, serverOf, wantsSession } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -211,4 +211,11 @@ it("gives two connections to one server two sessions, named by their ids", async
   assert.equal(partition(first, true), "persist:connection-" + first.id);
   assert.equal(partition(first, false), "connection-" + first.id);
   assert.equal(partition(await connections.current() ?? second, true), partition(first, true));
+});
+
+it("knows which artifact the interface has read for its reader", () => {
+  const server = { origin: "https://team.example.com", base: "/tools" }, at = "https://team.example.com/tools/api/v1/artifacts/";
+  assert.equal(readArtifact("GET", at + "plan-1?view=metadata&controls=reader", server), "plan-1");
+  for (const [method, address] of [["GET", at + "plan-1?view=metadata"], ["POST", at + "plan-1?controls=reader"], ["GET", at + "plan-1/versions?controls=reader"], ["GET", at + "..%2Fx?controls=reader"],
+    ["GET", "https://other.example.com/tools/api/v1/artifacts/plan-1?controls=reader"], ["GET", "https://team.example.com/api/v1/artifacts/plan-1?controls=reader"]]) assert.equal(readArtifact(method, address, server), null, address);
 });
