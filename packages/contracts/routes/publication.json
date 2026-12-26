@@ -412,7 +412,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Why, in at most 500 characters. With it, an administrator of the workspace or of the server can download somebody else's artifact, from a browser session only. The audit log keeps it."
+            "description": "Why, in at most 500 characters; the audit log keeps it. For a browser session. With it, an administrator of the workspace can download somebody else's artifact. An administrator of the server needs it for older versions."
           },
           {
             "in": "header",
