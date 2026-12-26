@@ -17,7 +17,7 @@ function Version({ slug }: { slug: string }) {
   const [place, setPlace] = useState<VersionPlace>();
   const { busy, browse, view } = useUpload({ request, published(slug, version) { published(slug); setNote(`Version ${version!.number} is ready`); } });
   useEffect(() => { void request(`/api/v1/artifacts/${slug}/versions`).then(answer => answer.ok ? answer.json() : { versions: [], currentVersionId: "one" }).then(list => setPlace(nextPlace(list))); }, [request, slug]);
-  return <><button id="next" disabled={busy || !place} onClick={() => browse({ slug, title: "Quarterly report", kind: query.get("kind") ?? "folder", audience: "tenant", ...place! })}>Upload new version</button>
+  return <><button id="next" disabled={busy || !place} onClick={() => browse({ slug, title: "Quarterly report", kind: query.get("kind") ?? "folder", ...place! })}>Upload new version</button>
     <a id="away" href="/elsewhere">Elsewhere</a><p>{note}</p>{view}</>;
 }
 

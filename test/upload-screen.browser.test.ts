@@ -480,7 +480,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       const site = await open();
       await choose(await zip("second.zip", "second"));
       expect(await question()).toEqual(["Upload a new version", expect.stringMatching(/^second\.zip\d+ B$/),
-        "It becomes version 2 of “Quarterly report”. Members of this workspace will be able to open it."]);
+        "It becomes version 2 of “Quarterly report”. Everyone will be able to find and open it."]);
       expect(await page.$$eval(".ds-dialog-foot button", buttons => buttons.map(button => button.textContent))).toEqual(["Cancel", "Upload"]);
       expect(await page.$("[role=dialog] [role=checkbox], [role=dialog] input")).toBeNull();
       expect(writes()).toBe(0);
@@ -532,6 +532,25 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
     });
 
+    it.each(["page", "archive"])("asks again when others can open the artifact by now: %s", async kind => {
+      const site = await (kind === "page" ? open({ mode: "paste", html: "<h1>First</h1>" }) : open());
+      const opensTo = async (audience: string) => {
+        await rbacQuery("UPDATE sites SET visibility=$1 WHERE id=$2", [audience === "anyone" ? "unlisted" : "private", site.id]);
+        await rbacQuery("UPDATE site_sharing_state SET audience=$1 WHERE site_id=$2", [audience, site.id]);
+      };
+      await opensTo("private");
+      await choose(kind === "page" ? await save("wider.html", "<h1>Second</h1>") : await zip("wider.zip", "wider"));
+      await says("The owner and everyone it is shared with will be able to open it.");
+      await opensTo("anyone");
+      await confirm();
+      await says("Who can open it has changed");
+      await says("Anyone with the link will be able to open it. It becomes version 2");
+      expect(await versions(site.id)).toBe(1);
+      await confirm();
+      await ready(2);
+      expect(await versions(site.id)).toBe(2);
+    });
+
     it("is published once when the answer is lost, and offers only the same upload until then", async () => {
       const site = await open();
       await choose(await zip("lost.zip", "lost"));
@@ -550,7 +569,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       await someoneElse(site.slug);
       await confirm();
       await says("Someone published a newer version");
-      expect((await question())[2]).toBe("It becomes version 3 of “Quarterly report”. Version 2, published since you chose this file, stays in the list. Members of this workspace will be able to open it.");
+      expect((await question())[2]).toBe("It becomes version 3 of “Quarterly report”. Version 2, published since you chose this file, stays in the list. Everyone will be able to find and open it.");
       expect(await versions(site.id)).toBe(2);
       // Once more: the second question holds no longer either.
       await someoneElse(site.slug);
