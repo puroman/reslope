@@ -5,8 +5,9 @@ import { scopeQuery } from "@reslope/ui/comments/core/view";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { inMemory, readPicture, within } from "@/artifacts";
-import { readAccess, readDiscussion, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
+import { readAccess, readDiscussion, readMessage, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
+import { draftsOf } from "@/drafts";
 
 /** So many threads at a time, each with its first 30 comments of at most 10,000 characters. In Chinese that is 9 MB, and with everything
     else that a comment can have less than 14. */
@@ -18,14 +19,14 @@ const pictureSize = 5 * 1024 * 1024;
 export function commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer {
   const artifact = `${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}`;
 
-  async function asked<T>(work: (signal: AbortSignal) => Promise<T>) {
-    try { return await within(20_000, signal, work); } catch (error) {
+  async function asked<T>(work: (signal: AbortSignal) => Promise<T>, until = signal) {
+    try { return await within(20_000, until, work); } catch (error) {
       // Nobody is signed in any more, which no server had to say.
       if (error instanceof RequestError && error.failure.reason === "signed-out") throw new ArtifactApiError(401, "Signed out");
       throw error;
     }
   }
-  const ask = <T>(path: string, read: (said: unknown) => T, query: Record<string, string> = {}, body?: object, method = "POST") => asked(async stop => {
+  const ask = <T>(path: string, read: (said: unknown) => T, query: Record<string, string> = {}, body?: object, method = "POST", until?: AbortSignal) => asked(async stop => {
     const response = await fetchFor(library.id)(`${artifact}${path}?${new URLSearchParams(query)}`.replace(/\?$/, ""), {
       signal: stop, headers: { accept: "application/json", ...(body && { "content-type": "application/json" }) }, ...(body && { method, body: JSON.stringify(body) }),
     });
@@ -33,7 +34,7 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     const bytes = await readBytes(response, answerSize);
     // One that is too long comes back empty, which is no JSON.
     try { return read(JSON.parse(new TextDecoder().decode(bytes))); } catch { throw new ArtifactApiError(502, "The server's answer about comments cannot be read"); }
-  });
+  }, until);
   const thread = (id: string) => `/comments/${encodeURIComponent(id)}`;
   const history = ({ versionId }: CommentScope) => ({ versionId, history: "true" });
 
@@ -54,6 +55,15 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     }, {}, { expectedRevision: revision, status }, "PATCH"),
     unread: scope => ask("/comments/unread", readUnread, history(scope)),
     markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
+    send(target, { body, format: bodyFormat, mentions }, clientRequestId) {
+      const { id } = target.thread.thread, old = target.kind === "edit" ? target.message : undefined, text = { body, bodyFormat, mentions };
+      return ask(`${thread(id)}/messages${old ? `/${encodeURIComponent(old.id)}` : ""}`, said => {
+        const now = readMessage(said);
+        if (now.threadId !== id || old && now.id !== old.id) throw new Error("This is no answer to that");
+        return now;
+      }, {}, old ? { ...text, expectedRevision: old.revision } : { ...text, clientRequestId }, old ? "PATCH" : "POST", new AbortController().signal);
+    },
+    drafts: (userId, siteId) => draftsOf(library, userId, siteId),
     picture: (id, gone) => within(60_000, gone, async stop => {
       const picture = await readPicture(await fetchFor(library.id)(`${artifact}/comments/attachments/${encodeURIComponent(id)}`, { signal: stop }), pictureSize);
       return picture && inMemory(picture);
