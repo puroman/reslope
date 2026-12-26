@@ -106,4 +106,5 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   commentServer: () => sampleComments(),
   openInBrowser() {},
   openLink: async () => {},
+  beginSave: () => ({ add() {}, keep: async () => false, drop() {} }),
 };

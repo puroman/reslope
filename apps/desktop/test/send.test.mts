@@ -96,7 +96,12 @@ async function publish(count: number, last?: { slug: string; versionId: string }
   }
   return last!;
 }
-const askFor = (view: number, slug: string) => app.ask("run", view, `void location.assign("/api/desktop/move?artifact=${slug}")`);
+const back = (view: number) => until(async () => (await app.ask<number[]>("order")).at(-1) === view, "The page is not back");
+/** Once the page is in front, because the app listens to no other one. */
+async function askFor(view: number, slug: string) {
+  await back(view);
+  await app.ask("run", view, `void location.assign("/api/desktop/move?artifact=${slug}")`);
+}
 const links = () => JSON.parse(readFileSync(join(profile, "library/links.json"), "utf8")) as { link: { here: string; there: string; state: string } }[];
 const versionsThere = async (slug: string) => (await (await there.ask(`/api/v1/artifacts/${slug}/versions`)).json()).versions as { id: string; number: number }[];
 const linkOf = (here: string) => ({ slug: links().find(({ link }) => link.here === here)!.link.there });
@@ -127,7 +132,7 @@ it("sends an artifact for the first time, later sends only what is new, and open
   assert.equal((await versionsThere(link.there)).length, 3);
   assert.equal((await (await there.ask(`/api/v1/artifacts/${link.there}?view=metadata&controls=reader`)).json()).details.visibility, "private");
   await press("Close");
-  await until(async () => (await app.ask<number[]>("order")).at(-1) === view, "The page is not back");
+  await back(view);
 
   await publish(1, plan);
   await askFor(view, plan.slug);

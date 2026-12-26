@@ -12,11 +12,13 @@ import { getSite, getVersion, listVersions } from "@/lib/db-sites";
 import { setMainLink } from "@/lib/main-link";
 import { createId } from "@/lib/metadata-model";
 import { preparePackage } from "@/lib/package-processing";
+import { servePreviewFile } from "@/lib/preview";
 import { mintSession } from "@/lib/session";
 import { commitUploadedVersion, createSite, exportSiteZip, forkSite, rollbackTo } from "@/lib/sites";
 import { getPublisher } from "@/lib/storage";
 import type { Site } from "@/lib/types";
 import { createUploadSession, recordUploadedFile } from "@/lib/upload-session";
+import { framePage } from "@/lib/viewing/page";
 import { exists, folderFiles, makeZip, testAudit, versionFilePath } from "./helpers";
 
 const origin = "http://localhost";
@@ -173,6 +175,23 @@ describe("a later version", () => {
     expect(await save([{ path: "index.html", content: "<h1>Saved</h1>" }])).toBe(200);
     expect(await save([write({ capabilities: { self: {}, db: {} } })])).toBe(400);
     expect((await current(site)).capabilities).toEqual({ self: {} });
+  });
+
+  it("stores a page that publishes the HTML it was served without what the server added", async () => {
+    const { owner, site } = await board({ capabilities: { self: {} } });
+    const save = async (input: unknown) => {
+      const { id } = await current(site), body = owner.request(input as object, `?version_id=${id}`);
+      body.headers.set("sec-fetch-site", "same-origin");
+      expect((await runtimePublish(body, route(site))).status).toBe(200);
+      return getPublisher().read(site.id, (await current(site)).id, "index.html").then(bytes => Buffer.from(bytes).toString());
+    };
+    const served = async () => String((await servePreviewFile(site.slug, undefined)).body), first = await served();
+    expect(first).toContain("data-artifact-bootstrap");
+    const stored = await save(first);
+    expect(stored).toContain("<h1>Board</h1>");
+    expect(stored).not.toMatch(/data-artifact|<base/);
+    expect(await save([{ path: "index.html", content: await served() }])).toBe(stored);
+    expect(await served()).toBe(framePage(stored, { root: `/api/preview/${site.slug}/`, mount: "", path: "index.html", reader: "*" }));
   });
 });
 

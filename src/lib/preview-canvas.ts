@@ -39,6 +39,7 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
       let authoredTheme = root.hasAttribute("data-theme");
       function onAuthoredTheme() {
         authoredTheme = true;
+        delete root.dataset.artifactTheme;
         send();
       }
       const themeObserver = new MutationObserver(onAuthoredTheme);
@@ -50,6 +51,7 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
         if (themeObserver.takeRecords().length) onAuthoredTheme();
         if (authoredTheme || root.dataset.theme === theme) return;
         root.dataset.theme = theme;
+        root.dataset.artifactTheme = ""; // A page that publishes itself leaves this theme out.
         // Ignore our own write. An authored write of the same value still takes ownership.
         themeObserver.takeRecords();
         send();
