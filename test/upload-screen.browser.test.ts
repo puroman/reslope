@@ -341,6 +341,46 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     await sentence("Anyone with the link will be able to open it.");
   });
 
+  it("asks again when the access has changed since, and never uploads without knowing it", async () => {
+    const file = await save("audience.html", "<h1>Who</h1>"), upload = '[role="dialog"] .ds-dialog-foot button:last-child', cancel = '[role="dialog"] .ds-dialog-foot button';
+    let own = "private", works = true, held: (() => void) | undefined, hold = false;
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (!url.pathname.startsWith("/api/v1/me/sharing/")) return void request.continue();
+      const answer = () => void request.respond({ status: works ? 200 : 500, contentType: "application/json", body: JSON.stringify(url.pathname.endsWith("/scopes") ? {}
+        : url.searchParams.has("tenantId") ? { policy: { audience: own } } : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] }) });
+      if (hold && url.searchParams.has("tenantId")) held = answer; else answer();
+    });
+    const says = (wanted: string) => page.waitForFunction(text => document.querySelector('[role="dialog"][data-open] [role=status]')?.textContent === text, {}, wanted);
+    const sent = () => api.count(exchange => exchange.method === "POST");
+    await page.goto(origin);
+    works = false;
+    await pick(() => page.click(".home-upload-trigger"), file);
+    await page.waitForSelector('[role="dialog"] [role="alert"]');
+    expect(await page.$eval(upload, button => (button as HTMLButtonElement).disabled)).toBe(true);
+    works = true;
+    await page.locator('[role="dialog"] [role="alert"] button, [role="dialog"] .ds-banner button').click();
+    await says("Only you and administrators will be able to open it.");
+    own = "anyone";
+    await page.locator(upload).click();
+    await says("Who can open it has changed. Anyone with the link will be able to open it.");
+    expect(sent()).toBe(0);
+    // Cancel counts while the server is still being asked.
+    hold = true;
+    await page.locator(upload).click();
+    await expect.poll(() => Boolean(held)).toBe(true);
+    await page.click(cancel);
+    held!();
+    await page.waitForSelector('[role="dialog"]', { hidden: true });
+    expect(sent()).toBe(0);
+    hold = false;
+    await pick(() => page.click(".home-upload-trigger"), file);
+    await says("Anyone with the link will be able to open it.");
+    await page.locator(upload).click();
+    await page.waitForFunction(() => document.body.dataset.published);
+  });
+
   it("leaves nothing behind when the person cancels before sending", async () => {
     await page.goto(origin);
     await page.focus(".home-upload-trigger");
