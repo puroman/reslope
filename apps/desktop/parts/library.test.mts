@@ -548,13 +548,13 @@ async function onDisk(name: string, work: (disk: string) => Promise<void>, syste
   try {
     if (failed) endAll();
     await until(() => ![...seen].some(alive), () => `the end of ${[...seen].filter(alive)}`);
-    let said = "";
-    // The system itself may still look at the new files, and then the disk is busy.
+    const said = new Set<string>();
+    // The system itself may still look at the new files, and then the disk is busy. hdiutil can also end with an error although the disk is gone.
     await until(() => {
       const { status, stderr } = spawnSync("hdiutil", ["detach", "-force", disk], { encoding: "utf8" });
-      said = stderr;
-      return status === 0;
-    }, () => `${disk} is still busy. ${said}\n${holders(disk)}`, 60_000);
+      said.add(stderr.trim());
+      return status === 0 || statSync(disk).dev === statSync(temporary).dev;
+    }, () => `${disk} is still busy. ${[...said].join("\n")}\n${holders(disk)}`, 60_000);
   } catch (error) {
     // What the test itself has found comes first.
     if (!failed) throw error;
