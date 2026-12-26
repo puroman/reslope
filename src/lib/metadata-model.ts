@@ -50,7 +50,7 @@ export const toVersion = (row: Row): Version => ({
 
 export interface UploadSessionRow {
   versionId: string; siteId: string; ownerKey: string; createdAt: number;
-  files: { relpath: string; bytes: number; sha256?: string }[];
+  files: { relpath: string; bytes: number; sha256?: string; arriving?: true }[];
   tenantId?: string; targetSlug?: string | null; title?: string | null;
   packageOptions?: PackageOptions;
 }
