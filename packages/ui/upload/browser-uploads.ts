@@ -5,11 +5,17 @@ import { createUploads, type UploadBrowser } from "./core/publish";
 /** Private browsing and blocked storage only cost the memory of interrupted uploads. */
 const optional = <T>(step: () => T) => { try { return step(); } catch { return null; } };
 
+function multipart(parts: Record<string, string | File>) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(parts)) form.set(name, value);
+  return form;
+}
+
 export function uploadBrowser(request: typeof fetch, base = "", account: UploadBrowser["account"] = () => null): UploadBrowser {
   const name = (key: string) => `archive-upload:${base}:${key}`;
   return {
-    async send(path, message) {
-      const response = await request(path, message).catch(() => null);
+    async send(path, { form, ...message } = {}) {
+      const response = await request(path, form ? { ...message, body: multipart(form) } : message).catch(() => null);
       const data = await response?.json().catch(() => null);
       if (!response || !data && response.ok) return { status: 0, data: {} };
       return { status: response.status, data: data && typeof data === "object" ? data : {} };
