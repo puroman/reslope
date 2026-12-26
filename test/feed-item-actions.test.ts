@@ -11,7 +11,7 @@ import { useFeedItemActions } from "../apps/web/src/feed-item-actions";
 // The menu and the question have tests of their own. Here only what they ask for matters.
 vi.mock("@reslope/ui/feed-actions-menu", () => ({ default: ({ slug, onPin, onFile }: { slug: string; onPin(): void; onFile(id: string): void }) =>
   h("p", null, h("button", { onClick: onPin }, "Pin " + slug), h("button", { onClick: () => onFile("folder") }, "Move " + slug)) }));
-vi.mock("@reslope/ui/sharing/move-dialog", () => ({ default: ({ slugs, onClose }: { slugs: string[]; onClose(): void }) => {
+vi.mock("@reslope/ui/sharing/move-dialog", () => ({ default: function Question({ slugs, onClose }: { slugs: string[]; onClose(): void }) {
   const [asked] = useState(slugs);
   return h("dialog", null, asked.join(), h("button", { onClick: onClose }, "Done"));
 } }));
