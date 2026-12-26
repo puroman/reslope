@@ -1,9 +1,9 @@
 import { translatorFor } from "@reslope/contracts/i18n";
-import type { Change, Ending, MoveView } from "../links/moves";
+import type { Change, MoveView, Problem } from "../links/moves";
 import { button, h, icon, type Child } from "./elements";
 
 const t = translatorFor("en");
-export type Act = "new" | "send" | "stop" | "compare" | "pick" | "split" | "open" | "file" | "close";
+export type Act = "new" | "send" | "get" | "stop" | "compare" | "pick" | "split" | "open" | "file" | "close";
 
 interface Tools {
   mac: boolean;
@@ -39,8 +39,8 @@ let chosen = "";
 export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, draw }: Tools) {
   const { title, versions, server = "", at, ending } = view, here = mac ? t("This Mac") : t("This computer"), names = { title, server, here };
   if (at !== "choose") chosen = "";
-  /** Sends what this drawing says, and nothing else. */
-  const send = (place = view.press?.place) => view.press && act(view.press.move, place, view.press.state);
+  /** Starts what this drawing says, and nothing else. */
+  const start = (place = view.press?.place) => view.press && act(view.press.move, place, view.press.state);
   const primary = (label: string, click: () => void) => button(label, "btn primary", click);
   const plain = (label: string, click: () => void) => button(label, "btn", click);
   const fact = (drawing: string, name: string, text: string, more?: string) => h("div", { class: "fact" }, icon(drawing), h("dt", {}, name, more && h("span", {}, " · " + more)), h("dd", {}, text));
@@ -60,12 +60,12 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
           fact("server", versions === 1 ? t("Its version goes to {server}", to) : t("All {n} versions go to {server}", to), t("The title, description and tags go only this first time.")),
           fact("monitor", t("These stay on {here}", names), t("Comments, sharing, shared data, connections and the official mark."))),
       ],
-      foot: [plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => send(place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
+      foot: [plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => start(place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
     };
   }
 
   function running(): Parts {
-    const { n = 1, total = 1 } = view, what = total > 1 ? t("Sending version {n} of {total}", { n, total }) : t("Sending the newest version");
+    const { n = 1, total = 1 } = view, what = view.move === "get" ? t("Getting the newest version") : total > 1 ? t("Sending version {n} of {total}", { n, total }) : t("Sending the newest version");
     return {
       body: [h("div", { class: "going" }, h("p", { role: "status" }, what), h("progress", { "aria-label": what, max: String(total), value: total > 1 && String(n - .5) })),
         h("p", { class: "lead" }, total > 1 ? t("You can close this window. If you stop, the versions already on {server} stay there.", names) : t("You can close this window."))],
@@ -73,13 +73,15 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     };
   }
 
-  function problem(ending: Exclude<Ending, { is: "stopped" | "back" }>): Parts {
+  function problem(ending: Problem): Parts {
     const say = (name: string, text: string, ...foot: Node[]): Parts => ({ body: [banner("bad", "circle-alert", name, text)], foot });
-    const again = primary(t("Send again"), () => send());
+    const get = view.move === "get", nothing = t("Nothing was changed on {here}.", names) + " ";
+    const again = primary(get ? t("Get again") : t("Send again"), () => start());
     switch (ending.is) {
       case "refused": {
-        const { version = 1, reason, first, nothing } = ending;
-        if (first && version === 1 && !nothing) return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + t("We could not confirm what arrived on {server}.", names), plain(t("Close"), close), primary(t("Check again"), () => act("compare")));
+        const { version = 1, reason, first } = ending;
+        if (get) return say(t("{here} did not take the new version", names), nothing + t("{here} says: “{reason}”", { here, reason }), plain(t("Close"), close), again);
+        if (first && version === 1 && !ending.nothing) return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + t("We could not confirm what arrived on {server}.", names), plain(t("Close"), close), primary(t("Check again"), () => act("compare")));
         const left = !first ? t("The versions before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
         return say(t("{server} did not take version {n}", { server, n: version }), left + " " + t("{server} says: “{reason}”", { server, reason }), plain(t("Close"), close), again);
       }
@@ -90,7 +92,8 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       case "library": return say(t("The library on {here} did not answer", names), t("Try again. If it happens again, restart the library in Settings."), plain(t("Open Settings"), settings), primary(t("Try again"), () => act("compare")));
       case "file": return say(t("Get and Send do not work now"), t("Reslope cannot read the file that remembers what is on which server. Your artifacts are safe. Put the file “{file}” back from a backup, then try again.", { file: "links.json" }),
         plain(mac ? t("Show in Finder") : t("Show in folder"), () => act("file")), primary(t("Try again"), () => act("compare")));
-      default: return say(t("The Send did not finish"), t("{here} and {server} may not have the same versions now. Compare them, then send the rest.", names), plain(t("Close"), close), primary(t("Compare"), () => act("compare")));
+      case "unsure": return say(t("Could not confirm it"), t("{here} did not say whether it has the new version. Trying again writes nothing twice.", names), plain(t("Close"), close), primary(t("Try again"), () => get ? start() : act("compare")));
+      default: return get ? say(t("The answer from {server} was cut off", names), nothing + t("Try again."), plain(t("Close"), close), primary(t("Try again"), () => start())) : say(t("The Send did not finish"), t("{here} and {server} may not have the same versions now. Compare them, then send the rest.", names), plain(t("Close"), close), primary(t("Compare"), () => act("compare")));
     }
   }
 
@@ -101,35 +104,40 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     if (notChecked) {
       const last = state && link.there ? " " + t("This is what was known last.") : "";
       say = (notChecked === "offline" ? t("{server} did not answer.", names) : notChecked === "busy" ? t("{server} is busy. Wait a minute, then try again.", names) : t("You are signed out of {server}.", names)) + last;
-      main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : link.there ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => send());
+      main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : link.there ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => start());
     } else if (state === undefined) {
       say = t("The first Send did not get to its end. Send goes on from there.");
-      main = primary(t("Send"), () => send());
+      main = primary(t("Send"), () => start());
     } else if (state === "not-sent" && !link.there) {
       say = t("Not sent to {server} yet.", names);
-      main = primary(t("Send to {server}", names), () => send());
+      main = primary(t("Send to {server}", names), () => start());
     } else if (state === "same") {
       say = t("Both have the same newest version.");
       other = see;
     } else if (state === "not-sent") {
       say = notSent === 1 ? t("1 version from {here} is not on {server} yet.", n) : t("{n} versions from {here} are not on {server} yet.", n);
       other = see;
-      if (maySend) main = primary(notSent === 1 ? t("Send 1 version") : t("Send {n} versions", n), () => send());
-      else refusal = t("You can open it on {server}, but not change it there. So you cannot send versions.", names);
+      if (maySend) main = primary(notSent === 1 ? t("Send 1 version") : t("Send {n} versions", n), () => start());
+      else refusal = t("You can open it on {server}, but not change it there. So you can get versions, but not send them.", names);
     } else if (state === "gone-there") {
       say = t("It was deleted on {server}, or you lost access to it. Your artifact on {here} is not affected.", names);
       options = h("div", { class: "rows" },
-        option(t("Send it again as a new artifact"), t("It gets a new link on {server}. It is private there.", names), plain(t("Send as new artifact"), () => send())),
+        option(t("Send it again as a new artifact"), t("It gets a new link on {server}. It is private there.", names), plain(t("Send as new artifact"), () => start())),
         option(t("Disconnect it from {server}", names), t("It stays on {here}. Reslope no longer looks for it on {server}.", names), plain(t("Disconnect"), () => act("split"))));
+    } else if (state === "newer-there") {
+      say = t("{server} has a newer version. Only the newest one comes. Older ones stay on {server}.", names);
+      other = see;
+      main = primary(t("Get newest version"), () => start());
     } else {
-      say = state === "newer-there" ? t("{server} has a newer version.", names)
-        : (state === "both-changed" ? t("It was changed on {here} and on {server}.", names) : t("The version that both sides had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + " " + t("Send never replaces a version that {here} does not have.", names);
+      say = (state === "both-changed" ? t("It was changed on {here} and on {server}.", names) : t("The version that both sides had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + " " + t("Send never replaces a version that {here} does not have.", names);
       other = see;
     }
-    const sent = ending?.is === "stopped" ? { n: ending.n, total: ending.total, server, first: ending.first && ending.n > 0 } : undefined, counts = sent && { n: sent.n, total: sent.total, server };
+    const get = view.move === "get", sent = ending?.is === "stopped" && !get ? { n: ending.n, total: ending.total, server, first: ending.first && ending.n > 0 } : undefined, counts = sent && { n: sent.n, total: sent.total, server };
     const stopped = sent && counts ? (!sent.n ? t("Stopped.") : (sent.first ? t("Stopped. {n} of {total} versions are on {server}.", counts) : t("Stopped. {n} of {total} versions were sent.", counts)) + " " + t("The next Send goes on from there.")) : "";
+    const note = stopped || (ending?.is === "stopped" ? t("Stopped. Nothing was changed.") : ending?.is === "changed-here" ? t("It was changed on {here} before the new version could come. Nothing was replaced.", names)
+      : ending?.is === "back" ? t("It is on {server} again. People who can open it there will see what you send.", names) : "");
     return {
-      body: [stopped && banner("", "info", null, stopped), ending?.is === "back" && banner("", "info", null, t("It is on {server} again. People who can open it there will see what you send.", names)), !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
+      body: [note && banner("", "info", null, note), ending?.is === "got" && banner("good", "circle-check", null, t("The newest version is on {here}.", names)), !(ending?.is === "got" && state === "same") && !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
         !options && h("dl", {}, mine && fact("monitor", here, changed(mine)),
           fact("server", server, sent?.first && counts ? sent.n === 1 ? t("Has the first version") : t("Has the first {n} versions", counts) : there ? changed(there) : !link.there && state === "not-sent" && !notChecked ? t("Nothing is there yet") : comparing ? t("Asking…") : t("Not known now"), account)),
         options,
@@ -146,7 +154,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   });
 
   const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "run" ? running() : at === "links" ? several()
-    : at === "problem" && ending && ending.is !== "stopped" && ending.is !== "back" ? problem(ending) : linked();
+    : at === "problem" && ending ? problem(ending as Problem) : linked();
   const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
   return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } },
     h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "moves" },
