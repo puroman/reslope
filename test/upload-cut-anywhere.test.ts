@@ -16,7 +16,8 @@ const contents: Record<string, () => Picked> = {
   "an archive": () => pickedFiles([file("site.zip", zipped)]),
 };
 
-/** The app of one visitor. A new one stands for the app after it was closed, and keeps only what was saved. */
+/** The app of one visitor. A new one stands for the app after it was closed, and keeps only what was saved. A new version
+    needs no memory: the server refuses it once the expected one is no longer the newest. */
 const app = (request: typeof fetch) => createUploads({
   ...uploadBrowser(request), wait: async () => {},
   saved: { get: key => saved.get(key) ?? null, set: (key, value) => { saved.set(key, value); }, delete: key => { saved.delete(key); } },
@@ -37,8 +38,8 @@ vi.spyOn(console, "info").mockImplementation(() => {});
 type Cut = readonly [at: number, how: "loseRequest" | "loseAnswer"];
 const both = (at: number): Cut[] => [[at, "loseRequest"], [at, "loseAnswer"]];
 
-it.each(Object.keys(contents).flatMap(name => (["an artifact", "a version"] as const).map(kind => [name, kind] as const)))(
-  "publishes %s as %s once, wherever the connection is cut", async (name, kind) => {
+it.each(Object.keys(contents).flatMap(name => [[name, "an artifact", "stays open"], [name, "an artifact", "is closed"], [name, "a version", "stays open"]] as const))(
+  "publishes %s as %s once, wherever the connection is cut, when the app %s", async (name, kind, after) => {
     /** Publishes with these requests cut, again until it works. Answers how many requests that took. */
     async function publish(...cuts: Cut[]) {
       await clean();
@@ -52,9 +53,12 @@ it.each(Object.keys(contents).flatMap(name => (["an artifact", "a version"] as c
       api.log.length = 0;
       // A refusal that cannot be lost leaves its cut for the next request.
       for (const [at, how] of cuts) api[how](() => api.log.length > at);
-      const uploads = app(request);
+      let uploads = app(request);
       let tries = 1;
-      while (!await uploads.publish(upload).catch(() => null)) expect(++tries, String(cuts)).toBeLessThan(5);
+      while (!await uploads.publish(upload).catch(() => null)) {
+        expect(++tries, String(cuts)).toBeLessThan(5);
+        if (after === "is closed") uploads = app(request);
+      }
       const requests = api.log.length, where = `${cuts}: ${api.log.map(({ method, path }) => method + " " + path.replace(/ver_\w+/, "ID"))}`;
       expect(await artifacts(), where).toBe(1);
       expect(await versions(), where).toBe(kind === "a version" ? 2 : 1);
