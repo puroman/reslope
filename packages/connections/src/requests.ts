@@ -1,7 +1,8 @@
 import type { createConnections } from "./index";
-import { matches, secondsToWait } from "./server";
+import { matches } from "./server";
 import type { Failure, Send, SignIn } from "./sign-in";
 import { ConnectionError } from "./storage";
+import { secondsToWait } from "./wait";
 
 /** One session cookie, with the server and the person it is for. Keep it in the keychain or secure store. */
 export interface SessionCookie { baseUrl: string; subject: string; cookie: string }
