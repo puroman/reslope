@@ -75,6 +75,10 @@ export async function closeDbForTests(): Promise<void> {
 /** The current time as SQL. A time written into the text makes every request a new statement, which Bun keeps prepared for good. */
 export const clockSql = () => config.dbDriver === "sqlite" ? "CAST(unixepoch('subsec')*1000 AS INTEGER)" : "CAST(EXTRACT(EPOCH FROM now())*1000 AS BIGINT)";
 
+/** `x ${isIn(3)}` compares with a list of any length in one parameter, `JSON.stringify(list)`. With one parameter for each item, every new length would be a new statement too. */
+export const isIn = (parameter: number) => config.dbDriver === "sqlite" ? `IN (SELECT value FROM json_each($${parameter}))`
+  : `IN (SELECT jsonb_array_elements_text($${parameter}::text::jsonb))`;
+
 export const rbacQuery: RbacQuery = async (...query) => {
   uploadCount("rbac", 1);
   return (await database()).rbacQuery(...query);
