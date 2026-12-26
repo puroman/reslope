@@ -78,7 +78,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       case "refused": {
         const { version = 1, reason, first } = ending;
         const left = !first ? t("The versions before it are there.") : version > 2 ? t("Versions 1 to {n} are there.", { n: version - 1 }) : version === 2 ? t("Version 1 is there.") : t("Nothing was sent.");
-        return say(t("{server} did not take version {n}", { server, n: version }), t("{server} says: “{reason}”", { server, reason }) + " " + left, plain(t("Close"), close), again);
+        return say(t("{server} did not take version {n}", { server, n: version }), left + " " + t("{server} says: “{reason}”", { server, reason }), plain(t("Close"), close), again);
       }
       case "too-large": {
         const size = (bytes: number) => t("{size} MB", { size: (bytes / 1e6).toFixed(1).replace(".0", "") });
