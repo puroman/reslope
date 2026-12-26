@@ -1,11 +1,13 @@
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 import { jsonFile } from "@/files";
 
 /** On an iPhone readable from the first unlock on, and never in a backup or on another phone. On Android that is always so. */
 const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 /** The entry with the names of all others, because the phone does not list them. */
 const list = "names";
-const installed = jsonFile("installed.json");
+/** `pending` until the secrets of an earlier installation are gone. */
+const installed = jsonFile("installed.json"), pending = '"pending"';
 
 let clean = false;
 /** What this run of the app has written. */
@@ -15,11 +17,17 @@ let last: Promise<unknown> = Promise.resolve();
 const names = async (): Promise<string[]> => JSON.parse(await SecureStore.getItemAsync(list) ?? "[]");
 const setNames = (all: string[]) => SecureStore.setItemAsync(list, JSON.stringify(all), options);
 
-/** An iPhone keeps the secrets of an app that was deleted. A new installation has none of its files, and starts without them. */
+/** An iPhone keeps the secrets of an app that was deleted. A new installation has none of its files, and starts without them. Android deletes both. */
 async function forgetEarlier() {
-  if (clean ||= installed.read() !== null) return;
-  for (const name of [...await names(), list]) await SecureStore.deleteItemAsync(name);
-  installed.write("{}");
+  if (clean ||= Platform.OS !== "ios") return;
+  // A file that the app cannot read seems to be missing too. Then the claim is refused, and nothing is deleted.
+  if (installed.read() === null) installed.claim(pending);
+  const state = installed.read();
+  if (state === null) throw new Error("The app cannot read its files now");
+  if (state === pending) {
+    for (const name of [...await names(), list]) await SecureStore.deleteItemAsync(name);
+    installed.write("{}");
+  }
   clean = true;
 }
 

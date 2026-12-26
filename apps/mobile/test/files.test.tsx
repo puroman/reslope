@@ -5,7 +5,7 @@ import { jsonFile } from "../src/files.ts";
 
 const { files } = phone;
 beforeEach(() => files.clear());
-afterEach(() => { phone.ends = phone.full = false; });
+afterEach(() => { phone.ends = phone.full = false; phone.unseen = undefined; });
 
 it("keeps one file, written beside and moved into place", () => {
   const file = jsonFile("list.json");
@@ -36,6 +36,17 @@ it("does not lose what such an end left behind if the next write fails", () => {
   phone.full = true;
   assert.throws(() => file.write("33"));
   assert.equal(file.read(), "22");
+});
+
+it("claims a place only where no file is, also if that file seems to be missing", () => {
+  const file = jsonFile("list.json");
+  file.claim("1");
+  assert.deepEqual([...files], [["documents/list.json", "1"]]);
+  assert.throws(() => file.claim("2"));
+  phone.unseen = /./;
+  assert.throws(() => file.claim("3"));
+  phone.unseen = undefined;
+  assert.equal(file.read(), "1");
 });
 
 it("keeps the list of servers there, and no secret", async () => {
