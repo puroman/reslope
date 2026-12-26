@@ -6,7 +6,7 @@ import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
 import { appPath, localPath, requestPath } from "@/lib/app-path";
 import { publicationDataGuidance } from "@/lib/application/publication-data-hints";
 import { assertCanCreate, assertPresentedBearerAlive } from "@/lib/auth";
-import { requirePermission } from "@/lib/authz";
+import { requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { toSite, toVersion } from "@/lib/metadata-model";
@@ -98,8 +98,9 @@ async function requestDigest(request: Request, url: URL, bytes: Uint8Array): Pro
 async function assertMayPublish(request: Request, path: string): Promise<void> {
   const slug = /^\/api\/v1\/artifacts\/([^/]+)\/(?:edit|versions)$/.exec(path)?.[1];
   const site = slug ? await getSiteBySlug(decodeURIComponent(slug)) : null;
-  if (slug && !site) throw new OperationError("Site not found", "site_not_found", 404);
-  if (site) await requirePermission(request, site, "site.content.edit", undefined, false);
+  const missing = new OperationError("Site not found", "site_not_found", 404);
+  if (slug && !site) throw missing;
+  if (site) await requireVisiblePermission(request, site, "site.content.edit", missing, undefined, false);
   if (path === "/api/v1/artifacts") await assertCanCreate(request);
   await assertMutationOrigin(request, site ?? undefined);
 }

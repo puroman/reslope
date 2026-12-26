@@ -3,6 +3,7 @@ import type { Account, Bridge, LibraryFacts, Screen, State, Trouble } from "./ca
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
+import type { Updates } from "../updates";
 
 declare global { interface Window { reslope: Bridge } }
 /** Drawings from lucide-react, put in by build.mjs. */
@@ -365,22 +366,32 @@ function librarySection({ id, name }: Account) {
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
-const ran = (reason: Reason) => !["in-use", "newer", "parts"].includes(reason);
+const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "linked", "put-back"].includes(reason);
 
 /** The library on this computer while it does not run. */
 function hereScreen() {
   const now = state.here, name = current()?.name ?? "";
   if (now?.is === "stopped") {
-    const time = clock(now.at), { reason, restarts } = now;
+    const time = clock(now.at), { reason, restarts, before } = now, log = button(t("Show log"), "btn", () => void app.showLog());
+    if (reason === "no-room" || reason === "no-copy" || reason === "linked") return card(glyph("copy", "warn"), h("h1", { "data-say": true }, t("Your library is not open yet")), h("p", { "data-say": true }, reasons[reason]),
+      h("div", { class: "acts" }, mainButton(t("Try again"), () => void tryAgain()), button(t("Open without a copy"), "btn", () => void app.startWith("no-copy")), log),
+      h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("The copy is your way back")), h("span", {}, (reason === "no-room" && facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "")
+        + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))));
+    if (reason === "put-back") return card(glyph("rotate-ccw-clock"), h("h1", { "data-say": true }, t("Your library is as before the update")), h("p", { "data-say": true }, before ? t("To open it, install version {version} of the app again.", { version: before }) : t("To open it, install the version from before the update again.")),
+      h("div", { class: "acts" }, mainButton(t("Get that version"), () => void app.getVersionBefore()), button(t("Try this version again"), "btn", () => void app.restart())));
     const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
     return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
       h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
-      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog()), facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+      before !== undefined && (reason === "failed" || reason === "newer") && h("div", { class: "msg" }, icon("rotate-ccw-clock"), h("div", {}, h("b", {}, t("You can go back to before the update")),
+        h("span", {}, t("The app has a copy of the database from then, and nothing you made is missing in it. The version from before the update can open it.")),
+        button(t("Put the copy back"), "btn sm", () => void app.startWith("put-back")))),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
   const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
   const steps = [
     ["folder", first ? t("Data folder created") : t("Data folder found")],
+    ...step === "copy" ? [["copy", t("Copying the database before the update")]] : [],
     ["database", first ? t("Creating the database") : t("Starting the database")],
     ["library", t("Opening the library")],
   ], at = steps.findIndex(([name]) => name === step);
@@ -394,6 +405,25 @@ function hereScreen() {
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 /** With the day, unless it is today. */
 const moment = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+/** Newer versions of the app in Settings. */
+function updatesSection(updates: Updates) {
+  const { on, version } = updates;
+  const about = updates.is === "looking" ? t("Looking for a newer version…") : updates.is === "newest" ? t("No newer version at {time}", { time: moment(updates.at) })
+    : updates.is === "silent" ? t("Could not look for a newer version at {time}", { time: moment(updates.at) }) : updates.is === "loading" ? t("Downloading version {version}. After the download, it is installed when you quit the app.", { version: updates.next })
+    : updates.is === "failed" ? t("Version {version} could not be downloaded.", { version: updates.next }) : updates.is === "ready" ? t("Version {version} is ready. It is installed when you quit the app.", { version: updates.next })
+    : updates.is === "found" ? (state.mac ? t("There is version {version}. To let the app update itself, move it to the Applications folder.", { version: updates.next }) : t("There is version {version}. Install it over this one.", { version: updates.next })) : "";
+  const get = (updates.is === "found" || updates.is === "failed") && button(t("Get version {version}", { version: updates.next }), "btn sm primary", () => void app.getUpdate(), { id: "update" });
+  const act = updates.is === "ready" ? button(t("Restart to update"), "btn sm primary", () => void app.getUpdate(), { id: "update" })
+    // Never disabled, because that would take the keyboard away from it. A press while the app looks or downloads does nothing.
+    : updates.is !== "found" && button(t("Look now"), "btn sm", () => void app.lookForUpdate());
+  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Updates")))),
+    h("div", { class: "rows" },
+      h("div", { class: "row", "data-id": "version" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Version {version}", { version })), about && h("small", { role: "status" }, about)), act, get),
+      h("div", { class: "row", "data-id": "look" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Look for updates")), h("small", {}, (state.mac ? t("At its start and once a day, the app asks GitHub for the newest version and downloads it.") : t("At its start and once a day, the app asks GitHub for the newest version."))
+        + " " + t("GitHub sees your internet address, but nothing about your servers."))),
+        h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(on), "aria-label": t("Look for updates"), click: () => void app.lookByItself(!on) }))));
+}
 
 const screens = {
   here: hereScreen,
@@ -420,7 +450,7 @@ const screens = {
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
         : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection)))),
+      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection), state.updates && updatesSection(state.updates)))),
 };
 
 /** A server with its accounts. */
@@ -453,7 +483,11 @@ function strip() {
   return h("header", { class: "strip" },
     button(icon("panel-left"), "btn ghost icon", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
     h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
-    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), h("i", { class: "marks" }), icon("chevrons-up-down", 14)));
+    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), h("i", { class: "marks" }), icon("chevrons-up-down", 14)),
+    (state.updates?.is === "ready" || state.updates?.is === "found") && h("button", { type: "button", class: "btn ghost sm", id: "news", title: t("There is version {version}", { version: state.updates.next }), click: () => {
+      go("servers");
+      document.querySelector<HTMLElement>("#update")?.focus();
+    } }, icon("circle-arrow-up"), t("Update")));
 }
 
 /** For the tooltip, because the strip and the menu cut off what is too long. */

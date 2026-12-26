@@ -12,6 +12,7 @@ export const serverFeatures = {
   "app-session": "`POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]`",
   "app-sign-in-phone": "Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in`",
   "comments-overview": "`GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required",
+  "comments-unique-quote": "With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique`",
   "exact-account": "`PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address",
   "expected-account": "A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused",
   "preview-address": "`GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app",

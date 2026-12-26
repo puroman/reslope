@@ -116,11 +116,22 @@ export async function findMentions(c: ReslopeClient, slug: string, { versionId, 
   return found.length ? found.sort((a, b) => a.start - b.start) : undefined;
 }
 
+const notFound = (file: string, more = "", cause?: unknown) => new CliError([t("Nothing was written. The text of {file} does not have this passage. Write it as the page shows it, with the same capital letters and punctuation.", { file }), more].join(" ").trim(), EXIT.failed, { code: "quote_not_found", cause });
+const moreThanOnce = (file: string, n: number, places: string[], more = "") => usage([[t("{file} has this passage {n} times. Give a longer quote, also across paragraphs.", { file, n }), more].join(" ").trim(),
+  ...places.map(place => "  …" + oneLine(place) + "…"), ...n > places.length ? ["  …"] : []].join("\n"));
+/** The server's answer to `uniqueQuote`, which reads the page as the website does. */
+export function quoteRefused(error: unknown, file: string) {
+  const { status, code, body } = answer(error) ?? {}, { count, places } = (body ?? {}) as { count?: unknown; places?: unknown };
+  if (status !== 422) return;
+  if (code === "quote_not_found") throw notFound(file, t("What the page hides, a script writes or a button says does not count."), error);
+  if (code === "quote_not_unique") moreThanOnce(file, Number(count), Array.isArray(places) ? places.map(String) : []);
+}
+
 /**
- * The passage as an anchor, if the text that the server has of the page has it exactly once. So the words around it add nothing,
+ * For a server without `comments-unique-quote`. The passage as an anchor, if the text that the server has of the page has it exactly once. So the words around it add nothing,
  * and they could be from a button, which the reader leaves out.
  */
-async function findQuote(c: ReslopeClient, slug: string, versionId: string, file: string, exact: string) {
+async function checkQuote(c: ReslopeClient, slug: string, versionId: string, file: string, exact: string) {
   let text = "";
   for (let at: string | undefined = `text:file/${file}@0#000000`; at;) {
     const page: SiteText = await c.readText(slug, { versionId, at, maxChars: READ }).catch(error => {
@@ -133,10 +144,8 @@ async function findQuote(c: ReslopeClient, slug: string, versionId: string, file
   // Nor is a quote copied from that text, with a space before a comma, a full stop or a bracket.
   const pattern = new RegExp(exact.split(" ").map(word => word.match(/[\p{L}\p{M}\p{N}_]+|[^]/gu)!.map(escaped).join("\\s*")).join("\\s+"), "g"), found: [start: number, end: number][] = [];
   for (let match; (match = pattern.exec(text)); pattern.lastIndex = match.index + 1) found.push([match.index, match.index + match[0].length]);
-  if (/ (?:[,)]|\.(?!\S))/.test(exact) || !found.some(([start, end]) => text.slice(start, end).replace(/\s+/g, " ") === exact)) throw new CliError(t("Nothing was written. The text of {file} does not have this passage. Write it as the page shows it, with the same capital letters and punctuation. Leave out punctuation next to bold words and links: the server sees a space there.", { file }), EXIT.failed, { code: "quote_not_found" });
-  if (found.length > 1) usage([t("{file} has this passage {n} times. Give a longer quote, also across paragraphs. The title in the browser tab counts too:", { file, n: found.length }),
-    ...found.slice(0, 5).map(([start, end]) => "  …" + oneLine(text.slice(Math.max(0, start - 40), end + 40).replace(/\s+/g, " ").trim()) + "…"), ...found.length > 5 ? ["  …"] : []].join("\n"));
-  return { exact, prefix: "", suffix: "" };
+  if (/ (?:[,)]|\.(?!\S))/.test(exact) || !found.some(([start, end]) => text.slice(start, end).replace(/\s+/g, " ") === exact)) throw notFound(file, t("Leave out punctuation next to bold words and links: this server sees a space there."));
+  if (found.length > 1) moreThanOnce(file, found.length, found.slice(0, 5).map(([start, end]) => text.slice(Math.max(0, start - 40), end + 40).replace(/\s+/g, " ").trim()), t("The title in the browser tab counts too."));
 }
 
 /** Before anything is sent: options that never fit together. */
@@ -147,10 +156,10 @@ export function checkPlace({ quote, page, at }: Place) {
   if (!length) usage("The quote is empty");
   if (length > QUOTE) usage(t("The quote has {n} characters. The server takes at most {max}", { n: length, max: QUOTE }));
 }
-/** What the comment is about, in the words of the server. `named`: the file is from the command line. */
-export async function anchorOf(c: ReslopeClient, slug: string, versionId: string, file: string, named: boolean, isDocument: boolean, { quote, page, at }: Place) {
+/** What the comment is about, in the words of the server. With `uniqueQuote`, it checks the passage itself. `named`: the file is from the command line. */
+export async function anchorOf(c: ReslopeClient, slug: string, versionId: string, file: string, named: boolean, isDocument: boolean, { quote, page, at }: Place): Promise<{ anchor: { filePath: string; [field: string]: unknown }; uniqueQuote?: true }> {
   const target = { schemaVersion: 1, filePath: file };
-  if (quote === undefined && page === undefined && !at) return { kind: "document", ...target };
+  if (quote === undefined && page === undefined && !at) return { anchor: { kind: "document", ...target } };
   if (isDocument && !named && !/\.pdf$/i.test(file)) {
     const { outline = [] } = await c.readText(slug, { versionId, maxChars: 1 }), pdf = outline.find(row => /\.pdf$/i.test(row.file));
     if (!pdf) usage("This document has no PDF pages, so a comment can only be about all of it. Leave out --quote, --page and --at");
@@ -158,12 +167,14 @@ export async function anchorOf(c: ReslopeClient, slug: string, versionId: string
   }
   const name = target.filePath, region = at && (at.length === 2 ? { kind: "point", point: { x: at[0] / 100, y: at[1] / 100 } } : { kind: "rect", rect: { x: at[0] / 100, y: at[1] / 100, width: Math.min(at[2] / 100, 1 - at[0] / 100), height: Math.min(at[3] / 100, 1 - at[1] / 100) } });
   if (/\.pdf$/i.test(name)) return page === undefined ? usage(t("{file} is a PDF. Name the page with --page, and a place on it with --at", { file: name }))
-    : { kind: "pdf", ...target, page, region: region ?? { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } } };
-  if (/\.(png|jpe?g|webp|gif|avif|svg)$/i.test(name)) return region && page === undefined ? { kind: "image", ...target, region } : usage(t("{file} is a picture. Name a place in it with --at only", { file: name }));
+    : { anchor: { kind: "pdf", ...target, page, region: region ?? { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } } } };
+  if (/\.(png|jpe?g|webp|gif|avif|svg)$/i.test(name)) return region && page === undefined ? { anchor: { kind: "image", ...target, region } } : usage(t("{file} is a picture. Name a place in it with --at only", { file: name }));
   if (isDocument || !/\.html?$/i.test(name)) return usage(t("{file} is no web page, picture or PDF, so a comment can only be about all of it. Leave out --quote, --page and --at", { file: name }));
   if (quote === undefined) return usage(t("{file} is a web page. Name a passage with --quote, or a picture or PDF of the artifact with --file", { file: name }));
+  const exact = quote.trim().replace(/\s+/g, " "), uniqueQuote = (await c.features()).includes("comments-unique-quote") || undefined;
+  if (!uniqueQuote) await checkQuote(c, slug, versionId, name, exact);
   // The whole page and a window of one pixel: only a browser knows more, and the reader finds the passage by its words.
-  return { kind: "html", ...target, selector: "html>body:nth-of-type(1)", quote: await findQuote(c, slug, versionId, name, quote.trim().replace(/\s+/g, " ")), viewport: { width: 1, height: 1 } };
+  return { anchor: { kind: "html", ...target, selector: "html>body:nth-of-type(1)", quote: { exact, prefix: "", suffix: "" }, viewport: { width: 1, height: 1 } }, uniqueQuote };
 }
 
 /** The discussion of a link, for whoever may write there without its token. */

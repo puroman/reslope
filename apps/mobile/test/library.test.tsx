@@ -419,13 +419,13 @@ describe("the page of a library", () => {
     assert.deepEqual(went, []);
   });
 
-  it("opens a document in the browser", async () => {
+  it("opens a document like every other artifact", async () => {
     sites.alex = [site("a", { kind: "document" })];
     await add("alex");
     await draw();
-    phone.went.length = 0;
     await press("Title of a");
-    assert.deepEqual([went, phone.went], [[`${team}/s/a`], []]);
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"a","title":"Title of a"}}');
+    assert.deepEqual(went, []);
   });
 
   describe("the page of an artifact", () => {
@@ -530,7 +530,7 @@ describe("the page of a library", () => {
         return [...here, ...went, ...phone.went];
       };
       for (const nothing of [undefined, []]) assert.deepEqual(await opens(nothing), ["the app"]);
-      for (const name of ["db", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
+      for (const name of ["db", "downloads", "something-new"]) assert.deepEqual(await opens([name]), [`${team}/s/a?version=v3`, "back"]);
       // The one on the card is gone, and the plain link opens the newest.
       refuses = { "a v3": 404 };
       assert.deepEqual(await opens(["db"]), [`${team}/s/a`, "back"]);

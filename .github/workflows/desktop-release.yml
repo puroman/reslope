@@ -99,7 +99,7 @@ jobs:
             true) ;;
             *) echo "::error::$TAG is published already, and people may have its files, or it has several drafts"; exit 1 ;;
           esac
-          trap 'echo "::error::The draft of $TAG can have files that are missing or from another build. Do not publish it, and start this again."' ERR
+          trap 'echo "::error::The draft of $TAG can have files that are missing or from another build. Do not publish it, and start this again. A file that does not belong to it stays, so delete that one by hand."' ERR
           gh release upload "$TAG" --clobber files/*
           # What GitHub has now is what was built, and nothing else.
           (cd files && sha256sum -- *) | sort > built
