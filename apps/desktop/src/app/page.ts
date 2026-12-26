@@ -365,22 +365,32 @@ function librarySection({ id, name }: Account) {
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
-const ran = (reason: Reason) => !["in-use", "newer", "parts"].includes(reason);
+const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "put-back"].includes(reason);
 
 /** The library on this computer while it does not run. */
 function hereScreen() {
   const now = state.here, name = current()?.name ?? "";
   if (now?.is === "stopped") {
-    const time = clock(now.at), { reason, restarts } = now;
+    const time = clock(now.at), { reason, restarts, before } = now, log = button(t("Show log"), "btn", () => void app.showLog());
+    if (reason === "no-room" || reason === "no-copy") return card(glyph("copy", "warn"), h("h1", { "data-say": true }, t("Your library is not open yet")), h("p", { "data-say": true }, reasons[reason]),
+      h("div", { class: "acts" }, mainButton(t("Try again"), () => void tryAgain()), button(t("Open without a copy"), "btn", () => void app.startWith("no-copy")), log),
+      h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("The copy is your way back")), h("span", {}, (reason === "no-room" && facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "")
+        + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))));
+    if (reason === "put-back") return card(glyph("rotate-ccw-clock"), h("h1", { "data-say": true }, t("Your library is as before the update")), h("p", { "data-say": true }, before ? t("To open it, install version {version} of the app again.", { version: before }) : t("To open it, install the version from before the update again.")),
+      h("div", { class: "acts" }, mainButton(t("Get that version"), () => void app.getVersionBefore()), button(t("Try this version again"), "btn", () => void app.restart())));
     const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
     return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
       h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
-      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog()), facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+      before !== undefined && (reason === "failed" || reason === "newer") && h("div", { class: "msg" }, icon("rotate-ccw-clock"), h("div", {}, h("b", {}, t("You can go back to before the update")),
+        h("span", {}, t("The app has a copy of the database from then, and nothing you made is missing in it. The version from before the update can open it.")),
+        button(t("Put the copy back"), "btn sm", () => void app.startWith("put-back")))),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
   const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
   const steps = [
     ["folder", first ? t("Data folder created") : t("Data folder found")],
+    ...step === "copy" ? [["copy", t("Copying the database before the update")]] : [],
     ["database", first ? t("Creating the database") : t("Starting the database")],
     ["library", t("Opening the library")],
   ], at = steps.findIndex(([name]) => name === step);

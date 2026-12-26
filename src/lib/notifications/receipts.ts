@@ -57,3 +57,12 @@ export async function sessionReceiptShare(site: Site, versionId: string, session
   if (!session || !await sessionIsCurrent(rbacQuery, session)) return null;
   return receiptShare(site, versionId, session.userId, shareId);
 }
+
+/** Whether a link this person once wrote through still lets them back in, to any version. */
+export async function returnsByLink(site: Site, session: Session | null): Promise<boolean> {
+  if (!session) return false;
+  const spaces = await rbacQuery(`SELECT DISTINCT sp.version_id FROM share_access_receipts r JOIN comment_spaces sp ON sp.id=r.space_id
+    WHERE r.user_id=$1 AND sp.site_id=$2`, [session.userId, site.id]);
+  for (const { version_id } of spaces) if (await sessionReceiptShare(site, String(version_id), session)) return true;
+  return false;
+}

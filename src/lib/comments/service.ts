@@ -76,8 +76,8 @@ export async function listAggregate(
 }
 
 export async function createComment(request: Request, slug: string, input: CreateCommentInput) {
-  const site = await commentSite(slug);
   const session = await preflightWrite(request);
+  const site = await commentSite(slug);
   await assertCanCreate(discussionViewer(request, site, session), input.scope);
   const version = await getVersion(input.scope.versionId);
   if (!version || version.siteId !== site.id) return fail(400, "Comment file not found");

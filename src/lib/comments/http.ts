@@ -1,4 +1,10 @@
 import { errorResponse, json, PayloadTooLargeError, readRequestBytes } from "@/lib/api-http";
+import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { rbacQuery } from "@/lib/db";
+import { getSiteBySlug } from "@/lib/db-sites";
+import { returnsByLink } from "@/lib/notifications/receipts";
+import { resolveSession } from "@/lib/session";
+import { couldReadSite } from "@/lib/share";
 import { fail } from "./store";
 
 export type CommentRouteContext<T extends Record<string, string> = { slug: string }> = { params: Promise<T> };
@@ -14,6 +20,25 @@ export async function commentResponse(work: () => Promise<unknown>) {
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
+
+/** Tells what is missing or refused in a discussion only to people who can open the artifact. Others get the answer for an unknown address. */
+export async function forReaders<T>(request: Request, slug: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (![400, 403, 404].includes((error as { statusCode?: number }).statusCode ?? 500)) throw error;
+    const session = await resolveSession(request), site = await getSiteBySlug(slug);
+    await assertSessionCurrent(rbacQuery, session);
+    if (site && !site.deletedAt && (await couldReadSite(request, site, session) || await returnsByLink(site, session))) throw error;
+    return fail(404, "Site not found");
+  }
+}
+
+export const siteCommentResponse = <P extends { slug: string }>(request: Request, params: Promise<P>, work: (params: P) => Promise<unknown>) =>
+  commentResponse(async () => {
+    const place = await params;
+    return forReaders(request, place.slug, () => work(place));
+  });
 
 export function queryObject({ url }: Request) {
   const params = new URL(url).searchParams;

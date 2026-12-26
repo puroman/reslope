@@ -1,10 +1,10 @@
-/** The app, as far as its library sees it, without a window. app.mts <parts> <data> [pauses before restarts, in ms] [how long to wait for another app]. Says each state as a line of JSON, and hears "start" and "quit". */
+/** The app, as far as its library sees it, without a window. app.mts <parts> <data> [pauses before restarts, in ms] [how long to wait for another app]. Says each state as a line of JSON, and hears "start", "quit" and the choices about the copy. */
 import { request } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createLibrary } from "../src/local/library";
 import { createLog } from "../src/local/log";
-import { watch } from "../src/local/watch";
+import { watch, type Choice } from "../src/local/watch";
 
 const [, , parts, data, pauses = "100,200,300", rival = "30000"] = process.argv, log = createLog(join(data, "log.txt"));
 const tell = (what: object) => process.stdout.write(JSON.stringify(what) + "\n");
@@ -20,7 +20,7 @@ const local = watch(createLibrary({ parts, folder: join(data, "My Library"), log
   say: text => log.write("app", text), changed: () => tell(local.state()), pauses: pauses.split(",").map(Number), rival: Number(rival),
 });
 createInterface({ input: process.stdin }).on("line", async line => {
-  if (line === "start") return local.start();
+  if (line !== "quit") return local.start(line === "start" ? undefined : line as Choice);
   await local.stop();
   await log.written();
   process.exit();
