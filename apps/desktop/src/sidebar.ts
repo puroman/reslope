@@ -1,7 +1,8 @@
 import type { Sidebar, Theme } from "./app/calls";
+import type { Word } from "./links/moves";
 
 /**
- * All that the app and the interface say to each other: about the sidebar, and which theme the person has chosen. These lines run in the interface's own frame, are the same for every page and server,
+ * All that the app and the interface say to each other: about the sidebar, which theme the person has chosen, and in the library on this computer what is on a server. These lines run in the interface's own frame, are the same for every page and server,
  * and need no preload script. An uploaded page has a frame of its own and another origin, so it can neither send the event nor set the marks.
  * `reslope:theme` is THEME_KEY of the interface. The page's own mark also changes with the system, so only the two together say that it was a choice.
  */
@@ -16,6 +17,11 @@ export const scripts = {
     const field = document.activeElement;
     if (field?.matches("input, textarea, select, [contenteditable]") && !field.closest("dialog, [role=dialog]")) field.blur();
     void dispatchEvent(new Event("reslope:toggle-sidebar"));
+  }`,
+  // Two times JSON, so that no name in it can be anything but text.
+  moves: (words: Record<string, Word>) => `{
+    window.reslopeMoves = JSON.parse(${JSON.stringify(JSON.stringify(words))});
+    void dispatchEvent(new Event("reslope:moves"));
   }`,
 };
 

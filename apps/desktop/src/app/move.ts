@@ -73,7 +73,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     };
   }
 
-  function problem(ending: Exclude<Ending, { is: "stopped" }>): Parts {
+  function problem(ending: Exclude<Ending, { is: "stopped" | "back" }>): Parts {
     const say = (name: string, text: string, ...foot: Node[]): Parts => ({ body: [banner("bad", "circle-alert", name, text)], foot });
     const again = primary(t("Send again"), () => send());
     switch (ending.is) {
@@ -129,7 +129,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     const sent = ending?.is === "stopped" ? { n: ending.n, total: ending.total, server, first: ending.first && ending.n > 0 } : undefined, counts = sent && { n: sent.n, total: sent.total, server };
     const stopped = sent && counts ? (!sent.n ? t("Stopped.") : (sent.first ? t("Stopped. {n} of {total} versions are on {server}.", counts) : t("Stopped. {n} of {total} versions were sent.", counts)) + " " + t("The next Send goes on from there.")) : "";
     return {
-      body: [stopped && banner("", "info", null, stopped), !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
+      body: [stopped && banner("", "info", null, stopped), ending?.is === "back" && banner("", "info", null, t("It is on {server} again. People who can open it there will see what you send.", names)), !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
         !options && h("dl", {}, mine && fact("monitor", here, changed(mine)),
           fact("server", server, sent?.first && counts ? sent.n === 1 ? t("Has the first version") : t("Has the first {n} versions", counts) : there ? changed(there) : !link.there && state === "not-sent" && !notChecked ? t("Nothing is there yet") : comparing ? t("Asking…") : t("Not known now"), account)),
         options,
@@ -146,7 +146,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   });
 
   const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "run" ? running() : at === "links" ? several()
-    : at === "problem" && ending && ending.is !== "stopped" ? problem(ending) : linked();
+    : at === "problem" && ending && ending.is !== "stopped" && ending.is !== "back" ? problem(ending) : linked();
   const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
   return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } },
     h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "moves" },

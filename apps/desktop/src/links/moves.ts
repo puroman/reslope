@@ -13,6 +13,8 @@ export interface Change { at: number; by?: string }
 /** How the last move ended, if the state alone does not say it. */
 export type Ending =
   | { is: "stopped"; n: number; total: number; first: boolean }
+  /** The artifact was gone on the server, and is there again. Other people may see it. */
+  | { is: "back" }
   /** `reason` is the server's own text. `nothing` says that nothing of a first Send is there for sure. */
   | { is: "refused"; reason: string; version?: number; first: boolean; nothing: boolean }
   | { is: "too-large"; name: string; size: number; limit: number }
@@ -79,7 +81,11 @@ interface Shown {
 const same = (one: Account, other: Account) => one.baseUrl === other.baseUrl && one.accountId === other.accountId;
 /** After a refusal, the engine keeps a link only if something can be there. One to an artifact that is gone stays for the next try. */
 const nothingThere = (link?: Link) => !link || !link.notChecked && (link.state === "gone-there" || link.state === "not-sent" && !link.pair);
+const isBack = (before?: Link, now?: Link) => before?.state === "gone-there" && now?.there === before.there && now?.state !== "gone-there";
+/** These need a window of their own. The others say something above the state. */
+const isProblem = (ending: Ending) => ending.is !== "stopped" && ending.is !== "back";
 const targetOf = ({ here, baseUrl, accountId }: Target): Target => ({ here, baseUrl, accountId });
+const idOf = ({ here, baseUrl }: Target) => JSON.stringify([here, baseUrl]);
 /** What needs a decision comes first. */
 const order: Link["state"][] = ["both-changed", "unknown-here", "gone-there", "newer-there", "not-sent", undefined, "same"];
 const byNeed = (one: Link, other: Link) => order.indexOf(one.state) - order.indexOf(other.state);
@@ -104,6 +110,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   let life = new AbortController(), on = false, over = false, ended: Promise<unknown> = Promise.resolve();
   const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target }>(), looked = new Map<string, number>();
   let looking = Promise.resolve();
+  /** What `look` still has to compare: artifacts, and "" for a round. A new version can come right after a comparison, so each request counts, but only once. */
+  const waiting = new Set<string>();
   /** Some networks never answer, and a Send waits for the comparison before it. */
   const patient = () => AbortSignal.any([life.signal, AbortSignal.timeout(patience)]);
 
@@ -124,6 +132,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     runs.clear();
     endings.clear();
     looked.clear();
+    waiting.clear();
     looking = Promise.resolve();
     if (!over) changed();
   }
@@ -139,7 +148,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   /** Whom the window is about: the account of the move that failed, or the one that it compares. */
   function aboutOf({ slug, target }: Shown) {
     const ending = endings.get(slug);
-    return ending && ending.is !== "stopped" && ending.target || target;
+    return ending && isProblem(ending) && ending.target || target;
   }
   /** One artifact has one account on a server. */
   const free = (slug: string) => known.filter(({ baseUrl }) => !linksOf(slug).some(link => link.baseUrl === baseUrl));
@@ -180,14 +189,17 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (!engine || !target || runs.has(mine.slug) || mine.comparing) return;
     mine.comparing = true;
     changed();
-    looked.set(JSON.stringify([target.here, target.baseUrl]), Date.now());
+    looked.set(idOf(target), Date.now());
     let failed = false;
-    const signal = patient();
+    const signal = patient(), before = linkOf(target);
     // Without an answer in time, what was known last stays on the screen.
     const link = await engine.check(target, signal).catch(() => { failed = !signal.aborted; });
     await facts(mine, link);
     mine.comparing = false;
-    if (failed && mine === shown && !runs.has(mine.slug)) endings.set(mine.slug, { is: "library" });
+    if (mine === shown && !runs.has(mine.slug)) {
+      if (failed) endings.set(mine.slug, { is: "library" });
+      else if (isBack(before, linkOf(target))) endings.set(mine.slug, { is: "back" });
+    }
     if (mine === shown && !runs.has(mine.slug)) settle(mine);
     changed();
   }
@@ -213,12 +225,17 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         const link = first ? await engine.firstSend(target, options) : await engine.send(target, options);
         // The answer about its first version was lost, and is found now. The rest goes with a Send.
         if (first && before && !before.pair && link?.state === "not-sent" && link.maySend) await engine.send(target, options);
-        return;
+        return isBack(before, link) ? { is: "back" } : undefined;
       } catch (error) {
         if (end.aborted) return;
         await engine.check(target, patient()).catch(() => {});
         const link = linkOf(target);
-        if (!control.signal.aborted) return endingOf(error, first, link);
+        // What the check found wins. No button here may send to the old artifact before the person knows that it is back.
+        if (isBack(before, link)) return { is: "back" };
+        const ending = control.signal.aborted ? undefined : endingOf(error, first, link);
+        // The refused first version is there.
+        if (first && link?.pair && link.state !== "gone-there" && ending?.is === "refused" && (ending.version ?? 1) === 1) return;
+        if (ending) return ending;
         return { is: "stopped", n: link?.pair && link.state === "not-sent" ? Math.max(0, run.total - (link.notSent ?? 0)) : link?.state === "same" ? run.total : 0, total: run.total, first };
       }
     }
@@ -238,24 +255,35 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     changed();
   }
 
-  /** Compares the links of one artifact, or all that nobody has compared for a while, one after the other. */
-  function look(slug?: string) {
+  /** Compares the links of one artifact at once, or takes a round through all that nobody has compared for a while. An account that cannot be asked now is left out for the rest of the round. */
+  function look(slug = "") {
     const end = life.signal;
-    looking = looking.then(async () => {
-      if (end.aborted || !await links()) return;
+    if (waiting.has(slug)) return looking;
+    waiting.add(slug);
+    async function round() {
+      if (slug) await pause(Math.max(0, ...linksOf(slug).map(link => (looked.get(idOf(link)) ?? 0) + rest / 60 - Date.now())));
+      if (end.aborted) return;
+      waiting.delete(slug);
+      if (!await links()) return;
       await refresh();
-      for (const link of engine?.list(slug) ?? []) {
-        const id = JSON.stringify([link.here, link.baseUrl]);
+      const silent = new Set<string>();
+      for (const link of engine?.list(slug || undefined) ?? []) {
+        const id = idOf(link), account = JSON.stringify([link.baseUrl, link.accountId]);
         if (!engine || end.aborted) return;
-        if (!link.here || runs.has(link.here) || Date.now() - (looked.get(id) ?? 0) < (slug ? rest / 60 : rest)) continue;
+        // A comparison can bring an artifact back that was gone. Only the window does that, because it says so.
+        if (link.state === "gone-there") continue;
+        if (!link.here || silent.has(account) || runs.has(link.here) || !slug && Date.now() - (looked.get(id) ?? 0) < rest) continue;
         looked.set(id, Date.now());
-        await engine.check(targetOf(link), patient()).catch(() => {});
+        const now = await engine.check(targetOf(link), patient()).catch(() => null);
+        if (now === null || now?.notChecked) silent.add(account);
         changed();
         await pause(50);
       }
       changed();
-    }).catch(() => {});
-    return looking;
+    }
+    const done = (slug ? round() : looking.then(round)).catch(() => {});
+    if (!slug) looking = done;
+    return done;
   }
 
   function view(): MoveView | null {
@@ -266,7 +294,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
     const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
     if (run) return { ...base, ...place, server: nameOf(run.target), at: "run", n: run.n, total: run.total };
-    if (ending && ending.is !== "stopped") return { ...base, ...place, at: "problem", ending, press: about && pressOf(linkOf(about), about) };
+    if (ending && isProblem(ending)) return { ...base, ...place, at: "problem", ending, press: about && pressOf(linkOf(about), about) };
     if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link) })), more: free(slug).length > 0 };
     if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, account, signedIn }) => ({ id, server, account, signedIn })), ending, press: pressOf() };
     const link = target && linkOf(target);
