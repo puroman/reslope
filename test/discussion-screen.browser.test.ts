@@ -406,6 +406,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await showsRow("Budget figures");
   });
 
+  it("takes back Undo when the comment was opened again another way", async () => {
+    const id = api.add("u-ben", "Budget figures");
+    await open();
+    await showsRow("Budget figures");
+    await page.locator('[aria-label="Resolve comment by Ben"]').click();
+    await page.waitForSelector(".comment-notice-action");
+    await show("Resolved");
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    await page.waitForSelector(".comment-conversation");
+    await press("Reopen");
+    await page.waitForSelector(".comment-notice-action", { hidden: true });
+  });
+
   it("keeps the keyboard in the list after a row is resolved: on the next row, or on the list after the last", async () => {
     api.add("u-ben", "Budget figures"); api.add("u-cleo", "Chart colours", { minutesAgo: 2 });
     await open();

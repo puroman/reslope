@@ -4,8 +4,8 @@ import { BROWSER_INLINE_PAYLOAD_MAX_BYTES, supportsChunkedSingleFile, uploadFile
 import { UploadProblem } from "./problem";
 
 export interface PickedFile { path: string; file: File }
-/** What a person chose: loose files, or a folder with the directories the browser told us about. */
-export interface Picked { files: PickedFile[]; folder?: { name?: string; directories: string[] } }
+/** What a person chose: loose files, or a folder with the directories the browser told us about. A `site` opens at its own first page and not at a list of its files. */
+export interface Picked { files: PickedFile[]; folder?: { name?: string; directories: string[]; site?: true } }
 
 const SYSTEM_NAMES = [".DS_Store", "Thumbs.db", "__MACOSX"];
 export const isSafePath = (path: string) => !path.includes("\\") && path.split("/").every(part => part && part !== "." && part !== "..");
@@ -61,8 +61,9 @@ export async function droppedFiles(transfer: Pick<DataTransfer, "items" | "files
   return pickedFolder(found.flatMap(({ files }) => files), found.flatMap(({ directories }) => directories));
 }
 
-/** Folders, archives and loose files are sent as a package. A single page or document is not. */
+/** Folders, archives and loose files are sent as a package. A single page, a document or a site is not. */
 export function packageFor({ files, folder }: Picked): PackageOptions | undefined {
+  if (folder?.site) return;
   if (folder) return { source: "folder", directories: folder.directories, ...(folder.name && { name: folder.name }) };
   if (files.length === 1) {
     const [{ path, file }] = files;
