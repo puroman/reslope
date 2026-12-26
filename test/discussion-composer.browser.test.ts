@@ -198,6 +198,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await page.$(".comment-composer .comment-login")).toBeNull();
   });
 
+  it("says why the comments went away beside a reply that was begun", async () => {
+    const id = api.add("u-ben", "Where are the figures?", { replies: Array.from({ length: 7 }, (_, n) => ["u-ben", `Reply ${n}`] as [string, string]) });
+    await open();
+    await openThread(id);
+    await page.type(reply, "On page two");
+    api.refuse(403, ({ method, path }) => method === "GET" && path.endsWith("/messages"));
+    api.refuse(503, ({ path }) => path.endsWith("/comments/permissions"), 100);
+    await page.locator("::-p-text(Load more replies)").click();
+    await page.waitForSelector(".comment-conversation", { hidden: true });
+    expect(await page.$$eval(".comment-panel [role=alert]", alerts => alerts.length)).toBe(1);
+    await page.waitForFunction(key => sessionStorage.getItem(key)?.includes("On page two"), {}, STORE);
+  });
+
   it("takes the text along when the reader chooses another position", async () => {
     await open("&select");
     await page.locator(".comment-start").click();
