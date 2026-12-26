@@ -399,6 +399,12 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
           throw error;
         }
         link.notChecked = why;
+        if (replaced && !link.pair) {
+          // Do not check the old artifact by itself: with access back, the next Send would reach it.
+          replaced.notChecked = why;
+          await persist();
+          return replaced;
+        }
       }
       await persist();
       // An uncertain write warrants one read-only check, never another publication.
