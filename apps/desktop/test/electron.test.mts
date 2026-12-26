@@ -887,12 +887,12 @@ it("opens a page of the server in the browser only for the link that a person pr
   };
   const expected: string[] = [];
   for (const [address, opens] of [["/Studio/oauth/authorize?client_id=app", true], ["/Studio/activate?code=ABCD-EFGH", true], ["/Studio/for-agents/reference", true],
-    ["/Studio/activated", false], ["/Studio/api/v1/instance", false], ["/Studio/account", false], ["/activate", false], ["/Team/activate", false]] as const) {
+    ["/Studio/api/v1/instance", false], ["/activate", false], ["/Team/activate", false]] as const) {
     if (opens) expected.push(address.split("?")[0]);
     assert.deepEqual(await press(address), expected, address);
   }
   // The upload waits for a press in the interface and asks for a window of its own.
-  for (const address of ["/Studio/activate?code=EVIL", "/Studio/api/auth/login?switch_account=1"]) {
+  for (const address of ["/Studio/activate?code=EVIL", "/Studio/api/auth/login?switch_account=1", "/Studio/account"]) {
     const steal = `void window.open(${JSON.stringify(address)})`;
     await ask("runInUpload", 2, steal);
     await pause(300);
@@ -902,6 +902,7 @@ it("opens a page of the server in the browser only for the link that a person pr
     await pause(400);
     assert.deepEqual(opened.slice(before), expected);
     assert.deepEqual(await ask("order"), [0, 2]);
+    assert.match(await ask("address", 2), /\/Studio\/s\/guide$/);
   }
   // Also while the page waits for the next one.
   await ask("hold", true);
