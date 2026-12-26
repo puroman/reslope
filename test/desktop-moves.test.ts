@@ -48,8 +48,8 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
   /** The window as the app draws it, with its buttons. */
   function draw() {
     const view = moves.view()!;
-    return moveWindow(view, { mac: true, act: (act, value, state, seen) => {
-      if (act === "first-get" || act === "new" || act === "send" || act === "get" || act === "keep" || act === "take") moves.begin(act, state as Link["state"], value, seen);
+    return moveWindow(view, { mac: true, act: (act, value, state, seen, here) => {
+      if (act === "first-get" || act === "new" || act === "send" || act === "get" || act === "keep" || act === "take") moves.begin(act, state as Link["state"], value, seen, here);
       else if (act === "skip") moves.skip(state as Link["state"], value, seen);
       else if (act === "compare") void moves.compare();
       else if (act === "pick") void moves.pick(value ? Number(value) : undefined);
@@ -57,7 +57,9 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
     }, close: moves.close, signIn: () => {}, settings: () => {}, draw: () => {} });
   }
   const button = (label: string, drawn = draw()) => [...drawn.querySelectorAll("button")].find(({ textContent }) => textContent === label)!;
-  return { ...moves, button, text: () => draw().textContent!, press: (label: string) => button(label).click(), until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
+  /** A press on what the window shows now, unless the test says otherwise. */
+  const begin: typeof moves.begin = (move, state, account, seen, here = moves.view()?.press?.here, skip) => moves.begin(move, state, account, seen, here, skip);
+  return { ...moves, begin, button, text: () => draw().textContent!, press: (label: string) => button(label).click(), until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
 }
 const { document } = new JSDOM().window;
 Object.assign(globalThis, { document, ICONS: new Proxy({}, { get: () => [] }) });
@@ -78,7 +80,7 @@ const isWrite = (path: string, method: string) => method === "POST" && /publicat
 it("asks where to send, sends every version and says that both are the same", async () => {
   const moves = open(), slug = await make(3);
   await moves.show(slug);
-  expect(moves.view()).toEqual({ title: "Plan", versions: 3, at: "choose", places: [{ id: "acme", server: "Acme", account: "maya@acme.com", signedIn: true }], press: { move: "new" } });
+  expect(moves.view()).toEqual({ title: "Plan", versions: 3, at: "choose", places: [{ id: "acme", server: "Acme", account: "maya@acme.com", signedIn: true }], press: { move: "new", here: expect.any(String) } });
   expect(asked).toEqual([]);
   moves.begin("new", undefined, "other");
   expect(moves.view()!.at).toBe("choose");
@@ -254,7 +256,7 @@ async function drawn(state: "gone-there" | "not-sent", gone: boolean) {
 it("never adds to the old artifact when the button said a new one", async () => {
   for (const late of [true, false]) {
     const { moves, slug, go, shown, writes, press } = await drawn("gone-there", false);
-    expect(press).toEqual({ move: "new", state: "gone-there", place: "acme" });
+    expect(press).toEqual({ move: "new", state: "gone-there", place: "acme", here: expect.any(String) });
     // The comparison finds the old one again, before the press or while the press waits for it.
     if (late) { go(); await shown; moves.begin(press.move, press.state, press.place); }
     else { moves.begin(press.move, press.state, press.place); go(); await shown; }
@@ -268,7 +270,7 @@ it("never adds to the old artifact when the button said a new one", async () => 
 it("never makes a new artifact when the button said more versions", async () => {
   for (const late of [true, false]) {
     const { moves, go, shown, writes, press } = await drawn("not-sent", true);
-    expect(press).toEqual({ move: "send", state: "not-sent", place: "acme" });
+    expect(press).toEqual({ move: "send", state: "not-sent", place: "acme", here: expect.any(String) });
     if (late) { go(); await shown; moves.begin(press.move, press.state, press.place); }
     else { moves.begin(press.move, press.state, press.place); go(); await shown; }
     await moves.until({ at: "link", link: { state: "gone-there" } as never });
@@ -325,6 +327,7 @@ it("sends only to the account that the button was about", async () => {
   await moves.until({ at: "link", server: "Acme", link: { notChecked: "offline" } as never });
   const old = moves.button("Try again");
   await add(slug);
+  await moves.compare();
   await moves.pick();
   intercept = (path, method, _, server) => {
     if (method === "POST") writes.push(server);
@@ -732,6 +735,7 @@ it.each(["Keep mine", "Take theirs"])("changes nothing with “%s” for a versi
   // The old button, which can still be on its way, starts nothing.
   moves.begin("take", press!.state, "acme", press!.seen);
   expect(moves.view()!.at).toBe("link");
+  await moves.until({ press: { move: "take" } as never });
   moves.press(choice);
   await moves.until({ at: "link", link: { state: "same" } as never });
 });
@@ -773,6 +777,107 @@ it("shows both sides again after a choice that did not work, and saves mine only
   await moves.until({ at: "link", ending: { is: "taken" } as never });
   expect(moves.saved()).toBe(saved);
   expect(await countHere(slug)).toBe(3);
+});
+
+it("offers the two choices only with the facts of the version that they are about", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  const { there } = moves.there()!, first = moves.view()!.press!.seen;
+  await add(there, (path, init) => remote(home + path, init));
+  intercept = path => path.includes("activity=1") ? new Response(null, { status: 503 }) : undefined;
+  await moves.compare();
+  expect(moves.view()).toMatchObject({ at: "link", link: { state: "both-changed" }, comparing: false });
+  expect([moves.button("Keep mine"), moves.button("Take theirs"), moves.view()!.press, moves.view()!.there]).toEqual([undefined, undefined, undefined, undefined]);
+  intercept = () => {};
+  moves.press("Check again");
+  await moves.until({ press: { move: "take", seen: expect.not.stringMatching(first!) as never } as never });
+  expect(moves.button("Keep mine")).toBeTruthy();
+});
+
+it.each(["Keep mine", "Send 2 versions"])("shows that the artifact is gone when that happens during “%s”, and does not offer to send it again", async label => {
+  const moves = open(), slug = await make(1);
+  if (label === "Keep mine") await bothChanged(moves, slug);
+  else {
+    await moves.show(slug);
+    moves.press("Send to Acme");
+    await moves.until({ at: "link", link: { state: "same" } as never });
+    await add(slug);
+  }
+  await add(slug);
+  await moves.compare();
+  await moves.until({ versions: 3, comparing: false, press: { move: label === "Keep mine" ? "take" : "send" } as never });
+  const { there } = moves.there()!;
+  let writes = 0;
+  intercept = (path, method) => {
+    if (isWrite(path, method)) writes++;
+    return writes && path.includes(there) ? Response.json({ error: "Not found" }, { status: 404 }) : undefined;
+  };
+  moves.press(label);
+  await moves.until({ at: "link", link: { state: "gone-there" } as never });
+  expect(moves.button("Send again")).toBeUndefined();
+  expect(moves.button("Send as new artifact")).toBeTruthy();
+  expect(moves.button("Disconnect")).toBeTruthy();
+});
+
+it("shows that the artifact is gone also when a later comparison finds it after a refusal", async () => {
+  const moves = open(0), slug = await make(1);
+  await bothChanged(moves, slug);
+  intercept = (path, method) => isWrite(path, method) ? Response.json({ error: "Not allowed" }, { status: 422 }) : undefined;
+  moves.press("Keep mine");
+  await moves.until({ at: "problem", ending: { is: "refused" } as never });
+  const { there } = moves.there()!;
+  intercept = path => path.includes(there) ? new Response(null, { status: 404 }) : undefined;
+  await moves.look(slug);
+  expect(moves.view()).toMatchObject({ at: "link", link: { state: "gone-there" } });
+});
+
+it("names the saved version only after a Take that has saved it", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  moves.press("Take theirs");
+  await moves.until({ at: "link", ending: { is: "taken" } as never });
+  const old = moves.saved();
+  await add(moves.there()!.there, (path, init) => remote(home + path, init));
+  await add(slug);
+  await moves.compare();
+  await moves.until({ press: { move: "take" } as never });
+  const { state, place: account, seen } = moves.view()!.press!;
+  // The Keep arrives there, but its answer does not, and nothing after it.
+  const plain = remote;
+  let silent = false;
+  remote = async (path, init) => {
+    const answer = silent ? undefined : await plain(path, init);
+    silent ||= isWrite(String(path).slice(home.length), init?.method ?? "GET");
+    if (silent) throw new TypeError("Connection lost");
+    return answer!;
+  };
+  moves.press("Keep mine");
+  await moves.until({ at: "link", link: { notChecked: "offline" } as never });
+  remote = plain;
+  moves.begin("take", state, account, seen);
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  expect(moves.saved()).toBe(old);
+  expect(moves.view()!.ending).toBeUndefined();
+  expect(moves.text()).toContain("Both have the same newest version.");
+});
+
+it("does not say that nothing was changed when Keep mine had already sent a version", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  await add(slug);
+  await moves.compare();
+  await moves.until({ versions: 3, comparing: false });
+  const { there } = moves.there()!;
+  let writes = 0;
+  intercept = async (path, method) => {
+    if (isWrite(path, method) && ++writes === 2) await add(there, (path, init) => remote(home + path, init));
+  };
+  moves.press("Keep mine");
+  await moves.until({ at: "link", ending: { is: "moved-on" } as never });
+  // The first version from here is there too, between the two of the other person.
+  expect(await countThere(moves)).toBe(4);
+  expect(moves.text()).not.toContain("Nothing was changed");
+  expect(moves.text()).toContain("Acme got another version.");
 });
 
 /** The server refuses the first write to it after this many, as too large, and each one after that with the same content. */
@@ -989,4 +1094,119 @@ it("keeps the window open while the library starts for it, and says when it does
   expect(moves.view()).toBeNull();
   await atServer(moves, there, async () => false);
   expect(moves.view()).toMatchObject({ at: "problem", ending: { is: "library" } });
+});
+
+it.each(["arrives", "fails"])("keeps a first Get to the account that began it, also when it %s", async how => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  places = [place, { ...place, id: "second", accountId: "second", account: "billing@acme.com" }];
+  let go!: () => void, held!: () => void;
+  const waits = new Promise<void>(done => { held = done; }), free = new Promise<void>(done => { go = done; });
+  await atServer(moves, there);
+  intercept = async path => {
+    if (!path.includes("/versions")) return;
+    held();
+    await free;
+    if (how === "fails") throw new RequestError({ ok: false, reason: "offline" });
+  };
+  moves.press("Get to This Mac");
+  await waits;
+  moves.close();
+  const look = () => moves.showThere("second", there, async () => true);
+  await look();
+  // Neither the running Get nor a second one.
+  expect(moves.view()).toMatchObject({ at: "problem", account: "billing@acme.com", ending: { is: "other-gets", account: "maya@acme.com" } });
+  expect(moves.text()).toContain("maya@acme.com is getting it now.");
+  moves.stop();
+  moves.begin("first-get", undefined, "second");
+  expect(moves.view()!.at).toBe("problem");
+  go();
+  if (how === "arrives") await moves.until({ at: "problem", account: "billing@acme.com", ending: { is: "other-account", account: "maya@acme.com" } });
+  else await moves.until({ at: "get", account: "billing@acme.com" });
+  expect(moves.here()).toBeUndefined();
+  expect(moves.view()!.ending?.is).not.toBe("away");
+  expect((await listHere()).filter(({ here }) => here)).toHaveLength(how === "arrives" ? 1 : 0);
+});
+
+const newerHere = "This Mac got a newer version, so nothing was sent. Look at what goes now, then send again.";
+it("does not start a first Send with a version that the person has not seen", async () => {
+  const moves = open(), slug = await make(1);
+  await moves.show(slug);
+  await add(slug);
+  moves.press("Send to Acme");
+  await moves.until({ at: "choose", ending: { is: "newer-here" }, versions: 2 });
+  expect(moves.text()).toContain(newerHere);
+  expect(moves.text()).toContain("All 2 versions go to Acme");
+  expect(asked.filter(path => /publications|uploads/.test(path))).toEqual([]);
+  moves.press("Send to Acme");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  expect(await countThere(moves)).toBe(2);
+});
+
+it("does not send a version that the person has not seen", async () => {
+  const moves = open(), slug = await make(1);
+  await moves.show(slug);
+  moves.press("Send to Acme");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  await add(slug);
+  await moves.compare();
+  await moves.until({ comparing: false, link: { notSent: 1 } as never });
+  await add(slug);
+  moves.press("Send 1 version");
+  await moves.until({ at: "link", ending: { is: "newer-here" }, versions: 3 });
+  expect(moves.text()).toContain(newerHere);
+  expect(await countThere(moves)).toBe(1);
+  moves.press("Send 2 versions");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  expect(await countThere(moves)).toBe(3);
+});
+
+it.each(["Keep mine", "Take theirs"])("changes nothing with “%s” when a version came here that the person has not seen", async choice => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  await add(slug);
+  moves.press(choice);
+  await moves.until({ at: "link", ending: { is: choice === "Keep mine" ? "newer-here" : "changed-here" }, versions: 3 });
+  expect(moves.text()).toContain(choice === "Keep mine" ? newerHere : "Nothing was replaced.");
+  expect([await countHere(slug), await countThere(moves), moves.saved()]).toEqual([3, 2, undefined]);
+  await moves.until({ press: { move: "take" } as never });
+  moves.press(choice);
+  await moves.until({ at: "link", link: { state: "same" } as never });
+});
+
+it("does not send again after a refusal with a version that came since", async () => {
+  const moves = open(), slug = await make(1);
+  await moves.show(slug);
+  intercept = (path, method) => isWrite(path, method) ? Response.json({ error: "Not today" }, { status: 422 }) : undefined;
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem" });
+  intercept = () => {};
+  await add(slug);
+  moves.press("Send again");
+  await moves.until({ ending: { is: "newer-here" }, versions: 2 });
+});
+
+it("offers Get when the last kept version has arrived below a newer one of somebody else", async () => {
+  const moves = open(), slug = await make(1);
+  await bothChanged(moves, slug);
+  const { there } = moves.there()!, plain = remote;
+  // The Keep arrives, but its answer does not.
+  let silent = false;
+  remote = async (path, init) => {
+    const answer = silent ? undefined : await plain(path, init);
+    silent ||= isWrite(String(path).slice(home.length), init?.method ?? "GET");
+    if (silent) throw new TypeError("Connection lost");
+    return answer!;
+  };
+  const { press } = moves.view()!;
+  moves.press("Keep mine");
+  await moves.until({ at: "link", link: { notChecked: "offline" } as never });
+  remote = plain;
+  await add(there, (path, init) => remote(home + path, init));
+  moves.begin("keep", press!.state, "acme", press!.seen);
+  await moves.until({ at: "link", link: { state: "newer-there", notChecked: undefined } as never });
+  expect(moves.view()!.ending).toBeUndefined();
+  expect(moves.button("Get newest version")).toBeTruthy();
+  moves.press("Get newest version");
+  await moves.until({ at: "link", ending: { is: "got" } });
+  expect(await countThere(moves)).toBe(4);
 });

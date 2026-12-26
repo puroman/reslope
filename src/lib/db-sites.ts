@@ -3,6 +3,7 @@ import { first, joinTransaction, rbacQuery, rbacTransaction, siteDataTransaction
 import { insertAdminLog } from "@/lib/db-admin";
 import { assertMayOwn } from "@/lib/guest";
 import { toAudit, toSite, toSummary, toVersion, type InsertAuditInput, type ListViewer } from "@/lib/metadata-model";
+import type { ListingPageParams } from "@/lib/listing-page";
 import { moveRevision } from "@/lib/sharing/main";
 import { publicDiscoverySql } from "@/lib/sharing-sql";
 import type { AuditEntry, NewAdminLogEntry, Site, SiteSummary, Version } from "@/lib/types";
@@ -153,6 +154,20 @@ export function listSitesByOwner(ownerId: string): Promise<SiteSummary[]> {
 /** Whatever the visibility. */
 export function listSitesForCollaborator(userId: string): Promise<SiteSummary[]> {
   return summaries(shared, [userId]);
+}
+
+/** One page of both lists above, newest first. Only the rows of the page are read in full. */
+export async function pageOfMine(userId: string, { limit, cursor }: ListingPageParams) {
+  const some = (mine: 0 | 1, where: string) => `SELECT s.id, s.slug, s.updated_at, ${mine} AS mine FROM sites s WHERE ${listed} AND ${where}`;
+  const found = await rbacQuery(
+    `WITH visible AS MATERIALIZED (${some(1, owned)} UNION ALL ${some(0, `${shared} AND NOT ${owned}`)}),
+       page AS (SELECT * FROM visible ${cursor ? "WHERE updated_at<$2 OR (updated_at=$2 AND slug>$3)" : ""} ORDER BY updated_at DESC, slug LIMIT ${limit + 1})
+     SELECT counted.total, page.id, page.slug, page.mine FROM (SELECT COUNT(*) AS total FROM visible) counted LEFT JOIN page ON 1=1
+     ORDER BY page.updated_at DESC, page.slug`, cursor ? [userId, cursor.updatedAt, cursor.slug] : [userId]);
+  const page = found.filter(row => row.id != null).slice(0, limit);
+  const rows = page.length ? await summaries(`s.id IN (${page.map((_, i) => "$" + (i + 2)).join(",")})`,
+    [userId, ...page.map(row => String(row.id))], { total_views: `CASE WHEN ${owned} THEN ${opens} END` }) : [];
+  return { rows, owned: new Set(page.filter(row => Number(row.mine)).map(row => String(row.slug))), total: Number(found[0].total), hasMore: found.length > limit };
 }
 
 export async function listAudienceExcludedUserIds(siteId: string): Promise<string[]> {

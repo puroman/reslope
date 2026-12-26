@@ -49,6 +49,13 @@ autoUpdater.quitAndInstall = () => {
 /** The free space of the disk is another one at each look, as it can be on a busy computer. */
 let looks = 0;
 promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
+/** With this, a look into the folder of the library takes a while. */
+let slowLooks = false;
+const { readdir } = promises;
+promises.readdir = async (folder, ...more) => {
+  if (slowLooks && String(folder).endsWith("library")) await new Promise(done => setTimeout(done, 1500));
+  return readdir(folder, ...more);
+};
 syncBuiltinESMExports();
 /** When some things happened, for tests about their order. */
 const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
@@ -215,6 +222,7 @@ const actions = {
   ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
+  slowLooks: on => { slowLooks = on; },
   updater: (event, text) => {
     // As macOS's updater does, so that Electron no longer quits for this signal.
     if (event === "update-downloaded") process.on("SIGTERM", () => {});

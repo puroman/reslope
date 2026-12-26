@@ -238,6 +238,12 @@ describe("a document", () => {
     expect((await address(slug, owner.headers, "?v=" + versionId)).uses).toEqual(["downloads"]);
   });
 
+  it("opens with its viewer, whatever its version declares", async () => {
+    const owner = await member(), { slug, versionId } = await file(owner, "/api/v1/artifacts", "Plan.pdf", pdf);
+    await call(owner, "POST", `/api/v1/artifacts/${slug}/edit?expected_version=${versionId}`, { capabilities: { db: {}, downloads: true } });
+    expect((await address(slug, owner.headers)).uses).toEqual(["db"]);
+  });
+
   it("has no toolbar and no download at this address, also after a renewal and behind a link, and keeps both in the reader", async () => {
     const owner = await member(), { slug } = await file(owner, "/api/v1/artifacts", "Plan.pdf", pdf), first = await address(slug, owner.headers);
     const site = await (await call(owner, "POST", "/api/v1/artifacts", { title: "Links", mode: "folder", files: [

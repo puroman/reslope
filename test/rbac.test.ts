@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { unzipSync } from "fflate";
+import * as db from "@/lib/db";
 import { closeDbForTests, rbacQuery as sql, rbacTransaction } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
 import { getSite, claimSiteAudited } from "@/lib/db-sites";
@@ -169,6 +170,29 @@ it("reserves transfer for the owner", async () => {
   expect((await transfer(manager.send({ email: editor.email }), route)).status).toBe(403);
   expect((await getSite(site.id))?.ownerId).toBe(owner.id);
 });
+it("records nothing when nobody has the address of the new owner", async () => {
+  const { site, route } = await delegated(), manager = await person();
+  await manager.manage();
+  const send = (email: string) => transfer(api(manager.cookie, reason("handover"), { email }), route);
+  const entries = () => sql("SELECT action FROM rbac_audit WHERE target_id=$1 AND actor_id=$2", [site.id, manager.id]);
+  const refused = await send(createId("nobody") + "@example.com");
+  expect([refused.status, await refused.json()]).toMatchObject([404, { code: "user_not_found" }]);
+  expect(await entries()).toEqual([]);
+  expect((await send(manager.email)).status).toBe(200);
+  expect((await entries()).length).toBeGreaterThan(0);
+});
+it("transfers to who has the address at the moment of the transfer", async () => {
+  const { owner, editor, manager, site, route } = await delegated(), run = db.rbacTransaction;
+  const moved = vi.spyOn(db, "rbacTransaction").mockImplementationOnce(async work => {
+    await sql("UPDATE users SET email=NULL WHERE id=$1", [editor.id]);
+    await sql("UPDATE users SET email=$2 WHERE id=$1", [manager.id, editor.email]);
+    return run(work);
+  });
+  const given = await transfer(owner.send({ email: editor.email }), route);
+  expect(moved).toHaveBeenCalledOnce();
+  expect([given.status, await given.json()]).toEqual([200, { ok: true, ownerId: manager.id }]);
+  expect((await getSite(site.id))?.ownerId).toBe(manager.id);
+});
 it("allows delegated sharing but rejects editing a fixed version", async () => {
   const { editor, manager, site, route } = await delegated();
   const edit = { policy: "public", mode: "edit" };
@@ -211,7 +235,7 @@ it("requires another active administrator before disabling the last account", as
   await b.join(tenant);
   await b.manage(tenant);
   expect((await disable()).disabledAt).not.toBeNull();
-  await expect(changeTenantMember(b.send(), tenant, a.id, null)).resolves.toBeUndefined();
+  await expect(changeTenantMember(b.send(), tenant, a.id, null)).resolves.toBe(a.id);
 });
 
 it("grants an external editor neither management nor membership and ends access on revocation", async () => {

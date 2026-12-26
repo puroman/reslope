@@ -20,7 +20,7 @@ const slow = 20_000;
 const paths = { discover: "/data", read: "/data/read", write: "/data/write", freshness: "/data/freshness", runtime: "/data/runtime", events: "/events" };
 /** All that the page's host reads. */
 const answerHeaders = [dataPageWriteHeader, dbDisabledHeader, "retry-after"];
-const runtimeActions = ["permissions", "roles", "metadata", "me", "can", "profiles", "search"];
+const runtimeActions = ["permissions", "roles", "metadata", "me", "can", "profiles", "search", "connector_status", "connector_run"];
 
 const common = { nonce: z.string(), id: z.number() };
 /** Everything that the page can say. A message with anything more in it is refused as a whole. */
@@ -118,8 +118,8 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
       reply(body ? { status, headers, body: new TextDecoder().decode(body) } : {});
     } catch (error) {
       const failure = error instanceof RequestError ? error.failure : undefined;
-      // These two are answers of the server, which the app's requests report as failures.
-      reply(failure?.reason === "busy" ? { status: 429, headers: { "retry-after": `${failure.retryAfter}` } } : failure?.reason === "signed-out" ? { status: 401 } : {});
+      // These two are answers of the server, which the app's requests report as failures without what it said.
+      reply(failure?.reason === "busy" ? { status: 429, headers: { "retry-after": `${failure.retryAfter}` }, body: '{"code":"rate_limited"}' } : failure?.reason === "signed-out" ? { status: 401 } : {});
     } finally {
       if (running.get(id) === stop) running.delete(id);
       // Ends what is still coming in.

@@ -93,6 +93,7 @@ mock.module("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   digest: (algorithm, bytes) => crypto.subtle.digest(algorithm, bytes),
   getRandomValues: bytes => crypto.getRandomValues(bytes),
+  randomUUID: () => crypto.randomUUID(),
 }));
 mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
 const at = (folder, ...names) => [folder.name ?? folder, ...names].join("/");
