@@ -154,11 +154,12 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       other = see;
       main = primary(t("Get newest version"), () => start());
     } else {
-      const known = state === "both-changed", when = (change?: Change) => change ? changed(change) + ". " : "";
-      say = (known ? t("It was changed on {here} and on {server}.", names) : t("The version that both had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + " " + t("Which one do you want as the newest on both?");
+      const known = state === "both-changed", asks = !!view.press, when = (change?: Change) => change ? changed(change) + ". " : "";
+      say = (known ? t("It was changed on {here} and on {server}.", names) : t("The version that both had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + (asks ? " " + t("Which one do you want as the newest on both?") : "");
       other = see;
+      if (!asks && !comparing) main = primary(t("Check again"), () => act("compare"));
       if (!maySend) refusal = t("You can open it on {server}, but not change it there. So you can get versions, but not send them.", names);
-      options = h("div", { class: "rows" },
+      if (asks) options = h("div", { class: "rows" },
         maySend && option(t("Your version from {here}", names), when(mine) + (!known ? t("Only your newest version goes to {server}.", names) : notSent === 1 ? t("Your new version goes to {server}.", names) : t("Your {n} new versions go to {server}.", n))
           + " " + t("The version there stays in its list of versions."), plain(t("Keep mine"), () => start(undefined, "keep"))),
         option(t("The version from {server}", names), when(there) + t("It comes to {here}. Yours is saved first, as a separate private artifact on {here}.", names), plain(t("Take theirs"), () => start(undefined, "take"))));
@@ -169,7 +170,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     const done = ending?.is === "got" ? t("The newest version is on {here}.", names) : ending?.is !== "taken" ? ""
       : t("{here} now has the version of {server}.", names) + (taken ? " " + t("Your version is saved as “{title}”, a separate private artifact on {here}.", { title: taken, here }) : "");
     const note = stopped || (ending?.is === "stopped" ? view.move === "take" ? t("Stopped. Your artifact was not changed.") : t("Stopped. Nothing was changed.") : ending?.is === "changed-here" ? t("It was changed on {here} before the new version could come. Nothing was replaced.", names)
-      : ending?.is === "moved-on" ? t("{server} got another version while you were choosing. Nothing was changed. Look at it and choose again.", names)
+      : ending?.is === "moved-on" ? ending.sent ? t("{server} got another version. Look at it and choose again.", names) : t("{server} got another version while you were choosing. Nothing was changed. Look at it and choose again.", names)
       : ending?.is === "back" ? t("It is on {server} again. People who can open it there will see what you send.", names) : "");
     return {
       body: [note && banner("", "info", null, note), done && banner("good", "circle-check", null, done, taken && button(t("Open your version"), "link", () => act("mine"))), !(done && state === "same") && !(stopped && state === "not-sent" && !notChecked) && h("p", {}, say), refusal && h("p", { class: "lead" }, refusal),
