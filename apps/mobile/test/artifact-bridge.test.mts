@@ -8,9 +8,10 @@ import { openBridge, pageAround, type ToPage } from "../src/artifact-bridge.ts";
 const baseUrl = "https://team.example.test/reslope", nonce = "one-time value", binding = "b".repeat(64), key = "a".repeat(32);
 const address = { url: `${baseUrl}/api/preview/trip~v3.key/`, versionId: "v 1", binding: "reader" };
 const set = { action: "set", path: "votes/me", data: { yes: true } };
+const place = { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: "Votes" }, viewport: { width: 390, height: 700 } };
 const wait = (time = 0) => new Promise(done => setTimeout(done, time));
 
-let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number;
+let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], opens: boolean;
 let answer: (init: RequestInit) => Promise<Response>, bridge: ReturnType<typeof openBridge>;
 const say = (message: object) => { bridge.hear(JSON.stringify({ nonce, id: ++last, ...message })); return wait(); };
 const count = () => sent.length;
@@ -18,17 +19,29 @@ const count = () => sent.length;
 const open = () => {
   last = 0;
   bridge = openBridge({
-    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
+    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
     send: async (to, init = {}) => { sent.push({ address: String(to), init }); return answer(init); },
     run: script => { new Function("artifactPage", script)((message: ToPage) => { told.push(message); }); },
   });
 };
 beforeEach(() => {
-  sent = []; told = []; links = []; empty = []; shows = lates = 0;
+  sent = []; told = []; links = []; empty = []; composes = []; opens = true; shows = lates = 0;
   answer = async () => Response.json({ document: null });
   open();
 });
 afterEach(() => { bridge.close(); mock.timers.reset(); });
+
+describe("a comment that the page asks for", () => {
+  it("goes to the app and not to the server, and the page hears only whether the comments opened", async () => {
+    await say({ op: "compose", file: "more/a.html", target: place });
+    opens = false;
+    await say({ op: "compose", file: "index.html" });
+    assert.deepEqual([composes, told, count()], [[["more/a.html", place], ["index.html", undefined]], [{ id: 1, status: 200 }, { id: 2 }], 0]);
+    bridge.close();
+    await say({ op: "compose", file: "index.html" });
+    assert.equal(composes.length, 2);
+  });
+});
 
 describe("the operations", () => {
   const at = `${baseUrl}/api/v1/artifacts/a%20trip%2F..`, json = { accept: "application/json" }, body = { ...json, "content-type": "application/json" };
@@ -94,12 +107,14 @@ describe("a message that is refused", () => {
     "a connector with something else": { op: "runtime", body: { action: "connector_run", name: "mail", key: "x" } }, "a connector without a name": { op: "runtime", body: { action: "connector_run" } }, "a connector's key": { op: "runtime", body: { action: "connector_key", name: "mail" } },
     "something else in the body": { op: "read", body: { ...get.body, slug: "other" } }, "another level": { op: "read", body: { ...get.body, as_level: "owner" } }, "people as data": { op: "read", body: { action: "profiles" } },
     "a body that is text": { op: "read", body: JSON.stringify(get.body) }, "several writes": { ...write, body: { action: "batch", writes: [set] } },
+    "a comment's text": { op: "compose", file: "index.html", body: "Mine" }, "a comment on no file": { op: "compose" }, "a comment on a file outside": { op: "compose", file: "../other/index.html" },
+    "a place in another file": { op: "compose", file: "index.html", target: { ...place, filePath: "other.html" } }, "a place of another kind": { op: "compose", file: "index.html", target: { ...place, kind: "document" } }, "a quote without an end": { op: "compose", file: "index.html", target: { ...place, quote: { exact: "a".repeat(2001) } } },
     "a write without its binding": { ...write, binding: undefined }, "a binding of another form": { ...write, binding: `${binding}\r\ncookie: x` }, "a key of another form": { ...write, key: "a key" },
   };
   for (const [what, message] of Object.entries(refused)) {
     it(`asks for ${what}`, async () => {
       await say(message);
-      assert.deepEqual([count(), told], [0, [{ id: 1 }]]);
+      assert.deepEqual([count(), told, composes], [0, [{ id: 1 }], []]);
       await say(get);
       assert.equal(count(), 1);
     });
