@@ -38,25 +38,26 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
     comments.look(open);
     return () => comments.look(false);
   }, [comments, open]);
+  const denied = canRead === false || [list, withResolved ? old : undefined].some(each => each?.denied || each?.access?.canRead === false);
   // An older server does not count them.
-  const counts = list?.counts, shown = canRead && list?.drawn, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
+  const counts = list?.counts, shown = canRead && !denied && list?.drawn, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} testID={testID} button={some ? {
       icon: "filter", label: t("Filter"),
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],
     } : undefined}>
-      {canRead === false || list?.denied || list?.access?.canRead === false ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
+      {denied ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
         : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (
             <View className="pb-6">
-              {list.arrived > 0 && (
+              {list.arrived > 0 && list.rows.length > 0 && (
                 <Pressable accessibilityRole="button" onPress={() => void feed.refresh()} className="min-h-12 items-center justify-center px-5 active:opacity-60">
                   <Text className="text-base font-medium text-accent-text">{countText(t, list.arrived, "{n} new comment", "{n} new comments")}</Text>
                 </Pressable>
               )}
               <Rows feed={feed} unread={new Set(unread.map(({ threadId }) => threadId))} />
               {!list.rows.length && !withResolved && <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")} />}
-              {withResolved && resolved && (
+              {withResolved && resolved && counts?.resolved !== 0 && (
                 <>
                   <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-[13px]/[18px] font-medium text-text-secondary">{t("Resolved")}</Text>
                   {old?.drawn ? <Rows feed={resolved} /> : <Missing name={name} problem={old?.problem?.cause} again={resolved.refresh} />}

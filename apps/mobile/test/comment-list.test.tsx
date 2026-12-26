@@ -28,6 +28,14 @@ async function open(server: CommentServer = sampleComments(), connect = (_: Abor
   await settle();
 }
 const change = (list: CommentServer["list"]): CommentServer => ({ ...sampleComments(), list });
+/** The app was away, and what it shows asks again. */
+async function comeBack() {
+  for (const value of ["hidden", "visible"]) {
+    Object.defineProperty(document, "visibilityState", { value, configurable: true });
+    await act(async () => document.dispatchEvent(new window.Event("visibilitychange")));
+  }
+  await settle();
+}
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
 
 beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("main"))); });
@@ -135,11 +143,7 @@ describe("the sheet with comments", () => {
     await open(change(async request => { const page = await sample.list(request); return { ...page, items: page.items.slice(from) }; }));
     const before = rows();
     from = 0;
-    for (const value of ["hidden", "visible"]) {
-      Object.defineProperty(document, "visibilityState", { value, configurable: true });
-      await act(async () => document.dispatchEvent(new window.Event("visibilitychange")));
-    }
-    await settle();
+    await comeBack();
     assert.deepEqual(rows(), before);
     await press(button("1 new comment"));
     assert.equal(rows().length, 4);
@@ -174,6 +178,59 @@ describe("the sheet with comments", () => {
     assert.equal(rows().length, 4);
     await act(async () => root.render(null));
     assert.ok(signal!.aborted);
+  });
+
+  it("hides all rows once the server refuses one of the lists, until it no longer does", async () => {
+    const sample = sampleComments();
+    let canRead = true;
+    await open({ ...sample, access: async scope => ({ ...await sample.access(scope), canRead }) });
+    canRead = false;
+    await press(button("Show resolved (2)"));
+    assert.match(sheet(), /^CommentsYou can’t read these comments/);
+    assert.equal(rows().length, 0);
+    canRead = true;
+    await act(async () => show(false));
+    await act(async () => show(true));
+    await settle();
+    assert.equal(rows().length, 4);
+  });
+
+  it("shows a thread among the resolved ones when somebody resolves it meanwhile", async () => {
+    const sample = sampleComments();
+    await open({ ...sample, list: async request => structuredClone(await sample.list(request)), thread: async id => structuredClone(await sample.thread(id)) });
+    await press(button("Show resolved (2)"));
+    (await sample.thread("vienna")).thread.resolution = { status: "resolved", resolvedAt: Date.now(), resolvedBy: "alex" };
+    await comeBack();
+    assert.deepEqual(rows().map(row => row.split(",")[0]), ["Priya Nair", "Jonas Weber", "Mei Tanaka", "Sam Okafor", "Lena Fischer", "Priya Nair"]);
+    assert.ok(!sheet().includes("new comment"));
+    for (const { thread } of (await sample.list({ everyDiscussion: false, query: {} })).items) thread.resolution = { status: "open" };
+    await comeBack();
+    await press(button("3 new comments"));
+    assert.equal(rows().length, 6);
+    assert.ok(!sheet().endsWith("Resolved"));
+  });
+
+  it("draws an empty list anew when a comment arrives, also after that has failed", async () => {
+    let now = sampleComments("none"), asked = 0;
+    await open(change(async request => { asked++; return now.list(request); }));
+    assert.match(sheet(), /No comments yet/);
+    const page = await sampleComments().list({ everyDiscussion: false, query: { status: "open" } });
+    now = change(async () => { if (asked === 3) throw new Error("No route"); return page; });
+    await comeBack();
+    assert.equal(asked, 3);
+    assert.match(sheet(), /Some comments didn’t load/);
+    assert.ok(!sheet().includes("new comment"));
+    await comeBack();
+    assert.equal(rows().length, 4);
+    assert.ok(!sheet().includes("No comments yet"));
+  });
+
+  it("writes no word twice if two mentions overlap", async () => {
+    const page = await sampleComments().list({ everyDiscussion: false, query: { status: "open" } }), [first] = page.items[0]!.messages.items;
+    const mention = (label: string, start: number, end: number) => ({ userId: label, label, start, end });
+    first!.content = { state: "visible", format: "lightweight", body: "Ask `@Al @Bo!` now", mentions: [mention("Al @Bo", 5, 4), mention("Bo", 9, 12)] };
+    await open(change(async () => page));
+    assert.match(sheet(), /Ask @Al @Bo! now/);
   });
 
   it("brings the rest on demand, and keeps what is there if that fails", async () => {
