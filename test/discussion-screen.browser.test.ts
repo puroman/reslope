@@ -39,6 +39,18 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await expect.poll(covered).toEqual([]);
   });
 
+  it("gives each button over the tabs a finger's room on a phone", async () => {
+    api.add("u-ben", "Tighten the introduction");
+    await page.setViewport({ width: 320, height: 800, hasTouch: true, isMobile: true });
+    await open();
+    await showsRow("Tighten the introduction");
+    const short = await page.$$eval(".comment-panel-heading button, .activity-tools button", buttons => buttons.filter(button => {
+      const { x, y, width, height } = button.getBoundingClientRect(), middle = y + height / 2;
+      return ![middle - 21, middle + 21].every(at => button.contains(document.elementFromPoint(x + width / 2, at)));
+    }).map(button => button.getAttribute("aria-label")));
+    expect(short).toEqual([]);
+  });
+
   it("asks for the list once per Try again", async () => {
     api.refuse(503, isList);
     await open();
