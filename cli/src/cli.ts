@@ -1530,7 +1530,7 @@ export const buildProgram = () => assemble().program;
 
 /** Names up to 0.3.10. They do nothing any more but say the new one, for guides and scripts from before. */
 const renamed = { visibility: "access", share: "access links create", "revoke-share": "access links revoke", rollback: "versions restore", official: "versions official",
-  ls: "outline", list: "find", search: "find", rename: "set --title", description: "set --description", move: "set --folder" };
+  ls: "outline", list: "find", search: "find", rename: "set --title", description: "set --description, or reslope info to read it", move: "set --folder" };
 
 /** The parser takes any next word as a value. With a forgotten one, "--reason --dry-run" would lose the preview and send the change. */
 function refuseSwallowedOptions(command: Command) {
