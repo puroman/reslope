@@ -265,14 +265,14 @@ async function start() {
       if (address) clipboard.writeText(address);
     },
     stopSignIn: async () => stopSignIn(),
-    move: async (act, value, state, seen) => {
+    move: async (act, value, state, seen, counted) => {
       switch (act) {
         case "first-get":
         case "new":
         case "send":
         case "get":
         case "keep":
-        case "take": return moves?.begin(act, state as Link["state"] || undefined, value || undefined, seen || undefined);
+        case "take": return moves?.begin(act, state as Link["state"] || undefined, value || undefined, seen || undefined, counted || undefined);
         case "skip": return moves?.skip(state as Link["state"] || undefined, value || undefined, seen);
         case "mine":
         case "here": {
