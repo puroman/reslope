@@ -96,13 +96,16 @@ function advance(record: RecordOfLink, result: Published) {
   delete record.skipped;
 }
 
+/** Leaves no half of a surrogate pair. */
+const cut = (title: string, length: number) => title.slice(0, length).replace(/[\uD800-\uDBFF]$/u, "").trimEnd();
+
 function creation({ title, description, details }: Artifact, to: Transfer["to"]): Creation {
   if (to === "backup") {
     const t = translatorFor("en");
     const suffix = " " + t("(my version)");
-    // Match the server's 120-unit rename limit without splitting a surrogate pair.
-    title = title.slice(0, 120 - suffix.length).replace(/[\uD800-\uDBFF]$/u, "").trimEnd() + suffix;
-  }
+    // The server renames to at most 120 units, and creates with at most 500.
+    title = cut(title, 120 - suffix.length) + suffix;
+  } else title = cut(title, 500);
   return { key: randomUUID(), metadata: { title, description: description ?? undefined, tags: details.tags } };
 }
 
@@ -198,6 +201,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   })) throw new Error("Invalid links file");
   const running = new Map<string, { action: Move; accountId: string; work: Promise<Link | undefined> }>();
   let writing = Promise.resolve();
+  const life = new AbortController();
 
   // Each move edits its own copy. Serialize just the replacement of the shared file.
   function save(id: string, record?: RecordOfLink) {
@@ -206,6 +210,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       // After a lost first Get the local artifact may already have a link of its own.
       const taken = record && next.some(item => key(item.link) === key(record.link));
       if (record && !taken) next.push(structuredClone(record));
+      // Somebody can have put a backup in its place since.
+      life.signal.throwIfAborted();
       await replaceFile(path, JSON.stringify(next));
       records = next;
       if (taken) throw Object.assign(new Error("Already linked to another artifact"), { code: "already-linked" });
@@ -273,10 +279,11 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         throw new LibraryFailure("Library request failed", { cause });
       }
     };
-    let version: Version | undefined, outgoing: number[] | undefined;
+    let version: Version | undefined, outgoing: number[] | undefined, again = false;
     async function transfer(site: Artifact, next: Version, pending: Transfer,
       destination?: { slug: string; expected: string }, kindThere?: Artifact["kind"]) {
       version = next;
+      again = !!record.pending && record.pending.here === pending.here && record.pending.to === pending.to;
       const receiving = pending.to === "library";
       const from = receiving ? server : mac, to = pending.to ? mac : server;
       // A single page created in parts is a one-file site on the other side.
@@ -300,7 +307,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     }
     async function finish() {
       await persist();
-      return link;
+      return !link.pair && replaced ? replaced : link;
     }
     try {
       await settle(record, record.pending?.to ? mac : server, signal);
@@ -397,11 +404,14 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
       return link;
     } catch (error) {
       signal?.throwIfAborted();
-      if (error instanceof LibraryFailure) throw error.cause;
-      if (error instanceof UploadProblem && error.kind === "unknown" && record.pending?.to) throw error;
+      if (error instanceof LibraryFailure) throw error;
+      // `pending` can still be an unconfirmed Take while the app already sends.
+      if (error instanceof UploadProblem && error.kind === "unknown" && !outgoing && record.pending?.to) throw error;
       if (error instanceof UploadProblem && error.kind === "conflict") {
-        delete record.pending;
-        if (seen) {
+        // An unconfirmed earlier try can have landed meanwhile, and the check knows it by what is pending. Without one, equal content is somebody else's.
+        if (again) delete record.pending?.job;
+        else delete record.pending;
+        if (seen || again) {
           await persist();
           return run("check", target, { signal, automatic: true });
         }
@@ -410,7 +420,7 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
         const why = reason(error);
         if (!why) {
           if (error instanceof UploadProblem) {
-            const pending = record.pending;
+            const pending = record.pending, job = pending?.job;
             // A package can fail after creating its artifact, for example while setting metadata.
             if (record.creating && record.pending?.job) {
               delete record.pending.job;
@@ -434,6 +444,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
             }
             if (link.pair || record.refused || record.skipped) await persist();
             else if (error.kind === "refused" || error.kind === "quota") await save(id, replaced && { link: replaced });
+            // Otherwise a retry on the server could still publish it, beside the next try of the app.
+            if (job) await (pending.to ? mac : server)("/api/v1/uploads/" + encodeURIComponent(job), { method: "DELETE" }).catch(() => {});
             throw Object.assign(error, { version: version?.number });
           }
           throw error;
@@ -461,7 +473,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
   function move(action: Move, target: Link, options: Options = {}): Promise<Link | undefined> {
     const id = key(target), current = running.get(id);
     if (current?.action === action && current.accountId === target.accountId) return current.work;
-    const start = () => run(action, target, options);
+    const signal = options.signal ? AbortSignal.any([options.signal, life.signal]) : life.signal, start = () => run(action, target, { ...options, signal })
+      .catch(error => { throw error instanceof LibraryFailure ? error.cause : error; });
     const work = (current ? current.work.then(start, start) : start()).finally(() => {
       if (running.get(id)?.work === work) running.delete(id);
     });
@@ -471,7 +484,8 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
 
   const checkLink = (target: Target, signal?: AbortSignal, automatic = false) => move("check", target, { signal, automatic });
   return {
-    list: (here: string) => records.filter(item => item.link.here === here).map(item => structuredClone(item.link)),
+    /** Without an artifact: all links, in one call. */
+    list: (here?: string) => records.filter(item => here === undefined || item.link.here === here).map(item => structuredClone(item.link)),
     check: (target: Target, signal?: AbortSignal) => checkLink(target, signal),
     firstGet: (source: Source, options?: SendOptions) => move("first-get", resolveSource(source), options),
     get: (target: Target, options?: SendOptions) => move("get", target, options),
@@ -480,5 +494,10 @@ export async function createLinks(library: string, local: Ask, forAccount: (acco
     firstSend: (target: Target, options?: SendOptions) => move("first", target, options),
     send: (target: Target, options?: SendOptions) => move("send", target, options),
     splitOff: (target: Target) => move("split", target),
+    /** Stops all moves. The file is never written again once this has resolved, also if an answer comes late. */
+    close() {
+      life.abort();
+      return writing;
+    },
   };
 }
