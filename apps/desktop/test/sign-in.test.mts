@@ -198,6 +198,24 @@ it("opens a new session when the old one is lost, without the browser and withou
   assert.equal(opened.length, 1);
 });
 
+it("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
+  try {
+    // The page itself waits 5 s in a browser.
+    server.delay("/api/v1/auth/app-session", 5500);
+    await ask("loseCookies", 1, server.address);
+    await ask("run", 1, "void location.reload()");
+    await pause(1000);
+    await showsPage(1, "Owned 13");
+    // Who is signed in, which each return to the window asks again, waits 10 s.
+    server.delay("/api/v1/auth/app-session", 10_500);
+    await ask("loseCookies", 1, server.address);
+    const asked = ofApp("/api/v1/auth/app-session").length;
+    await ask("run", 1, `void window.dispatchEvent(new Event("focus"))`);
+    await eventually(() => ofApp("/api/v1/auth/app-session").length, asked + 1);
+    for (const end = Date.now() + 11_500; Date.now() < end; await pause(250)) assert.doesNotMatch(await reading(1), /Check account again/);
+  } finally { server.delay(null); }
+});
+
 const readFeed = `fetch("/api/v1/feed").then(answer => answer.status)`;
 /** The server ends the app's session right after the app has made sure of it. The cookie stays. */
 async function endSession() {
