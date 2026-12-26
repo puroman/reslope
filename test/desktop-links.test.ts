@@ -486,6 +486,35 @@ it.each(["while reading", "before creating", "after a refusal"])("leaves the old
   expect(await history(other.slug)).toHaveLength(1);
 });
 
+it.each([
+  ["the request is lost", false, "not-sent"], ["the answer is lost", true, "not-sent"], ["the request is lost", false, "gone-there"],
+])("leaves the old artifact alone when %s for its replacement (landed: %s, last seen as %s)", async (_, lands, seen) => {
+  const { first, links, target, other } = await pair(), there = remote;
+  await publish(page("Private"), first);
+  const gone = () => api.refuse(x => x.path === artifact(other.slug), 404);
+  if (seen === "gone-there") gone();
+  expect((await links.check(target))?.state).toBe(seen);
+  gone();
+  remote = async (input, init) => {
+    if (init?.method !== "POST" || !String(input).endsWith("/publications")) return there(input, init);
+    if (lands) await there(input, init);
+    throw new RequestError({ ok: false, reason: "offline" }, true);
+  };
+  const stopped = await (await open()).firstSend(target);
+  remote = there;
+  expect(stopped).toMatchObject({ state: "gone-there", there: other.slug, notChecked: "offline" });
+  const restarted = await open();
+  expect(restarted.list(first.slug)).toEqual([stopped]);
+  await restarted.send(target);
+  expect(await history(other.slug)).toHaveLength(1);
+  const again = (await restarted.firstSend(target))!;
+  expect(await api.publishedTitles()).toHaveLength(lands ? 3 : 2);
+  if (!lands) return;
+  // The landed copy is found again, and the remaining version goes there.
+  expect(again.there).not.toBe(other.slug);
+  expect(await restarted.send(target)).toMatchObject({ state: "same", there: again.there });
+});
+
 it("resumes an interrupted first Send after its first pair is saved", async () => {
   const first = await publish(page("One")), target = key(first.slug);
   await publish(page("Two"), first);
