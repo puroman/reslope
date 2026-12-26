@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
 import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "@/artifacts";
+import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
@@ -22,7 +23,7 @@ void loadAccounts();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, openArtifact, previewAddress, readVersions, readAudience, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, openArtifact, previewAddress, readVersions, readAudience, commentServer, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   sendFor: ({ id }) => fetchFor(id),
   readAccounts: () => void loadAccounts(),
