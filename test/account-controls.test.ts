@@ -377,7 +377,7 @@ it("shows a new token once and revokes only the selected row, after a question",
   await click("New token");
   await name(token.name);
   await answer("Create");
-  expect(calls).toEqual([["POST", "/me/tokens", { name: token.name }]]);
+  expect(calls).toEqual([["POST", "/me/tokens", { name: token.name, access: "full" }]]);
   expect(host.textContent.split(sample)).toHaveLength(2);
   expect(document.activeElement?.className).toContain("token-secret");
   expect(host.textContent).toContain("Never used");
@@ -392,6 +392,25 @@ it("shows a new token once and revokes only the selected row, after a question",
   expect(calls.at(-1)!.slice(0, 2)).toEqual(["DELETE", "/me/tokens/example"]);
   expect(host.textContent).not.toContain("Preview");
   expect(host.innerHTML.includes(sample) || JSON.stringify(log.mock.calls).includes(sample)).toBe(false);
+});
+
+it("makes a token that can only read, says so in the list, and starts the next one with full access", async () => {
+  const { calls, change } = await settings({ "/me/tokens": { body: { tokens: [{ ...token, id: "other", name: "Other" }] } } });
+  expect(host.textContent).not.toContain("Read only");
+  change({ "POST /me/tokens": { body: { token: "synthetic", id: "example" } }, "/me/tokens": { body: { tokens: [{ ...token, access: "read", scopes: ["sign-ins"] }] } } });
+  const option = (label: string) => document.querySelector<HTMLElement>(`[role=dialog] [role=radio][aria-label="${label}"]`)!;
+  await click("New token");
+  expect(option("Full access").ariaChecked).toBe("true");
+  await act(async () => option("Read only").click());
+  const hint = document.getElementById(document.querySelector("[role=dialog] [role=radiogroup]")!.getAttribute("aria-describedby")!);
+  expect(hint?.textContent).toBe("Reads the artifacts that you can read, and changes nothing.");
+  await name(token.name);
+  await answer("Create");
+  expect(calls).toEqual([["POST", "/me/tokens", { name: token.name, access: "read" }]]);
+  expect(host.textContent).toMatch(/Token, created \S+ · Read only, Manage your sign-ins · Never used/);
+  await click("Done");
+  await click("New token");
+  expect(option("Full access").ariaChecked).toBe("true");
 });
 
 it("encodes the connection id for removal and explains a failure in its own words", async () => {

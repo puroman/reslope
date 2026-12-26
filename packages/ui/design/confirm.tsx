@@ -12,7 +12,9 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   danger?: boolean;
 };
-export type PromptOptions = ConfirmOptions & { label: string; defaultValue?: string; required?: boolean; maxLength?: number };
+export type PromptOptions = ConfirmOptions & { label: string; defaultValue?: string; required?: boolean; maxLength?: number;
+  /** Another choice below the field. It keeps its own state and tells the caller. */
+  choice?: ReactNode };
 
 type Request = {
   options: ConfirmOptions;
@@ -105,11 +107,12 @@ function Confirmation({ request, open, onRespond, onClosed }: {
         {options.confirmLabel ?? t("Confirm")}
       </Button>
     </>}>
-    {prompt && <form id={inputFormId} onSubmit={event => {
+    {prompt && <form id={inputFormId} className="grid gap-4" onSubmit={event => {
       event.preventDefault();
       onRespond(input.current?.value ?? "");
     }}>
       <Field label={prompt.label}><Input ref={input} defaultValue={prompt.defaultValue} required={prompt.required} maxLength={prompt.maxLength} /></Field>
+      {prompt.choice}
     </form>}
   </Dialog>;
 }
