@@ -28,8 +28,9 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
       signal: stop, headers: { accept: "application/json", ...(body && { "content-type": "application/json" }) }, ...(body && { method: "POST", body: JSON.stringify(body) }),
     });
     if (response.status !== 200) throw new ArtifactApiError(response.status, "The server refused a question about comments");
+    const bytes = await readBytes(response, answerSize);
     // One that is too long comes back empty, which is no JSON.
-    return read(JSON.parse(new TextDecoder().decode(await readBytes(response, answerSize))));
+    try { return read(JSON.parse(new TextDecoder().decode(bytes))); } catch { throw new ArtifactApiError(502, "The server's answer about comments cannot be read"); }
   });
   const thread = (id: string) => `/comments/${encodeURIComponent(id)}`;
   const history = ({ versionId }: CommentScope) => ({ versionId, history: "true" });
