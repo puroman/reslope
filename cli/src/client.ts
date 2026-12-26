@@ -201,7 +201,7 @@ export type DevicePoll =
   | { status: "pending" }
   | { status: "expired" }
   | DeviceApproval;
-export interface DeviceApproval { status: "approved"; token: string; user: { email?: string; id?: string }; scopes?: string[]; expiresAt?: number | null }
+export interface DeviceApproval { status: "approved"; token: string; user: { email?: string; id?: string }; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }
 
 export interface Folder { id: string; name: string; createdAt: number }
 /** My folders, and the folder of each artifact that is in one. */
@@ -652,7 +652,7 @@ export class ReslopeClient {
       return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length, scopes: token?.scopes, reads: token?.access === "read" };
     } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
-  /** A name and extra powers need the feature `token-scopes`. */
+  /** A name and extra powers need the feature `token-scopes`, and the scope `read` alone needs `token-read`. */
   deviceStart(ask?: { name: string; scopes?: string[] }) { return this.post<DeviceStart>("/api/v1/device/start", ask); }
   /** Ends the token of this client on the server. False if it may still work there. */
   async endToken() {

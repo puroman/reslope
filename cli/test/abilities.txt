@@ -22,6 +22,8 @@ anyone | See the server's name, version, sign-in options | GET /api/v1/instance 
 signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | -
 signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | -
 signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
+signed-in person | Create a token that can only read, for another program | POST /api/v1/device/start | tokens create --read-only | -
+signed-in person | Sign in on this machine so that it can only read | POST /api/v1/device/start | login --read-only | -
 signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | apps list | -
 signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | apps disconnect --yes --dry-run | -
 signed-in person | Approve a new device or command line | POST /api/v1/device/approve | exception E1 | -

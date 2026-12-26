@@ -200,6 +200,8 @@ it("opens a new session when the old one is lost, without the browser and withou
 
 it("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
   try {
+    // A check that has begun with the cookie would still find the session.
+    await quiet();
     // The page itself waits 5 s in a browser.
     server.delay("/api/v1/auth/app-session", 5500);
     await ask("loseCookies", 1, server.address);
