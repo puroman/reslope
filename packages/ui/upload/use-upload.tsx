@@ -20,19 +20,23 @@ import { UploadConfirmation } from "./upload-confirmation";
 import { useUploadLeaveGuard } from "./upload-leave-guard";
 
 /** The place of the next version, as the person saw it. The server refuses the upload once `after` is no longer the newest. */
-export interface VersionPlace { after: string; number: number; official?: number }
+export interface VersionPlace { after: string; number: number; official?: number; /** The newest version is one file. */ lone?: boolean }
 export interface NextVersion extends VersionPlace { slug: string; title: string; kind: string }
-interface VersionList { versions: Pick<ReaderVersion, "number" | "official">[]; currentVersionId: string | null }
+interface VersionList { versions: Pick<ReaderVersion, "id" | "number" | "official" | "fileCount">[]; currentVersionId: string | null }
 
 export const nextPlace = ({ versions, currentVersionId }: VersionList): VersionPlace | undefined => currentVersionId
-  ? { after: currentVersionId, number: (versions[0]?.number ?? 0) + 1, official: versions.find(({ official }) => official)?.number } : undefined;
+  ? { after: currentVersionId, number: (versions[0]?.number ?? 0) + 1, official: versions.find(({ official }) => official)?.number,
+    lone: versions.find(({ id }) => id === currentVersionId)?.fileCount === 1 } : undefined;
 
-/** What the server lets replace an artifact of each kind. */
+const ONE_PAGE = "This artifact is one HTML file. Choose an HTML file.";
+/** What the server lets replace an artifact of each kind. A large page is sent in parts, which makes it a folder with one file. */
 const REPLACEMENTS: Record<string, { accept: string; refusal: string }> = {
-  single: { accept: ".html", refusal: "This artifact is one HTML file. Choose an HTML file." },
+  single: { accept: ".html", refusal: ONE_PAGE },
+  page: { accept: `.html,${ARCHIVES}`, refusal: ONE_PAGE },
   document: { accept: DOCUMENTS, refusal: "This artifact is a document. Choose a PDF, PowerPoint or Word file." },
   folder: { accept: ARCHIVES, refusal: "This artifact is a folder. Choose a ZIP, RAR, 7z or TAR archive of it." },
 };
+const replacing = ({ kind, lone }: NextVersion) => REPLACEMENTS[kind === "folder" && lone ? "page" : kind];
 
 const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--reader-bottom,0px)+1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
   // A problem alone is its own card.
@@ -64,7 +68,7 @@ export function useUpload({ request, guest, account, published, renderJob }: {
 
   function ask(question: Question) {
     const { content: { files }, version } = question;
-    const { accept, refusal } = version && REPLACEMENTS[version.kind] || {};
+    const { accept, refusal } = version && replacing(version) || {};
     // A person can choose "All files" in the file dialog.
     if (accept && !accept.split(",").some(ending => files[0].path.toLowerCase().endsWith(ending))) setStopped({ problem: new UploadProblem("refused", t(refusal!)) });
     else if (!isEmpty(question.content)) setAsking(question);
@@ -123,7 +127,7 @@ export function useUpload({ request, guest, account, published, renderJob }: {
     busy: sending !== null || Boolean(stopped?.sent?.version) && problem?.kind === "unknown",
     browse(version?: NextVersion) {
       target.current = version;
-      browseFiles(version ? REPLACEMENTS[version.kind].accept : [PAGES, DOCUMENTS, ARCHIVES, "application/zip"].join());
+      browseFiles(version ? replacing(version).accept : [PAGES, DOCUMENTS, ARCHIVES, "application/zip"].join());
     },
     drop,
     view: <>

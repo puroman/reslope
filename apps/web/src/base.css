@@ -17,6 +17,7 @@ img, svg, canvas, iframe { display: block; max-width: 100%; }
   position: absolute;
   top: 0.75rem;
   left: 0.75rem;
+  z-index: var(--layer-tooltip);
   padding: var(--space-2) var(--space-3);
   background: var(--muted);
   transform: translateY(-200%);
