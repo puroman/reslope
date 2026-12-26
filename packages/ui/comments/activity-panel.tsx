@@ -68,10 +68,11 @@ const modeClass = {
   dock: cn("top-(--reader-top) left-0 transition-[top,transform]", withBar, "bottom-0 border-border bg-card text-foreground",
     "starting:[transform:translateX(var(--dock-from))] in-data-leaving:[transform:translateX(var(--dock-from))]",
     "data-[side=left]:border-r data-[side=left]:[--dock-from:-100%] data-[side=right]:border-l data-[side=right]:[--dock-from:100%] data-[side=right]:[translate:calc(100vw-100%)_0]"),
-  /* Fully open it takes everything under the header, whose buttons stay in reach. Above a keyboard in a low window it needs that room too. */
+  /* It is never lower than the box to write in. The text above that box gives way: see `givesWay`.
+     Fully open it takes everything under the header, whose buttons stay in reach. Above a keyboard in a low window it needs that room too. */
   sheet: cn(cardSurface, sheetPlace, "ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] h-[48%] max-h-(--sheet-most) transition-[height,max-height,translate] duration-(--duration-slow) ease-(--ease-out) data-pulled:transition-none [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]", quickly,
     "starting:[translate:0_100%] in-data-leaving:[translate:0_100%]",
-    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height)"),
+    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] not-data-[detent=typing]:min-h-fit data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height)"),
 };
 const behindClass = "fixed inset-x-0 top-(--reader-top) bottom-0 z-(--layer-header)";
 const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-ring";
@@ -141,6 +142,8 @@ export function ActivityPanel({ children, close, thread, typing }: {
 
   /** One gesture runs at a time; a second finger or button does not start another. */
   const pulling = useRef(false);
+  /** The handle was pressed and not dragged, so the click that follows moves the sheet. */
+  const tapped = useRef(false);
   function pull(press: PointerPress<HTMLElement>, moved: (by: Way, x: number) => void, ended?: (by: Way | null) => void) {
     if (press.button !== 0 || pulling.current) return;
     pulling.current = true;
@@ -166,7 +169,7 @@ export function ActivityPanel({ children, close, thread, typing }: {
       node.style.height = node.style.translate = "";
       if (!by) return;
       const way = Math.abs(by.y), [first] = recent(by.at);
-      if (way < 8) { if (grip) setStep(toggled(step)); return; }
+      if (way < 8) { tapped.current = grip; return; }
       const next = way < 24 ? step : settled(rests, from - by.y, first ? (by.y - first.y) / Math.max(1, by.at - first.at) : 0);
       if (next) { setStep(next); return; }
       node.style.height = `${least}px`;
@@ -207,7 +210,10 @@ export function ActivityPanel({ children, close, thread, typing }: {
       } as CSSProperties}
       // The browser starts selecting text with the mouse event that follows the press.
       onMouseDown={press => { if (pulling.current) press.preventDefault(); }}
+      // The panel holds the pointer, so it also gets the click. Moving the sheet before that would put the click on what comes under the finger.
+      onClick={() => { if (tapped.current) setStep(toggled(step)); tapped.current = false; }}
       onPointerDown={press => {
+        tapped.current = false;
         const pressed = press.target as Element, grip = pressed.closest(".activity-grabber") !== null;
         if (!grip && (!pressed.closest(".comment-panel-header") || pressed.closest("button, a, input, select, summary, label"))) return;
         if (floats) moveBy(press); else if (sheet && !typing) pullSheet(press, grip);
