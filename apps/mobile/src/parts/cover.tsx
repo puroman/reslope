@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useData, type Artifact, type Library } from "@/data";
 import type { CoverQueue } from "./cover-queue";
 import { Icon } from "./icon";
+import { Picture } from "./picture";
 
 export interface CoverProps {
   library: Library;
@@ -15,8 +16,7 @@ export interface CoverProps {
 
 const icons = { single: "browser", folder: "folder", document: "document" } as const;
 
-/** The picture of an artifact's page, or its title if there is none. The only place that shows a picture: it takes addresses
-    on this phone, so nothing here can ask a server. */
+/** The picture of an artifact's page, or its title if there is none. */
 export function Cover({ library, artifact, queue, round, small }: CoverProps) {
   const { keptCover, loadCover } = useData();
   const { slug, title, kind, cover } = artifact;
@@ -43,7 +43,7 @@ export function Cover({ library, artifact, queue, round, small }: CoverProps) {
     <View className={`overflow-hidden ${ground} ${corners}`} style={{ aspectRatio: small ? 1.6 : 16 / 9.4 }}>
       {/* The server makes them 16 to 10. The top of a page says most. */}
       {/* One that the system cannot draw is as good as none. A file can also be gone by now, and then the card asks. */}
-      {address && <Image source={{ uri: address }} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={{ width: "100%", aspectRatio: 1.6, backgroundColor: "#ffffff" }} onError={() => setFound({ cover, round: asked ? found.round : undefined })} />}
+      {address && <Picture address={address} resizeMode="cover" style={{ width: "100%", aspectRatio: 1.6, backgroundColor: "#ffffff" }} onError={() => setFound({ cover, round: asked ? found.round : undefined })} />}
       {!address && !(due && !asked) && (
         <View className={small ? "flex-1 justify-between p-2.5" : "flex-1 justify-between p-4"}>
           <Icon name={icons[kind]} size={small ? 16 : 20} color="text-secondary" />

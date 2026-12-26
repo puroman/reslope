@@ -142,6 +142,23 @@ describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", 
     expect(await asked()).toEqual([{ versionId: "v2", automatic: true }]);
   });
 
+  it("stays silent while the page tells about its own upload, unless the update waits for the reader", async () => {
+    await page.evaluate(() => { window.watcherFixture.setQuiet(true); });
+    await page.evaluate(() => { window.watcherFixture.announce("v2", 2); });
+    await expect.poll(asked).toHaveLength(1);
+    expect(await page.$(toast)).toBeNull();
+    await page.evaluate(() => { window.watcherFixture.setQuiet(false); });
+    await update("v2b", 2);
+    // The page may start to tell about it a moment later.
+    await page.evaluate(() => { window.watcherFixture.setQuiet(true); });
+    await page.waitForSelector(toast, { hidden: true });
+    await page.evaluate(() => { window.watcherFixture.setQuiet(false); });
+    expect(await page.$(toast)).toBeNull();
+    await page.evaluate(() => { window.watcherFixture.setQuiet(true); window.watcherFixture.blocked = true; });
+    await update("v3", 3);
+    expect(await page.$eval(toast, el => el.textContent)).toContain("Refresh to view");
+  });
+
   it("clicks inside the notice keep a blocked refresh available for retry", async () => {
     await visit("?reader");
     await update();

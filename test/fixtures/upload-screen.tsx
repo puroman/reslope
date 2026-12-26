@@ -26,7 +26,7 @@ function Screen() {
   const [view, setView] = useState("all");
   if (location.pathname === "/version") return <><button id="leave" onClick={() => setView("left")}>Leave</button>{view !== "left" && <Version slug={query.get("slug")!} />}</>;
   // The button is replaced with the view around it, as in the library. The upload is not.
-  return <FeedUpload account={null} guest={query.has("guest")} write={request} published={published} renderJob={id => <p className="package-upload-hint" data-job={id}>Waiting to process</p>}>
+  return <FeedUpload account={query.get("account")} guest={query.has("guest")} write={request} published={published} renderJob={id => <p className="package-upload-hint" data-job={id}>Waiting to process</p>}>
     <main id="main"><header key={view} data-view={view}><h1>Artifacts</h1><UploadButton /></header>
       <a id="away" href="/elsewhere">Elsewhere</a><button id="yours" onClick={() => setView("yours")}>Yours</button></main>
   </FeedUpload>;

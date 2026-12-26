@@ -127,7 +127,7 @@ export async function finishJob(q: RbacQuery, { versionId, lease }: Hold, result
 export async function failJob(q: RbacQuery, { versionId, lease, attempt }: TakenJob, error: unknown, now: number): Promise<void> {
   const { statusCode, code, data, message } = error as { statusCode?: number; code?: string; data?: Failure["body"]; message: string };
   const status = Number(statusCode || 500), ours = status >= 500;
-  const retryable = ours || (status === 409 && code !== "version_conflict");
+  const retryable = ours || (status === 409 && code !== "version_conflict" && code !== "access_changed");
   const failure: Failure = { status, body: ours ? { error: "Package processing could not finish. Retry shortly." } : data ?? { error: message } };
   await q(`UPDATE package_jobs SET state=$3,stage=$3,error=$4,retryable=$5,available_at=$6,lease=NULL,lease_until=0 WHERE ${HELD}`,
     [versionId, lease, retryable && attempt < ATTEMPTS ? "queued" : "failed", JSON.stringify(failure), retryable ? 1 : 0, now + attempt * RETRY_DELAY_MS]);

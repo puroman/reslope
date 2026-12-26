@@ -29,6 +29,13 @@ export class CommentQuoteError extends ClientError {
   }
 }
 
+/** A new artifact would open to other people than the person was told. */
+export class AccessChangedError extends ClientError {
+  readonly statusCode = 409;
+  readonly code = "access_changed";
+  constructor() { super("Who can open new artifacts has changed. Check it, then upload again."); }
+}
+
 class Conflict extends ClientError {
   readonly statusCode = 409;
   readonly retryable = true;

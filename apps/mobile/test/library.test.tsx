@@ -13,6 +13,7 @@ import Start from "../src/app/index.tsx";
 import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
+import { Picture } from "../src/parts/picture.tsx";
 import { DataProvider, type Data } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
@@ -360,7 +361,9 @@ describe("a cover", () => {
     for (const name of await readdir(folder, { recursive: true })) {
       if (/\.tsx?$/.test(name) && /\bImage(Background)?\b[^;]*from "react-native"|expo-image|Image\.(prefetch|getSize)/.test(await readFile(folder + name, "utf8"))) places.push(name);
     }
-    assert.deepEqual(places, ["parts/cover.tsx"]);
+    assert.deepEqual(places, ["parts/picture.tsx"]);
+    const shown = ["https://elsewhere.example.test/a.png", "//elsewhere.example.test/data:", "file:///cache/a", "data:image/png;base64,"].filter(address => Picture({ address }));
+    assert.deepEqual(shown, ["file:///cache/a", "data:image/png;base64,"]);
   });
 });
 

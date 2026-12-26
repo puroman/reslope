@@ -105,7 +105,8 @@ jobs:
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: installers-${{ runner.os }}-${{ runner.arch }}
+          # Nobody should get the one for macOS before desktop-release.yml has signed it.
+          name: ${{ runner.os == 'macOS' && 'unsigned' || 'installers' }}-${{ runner.os }}-${{ runner.arch }}
           path: apps/desktop/package/dist/installers/
           if-no-files-found: error
           compression-level: 0

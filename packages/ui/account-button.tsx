@@ -41,7 +41,7 @@ const picture = "size-7 rounded-full sm:size-6";
 
 /* The menu opens over a glass bar, where a second blur does nothing, so its surface is solid. */
 const menu = cn("auth-menu", overlaySurface,
-  "absolute end-0 top-[calc(100%+8px)] z-(--layer-popover) w-[min(15rem,calc(100vw-1.5rem))] bg-popover p-1 text-start [backdrop-filter:none] sm:w-[min(12.5rem,calc(100vw-1.5rem))]",
+  "absolute end-0 top-[calc(100%+8px)] z-(--layer-popover) w-[min(15rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-popover p-1 text-start [backdrop-filter:none] sm:w-[min(12.5rem,calc(100vw-1.5rem))]",
   "transition-[opacity,translate] duration-(--duration-fast) ease-(--ease-out) starting:translate-y-2 starting:opacity-0");
 const menuRow = "[&>svg]:text-muted-foreground";
 
