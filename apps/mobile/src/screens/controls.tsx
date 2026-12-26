@@ -13,6 +13,7 @@ import type { MenuItem } from "@/parts/menu";
 import { Round, type RoundProps } from "@/parts/round";
 import { useScreenReader } from "@/parts/screen-reader";
 import { useCard } from "@/screens/artifacts";
+import { useUnread, type createComments } from "@/screens/comments";
 import { useFailedPin } from "@/screens/failed-pin";
 
 /** Whether the controls of an artifact are shown. They only are over a page that is there. */
@@ -43,6 +44,8 @@ interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen">
   tag?: string;
   /** Who can open the artifact, if that is known. */
   audience?: string;
+  comments: ReturnType<typeof createComments>;
+  onComments: () => void;
   onVersions: () => void;
   onLeave: () => void;
 }
@@ -50,9 +53,10 @@ interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen">
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
 /** One quiet button over an artifact. It brings the way back and what the person can do with the artifact. */
-export function Controls({ library, slug, title, page, edges, tag, audience, open, setOpen, onVersions, onLeave }: Props) {
+export function Controls({ library, slug, title, page, edges, tag, audience, comments, open, setOpen, onComments, onVersions, onLeave }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), [used, setUsed] = useState(false), [menu, setMenu] = useState(false);
+  const unread = useUnread(comments), badge = unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
   const hide = () => setOpen(false), ios = Platform.OS === "ios";
   // An iPhone does not say what is at the bottom. Its glass can be read over the other kind of page too.
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
@@ -61,7 +65,7 @@ export function Controls({ library, slug, title, page, edges, tag, audience, ope
   const said: RoundProps["tag"] = tag === undefined ? undefined : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions };
   // The tag stays while the controls are shown, between the way back and the capsule.
   const handle = (!open || said) && (
-    <Handle key="handle" icon="more" label={t("Show controls")} onPress={() => { setUsed(true); setMenu(false); setOpen(true); }} focus={used} page={controlsPlace.height < 0.5 ? upper : lower}
+    <Handle key="handle" icon="more" label={withUnread(t("Show controls"))} badge={badge} onPress={() => { setUsed(true); setMenu(false); setOpen(true); }} focus={used} page={controlsPlace.height < 0.5 ? upper : lower}
       tag={said} alone={open} taken={open ? { top: controlsPlace.side === "left" ? above + 56 : above, bottom: below + 74 } : undefined}
       place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below} />
   );
@@ -76,6 +80,7 @@ export function Controls({ library, slug, title, page, edges, tag, audience, ope
       <Appear style={{ position: "absolute", left: 0, right: 0, bottom: below, height: 66, alignItems: "center", justifyContent: "flex-end" }}>
         <View style={{ opacity: menu ? 0 : 1 }}>
           <Floating page={lower} onMenu={now => { setMenu(now); if (!now) hide(); }} actions={[
+            ...(unread ? [{ icon: "comments" as const, label: withUnread(t("Comments")), badge, onPress: () => { hide(); onComments(); } }] : []),
             { icon: "share", label: t("Share"), onPress: () => { hide(); share(title, library.baseUrl + page); } },
             { icon: "more", label: t("More"), menu: [{ title: audience, items: items.map(item => ({ ...item, onPress() { hide(); item.onPress(); } })) }] },
           ]} />
