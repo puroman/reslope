@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { browserDrafts } from "@reslope/ui/comments/comment-drafts";
 import { createDraftShelf, draftKey, goesOnHere, mayResume, type Draft } from "@reslope/ui/comments/core/drafts";
+import { storedDrafts } from "@reslope/ui/comments/core/stored-drafts";
 
 const scope = { siteId: "site", versionId: "v2", entry: { kind: "main" as const } };
 const share = { ...scope, entry: { kind: "share" as const, shareId: "client" } };
@@ -12,8 +12,8 @@ const comment = (change: Partial<Draft> = {}): Draft => ({ kind: "create", scope
 
 function memory() {
   const items = new Map<string, string>();
-  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); } } as Storage;
-  return { items, drafts: (user = "ada", site = "site") => browserDrafts(() => storage, user, site) };
+  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); } };
+  return { items, drafts: (user = "ada", site = "site") => storedDrafts(() => storage, user, site, Date.now) };
 }
 /** What comes back when the browser holds this under the reader's key. */
 function reading(value: unknown) {
@@ -60,7 +60,7 @@ describe("drafts in the browser", () => {
   });
 
   it("are empty when the browser gives no storage", () => {
-    expect(browserDrafts(() => { throw new Error("Blocked"); }, "ada", "site").read()).toEqual([]);
+    expect(storedDrafts(() => { throw new Error("Blocked"); }, "ada", "site", Date.now).read()).toEqual([]);
   });
 });
 

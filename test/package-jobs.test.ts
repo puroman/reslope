@@ -9,6 +9,7 @@ import { PUT as upload } from "@/lib/application/upload-file";
 import { POST as retry } from "@/lib/application/upload-retry";
 import { GET as status } from "@/lib/application/upload-status";
 import { POST as begin } from "@/lib/application/uploads";
+import { POST as replace } from "@/lib/application/versions";
 import * as db from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
 import { createShare, getShare } from "@/lib/db-shares";
@@ -557,5 +558,19 @@ describe("The access a person agreed to", () => {
     await job.runAvailable();
     expect(await job.state()).toMatchObject({ status: "failed", retryable: false, failure: { status: 409, body: refusal } });
     expect(await artifacts()).toHaveLength(0);
+  });
+
+  it("is compared for a new version with what its artifact has now", async () => {
+    const { auth } = await planner();
+    const { slug } = await (await create(post("/api/v1/artifacts", auth, { mode: "paste", html: page }))).json();
+    const site = async () => (await getSiteBySlug(slug))!, first = (await site()).currentVersionId;
+    const next = (audience: string) => replace(post(`/api/v1/artifacts/${slug}/versions?expected_access=${audience}`, auth, { mode: "paste", html: page + "<p>2</p>" }), { params: Promise.resolve({ slug }) });
+    const { audience } = (await getSiteSharing(await site())).policy;
+    await db.rbacQuery("UPDATE sites SET visibility=$1 WHERE id=$2", [audience === "public" ? "unlisted" : "public", (await site()).id]);
+    const refused = await next(audience);
+    expect([refused.status, await refused.json()]).toMatchObject([409, refusal]);
+    expect((await site()).currentVersionId).toBe(first);
+    expect((await next((await getSiteSharing(await site())).policy.audience)).status).toBe(200);
+    expect((await site()).currentVersionId).not.toBe(first);
   });
 });
