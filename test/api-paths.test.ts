@@ -91,7 +91,8 @@ it.each(["", "/hub"])("answers an old address like the new one, mounted at %j", 
 
 it.each(["", "/hub"])("answers the workspace addresses of 0.3 like the new ones, mounted at %j", async mount => {
   const app = served(mount), ask = (path: string) => app.request("http://localhost" + mount + path);
-  for (const [previous, current] of [["/api/v1/tenants", "/api/v1/workspaces"], ["/api/tenants/init", "/api/v1/workspaces/init"], ["/api/v1/admin/users/x/tenant", "/api/v1/admin/users/x/workspace"]]) {
+  for (const [previous, current] of [["/api/v1/tenants", "/api/v1/workspaces"], ["/api/tenants/init", "/api/v1/workspaces/init"], ["/api/v1/admin/users/x/tenant", "/api/v1/admin/users/x/workspace"],
+    ["/api/v1/tenants/%E2%9C%93", "/api/v1/workspaces/%E2%9C%93"], ["/api/v1/tenants/%0A%3E%2F%25", "/api/v1/workspaces/%0A%3E%2F%25"]]) {
     const [before, now] = await Promise.all([ask(previous!), ask(current!)]);
     expect([before.status, await before.text()], previous).toEqual([now.status, await now.text()]);
     expect(before.headers.get("link")).toBe(`<${mount}${current}>; rel="successor-version"`);
