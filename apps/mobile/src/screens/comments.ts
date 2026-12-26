@@ -17,6 +17,8 @@ export const phoneClock: FeedClock = {
 export interface Discussion {
   /** Whether this person may read them. Nothing until the server has said it. */
   canRead?: boolean;
+  /** Why the server has not said it. */
+  problem?: unknown;
   /** The lists, once the person may read. */
   open?: DiscussionFeed;
   resolved?: DiscussionFeed;
@@ -29,11 +31,11 @@ const ended = new Error("Ended");
 const notYet = async () => { throw new Error("This version of the app only reads comments"); };
 
 /** Follows the comments of an artifact while it is on the screen. What is unread is asked all that time, the lists only while somebody looks at them. */
-export function createComments(server: CommentServer, versionId: string, clock = phoneClock) {
+export function createComments(connect: (signal: AbortSignal) => CommentServer, versionId: string, clock = phoneClock) {
   const listeners = new Set<() => void>();
   /** The lists that ask the server now, each with what stops it. */
   const running = new Map<DiscussionFeed, () => void>();
-  let discussion: Discussion = {}, about: { scope: CommentScope; userId: string };
+  let server: CommentServer, discussion: Discussion = {}, about: { scope: CommentScope; userId: string };
   /** Stops asking what is unread. Each time that begins again it is another one. */
   let stopAsking: (() => void) | undefined, looking = false;
 
@@ -92,10 +94,11 @@ export function createComments(server: CommentServer, versionId: string, clock =
       about = { scope, userId };
     } catch (cause) {
       if (isRefused(cause)) return false;
+      if (cause !== ended) set({ ...discussion, problem: cause });
       throw cause;
     }
     // The lists stay if this is asked again.
-    set({ ...discussion, canRead: true, open: discussion.open ?? feed("open"), resolved: discussion.resolved ?? feed("resolved") });
+    set({ ...discussion, canRead: true, problem: undefined, open: discussion.open ?? feed("open"), resolved: discussion.resolved ?? feed("resolved") });
     return true;
   }
 
@@ -127,11 +130,15 @@ export function createComments(server: CommentServer, versionId: string, clock =
     unread,
     /** The artifact is on the screen, until the function that this gives is called. */
     start() {
+      const stop = new AbortController();
+      server = connect(stop.signal);
       ask(true);
       // While the app is away the artifact counts as left. The lists keep their rows.
       const { remove } = AppState.addEventListener("change", () => ask(clock.visible() && discussion.canRead !== false));
-      return () => { remove(); ask(false); };
+      return () => { remove(); ask(false); stop.abort(); set({}); };
     },
+    /** Asks again at once whether the person may read them. By itself that waits longer after every failure. */
+    again: () => enter().then(may => { if (!may) refuse(); }, () => {}),
     /** The person opens or closes the comments. */
     look(on: boolean) {
       looking = on;
@@ -149,13 +156,7 @@ export function createComments(server: CommentServer, versionId: string, clock =
 /** The comments of the artifact on the screen, for as long as it is there. `versionId` is the version that the person sees. */
 export function useComments(library: Library, slug: string, versionId: string) {
   const { commentServer } = useData();
-  const { comments, stop } = useMemo(() => {
-    const stop = new AbortController();
-    return { stop, comments: createComments(commentServer(library, slug, stop.signal), versionId) };
-  }, [commentServer, library, slug, versionId]);
-  useEffect(() => {
-    const leave = comments.start();
-    return () => { leave(); stop.abort(); };
-  }, [comments, stop]);
+  const comments = useMemo(() => createComments(signal => commentServer(library, slug, signal), versionId), [commentServer, library, slug, versionId]);
+  useEffect(() => comments.start(), [comments]);
   return comments;
 }

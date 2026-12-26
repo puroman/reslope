@@ -3,7 +3,7 @@ import { countText } from "@reslope/contracts/i18n";
 import type { CommentThread, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { statusOf, type DiscussionFeed } from "@reslope/ui/comments/core/feed";
 import { pinOf } from "@reslope/ui/comments/core/overview";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
 import type { Library } from "@/data";
@@ -32,7 +32,7 @@ const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subsc
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
 export function Comments({ library: { name }, comments, open, onClose, height = "half", testID }: Props) {
-  const { canRead, open: feed, resolved, withResolved = false } = useSyncExternalStore(comments.subscribe, comments.now);
+  const { canRead, problem, open: feed, resolved, withResolved = false } = useSyncExternalStore(comments.subscribe, comments.now);
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
   useEffect(() => {
     comments.look(open);
@@ -46,7 +46,7 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],
     } : undefined}>
       {canRead === false || list?.denied || list?.access?.canRead === false ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
-        : !feed || !list || !shown ? <Missing name={name} feed={feed} />
+        : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (
             <View className="pb-6">
               {list.arrived > 0 && (
@@ -59,7 +59,7 @@ export function Comments({ library: { name }, comments, open, onClose, height = 
               {withResolved && resolved && (
                 <>
                   <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-[13px]/[18px] font-medium text-text-secondary">{t("Resolved")}</Text>
-                  {old?.drawn ? <Rows feed={resolved} /> : <Missing name={name} feed={resolved} />}
+                  {old?.drawn ? <Rows feed={resolved} /> : <Missing name={name} problem={old?.problem?.cause} again={resolved.refresh} />}
                 </>
               )}
             </View>
@@ -81,13 +81,13 @@ function Notice({ icon, problem, title, text, children }: { icon: IconName; prob
 }
 
 /** A list that has not come yet, or did not come. */
-function Missing({ name, feed }: { name: string; feed?: DiscussionFeed }) {
-  const { problem, loading } = useFeedState(feed) ?? {};
-  if (!feed || !problem) return <View className="h-40"><Loading label={t("Loading…")} /></View>;
-  const again = <Button label={t("Try again")} busy={loading} onPress={() => void feed.refresh()} />;
-  return statusOf(problem.cause)
-    ? <Notice problem icon="problem" title={t("The comments didn’t load")} text={t("The server had a problem. Try again in a moment.")}>{again}</Notice>
-    : <Notice icon="no-answer" title={t("{name} can’t be reached", { name })} text={t("Your phone may be offline, or the server may be down.")}>{again}</Notice>;
+function Missing({ name, problem, again }: { name: string; problem?: unknown; again: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  if (!problem) return <View className="h-40"><Loading label={t("Loading…")} /></View>;
+  const button = <Button label={t("Try again")} busy={busy} onPress={() => { setBusy(true); void again().finally(() => setBusy(false)); }} />;
+  return statusOf(problem)
+    ? <Notice problem icon="problem" title={t("The comments didn’t load")} text={t("The server had a problem. Try again in a moment.")}>{button}</Notice>
+    : <Notice icon="no-answer" title={t("{name} can’t be reached", { name })} text={t("Your phone may be offline, or the server may be down.")}>{button}</Notice>;
 }
 
 /** The rows that are there, and the way to those that are not. */

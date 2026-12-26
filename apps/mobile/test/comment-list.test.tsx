@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { act, useEffect, useState } from "react";
+import { act, Fragment, StrictMode, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DataProvider, type CommentServer, type Data } from "../src/data.ts";
 import { sampleComments } from "../src/samples/comments.ts";
@@ -22,9 +22,9 @@ function Page({ library = team }) {
   useEffect(() => { show = setOpen; askUnread = comments.unread.poll.soon; }, [comments]);
   return <Comments library={library} comments={comments} open={open} onClose={() => setOpen(false)} />;
 }
-async function open(server: CommentServer = sampleComments()) {
-  const data = { ...sampleData, commentServer: () => server } as unknown as Data;
-  await act(async () => root.render(<DataProvider value={data}><Page /></DataProvider>));
+async function open(server: CommentServer = sampleComments(), connect = (_: AbortSignal) => server, Mode = Fragment) {
+  const data = { ...sampleData, commentServer: (_library: unknown, _slug: string, signal: AbortSignal) => connect(signal) } as unknown as Data;
+  await act(async () => root.render(<Mode><DataProvider value={data}><Page /></DataProvider></Mode>));
   await settle();
 }
 const change = (list: CommentServer["list"]): CommentServer => ({ ...sampleComments(), list });
@@ -143,6 +143,37 @@ describe("the sheet with comments", () => {
     assert.deepEqual(rows(), before);
     await press(button("1 new comment"));
     assert.equal(rows().length, 4);
+  });
+
+  it("says why there is nothing if the first question fails, and asks again at once", async () => {
+    const sample = sampleComments();
+    for (const first of ["who", "access"] as const) {
+      let cause: unknown = new Error("No route");
+      const answer = sample[first] as (...given: unknown[]) => Promise<never>;
+      await open({ ...sample, [first]: async (...given: unknown[]) => { if (cause) throw cause; return answer(...given); } });
+      assert.match(sheet(), /Team can’t be reached/);
+      cause = refusal(502);
+      await press(button("Try again"));
+      assert.match(sheet(), /The comments didn’t load/);
+      cause = undefined;
+      await press(button("Try again"));
+      assert.equal(rows().length, 4);
+      cause = refusal(403);
+      await open({ ...sample, [first]: async () => { throw cause; } });
+      assert.match(sheet(), /You can’t read these comments/);
+    }
+  });
+
+  it("works when React runs its effects twice", async () => {
+    let signal: AbortSignal;
+    const sample = sampleComments();
+    await open(sample, given => {
+      signal = given;
+      return { ...sample, who: async () => { given.throwIfAborted(); return sample.who(); } };
+    }, StrictMode);
+    assert.equal(rows().length, 4);
+    await act(async () => root.render(null));
+    assert.ok(signal!.aborted);
   });
 
   it("brings the rest on demand, and keeps what is there if that fails", async () => {
