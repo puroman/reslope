@@ -6,7 +6,7 @@ import { openAuthSessionAsync } from "expo-web-browser";
 import { useSyncExternalStore } from "react";
 import { connections, dropUnnamedSecrets, listIsNewer, requests, signIn } from "@/connections";
 import { allowCovers, dropCovers } from "@/covers";
-import { tellApart, type Accounts, type Library, type SigningIn } from "@/data";
+import { nameAmong, type Accounts, type Library, type SigningIn } from "@/data";
 import { allowDrafts, dropDrafts } from "@/drafts";
 import { dropPins } from "@/pins";
 import { dropRecents } from "@/recents";
@@ -135,8 +135,7 @@ async function leave(id: string) {
   }
   const libraries = accounts!.libraries.filter(each => each.id !== id);
   // Over another "Team", "Signed out of Team" would look as if nothing had happened.
-  const name = libraries.some(each => each.name === library.name) ? `${library.name}, ${tellApart(library, libraries)}` : library.name;
-  const left = { name, baseUrl, confirmed };
+  const left = { name: nameAmong(library, libraries), baseUrl, confirmed };
   if (accounts!.current?.id !== id) show({ ...accounts, libraries, left });
   else {
     // `connections` has chosen the same one.
