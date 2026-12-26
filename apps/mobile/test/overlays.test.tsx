@@ -120,6 +120,19 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       assert.deepEqual(calls, ["resolved"]);
     });
 
+    it("puts something over what it holds, which waits below", async () => {
+      const over = { back: "Back to comments", onBack: call("back"), content: <p>One thread</p> };
+      await draw(<Sheet open onClose={call("close")} title="Comments" count={4} resizable="half" button={{ icon: "filter", label: "Filter", onPress: call("filter") }} over={over}><p>The list</p></Sheet>);
+      const shown = document.querySelector("[role=dialog]")!.textContent!;
+      assert.match(shown, /One thread/);
+      assert.doesNotMatch(shown, /Comments|4/);
+      assert.equal(named("Filter"), undefined);
+      const list = [...document.querySelectorAll("p")].find(each => each.textContent === "The list");
+      assert.ok(list?.closest("[aria-hidden=true]") ?? list?.closest("[data-class*=opacity-0]"));
+      await press(named("Back to comments"));
+      assert.deepEqual(calls, ["back"]);
+    });
+
     it("starts at the height it was given each time it opens", async () => {
       const sheet = (open: boolean) => <Sheet open={open} onClose={call("close")} title="Comments" resizable="half"><p>Content</p></Sheet>;
       const small = () => system === "Android" ? !!named("Make larger") : document.querySelector("[data-height]")!.getAttribute("data-height") !== '"large"';
