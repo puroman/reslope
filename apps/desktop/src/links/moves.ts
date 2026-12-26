@@ -227,7 +227,10 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         if (end.aborted) return;
         await engine.check(target, patient()).catch(() => {});
         const link = linkOf(target);
-        if (!control.signal.aborted) return endingOf(error, first, link);
+        const ending = control.signal.aborted ? undefined : endingOf(error, first, link);
+        // What the check found wins. Either the refused first version is there, or the old artifact is back. Other people may see that one, so no button here may send to it before the person knows.
+        if (first && link?.pair && link.state !== "gone-there" && (link.there === before?.there || ending?.is === "refused" && (ending.version ?? 1) === 1)) return;
+        if (ending) return ending;
         return { is: "stopped", n: link?.pair && link.state === "not-sent" ? Math.max(0, run.total - (link.notSent ?? 0)) : link?.state === "same" ? run.total : 0, total: run.total, first };
       }
     }
@@ -262,6 +265,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       for (const link of engine?.list(slug || undefined) ?? []) {
         const id = idOf(link), account = JSON.stringify([link.baseUrl, link.accountId]);
         if (!engine || end.aborted) return;
+        // Only a comparison brings an artifact back that was gone, so the person has to see its result.
+        if (!slug && link.state === "gone-there") continue;
         if (!link.here || silent.has(account) || runs.has(link.here) || !slug && Date.now() - (looked.get(id) ?? 0) < rest) continue;
         looked.set(id, Date.now());
         const now = await track(engine.check(targetOf(link), patient())).catch(() => null);
