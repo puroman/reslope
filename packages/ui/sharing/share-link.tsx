@@ -6,7 +6,8 @@ import { Button, Menu, MenuRadioGroup, MenuRadioItem, Segmented, useToast } from
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
-import { disclosure, hint, opaque } from "./classes";
+import { opaque } from "../design/overlay";
+import { disclosure, hint } from "./classes";
 import { copyText } from "./copy-text";
 import { accessAudience, canStopSharing, followsScope, listsEveryone, type AccessAudience, type Sharing } from "./share-model";
 import { editsByLink, liftedByLink, type Ask } from "./share-question";

@@ -1,8 +1,10 @@
+import { RequestError } from "@reslope/connections/requests";
 import pg from "pg";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { routes } from "../apps/api/src/http/listener";
 import { inProcess, localFront } from "../apps/api/src/http/local-front";
 import { applyLocalSettings } from "../apps/api/src/local-settings";
+import { createLibraryRequests } from "../apps/desktop/src/local/requests";
 import { prepareLocalOwner } from "@/lib/application/identity/local-owner";
 import { enterLocalMode } from "@/lib/config";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
@@ -70,13 +72,14 @@ describe("server", () => {
   });
 
   const api = routes("", new AbortController().signal);
-  async function start() {
+  async function start(address = origin) {
+    vi.stubEnv("RESLOPE_PUBLIC_URL", address);
     const owner = await prepareLocalOwner();
     await owner.endEarlierSessions();
     const web = vi.fn(async () => new Response("web page"));
-    const front = localFront({ origin, api: request => api.fetch(request), web, openSession: owner.open });
-    const send = (path: string, init: RequestInit = {}, host = "127.0.0.1:4777") =>
-      front(new Request(origin + path, { ...init, headers: { host, ...init.headers as Record<string, string> } }));
+    const front = localFront({ origin: address, api: request => api.fetch(request), web, openSession: owner.open });
+    const send = (path: string, init: RequestInit = {}, host = new URL(address).host) =>
+      front(new Request(address + path, { ...init, headers: { host, ...init.headers as Record<string, string> } }));
     const exchange = (proof = owner.proof, headers = {}) =>
       send("/api/v1/auth/local-session", { method: "POST", headers: { ...bearer(proof), ...headers } });
     async function enter() {
@@ -260,6 +263,156 @@ describe("server", () => {
     expect((await send("/api/v1/auth/app-session")).status).toBe(401);
     signInEnabled(false);
     expect(describeRuntime().errors.join()).toContain("RESLOPE_CREATE_POLICY=login needs all three OIDC settings");
+  });
+
+  describe("the requests of the desktop app", () => {
+    /** The app with a cookie store. `instead` takes the place of the network for a request. */
+    function desktop() {
+      let server: Awaited<ReturnType<typeof start>>, cookie = "", runs = () => false;
+      const sent: { url: string; init: RequestInit; cookie: string }[] = [];
+      const app = {
+        sent, instead: undefined as ((init: RequestInit) => Promise<Response>) | undefined, answered: undefined as (() => void) | undefined,
+        async open(address = origin) {
+          runs = () => false;
+          server = await start(address);
+          let up = true;
+          const reply = await server.exchange();
+          cookie = reply.headers.get("set-cookie")!.split(";")[0];
+          requests.opened({ address, owner: (await reply.json()).account.id, serves: runs = () => up });
+          app.stop = () => { up = false; };
+        },
+        stop: () => {},
+        endSession: () => server.owner.endEarlierSessions(),
+        sites: async () => (await rbacQuery("SELECT slug FROM sites", [])).length,
+        publish: (init: RequestInit = {}) => requests.fetch("/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(draft), ...init }),
+        /** Those that are not the question who is signed in. */
+        asked: () => sent.filter(({ url }) => !url.endsWith("/auth/me")),
+      };
+      const requests = createLibraryRequests(async (url, init) => {
+        sent.push({ url, init, cookie });
+        if (app.instead && !url.endsWith("/auth/me")) return app.instead(init);
+        const answer = await server.send(url.slice(new URL(url).origin.length), { ...init, headers: { ...init.headers as Record<string, string>, ...init.credentials === "include" && { cookie } } }, new URL(url).host);
+        app.answered?.();
+        return answer;
+      });
+      return { ...requests, app };
+    }
+    const failure = (work: Promise<unknown>) => work.then(() => "no failure", error => {
+      if (!(error instanceof RequestError)) throw error;
+      return [error.failure.reason, error.unconfirmed];
+    });
+
+    it("go to the library as its owner, and never follow a redirect", async () => {
+      const { app, fetch } = desktop();
+      await app.open();
+      const reply = await app.publish(), { slug } = await reply.json();
+      expect(reply.status).toBe(200);
+      expect((await (await fetch(`/api/v1/artifacts/${slug}`)).json()).title).toBe(draft.title);
+      expect(app.asked().map(({ url }) => url)).toEqual([`${origin}/api/v1/artifacts`, `${origin}/api/v1/artifacts/${slug}`]);
+      expect(app.sent.map(({ init }) => init.redirect)).toEqual(["error", "error", "error"]);
+      // An answer of the server is an answer, also a refusal.
+      expect((await fetch("/api/v1/artifacts/none")).status).toBe(404);
+    });
+
+    it("refuse another address and the headers that say who asks", async () => {
+      const { app, fetch } = desktop();
+      await app.open();
+      for (const path of ["//other.example/api/v1/feed", "/\\other.example/api/v1/feed", "http://other.example/api/v1/feed", `${origin}/api/v1/feed`, "@other.example/api/v1/feed", ".other.example/api/v1/feed", "/account", "", " /api/v1/feed"]) {
+        await expect(fetch(path), path).rejects.toThrow("begins with /api/v1/");
+      }
+      for (const name of ["Authorization", "Cookie", "Origin", "Reslope-Account"]) {
+        await expect(fetch("/api/v1/feed", { headers: { [name]: "x" } }), name).rejects.toThrow(`Leave out the ${name.toLowerCase()} header`);
+      }
+      expect(app.sent).toEqual([]);
+    });
+
+    it.each([true, false])("write nothing after the session has ended, also as a visitor (it was used before: %s)", async used => {
+      const { app, fetch } = desktop();
+      await app.open();
+      if (used) expect((await app.publish()).status).toBe(200);
+      const before = await app.sites();
+      expect(before).toBe(used ? 1 : 0);
+      await app.endSession();
+      expect(await failure(app.publish())).toEqual(["signed-out", false]);
+      expect(await failure(app.publish())).toEqual(["signed-out", false]);
+      expect(await failure(fetch("/api/v1/feed"))).toEqual(["signed-out", false]);
+      expect(await app.sites()).toBe(before);
+      expect(app.asked().filter(({ init }) => !(init.headers as Record<string, string>)["reslope-account"])).toEqual([]);
+      // A start opens a new session.
+      await app.open();
+      expect((await app.publish()).status).toBe(200);
+      expect(await app.sites()).toBe(before + 1);
+    });
+
+    it.each([origin, "http://127.0.0.1:4778"])("use the address and the session of the last start, here %s", async address => {
+      const { app } = desktop();
+      await app.open();
+      expect((await app.publish()).status).toBe(200);
+      const [first] = app.asked();
+      await app.open(address);
+      expect((await app.publish()).status).toBe(200);
+      const second = app.asked()[1];
+      expect(second.url).toBe(address + "/api/v1/artifacts");
+      expect((second.init.headers as Record<string, string>).origin).toBe(address);
+      expect(second.cookie).not.toBe(first.cookie);
+      expect([app.asked().length, await app.sites()]).toEqual([2, 2]);
+    });
+
+    it("say that the library does not run, and when a write is uncertain", async () => {
+      const { app, fetch } = desktop();
+      expect(await failure(app.publish())).toEqual(["offline", false]);
+      await app.open();
+      expect((await fetch("/api/v1/feed")).status).toBe(200);
+      app.instead = async () => { throw new TypeError("Failed to fetch"); };
+      const before = app.asked().length;
+      expect(await failure(app.publish())).toEqual(["offline", true]);
+      expect(app.asked()).toHaveLength(before + 1);
+      expect(await failure(fetch("/api/v1/feed"))).toEqual(["offline", false]);
+    });
+
+    it("send nothing to an address that the library no longer has", async () => {
+      const { app, fetch } = desktop();
+      await app.open();
+      // It ends while the app asks who is signed in.
+      app.instead = async () => { throw new Error("Sent"); };
+      app.answered = () => app.stop();
+      expect((await failure(app.publish()))[0]).toBe("offline");
+      expect(app.sent.map(({ url }) => url)).toEqual([origin + "/api/v1/auth/me"]);
+      app.instead = app.answered = undefined;
+      await app.open();
+      expect((await fetch("/api/v1/feed")).status).toBe(200);
+      app.stop();
+      const { length } = app.sent;
+      expect(await failure(app.publish())).toEqual(["offline", false]);
+      expect(app.sent).toHaveLength(length);
+    });
+
+    it.each([["PUT", ["cancelled", true]], ["GET", "stop"]] as const)("end a %s when the caller says so, and at no time of their own", async (method, expected) => {
+      const { app, fetch } = desktop();
+      await app.open();
+      expect((await fetch("/api/v1/feed")).status).toBe(200);
+      const timeout = vi.spyOn(AbortSignal, "timeout"), caller = new AbortController();
+      onTestFinished(() => timeout.mockRestore());
+      let signal: AbortSignal | null | undefined;
+      app.instead = init => new Promise((_, reject) => { ({ signal } = init); signal!.addEventListener("abort", () => reject(signal!.reason)); });
+      const answer = failure(fetch("/api/v1/uploads/a", { method, signal: caller.signal })).catch(error => error);
+      await vi.waitFor(() => expect(signal).toBeDefined());
+      expect(timeout).not.toHaveBeenCalled();
+      caller.abort("stop");
+      expect(await answer).toEqual(expected);
+      expect(signal!.aborted).toBe(true);
+    });
+
+    it("do not send a stream twice", async () => {
+      const { app, fetch } = desktop();
+      await app.open();
+      expect((await fetch("/api/v1/feed")).status).toBe(200);
+      await app.endSession();
+      const { length } = app.asked();
+      const body = new Blob([JSON.stringify(draft)]).stream();
+      expect(await failure(app.publish({ body, duplex: "half" } as RequestInit))).toEqual(["session-ended", false]);
+      expect([app.asked().length, await app.sites()]).toEqual([length + 1, 0]);
+    });
   });
 });
 

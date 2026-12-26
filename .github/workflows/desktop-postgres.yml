@@ -98,6 +98,9 @@ jobs:
           ditto "$RUNNER_TEMP/image/Reslope.app" /Applications/Reslope.app
           hdiutil detach -quiet "$RUNNER_TEMP/image"
           (cd apps/desktop && bun test --timeout 60000 ./package/installed.test.mts)
+      - if: failure() && runner.os == 'macOS'
+        name: Say which programs crashed
+        run: bun apps/desktop/test/crashes.mjs package.json
       # After all tests, so that nobody downloads an app that failed one.
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

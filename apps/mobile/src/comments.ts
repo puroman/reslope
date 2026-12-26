@@ -1,0 +1,51 @@
+import { ArtifactApiError } from "@reslope/client";
+import { RequestError } from "@reslope/connections/requests";
+import type { CommentScope } from "@reslope/contracts/discussions/contracts";
+import { scopeQuery } from "@reslope/ui/comments/core/view";
+import { fetchFor } from "@/accounts";
+import { readBytes } from "@/answer";
+import { within } from "@/artifacts";
+import { readAccess, readDiscussion, readReplies, readThread, readThreads, readUnread } from "@/comment-answers";
+import type { CommentServer, Library } from "@/data";
+
+/** So many threads at a time, each with its first 30 comments of at most 10,000 characters. In Chinese that is 9 MB, and with everything
+    else that a comment can have less than 14. */
+const threads = 10, answerSize = 16 * 1024 * 1024;
+
+/** The comments of one artifact on its server, until the signal ends. A refused question rejects with its HTTP status. */
+export function commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer {
+  const artifact = `${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}`;
+
+  async function asked<T>(work: (signal: AbortSignal) => Promise<T>) {
+    try { return await within(20_000, signal, work); } catch (error) {
+      // Nobody is signed in any more, which no server had to say.
+      if (error instanceof RequestError && error.failure.reason === "signed-out") throw new ArtifactApiError(401, "Signed out");
+      throw error;
+    }
+  }
+  const ask = <T>(path: string, read: (said: unknown) => T, query: Record<string, string> = {}, body?: object) => asked(async stop => {
+    const response = await fetchFor(library.id)(`${artifact}${path}?${new URLSearchParams(query)}`.replace(/\?$/, ""), {
+      signal: stop, headers: { accept: "application/json", ...(body && { "content-type": "application/json" }) }, ...(body && { method: "POST", body: JSON.stringify(body) }),
+    });
+    if (response.status !== 200) throw new ArtifactApiError(response.status, "The server refused a question about comments");
+    const bytes = await readBytes(response, answerSize);
+    // One that is too long comes back empty, which is no JSON.
+    try { return read(JSON.parse(new TextDecoder().decode(bytes))); } catch { throw new ArtifactApiError(502, "The server's answer about comments cannot be read"); }
+  });
+  const thread = (id: string) => `/comments/${encodeURIComponent(id)}`;
+  const history = ({ versionId }: CommentScope) => ({ versionId, history: "true" });
+
+  return {
+    async who() {
+      const discussion = await ask("", readDiscussion, { view: "metadata", controls: "reader" });
+      if (!discussion) throw new ArtifactApiError(404, "The server names no discussion");
+      return discussion;
+    },
+    access: scope => ask("/comments/permissions", readAccess, scopeQuery(scope)),
+    list: ({ query }, cursor) => ask("/comments", readThreads, { ...query, limit: String(threads), ...(cursor && { cursor }) }),
+    thread: id => ask(thread(id), readThread),
+    replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
+    unread: scope => ask("/comments/unread", readUnread, history(scope)),
+    markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
+  };
+}
