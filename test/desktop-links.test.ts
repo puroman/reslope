@@ -521,6 +521,38 @@ it.each([
   expect(await restarted.send(target)).toMatchObject({ state: "same", there: again.there });
 });
 
+it.each(["page", "folder"].flatMap(kind => ["/operations/", "/artifacts/"].flatMap(part =>
+  ["offline", 507].map(failure => [kind, part, failure] as const))))(
+"leaves the old artifact alone when a second try to replace a %s fails at %s (%s)", async (kind, part, failure) => {
+  const content = (text: string) => kind === "page" ? page(text) : site(text), there = remote;
+  const first = await publish(content("One")), target = key(first.slug), links = await open();
+  const other = { slug: (await links.firstSend(target))!.there! };
+  await publish(content("Private"), first);
+  expect((await links.check(target))?.state).toBe("not-sent");
+  api.refuse(x => x.path === artifact(other.slug), 404);
+  const lost = new RequestError({ ok: false, reason: "offline" }, true);
+  remote = async (input, init) => {
+    if (init?.method === "POST" && String(input).endsWith("/publications")) throw lost;
+    return there(input, init);
+  };
+  expect(await (await open()).firstSend(target)).toMatchObject({ state: "gone-there", notChecked: "offline" });
+  // Access is back, but one request of the second try gets no usable answer.
+  let failed = false;
+  remote = async (input, init) => {
+    if (failed || !String(input).includes(part)) return there(input, init);
+    failed = true;
+    if (failure === "offline") throw lost;
+    return Response.json({ error: "Insufficient space" }, { status: failure });
+  };
+  await (await open()).firstSend(target).catch(() => {});
+  expect(failed).toBe(true);
+  remote = there;
+  const links2 = await open();
+  expect(links2.list(first.slug)[0].state).toBe("gone-there");
+  await links2.send(target);
+  expect(await history(other.slug)).toHaveLength(1);
+});
+
 it("resumes an interrupted first Send after its first pair is saved", async () => {
   const first = await publish(page("One")), target = key(first.slug);
   await publish(page("Two"), first);
