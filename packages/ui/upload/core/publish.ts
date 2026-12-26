@@ -5,7 +5,10 @@ import { fitsOneRequest, isSafePath, packageFor, sizeOf, type Picked } from "./f
 import { quotaDetails, UploadProblem } from "./problem";
 
 export interface Answer { status: number; data: Record<string, unknown> }
-type Message = { method?: string; headers?: Record<string, string>; body?: Blob | FormData | string };
+/** A multipart form with these fields and the file, under its own name, as `file`. */
+export interface UploadForm { file: File; fields: Record<string, string> }
+/** Has a `body` or a `form`. The app builds the form, because React Native takes the file in another way than a browser. */
+type Message = { method?: string; headers?: Record<string, string>; body?: Blob | string; form?: UploadForm };
 export interface UploadBrowser {
   /** Status 0 means that no answer arrived. The server may have acted on the request all the same. */
   send(path: string, message?: Message): Promise<Answer>;
@@ -140,14 +143,9 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey 
   }
 
   async function sendWhole({ content, title, official, draft, version }: Upload, attempt: Attempt) {
-    const form = new FormData();
-    form.set("mode", "file");
-    form.set("file", content.files[0].file, content.files[0].file.name);
-    form.set("official", String(Boolean(official)));
-    if (draft) form.set("draft", "true");
-    if (title) form.set("title", title);
+    const fields = { mode: "file", official: String(Boolean(official)), ...(draft && { draft: "true" }), ...(title && { title }) };
     const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : "/api/v1/artifacts";
-    const answer = await publishOnce(path, attempt, { body: form });
+    const answer = await publishOnce(path, attempt, { form: { file: content.files[0].file, fields } });
     return accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Publish failed ({status})", { status: answer.status }));
   }
 
