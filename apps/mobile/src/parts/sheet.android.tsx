@@ -76,6 +76,11 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, over, 
       )}
       <View className={`min-h-12 flex-row items-center gap-2 pr-3 ${over ? "pl-2" : "pl-6"}`}>
         {over && <Round icon="back" label={over.back} onPress={over.onBack} />}
+        {over?.button && (
+          <Pressable accessibilityRole="button" disabled={over.button.busy} onPress={over.button.onPress} android_ripple={{ color: colors["bg-active"] }} className="ml-auto min-h-12 justify-center overflow-hidden rounded-full bg-tone px-5 disabled:opacity-64">
+            <Text className="text-base font-medium text-foreground">{over.button.label}</Text>
+          </Pressable>
+        )}
         {!over && <Text accessibilityRole="header" className="flex-1 text-[22px]/[28px] text-foreground">
           {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
         </Text>}

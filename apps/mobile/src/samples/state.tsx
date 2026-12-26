@@ -11,7 +11,7 @@ import { library, sampleData, servers, studio, team } from "@/samples/data";
 import { sampleComments } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
-import { Reader } from "@/samples/over";
+import { FooterSheet, Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
 import { ArtifactPage } from "@/screens/artifact";
@@ -162,6 +162,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-long": { screen: <Reader state="comments-long" height="full" />, data: { commentServer: () => sampleComments("long") } },
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },
+  "sheet-footer": { screen: <FooterSheet state="sheet-footer" /> },
   "hostile-page": { screen: <Hostile /> },
 };
 
