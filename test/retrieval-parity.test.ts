@@ -379,7 +379,7 @@ describe("retrieval read parity (C2)", () => {
       const assembled = await assembledResponse.json();
       expect(assembled.outline).toContainEqual({ file: "dir/notes.txt", source: "file", chars: 29 });
       const outlineOut: string[] = [];
-      const outlineCode = await run(["--base", origin, "--json", "ls", site.slug], {
+      const outlineCode = await run(["--base", origin, "--json", "outline", site.slug], {
         out: line => outlineOut.push(line), err: () => {}, stdin: async () => "",
       }, baseUrl => new ReslopeClient({ baseUrl, token, fetch: api, retries: 0 }));
       expect(outlineCode).toBe(0);
