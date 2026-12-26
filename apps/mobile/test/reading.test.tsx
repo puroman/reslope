@@ -24,7 +24,7 @@ beforeEach(() => {
   asked = [];
   reading = createReading((signal, which) => new Promise(resolve => {
     asked.push({ which, signal, answer: async (value, versionId = "v1", life = 30 * minute) => {
-      resolve(problems.includes(value) ? { ok: false, reason: value as Unopened } : { ok: true, address: { url: value, versionId, binding: "same", expiresAt: Date.now() + life } });
+      resolve(problems.includes(value) ? { ok: false, reason: value as Unopened } : { ok: true, address: { url: value, versionId, binding: "same", expiresAt: Date.now() + life, uses: value === "first" ? ["db", "preview-frame"] : ["db"] } });
       await later();
     } });
   }));
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe("the address of an open artifact", () => {
-  it("is renewed for the same page before it ends, again and again", async () => {
+  it("is renewed for the same page before it ends, again and again, and that page stays what it is", async () => {
     await answer("first");
     reading.shown();
     for (const [count, name] of ["second", "third"].entries()) {
@@ -45,7 +45,7 @@ describe("the address of an open artifact", () => {
       await pass(minute);
       assert.deepEqual([asked.length, asked.at(-1)!.which], [count + 2, same]);
       await answer(name);
-      assert.deepEqual(reading.now(), { address: { url: name, versionId: "v1", binding: "same", expiresAt: Date.now() + 30 * minute }, shown: true, stopped: false });
+      assert.deepEqual(reading.now(), { address: { url: name, versionId: "v1", binding: "same", expiresAt: Date.now() + 30 * minute, uses: ["db", "preview-frame"] }, shown: true, stopped: false });
     }
   });
 
@@ -174,14 +174,13 @@ describe("the address of an open artifact", () => {
 });
 
 describe("another version", () => {
-  const all = () => true;
   beforeEach(async () => {
     await answer("first");
     reading.shown();
   });
 
   it("takes the page's place once its address is there, and is the one that opens from then on", async () => {
-    const chosen = reading.choose("v2", all);
+    const chosen = reading.choose("v2");
     assert.deepEqual([asked.at(-1)!.which, what(), reading.now().shown], [{ version: "v2" }, "first", true]);
     await answer("second", "v2");
     assert.deepEqual([await chosen, what(), reading.now().version, reading.now().shown], [undefined, "second", "v2", false]);
@@ -191,7 +190,7 @@ describe("another version", () => {
   });
 
   it("finds a dead link in it, and does not jump to the newest", async () => {
-    void reading.choose("v2", all);
+    void reading.choose("v2");
     await answer("second", "v2");
     reading.shown();
     void reading.failed("missing");
@@ -203,7 +202,7 @@ describe("another version", () => {
   it("leaves the page as it is if it does not open, and that one is renewed as before", async () => {
     await pass(27 * minute);
     for (const problem of problems) {
-      const chosen = reading.choose("v2", all);
+      const chosen = reading.choose("v2");
       await answer(problem);
       assert.deepEqual([await chosen, what(), reading.now().shown, reading.now().version], [{ ok: false, reason: problem }, "first", true, undefined]);
     }
@@ -217,13 +216,13 @@ describe("another version", () => {
   it("cannot be chosen without a page, and what brings that back goes on", async () => {
     void reading.failed("missing");
     const { length } = asked;
-    assert.deepEqual([await reading.choose("v2", all), asked.length], [undefined, length]);
+    assert.deepEqual([await reading.choose("v2"), asked.length], [undefined, length]);
     await answer("other", "v2");
     assert.equal(what(), "other");
   });
 
   it("says nothing if the page went away meanwhile", async () => {
-    const chosen = reading.choose("v2", all);
+    const chosen = reading.choose("v2");
     await reading.failed("problem");
     await answer("second", "v2");
     assert.deepEqual([await chosen, what()], [undefined, "problem"]);
