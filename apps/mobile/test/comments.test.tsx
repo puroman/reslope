@@ -164,7 +164,7 @@ describe("the comments of the artifact on the screen", () => {
       if (fails[name as keyof CommentServer]) throw fails[name as keyof CommentServer];
       return (answer as (...given: unknown[]) => unknown)(...given);
     }])) as unknown as CommentServer;
-    comments = createComments(server, "v4", clock);
+    comments = createComments(() => server, "v4", clock);
     leave = comments.start();
   }
   const unread = () => comments.unread.getState().messages.map(({ threadId }) => threadId);
