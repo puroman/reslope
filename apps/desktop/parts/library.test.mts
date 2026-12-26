@@ -1,7 +1,7 @@
 /** Runs a library with the real parts from pack.mjs, and ends the app and each program in every way. app.mts takes the place of the app, under Electron's Node.js. */
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, symlinkSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -445,13 +445,16 @@ it("goes on when the old copy cannot be removed, and leaves no half copy that co
   assert.notEqual((await next.next("stopped")).before, undefined);
   // Its files can be removed, and those in this folder not.
   chmodSync(join(library, "database-18.before-update/base"), 0o500);
+  // The disk gives them in any order.
+  for (let at = 0; at < 9; at++) mkdirSync(join(library, "database-18.copy-old" + at));
   repair();
   next.say("start");
   await next.next("running");
   await intact(next);
   const left = () => inside().filter(name => !whole.includes(name));
   await until(() => next.log().includes("An old copy of the database is still there"), next.log);
-  assert.match(left().join(), /^database-18\.copy-\w+$/);
+  await until(() => left().length === 1, () => inside().join());
+  assert.match(left()[0], /^database-18\.copy-(?!old)\w+$/);
   await next.quit();
   chmodSync(join(library, left()[0], "base"), 0o700);
   const last = open(data, { from });
@@ -485,6 +488,27 @@ it("opens the library without a copy only when the person says so", async () => 
   await intact(next);
   await next.quit();
   assert.deepEqual(inside(), whole);
+});
+
+it("makes no copy of a database that is a link to another place, and opens it when the person says so", async () => {
+  const away = join(temporary, "away");
+  for (const linked of ["database-18/pg_wal", "database-18"]) {
+    const path = join(library, linked);
+    renameSync(path, away);
+    symlinkSync(away, path);
+    const next = open(data, { from: version("9.2." + linked.length) }), stopped = await next.next("stopped");
+    assert.deepEqual([stopped.reason, stopped.restarts, stopped.before], ["linked", 0, undefined], next.log());
+    assert.deepEqual(inside(), whole);
+    next.say("no-copy");
+    await next.next("running");
+    await intact(next);
+    await next.quit();
+    rmSync(path);
+    renameSync(away, path);
+  }
+  const last = await start();
+  await intact(last);
+  await last.quit();
 });
 
 it("does not copy while another app has the library open, and stops a copy with the app", async () => {

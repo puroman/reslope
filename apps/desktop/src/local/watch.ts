@@ -2,7 +2,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { reasons, type Reason } from "./reasons";
 
 /** Another try would end the same way. For "in-use" that is so only after `rival`. */
-const lasting: Reason[] = ["in-use", "newer", "parts", "no-room", "no-copy", "put-back"];
+const lasting: Reason[] = ["in-use", "newer", "parts", "no-room", "no-copy", "linked", "put-back"];
 
 /** Why a start failed, or a library that ran has ended. */
 export class Ended extends Error {
