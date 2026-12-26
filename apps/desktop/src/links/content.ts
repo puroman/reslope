@@ -12,7 +12,7 @@ export interface Artifact {
 }
 export interface Version {
   id: string; number: number; createdAt: number; entry: string; capabilities: object;
-  packageMeta?: { files: { size: number }[]; archive?: { name: string; size: number } };
+  packageMeta?: { files: { size: number }[]; directories?: string[]; archive?: { name: string; size: number } };
 }
 
 export const artifact = (slug: string) => "/api/v1/artifacts/" + encodeURIComponent(slug);
