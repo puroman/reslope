@@ -394,8 +394,8 @@
     "/api/v1/artifacts/{slug}/comments/overview": {
       "get": {
         "operationId": "getDiscussionOverview",
-        "summary": "Place every open thread, and count the threads",
-        "description": "At most one of shareId, aggregate and history.",
+        "summary": "Count the threads, and place the open ones",
+        "description": "The totals count every thread. The places are those of the 300 open threads with the latest activity. Send at most one of shareId, aggregate and history.",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
           { "SessionCookie": [] },
