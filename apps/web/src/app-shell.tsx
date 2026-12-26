@@ -19,7 +19,7 @@ type Shell = {
 const ShellContext = createContext<Shell | null>(null);
 const RAIL_INIT_SCRIPT = `(function(){try{var h=document.documentElement;if(localStorage.getItem("reslope:rail-collapsed")==="1")h.setAttribute("data-rail-pref","closed");var v=localStorage.getItem("reslope:view");if(v==="list")h.setAttribute("data-view-pref",v)}catch(e){}})()`;
 /* The sidebar sits on the muted surface and the page in one inset panel.
-   Up to 1024px the sidebar is a drawer over the panel, which then fills the screen. */
+   Up to the `lg` breakpoint the sidebar is a drawer over the panel, which then fills the screen. */
 const shellClass = cn(
   "app-shell group/shell grid h-dvh grid-cols-[244px_minmax(0,1fr)] bg-muted text-foreground",
   "rail-closed:grid-cols-[0_minmax(0,1fr)] max-lg:grid-cols-[0_minmax(0,1fr)]",
@@ -27,8 +27,8 @@ const shellClass = cn(
   "[html[data-view-pref]_&_.lib-results:not([data-ready])]:invisible",
 );
 const sideClass = cn(
-  "flex min-h-0 flex-col gap-0.5 overflow-auto px-2 pt-2 pb-3 lg:rail-closed:invisible",
-  "max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-(--layer-overlay) max-lg:w-66 max-lg:bg-muted max-lg:shadow-(--shadow-lg)",
+  "flex min-h-0 flex-col gap-0.5 overflow-auto px-2 pt-2 pb-3 outline-none lg:rail-closed:invisible",
+  "max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-[calc(var(--layer-overlay)+2)] max-lg:w-66 max-lg:max-w-[calc(100vw-3rem)] max-lg:bg-muted max-lg:shadow-(--shadow-lg)",
   "max-lg:transition-[translate,visibility] max-lg:duration-(--duration-slow) max-lg:ease-out max-lg:motion-reduce:transition-none",
   "max-lg:group-not-data-drawer/shell:invisible max-lg:group-not-data-drawer/shell:-translate-x-full",
 );
@@ -57,8 +57,9 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
     {/* Before first paint, apply the remembered rail state so a collapsed rail never opens and then closes. The desktop app has no HTML to correct. */}
     {!import.meta.env.VITE_DESKTOP && <script dangerouslySetInnerHTML={{ __html: RAIL_INIT_SCRIPT }} />}
     <div className={shellClass} data-rail={rail.railCollapsed ? "closed" : "open"} data-drawer={rail.mobileRailOpen || undefined} suppressHydrationWarning>
-      {rail.narrow && rail.mobileRailOpen && <div className="fixed inset-0 z-[calc(var(--layer-overlay)-1)] bg-(--color-scrim)" onClick={() => rail.setMobileRailOpen(false)} aria-hidden="true" />}
-      <aside className={sideClass} id="feed-filters" aria-label={t("Filters")} inert={!rail.expanded}>
+      {/* Both are above what stays on the page, such as the progress of an upload. */}
+      {rail.drawer && <div className="fixed inset-0 z-[calc(var(--layer-overlay)+1)] bg-(--color-scrim)" onClick={() => rail.setMobileRailOpen(false)} aria-hidden="true" />}
+      <aside className={sideClass} id="feed-filters" aria-label={t("Filters")} tabIndex={-1} inert={!rail.expanded}>
         <SidebarBrand rail={rail} />
         {side}
         <nav className="app-side-foot mt-auto grid gap-0.5 pt-4" aria-label={t("Navigation")}>
@@ -68,7 +69,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
           <ConnectAgent place="sidebar" current={pathname.startsWith("/for-agents")} />
         </nav>
       </aside>
-      <main className={panelClass} id="main" tabIndex={-1}>
+      <main className={panelClass} id="main" tabIndex={-1} inert={rail.drawer}>
         {children}
       </main>
     </div>

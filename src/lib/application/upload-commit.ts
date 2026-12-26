@@ -4,7 +4,10 @@ import { errorResponse, json, parseExpectedVersion, readBodyWithinUploadLimit, v
 import { apiAuditContext } from "@/lib/audit";
 import { assertCanCreate, assertPresentedBearerAlive, isAdmin } from "@/lib/auth";
 import { requirePermission } from "@/lib/authz";
+import { rbacQuery } from "@/lib/db";
+import { isGuestUser } from "@/lib/guest";
 import { localeFromRequest } from "@/lib/i18n-request";
+import { assertExpectedAccess, followedSharing } from "@/lib/main-link";
 import { enqueuePackageJob, packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
 import { preparePackage, type PackageProgress } from "@/lib/package-processing";
 import { withPublishOperation } from "@/lib/publish-operation";
@@ -55,6 +58,7 @@ export async function commitUpload(request: Request, versionId: string, progress
     const text = await (await readBodyWithinUploadLimit(request)).text();
     const body = commitBody.parse(text ? JSON.parse(text) : {});
     if (body.draft !== undefined && upload.targetSlug) return json({ error: "Set Draft through the lifecycle endpoint when updating an artifact" }, 400);
+    if (body.visibility && new URL(request.url).searchParams.has("expected_access")) return json({ error: "Send either visibility or expected_access" }, 400);
     if (body.draft && body.official) return json({ error: "Draft and Official cannot be set together" }, 400);
     let siteKind: SiteKind | undefined;
     if (upload.targetSlug) {
@@ -69,6 +73,11 @@ export async function commitUpload(request: Request, versionId: string, progress
     const session = await resolveSession(request);
     await assertPresentedBearerAlive(request, session);
     if (!progress && upload.packageOptions && new URL(request.url).searchParams.get("async") === "1") {
+      // The job checks this again. Here the person still waits for the answer.
+      if (!upload.targetSlug && session && !await isGuestUser(session.userId)) {
+        const { siteId: id, tenantId = "" } = upload;
+        await assertExpectedAccess(request, tenantId, () => followedSharing(rbacQuery, { id, tenantId, ownerId: session.userId }));
+      }
       return json(await enqueuePackageJob(request, upload, body), 202);
     }
     const commit: Commit = { body, siteKind, session, expectedVersionId: expected.value };

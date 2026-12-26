@@ -28,7 +28,8 @@ const root = resolve(import.meta.dirname, "../../..");
 // Far from the checkout, in a folder with a space, as the app can lie in one. Not in TMPDIR, which can be too long for a socket.
 const temporary = mkdtempSync("/tmp/reslope-parts-"), folder = join(temporary, "The App/local"), server = join(folder, "server");
 after(() => rmSync(temporary, { recursive: true, force: true }));
-cpSync(join(import.meta.dirname, "dist/local"), folder, { recursive: true });
+// Or those of an app that is there already.
+cpSync(process.env.RESLOPE_PARTS ?? join(import.meta.dirname, "dist/local"), folder, { recursive: true });
 
 it("holds what the list says, with all licences", () => {
   assert.deepEqual(check(folder, root), []);

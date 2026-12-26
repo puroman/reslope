@@ -111,7 +111,7 @@ export async function saveDefaultPolicy(q: RbacQuery, userId: string, tenantId: 
 }
 
 /** What an artifact follows when nobody set it by hand: its shared folder, the shared collection, or the default. */
-export async function followedPolicy(q: RbacQuery, site: Site, fallback: Fallback, moved: { folderId?: string | null; withoutScope?: string } = {}): Promise<Followed> {
+export async function followedPolicy(q: RbacQuery, site: Pick<Site, "id" | "ownerId" | "tenantId">, fallback: Fallback, moved: { folderId?: string | null; withoutScope?: string } = {}): Promise<Followed> {
   let folderId = moved.folderId;
   if (folderId === undefined) {
     const [filed] = await q("SELECT folder_id FROM folder_assignments WHERE user_id=$1 AND site_id=$2", [site.ownerId!, site.id]);

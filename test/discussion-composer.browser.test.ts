@@ -297,6 +297,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await expect.poll(() => api.posted().map(({ body }) => body)).toEqual(["General feedback", "Thread reply"]);
   });
 
+  it("goes on here with a comment from a version that its writer can no longer open", async () => {
+    const anchor = { kind: "document", schemaVersion: 1, filePath: "index.html" }, body = "Lead with the result. ".repeat(6).trim();
+    api.allow({ canReadVersions: false, canAggregate: false });
+    await seed({ '["v1",{"kind":"main"},"create","",""]': { scope: { siteId: "site", versionId: "v1", entry: { kind: "main" } }, kind: "create", anchor, requestId: null, body, updatedAt: now - 9000 } });
+    await screen.visit();
+    await page.waitForSelector(saved);
+    const address = page.url();
+    await page.locator(saved + " a").click();
+    await typed(body);
+    expect(page.url()).toBe(address);
+    await send();
+    await expect.poll(() => api.posted()).toMatchObject([{ body, scope: { versionId: "v2" } }]);
+    await closed();
+    expect(await stored()).toEqual([]);
+  });
+
   it("restores drafts stored before this version and resends them under the same request", async () => {
     const id = api.add("u-ben", "Where are the figures?");
     const base = { requestId: REQUEST, scope: { siteId: "site", versionId: "v2", entry: { kind: "main" } } };
