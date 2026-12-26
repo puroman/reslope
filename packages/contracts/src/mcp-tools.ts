@@ -51,9 +51,3 @@ export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "
   "reslope_get_visibility", "reslope_folders", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
   dataMcpTools[0][0], "reslope_connector_status",
 ]);
-
-/** Names from before 0.3.0. Calls still work for one release; tools/list shows only the new names. */
-export const legacyMcpToolNames: Readonly<Record<string, string>> = {
-  reslope_get_site: "reslope_get_artifact",
-  reslope_rollback: "reslope_restore_version",
-};

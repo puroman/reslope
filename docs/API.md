@@ -56,7 +56,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 - A new address also needs a line in `cli/test/abilities.txt`, which says [how the command line covers it](CLI-COVERAGE.md).
 - Within `v1`, never remove a name or give it a new meaning. If the behavior changes, add another name.
 
-**Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
+**Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. Since 0.4 they answer `410` with `address_removed`, and the message names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
 
 **Old and new names.** A `site` is an artifact and a `tenant` is a workspace. Since 0.4 an answer has both names with the same content, and a request may use either. Read and send the new ones in what you write now, if the server has `new-names`. A later release leaves the old ones out.
 
