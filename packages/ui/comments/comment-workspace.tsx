@@ -23,7 +23,7 @@ import { ComposerForm, type ComposerFormProps } from "./composer-form";
 import { timeline } from "./core/activity";
 import type { CommentMarker } from "./core/preview";
 import type { Target } from "./core/composer";
-import { draftKey, hasContent, mayResume, type Draft } from "./core/drafts";
+import { draftKey, goesOnHere, hasContent, mayResume, type Draft } from "./core/drafts";
 import { allPins, drawnPins, leftOut, type Pin, type PlacedDraft } from "./core/overview";
 import { isRoomy } from "./core/panel";
 import { DRAFT_PLACE } from "./core/pins";
@@ -287,7 +287,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   }, [shutOut, setNotice, t]);
   const previewVersion = props.previewVersionId ?? scope.versionId;
   /** What the reader may continue here, or null while that is unknown. A refused reader is offered nothing until access returns. */
-  const mayOffer = (draft: Draft) => mayResume(draft, scope, { everyDiscussion: overviewAllowed, versions: Boolean(access?.canReadVersions) });
+  const mayOffer = (draft: Draft) => mayResume(draft, scope, overviewAllowed);
+  const movesHere = (draft: Draft) => goesOnHere(draft, scope, Boolean(access?.canReadVersions));
   const offered = state.denied ? [] : writing.drafts && writing.drafts.filter(mayOffer);
   /** Whether the text can go on in place. A draft for another version or discussion opens through its link. */
   const mayContinue = ({ scope: from }: Draft) => Boolean(access?.canCreate) && !props.historical
@@ -481,8 +482,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (!visible && selecting) stopSelection?.();
   }, [visible, selecting, stopSelection]);
   /** Writing may start while the discussions still catch up with an earlier change; only sending waits for them. */
-  function begin(next: Target) {
-    if (!composer.open(next)) return false;
+  function begin(next: Target, from?: Draft) {
+    if (!composer.open(next, from)) return false;
     chosenScope.current = null;
     dismissInitial();
     feed.clearProblem();
@@ -735,7 +736,12 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
 
   function goOn(draft: Draft) {
     if (mayContinue(draft)) begin({ kind: "create", anchor: draft.anchor!, scope: draft.scope });
-    else setNotice(t(GONE) + " " + t(KEPT));
+    else if (canCreate && movesHere(draft)) {
+      const waits = offered?.some(other => draftKey(other) === draftKey({ kind: "create", anchor: wholePage, scope }));
+      if (!begin({ kind: "create", anchor: wholePage, scope }, draft)) return;
+      if (waits) setNotice(t("Send or discard this comment first. Your other draft is kept."));
+      else if (draft.attachments?.length) setNotice(t("Your images stayed with the earlier version. Add them again."));
+    } else setNotice(t(GONE) + " " + t(KEPT));
   }
   const pressPin = ({ id, draft }: Pin) => { if (draft) goOn(draft); else void chooseById(id); };
   const closeSearch = () => {
@@ -747,7 +753,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const bar = <ListBar counts={counts} news={news.length > 0} view={view} setView={next => { setView(next); listTop.current = 0; listRef.current?.scrollTo({ top: 0 }); }}
     filters={filters} change={changeFilters} unread={unread.threads.size} answered={answered} searching={searching} closeSearch={closeSearch} />;
   const saved = !target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
-    onLeave={composer.save} onOpen={goOn} />;
+    here={draft => movesHere(draft) || (draft.kind === "create" && draft.scope.versionId === scope.versionId)} onLeave={composer.save} onOpen={goOn} />;
   const footer = <div className={cn("comment-panel-footer grid flex-none gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 -mb-2")}>
     {!sheet && handedOver.length > 0 && <AgentHandoff pins={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
     {canCreate ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
