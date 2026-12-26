@@ -559,8 +559,8 @@ reslope comments result SLUG THREAD --version-id VERSION                   # thi
 - **`--quote`** must stand in the page exactly once. Write it as the page shows it; a line break counts as a space. If it is not there,
   the command exits with 1. If it is there more often, it exits with 2 and shows the surroundings of each, and you give a longer quote.
   A quote can go on in the next paragraph. Text in a form, a button or a hidden element does not count. The server does not see text
-  that a script writes, and it reads the first 2 MB of a page. The website marks the passage by its words. It cannot mark text that a
-  stylesheet hides, or that comes after the first 100,000 characters.
+  that a script writes, nor that a stylesheet moves words to a line of their own, and it reads the first 2 MB of a page. The website
+  marks the passage by its words. It cannot mark text that a stylesheet hides, or that comes after the first 100,000 characters.
   Servers up to 0.3.9 see a space wherever formatting begins or ends. There, leave out punctuation next to bold words and links, and
   words with formatting inside them, such as H₂O with a small 2. `passage` in `--json` is what the server found on the page, or `null`.
 - **`--at` and `--page`.** Percent count from the top left. In a folder, name the picture or PDF with `--file`. For a document, `--page` finds

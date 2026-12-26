@@ -123,6 +123,7 @@ describe("A quote that nobody selected has to stand in the page once", () => {
     ["<p>H<sub>2</sub>O rises</p>", "H2O rises"], ["<p>Low <b>water</b>, at noon.</p>", "Low water, at noon."],
     ["<p>Read <a>the guide<svg><path/></svg></a>, then go</p>", "the guide, then"],
     ["<title>Tide table</title><h1>Tide\n table</h1>", "Tide  table"], ["<p>One.</p><p>Two.</p>", "One. Two."], ["<p>One<br>two</p>", "One two"],
+    ["<div class=row><span>Tide</span><span>Low</span></div>", "Tide Low"], ["<p><b>Ti</b><i>de</i></p>", "Tide"], ["<p>if <math><mi>x</mi><mo>=</mo><mn>2</mn></math></p>", "x = 2"],
     // The words around the button are not together on the page as the reader sees them.
     ["<p>Old: Total <button>Copy</button> price today</p><p>New: Total cost tomorrow</p>", "Total cost"],
   ])("takes it from %s", async (html, quote) => {
@@ -130,13 +131,14 @@ describe("A quote that nobody selected has to stand in the page once", () => {
   });
   it.each([
     ["<p>Tide table</p>", "tide table"], ["<p>High water</p>", "Highwater"], ["<title>Tide</title><p>Low</p>", "Tide"], ["<p>Low</p>", " "],
-    ["<button>Copy</button>", "Copy"], ["<p hidden>Low</p>", "Low"], ["<form>Low</form>", "Low"], ["<p contenteditable>Low</p>", "Low"],
+    ["<button>Copy</button>", "Copy"], ["<p>Low <b>water</b>, at noon</p>", "water , at"], ["<p hidden>Low</p>", "Low"], ["<form>Low</form>", "Low"], ["<p contenteditable>Low</p>", "Low"],
   ])("finds nothing in %s for %j", async (html, quote) => {
     await expect(once(html, quote)).rejects.toMatchObject({ statusCode: 422, code: "quote_not_found", count: 0, places: [] });
   });
   it("counts each place, also where the reader joins the words around a button, and shows the first five", async () => {
     await expect(once("<p>Old: Total <button>Copy</button> cost today</p><p>New: Total cost tomorrow</p>", "Total cost"))
       .rejects.toMatchObject({ code: "quote_not_unique", count: 2, places: ["Old: Total cost today New: Total cost tomorrow", "Old: Total cost today New: Total cost tomorrow"] });
+    await expect(once("<div><span>Tide</span><span>Low</span></div><p>Tide Low</p>", "Tide Low")).rejects.toMatchObject({ count: 2 });
     await expect(once("<p>aaaaaaaa</p>", "aa")).rejects.toMatchObject({ count: 7, places: Array(5).fill("aaaaaaaa") });
   });
 });
