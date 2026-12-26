@@ -20,10 +20,9 @@ interface Props {
 export function ReplyField({ comments, composer, thread: { thread: { id }, permissions }, feed, gone }: Props) {
   const { target, text, sending, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
-  // A reply to another thread can still be on its way.
-  const body = target && target.kind !== "create" && target.thread.thread.id === id ? text.body : "", cause = unsent?.threadId === id ? unsent.cause : undefined, status = statusOf(cause);
-  const over = gone || status === 404 ? t("This thread is gone.") : !permissions.canReply || status === 403 ? t("You can’t reply here any more.") : undefined;
-  const line = over ?? (conflict ? t("This reply was changed somewhere else.") : cause ? status && status !== 409 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
+  const { body } = text, cause = unsent?.threadId === id ? unsent.cause : undefined, status = statusOf(cause);
+  const over = gone ? t("This thread is gone.") : !permissions.canReply ? t("You can’t reply here any more.") : undefined;
+  const line = over ?? (conflict ? t("This reply was changed somewhere else.") : cause ? status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
     : unkept && !saved && body ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
   useEffect(() => { if (line) AccessibilityInfo.announceForAccessibility(line); }, [line]);
   const mayType = target && !sending, maySend = mayType && !busy && !over && !conflict && body.trim() !== "";
