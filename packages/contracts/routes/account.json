@@ -4260,7 +4260,8 @@
                           "description": "Cut at 40 characters. Untitled folder if empty."
                         },
                         "createdAt": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "Not used: a new folder gets the time of the import."
                         }
                       }
                     },
@@ -5281,7 +5282,7 @@
             }
           },
           "403": {
-            "description": "One of your artifacts may not be shared this way or has been taken down, a browser request without an Origin header of this server, or an app without the artifacts:write scope.",
+            "description": "One of your artifacts may not be shared this way, a browser request without an Origin header of this server, or an app without the artifacts:write scope.",
             "content": {
               "application/json": {
                 "schema": {

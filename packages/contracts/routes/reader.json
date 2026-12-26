@@ -15,7 +15,7 @@
         "operationId": "searchWorkspacePeople",
         "summary": "Find people in a shared workspace by name or verified email prefix",
         "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
-        "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string", "minLength": 2 } }],
+        "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string", "minLength": 2 }, "description": "Part of a name or an email address. Spaces around it do not count." }],
         "responses": {
           "200": {"description": "Up to ten accounts from your workspaces. A guest finds none.", "content": {"application/json": {"schema": {"type": "object", "required": ["users"], "properties": {"users": {"type": "array", "items": {"type": "object", "required": ["id", "displayName", "email"], "properties": {"id": {"type": "string"}, "displayName": {"type": ["string", "null"]}, "email": {"type": ["string", "null"], "description": "Null unless verified."}}}}}}}}},
           "400": {"description": "A search term of at least two characters is required.", "content": {"application/json": {"schema": {"type": "object", "required": ["error", "users"], "properties": {"error": {"type": "string"}, "users": {"type": "array", "items": {"type": "object", "required": ["id", "displayName", "email"], "properties": {"id": {"type": "string"}, "displayName": {"type": ["string", "null"]}, "email": {"type": ["string", "null"], "description": "Null unless verified."}}}, "maxItems": 0}}}}}},
