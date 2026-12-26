@@ -142,6 +142,28 @@ it("uses the personal default at publication time", async () => {
   expect((await getSiteSharing(recent)).policy).toEqual(team);
 });
 
+it("saves a default only over the one that the person saw", async () => {
+  const a = await member(), tenant = createId("tenant");
+  await join(a.id, tenant, "Seen");
+  await putTenantAdmin(sql, tenant, a.id, true, a.id);
+  const address = origin + "/api/v1/me/sharing/preferences";
+  const seen = async (): Promise<string> => (await (await preferences.GET(new Request(`${address}?tenantId=${tenant}`, { headers: a.request.headers }))).json()).revision;
+  const save = (policy: Policy | null, expectedRevision?: string) =>
+    preferences.PUT(new Request(address, { method: "PUT", headers: a.request.headers, body: JSON.stringify({ tenantId: tenant, policy, expectedRevision }) }));
+  const first = await seen(), answer = await save(closed, first);
+  expect([answer.status, (await answer.json()).revision]).toEqual([200, await seen()]);
+  expect((await save(team, first)).status).toBe(409);
+  expect((await preferences.getSharingPreference(a.request, tenant)).policy).toEqual(closed);
+  // The workspace's own default is part of what was on the screen.
+  const second = await seen();
+  await preferences.setSharingPreference(a.request, tenant, signedIn, true);
+  expect((await save(null, second)).status).toBe(409);
+  const race = await seen();
+  const results = await Promise.all([save(team, race), save(signedIn, race)]);
+  expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+  expect((await save(null)).status).toBe(200);
+});
+
 it("isolates preferences by tenant and resumes inheritance on reset", async () => {
   const a = await member(), tenant = createId("tenant");
   const read = (key = tenant) => preferences.getSharingPreference(a.request, key);

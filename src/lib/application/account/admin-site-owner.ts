@@ -23,18 +23,18 @@ async function assign(request: Request, params: Promise<{ slug: string }>) {
   const site = await getSiteBySlug((await params).slug);
   if (!site || site.deletedAt) return missing("site");
   if (site.ownerId) return conflict("This site already has an owner");
-  const owner = await getUserByVerifiedEmail(email, userId);
-  if (!owner || owner.disabledAt) return missing("user");
   const destination = site.tenantId === ANONYMOUS_TENANT ? INIT_TENANT : site.tenantId;
-  if (!await memberRole(destination, owner.id)) return json({ error: "The new owner must be an active member of the destination tenant" }, 403);
-  const updated = await adminChange(request, (_, { kind: actorKind, userId: actorUserId, tokenId }) => {
+  return adminChange(request, async (_, { kind: actorKind, userId: actorUserId, tokenId }) => {
+    const owner = await getUserByVerifiedEmail(email, userId);
+    if (!owner || owner.disabledAt) return missing("user");
+    if (!await memberRole(destination, owner.id)) return json({ error: "The new owner must be an active member of the destination tenant" }, 403);
     const audit = apiAuditContext(request, { kind: "admin", userId: actorUserId, anonId: null });
-    return claimSiteRecorded(site.id, owner.id, audit, {
+    const updated = await claimSiteRecorded(site.id, owner.id, audit, {
       id: createId("adm"), actorKind, actorUserId, tokenId, action: "site.assign_owner", targetKind: "site",
       targetId: site.id, reason: "Assigned owner: " + owner.id, ip: audit.ip, createdAt: Date.now(),
     });
+    return updated ? json({ ok: true, ownerId: owner.id }) : conflict("The site was assigned or deleted concurrently");
   });
-  return updated ? json({ ok: true, ownerId: owner.id }) : conflict("The site was assigned or deleted concurrently");
 }
 
 export const POST = (request: Request, { params }: { params: Promise<{ slug: string }> }) => assign(request, params).catch(errorResponse);

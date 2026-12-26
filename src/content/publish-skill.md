@@ -629,7 +629,8 @@ creating a copy.
 | Roll back | `reslope_restore_version` or POST `/api/v1/artifacts/<slug>/rollback` with `{"versionId":"…"}` |
 | Delete on explicit request | `reslope_delete` or DELETE `/api/v1/artifacts/<slug>`. Soft deletion allows administrator recovery during retention (default 30 days). |
 
-Keep the same kind. Wrong shapes and document source edits give 400. Don't edit package files or their generated
+Keep the same kind. Wrong shapes and document source edits give 400. One exception: a `folder` that is only one HTML
+page, as a page sent in parts becomes, also accepts a single page and keeps its file name. Don't edit package files or their generated
 directory via `/edit`. Content saves create immutable versions with new IDs at the existing address. History
 stays available for rollback. Editing a historical snapshot loads that snapshot's HTML and resources and saves a
 new latest version.
@@ -769,7 +770,7 @@ to clear them.
 Accept static PNG, JPEG and WebP up to 5 MiB, 16 million pixels and 8192 pixels on either axis. The server
 strips metadata and re-encodes JPEG as JPEG and other formats as PNG. It can shrink proportionally to fit.
 `x-artifact-image-resized: true` signals this only on upload. Stored dimensions reflect the result. Check codes
-`image_invalid` (400), `image_too_large` (413) and `image_unavailable` (409 for removed, expired or wrong-scope
+`image_invalid` (400), `image_too_large` (413), `image_limit` (429 while 40 images wait in unsent comments) and `image_unavailable` (409 for removed, expired or wrong-scope
 references).
 
 Files live outside public version trees. Revocation or deletion blocks reads immediately. Unclaimed images

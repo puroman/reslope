@@ -560,6 +560,25 @@ test("mobile artifacts fill the canvas while reader controls respect safe insets
   }
 });
 
+test("turning the phone with a menu open keeps the width of the page", async t => {
+  const api = await startFixtureApi(t, { readerFixture: true });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  const page = await browser.newPage();
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: new URL(api.apiUrl).hostname });
+  await page.setViewport({ width: 874, height: 402, isMobile: true, hasTouch: true });
+  await page.goto(api.apiUrl + "/s/q3");
+  await revealReader(page);
+  await page.locator('#reader-tools [aria-label="More"]').click();
+  await page.waitForSelector(readerMenu, { visible: true });
+  await page.setViewport({ width: 375, height: 667, isMobile: true, hasTouch: true });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  // Positioned in the page, the wide menu of an owner makes Chrome zoom out.
+  assert.equal(await page.$eval(readerMenu, menu => getComputedStyle(menu.closest("[data-side]:not([role=menu])")!).position), "fixed");
+  assert.deepEqual(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), [375, 375]);
+});
+
 test("the reader dot snaps, persists and reopens activity without resizing the idle canvas", async t => {
   const api = await startFixtureApi(t, { readerFixture: true });
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
@@ -869,11 +888,13 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
   const page = await (await openChromium(t)).newPage();
   await page.evaluateOnNewDocument(() => { Object.defineProperty(navigator, "platform", { value: "Win32" }); });
-  await page.setViewport({ width: 390, height: 844 });
   await page.goto(api.apiUrl + "/?scope=public");
   await page.waitForFunction(() => !document.getElementById("web-state"));
-  assert.equal(await page.$eval("h1", heading => heading.scrollWidth <= heading.clientWidth), true, "Public is not cut");
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  for (const width of [320, 390]) {
+    await page.setViewport({ width, height: 844 });
+    assert.equal(await page.$eval("h1", heading => heading.scrollWidth <= heading.clientWidth), true, `Public is not cut at ${width}px`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
 
   await page.setViewport({ width: 1280, height: 900 });
   const [name, width, rail] = await page.$eval(".app-brand", brand => [brand.textContent, brand.getBoundingClientRect().right, brand.closest("aside")!.getBoundingClientRect().right] as const);
@@ -884,7 +905,8 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   await page.keyboard.down("Control");
   await page.keyboard.press("k");
   await page.keyboard.up("Control");
-  assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), "search");
+  // Right after the resize the page can still have the phone's menu, which gives the focus once it is open.
+  await page.waitForFunction(() => (document.activeElement as HTMLInputElement | null)?.type === "search", { timeout: 5000 });
 });
 
 async function openLibrary(t: TestContext, search: string, signedIn = true) {
