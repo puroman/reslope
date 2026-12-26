@@ -3895,7 +3895,7 @@
     "/api/v1/me/folders/{id}": {
       "patch": {
         "operationId": "updateFolder",
-        "summary": "Update an account folder",
+        "summary": "Rename a folder",
         "security": [
           {
             "SessionCookie": []
@@ -3915,22 +3915,72 @@
         ],
         "responses": {
           "200": {
-            "description": "Folder renamed."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
-          },
-          "404": {
-            "description": "The resource was not found for this caller."
+            "description": "Folder renamed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "A nonempty folder name is required."
+            "description": "No name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such folder of yours.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -3943,11 +3993,30 @@
             }
           }
         ],
-        "description": "Use your browser session, a personal token or an app token with artifacts:write."
+        "description": "Use your browser session, a personal token or an app token with artifacts:write.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Surrounding spaces are removed, runs of spaces become one and only the first 40 characters are kept. It must not end up empty."
+                  }
+                }
+              }
+            }
+          }
+        }
       },
       "delete": {
         "operationId": "deleteFolder",
-        "summary": "Delete an account folder",
+        "summary": "Delete a folder",
         "security": [
           {
             "SessionCookie": []
@@ -3967,22 +4036,76 @@
         ],
         "responses": {
           "200": {
-            "description": "Folder deleted. Its artifacts are now unfiled."
+            "description": "Folder deleted. Its artifacts are now unfiled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deleted",
+                    "id"
+                  ],
+                  "properties": {
+                    "deleted": {
+                      "const": true
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No such folder of yours.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Review sharing before deleting a shared folder."
+            "description": "The folder is shared. Stop sharing it first, with POST /api/v1/me/sharing/scopes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4001,7 +4124,7 @@
     "/api/v1/me/folders/import": {
       "post": {
         "operationId": "createFolderImport",
-        "summary": "Create imported folder state",
+        "summary": "Add folders that were kept in a browser",
         "security": [
           {
             "SessionCookie": []
@@ -4021,25 +4144,146 @@
         ],
         "responses": {
           "200": {
-            "description": "Folders and assignments after import, with counts for this request."
+            "description": "Your folders after the import, and what this request did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "folders",
+                    "assign",
+                    "report"
+                  ],
+                  "properties": {
+                    "folders": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AccountFolder"
+                      }
+                    },
+                    "assign": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "The folder id of each filed artifact, by slug."
+                    },
+                    "report": {
+                      "type": "object",
+                      "required": [
+                        "foldersCreated",
+                        "foldersMatched",
+                        "sitesFiled",
+                        "sitesSkipped"
+                      ],
+                      "properties": {
+                        "foldersCreated": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "foldersMatched": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "sitesFiled": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "sitesSkipped": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
-        "description": "Use your browser session, a personal token or an app token with artifacts:write."
+        "description": "Use your browser session, a personal token or an app token with artifacts:write. Folders are matched by name without regard to case. An artifact that is already filed stays where it is, and nothing is added to a shared folder. What cannot be read or filed is left out without an error.",
+        "requestBody": {
+          "required": true,
+          "description": "A body that cannot be read in this form imports nothing.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "folders"
+                ],
+                "properties": {
+                  "folders": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "Only links assign to this folder."
+                        },
+                        "name": {
+                          "type": "string",
+                          "description": "Cut at 40 characters. Untitled folder if empty."
+                        },
+                        "createdAt": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "description": "Only the first 50 with different ids count. You can have 50 folders in all."
+                  },
+                  "assign": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "A folder id from folders for each slug. Only the first 500 count."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/me/pins": {
       "get": {
         "operationId": "readPins",
-        "summary": "Read the account's pinned artifacts",
+        "summary": "Read your pinned artifacts",
         "security": [
           {
             "SessionCookie": []
@@ -4059,19 +4303,52 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the account's pinned artifacts."
+            "description": "Your pins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "slugs"
+                  ],
+                  "properties": {
+                    "slugs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Pinned artifacts, the newest pin first."
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:read or artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         }
       },
       "post": {
         "operationId": "createPins",
-        "summary": "Create the account's pinned artifacts",
+        "summary": "Pin several artifacts",
         "security": [
           {
             "SessionCookie": []
@@ -4091,16 +4368,77 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the account's pinned artifacts."
+            "description": "All your pins afterwards.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "slugs"
+                  ],
+                  "properties": {
+                    "slugs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Pinned artifacts, the newest pin first."
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
-          "400": {
-            "description": "The request was not accepted."
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "A body without a list of slugs pins nothing.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "slugs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Only the first 200 different ones count. Those you cannot open are left out, and pins you have keep their place."
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -4108,7 +4446,7 @@
     "/api/v1/me/pins/{slug}": {
       "put": {
         "operationId": "setPin",
-        "summary": "Set a pinned artifact",
+        "summary": "Pin an artifact, or move its pin to the front",
         "security": [
           {
             "SessionCookie": []
@@ -4128,19 +4466,66 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for a pinned artifact."
+            "description": "Pinned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "pinned",
+                    "slug"
+                  ],
+                  "properties": {
+                    "pinned": {
+                      "const": true
+                    },
+                    "slug": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The resource was not found for this caller."
+            "description": "No artifact that you can open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
-          "400": {
-            "description": "The request was not accepted."
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4152,11 +4537,12 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "description": "Takes no body."
       },
       "delete": {
         "operationId": "deletePin",
-        "summary": "Delete a pinned artifact",
+        "summary": "Unpin an artifact",
         "security": [
           {
             "SessionCookie": []
@@ -4176,16 +4562,56 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for a pinned artifact."
+            "description": "Not pinned, also if it never was.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "pinned",
+                    "slug"
+                  ],
+                  "properties": {
+                    "pinned": {
+                      "const": false
+                    },
+                    "slug": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
-          "404": {
-            "description": "The resource was not found for this caller."
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4223,25 +4649,146 @@
         ],
         "responses": {
           "200": {
-            "description": "Preview, or the result after confirmation."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Preview, or the result after confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkSharingPreview"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid JSON, a missing or unknown field, or a value outside its limits, a slug twice, or tenant where the workspace cannot be chosen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission to manage the sharing of one of them, one without an owner or taken down, a guest opening more than to named people, a browser request without an Origin header of this server, or an app without the artifacts:write scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "An artifact is unavailable."
+            "description": "An artifact is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Sharing changed. Review a new preview before saving."
+            "description": "Sharing changed. Review a new preview before saving.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
-        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview."
+        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview.",
+        "parameters": [
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slugs",
+                  "changes"
+                ],
+                "properties": {
+                  "slugs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "uniqueItems": true
+                  },
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "audience": {
+                        "type": "string",
+                        "enum": [
+                          "private",
+                          "tenant",
+                          "login",
+                          "anyone"
+                        ]
+                      },
+                      "comments": {
+                        "type": "boolean"
+                      },
+                      "listInDiscover": {
+                        "type": "boolean",
+                        "description": "Only with audience anyone. Left out, a listed artifact stays listed."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "What is left out keeps its value on each artifact."
+                  },
+                  "expectedSnapshot": {
+                    "type": "string",
+                    "description": "The snapshot of an earlier preview."
+                  },
+                  "confirmation": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/me/sharing/move": {
@@ -4267,25 +4814,104 @@
         ],
         "responses": {
           "200": {
-            "description": "Preview, or the result after confirmation."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Preview, or the result after confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharingPreview"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid JSON, a missing or unknown field, or a value outside its limits, or a slug twice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "One of your artifacts may not be shared this way or has been taken down, a browser request without an Origin header of this server, or an app without the artifacts:write scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The folder or an artifact is unavailable."
+            "description": "The folder or an artifact is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Sharing changed. Review a new preview before saving."
+            "description": "Sharing changed. Review a new preview before saving.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
-        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview."
+        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slugs",
+                  "folderId"
+                ],
+                "properties": {
+                  "slugs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "uniqueItems": true
+                  },
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Null or an empty string takes them out of their folder."
+                  },
+                  "confirmation": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/me/sharing/preferences": {
@@ -4311,16 +4937,106 @@
         ],
         "responses": {
           "200": {
-            "description": "Your workspaces, or the sharing default in the requested workspace."
+            "description": "Your workspaces, or the sharing default in the requested workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "defaultTenant",
+                        "tenants"
+                      ],
+                      "properties": {
+                        "defaultTenant": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "disabledAt"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "disabledAt": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "description": "Milliseconds since 1970."
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "tenants": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Your workspaces that are not disabled."
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/SharingDefault"
+                    }
+                  ]
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:read or artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "You do not belong to this active workspace."
+            "description": "You do not belong to this active workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4330,7 +5046,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Omit to list workspaces."
+            "description": "A workspace of yours. Left out or empty, the answer lists your workspaces."
           }
         ]
       },
@@ -4356,19 +5072,106 @@
         ],
         "responses": {
           "200": {
-            "description": "The default for new artifacts in that workspace."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "The default for new artifacts in that workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharingDefault"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid JSON, a missing or unknown field, or a value outside its limits, or passcode as audience.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser request without an Origin header of this server, or an app without the artifacts:write scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "You do not belong to this active workspace."
+            "description": "You do not belong to this active workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId",
+                  "policy"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "policy": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "audience",
+                          "comments"
+                        ],
+                        "properties": {
+                          "audience": {
+                            "type": "string",
+                            "enum": [
+                              "private",
+                              "tenant",
+                              "login",
+                              "anyone",
+                              "public"
+                            ]
+                          },
+                          "comments": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null goes back to the workspace's default. A passcode belongs to one artifact and cannot be a default."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
           }
         }
       }
@@ -4448,25 +5251,126 @@
         ],
         "responses": {
           "200": {
-            "description": "Preview, or the result after confirmation."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Preview, or the result after confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopePreview"
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "Invalid JSON, a missing or unknown field, or a value outside its limits, passcode as audience, or deleteFolder without stopping a shared folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "One of your artifacts may not be shared this way or has been taken down, a browser request without an Origin header of this server, or an app without the artifacts:write scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Folder not found."
+            "description": "Folder not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Sharing changed. Review a new preview before saving."
+            "description": "Sharing changed. Review a new preview before saving.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
-        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview."
+        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "folderId",
+                  "enabled"
+                ],
+                "properties": {
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Null is your entire collection."
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "False stops sharing. The address stops working for good."
+                  },
+                  "policy": {
+                    "type": "object",
+                    "required": [
+                      "audience",
+                      "comments"
+                    ],
+                    "properties": {
+                      "audience": {
+                        "type": "string",
+                        "enum": [
+                          "private",
+                          "tenant",
+                          "login",
+                          "anyone",
+                          "public"
+                        ]
+                      },
+                      "comments": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "What the artifacts in it get. Left out, the stored one, or tenant with comments."
+                  },
+                  "confirmation": {
+                    "type": "string"
+                  },
+                  "deleteFolder": {
+                    "type": "boolean",
+                    "description": "Also delete the folder. Only with a folderId and enabled false."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/me/sharing/summary": {
@@ -4492,13 +5396,59 @@
         ],
         "responses": {
           "200": {
-            "description": "Your shared folders, collection sharing and main link state for the requested artifacts you own."
+            "description": "Your shared folders, collection sharing and main link state for the requested artifacts you own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "states",
+                    "sharedFolders",
+                    "allShared"
+                  ],
+                  "properties": {
+                    "states": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/SharingState"
+                      },
+                      "description": "By slug. Artifacts of others are left out."
+                    },
+                    "sharedFolders": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ids of your shared folders."
+                    },
+                    "allShared": {
+                      "type": "boolean",
+                      "description": "Whether your entire collection is shared."
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:read or artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4519,7 +5469,7 @@
     "/api/v1/notifications": {
       "get": {
         "operationId": "readNotifications",
-        "summary": "Read the account's notifications",
+        "summary": "Read your notifications, the newest first",
         "security": [
           {
             "SessionCookie": []
@@ -4539,15 +5489,139 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the account's notifications."
+            "description": "Up to 30 notifications, or with badge whether any is unread.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/NotificationItem"
+                          }
+                        },
+                        "nextCursor": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "time",
+                                "id"
+                              ],
+                              "properties": {
+                                "time": {
+                                  "type": "integer",
+                                  "description": "Milliseconds since 1970."
+                                },
+                                "id": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null on the last page."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "hasUnread"
+                      ],
+                      "properties": {
+                        "hasUnread": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Another query parameter, or a value outside its limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:read or artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "unread",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Only unread ones that you can still open."
+          },
+          {
+            "name": "badge",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Only ask whether there is anything unread."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "nextCursor.time of the page before. Ignored without id."
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "nextCursor.id of the page before. Ignored without before."
+          }
+        ]
       },
       "post": {
         "operationId": "createNotifications",
@@ -4571,16 +5645,86 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the account's notifications."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Marked as read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "No body, invalid JSON, a missing or unknown field, or a value outside its limits, or a query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser request without an Origin header of this server, or an app without the artifacts:write scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "An empty object marks everything. At most 64 KiB, and no query parameters.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Mark this one. An unknown one changes nothing."
+                  },
+                  "through": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Without id: mark all created up to this time, in milliseconds since 1970. Left out, up to now."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
           }
         }
       }
@@ -5234,7 +6378,7 @@
     "/api/v1/me/folders": {
       "get": {
         "operationId": "readFolders",
-        "summary": "Read the account's folders",
+        "summary": "Read your folders and what is filed in them",
         "security": [
           {
             "SessionCookie": []
@@ -5254,19 +6398,40 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the account's folders."
+            "description": "Your folders and filed artifacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderState"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A credential with access to this route is required."
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "An app without the artifacts:read or artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         }
       },
       "post": {
         "operationId": "createFolders",
-        "summary": "Create the account's folders",
+        "summary": "Create a folder",
         "security": [
           {
             "SessionCookie": []
@@ -5286,16 +6451,81 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response for the account's folders."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "The new folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "folder"
+                  ],
+                  "properties": {
+                    "folder": {
+                      "$ref": "#/components/schemas/AccountFolder"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "No name, or you already have 50 folders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Surrounding spaces are removed, runs of spaces become one and only the first 40 characters are kept. It must not end up empty."
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -5303,7 +6533,7 @@
     "/api/v1/me/folders/assignments": {
       "put": {
         "operationId": "setAssignments",
-        "summary": "Set an artifact's folder assignment",
+        "summary": "File an artifact you can open in a folder, or take it out",
         "security": [
           {
             "SessionCookie": []
@@ -5323,16 +6553,120 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response for an artifact's folder assignment."
-          },
-          "401": {
-            "description": "A credential with access to this route is required."
-          },
-          "403": {
-            "description": "The caller lacks the necessary permission or scope."
+            "description": "Where the artifact is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "slug",
+                    "folderId"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "folderId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "The request was not accepted."
+            "description": "No slug, or folderId is missing or neither a string nor null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An app without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No artifact that you can open, or no such folder of yours.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The folder, or the one the artifact is in, is shared. Use POST /api/v1/me/sharing/move.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "folderId"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Null or an empty string takes the artifact out of its folder."
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -6096,6 +7430,543 @@
           "type": "string"
         }
       }
+    },
+    "AccountError": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string",
+          "description": "Text for people."
+        },
+        "code": {
+          "type": "string",
+          "description": "A fixed name, on some errors."
+        },
+        "scope": {
+          "type": "string",
+          "description": "With `insufficient_scope`, the scope that is missing."
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "description": "What is wrong with each field of an invalid body."
+        }
+      }
+    },
+    "AccountFolder": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Milliseconds since 1970."
+        }
+      }
+    },
+    "FolderState": {
+      "type": "object",
+      "required": [
+        "folders",
+        "assign"
+      ],
+      "properties": {
+        "folders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AccountFolder"
+          }
+        },
+        "assign": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The folder id of each filed artifact, by slug."
+        }
+      }
+    },
+    "SharingPolicy": {
+      "type": "object",
+      "required": [
+        "audience",
+        "comments"
+      ],
+      "properties": {
+        "audience": {
+          "type": "string",
+          "enum": [
+            "private",
+            "tenant",
+            "login",
+            "anyone",
+            "public",
+            "passcode"
+          ]
+        },
+        "comments": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SharingState": {
+      "type": "object",
+      "required": [
+        "policy",
+        "source",
+        "sourceId",
+        "sourceName",
+        "revision",
+        "pending"
+      ],
+      "properties": {
+        "policy": {
+          "$ref": "#/components/schemas/SharingPolicy"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "default",
+            "manual",
+            "folder",
+            "all"
+          ],
+          "description": "Where the policy comes from."
+        },
+        "sourceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The folder or collection setting that is followed."
+        },
+        "sourceName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its name."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SharingImpact": {
+      "type": "object",
+      "required": [
+        "slug",
+        "title",
+        "tenantName",
+        "changed",
+        "before",
+        "after",
+        "source",
+        "sourceName"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tenantName": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "before": {
+          "$ref": "#/components/schemas/SharingPolicy"
+        },
+        "after": {
+          "$ref": "#/components/schemas/SharingPolicy"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "default",
+            "manual",
+            "folder",
+            "all"
+          ],
+          "description": "Where the policy comes from."
+        },
+        "sourceName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "SharingPreview": {
+      "type": "object",
+      "required": [
+        "items",
+        "unchanged",
+        "excluded",
+        "confirmation"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/SharingImpact"
+          }
+        },
+        "unchanged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Artifacts that stay as they are because they cannot follow, such as other people's."
+        },
+        "confirmation": {
+          "type": "string",
+          "description": "Send it back with the same change to save it."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Present once saved."
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Present once saved."
+        }
+      }
+    },
+    "ScopePreview": {
+      "type": "object",
+      "required": [
+        "items",
+        "unchanged",
+        "excluded",
+        "confirmation",
+        "requiresConfirmation",
+        "scope"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/SharingImpact"
+          }
+        },
+        "unchanged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Artifacts that stay as they are because they cannot follow, such as other people's."
+        },
+        "confirmation": {
+          "type": "string",
+          "description": "Send it back with the same change to save it."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Present once saved."
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Present once saved."
+        },
+        "requiresConfirmation": {
+          "type": "boolean",
+          "description": "Whether the change alters who has access. Saving always needs the confirmation."
+        },
+        "scope": {
+          "type": "object",
+          "required": [
+            "enabled",
+            "revision"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "The setting as it was before this request."
+        }
+      }
+    },
+    "BulkSharingPreview": {
+      "type": "object",
+      "required": [
+        "snapshot",
+        "confirmation",
+        "canSelectOrganization",
+        "items",
+        "updated",
+        "pending",
+        "unchanged"
+      ],
+      "properties": {
+        "snapshot": {
+          "type": "string",
+          "description": "Names the sharing as it is now. Send it as expectedSnapshot to refuse a change after that."
+        },
+        "confirmation": {
+          "type": "string",
+          "description": "Send it back with the same change to save it."
+        },
+        "canSelectOrganization": {
+          "type": "boolean",
+          "description": "Whether the audience tenant can be chosen for all of them."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "policy",
+              "source",
+              "sourceId",
+              "sourceName",
+              "revision",
+              "pending",
+              "slug",
+              "title",
+              "requestedPolicy",
+              "after",
+              "changed"
+            ],
+            "properties": {
+              "policy": {
+                "$ref": "#/components/schemas/SharingPolicy"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "manual",
+                  "folder",
+                  "all"
+                ],
+                "description": "Where the policy comes from."
+              },
+              "sourceId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The folder or collection setting that is followed."
+              },
+              "sourceName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its name."
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pending": {
+                "type": "boolean"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "requestedPolicy": {
+                "type": "null"
+              },
+              "after": {
+                "$ref": "#/components/schemas/SharingPolicy"
+              },
+              "changed": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "updated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unchanged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Present once saved."
+        }
+      }
+    },
+    "SharingDefault": {
+      "type": "object",
+      "required": [
+        "policy",
+        "tenantPolicy",
+        "inherited",
+        "configured"
+      ],
+      "properties": {
+        "policy": {
+          "$ref": "#/components/schemas/SharingPolicy"
+        },
+        "tenantPolicy": {
+          "$ref": "#/components/schemas/SharingPolicy"
+        },
+        "inherited": {
+          "type": "boolean",
+          "description": "Whether policy is the workspace's, because there is none of your own."
+        },
+        "configured": {
+          "type": "boolean",
+          "description": "Whether a person, the workspace or the installation has set a default."
+        }
+      }
+    },
+    "NotificationItem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "createdAt",
+            "readAt",
+            "available"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "integer",
+              "description": "Milliseconds since 1970."
+            },
+            "readAt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Milliseconds since 1970."
+            },
+            "available": {
+              "const": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "createdAt",
+            "readAt",
+            "available",
+            "mentioned",
+            "author",
+            "agent",
+            "excerpt",
+            "siteTitle",
+            "versionNumber",
+            "shareLabel",
+            "shared",
+            "threadId",
+            "messageId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "integer",
+              "description": "Milliseconds since 1970."
+            },
+            "readAt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Milliseconds since 1970."
+            },
+            "available": {
+              "const": true
+            },
+            "mentioned": {
+              "type": "boolean",
+              "description": "A mention, otherwise a reply in a followed discussion."
+            },
+            "author": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "agent": {
+              "type": "boolean",
+              "description": "Written by an agent for the author."
+            },
+            "excerpt": {
+              "type": "string",
+              "description": "The first 240 characters. Empty when the message is only an image."
+            },
+            "siteTitle": {
+              "type": "string"
+            },
+            "versionNumber": {
+              "type": "integer"
+            },
+            "shareLabel": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shared": {
+              "type": "boolean",
+              "description": "Written through a share link."
+            },
+            "threadId": {
+              "type": "string"
+            },
+            "messageId": {
+              "type": "string"
+            }
+          }
+        }
+      ]
     }
   }
 }

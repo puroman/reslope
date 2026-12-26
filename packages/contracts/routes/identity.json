@@ -200,20 +200,43 @@
             }
           },
           "401": {
-            "description": "The access token is missing, expired or revoked, or a web page sent the request."
+            "description": "The access token is missing, expired or revoked, its account is disabled, or the request has an Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The connection was approved without the session permission."
+            "description": "The connection was approved without the session scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
           {
             "AppBearer": []
           }
-        ]
+        ],
+        "summary": "Open a browser session for a connected app",
+        "description": "Takes no body."
       }
     },
     "/api/v1/auth/logout": {
@@ -236,10 +259,25 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Clears the session cookies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "The request has no Origin header of this server. Also a token that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -254,8 +292,11 @@
           },
           {
             "DevelopmentAutomaticSessionCookie": []
-          }
-        ]
+          },
+          {}
+        ],
+        "summary": "Sign this browser out",
+        "description": "Takes no body. Ends the sessions of the request's cookies and succeeds when there is none. A token sent here is not ended."
       }
     },
     "/api/auth/backchannel-logout": {
@@ -926,13 +967,92 @@
         "operationId": "listPersonalTokens",
         "responses": {
           "200": {
-            "description": "Personal publishing tokens for the account that have not ended, with `scopes` and `expiresAt`."
+            "description": "Personal tokens of the account that have not ended, the newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "tokens"
+                  ],
+                  "properties": {
+                    "tokens": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "createdAt",
+                          "lastUsedAt",
+                          "scopes",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Names the token in DELETE /api/v1/me/tokens/{id}."
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "integer",
+                            "description": "Milliseconds since 1970."
+                          },
+                          "lastUsedAt": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Milliseconds since 1970. Null if never used."
+                          },
+                          "scopes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "sign-ins",
+                                "workspaces",
+                                "admin",
+                                "artifacts"
+                              ]
+                            }
+                          },
+                          "expiresAt": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Milliseconds since 1970. Null has no end date."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "Not signed in, or an app's token. For a change from a browser also a request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -952,28 +1072,85 @@
             "UserBearer": []
           }
         ],
-        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins.",
+        "summary": "List your personal tokens"
       },
       "post": {
         "operationId": "createPersonalToken",
         "responses": {
           "201": {
-            "description": "Created token with its one-time secret."
+            "description": "The new token. Its secret is shown this once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "token",
+                    "id"
+                  ],
+                  "properties": {
+                    "token": {
+                      "type": "string",
+                      "description": "The secret to send as a bearer token."
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "Names the token in DELETE /api/v1/me/tokens/{id}."
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid JSON, invalid token name or too many active tokens."
+            "description": "Invalid JSON, no name or a name over 80 characters, or you already have 100 tokens that have not ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "A browser session with a matching Origin header is required."
+            "description": "Not signed in with a browser, or without an Origin header of this server. A token is answered this way too. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "An app's token without the artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "413": {
-            "description": "The request body exceeds 4096 bytes."
+            "description": "The request body exceeds 4096 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many requests."
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -989,7 +1166,31 @@
           {
             "DevelopmentAutomaticSessionCookie": []
           }
-        ]
+        ],
+        "summary": "Create a personal token",
+        "description": "Only a browser session can create one here. It has no scopes and no end date.",
+        "requestBody": {
+          "required": true,
+          "description": "At most 4096 bytes.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Surrounding spaces are removed."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/me/tokens/current": {
@@ -998,13 +1199,42 @@
         "summary": "End the personal token that the request carries",
         "responses": {
           "200": {
-            "description": "The token has ended and is refused from now on."
+            "description": "The token has ended and is refused from now on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "The request carries no token that is still valid."
+            "description": "The request carries no token that is still valid, or another account than it names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "A browser session or an app's token. The message names the address that ends it."
+            "description": "A browser session or an app's token. The message names the address that ends it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1019,16 +1249,52 @@
         "operationId": "deletePersonalToken",
         "responses": {
           "200": {
-            "description": "Personal publishing token revoked."
+            "description": "Personal token revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "Not signed in, or an app's token. For a change from a browser also a request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
+            "description": "A personal token without the scope `sign-ins`, or an app's token without artifacts:write: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The requested object was not found for this account."
+            "description": "No active token of yours with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1058,7 +1324,8 @@
             "UserBearer": []
           }
         ],
-        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins.",
+        "summary": "End one of your personal tokens"
       }
     },
     "/api/v1/me/connections": {
@@ -1066,13 +1333,88 @@
         "operationId": "listOauthConnections",
         "responses": {
           "200": {
-            "description": "OAuth grants for the current account."
+            "description": "Connections that can still be renewed, the newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "connections"
+                  ],
+                  "properties": {
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "clientId",
+                          "clientName",
+                          "scope",
+                          "connectedAt",
+                          "lastUsedAt",
+                          "clientHost"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "clientId": {
+                            "type": "string"
+                          },
+                          "clientName": {
+                            "type": "string",
+                            "description": "What the app calls itself."
+                          },
+                          "scope": {
+                            "type": "string",
+                            "description": "Scopes separated by spaces."
+                          },
+                          "connectedAt": {
+                            "type": "integer",
+                            "description": "Milliseconds since 1970."
+                          },
+                          "lastUsedAt": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Milliseconds since 1970. Null if never used."
+                          },
+                          "clientHost": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The host of an app that is named by an HTTPS address."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "Not signed in, or an app's token. For a change from a browser also a request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
+            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1092,7 +1434,8 @@
             "UserBearer": []
           }
         ],
-        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins.",
+        "summary": "List the apps you have connected"
       }
     },
     "/api/v1/me/connections/{id}": {
@@ -1100,16 +1443,58 @@
         "operationId": "disconnectOauthConnection",
         "responses": {
           "200": {
-            "description": "OAuth grant revoked."
+            "description": "The connection has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "revoked"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "revoked": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many of its tokens were still active."
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "Not signed in, or an app's token. For a change from a browser also a request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "A personal token without the scope `sign-ins`: `insufficient_scope`."
+            "description": "A personal token without the scope `sign-ins`, or an app's token without artifacts:write: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "The requested object was not found for this account."
+            "description": "No active connection of yours with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1139,7 +1524,8 @@
             "UserBearer": []
           }
         ],
-        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins."
+        "description": "Use your browser session or a personal token with sign-ins. App tokens cannot manage sign-ins.",
+        "summary": "Disconnect an app"
       }
     },
     "/api/v1/me/adopt": {
@@ -1147,13 +1533,61 @@
         "operationId": "readAdoptableArtifacts",
         "responses": {
           "200": {
-            "description": "Anonymous artifacts associated with the current browser."
+            "description": "Artifacts that can be claimed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sites"
+                  ],
+                  "properties": {
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "slug",
+                          "title"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "An app without the artifacts:read or artifacts:write scope: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1172,38 +1606,138 @@
           {
             "UserBearer": []
           }
-        ]
+        ],
+        "summary": "List what this browser published without an account",
+        "description": "The artifacts are those of this browser's anonymous cookie. Without it the list is empty."
       },
       "post": {
         "operationId": "adoptBrowserArtifacts",
         "responses": {
           "200": {
-            "description": "Artifacts adopted by the current account."
+            "description": "What now belongs to the account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "adopted",
+                    "slugs"
+                  ],
+                  "properties": {
+                    "adopted": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "slugs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, no workspace, or siteIds is not a list of strings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Session or required credential is missing or invalid."
+            "description": "Not signed in, or a browser request without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "The caller lacks the required permissions."
+            "description": "No anonymous cookie, not a member of this active workspace, anonymous artifacts are switched off, a guest, or an app without the artifacts:write scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "accountId is not the signed-in account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "SessionCookie": []
+            "SessionCookie": [],
+            "AnonymousCookie": []
           },
           {
-            "DevelopmentSessionCookie": []
+            "DevelopmentSessionCookie": [],
+            "DevelopmentAnonymousCookie": []
           },
           {
-            "AutomaticSessionCookie": []
+            "AutomaticSessionCookie": [],
+            "AnonymousCookie": []
           },
           {
-            "DevelopmentAutomaticSessionCookie": []
+            "DevelopmentAutomaticSessionCookie": [],
+            "DevelopmentAnonymousCookie": []
           },
           {
-            "UserBearer": []
+            "UserBearer": [],
+            "AnonymousCookie": []
+          },
+          {
+            "UserBearer": [],
+            "DevelopmentAnonymousCookie": []
           }
-        ]
+        ],
+        "summary": "Claim artifacts that this browser published without an account",
+        "description": "The artifacts are those of this browser's anonymous cookie. It must come with the request.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tenantId"
+                ],
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "description": "The workspace of yours that gets them. Not anonymous."
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "description": "Required with a browser session: your account id, so that a change of accounts in another tab is noticed."
+                  },
+                  "siteIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Ids from GET. Required with a browser session. With a token, left out claims all."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
