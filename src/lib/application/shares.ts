@@ -1,5 +1,5 @@
 import { anonIdFromRequest } from "@/lib/anon";
-import { errorResponse, json, privateJson } from "@/lib/api-http";
+import { errorResponse, json, privateJson, readOptionalJson } from "@/lib/api-http";
 import { apiAuditContext, recordSiteAudit } from "@/lib/audit";
 import { withPermissionCommit } from "@/lib/authorized-commit";
 import { requireVisiblePermission } from "@/lib/authz";
@@ -41,8 +41,9 @@ export async function openLink(request: Request, context: LinkContext) {
 }
 
 export async function readInput(request: Request): Promise<LinkInput> {
-  const body: unknown = await request.json().catch(() => null);
-  return body && typeof body === "object" ? body as LinkInput : {};
+  const body = await readOptionalJson(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new SharingRuleError("The request body must be a JSON object");
+  return body as LinkInput;
 }
 
 export function presentLink(share: Share, grants: Guest[] = []) {

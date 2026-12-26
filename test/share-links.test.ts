@@ -170,6 +170,17 @@ it.each(["expired", "revoked", "unknown"])("hides link details when the address 
   }
   expect(await visit(state === "unknown" ? "definitely-not-a-real-token" : token)).toEqual({ ok: false, reason: "notFound" });
 });
+it("refuses an invitation to a revoked link, and still removes one", async () => {
+  const { mint, manage } = await publication();
+  const { id } = await mint({ policy: "people" }), api = manage(id), friend = await login();
+  await reply(api.invite({ userId: friend.id }));
+  await api.revoke();
+  const { revision } = (await links.getShare(id))!;
+  for (const who of [{ userId: friend.id }, { email: "later@example.org" }]) expect(await reply(api.invite(who), 409)).toMatchObject({ code: "share_revoked" });
+  expect((await links.getShare(id))!.revision).toBe(revision);
+  expect((await reply(api.remove({ userId: friend.id }))).grants).toEqual([]);
+});
+
 it("prevents changing the audience after revocation", async () => {
   const { mint, manage } = await publication();
   const { id } = await mint({ policy: "login" }), api = manage(id);
@@ -250,6 +261,7 @@ describe("unlock limits", () => {
     const limited = await unlock(token, "WRONG1", form, mode === "another client" ? "192.0.2.2" : undefined);
     expect(limited.status).toBe(form ? 303 : 429);
     if (form) expect(limited.headers.get("location")).toBe(url + "?e=slow");
+    else expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
   it("lets the same client open a second link while the first is blocked", async () => {

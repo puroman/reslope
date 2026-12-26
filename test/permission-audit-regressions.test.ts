@@ -136,9 +136,9 @@ it("names the missing OAuth scope in the response", async () => {
 it("renames a link without undoing a simultaneous restriction", async () => {
   const { id, request, stored, context } = await shared("public", "edit");
   const input = { label: "new label" }, req = request(input);
-  req.json = async () => {
+  req.text = async () => {
     await sql("UPDATE site_shares SET policy='login',mode='view' WHERE id=$1", [id]);
-    return input;
+    return JSON.stringify(input);
   };
   expect((await PATCH(req, context)).status).toBe(200);
   expect(await stored()).toMatchObject({ policy: "login", mode: "view" });
@@ -161,9 +161,9 @@ it.each(["stale", "revoked during parsing", "already revoked"])("reports the rig
   const revoke = () => sql("UPDATE site_shares SET revoked_at=1 WHERE id=$1", [id]);
   if (mode === "already revoked") await revoke();
   const req = request(input);
-  if (mode === "revoked during parsing") req.json = async () => {
+  if (mode === "revoked during parsing") req.text = async () => {
     await revoke();
-    return { label: "race" };
+    return JSON.stringify({ label: "race" });
   };
   const response = await PATCH(req, context);
   expect(response.status).toBe(409);

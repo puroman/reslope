@@ -19,7 +19,7 @@ import { refusesContent, uploadBusy } from "@/lib/uploads";
 import { chunkState, JOINED, SEALED } from "@/lib/uploads/chunks";
 import { callApi, copyRequestContext, type DispatchOptions } from "./api-dispatch";
 import type { PublicationInput } from "./publication-effects";
-import { authorizeUpload } from "./upload-access";
+import { assertSameWorkspace, authorizeUpload } from "./upload-access";
 
 export const CHUNK_BYTES = 256 * 1024;
 export const ARCHIVE_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -166,6 +166,7 @@ export async function commitUpload(request: Request, versionId: string, options:
   const upload = await packageJobStatus(versionId, key) ?? await open(versionId, key);
   if (targetSlug !== undefined && targetSlug !== (upload.targetSlug ?? null)) throw new BadRequestError("Upload target does not match this operation");
   if ("status" in upload) return readablePackageJob(request, upload);
+  assertSameWorkspace(request, upload);
   const query: Record<string, string> = expectedVersion ? { expected_version: expectedVersion } : {};
   if (upload.packageOptions) query.async = "1";
   if (upload.packageOptions?.source === "archive") await archiveParts(upload);

@@ -425,7 +425,7 @@ it("authorizes editors, publish tokens and MCP OAuth and shares the manual limit
   const name = "events";
   const runtime = (body: unknown, headers?: Record<string, string>) =>
     f.request("POST", "/data/runtime?version_id=" + f.site.currentVersionId, body, headers);
-  const pageRun = (target: string, cookie: string) => runtime({ action: "connector_run", name: target }, { cookie });
+  const pageRun = (target: string, cookie: string, headers = {}) => runtime({ action: "connector_run", name: target }, { cookie, ...headers });
   const client = new Client({ name: "Live tests", version: "1" });
   const transport = new StreamableHTTPClientTransport(new URL(origin + "/mcp"), {
     requestInit: { headers: { authorization: "Bearer " + oauth } },
@@ -444,7 +444,9 @@ it("authorizes editors, publish tokens and MCP OAuth and shares the manual limit
       expect(transaction).not.toHaveBeenCalled();
       expect(requests).toHaveLength(0);
 
-      expect((await pageRun("publicRefresh", viewerCookie)).status).toBe(200);
+      for (const authorization of ["Bearer unknown", "bearer unknown"]) expect((await pageRun("publicRefresh", viewerCookie, { authorization })).status).toBe(403);
+      // As a browser does it behind a proxy that asks for a password.
+      expect((await pageRun("publicRefresh", viewerCookie, { authorization: "Basic " + btoa("office:door") })).status).toBe(200);
       expect(transaction).toHaveBeenCalled();
       expect((await f.request("POST", runPath(), undefined, { cookie: editorCookie })).status).toBe(200);
       transaction.mockClear();

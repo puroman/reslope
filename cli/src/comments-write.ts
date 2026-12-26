@@ -7,7 +7,7 @@ import { safeRelativePath } from "./archive.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { CommentEntry, CommentMessage, CommentScope, CommentThread, ReslopeClient } from "./client.js";
-import { anchorOf, checkPlace, commentPlaces, discussionOfLink, type Extras, extraOptions, findMentions, type Place, placeOptions, readPictures, withPictures } from "./comments-places.js";
+import { anchorOf, checkPlace, commentPlaces, discussionOfLink, type Extras, extraOptions, findMentions, type Place, placeOptions, quoteRefused, readPictures, withPictures } from "./comments-places.js";
 import { t } from "./i18n.js";
 import { tools } from "./library.js";
 import { type CommentMention, rebaseMentions } from "./mention-types.js";
@@ -109,7 +109,7 @@ export function commentWriting(session: Session) {
   extraOptions(repeatable(placeOptions(group.command("add").description(t("Start a thread about the artifact, one of its files or an exact place, on its current version")).argument("<slug>").argument("<text>", text)
     .option("--file <path>", t("the page, picture or PDF of a folder it is about (default: the first page)")))))
     .option("--share-id <id>", t("write in the discussion of this link without its token, on the version it shows. For the owner and people with the role admin"))
-    .addHelpText("after", [named, limits, t("Reslope tells nobody else about a new thread. People see it when they look at the comments."), mentioning, t("--quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. It cannot do so for text that the page hides or keeps in a form or button, or after the first 100,000 characters. A folder needs --file for a picture or a PDF.")].join(" "))
+    .addHelpText("after", [named, limits, t("Reslope tells nobody else about a new thread. People see it when they look at the comments."), mentioning, t("--quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. The server does not see text that a script writes, and the website cannot mark text that a stylesheet hides or that comes after the first 100,000 characters. A folder needs --file for a picture or a PDF.")].join(" "))
     .action(async (slug: string, given: string, { file, requestId, shareId, image, mention, ...place }: { file?: string; requestId?: string; shareId?: string } & Place & Extras) => {
       checkPlace(place);
       if (shareId !== undefined && context().shareToken) usage("--share-id is for a link whose token you do not have. Leave out one of the two");
@@ -123,12 +123,13 @@ export function commentWriting(session: Session) {
         if (scope.versionId !== versionId) linked(new CliError("Nothing was written. There is a new version meanwhile, so read it first.", EXIT.changed, { next: next("read", slug) }));
         entry = scope.entry;
       }
-      const scope: CommentScope = { siteId: discussion.siteId, versionId, entry }, anchor = await anchorOf(c, slug, versionId, filePath, file !== undefined, kind === "document", place);
+      const scope: CommentScope = { siteId: discussion.siteId, versionId, entry }, { anchor, uniqueQuote } = await anchorOf(c, slug, versionId, filePath, file !== undefined, kind === "document", place);
       const mentions = await findMentions(c, slug, scope, body, mention);
       // With the ID of the link, the list fails without its token instead of showing the main discussion.
       const listing = next(["comments list --version-id=" + quote(versionId), ...entry.kind === "share" ? ["--share-id=" + quote(entry.shareId), ...shareId === undefined ? [] : ["--aggregate"]] : []].join(" "), slug);
       const { thread, messages } = await withPictures(c, slug, scope, pictures, attachmentIds =>
-        write(clientRequestId => c.addComment(slug, { scope, clientRequestId, anchor, body, mentions, attachmentIds }), ["thread", "messages"], listing, requestId, !!attachmentIds)).catch(error => {
+        write(clientRequestId => c.addComment(slug, { scope, clientRequestId, anchor, uniqueQuote, body, mentions, attachmentIds }), ["thread", "messages"], listing, requestId, !!attachmentIds)).catch(error => {
+        if (uniqueQuote) quoteRefused(error, anchor.filePath);
         // The artifact was there just now, so it is the discussion that this person cannot open.
         throw !(error instanceof CliError) && answer(error)?.status === 404 ? refuse("The server does not let you comment here.", error) : error;
       });

@@ -56,7 +56,8 @@ Use `reslope whoami --json` to diagnose access. It also shows the server's limit
 `powers` has the extra powers and when they end, as the server says, or is `null`.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
-leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
+leave operators unidentified. `token_not_admitted`: the token is good, but the server does not let its account in. Ask an administrator of
+the server, because signing in again with that account does not help. `whoami` exits with code 3 when the server does not accept the token,
 and with 0 when you have none.
 
 Keyword `find`, `find --public`, `read`, `info`, `export`, `open`, `versions diff`, `versions wait` and `skill` work without a token where permitted.
@@ -105,6 +106,8 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
 
 Limits:
 
+- If `connections.json` is damaged, or a newer `reslope` wrote it, commands that use a sign-in stop with exit code 2 and send
+  nothing. `RESLOPE_TOKEN` and `--anonymous` still work. Update `reslope`, or move the file away and sign in again.
 - A sign-in or sign-out made by an earlier `reslope` after that first run is not picked up for a
   server with a connection. Sign in again.
 - Tokens that earlier versions saved for servers with no connection still work with `--base`. They
@@ -558,10 +561,11 @@ reslope comments result SLUG THREAD --version-id VERSION                   # thi
 
 - **`--quote`** must stand in the page exactly once. Write it as the page shows it; a line break counts as a space. If it is not there,
   the command exits with 1. If it is there more often, it exits with 2 and shows the surroundings of each, and you give a longer quote.
-  A quote can go on in the next paragraph. The website marks the passage by its words. It cannot mark text that the page hides, or keeps
-  in a form or a button, or that comes after the first 100,000 characters.
-  The server sees a space wherever formatting begins or ends. So leave out punctuation next to bold words and links, and words with
-  formatting inside them, such as H₂O with a small 2. `passage` in `--json` is what the server found on the page, or `null`.
+  A quote can go on in the next paragraph. Text in a form, a button or a hidden element does not count. The server does not see text
+  that a script writes, nor that a stylesheet moves words to a line of their own, and it reads the first 2 MB of a page. The website
+  marks the passage by its words. It cannot mark text that a stylesheet hides, or that comes after the first 100,000 characters.
+  Servers up to 0.3.9 see a space wherever formatting begins or ends. There, leave out punctuation next to bold words and links, and
+  words with formatting inside them, such as H₂O with a small 2. `passage` in `--json` is what the server found on the page, or `null`.
 - **`--at` and `--page`.** Percent count from the top left. In a folder, name the picture or PDF with `--file`. For a document, `--page` finds
   the PDF by itself. An option that does not fit the file exits with 2 and names the one that does.
 - **`--image`** takes up to 4 PNG, JPEG or WebP files of at most 5 MB. All are checked before anything is sent. If the comment is refused,
@@ -627,7 +631,7 @@ reslope access set SLUG SLUG --audience unlisted --discover    # the same as pub
 - **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
 - **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
 - **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show`, `links` and the commands below it stops with exit code 2.
-- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`, `people`, `grant`, `revoke`, `roles`, `managed`): use `visibility` in place of `access`, for example `reslope visibility show private`.
+- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`, `people`, `grant`, `revoke`, `roles`, `managed`): use `access set`, for example `reslope access set show --audience private`.
 - **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
   `default` (from the sharing defaults when it was published or last went back to them). Exit code 5: some are not there or not yours; `notFound` names them.
 
@@ -862,8 +866,10 @@ the app only. An ambiguous gateway error gives no such assurance.
    seven days sends the files again only if the server says that the upload is gone and that it has
    no result for the key. If the outcome is unknown, the command publishes nothing and `next` shows
    where to look. While a publication still runs, or the server answers 5xx, repeat it later.
-   `idempotency_conflict` (exit 4) means that the key stands for other files or options, or for an upload that was cancelled:
+   `idempotency_conflict` (exit 4) means that the key stands for other files or options, for another artifact, or for an upload that was cancelled:
    that attempt published nothing. `reslope uploads operation KEY` shows what the key published.
+   Two rare limits: do not repeat a command on a machine with another `RESLOPE_ONE_SHOT_LIMIT`, or while the first attempt may
+   still run after more than five minutes. The server may not recognize it then, and the files can be published twice.
 4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
    repeat the same inputs and key. If `next` is `reslope access SLUG`, look first instead: the access is
    not the one you asked for, or could not be read, and somebody may have changed it. If it is
@@ -1590,7 +1596,7 @@ Every command follows this table.
 | 0 | Done | |
 | 1 | Failed. Also: not found, or not allowed | Read the message |
 | 2 | Wrong usage | Change the command |
-| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN` |
+| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN`. For `token_not_admitted`: ask an administrator of the server |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found, only from `admin diff` and `versions diff`. A result, so no error is printed | Read the differences |
@@ -1602,6 +1608,7 @@ Every command follows this table.
   command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
   that is the reason. If the command succeeds because the artifact is public, it exits with 0 and
   prints a warning on standard error.
+- **`token_not_admitted` also exits with 3,** but there is no `next`: the server's sign-in rules do not let this account in.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
 - **In commands that need [extra powers](#administer-under-your-own-name),** a sign-in without the power exits with 3 and `insufficient_scope`, and a person without the
@@ -1624,7 +1631,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 ```
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
-  `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
+  `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `token_not_admitted`, `forbidden`, `not_found`,
   `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `changed_by_hand`, `unclear_block`, `unexpected_answer`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved`, `passcode_required`, `wrong_passcode`, `link_unavailable` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you

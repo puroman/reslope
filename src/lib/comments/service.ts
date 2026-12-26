@@ -76,15 +76,15 @@ export async function listAggregate(
 }
 
 export async function createComment(request: Request, slug: string, input: CreateCommentInput) {
-  const site = await commentSite(slug);
   const session = await preflightWrite(request);
+  const site = await commentSite(slug);
   await assertCanCreate(discussionViewer(request, site, session), input.scope);
   const version = await getVersion(input.scope.versionId);
   if (!version || version.siteId !== site.id) return fail(400, "Comment file not found");
   // Reading the artifact is slow, so it happens before the transaction and not at all for a repeat.
   const [repeat] = await rbacQuery(
     "SELECT id FROM comment_messages WHERE author_user_id=$1 AND client_request_id=$2", [session.userId, input.clientRequestId]);
-  const evidence = repeat ? null : await prepareCommentEvidence(site, version, input.anchor);
+  const evidence = repeat ? null : await prepareCommentEvidence(site, version, input.anchor, input.uniqueQuote);
   const { id, replayed } = await write(request, slug, (q, writer) => createThread(q, writer, input, evidence), thread => thread.id);
   if (!replayed) captureComment("comment_created", request, session, site, id, input);
   return { detail: await getCommentDetail(request, slug, id), replayed };

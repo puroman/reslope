@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { capabilityRequest, openEnvelope, readRequest, retryDelay, writeError, writeRequest, writeResult, type SiteReply } from "../apps/web/src/artifact-runtime/messages";
+import { capabilityRequest, openEnvelope, readRequest, retryDelay, writeError, writeRequest, writeResult, type SiteReply } from "../packages/artifact-host/src/artifact-runtime/messages";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 
 const { protocol, schemaVersion } = dataRuntimeProtocol;

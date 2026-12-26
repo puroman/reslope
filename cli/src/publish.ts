@@ -133,6 +133,8 @@ async function previous(c: ReslopeClient, j: Journal, route: Route, { slug, onPr
     if (status === "completed" && result?.slug && result.versionId) {
       // The record of this machine would have refused it. Without one, only the result shows what the key was used for.
       if (slug && result.slug !== slug) throw new CliError(t("This --operation-key was already used for another artifact, {other}. This attempt published nothing to {slug}. Choose a new --operation-key", { other: result.slug, slug }), EXIT.changed, { code: "idempotency_conflict" });
+      // The server saves the access only with a first publication.
+      if (!slug && result.visibility === undefined) throw new CliError(t("This --operation-key was already used to update {other}. This attempt published nothing. Choose a new --operation-key", { other: result.slug }), EXIT.changed, { code: "idempotency_conflict" });
       say?.(t("Recovered the previously published artifact"));
       return { site: result, replayed: true, route: suffix === "inline" ? route : "chunked" };
     }

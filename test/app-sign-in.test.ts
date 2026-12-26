@@ -445,17 +445,46 @@ it("gives up after 15 seconds, also when the network stack ignores the signal", 
   expect(await result).toEqual({ ok: false, reason: "offline" });
 });
 
+it("takes only useful numbers from the server", async () => {
+  const { server, app, ada, connection } = await one();
+  const open = "/api/v1/auth/app-session";
+  for (const [said, wait] of [["-5", 60], ["0", 60], ["Infinity", 60], ["soon", 60], ["", 60], ["2.2", 3]] as const) {
+    server.fault = on(open, refusing(429, {}, { "retry-after": said }));
+    expect(await app.open(connection.id), said).toEqual({ ok: false, reason: "busy", retryAfter: wait });
+  }
+  for (const expiresAt of [undefined, null, "tomorrow", {}]) {
+    server.fault = on(open, refusing(200, { account: { id: ada.id }, expiresAt }));
+    expect(await app.open(connection.id)).toStrictEqual({ ok: true, value: { accountId: ada.id } });
+  }
+});
+
+it("saves a new connection under the name it is given, and leaves an older one its own", async () => {
+  const server = installServer("https://one.example.org"), app = installApp(), ada = await server.person("Ada");
+  const rename = vi.spyOn(app.connections, "rename");
+  const { id } = await app.connect(ada, { label: "Field office" });
+  expect(await app.connections.get(id)).toMatchObject({ label: "Field office", account: { email: ada.email } });
+  expect(rename).not.toHaveBeenCalled();
+  expect(await app.connect(ada, { label: "Another name" })).toMatchObject({ id, label: "Field office" });
+  const ben = await server.person("Ben"), eve = await server.person("Eve");
+  expect(await app.connect(ben, { label: " \u202eoffice\n2 " })).toMatchObject({ label: "office 2" });
+  expect(await app.connect(eve, { label: "\u200b" })).toMatchObject({ label: eve.email });
+});
+
 it("says how long to wait when the server is busy", async () => {
   const { server, app, connection } = await one();
   server.fault = on("/api/v1/auth/app-session", refusing(429, {}, { "retry-after": "7" }));
   expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 7 });
+  // Servers up to 0.3.9 do not say it.
+  server.fault = on("/api/v1/auth/app-session", refusing(429));
+  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 60 });
   server.fault = undefined;
   vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
+  vi.stubEnv("RESLOPE_RATE_LIMIT_PER_MIN", "4");
   vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "1");
   __resetRateLimitForTests();
   expect(await app.open(connection.id)).toMatchObject({ ok: true });
   app.jars.clear();
-  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 60 });
+  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "busy", retryAfter: 15 });
   expect(await app.connections.readTokens(connection.id)).not.toBeNull();
 });
 
@@ -572,6 +601,26 @@ it("uses the new tokens once after a weekly renewal, so that the old one stops w
   const replay = await server.handle(new Request(server.baseUrl + "/oauth/token", { method: "POST",
     body: new URLSearchParams({ grant_type: "refresh_token", client_id: "reslope-app", refresh_token: refreshToken! }) }));
   expect(replay.status).toBe(400);
+});
+
+it.each(["undelivered", refusing(503)] as const)("tries again the next day when the first use of renewed tokens fails, and then the old ones have ended (%#)", async fault => {
+  const { server, app, ada, connection } = await one();
+  const replay = async (refresh_token: string) => (await server.handle(new Request(server.baseUrl + "/oauth/token", { method: "POST",
+    body: new URLSearchParams({ grant_type: "refresh_token", client_id: "reslope-app", refresh_token }) }))).status;
+  later(8 * day);
+  server.fault = on("/api/v1/auth/me", fault);
+  expect(await app.keepAlive(connection.id)).toEqual({ ok: true, value: undefined });
+  server.fault = undefined;
+  later(day);
+  const { refreshToken } = (await app.connections.readTokens(connection.id))!;
+  expect(await app.keepAlive(connection.id)).toEqual({ ok: true, value: undefined });
+  expect(renewals()).toHaveLength(2);
+  later(day);
+  await app.keepAlive(connection.id);
+  expect(renewals()).toHaveLength(2);
+  expect(await app.open(connection.id)).toMatchObject({ ok: true });
+  expect(await approvals(ada)).toHaveLength(1);
+  expect(await replay(refreshToken!)).toBe(400);
 });
 
 it("renews once when a session and the weekly renewal are due together", async () => {

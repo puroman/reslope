@@ -5,9 +5,98 @@
         "operationId": "readAnonymousFeed",
         "summary": "List artifacts published with this browser's anonymous cookie",
         "responses": {
-          "200": { "description": "Owned artifacts, empty without proof." },
-          "404": { "description": "Unavailable on a server with sign-in and a public URL." }
-        }
+          "200": {
+            "description": "What this browser published, what you may do with each, and the public artifacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "permissions",
+                    "owned",
+                    "public"
+                  ],
+                  "properties": {
+                    "permissions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/ArtifactPermissions"
+                      },
+                      "description": "By slug."
+                    },
+                    "owned": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FeedSite"
+                      }
+                    },
+                    "public": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FeedSite"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server with sign-in and a public URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An app's token without the scope for this method: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "AnonymousCookie": []
+          },
+          {
+            "DevelopmentAnonymousCookie": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "description": "With a session or a token, `owned` also lists the artifacts of that account. Without proof of anything it is empty."
       }
     },
     "/api/v1/users/search": {
@@ -15,13 +104,13 @@
         "operationId": "searchWorkspacePeople",
         "summary": "Find people in a shared workspace by name or verified email prefix",
         "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
-        "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string", "minLength": 2 } }],
+        "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string", "minLength": 2 }, "description": "The start of a name or of a verified email address. Spaces around it do not count." }],
         "responses": {
-          "200": { "description": "Up to ten matching accounts." },
-          "400": { "description": "A search term of at least two characters is required." },
-          "401": { "description": "Sign in first." },
-          "403": { "description": "An app needs the permission artifacts:write." },
-          "429": { "description": "Too many searches from this account." }
+          "200": {"description": "Up to ten accounts from your workspaces. A guest finds none.", "content": {"application/json": {"schema": {"type": "object", "required": ["users"], "properties": {"users": {"type": "array", "items": {"type": "object", "required": ["id", "displayName", "email"], "properties": {"id": {"type": "string"}, "displayName": {"type": ["string", "null"]}, "email": {"type": ["string", "null"], "description": "Null unless verified."}}}}}}}}},
+          "400": {"description": "A search term of at least two characters is required.", "content": {"application/json": {"schema": {"type": "object", "required": ["error", "users"], "properties": {"error": {"type": "string"}, "users": {"type": "array", "items": {"type": "object", "required": ["id", "displayName", "email"], "properties": {"id": {"type": "string"}, "displayName": {"type": ["string", "null"]}, "email": {"type": ["string", "null"], "description": "Null unless verified."}}}, "maxItems": 0}}}}}},
+          "401": {"description": "Not signed in. Also a token or session that has ended, or another account than the request names.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
+          "403": {"description": "An app without the artifacts:write scope: `insufficient_scope`.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
+          "429": {"description": "Too many searches from this account.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}}
         }
       }
     },
@@ -29,13 +118,129 @@
       "get": {
         "operationId": "readArtifactAdminActivity",
         "summary": "Read administrator actions on an artifact without identifying the administrators",
-        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }, { "OperatorBearer": [] }],
-        "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": { "description": "Up to 200 entries, newest first, and whether the list was truncated." },
-          "403": { "description": "Permission to read the audit trail is required." },
-          "404": { "description": "Artifact not found." },
-          "429": { "description": "Too many requests." }
+          "200": {
+            "description": "Up to 200 entries, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "entries",
+                    "truncated",
+                    "limit"
+                  ],
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "action",
+                          "at",
+                          "reason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "integer"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "limit": {
+                      "const": 200
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token or session has ended, or the request names another account than the one signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission to read the audit trail is required, also without any sign-in. Also an app's token without the scope for this method: `insufficient_scope`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact, or one that you cannot open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -50,6 +255,7 @@
         ],
         "responses": {
           "200": { "description": "Server-sent hello, version and data events.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "401": { "description": "The token no longer works, or the account that the request names is signed out." },
           "403": { "description": "A fixed-version link cannot follow changes." },
           "404": { "description": "Artifact unavailable." },
           "429": { "description": "Too many requests." }
@@ -60,21 +266,175 @@
       "post": {
         "operationId": "unlockMainLink",
         "summary": "Submit the main link passcode",
-        "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": { "schema": { "type": "object", "required": ["passcode"], "properties": { "passcode": { "type": "string" } } } }
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "passcode"
+                ],
+                "properties": {
+                  "passcode": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string",
+                    "maxLength": 199,
+                    "description": "Kept in the address that you are sent back to."
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "passcode"
+                ],
+                "properties": {
+                  "passcode": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string",
+                    "maxLength": 199,
+                    "description": "Kept in the address that you are sent back to."
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "passcode"
+                ],
+                "properties": {
+                  "passcode": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string",
+                    "maxLength": 199,
+                    "description": "Kept in the address that you are sent back to."
+                  }
+                }
+              }
+            }
           }
         },
         "responses": {
-          "200": { "description": "The server issued a passcode cookie." },
-          "400": { "description": "Empty passcode." },
-          "403": { "description": "Incorrect passcode." },
-          "404": { "description": "No active passcode for this artifact." },
-          "413": { "description": "Request exceeds 4096 bytes." },
-          "429": { "description": "Too many attempts." }
-        }
+          "200": {
+            "description": "The passcode cookie is set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "url"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Proof of the passcode.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty passcode, or a body that cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Incorrect passcode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active passcode for this artifact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A body over 4096 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many guesses at this link, or from this address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "For a form: back to the artifact's page, with the cookie if the passcode was right.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Only for the right passcode.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs no sign-in and no Origin. A JSON request is answered in JSON. A form is sent back to the artifact's page with 303, where `e` in the address says what was wrong: `empty`, `wrong`, `slow` or `unavailable`."
       }
     },
     "/api/v1/notifications/{id}": {
@@ -84,9 +444,9 @@
         "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }],
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": {
-          "200": { "description": "Artifact, version, entry file, discussion and message to open." },
-          "401": { "description": "A browser session is required." },
-          "404": { "description": "Notification unavailable." }
+          "200": {"description": "Where to go.", "content": {"application/json": {"schema": {"type": "object", "required": ["slug", "title", "scope", "filePath", "packagePaths", "threadId", "messageId"], "properties": {"slug": {"type": "string"}, "title": {"type": "string"}, "scope": {"$ref": "#/components/schemas/CommentScope"}, "filePath": {"type": "string", "description": "The entry file."}, "packagePaths": {"type": "boolean"}, "threadId": {"type": "string"}, "messageId": {"type": "string"}}}}}},
+          "401": {"description": "A browser session is required. A token does not count. Also another account than the request names.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
+          "404": {"description": "No such notification, or its discussion cannot be opened now.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}}
         }
       }
     }

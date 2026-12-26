@@ -2,11 +2,12 @@ import { API_VERSION, API_VERSION_HEADER } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse, privateJson } from "@/lib/api-http";
-import { assertTokenNotEnded } from "@/lib/auth";
+import { assertPresentedBearerAlive, assertTokenNotEnded } from "@/lib/auth";
 import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
+import { presentsToken } from "@/lib/publish-token";
 import { resolveSession } from "@/lib/session";
-import { AuthError } from "@/lib/sign-in/errors";
+import { AuthError, TokenRejectedError } from "@/lib/sign-in/errors";
 import { Hono } from "hono";
 import { getPath } from "hono/utils/url";
 import { rbacQuery } from "@/lib/db";
@@ -50,7 +51,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   app.use(async (c, next) => {
     const request = c.req.raw, { headers, method } = request, account = headers.get(ACCOUNT_HEADER);
     if (account === null || !c.req.path.startsWith(basePath + "/api/v1/")) return next();
-    if (headers.has("authorization") && requestCookies(request).hasSession) {
+    if (presentsToken(request) && requestCookies(request).hasSession) {
       return misplaced(`Send a token or a session cookie with ${ACCOUNT_HEADER}, not both.`, "two_credentials");
     }
     const refusal = () => resolveSession(request, { readOnly: true }).then(() => null, error => error instanceof AuthError
@@ -69,9 +70,19 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   // What a program needs to sign in again stays open to it.
   const renewal = ["/api/v1/instance", "/api/v1/device/start", "/api/v1/device/poll"].map(path => basePath + path);
   app.use(basePath + "/api/*", async (c, next) => {
+    const request = c.req.raw;
     if (renewal.includes(c.req.path)) return next();
-    try { await assertTokenNotEnded(c.req.raw); } catch (error) { return errorResponse(error); }
-    return next();
+    try { await assertTokenNotEnded(request); } catch (error) { return errorResponse(error); }
+    await next();
+    // Without this, a token that does not work looks like a missing right or a missing artifact. An upload ticket is checked without the token.
+    const ticket = request.method === "PUT" && /\/uploads\/[^/]+\/handoff$/.test(c.req.path);
+    if ([401, 403, 404].includes(c.res.status) && request.headers.has("authorization") && !ticket) {
+      try { await assertPresentedBearerAlive(request, await resolveSession(request, { readOnly: true })); } catch (error) {
+        if (!(error instanceof TokenRejectedError)) return;
+        c.res = undefined;
+        c.res = errorResponse(error);
+      }
+    }
   });
   const mounted = new Hono().basePath(basePath || "/");
   const version = "/api/v1/uploads/:versionId";

@@ -97,7 +97,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
   useEffect(() => {
     const field = textarea.current, mounted = new AbortController();
     const typed = (event: Event) => {
-      if (event instanceof InputEvent && event.isComposing) return;
+      if (event.target !== field || event instanceof InputEvent && event.isComposing) return;
       const to = field!.selectionStart, name = typedMention(field!.value, to);
       if (!name) declined.current = -1;
       const wanted = name && name.from !== declined.current;
@@ -105,7 +105,8 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
       setPlace(wanted ? { from: name.from, to, inline: true } : null);
     };
     const { signal } = mounted;
-    for (const change of ["input", "compositionend"]) field?.addEventListener(change, typed, { signal });
+    // At the document, so after React: a redraw before it would put the old text back into the field and lose the letter.
+    for (const change of ["input", "compositionend"]) document.addEventListener(change, typed, { signal });
     // Before the form and the page hear the key: a chosen name is no line break, and Escape only closes the list.
     field?.addEventListener("keydown", event => { if (pressInText(event)) event.stopPropagation(); }, { signal });
     field?.addEventListener("blur", () => setPlace(now => now?.inline ? null : now), { signal });

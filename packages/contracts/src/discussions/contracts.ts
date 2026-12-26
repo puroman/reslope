@@ -101,7 +101,10 @@ const empty = "Comment needs text or an image";
 const hasContent = ({ body, attachmentIds }: { body: string; attachmentIds?: string[] }) => !!(body.length || attachmentIds?.length);
 export const createCommentSchema = z.strictObject({
   scope: commentScopeSchema, clientRequestId, anchor: commentAnchorSchema, ...message,
-}).refine(hasContent, empty);
+  /** Start the thread only if the page has the quote exactly once. */
+  uniqueQuote: z.literal(true).optional(),
+}).refine(hasContent, empty)
+  .refine(({ uniqueQuote, anchor }) => !uniqueQuote || anchor.kind === "html" && anchor.quote && !anchor.quote.end, "uniqueQuote needs a quote of a web page without an end");
 export const replyCommentSchema = z.strictObject({ clientRequestId, ...message }).refine(hasContent, empty);
 export const deleteCommentSchema = z.strictObject({ expectedRevision: positive(Number.MAX_SAFE_INTEGER) });
 export const resolveCommentSchema = deleteCommentSchema.extend({ status });

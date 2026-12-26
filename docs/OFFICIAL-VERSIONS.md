@@ -40,5 +40,5 @@ official version stays.
 | MCP | CLI |
 | --- | --- |
 | `official: true` on `reslope_publish` or `reslope_update` | `--official` on `reslope publish` or `reslope update` |
-| `reslope_set_official` | `reslope official set <slug> <version-id>` |
-| `reslope_clear_official` | `reslope official clear <slug>` |
+| `reslope_set_official` | `reslope versions official <slug> <version-id>` |
+| `reslope_clear_official` | `reslope versions official <slug> --clear` |

@@ -71,7 +71,7 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
 }
 
 export class ApplicationResponseError extends Error {
-  constructor(readonly statusCode: number, readonly data: { error?: string; code?: string; effect?: string; message?: string }) {
+  constructor(readonly statusCode: number, readonly data: { error?: string; code?: string; effect?: string; message?: string }, readonly retryAfter?: number) {
     super(data.error ?? data.message ?? "Operation failed");
   }
 }
@@ -116,7 +116,7 @@ export async function callApi(source: Request, op: Operation, args: Arguments = 
   if (payload instanceof FormData && body instanceof Blob) request.headers.set("content-length", String(body.size));
   const response = await handle(request, { params: Promise.resolve({ ...params, relpath: file.split("/") }) });
   const result = await response.json();
-  if (!response.ok) throw new ApplicationResponseError(response.status, result);
+  if (!response.ok) throw new ApplicationResponseError(response.status, result, Number(response.headers.get("retry-after")) || undefined);
   options?.observe?.(response);
   return result;
 }

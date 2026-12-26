@@ -29,7 +29,7 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
   }
 
   // Loading PDF.js or the file can hang without an error, so this is set before either starts. It stops nothing.
-  const explainWait = () => explain("Still loading", `Large file${received ? `: ${received} downloaded so far` : ", still loading"}. You can download the original instead of waiting.`);
+  const explainWait = () => explain("Still loading", `Large file${received ? `: ${received} downloaded so far` : ", still loading"}.${notice.querySelector("a") ? " You can download the original instead of waiting." : ""}`);
   setTimeout(() => {
     slow = !painted && !failed;
     if (slow) explainWait();

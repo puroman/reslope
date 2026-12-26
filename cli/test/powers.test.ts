@@ -224,6 +224,26 @@ it("asks about the token when a refusal has no code, and forgets one that ended 
   expect(await terminal(server).cli(...args)).toMatchObject({ code: 1, error: { code: "administrator_required" } });
 });
 
+it("keeps the powers of an account that the server does not admit, and never says to sign in again", async ({ dir, server }) => {
+  const { token } = await signIn(server), { cli, done } = terminal(server);
+  await done("login", "--allow", "admin");
+  const power = stored(dir).token, refused = { code: 3, error: { code: "token_not_admitted", message: expect.stringMatching(/does not admit the account[^]*ask an administrator of the server/) } };
+  for (const key of [token, power]) server.state.tokens.get(key)!.ended = "token_not_admitted";
+  for (const command of [["admin", "status"], ["workspace", "list"], ["whoami"], ["list"], ["info", "NotThereAtAl"], ["login", "--allow", "sign-ins"]]) {
+    const result = await cli(...command, "--json");
+    expect(result, command.join(" ")).toMatchObject(refused);
+    expect(result.error, command.join(" ")).not.toHaveProperty("next");
+    expect(result.error!.message.match(/does not admit/g), command.join(" ")).toHaveLength(1);
+    expect(result.error!.message).not.toMatch(/reslope login|does not accept/);
+  }
+  for (const key of [token, power]) delete server.state.tokens.get(key)!.ended;
+  await done("admin", "status");
+  expect(stored(dir).token).toBe(power);
+  // It would work again, so signing out does not call it ended.
+  server.state.tokens.get(token)!.ended = "token_not_admitted";
+  expect(await done("logout")).toMatchObject({ signedIn: false, endedOnServer: false });
+});
+
 it("says without a request which power is missing, and forgets one that the server ended", async ({ dir, server }) => {
   const { token, name } = await signIn(server), { cli, done } = terminal(server), next = (word: string) => `reslope --account=${name} login --allow ${word}`;
   for (const [word, ...args] of [["admin", "admin", "status"], ["workspaces", "workspace", "show", "design"], ["admin", "workspace", "disable", "design", "--yes"]])

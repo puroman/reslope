@@ -24,9 +24,11 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+| `comments-unique-quote` | With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique` |
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
+| `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
@@ -61,18 +63,28 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | Answer | What it means |
 | --- | --- |
 | `401` with `code: "session_ended"` | The request is not signed in as this account. Sign in again and repeat it. A write was refused before it began. A read may have counted as a view. |
-| `400` with `code: "two_credentials"` | The request carries an `Authorization` header and a session cookie, which can belong to different people. Send one of them. |
+| `400` with `code: "two_credentials"` | The request carries a token (`Authorization: Bearer`) and a session cookie, which can belong to different people. Send one of them. |
 | `400` with `code: "account_not_used"` | A code or ticket decides whose account this address works for, not the sign-in. Leave the header out. |
 | Any answer that repeats the header with the same id | The server checked the account before it began. |
 | Any other answer without the header | The server did not check, or the session ended while it worked. It may also be older than this feature. |
 
-- No request with the header is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
+- No request that names an account is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
 - When a write fails in any other way, its outcome is unknown, like after a lost answer. Look at what is there before you repeat it.
 - Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session. `POST /api/v1/device/start`, `POST /api/v1/device/poll` and `PUT /api/v1/uploads/<id>/handoff` refuse it with `account_not_used`.
-- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With the header, such a request gets `401`.
+- Leave it out of every request that you send without a credential, for example `GET /api/v1/instance` or `GET /api/v1/explore`. With an account id in the header, such a request gets `401`.
+- To ask as a visitor, send `Reslope-Account: visitor`. The server refuses the request with `session_ended` if somebody is signed in, with a cookie or a person's token. Servers 0.3.4 to 0.3.9 always refuse it, and older ones ignore it.
 - The header gives no access. It can only make the server refuse.
 - Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
 - Without the header nothing changes.
+
+### Too many requests
+
+A request that a limit refuses gets `429`. `Retry-After` is the number of seconds until that limit lets the next request through. Wait at least that long. Requests that share the limit, for example from the same network address, can use the place up first. Then you get another `429` with a new time.
+
+- The `429` for more than 40 images that wait for their comment has no `Retry-After`, because waiting alone does not help.
+- A tool of `/mcp` that reaches the limit of the data or another address reports it as the tool's error, without a time.
+- The passcode form and the consent page in the browser say it on the page.
+- Servers up to 0.3.9 send `Retry-After` only for connector runs. Wait a minute there.
 
 ## Public addresses
 
@@ -96,6 +108,8 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - **What each one opens** is listed [below](#give-a-token-extra-powers). Everything else works as with an ordinary token.
 - The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` one of the server, and `artifacts` either of them. A server without the feature `workspace-admin-sharing` wants an administrator of the server for `artifacts` too.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
+- A personal or app token that was revoked or that the server does not know gets `401` with `token_revoked` or `token_unknown`, or `session_ended` if it also names an account, wherever the request would otherwise be refused or the artifact not found. Public pages can still be read with it. Servers up to 0.3.9 often answer `403` or `404` instead.
+- If the token is good, but the server's sign-in rules do not admit its account, the code is `token_not_admitted`, or `session_ended` if the request also names an account. The text of the first says who is admitted. A new token does not help. `/mcp` gives `token_not_admitted` and the same text. Servers up to 0.3.9 answer `token_unknown`, and `invalid_token` at `/mcp`.
 - The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
 
 ### Artifacts
@@ -124,6 +138,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
+
+The addresses with `<slug>` answer the same for an artifact you cannot open as for one that does not exist, usually `404`. This includes its comments. If you can
+open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some changes to an artifact you cannot open with `403`.
 
 ### Find and organise
 
@@ -155,7 +172,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
-| `POST /api/v1/uploads/<versionId>/commit` | Publish it |
+| `POST /api/v1/uploads/<versionId>/commit` | Publish it. A new artifact goes to the workspace the upload was opened for: naming another one in `X-Artifact-Tenant` answers `400`, and the upload stays open |
 | `POST /api/v1/uploads/<versionId>/retry` | Try a failed archive again |
 | `POST, PUT /api/v1/uploads/<versionId>/handoff` | Get a one-time ticket; send an archive with it |
 
@@ -354,7 +371,7 @@ These three answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownA
 **Act on any artifact, with a reason.** This is for the addresses in the next three parts.
 
 - **Reason:** required in the header `X-Management-Reason`, up to 500 characters. With `X-Management-Reason-Encoding: percent` the server decodes it, which you need for anything but plain ASCII. Without a usable reason you get `400` with the code `reason_required`.
-- **Log:** `site.download`, `site.versions_view`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
+- **Log:** `site.download`, `site.versions_view`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was. `site.download` is also there if an administrator of the server uses the browser to download or copy an artifact that nothing else lets them read, and with a reason for any artifact they do not own. Without a reason of theirs it says how the artifact was open, such as `private` or `taken down`. Servers up to 0.3.9 do not record that.
 - **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused. With that scope an administrator of a workspace may also see and change who can open the artifacts in it, but not download them or list their versions.
 - **Not found:** `404` if the artifact does not exist or is deleted, or if its workspace is disabled. An administrator of a workspace gets the same answer for an artifact in another one.
 
@@ -377,10 +394,10 @@ While an artifact is taken down, only the operator token can change who can open
 | Answer | Meaning |
 | --- | --- |
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
-| `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
+| `401` | You don't administer this server, or a change with a web session came without the right `Origin`. For a personal or app token that no longer works, `code` says why |
 | `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download`, `versions` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
-| `429` | Too many requests, except when setting the default workspace or checking a workspace slug |
+| `429` | Too many requests, except when setting the default workspace or checking a workspace slug. `Retry-After` says [how long to wait](#too-many-requests) |
 
 Every error has `error`, a sentence for people.
 
@@ -547,6 +564,8 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
 
 `uses` names the [capabilities](ARTIFACT-RUNTIME.md#ask-for-a-capability) that the version declares: `db`, `user`, `comments`, `downloads`, `artifact` (also for `self`) and `connectors`, or `[]` for none. They need the reader around the page, so they do not work at this address. If there is a name your app cannot handle, or does not know, open the artifact in the browser. You get names only, never rules, scopes or connectors. A server before 0.3.9 leaves the field out.
 
+A document, such as a PDF or slides, comes as a page that fills the web view: no toolbar, no download links, and light or dark as the phone is. If the server could not turn the file into pages, its page only downloads the file. `uses` then has `downloads`, so the browser opens it.
+
 Check that `url` is on the server you asked, as `previewAddress` in `packages/client` does, and load it in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
 
 **The address is a secret, like a link.** Anyone who has it can open that version until it ends. Keep it out of logs, crash reports, analytics and share sheets. To share an artifact, use its normal link.
@@ -559,6 +578,20 @@ base.href = base.href.replace(oldUrl, newUrl);
 ```
 
 Files that a script or stylesheet loads relative to its own address still use the old one. If they fail after the old address ends, load the new `url`.
+
+**In a frame on your own page** (servers with the feature `preview-frame`). Your app can put its own page around the artifact, for example to answer its calls for shared data. Give that page the server's public origin as its address, and frame the `url` with `sandbox="allow-scripts allow-forms allow-modals"`. The artifact then takes two messages from your page, and only from there:
+
+| Message | What the artifact does |
+| --- | --- |
+| `{ type: "artifact:top-space", inside: 59, above: 0 }` | Leaves `inside` pixels free at its top, also when it jumps to a place in the page. `above` is what your page keeps free above the frame. Both are numbers from 0 to 200 |
+| `{ type: "artifact:preview-address", url: "https://…" }` | Puts the renewed address into its `<base>`, if server, mount path and artifact are the same as now. Nothing reloads |
+
+- **The clock.** Send `top-space` whenever the artifact sends `__artifactCanvas`, which it does as soon as it starts, and again when the height changes. On an iPhone `env(safe-area-inset-top)` can still be 0 when your page starts, and it changes when the phone is turned.
+- **Two layouts.** Once loaded, the artifact answers `{ type: "artifact:top-stays", stays: true }` if the space would not scroll away: the page is no longer than the screen, places everything itself, or keeps something at its top edge, such as a menu or an open dialog. Then start the frame below the clock and send the height as `above`, with `inside: 0`. It answers again if that changes, for example when the page grows, but takes a `true` back only once. A sticky menu shows only after some scrolling.
+- **Only a hint.** The artifact's own code can send the same answer. Choose between the two layouts with it, and take nothing else from it.
+- **The address.** The artifact cannot see which version an address opens. Compare `versionId` before you send one, and stop at `expiresAt` or a 404. A page that changed its `<base>` keeps its own.
+
+If the artifact opens another of its pages, that page starts from the beginning: send it the space again, and the renewed address if the old one was replaced since.
 
 **When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
 
@@ -1023,7 +1056,7 @@ A stale `expectedRevision` or `expectedFollow` gives 409. Read again before retr
 
 Use `POST` and `DELETE shares/<shareId>/grants` with `site.sharing.manage`. Invitations give access through a live `people` link. Repeating an invitation to the same account or pending address leaves it in place.
 
-Send `{"userId":"…"}` or `{"email":"reader@example.org"}` in the `POST` body. An id wins if you give both. An unknown id gives 404 with `user_not_found`. Use a valid email of at most 254 characters. The server trims it and matches without regard to case.
+Send `{"userId":"…"}` or `{"email":"reader@example.org"}` in the `POST` body. An id wins if you give both. An unknown id gives 404 with `user_not_found`. A revoked link gives 409 with `share_revoked`; servers up to 0.3.9 answer 200, although the invitation opens nothing. Use a valid email of at most 254 characters. The server trims it and matches without regard to case.
 
 | Field | Type | What it says |
 | --- | --- | --- |

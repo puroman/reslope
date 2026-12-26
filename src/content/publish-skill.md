@@ -123,6 +123,7 @@ Personal publications belong to that account immediately and need no management 
 | Response | Next action |
 | --- | --- |
 | 401 `token_unknown` | This server doesn't recognize the token. It may belong to a different installation. Do NOT delete or overwrite the other server's token. Connect to this base and save separately. |
+| 401 `token_not_admitted` | The token is good, but this server doesn't admit its account. Do NOT request another token: it would not help. Tell the user what the error text says. |
 | 401 `token_revoked` | Reconnect here. The token may have been revoked or the account disabled. |
 | No personal credential | For native MCP use its OAuth flow. For direct HTTP use the device flow below. With `oidcEnabled:false` explain that sign-in needs operator setup or an existing credential. Offer a browser upload if allowed. |
 | Forbidden, network or server failure | Diagnose the cause before requesting another login. |
@@ -161,7 +162,7 @@ new grant. Neither outcome authorizes anonymous publication or wider sharing.
 | What have I published? | `reslope_find` without keywords | `reslope find` | `/api/v1/me/artifacts` |
 | What's public? | `reslope_find {scope:"public"}` | `reslope find --public` | `/api/v1/artifacts`, even with a token |
 | Where did we discuss this? | `reslope_find` with `query` and/or tags | `reslope find <words…> [-t <tag>…]` | `/api/v1/search?q=…&tag=…` |
-| What's in this artifact? | `reslope_get_artifact`, `reslope_read` | `reslope info <slug>`, `reslope ls <slug>`, `reslope read <slug>` | `/api/v1/artifacts/<slug>`, then `/text` under it |
+| What's in this artifact? | `reslope_get_artifact`, `reslope_read` | `reslope info <slug>`, `reslope outline <slug>`, `reslope read <slug>` | `/api/v1/artifacts/<slug>`, then `/text` under it |
 
 Separate `owned` from `collaborating`. An empty personal page is a valid result. On failure, check the current
 connection, explain the problem and label any fallback public catalog explicitly. Public and personal listing
@@ -520,7 +521,7 @@ and `passcode`. Say which applies. A guest's artifact stays private. Guests can 
 email recipients.
 
 Only sharing managers can change main access. Use `reslope_get_visibility` and `reslope_set_visibility`, CLI
-`reslope visibility <slug> [private|team|unlisted|public]`, or GET and PUT on the sharing endpoint. MCP publish
+`reslope access <slug> [private|team|unlisted|public]`, or GET and PUT on the sharing endpoint. MCP publish
 and update can take `visibility` directly. Check package results after processing. A failed access-only update
 is a tool error. If content saved, keep that artifact and retry only access.
 
@@ -560,7 +561,7 @@ Never send a reader an internal `/api/preview/` resource.
 ### Make the feed useful
 
 Pick a precise title and a one-line description (up to 200 characters). Set `description` at publish/update, use
-`reslope description <slug> <text>` or `--clear`, pass `--description` with CLI publish/update, or PUT
+`reslope set <slug> --description <text>` (`""` clears it), pass `--description` with CLI publish/update, or PUT
 `{"description":"…"}` to `/api/v1/artifacts/<slug>/description` (empty clears it). Description and preview changes
 create no content version.
 
@@ -696,8 +697,8 @@ shares retain their original scope.
 - Inspect GET `/api/v1/artifacts/<slug>/official` for accessible versions and revision. PUT
   `{"versionId":"ver_…","expectedRevision":0}` or DELETE with an optional `{"expectedRevision":1}`. Use the
   actual revision and reconcile a stale 409.
-- Use `reslope_set_official` or `reslope_clear_official`, CLI `reslope official set <slug> <versionId>` or
-  `reslope official clear <slug>`.
+- Use `reslope_set_official` or `reslope_clear_official`, CLI `reslope versions official <slug> <versionId>` or
+  `reslope versions official <slug> --clear`.
 - Link to `/s/<slug>?version=<id>`. Site, text and export also take `version=<id>` subject to access.
 
 ## Work through feedback
@@ -828,9 +829,7 @@ and Range requests still retrieve the PDF. Package downloads are whole-version o
 ### Declare capabilities per version
 
 Pass `capabilities` as an object in HTTP JSON, as a single JSON string field in multipart, or as an MCP publish,
-update or edit argument. The checkout CLI accepts `--capabilities <file>`. Release 0.6.2 lacks the declaration
-update and connector commands. Use HTTP, MCP or run `bun install --cwd cli && bun run --cwd cli build` followed
-by `bun cli/bin/reslope.js`.
+update or edit argument. The CLI takes `--capabilities <file>` with publish, update and edit.
 
 For a folder, prefer an optional root `reslope.json`, so that a download keeps working elsewhere:
 `{"name":"Team board","icon":"img/icon.svg","capabilities":{"db":{}},"hosts":["api.example.com"]}`. All fields are
@@ -1258,5 +1257,5 @@ and parsing.
 | 403 | Check the creating cookie, current role, exact link and ownership. For `quota_exceeded` report `details.kind` (`sites` or `bytes`), `limit`, `used` and `requested`. Offer a new version where appropriate or ask which unneeded works to remove. Never delete without permission. |
 | 409 | Identify the conflicting operation, version, revision or transfer. Reconcile changed inputs before retrying. |
 | 413 | The inline cap checks both Content-Length and bytes read. Look for the explicit no-effect response before changing transfer methods. Investigate intermediary errors and operation status. |
-| 429 | Back off. General creation, editing and forking share a per-IP allowance, normally 20 burst and 30 per minute. Clients on one exit IP compete. Allow for missing `Retry-After`. |
+| 429 | Back off. General creation, editing and forking share a per-IP allowance, normally 20 burst and 30 per minute. Clients on one exit IP compete. Wait the seconds in `Retry-After`, or a minute if it is missing. |
 | 5xx | Check saved state before one safe retry. On repeated failure report status and the relevant response with credentials removed. |

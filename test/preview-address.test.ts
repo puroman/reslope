@@ -5,6 +5,7 @@ import { insertPublishToken } from "@/lib/db-accounts";
 import { sha256hex } from "@/lib/crypto";
 import { __setAnalyticsSinkForTests } from "@/lib/product-analytics";
 import type { PreviewAddress } from "@reslope/contracts/browser";
+import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
 import { routes } from "../apps/api/src/http/listener";
 import { createArtifactClient } from "../packages/client/src/index";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
@@ -201,6 +202,17 @@ describe("what an address opens", () => {
     expect(await page.text()).toContain(binding);
   });
 
+  it("lets an app's own page speak to the artifact, and leaves the page for everybody else as it was", async () => {
+    const owner = await member(), { slug } = await publish(owner), first = await address(slug, owner.headers), names = Object.values(FRAME_MESSAGES);
+    const [renewed, page] = [(await address(slug, owner.headers, "?binding=" + first.binding)).url, async (url: string, headers: Headers = {}) => (await send(url, { headers })).text()];
+    for (const url of [first.url, first.url + "notes/more.html", renewed]) for (const name of names) expect(await page(url), url).toContain(name);
+    const reader = await page(`/api/preview/${slug}/`, owner.headers), key = /<base href="([^"]+)">/.exec(reader)![1];
+    for (const html of [reader, await page(key), await page(key + "notes/more.html"), await page(`/api/preview/${slug}/?__artifact_thumb=1`, owner.headers)]) {
+      expect(html).toContain("<base href=");
+      for (const name of names) expect(html).not.toContain(name);
+    }
+  });
+
   it("keeps the mount path", async () => {
     moveTo("https://studio.example.org/team");
     const owner = await member("https://studio.example.org/team"), { slug } = await publish(owner);
@@ -208,6 +220,33 @@ describe("what an address opens", () => {
     expect(url).toMatch(new RegExp(`^https://studio\\.example\\.org/team/api/preview/${slug}~v3\\.[\\w-]+/$`));
     expect(await (await send(url)).text()).toContain(`<base href="${new URL(url).pathname}">`);
     expect(await open(url, "a.png")).toBe(200);
+  });
+});
+
+describe("a document", () => {
+  const pdf = "%PDF-1.7\nSurvey", file = async (owner: Member, path: string, filename: string, content: string) =>
+    (await (await call(owner, "POST", path, { mode: "file", filename, base64: btoa(content) })).json()) as { slug: string; versionId: string };
+  const text = async (url: string, headers: Headers = {}) => (await send(url, { headers })).text();
+  const toolbar = /\.bar { display: none; }/, download = "Download the original to view it";
+
+  it("can only be downloaded if it has no viewer, also as an older version", async () => {
+    const owner = await member(), { slug, versionId } = await file(owner, "/api/v1/artifacts", "Plan.docx", "PK\x03\x04 plan");
+    expect((await address(slug, owner.headers)).uses).toEqual(["downloads"]);
+    await file(owner, `/api/v1/artifacts/${slug}/versions`, "Plan.pdf", pdf);
+    expect((await address(slug, owner.headers)).uses).toEqual([]);
+    expect((await address(slug, owner.headers, "?v=" + versionId)).uses).toEqual(["downloads"]);
+  });
+
+  it("has no toolbar and no download at this address, also after a renewal and behind a link, and keeps both in the reader", async () => {
+    const owner = await member(), { slug } = await file(owner, "/api/v1/artifacts", "Plan.pdf", pdf), first = await address(slug, owner.headers);
+    const site = await (await call(owner, "POST", "/api/v1/artifacts", { title: "Links", mode: "folder", files: [
+      { path: "index.html", content: '<!doctype html><html><head></head><body><a href="plan.pdf">Plan</a></body></html>' }, { path: "plan.pdf", content: pdf }] })).json();
+    const urls = [first.url, (await address(slug, owner.headers, "?binding=" + first.binding)).url, (await address(site.slug, owner.headers)).url + "plan.pdf"];
+    for (const [url, web] of [[urls[0], `/api/preview/${slug}/`], [urls[1], `/api/preview/${slug}/`], [urls[2], `/api/preview/${site.slug}/plan.pdf`]]) {
+      const [app, reader] = [await text(url, { "sec-fetch-dest": "document" }), await text(web, { ...owner.headers, "sec-fetch-dest": "document" })];
+      expect([toolbar.test(app), app.includes(download)], url).toEqual([true, false]);
+      expect([toolbar.test(reader), reader.includes(download)], web).toEqual([false, true]);
+    }
   });
 });
 
