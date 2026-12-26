@@ -437,7 +437,7 @@ const screens = {
   add: addScreen,
   "sign-in": signInScreen,
   // Nothing to press. It appears only when the page takes a while.
-  loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
+  loading: () => h("main", { class: "center" }, h("div", { class: "wait", role: "status" }, h("span", { class: "said" }, t("Loading…")), ...[1, 2, 3].map(() => h("div", {}, h("i"), h("i"))))),
   ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, current()?.here ? t("This can happen when the computer runs out of memory. Your library isn’t affected.") : t("This can happen when the computer runs out of memory. The server isn’t affected.")),
     h("div", { class: "acts" }, retryButton(t("Reload page")))),
   down: () => card(...state.status ? [glyph("circle-alert", "warn"), h("h1", {}, errorTitle(current()?.address ?? "", state.status)), h("p", {}, errorText)]
