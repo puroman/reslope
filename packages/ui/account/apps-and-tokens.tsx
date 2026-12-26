@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { formatDate } from "@reslope/contracts/i18n";
-import { Banner, Button, SettingsItem, SettingsItemSkeleton, SettingsRows, useConfirm } from "../design";
+import { Banner, Button, Field, Segmented, SettingsItem, SettingsItemSkeleton, SettingsRows, useConfirm } from "../design";
 import CommandBlock from "../guide/command-block";
 import { PageSection } from "../page-section";
 import { answerInTime } from "../reader/site-data";
@@ -10,7 +10,9 @@ import { unanswered } from "../sharing/sharing-request";
 import { useAccountLookup } from "./account-lookup";
 import { power } from "./token-powers";
 
-type Token = { id: string; name: string; createdAt: number; lastUsedAt: number | null; scopes?: string[]; expiresAt?: number | null };
+/** What a token may do with the artifacts of its person: everything they may, or only read. */
+type Access = "full" | "read";
+type Token = { id: string; name: string; createdAt: number; lastUsedAt: number | null; access: Access; scopes?: string[]; expiresAt?: number | null };
 type App = { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null };
 /** `about` says what it is and since when, `powers` what it may do. */
 type Entry = { path: string; name: string; title: string; about: string; powers: string; ends?: number | null; lastUsedAt: number | null };
@@ -31,6 +33,14 @@ export function useAppsAndTokens(accountId: string | undefined) {
   }, [json]));
 }
 
+function AccessChoice({ onChoose }: { onChoose: (access: Access) => void }) {
+  const { t } = useUi(), [access, setAccess] = useState<Access>("full");
+  return <Field id="token-access" hint={access === "read" ? t("Reads the artifacts that you can read, and changes nothing.") : t("Reads, changes, shares and deletes artifacts as you.")}>
+    <Segmented aria-label={t("Access of the token")} aria-describedby="token-access-hint" value={access} options={[{ value: "full", label: t("Full access") }, { value: "read", label: t("Read only") }]}
+      onValueChange={next => { setAccess(next as Access); onChoose(next as Access); }} />
+  </Field>;
+}
+
 /** Everything that can act as this person: connected apps, then personal tokens. */
 export default function AppsAndTokens({ access, opened }: { access: ReturnType<typeof useAppsAndTokens>; opened?: boolean }) {
   const { t, json, locale } = useUi();
@@ -48,9 +58,9 @@ export default function AppsAndTokens({ access, opened }: { access: ReturnType<t
       path: "connections/" + encodeURIComponent(id), name: clientName, title: clientHost ? clientName + " · " + clientHost : clientName, lastUsedAt,
       about: t("App, connected {date}", { date: date(connectedAt) }), powers: reach(scope),
     })),
-    ...access.value.tokens.map(({ id, name, createdAt, lastUsedAt, scopes = [], expiresAt }) => ({
+    ...access.value.tokens.map(({ id, name, createdAt, lastUsedAt, access, scopes = [], expiresAt }) => ({
       path: "tokens/" + encodeURIComponent(id), name, title: name, lastUsedAt, ends: expiresAt,
-      about: t("Token, created {date}", { date: date(createdAt) }), powers: scopes.map(scope => power(scope, t)?.title ?? scope).join(", "),
+      about: t("Token, created {date}", { date: date(createdAt) }), powers: [access === "read" && t("Read only"), ...scopes.map(scope => power(scope, t)?.title ?? scope)].filter(Boolean).join(", "),
     })),
   ] : [];
 
@@ -68,10 +78,20 @@ export default function AppsAndTokens({ access, opened }: { access: ReturnType<t
     await change(() => json("/api/v1/me/" + path, { method: "DELETE", signal: answerInTime() }), t("Could not revoke “{name}”. Try again.", { name }), t("If “{name}” is still in the list, revoke it again.", { name }));
   }
   async function create() {
-    const name = (await prompt({ title: t("New token"), label: t("Name"), required: true, maxLength: 80, confirmLabel: t("Create") }))?.trim();
+    let access: Access = "full";
+    const name = (await prompt({ title: t("New token"), label: t("Name"), required: true, maxLength: 80, confirmLabel: t("Create"),
+      choice: <AccessChoice onChoose={chosen => { access = chosen; }} /> }))?.trim();
     if (!name) return;
-    await change(async () => setSecret({ name, ...await json<{ id: string; token: string }>("/api/v1/me/tokens", { method: "POST", body: { name }, signal: answerInTime() }) }),
-      t("Could not create the token. Try again."), t("The token may have been created. Revoke it if you can’t copy it."));
+    const failure = t("Could not create the token. Try again.");
+    await change(async () => {
+      const made = await json<{ id: string; token: string; access?: Access }>("/api/v1/me/tokens", { method: "POST", body: { name, access }, signal: answerInTime() });
+      // An older server, after a step back, ignores the choice and gives full access. Nobody gets such a token as one that only reads.
+      if (access === "read" && made.access !== "read") {
+        await json("/api/v1/me/tokens/" + encodeURIComponent(made.id), { method: "DELETE", signal: answerInTime() });
+        return setError(failure);
+      }
+      setSecret({ name, id: made.id, token: made.token });
+    }, failure, t("The token may have been created. Revoke it if you can’t copy it."));
   }
 
   if (!known && !secret && !error) return null;

@@ -568,16 +568,20 @@ async function framed() {
   uses.v3 = ["db"];
   await draw();
   await act(async () => webView.told.onLoad!({} as never));
-  let nonce = "", id = 0;
+  let nonce = "", id = 0, save = 0;
   const heard = () => { let last; new Function("artifactPage", webView.scripts.at(-1)!)((said: unknown) => { last = said; }); return last! as { id?: number; status?: number; start: { nonce: string } }; };
   ({ nonce } = heard().start);
   const says = (message: object) => act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++id, ...message }) } } as never); await settled(); });
   await says({ op: "shown" });
   await act(settled);
   return async (message: object) => {
-    await touch();
-    await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
-    await says(message);
+    // The parts of a file come by themselves.
+    if (!("data" in message)) {
+      await touch();
+      await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
+    }
+    await says({ ...message, ..."data" in message && { save } });
+    if ("name" in message) save = id;
     const said = heard();
     return said.id === id ? said.status : undefined;
   };
@@ -611,6 +615,43 @@ describe("a file that an artifact saves", () => {
     assert.ok(question());
     assert.equal(await wants(compose), undefined);
     assert.ok(!document.querySelector("[role=dialog]"));
+  });
+
+  it("does not open the system's sheet over what the person has opened since, and says that nothing was saved", async () => {
+    versions = [version(4, { current: true }), version(3, { official: true })];
+    discussion = sampleComments();
+    let kept: number, dropped: number;
+    world = { openLink: async () => {}, beginSave: () => ({ add() {}, keep: async () => { kept++; return true; }, drop() { dropped++; } }) };
+    const wants = await framed(), begin = async () => { await wants({ ...file, size: 3 }); await press("Save"); }, end = () => wants({ op: "part", at: 0, data: "YWJj" });
+    const controls = async (name: string) => { await press("Show controls, 2 unread"); await press(name); }, said = () => document.querySelector("main")!.textContent!.includes("The file wasn’t saved");
+    const screen = (state: string) => Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    /** What the person opens between their yes and the end of the file. The app does not hear when the system's sheet and browser are closed. */
+    for (const [opens, closes] of [
+      [() => press("Official · v3. Versions"), () => press("Close")], [() => controls("Comments, 2 unread"), () => press("Close")], [() => press("Show controls, 2 unread"), touch],
+      [() => controls("Share")], [() => wants({ op: "link", address: "https://news.example.test/" })], [async () => { screen("hidden"); }],
+    ] as const) {
+      [kept, dropped] = [0, 0];
+      await begin();
+      await opens();
+      assert.deepEqual([await end(), kept, dropped], [undefined, 0, 1]);
+      screen("visible");
+      // The message waits until the person can see it.
+      if (closes) assert.ok(!said());
+      await closes?.();
+      assert.ok(said());
+      await begin();
+      assert.deepEqual([await end(), kept, dropped], [200, 1, 1]);
+    }
+  });
+
+  it("lets nothing of the page open while it is under way", async () => {
+    discussion = sampleComments();
+    const wants = await framed(), compose = { op: "compose", file: "index.html" };
+    await wants({ ...file, size: 3 });
+    await press("Save");
+    assert.equal(await wants(compose), undefined);
+    assert.equal(await wants({ op: "part", at: 0, data: "YWJj" }), 200);
+    assert.equal(await wants(compose), 200);
   });
 
   it("goes with its page, and says so if the phone has no room", async () => {

@@ -2079,6 +2079,76 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await done({ token: "not-a-token" }, "server", "info", "--check")).toMatchObject({ version: release, features: expect.arrayContaining(["exact-account"]), checks: { up: { result: "ok" }, ready: { result: "ok" } } });
   });
 
+  it("a token that only reads", async () => {
+    const readerOf = async (account: FeedAccount): Promise<Caller> => {
+      const made = await fetch(server!.base + "/api/v1/me/tokens", { method: "POST", headers: { ...await cookie(account), "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ name: "Reader", access: "read" }) });
+      expect(made.status).toBe(201);
+      return made.json();
+    };
+    const reader = await readerOf("owner"), slug = await publish(), before = await done("owner", "info", slug);
+    expect(await done("owner", "whoami")).toMatchObject({ access: "full" });
+    expect(await done(reader, "whoami")).toMatchObject({ email: "owner@team.example.test", tokenStatus: "ok", access: "read", powers: null });
+    for (const args of [["find"], ["read", slug], ["info", slug, "--shares"], ["access", slug], ["comments", "list", slug], ["folders", "list"], ["notifications", "list"], ["workspace", "list"], ["export", slug, "-o", join(dir, "read.zip")]]) await done(reader, ...args);
+
+    // Every command that changes something, on things where it would.
+    const other = await publish(), mine = (...args: string[]) => done("owner", ...args), member = "member@team.example.test", version = before.currentVersionId;
+    const json = (name: string, value: unknown) => { writeFileSync(join(dir, name), JSON.stringify(value)); return join(dir, name); };
+    await mine("access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    const { threadId: thread, messageId: message } = await mine("comments", "add", slug, "Hi"), closed = (await mine("comments", "add", slug, "Done")).threadId, theirs = (await done("team", "comments", "add", slug, "Mine")).threadId;
+    await mine("comments", "resolve", slug, closed);
+    await done("team", "comments", "reply", slug, thread, "News");
+    const { folder: { id: folder } } = await mine("folders", "create", "Kept"), { share: { id: link } } = await mine("access", "links", "create", slug), { id: upload, send } = await mine("uploads", "handoff", "kept.zip");
+    expect((await fetch(`${server!.base}/api/v1/uploads/${upload}/handoff`, { method: "PUT", headers: { "x-upload-ticket": /aup_[\w-]+/.exec(send)![0] }, body: zipSync({ "index.html": Buffer.from("<!doctype html><title>Tide</title>") }) as BodyInit })).status).toBeLessThan(300);
+    writeFileSync(join(dir, "cut.zip"), "not an archive");
+    await reslope("owner", "publish", join(dir, "cut.zip"), "--operation-key", "cut tide");
+    const { upload: { id: failed } } = (await mine("uploads", "operation", "cut tide")).publications[0];
+    await database!.pool.query("UPDATE package_jobs SET retryable=1 WHERE version_id=$1", [failed]);
+    await mine("folders", "share", folder, "--audience", "login", "--yes");
+    await mine("access", "grant", slug, "--to", member, "--role", "viewer", "--yes");
+    await mine("pins", "add", other);
+    await mine("like", other);
+    await mine("defaults", "set", "--audience", "login", "--yes");
+    const { slug: live } = await mine("publish", page, "--title", "Tide " + ++published, "--capabilities", json("reads.json", { db: {}, connectors: { prices: { type: "http", host: "api.example.com", every: "1h", auth: { header: "X-Api-Key" }, requests: { all: { get: "/v1/prices", keep: ["rows"], into: "live/prices" } } } } }));
+    await mine("data", "set", live, "a/1", "{}");
+    const { generation } = await mine("data", "snapshots", live), copy = join(dir, "pulled");
+    await done(reader, "pull", slug, copy);
+    writeFileSync(join(copy, "index.html"), "<!doctype html><title>Tide</title><p>Changed</p>");
+    const state = async () => ({ info: await mine("info", slug, "--shares"), live: await mine("data", "ls", live), access: await mine("access", "people", slug), threads: await mine("comments", "list", slug), folders: await mine("folders", "list"), find: await mine("find"), uploads: await mine("uploads", "list"), defaults: await mine("defaults", "show"), pins: await mine("pins", "list"), news: await mine("notifications", "list") });
+    const was = await state(), rows = json("rows.json", [{ id: "2", n: 1 }]);
+    const refused: Record<string, string[][]> = {
+      publish: [[page]], update: [[slug, page, "--expected-version", version]], fork: [[slug]], delete: [[slug], [slug, other, "--yes"]], transfer: [[slug, "--to", member, "--yes"]],
+      edit: [[slug, "index.html", "--old", "Tide", "--new", "X", "--expected-version", version], [slug, page, "--file", "index.html", "--expected-version", version]],
+      set: [[slug, "--title", "X"], [slug, "--folder", "none"]], tags: [[slug, "email"]], preview: [[slug, "--auto"]], "lifecycle set": [[slug, "retired"]], "versions restore": [[slug, version]], "versions official": [[slug, version]],
+      access: [[slug, "public"]], "access set": [[slug, "--audience", "login", "--yes"], [slug, "--audience", "team", "--yes"], [slug, other, "--audience", "login", "--yes"]], "access follow": [[slug, "--yes"]], "access stop": [[slug, "--yes"]], "access passcode": [[slug, "--reset", "--yes", "--show-passcode"]],
+      "access grant": [[slug, "--to", member, "--role", "editor", "--yes"]], "access revoke": [[slug, "--from", member, "--yes"]],
+      "access links create": [[slug]], "access links update": [[slug, link, "--label", "X"]], "access links revoke": [[slug, link]],
+      "folders create": [["New"]], "folders rename": [[folder, "X"]], "folders delete": [[folder, "--yes"]], "folders import": [[json("folders.json", { v: 1, folders: [{ id: "new", name: "New" }], assign: { [slug]: "new" } })]], "folders share": [[folder, "--audience", "public", "--yes"]], "folders unshare": [[folder, "--yes"]],
+      "defaults set": [["--audience", "team", "--yes"]], "defaults clear": [["--yes"]], "pins add": [[slug]], "pins remove": [[other]], like: [[slug]], unlike: [[other]],
+      "comments add": [[slug, "Hi"], [slug, "Hi", "--share-id", link]], "comments reply": [[slug, thread, "Hi"]], "comments edit": [[slug, thread, message, "X"]], "comments delete": [[slug, thread, message, "--yes"]], "comments react": [[slug, thread, message, "\u2764"]],
+      "comments resolve": [[slug, thread], [slug, thread, theirs]], "comments reopen": [[slug, closed]], "comments result": [[slug, thread, "--version-id", version]], "comments policy": [[slug, "off"]],
+      "comments mark-read": [[slug]], "comments follow": [[slug, theirs]], "comments unfollow": [[slug, thread]], "notifications mark-read": [["--all"]],
+      "data set": [[live, "a/2", "{}"]], "data update": [[live, "a/1", '{"n":1}']], "data delete": [[live, "a/1", "--yes"]], "data import": [[live, "a", rows, "--id-field", "id"]], "data restore": [[live, String(generation), "--if-generation", String(generation)]],
+      "data acquire": [[live, "a/1", "{}"]], "data batch": [[live, json("batch.json", [{ action: "set", path: "a/2", data: {} }]), "--yes"]], "connectors run": [[live, "prices"]], "connectors disconnect": [[live, "prices", "--yes"]],
+      "uploads handoff": [["x.zip"]], "uploads retry": [[failed]], "uploads cancel": [[upload, "--yes"]], "uploads publish": [[upload]], push: [[copy]], "tokens revoke": [["x", "--yes"]], "apps disconnect": [["x", "--yes"]],
+    };
+    const wrong: string[] = [];
+    for (const [command, calls] of Object.entries(refused)) for (const args of calls) {
+      const { code, value, err } = await reslope(reader, ...command.split(" "), ...args);
+      // Two print a report also when nothing was done.
+      if (code !== 3 || value !== undefined && value.changed !== false && value.written !== 0 || !err.includes("insufficient_scope")) wrong.push(`${command} ${args.join(" ")}: ${code} ${err || JSON.stringify(value)}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(await state()).toEqual(was);
+    // Whoever may not see who can open it, may not with any token.
+    const seen = await reslope("team", "access", slug);
+    expect(seen).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining('"forbidden"') });
+    expect(await reslope(await readerOf("team"), "access", slug)).toEqual(seen);
+    await mine("defaults", "clear", "--yes");
+    // The rest changes only what is kept here, needs a power that such a token cannot have, or adds work that was published without an account.
+    const all = (await done(reader, "help")).commands.filter((row: { changes: boolean }) => row.changes).map((row: { command: string }) => row.command);
+    expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup) /.test(name))).toEqual(["login", "logout", "pull", "tokens create", "claim", "mcp"]);
+  }, 60_000);
+
   it("tokens, apps, a connector key and notifications, with the power sign-ins", async () => {
     const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");
     /** With the token of the file, as another program. */
@@ -2097,7 +2167,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       await ok("login", "--allow", "sign-ins");
       const { tokens } = await ok("tokens", "list"), used = (where: string) => tokens.find((row: { usedHere: string | null }) => row.usedHere === where);
       expect(tokens).toHaveLength(3);
-      expect(tokens).toContainEqual(expect.objectContaining({ id: created.id, name: "Nightly backup", powers: [], expiresAt: null, lastUsedAt: expect.any(Number), usedHere: null }));
+      expect(tokens).toContainEqual(expect.objectContaining({ id: created.id, name: "Nightly backup", access: "full", powers: [], expiresAt: null, lastUsedAt: expect.any(Number), usedHere: null }));
       expect(used("extra-powers")).toMatchObject({ powers: ["sign-ins"], expiresAt: expect.any(Number) });
       expect(await cli("tokens", "revoke", used("sign-in").id, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("logout") });
       expect(await program("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
