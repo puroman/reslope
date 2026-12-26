@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { revokePublishToken } from "@/lib/db-accounts";
 import { OAUTH_ACCESS_TOKEN_PREFIX } from "@/lib/publish-token";
 import { bearer, member } from "./fixtures/agent-account";
+import { appToken } from "./fixtures/openapi-call";
 import { fill, library, send, table, token, type Headers } from "./fixtures/scoped-tokens";
 
 /** These do not look at the token: signing in again, and an upload by its ticket. */
@@ -31,4 +32,27 @@ it("changes nothing for requests that need no token, or have none", async () => 
   expect((await send("GET", address, dead)).status).toBe(200);
   expect((await send("PUT", address + "/tags", {}, { tags: ["tide"] })).status).toBe(403);
   expect((await send("PUT", address + "/tags", dead, { tags: ["tide"] })).status).toBe(401);
+});
+
+it("says that a good token belongs to an account that the server does not admit", async () => {
+  const owner = await member(), { slug } = await library(owner.headers), personal = await token(owner), app = await appToken(owner, "artifacts:read artifacts:write");
+  await send("PUT", `/api/v1/artifacts/${slug}/sharing`, owner.headers, { visibility: "public" });
+  const ask = async (headers: Headers) => {
+    const { status, json } = await send("GET", "/api/v1/auth/me", headers);
+    return [status, json.code];
+  };
+  expect(await ask(personal.headers)).toEqual([200, undefined]);
+  vi.stubEnv("RESLOPE_SIGN_IN_POLICY", "restricted");
+  vi.stubEnv("RESLOPE_SIGN_IN_EMAILS", "ann@example.org");
+  for (const { headers } of [personal, app]) {
+    expect(await ask(headers)).toEqual([401, "token_not_admitted"]);
+    expect((await send("PUT", `/api/v1/artifacts/${slug}/tags`, headers, { tags: ["tide"] })).text).toMatch(/does not admit its account.*Ask an administrator/);
+    expect((await send("GET", `/api/v1/artifacts/${slug}`, headers)).status).toBe(200);
+  }
+  // Whoever does not hold a good token learns nothing about the account.
+  expect(await ask(bearer("ahp_other-server"))).toEqual([401, "token_unknown"]);
+  await revokePublishToken(personal.id, owner.id);
+  expect(await ask(personal.headers)).toEqual([401, "token_revoked"]);
+  vi.stubEnv("RESLOPE_SIGN_IN_EMAILS", owner.email);
+  expect(await ask(app.headers)).toEqual([200, undefined]);
 });
