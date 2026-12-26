@@ -13,13 +13,13 @@ export interface Change { at: number; by?: string }
 /** How the last move ended, if the state alone does not say it. */
 export type Ending =
   | { is: "stopped"; n: number; total: number; first: boolean }
-  /** `reason` is the server's own text. */
-  | { is: "refused"; reason: string; version?: number; first: boolean }
+  /** `reason` is the server's own text. `nothing` says that nothing of a first Send is there for sure. */
+  | { is: "refused"; reason: string; version?: number; first: boolean; nothing: boolean }
   | { is: "too-large"; name: string; size: number; limit: number }
   /** The library on this computer failed, the file with the links cannot be read, or something else went wrong. */
   | { is: "library" | "file" | "failed" };
 
-/** What the window about one artifact shows. The app draws it above the page. It has no address of a server and no account's id. */
+/** What the window about one artifact shows. The app draws it above the page. It has no account's id, and the host of a server only when the app no longer has its name. */
 export interface MoveView {
   title: string;
   versions: number;
@@ -37,7 +37,7 @@ export interface MoveView {
   comparing?: boolean;
   here?: Change;
   there?: Change;
-  /** What a Send would do now, and the state that this is about. A press gives both back, so it never starts something else than its button said. */
+  /** What a Send would do now, and what this is about. A press gives it back, so it never starts something else than its button said. */
   press?: Press;
   /** Whether it can also go to another server. */
   more?: boolean;
@@ -46,8 +46,8 @@ export interface MoveView {
   ending?: Ending;
 }
 
-/** "new" makes a private artifact there, and "send" adds versions to the one that is linked. */
-export interface Press { move: "new" | "send"; state?: Link["state"] }
+/** "new" makes a private artifact there, and "send" adds versions to the one that is linked. `place` is the account that it goes to, and is missing while the person still chooses one. */
+export interface Press { move: "new" | "send"; state?: Link["state"]; place?: string }
 
 /** What the interface of this computer may know about an artifact: the state, the server's name, and how far a Send is. */
 export interface Word { server: string; state?: Link["state"]; maySend?: boolean; n?: number; total?: number }
@@ -63,6 +63,8 @@ interface Host {
   changed(): void;
   /** How long the app leaves a link alone before it compares it again by itself. */
   rest?: number;
+  /** How long a server can take for one comparison. */
+  patience?: number;
 }
 interface Run { target: Target; first: boolean; n: number; total: number; control: AbortController; done: Promise<void> }
 interface Shown {
@@ -70,19 +72,23 @@ interface Shown {
   target?: Target; here?: Change; there?: Change; comparing?: boolean;
   /** The comparison that runs. */
   asking?: Promise<unknown>;
+  /** A Send in this window found the account signed out. */
+  signedOut?: boolean;
 }
 
 const same = (one: Account, other: Account) => one.baseUrl === other.baseUrl && one.accountId === other.accountId;
+/** After a refusal, the engine keeps a link only if something can be there. One to an artifact that is gone stays for the next try. */
+const nothingThere = (link?: Link) => !link || !link.notChecked && (link.state === "gone-there" || link.state === "not-sent" && !link.pair);
 const targetOf = ({ here, baseUrl, accountId }: Target): Target => ({ here, baseUrl, accountId });
 const idOf = ({ here, baseUrl }: Target) => JSON.stringify([here, baseUrl]);
 /** What needs a decision comes first. */
 const order: Link["state"][] = ["both-changed", "unknown-here", "gone-there", "newer-there", "not-sent", undefined, "same"];
 const byNeed = (one: Link, other: Link) => order.indexOf(one.state) - order.indexOf(other.state);
 
-function endingOf(error: unknown, first: boolean): Ending {
+function endingOf(error: unknown, first: boolean, left?: Link): Ending {
   if (error instanceof UploadProblem && error.kind !== "unknown") {
     const { version, office } = error as { version?: number; office?: { name: string; size: number; limit: number } };
-    return office ? { is: "too-large", ...office } : { is: "refused", reason: error.message.slice(0, 300), version, first };
+    return office ? { is: "too-large", ...office } : { is: "refused", reason: error.message.slice(0, 300), version, first, nothing: nothingThere(left) };
   }
   // The engine keeps what a server does not answer in the link. So an error like that is the library's.
   const { status } = Object(error);
@@ -93,7 +99,7 @@ function endingOf(error: unknown, first: boolean): Ending {
  * The moves of a person's artifacts between this computer and servers, and the window about one of them. Only the app's own view may call what starts a move.
  * A move goes on when the window closes, one for each artifact at a time. Nothing starts or goes on by itself.
  */
-export function createMoves({ open, library, server, places, changed, rest = 5 * 60_000 }: Host) {
+export function createMoves({ open, library, server, places, changed, rest = 5 * 60_000, patience = 30_000 }: Host) {
   let engine: Engine | undefined, opening: Promise<Engine | undefined> | undefined, shown: Shown | null = null, known: Place[] = [];
   /** Until the library stops or the app quits. Each start of the library reads the file again, because somebody can have put a backup in its place. */
   let life = new AbortController(), on = false, over = false, ended: Promise<unknown> = Promise.resolve();
@@ -104,7 +110,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   /** The artifacts that `look` still has to compare. A new version can come right after a comparison, so each request counts, but only once. */
   const waiting = new Set<string>();
   /** Some networks never answer, and a Send waits for the comparison before it. */
-  const patient = () => AbortSignal.any([life.signal, AbortSignal.timeout(30_000)]);
+  const patient = () => AbortSignal.any([life.signal, AbortSignal.timeout(patience)]);
 
   /** A file that cannot be read is tried again with the next start of the library, and with the next window. */
   function links() {
@@ -130,12 +136,20 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     looking = Promise.resolve();
     if (!over) changed();
   }
-  const refresh = async () => { known = await places(); };
+  async function refresh() {
+    const { signal } = life, found = await places();
+    if (!signal.aborted) known = found;
+  }
   const placeOf = (account: Account) => known.find(place => same(place, account));
   const nameOf = (account: Account) => (placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl))?.server ?? new URL(account.baseUrl).host;
   const linksOf = (slug: string) => (engine?.list(slug) ?? []).sort(byNeed);
   const linkOf = (target: Target) => linksOf(target.here).find(link => same(link, target));
-  const pressOf = (link?: Link): Press => ({ move: !link?.pair || link.state === "gone-there" ? "new" : "send", state: link?.state });
+  const pressOf = (link?: Link, to?: Target): Press => ({ move: !link?.pair || link.state === "gone-there" ? "new" : "send", state: link?.state, place: to && placeOf(to)?.id });
+  /** Whom the window is about: the account of the move that failed, or the one that it compares. */
+  function aboutOf({ slug, target }: Shown) {
+    const ending = endings.get(slug);
+    return ending && ending.is !== "stopped" && ending.target || target;
+  }
   /** One artifact has one account on a server. */
   const free = (slug: string) => known.filter(({ baseUrl }) => !linksOf(slug).some(link => link.baseUrl === baseUrl));
 
@@ -145,11 +159,11 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     return { at: createdAt, by: !actor?.own && actor?.name || undefined, count: versions.length };
   };
 
-  /** Brings the window in line with what is known now. */
+  /** Brings the window in line with what is known now. It never goes from one account to another by itself. */
   function settle(mine: Shown, target = mine.target) {
-    const now = linksOf(mine.slug), run = runs.get(mine.slug), link = target && now.find(link => same(link, target)) || now.length === 1 && now[0];
+    const now = linksOf(mine.slug), run = runs.get(mine.slug), link = target ? now.find(link => same(link, target)) : now.length === 1 ? now[0] : undefined;
     mine.target = run?.target ?? (link ? targetOf(link) : undefined);
-    mine.at = mine.target ? "link" : now.length ? "links" : "choose";
+    mine.at = mine.target ? "link" : now.length && !target ? "links" : "choose";
   }
 
   async function show(slug: string) {
@@ -211,8 +225,9 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
         return;
       } catch (error) {
         if (end.aborted) return;
-        const link = await engine.check(target, end).catch(() => undefined);
-        if (!control.signal.aborted) return endingOf(error, first);
+        await engine.check(target, patient()).catch(() => {});
+        const link = linkOf(target);
+        if (!control.signal.aborted) return endingOf(error, first, link);
         return { is: "stopped", n: link?.pair && link.state === "not-sent" ? Math.max(0, run.total - (link.notSent ?? 0)) : link?.state === "same" ? run.total : 0, total: run.total, first };
       }
     }
@@ -223,6 +238,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       const mine = shown;
       if (mine?.slug === slug) {
         settle(mine, target);
+        mine.signedOut = linkOf(target)?.notChecked === "signed-out";
         changed();
         await facts(mine, linkOf(target));
       }
@@ -257,19 +273,21 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
 
   function view(): MoveView | null {
     if (!shown) return null;
-    const { slug, at, title, versions, target, here, there, comparing } = shown;
-    const run = runs.get(slug), base = { title, versions }, { target: about = target, ...ended } = endings.get(slug) ?? {}, ending = "is" in ended ? ended : undefined;
+    const { slug, at, title, versions, target, here, there, comparing } = shown, about = aboutOf(shown);
+    const run = runs.get(slug), base = { title, versions }, { target: _, ...ended } = endings.get(slug) ?? {}, ending = "is" in ended ? ended : undefined;
     if (at === "loading") return { ...base, at };
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
     const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
     if (run) return { ...base, ...place, server: nameOf(run.target), at: "run", n: run.n, total: run.total };
-    if (ending && ending.is !== "stopped") return { ...base, ...place, at: "problem", ending, press: about && pressOf(linkOf(about)) };
+    if (ending && ending.is !== "stopped") return { ...base, ...place, at: "problem", ending, press: about && pressOf(linkOf(about), about) };
     if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link) })), more: free(slug).length > 0 };
     if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, account, signedIn }) => ({ id, server, account, signedIn })), ending, press: pressOf() };
     const link = target && linkOf(target);
     if (!link) return { ...base, at: "loading" };
-    const { state, notSent, maySend, notChecked, checkedAt } = link;
-    return { ...base, ...place, at, link: { state, notSent, maySend, notChecked, checkedAt, there: !!link.pair }, comparing, here, there, more: free(slug).length > 0, ending, press: pressOf(link) };
+    const { state, notSent, maySend, checkedAt } = link;
+    // The engine keeps what stopped a first Send. Once the account is signed in again, it can go on.
+    const notChecked = !link.pair && link.notChecked === "signed-out" && !shown.signedOut && placeOf(link)?.signedIn ? undefined : link.notChecked;
+    return { ...base, ...place, at, link: { state, notSent, maySend, notChecked, checkedAt, there: !!link.pair }, comparing, here, there, more: free(slug).length > 0, ending, press: pressOf(link, link) };
   }
 
   return {
@@ -295,12 +313,12 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       shown = null;
       changed();
     },
-    /** Sends to the account that the person has chosen, or once more to the one in the window. The rest is what the button was drawn for: if that is no longer so, the window only shows what is. */
+    /** Sends to this account, which the person has chosen or which the button was about. If the window is about something else now than its button said, nothing starts, and the window shows what is. */
     send(move: Press["move"], state?: Link["state"], placeId?: string) {
       if (!shown || shown.at === "loading" || shown.at === "file" || shown.at === "library") return;
-      const { slug, versions, target } = shown, place = placeId ? free(slug).find(({ id }) => id === placeId) : undefined;
-      const to = place ? { here: slug, baseUrl: place.baseUrl, accountId: place.accountId } : placeId ? undefined : target ?? endings.get(slug)?.target;
-      if (!to) return changed();
+      const { slug, versions, at } = shown, about = aboutOf(shown), place = known.find(({ id }) => id === placeId);
+      if (!place || !(about ? same(about, place) : at === "choose" && free(slug).includes(place))) return changed();
+      const to = { here: slug, baseUrl: place.baseUrl, accountId: place.accountId };
       const link = linkOf(to), now = pressOf(link);
       if (now.move !== move || now.state !== state) {
         if (!runs.has(slug)) endings.delete(slug);
@@ -317,6 +335,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       if (!shown) return;
       if (shown.at === "file" || shown.at === "library") return show(shown.slug);
       endings.delete(shown.slug);
+      changed();
       await compare(shown);
     },
     /** Picks one of the servers in the window, or none to choose another one. */
