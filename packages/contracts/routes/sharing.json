@@ -375,6 +375,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "`share_revoked`: the link has ended. Nobody was invited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkError"
+                }
+              }
+            }
           }
         },
         "description": "Send `userId` or `email`. `userId` wins."
