@@ -1,5 +1,5 @@
 /** Whether the app looks for new versions by itself, before the person has said anything about it. */
-export const looksByItself = false;
+export const looksByItself = true;
 
 /** What the app knows about the newest version. `found` is one that the person has to install, and `ready` one that waits for a restart. */
 export type Updates = { on: boolean; version: string } & (

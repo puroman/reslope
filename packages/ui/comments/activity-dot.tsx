@@ -34,7 +34,9 @@ const rowClass = cn("peek-row grid grid-cols-[auto_minmax(0,1fr)_auto] items-sta
   "[&>svg]:mt-0.5 [&>svg]:text-(--color-text-secondary) data-[kind=Likes]:[&>svg]:fill-current data-[kind=Likes]:[&>svg]:text-ring");
 
 /** What the reader's button tells about the comments: how many are open, how much is new, and a preview that shows itself for a moment when something arrives. */
-export function ActivityDot({ items, count, open, quiet }: { items: Activity<unknown>[]; count: number;
+export function ActivityDot({ items, count, total, open, quiet }: { items: Activity<unknown>[]; count: number;
+  /** How many things are new, also those that are not loaded, or null when only the server could tell. */
+  total: number | null;
   /** The open comments. */
   open: number;
   /** The reader is looking at the news already, so nothing needs announcing. */
@@ -61,7 +63,7 @@ export function ActivityDot({ items, count, open, quiet }: { items: Activity<unk
           <Icon size={14} />
         </span>;
       })}
-      {news.length > ROWS && <small className={cn("peek-more font-medium text-muted-foreground", smallText)}>{t("+{n} more", { n: news.length - ROWS })}</small>}
+      {total !== null && total > ROWS && <small className={cn("peek-more font-medium text-muted-foreground", smallText)}>{t("+{n} more", { n: total - ROWS })}</small>}
       <small className={cn("peek-hint border-t border-border pt-1.5 font-medium text-muted-foreground", smallText)}>{t("Open to see everything")}</small>
     </span></>}
   </>;

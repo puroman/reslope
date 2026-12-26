@@ -104,6 +104,18 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().waitForSelector(".comment-panel .comment-error button", { timeout: 2000 });
   });
 
+  it("says that a linked comment could not be looked up, and opens it on a second try", async () => {
+    const id = comment("On the first page");
+    const access = ({ path }: { path: string }) => path.endsWith("/comments/permissions");
+    for (let call = 0; call < 2; call++) api.refuse(503, access);
+    await desk.page().goto(`${desk.origin()}/#comment=${id}`);
+    const again = ".comment-panel .comment-error button";
+    await desk.page().waitForSelector(again, { visible: true });
+    await expect.poll(() => api.count(access), { timeout: 5000 }).toBe(2);
+    await desk.page().locator(again).click();
+    await opened("On the first page");
+  });
+
   it("points at the comment a link names, on the page that is open", async () => {
     await link(comment("On the first page"));
     await opened("On the first page");

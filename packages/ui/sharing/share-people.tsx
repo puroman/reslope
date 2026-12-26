@@ -11,7 +11,7 @@ import { roleLabel, roleVerb, strongerAccess, writeShareBinding, type Sharing } 
 import type { SharingController } from "./use-sharing";
 import { isEmailLike, MIN_SEARCH_CHARS, useMemberSearch } from "./use-member-search";
 
-const row = "unified-member flex min-h-11 w-full items-center gap-2.5 text-start";
+const row = "unified-member flex min-h-11 w-full flex-wrap items-center gap-x-2.5 text-start";
 const note = cn("flex min-h-11 flex-wrap items-center gap-2 wrap-anywhere", small);
 type Change = Pick<ShareBinding, "subject" | "person" | "access"> & { current: ShareBinding | null; role: ShareRole | null; name: string };
 
@@ -81,15 +81,15 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
 
   const identity = (person: SharePerson | null, name: string, detail: string | null) => <>
     <Avatar name={name} participantId={person?.id} src={person?.avatarUrl} size="md" decorative />
-    <span className="grid min-w-0 flex-1 wrap-anywhere"><b className="font-medium">{name}{person && person.id === viewerId && t(" (you)")}</b>{detail && <small className={small}>{detail}</small>}</span>
+    <span className="grid min-w-0 flex-1 basis-24 wrap-anywhere"><b className="font-medium">{name}{person && person.id === viewerId && t(" (you)")}</b>{detail && <small className={small}>{detail}</small>}</span>
   </>;
   function withRole(binding: ShareBinding) {
     const { subject, person, access, roleId } = binding, name = words.subject(binding), stronger = strongerAccess(roleId, access);
     const change = (role: ShareRole | null) => void apply({ current: binding, subject, role, name, person, access });
     return <>
       {identity(person, name, stronger ? t("{effective} · direct: {role}", { effective: t(roleLabel[stronger]), role: t(roleVerb[roleId]) }) : person?.email ?? null)}
-      {!binding.canEdit ? <span className={cn("flex-none", small)}>{t(roleLabel[roleId])}</span>
-        : <Menu modal={false} align="end" className={opaque} trigger={<Button variant="ghost" size="sm" className="-me-2" aria-label={t("Access for {name}", { name })}>
+      {!binding.canEdit ? <span className={cn("ms-auto flex-none", small)}>{t(roleLabel[roleId])}</span>
+        : <Menu modal={false} align="end" className={opaque} trigger={<Button variant="ghost" size="sm" className="ms-auto -me-2" aria-label={t("Access for {name}", { name })}>
           {t(roleLabel[roleId])}<ChevronDown size={14} aria-hidden="true" />
         </Button>}>
           <MenuRadioGroup value={roleId} onValueChange={change}>
@@ -105,7 +105,7 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
   function found(hit: ShareMemberResult) {
     const { person, binding, access } = hit, name = nameOf(person);
     if (binding) return withRole({ ...binding, access });
-    if (person.id === owner?.id) return <>{identity(person, name, person.email)}<span className={cn("flex-none", small)}>{t("Owner")}</span></>;
+    if (person.id === owner?.id) return <>{identity(person, name, person.email)}<span className={cn("ms-auto flex-none", small)}>{t("Owner")}</span></>;
     const already = access.inheritedRole ? t(roleLabel[access.inheritedRole]) : access.opensMainLink && t("views via link");
     return <Button variant="menu" className="min-h-11 gap-2.5 px-0 hover:bg-transparent sm:min-h-11" disabled={saving}
       aria-label={t("Add {name}", { name })} onClick={() => add(hit)}>
@@ -143,7 +143,7 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
         {hits.length > 0 ? null : searching ? <li><Waiting rows={1} picture /></li>
           : <li className={note}>{nothingFound()}</li>}
       </> : <>
-        {owner && <li className={row}>{identity(owner, nameOf(owner), owner.email)}<span className={cn("flex-none", small)}>{t("Owner")}</span></li>}
+        {owner && <li className={row}>{identity(owner, nameOf(owner), owner.email)}<span className={cn("ms-auto flex-none", small)}>{t("Owner")}</span></li>}
         {panel.bindings.map(binding => <li key={binding.id} className={row}>{withRole(binding)}</li>)}
       </>}
     </ul>

@@ -18,8 +18,10 @@ export function contents(app) {
   for (const { path, link } of list(app)) {
     // A framework has a second name for its folder.
     if (link || realpathSync(join(app, path)) !== join(real, path)) continue;
-    const bytes = readFileSync(join(app, path));
-    if (processorOf(bytes)) code.set(path, bytes.readUInt32LE(12) === 2);
+    const bytes = readFileSync(join(app, path)), processor = processorOf(bytes);
+    // Where the first bytes say whether it is a program, a file for several processors has their number.
+    if (processor && processor !== "darwin arm64") throw Error(`${path}: for ${processor}`);
+    if (processor) code.set(path, bytes.readUInt32LE(12) === 2);
     // The signatures themselves.
     else if (!path.endsWith("/_CodeSignature/CodeResources")) others.set(path, createHash("sha256").update(bytes).digest("hex"));
   }
@@ -48,6 +50,8 @@ const codesign = (...values) => execFileSync("codesign", values, { encoding: "ut
 /** Says what is wrong with the signatures. `before` is what `contents` said before the signing, and `team` the developer's, or nothing for signatures without a name. */
 export function checkSignature(app, before, team) {
   const faults = [], { code, others } = contents(app);
+  // Apple's answer about a signed app, which `stapler` has put beside the signature. Gatekeeper checks it, and in an app without a developer it is a file too many.
+  if (team) others.delete("Contents/CodeResources");
   try { codesign("--verify", "--deep", "--strict", app); } catch (error) { faults.push(String(error.stderr)); }
   if ([...code].join() !== [...before.code].join()) faults.push("Other programs than before");
   for (const path of new Set([...others.keys(), ...before.others.keys()])) if (others.get(path) !== before.others.get(path)) faults.push(path + " has changed");

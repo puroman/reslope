@@ -108,9 +108,9 @@ export function ListHeading({ view, searching, onSearch, add, menu }: {
   menu: ReactNode;
 }) {
   const t = useT();
-  return <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-[calc(var(--panel-tools)-var(--space-3))]">
+  return <div className="comment-panel-heading flex min-h-10 flex-wrap items-center justify-between gap-x-2 pe-[calc(var(--panel-tools)-var(--space-3))]">
     <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
-    <div className={cn("flex", touchRow)}>
+    <div className={cn("ms-auto flex", touchRow)}>
       {add}
       {view !== "activity" && <Button variant="ghost" size="sm" iconOnly className="comment-search-toggle" aria-label={t("Search")} aria-pressed={searching} onClick={onSearch}><Search /></Button>}
       {menu}
@@ -138,7 +138,7 @@ export function ListBar({ counts, news, view, setView, filters, change, unread, 
   const chip = (name: Exclude<ListFilters["tab"], "all">, children: ReactNode) =>
     <Button variant="ghost" size="xs" className={chipClass} pressed={filters.tab === name} onClick={() => change({ tab: filters.tab === name ? "all" : name })}>{children}</Button>;
   return <>
-    <div className={cn("comment-tabs -mx-4 flex gap-4 border-b border-border px-4 font-medium", bodyText)} role="group" aria-label={t("Show")}>
+    <div className={cn("comment-tabs -mx-4 flex flex-wrap gap-x-4 border-b border-border px-4 font-medium", bodyText)} role="group" aria-label={t("Show")}>
       {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity", undefined, news)}
     </div>
     {listed && searching && <SearchField search={filters.search} change={change} close={closeSearch} />}
