@@ -114,13 +114,14 @@ async function forget(id: string) {
     dropPins(id);
     dropRecents(id);
     await connections.remove(id);
-    // Whoever opened something meanwhile has written them again.
-    dropRecents(id);
   } catch (error) {
     allowCovers(id);
     allowDrafts(id);
     throw error;
   }
+  // The account is gone now, so nothing may be kept for it any more, whatever fails here.
+  // Whoever opened something meanwhile has written them again.
+  dropRecents(id);
   return ended.value.endedOnServer;
 }
 
