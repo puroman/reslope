@@ -1,0 +1,266 @@
+import { randomUUID } from "node:crypto";
+import { launch, type Browser, type Frame, type Page } from "puppeteer-core";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { rbacQuery } from "@/lib/db";
+import { getSiteBySlug } from "@/lib/db-sites";
+import { closeSiteEventsForTests } from "@/lib/site-events";
+import type { PreviewAddress } from "@reslope/contracts/browser";
+import { listenBun } from "../apps/api/src/http/bun";
+import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
+import { member, separateAccounts, type Member } from "./fixtures/agent-account";
+import { apps, base, moveTo } from "./fixtures/oauth-app";
+import { putUserSiteRole } from "./site-role";
+
+// The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
+const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(240, 253, 244)}</style></head><body><h1>Votes</h1><input id="name">
+<a id="out" href="https://news.example.test/a">News</a><a id="other" href="/team/s/other">Other</a><a id="more" href="more.html">More</a><output></output>
+<div style="height:3000px"></div><script>
+  const out = document.querySelector("output");
+  (async () => {
+    const db = await reslope.use("db"), user = await reslope.use("user");
+    if (!db) { out.textContent = "no data"; return; }
+    window.db = db; window.user = user;
+    db.collection("votes").onSnapshot(all => { out.textContent = all.docs.map(doc => doc.id + "=" + doc.data().yes).sort().join(); }, error => { out.textContent = "ended " + error.code; });
+  })();
+</script></body></html>`;
+/** Does nothing by itself, so its code can speak to the page around it in its own words. */
+const quiet = "<!doctype html><html><head></head><body><h1>Quiet</h1></body></html>";
+/** What the page around the artifact has, and the artifact should not. */
+type Around = Window & { ReactNativeWebView?: { postMessage(text: string): void }; artifactPage: unknown; toApp(text: string): void };
+type Artifact = Window & { db: { doc(path: string): { set(data: object): Promise<void>; get(): Promise<{ data(): unknown }> } }; user: { me(): Promise<{ id: string }> }; reslope: { use(name: string): Promise<Record<string, (...input: unknown[]) => Promise<unknown>> | null> } };
+
+describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifact", () => {
+  let server: ReturnType<typeof listenBun>, browser: Browser;
+  const phones: { page: Page; close: () => void }[] = [];
+  separateAccounts();
+  apps();
+  beforeAll(async () => {
+    server = listenBun("127.0.0.1", 0, "/team", api => request =>
+      new URL(request.url).pathname === "/team/page" ? new Response(pageAround(`${server.origin}/team`), { headers: { "content-type": "text/html" } }) : api(request));
+    browser = await launch({ executablePath: process.env.E2E_CHROME, headless: true, args: process.env.CI ? ["--no-sandbox"] : [] });
+  }, 30_000);
+  beforeEach(() => moveTo(`${server.origin}/team`));
+  afterEach(async () => {
+    await Promise.all(phones.splice(0).map(async ({ page, close }) => { close(); await page.close(); }));
+    await closeSiteEventsForTests();
+  });
+  afterAll(async () => { await browser?.close(); await server?.close(); });
+
+  const pause = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
+  async function publish(owner: Member, html = votes) {
+    const reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
+      title: "Trip", mode: "folder", capabilities: { db: {}, user: {} }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }],
+    }) });
+    expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+    return (await reply.json()).slug as string;
+  }
+  async function addressOf(user: Member, slug: string, query = ""): Promise<PreviewAddress> {
+    const reply = await fetch(`${base()}/api/v1/artifacts/${slug}/preview-address${query}`, { headers: user.headers });
+    expect(reply.status).toBe(200);
+    return reply.json();
+  }
+
+  /** What the app does with an artifact, with Chrome in place of the phone's web view. */
+  async function open(user: Member, slug: string) {
+    const address = await addressOf(user, slug), page = await browser.newPage();
+    const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [];
+    let cut = new AbortController();
+    let shown = 0, now = 0, peak = 0;
+    const bridge = openBridge({
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => {},
+      run: script => { heard.push(script); void page.evaluate(script).catch(() => {}); },
+      async send(to, init = {}) {
+        asked.push(`${init.method} ${String(to).replace(base(), "")}`);
+        peak = Math.max(peak, ++now);
+        const signal = AbortSignal.any([init.signal!, cut.signal]);
+        try { return await fetch(to, { ...init, signal, headers: { ...init.headers as Record<string, string>, ...user.headers } }); } finally { now--; }
+      },
+    });
+    phones.push({ page, close: bridge.close });
+    await page.setViewport({ width: 390, height: 700 });
+    await page.exposeFunction("toApp", (text: string) => { said.push(text); bridge.hear(text); });
+    await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
+    await page.goto(`${base()}/page`);
+    bridge.start();
+    await vi.waitFor(() => { expect(shown).toBe(1); }, 10_000);
+    const frame = () => page.frames().find(each => each !== page.mainFrame())!;
+    const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
+    return { page, bridge, address, asked, links, said, frame, reads, peak: () => peak, shown: () => shown,
+      greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
+      /** The connection breaks off, with all that is under way. */
+      cut: () => { cut.abort(); cut = new AbortController(); } };
+  }
+  const vote = (frame: Frame, path: string, yes: boolean) => frame.evaluate((path, yes) => (window as unknown as Artifact).db.doc(path).set({ yes }), path, yes);
+
+  it("shows on one phone what another one writes", async () => {
+    const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
+    await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "editor", null);
+    const [mine, theirs] = [await open(owner, slug), await open(guest, slug)];
+    await Promise.all([mine.reads(""), theirs.reads("")]);
+    await vote(mine.frame(), "votes/one", true);
+    await Promise.all([mine.reads("one=true"), theirs.reads("one=true")]);
+    await vote(theirs.frame(), "votes/two", false);
+    await Promise.all([mine.reads("one=true,two=false"), theirs.reads("one=true,two=false")]);
+    const [me, them] = await Promise.all([mine, theirs].map(({ frame }) => frame().evaluate(async () => (await (window as unknown as Artifact).user.me()).id)));
+    expect(me).toBeTruthy();
+    expect(them).not.toBe(me);
+  });
+
+  it("follows the data again after the connection broke off", async () => {
+    const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
+    await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "editor", null);
+    const [mine, theirs] = [await open(owner, slug), await open(guest, slug)];
+    await Promise.all([mine.reads(""), theirs.reads("")]);
+    await vi.waitFor(() => { expect(theirs.greeted()).toBe(1); }, 5000);
+    theirs.cut();
+    // The host waits about 5 seconds before it asks again, and looks by itself only every 30.
+    await vi.waitFor(() => { expect(theirs.greeted()).toBe(2); }, 12_000);
+    const written = Date.now();
+    await vote(mine.frame(), "votes/one", true);
+    await theirs.reads("one=true");
+    expect(Date.now() - written).toBeLessThan(5000);
+  }, 30_000);
+
+  it("goes on under a new address with what was typed and the data, and takes the color of the page", async () => {
+    const owner = await member(server.origin), slug = await publish(owner), { page, bridge, address, frame, reads, shown } = await open(owner, slug);
+    await reads("");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe("rgb(240, 253, 244)");
+    await frame().type("#name", "Half a na");
+    const next = await addressOf(owner, slug, `?v=${address.versionId}&binding=${address.binding}`);
+    expect(next.url).not.toBe(address.url);
+    // A page says its color a few times at the start, and hears of the address each time. This one has to hear at once.
+    await pause(1700);
+    expect(bridge.renew(next)).toBe(true);
+    await pause(100);
+    expect(await frame().$eval("#name", input => (input as HTMLInputElement).value)).toBe("Half a na");
+    expect(await frame().evaluate(() => document.querySelector("base")!.href)).toBe(next.url);
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+    expect(shown()).toBe(1);
+    // Back on a page that was opened under the old address.
+    await frame().evaluate(() => { document.body.replaceChildren(); location.reload(); });
+    await vi.waitFor(async () => { expect(await frame().evaluate(() => [location.href, document.querySelector("h1")?.textContent, document.querySelector("base")!.href])).toEqual([address.url, "Votes", next.url]); });
+  });
+
+  it("gives a tapped link to the app, and stays where it is", async () => {
+    const owner = await member(server.origin), { frame, links, said, reads } = await open(owner, await publish(owner));
+    await reads("");
+    await frame().click("#out");
+    await frame().click("#other");
+    await vi.waitFor(() => { expect(links).toEqual(["https://news.example.test/a", `${base()}/s/other`]); });
+    await frame().click("#more");
+    await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
+    // Nobody follows the data of the page before any more.
+    const calls = said.map(text => JSON.parse(text)), feed = calls.find(({ op }) => op === "events");
+    expect(calls.filter(({ op, call }) => op === "stop" && call === feed.id)).toHaveLength(1);
+  });
+
+  it("keeps the clock free in both ways", async () => {
+    const owner = await member(server.origin), { page, frame, reads } = await open(owner, await publish(owner));
+    await reads("");
+    const room = () => frame().evaluate(() => getComputedStyle(document.documentElement).paddingTop);
+    // Chrome has no clock, so the element that is as high as one gets a height here.
+    await page.evaluate(() => { document.querySelector("i")!.style.height = "59px"; });
+    await vi.waitFor(async () => { expect(await room()).toBe("59px"); });
+    await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
+    await vi.waitFor(async () => { expect([await room(), await page.evaluate(() => document.querySelector("iframe")!.getBoundingClientRect().top)]).toEqual(["0px", 59]); });
+  });
+
+  it("ends all of it when access is taken away", async () => {
+    const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner), { id } = (await getSiteBySlug(slug))!;
+    await putUserSiteRole(rbacQuery, id, guest.id, "editor", null);
+    const { frame, reads } = await open(guest, slug);
+    await reads("");
+    await putUserSiteRole(rbacQuery, id, guest.id, null, null);
+    expect(await frame().evaluate(() => (window as unknown as Artifact).db.doc("votes/one").set({ yes: true }).then(() => "written", (error: { code: string }) => error.code))).not.toBe("written");
+    await reads("ended unavailable");
+  });
+
+  describe("around a hostile artifact", () => {
+    it("lets it reach neither the app nor the page around it", async () => {
+      const owner = await member(server.origin), other = await publish(owner), { binding } = await addressOf(owner, other);
+      const { frame, links, said, asked } = await open(owner, await publish(owner, quiet));
+      await pause();
+      const before = said.length;
+      const reached = await frame().evaluate(async (slug, binding) => {
+        const reached: string[] = [], tries: Record<string, () => unknown> = {
+          "the app": () => (window as unknown as Around).ReactNativeWebView!.postMessage, "the bridge": () => (parent as unknown as Around).artifactPage, "the page": () => parent.document.body, "the top": () => { top!.location.href = "https://evil.test/"; },
+          "a window": () => { if (!window.open("https://evil.test/")) throw new Error("none"); }, "a cookie": () => { if (!document.cookie) throw new Error("none"); },
+          "the server": async () => { await fetch(`/team/api/v1/artifacts/${slug}/data`, { credentials: "include" }); },
+        };
+        for (const [name, act] of Object.entries(tries)) try { await act(); reached.push(name); } catch { /* As it should be. */ }
+        // What the page says to the app, and what the app says to the page.
+        for (const message of [{ nonce: "", id: 1, op: "read", body: { action: "list", path: "votes" } }, { op: "discover" }, { id: 1, status: 200, body: "{}" }, { renew: "https://evil.test/" },
+          { start: { nonce: "mine", address: `/team/api/preview/${slug}/`, binding } }]) { parent.postMessage(message, "*"); parent.postMessage(JSON.stringify(message), "*"); }
+        for (const url of ["javascript:alert(1)", "https://team.test@evil.test/", "dev.reslope.app:/signed-in", `${new URL(document.baseURI).origin}/team/api/preview/${slug}~v3.x/`, 7, null, { url: 1 }]) parent.postMessage({ type: "artifact:external-navigation", url, op: "read", slug }, "*");
+        parent.postMessage({ type: "artifact:platform-navigation", path: "@evil.test/" }, "*");
+        parent.postMessage({ type: "artifact:platform-navigation", path: `/api/preview/${slug}~v3.x/` }, "*");
+        // A frame of its own, as somebody else's page would be in it.
+        const inner = Object.assign(document.createElement("iframe"), { srcdoc: '<script>top.postMessage({ type: "artifact:external-navigation", url: "https://news.example.test/" }, "*")</scr' + "ipt>" });
+        document.body.append(inner);
+        return reached;
+      }, other, binding);
+      expect(reached).toEqual([]);
+      await pause();
+      expect(links).toEqual([]);
+      expect(said.slice(before).map(text => JSON.parse(text).op).filter(op => op !== "link")).toEqual([]);
+      expect(asked).toEqual([]);
+    });
+
+    it("answers it for its own data only, whatever it asks the page around it for", async () => {
+      const owner = await member(server.origin), other = await publish(owner), slug = await publish(owner, quiet), { versionId } = await addressOf(owner, other);
+      const { page, frame, asked } = await open(owner, slug);
+      await pause();
+      const answers = await frame().evaluate(async (slug, versionId) => {
+        const { port1, port2 } = new MessageChannel(), channelId = "c".repeat(32), got: Record<string, unknown> = {};
+        const seal = (rpc: object) => ({ protocol: "artifact-runtime", schemaVersion: 1, channelId, rpc: { jsonrpc: "2.0", ...rpc } });
+        port1.onmessage = ({ data }) => { got[data.rpc.id] = data.rpc.error?.data.code ?? "answered"; };
+        const own = /"([0-9a-f-]{36})"/.exec(document.documentElement.innerHTML)![1];
+        parent.postMessage(seal({ id: 1, method: "runtime.use", params: { name: "db", readerBinding: own } }), "*", [port2]);
+        await new Promise(done => setTimeout(done, 300));
+        for (const [id, method, params] of [
+          [2, "db.get", { action: "get", path: "votes/me", slug }], [3, "db.get", { action: "get", path: "votes/me", version_id: versionId }], [4, "db.get", { action: "list", path: "votes", method: "DELETE" }],
+          [5, "db.get", { action: "list", path: `../../${slug}/data` }], [6, "db.get", { action: "list", path: "votes", headers: { cookie: "x" } }],
+        ] as const) parent.postMessage(seal({ id, method, params }), "*");
+        for (const [id, method, params] of [
+          [7, "runtime.call", { action: "connector_status" }], [8, "runtime.call", { action: "connector_run", name: "mail" }], [9, "artifact.publish", "a".repeat(300 * 1024)], [10, "downloads.save", { filename: "a.txt", data: "a" }],
+          [11, "comments.openComposer", {}], [12, "db.write", { action: "set", path: "votes/me", data: { text: "a".repeat(300 * 1024) } }], [13, "runtime.call", { action: "me", slug }], [14, "runtime.call", { action: "me" }],
+        ] as const) port1.postMessage(seal({ id, method, params }));
+        await new Promise(done => setTimeout(done, 1000));
+        return got;
+      }, other, versionId);
+      expect(answers).toMatchObject({ 1: "answered", 7: "unavailable", 8: "unavailable", 9: "unavailable", 14: "answered" });
+      for (const id of [2, 3, 4, 5, 6, 10, 11, 12, 13]) expect(answers[id], `message ${id}`).not.toBe("answered");
+
+      const own = new RegExp(`^(GET|POST) /api/v1/artifacts/${slug}/(data(/(read|write|freshness|runtime))?|events)\\?version_id=[\\w-]+$`);
+      expect(asked.filter(each => !own.test(each))).toEqual([]);
+      expect(asked.every(each => !each.includes(versionId))).toBe(true);
+      expect(await page.evaluate(() => location.pathname)).toBe("/team/page");
+    });
+
+    it("does not let a thousand calls through at once", async () => {
+      const owner = await member(server.origin), { frame, reads, peak, asked } = await open(owner, await publish(owner));
+      await reads("");
+      const failed = await frame().evaluate(async () => (await Promise.allSettled(Array.from({ length: 1000 }, () => (window as unknown as Artifact).db.doc("votes/one").get()))).filter(({ status }) => status === "rejected").length);
+      expect(failed).toBeGreaterThan(500);
+      expect(peak()).toBeLessThanOrEqual(130);
+      expect(asked.length).toBeLessThan(300);
+      await vote(frame(), "votes/one", true);
+      await reads("one=true");
+    });
+
+    it("does not let its frame leave for another place", async () => {
+      const owner = await member(server.origin), slug = await publish(owner);
+      for (const to of [`${base()}/s/${slug}`, "https://evil.test/", "data:text/html,<h1>Mine</h1>"]) {
+        const { page, frame, reads } = await open(owner, slug);
+        await reads("");
+        const loaded: string[] = [];
+        page.on("response", reply => { loaded.push(reply.url()); });
+        await frame().evaluate(to => { location.href = to; }, to).catch(() => {});
+        await pause();
+        expect(loaded).toEqual([]);
+        expect(await page.evaluate(() => location.pathname)).toBe("/team/page");
+      }
+    });
+  });
+});
