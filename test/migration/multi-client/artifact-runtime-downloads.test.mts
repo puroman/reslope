@@ -91,14 +91,31 @@ for (const mount of ["", "/migration"]) {
     assert.equal(await pin!.evaluate(() => window.save({ filename: "second.txt", data: "second" })), "rate_limited");
     await viewer.click(dialog + " button[type=submit]");
     assert.deepEqual(await pin!.evaluate(() => window.outcome), { status: "saved" });
-    let saved;
-    for (let attempt = 0; attempt < 100 && !saved; attempt++) {
-      saved = await readFile(join(downloads, "saved.PNG")).catch(error => {
-        if (error.code !== "ENOENT") throw error;
-      });
-      if (!saved) await delay(50);
+    async function savedFile(name: string) {
+      let saved;
+      for (let attempt = 0; attempt < 100 && !saved?.length; attempt++) {
+        saved = await readFile(join(downloads, name)).catch(error => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        if (!saved?.length) await delay(50);
+      }
+      return saved;
     }
-    assert.deepEqual(saved, Buffer.from([0, 255, 128]));
+    assert.deepEqual(await savedFile("saved.PNG"), Buffer.from([0, 255, 128]));
+
+    const own = await pin!.evaluate(() => {
+      const data = "<!doctype html>\n" + document.documentElement.outerHTML;
+      window.outcome = window.save({ filename: "own.html", data });
+      return data;
+    });
+    assert.match(own, /<base href="[^"]*\/api\/preview\/[^"]*"><script data-artifact-bootstrap/);
+    await viewer.waitForSelector(dialog, { visible: true });
+    await viewer.click(dialog + " button[type=submit]");
+    assert.deepEqual(await pin!.evaluate(() => window.outcome), { status: "saved" });
+    const page = String(await savedFile("own.html"));
+    assert.ok(page.startsWith("<!doctype html>\n<html"));
+    assert.match(page, /<title>Downloads fixture<\/title>[^]*window\.reslope\.use\("downloads"\)/);
+    assert.doesNotMatch(page, /data-artifact-|data-theme|<base|\/api\/preview\//);
 
     await start(pin!, "cancelled.csv", "name,score\n燕,4\n");
     await viewer.click(dialog + " button[type=button]");
@@ -121,6 +138,6 @@ for (const mount of ["", "/migration"]) {
     await viewer.click(dialog + " button[type=submit]");
     assert.equal(await pinned!.evaluate(() => window.outcome), "unavailable");
     assert.deepEqual(await pinned!.evaluate(() => window.reslope.use("downloads")), null);
-    assert.deepEqual(await readdir(downloads), ["saved.PNG"]);
+    assert.deepEqual((await readdir(downloads)).sort(), ["own.html", "saved.PNG"]);
   });
 }

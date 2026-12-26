@@ -45,9 +45,7 @@ it("rejects invalid UTF-8 instead of replacing bytes in submitted file text", as
   expect((await post(body)).status).toBe(400);
 });
 
-it("routes a pre-0.3.0 tool name to its replacement", async () => {
-  const call = (name: string) => post(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { slug: "missing-artifact" } } })).then(r => r.json());
-  const [legacy, current] = await Promise.all([call("reslope_get_site"), call("reslope_get_artifact")]);
-  expect(legacy.error).toBeUndefined();
-  expect(legacy.result).toEqual(current.result);
+it("refuses a tool name from before 0.2", async () => {
+  const call = (name: string) => post(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { slug: "missing-artifact" } } })).then(r => r.text());
+  for (const name of ["reslope_get_site", "reslope_rollback"]) expect(await call(name)).toContain(`${name} not found`);
 });
