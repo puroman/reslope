@@ -261,6 +261,7 @@ describe("unlock limits", () => {
     const limited = await unlock(token, "WRONG1", form, mode === "another client" ? "192.0.2.2" : undefined);
     expect(limited.status).toBe(form ? 303 : 429);
     if (form) expect(limited.headers.get("location")).toBe(url + "?e=slow");
+    else expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
   it("lets the same client open a second link while the first is blocked", async () => {
