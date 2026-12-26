@@ -211,6 +211,21 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(ring).toBe(own);
   });
 
+  it.each(["access", "comment"])("keeps the keyboard in the panel when the %s goes during the search for an emoji", async lost => {
+    const id = api.add("u-ben", "Where are the figures?");
+    await open();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    await page.locator(".comment-reaction-picker").click();
+    await page.locator('[aria-label="More emoji"]').click();
+    await page.waitForSelector(".epr-emoji-category .epr-emoji");
+    await page.focus(".comment-emoji-menu input");
+    if (lost === "access") api.refuse(404, ({ path }) => path.endsWith("/comments/permissions"), 100);
+    else api.remove(id);
+    await comeBack();
+    await page.waitForSelector(".comment-conversation", { hidden: true });
+    await expect.poll(() => page.evaluate(() => document.activeElement!.matches(".comment-panel-content")), { timeout: 3000 }).toBe(true);
+  });
+
   it("asks before deleting where the keyboard is, and returns there", async () => {
     const id = api.add("u-ada", "Remove this note");
     await open();

@@ -286,16 +286,21 @@ describe("the list", () => {
     expect(ids()).toEqual(["match"]);
   });
   it("checks displaced rows at most once a minute and drops the ones that left", async () => {
-    const { source, ids, pages } = await started("ada", [row("a"), row("b")]);
+    const { feed, source, ids, pages } = await started("ada", [row("a"), row("b")]);
     pages([row("c")]);
     source.thread.mockImplementation(async id => { if (id === "b") throw refusal(404); return row(id); });
     await tick(10_000);
     expect(ids()).toEqual(["a"]);
     expect(source.thread.mock.calls).toEqual([["a"], ["b"]]);
+    expect([...feed.getState().gone]).toEqual(["b"]);
     await tick(10_000);
     expect(source.thread).toHaveBeenCalledTimes(2);
     await tick(60_000);
     expect(source.thread).toHaveBeenCalledTimes(3);
+    // Somebody may read it again, for example after a refusal that passed.
+    pages([row("b"), row("c")]);
+    await tick(60_000);
+    expect(feed.getState().gone.size).toBe(0);
   });
   it("shows a guest only what this browser has not read", async () => {
     const all = setup(null);
@@ -404,6 +409,7 @@ describe("the open discussion", () => {
       refuse(404);
       expect(await asked).toBe(false);
       expect(ids()).toEqual(["b"]);
+      expect([...feed.getState().gone]).toEqual(["a"]);
       expect(feed.getState()).toMatchObject({ selected: left ? { thread: { id: "b" } } : null, denied: false, problem: null, busy: false });
       expect(lost).toHaveBeenCalledTimes(left ? 0 : 1);
       await tick();
