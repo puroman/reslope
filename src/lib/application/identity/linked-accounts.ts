@@ -2,7 +2,7 @@ import { resolveAdmin } from "@/lib/admin";
 import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
 import * as accounts from "@/lib/db-accounts";
 import { devices } from "@/lib/delegation/devices";
-import { programName, scopeText, TOKEN_SCOPES, type TokenScope } from "@/lib/delegation/token-scopes";
+import { programName, READ_SCOPE, scopeText, TOKEN_SCOPES, type TokenScope } from "@/lib/delegation/token-scopes";
 import { UserCodeConflictError } from "@/lib/metadata-model";
 import { captureEvent } from "@/lib/product-analytics";
 import { requestBase } from "@/lib/public-base";
@@ -13,7 +13,7 @@ import { browserAccount, endSignIn, signInsSession } from "./boundary";
 
 const device = devices({
   ...accounts, now: () => Date.now(), collision: error => error instanceof UserCodeConflictError,
-  lifetime: codes.DEVICE_GRANT_TTL_MS, interval: codes.DEVICE_POLL_INTERVAL_S, hash: codes.hashTokenSecret,
+  lifetime: codes.DEVICE_GRANT_TTL_MS, interval: codes.DEVICE_POLL_INTERVAL_S, hash: codes.hashTokenSecret, tokenId: codes.personalTokenIdOf,
   userCode: codes.createUserCode, deviceCode: codes.createDeviceCode, secret: codes.createPublishTokenSecret,
 });
 
@@ -38,7 +38,7 @@ export async function deviceStart(request: Request) {
     checkRateLimit(request);
     const input = await fields(request), name = programName(input.name), scopes = scopeText(input.scopes ?? []);
     if (name === undefined) return json({ code: "invalid_name", error: "Name the program in one line of at most 60 visible characters" }, 400);
-    if (scopes === undefined) return json({ code: "invalid_scope", error: `Ask for ${TOKEN_SCOPES.join(", ")}, as a list` }, 400);
+    if (scopes === undefined) return json({ code: "invalid_scope", error: `Ask for ${TOKEN_SCOPES.join(", ")}, or only for ${READ_SCOPE}, as a list` }, 400);
     const pending = await device.start({ name, scopes: scopes || null });
     const manual = requestBase(request).replace(/\/$/, "") + "/activate";
     const link = manual + "?code=" + pending.user_code;
@@ -46,7 +46,7 @@ export async function deviceStart(request: Request) {
       user_message: [
         'Open this link, sign in and select "Allow" to connect this device:\n' + link,
         "You can also enter " + pending.user_code + " at " + manual + " within " + pending.expires_in / 60 + " minutes.",
-        `Your agent can then continue and reuse this connection ${scopes ? "for 30 days, or until you revoke it" : "until you revoke it"}. Your artifacts keep their current visibility.`,
+        `Your agent can then continue and reuse this connection ${scopes && scopes !== READ_SCOPE ? "for 30 days, or until you revoke it" : "until you revoke it"}. ${scopes === READ_SCOPE ? "It can only read." : "Your artifacts keep their current visibility."}`,
       ].join("\n\n"),
     });
   } catch (error) { return errorResponse(error); }

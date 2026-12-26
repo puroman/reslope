@@ -358,6 +358,12 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         approvals.push({ code, scopes, origin: request.headers.origin });
         return response.end(JSON.stringify({ ok: true }));
       }
+      if (code === "READ-1234" || code === "BOTH-1234") {
+        const asked = code === "READ-1234" ? ["read"] : ["read", "admin"];
+        if (String(scopes) !== String(asked)) return response.writeHead(409).end(JSON.stringify({ code: "confirm_scopes", name: "reader on sample-mac", scopes: asked, expiresAt: null }));
+        approvals.push({ code, scopes, origin: request.headers.origin });
+        return response.end(JSON.stringify({ ok: true }));
+      }
       if (code !== "ABCD-1234") return response.writeHead(404).end(JSON.stringify({ code: "code_invalid" }));
       approvals.push({ code, origin: request.headers.origin });
       return response.end(JSON.stringify({ ok: true }));
