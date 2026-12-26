@@ -1,5 +1,5 @@
 import { dirname } from "node:path";
-import { readKept, runningFile, type Running } from "./access";
+import { readAccess, readKept, runningFile, type Running } from "./access";
 
 const closed = "Reslope is not open. Open it and try again.", ended = "This agent is no longer connected to Reslope. Connect it again in the app's settings.";
 
@@ -17,9 +17,9 @@ function isGone(pid: number) {
 export function createBridge<Answer extends { status: number }>(path: string, send: (address: string, init: RequestInit) => Promise<Answer>) {
   const running = runningFile(dirname(dirname(path)));
   return async (init: RequestInit = {}) => {
-    const access = await readKept<{ token: string }>(path);
+    const access = await readAccess(path);
     if (!access) throw new Error(ended);
-    const now = await readKept<Running>(running);
+    const now = await readKept<Running>(running, { address: "string", pid: "number" });
     // After a crash the file is still there, and another program can have the port.
     if (!now || isGone(now.pid)) throw new Error(closed);
     const { host, port, origin } = new URL(now.address), headers = new Headers(init.headers);
