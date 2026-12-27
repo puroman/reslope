@@ -6,7 +6,7 @@ import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
 import { framePage } from "@/lib/viewing/page";
 
 const HEIGHT = 700, CLOCK = 59, MOUNT = "/team", OLD = `${MOUNT}/api/preview/trip~v3.old/`, NEW = `${MOUNT}/api/preview/trip~v3.new-1_a/`;
-type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; apply: () => void };
+type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; color: string; apply: () => void };
 
 /** The app's own page, as docs/API.md describes it: it keeps the clock free in one of two ways, whichever the artifact's page needs. */
 const outer = (src: string, answers: boolean) => `<!doctype html><style>html,body{margin:0;height:100%}body{box-sizing:border-box}iframe{border:0;display:block;width:100%;height:100%}</style>
@@ -20,6 +20,7 @@ const outer = (src: string, answers: boolean) => `<!doctype html><style>html,bod
   addEventListener("message", ({ source, data }) => {
     if (source !== frame.contentWindow) return;
     heard.push(data.type || Object.keys(data)[0]);
+    if ("__artifactCanvas" in data) window.color = data.__artifactCanvas;
     if (${answers} && "__artifactCanvas" in data) apply();
     if (data.type === "${FRAME_MESSAGES.stays}") { stays.push(data.stays); below = data.stays === true; if (${answers}) apply(); }
   });
@@ -42,6 +43,20 @@ const pages: Record<string, string> = {
   table: `<body style="margin:0"><table>${'<tr><th style="position:sticky;left:0;height:40px">Name</th><td>1</td></tr>'.repeat(100)}</table></body>`,
   form: `<body style="margin:0"><input id="name"><a id="jump" href="#part">Part</a><a id="more" href="more.html">More</a>${text(50)}<h2 id="part">Part</h2>${text(50)}</body>`,
   more: "<h1>More</h1>",
+  own: '<body style="margin:0;background:#123456"><main style="background:#ff5a36;min-height:100vh">Its own colour</main></body>',
+  oklch: '<body style="margin:0;background:oklch(1 0 0)"><p>A colour of Tailwind</p></body>',
+  screenful: '<body style="margin:0"><div style="background:oklch(0 0 0);min-height:100vh">A colour of Tailwind on one element</div></body>',
+  layer: `<body style="margin:0"><div style="position:fixed;inset:0;z-index:-1;background:#ff5a36"></div><main style="max-width:300px;margin:auto;background:#fff">${text(50)}</main></body>`,
+  gradient: '<body style="margin:0;background:linear-gradient(135deg, #ff5a36, #123456)"><p>A gradient</p></body>',
+  clear: '<body style="margin:0;background:linear-gradient(135deg, transparent, rgba(1, 2, 3, .5), oklch(1 0 0 / .2), #ff5a36, #123456)"><p>It starts with nothing</p></body>',
+  dots: '<body style="margin:0"><div style="position:absolute;inset:0;background:radial-gradient(#e5e7eb 1px,transparent 1px) 0 0/16px 16px #fff"></div></body>',
+  lines: '<body style="margin:0"><div style="min-height:100vh;background:linear-gradient(to right,transparent calc(100% - 1px),#ccc 0) 0 0/20px 20px #fff"></div></body>',
+  round: '<body style="margin:0;background:radial-gradient(circle at calc(50% + 10px) 20%,#ffd23f,#ff5a36)"></body>',
+  over: '<body style="margin:0"><div style="min-height:100vh;background:linear-gradient(#7b2ff7,#0b3fd9) #000"></div></body>',
+  both: '<body style="margin:0"><div style="min-height:100vh;background:radial-gradient(#e5e7eb 1px,transparent 1px) 0 0/16px 16px,linear-gradient(#7b2ff7,#0b3fd9)"></div></body>',
+  address: `<body style="margin:0;background:url('data:image/svg+xml,linear-gradient(rgb(1, 2, 3))')"><p>The address of a picture</p></body>`,
+  shade: '<body style="margin:0"><div style="background:#ff5a36;min-height:100vh">Page</div><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><dialog open>Question</dialog></div></body>',
+  header: `<body style="margin:0"><header style="height:200px;background:#ff5a36">A header alone</header>${text(50)}</body>`,
 };
 
 describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", () => {
@@ -93,6 +108,26 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
     for (const place of places) { await frame.evaluate(y => scrollTo(0, y), place); await pause(180); }
   };
   const base = (frame: Frame) => frame.evaluate(() => document.querySelector("base")!.href);
+
+  const ORANGE = "rgb(255, 90, 54)", WHITE = "rgb(255, 255, 255)";
+  // With the space for the clock in it, as every page here.
+  it.each([
+    ["own", "rgb(18, 52, 86)"], ["oklch", WHITE], ["screenful", "rgb(0, 0, 0)"], ["layer", ORANGE], ["gradient", ORANGE], ["clear", ORANGE],
+    ["dots", WHITE], ["lines", WHITE], ["round", "rgb(255, 210, 63)"], ["over", "rgb(123, 47, 247)"], ["both", "rgb(123, 47, 247)"],
+    ["address", WHITE], ["shade", ORANGE], ["header", WHITE], ["short", WHITE],
+  ])("reports what a person sees as the background: %s", async (name, color) => {
+    const { page } = await show(name);
+    await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+  });
+
+  it("reports a change of the page's own colour once per frame", async () => {
+    const { page, frame } = await show("own");
+    await pause(1800);
+    const count = () => page.evaluate(() => (window as unknown as Outer).heard.filter(name => name === "__artifactCanvas").length), before = await count();
+    await frame.evaluate(async () => { for (const color of ["red", "lime", "blue"]) { document.body.style.background = color; await Promise.resolve(); } });
+    await page.waitForFunction(() => (window as unknown as Outer).color === "rgb(0, 0, 255)");
+    expect(await count()).toBe(before + 1);
+  });
 
   describe("room for the clock", () => {
     it("moves a long page down, also for a jump, and follows a new height", async () => {

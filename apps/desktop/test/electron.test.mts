@@ -1529,6 +1529,25 @@ it("tells several accounts on one server apart, also with long names in the smal
   assert.deepEqual(await place(), [top, "4"]);
 });
 
+it("shows in the smallest window which of two servers with one name is open", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const label = "Reslope of the whole company", account = { subject: "1", email: "maya.lindqvist-andersson@design.example.test" };
+  const connections = ["Team", "other"].map((path, index) => ({ id: String(index), baseUrl: `${installationsAddress}/${path}`, allowInsecureHttp: true, label, account, createdAt: 1 }));
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "0", connections }));
+  await startAgain();
+  await makeSmall();
+  const host = installationsAddress.replace("http://", "");
+  for (const [place, path] of [["1", "Team"], ["2", "other"]]) {
+    await ask("key", 0, place, [modifier]);
+    await eventually(() => ask("run", 0, `[...document.querySelectorAll(".switch > :is(b, span)")].map(part => [part.innerText, part.scrollWidth > part.clientWidth])`), [[label, true], [`${host}/${path}`, false], [account.email, true]]);
+    assert.deepEqual(await outOfReach(".switch, .switch svg"), []);
+  }
+  // With no room for all of the address, the end that differs stays.
+  await ask("run", 0, `document.querySelector(".switch").style.maxWidth = "190px"`);
+  assert.deepEqual(await ask("run", 0, `(address => [address.scrollWidth > address.clientWidth, getComputedStyle(address).direction])(document.querySelector(".switch > .twin"))`), [true, "rtl"]);
+});
+
 it("opens a server once when it is chosen twice at the same moment", async () => {
   await startWithServers();
   await stop();
