@@ -42,6 +42,11 @@ export async function readOptionalJson(input: Request | Response): Promise<unkno
   return text.trim() ? JSON.parse(text) : {};
 }
 
+/** `start` in the address says who can open a new artifact. A field that says it too must not get lost without a word. */
+export function assertOneAccess({ url }: Request, visibility: unknown) {
+  if (visibility !== undefined && new URL(url).searchParams.has("start")) throw new BadRequestError("Send either visibility or start");
+}
+
 const version = z.object({ official: z.boolean().optional(), draft: z.boolean().optional(), capabilities: capabilityField });
 const bytesOf = async (file: File) => new Uint8Array(await file.arrayBuffer());
 
@@ -74,10 +79,12 @@ export async function parseUploadInput(input: Request): Promise<UploadInput> {
   const body = await readBodyWithinUploadLimit(input);
   if (json) {
     const data = await body.json();
+    assertOneAccess(input, data?.visibility);
     const flags = version.parse(data);
     return { ...jsonFiles(data), ...flags };
   }
   const fields = await body.formData();
+  assertOneAccess(input, fields.get("visibility") ?? undefined);
   const official = formFlag("official", fields.get("official")) ?? false;
   const draft = formFlag("draft", fields.get("draft"));
   const capabilities = multipartCapabilities(fields);
