@@ -1,3 +1,4 @@
+import { uuid } from "expo";
 import { CryptoDigestAlgorithm, digest as hash } from "expo-crypto";
 import { FileMode, type File } from "expo-file-system";
 import { keptTexts } from "@/kept-texts";
@@ -44,4 +45,18 @@ export async function digest(data: Blob): Promise<string> {
     reader.readAsArrayBuffer(data);
   });
   return Array.from(new Uint8Array(await hash(CryptoDigestAlgorithm.SHA256, bytes)), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The body of a form with files in it. Expo's own form writes "K%C3%A4se.pdf" for the name of a file, and the server would keep that. */
+export async function formBody(parts: Record<string, string | globalThis.File>) {
+  const boundary = `form-${uuid.v4()}`, text = (part: string) => new TextEncoder().encode(part), all: Uint8Array[] = [];
+  for (const [name, value] of Object.entries(parts)) {
+    // As a browser writes it.
+    const file = typeof value === "string" ? "" : `; filename="${value.name.replace(/["\r\n]/g, encodeURIComponent)}"`;
+    all.push(text(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"${file}\r\n\r\n`), typeof value === "string" ? text(value) : new Uint8Array(await value.arrayBuffer()), text("\r\n"));
+  }
+  all.push(text(`--${boundary}--\r\n`));
+  const body = new Uint8Array(all.reduce((size, part) => size + part.length, 0));
+  all.reduce((at, part) => (body.set(part, at), at + part.length), 0);
+  return { body, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
 }

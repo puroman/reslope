@@ -4,7 +4,7 @@ import { AppState, ScrollView, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/parts/button";
 import { sender } from "@/request";
-import { digest, fileToSend } from "@/sending";
+import { digest, fileToSend, formBody } from "@/sending";
 import { listenForShares, type Refusal, type Share } from "@/shares";
 
 const PART = 4 * 1024 * 1024;
@@ -24,13 +24,10 @@ export function ShareTrial() {
   async function send({ file, name, size }: Share) {
     const whole = fileToSend(file, { name, size }), begun = Date.now(), took = () => `${((Date.now() - begun) / 1000).toFixed(1)} s`;
     say(`phone ${await digest(whole)} ${took()}`);
-    const post = async (query: string, body: unknown) => (await sender(address)(`${address}/${query}`, { method: "POST", body: body as BodyInit })).text();
-    const form = new FormData();
-    form.append("mode", "file");
-    form.append("file", whole);
-    say(`form ${await post("form", form)} ${took()}`);
+    const post = async (query: string, message: object) => (await sender(address)(`${address}/${query}`, { method: "POST", ...message })).text();
+    say(`form ${await post("form", await formBody({ mode: "file", file: whole }))} ${took()}`);
     let answer = "";
-    for (let at = 0; at < size; at += PART) answer = await post(`part?at=${at}`, whole.slice(at, at + PART));
+    for (let at = 0; at < size; at += PART) answer = await post(`part?at=${at}`, { body: whole.slice(at, at + PART) });
     say(`parts ${answer} ${took()}`);
   }
 

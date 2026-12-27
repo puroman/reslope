@@ -10,7 +10,7 @@ import { readBytes } from "@/answer";
 import { answer } from "@/artifacts";
 import type { Audience, Folder, Library } from "@/data";
 import { t } from "@/i18n";
-import { digest, fileToSend, uploads } from "@/sending";
+import { digest, fileToSend, formBody, uploads } from "@/sending";
 import type { Share } from "@/shares";
 
 export interface Choices { title: string; folder?: Folder; audience: Audience }
@@ -24,16 +24,11 @@ export type Outcome =
 const answerSize = 4 * 1024 * 1024;
 const wait = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
-function multipart(parts: Record<string, string | File>) {
-  const form = new FormData();
-  for (const [name, value] of Object.entries(parts)) form.append(name, value);
-  return form;
-}
-
 const sendFor = ({ id, baseUrl }: Library): UploadBrowser["send"] => async (path, { form, ...message } = {}) => {
   let response;
   try {
-    response = await fetchFor(id)(baseUrl + path, { ...message, body: form ? multipart(form) : message.body });
+    const whole = form && await formBody(form);
+    response = await fetchFor(id)(baseUrl + path, { ...message, ...(whole && { body: whole.body, headers: { ...message.headers, ...whole.headers } }) });
     const data = JSON.parse(new TextDecoder().decode(await readBytes(response, answerSize)));
     return { status: response.status, data: Object(data) };
   } catch (error) {
