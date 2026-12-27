@@ -705,13 +705,21 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   assert.deepEqual(wrong, []);
 
   // The keyboard's ring, on the strip and on the menu's part.
-  const ring = (id: string) => run<string>(0, `(button => { button.focus({ focusVisible: true }); return [button.matches(":focus-visible"), getComputedStyle(button, "::before").outlineColor].join(" "); })(document.querySelector("#${id}"))`);
+  const ring = async (id: string) => {
+    let said = "";
+    // A press on the strip gives the keyboard to the page, and that can come after this has taken it.
+    await until(async () => {
+      await app.ask("focus", 0);
+      said = await run<string>(0, `(button => { button.focus({ focusVisible: true }); return [button.matches(":focus-visible"), getComputedStyle(button, "::before").outlineColor].join(" "); })(document.querySelector("#${id}"))`);
+      return said.startsWith("true ");
+    }, `${id} has no ring`);
+    return said;
+  };
   for (const color of ["#ff5a00", "#0f766e", "#0b6b57", "#ffffff", "#0b0b0c"]) {
     const other = await publish(acme, color, `<style>body { background: ${color}; min-height: 100vh; }</style>`);
     await go(acme, "/s/" + other.slug);
     await strips(...all);
     await until(async () => await run(0, `document.documentElement.hasAttribute("data-tint") && document.documentElement.style.getPropertyValue("--tint-back")`) === color, "The strip is not " + color);
-    await app.ask("focus", 0);
     for (const id of all) {
       const said = await ring(id);
       assert.match(said, /^true rgb\(/, `${id} on ${color}`);
@@ -721,7 +729,6 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   }
   await inStrip("more");
   await until(() => run(0, `document.documentElement.hasAttribute("data-tab")`), "The strip does not join the menu");
-  await app.ask("focus", 0);
   assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
 });
 
