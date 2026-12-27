@@ -143,7 +143,7 @@ function endingOf(error: unknown, move: Press["move"], left?: Link): Ending {
   const first = move === "new";
   if (error instanceof UploadProblem && error.kind !== "unknown") {
     const { version, office } = error as { version?: number; office?: { name: string; size: number; limit: number } };
-    return office ? { is: "too-large", ...office } : { is: "refused", reason: error.message.slice(0, 300), version, first, nothing: nothingThere(left) };
+    return office ? { is: "too-large", ...office, version } : { is: "refused", reason: error.message.slice(0, 300), version, first, nothing: nothingThere(left) };
   }
   // The engine keeps what a server does not answer in the link. So an error like that is the library's.
   const { status } = Object(error);
@@ -581,7 +581,11 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     /** The artifact here that Take theirs made of the version from here. */
     saved: () => shown?.target && linkOf(shown.target)?.savedHere,
     /** The artifact here that the window is about. */
-    here: () => shown?.from ? undefined : shown?.slug,
+    here() {
+      if (!shown?.from) return shown?.slug;
+      const ending = endings.get(shown.slug);
+      if (ending?.is === "other-account" && !ending.account) return linkFrom(shown.from)?.here;
+    },
     /** Where the artifact of the window is on its server. */
     there() {
       const link = shown?.target && linkOf(shown.target);
