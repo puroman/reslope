@@ -320,7 +320,7 @@ async function start() {
           await servers.open(here);
           await update();
           moves?.close();
-          return showIn(here, artifact);
+          return openIn(here, page => page.show(artifact));
         }
         case "stop": return moves?.stop();
         case "compare": return moves?.compare();
@@ -332,7 +332,7 @@ async function start() {
           const to = moves?.there();
           if (!to?.id || !await servers.open(to.id)) return;
           await update();
-          await showIn(to.id, to.there);
+          await openIn(to.id, page => page.show(to.there));
         }
       }
     },
@@ -758,9 +758,7 @@ async function start() {
     if (!inFront()) return true;
     if (!found || !await servers.open(found.id)) return !inFront();
     await update();
-    const page = views.get(found.id);
-    // The person can have gone on to another server meanwhile.
-    if (page?.view === shown) void page?.openLink(address, () => ownView.offer({ address, server: found.baseUrl, accounts: [found.id], unfinished: true }));
+    void openIn(found.id, page => page.open(address));
     return true;
   }
 
@@ -775,7 +773,7 @@ async function start() {
   /** Only in the server on the screen, because the person can have gone on to another one meanwhile. */
   async function openLinked(address: string) {
     const now = await servers.current();
-    if (now && isArtifact(address, serverOf(now))) void views.get(now.id)?.openLink(address, () => ownView.offer({ address, server: now.baseUrl, accounts: [now.id], unfinished: true }));
+    if (now && isArtifact(address, serverOf(now))) void openIn(now.id, page => page.open(address));
   }
   /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question. The app's own view decides, because it knows what is on the screen. */
   async function takeLink(text: string) {
@@ -810,7 +808,19 @@ async function start() {
       void tellMoves();
       return true;
     })();
-    return { noted, ended: leave(id, noted.then(async person => { if (person) await finish(id, ending); })) };
+    return { noted, ended: leave(id, noted.then(async person => {
+      if (!person) return;
+      // Not for a sign-in that did not work out: the person is still the same, and wants the text back.
+      if (ending === "sign-out") await forgetWork(id).catch(() => {});
+      await finish(id, ending);
+    })) };
+  }
+
+  /** Takes away what a person wrote and opened, such as comments that were not sent. How the interface looks stays if a page is there to tell the two apart. */
+  async function forgetWork(id: string) {
+    const stored = session.fromPartition(partition({ id }, true));
+    if (!await views.get(id)?.forget()) await stored.clearStorageData({ storages: ["localstorage"] });
+    stored.flushStorageData();
   }
 
   /** Does what the clean-up list says about a connection. Once the tokens are gone, a sign-out asks the server nothing more. */
@@ -919,10 +929,10 @@ async function start() {
   function step(server: ServerView, by: number) {
     if (canStep(server, by)) void leavePage(server, "leave", () => server.step(by));
   }
-  /** Opens an artifact there, from the window about Get and Send. */
-  async function showIn(id: string, artifact: string) {
+  /** Opens something there, from the window about Get and Send or for a link from the browser or another server. */
+  async function openIn(id: string, act: (server: ServerView) => void) {
     const server = views.get(id);
-    if (server) await askFirst("leave", [[id, server]], () => server.show(artifact), () => server !== onScreen());
+    if (server) await askFirst("leave", [[id, server]], () => act(server), () => server !== onScreen());
   }
   /**
    * For a quit inside the app. One from the system, as in the Dock or at a logout, never comes here, so the app cannot hold it up.
@@ -1087,7 +1097,11 @@ async function start() {
       autoUpdater.quitAndInstall();
     }));
   });
-  for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
+  for (const [id, ending] of cleanUp.left()) void leave(id, (async () => {
+    // The tokens go after it, so if they are gone it is done.
+    if (ending === "sign-out" && await secrets.has(id)) await forgetWork(id).catch(() => {});
+    await finish(id, ending);
+  })());
   setInterval(() => void keepSignedIn(), day);
   unread.start();
   updates?.start();
