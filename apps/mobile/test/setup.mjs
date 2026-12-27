@@ -158,7 +158,7 @@ mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: in
 const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>
   createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel, ...Object.assign({}, ...modifiers) }, children ?? label);
 const box = ({ children }) => createElement("div", null, children);
-const Toolbar = Object.assign(box, { Button: button, SearchBarSlot: () => null });
+const Toolbar = Object.assign(box, { Button: button, SearchBarSlot: () => null, Menu: box, MenuAction: button });
 /** The iPhone's search field: what it was given last, and what the app told it. */
 globalThis.searchBar = { told: [] };
 const SearchBar = props => {
@@ -211,6 +211,12 @@ mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) 
 /** Fingers need a device. */
 const gesture = () => ({});
 mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: box, usePanGesture: gesture, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
+/** A finger draws the row to the right: here that is a double click. */
+const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
+  useImperativeHandle(ref, () => ({ close() {} }));
+  return createElement("div", { onDoubleClick: enabled ? onSwipeableWillOpen : undefined }, children);
+};
+mock.module("react-native-gesture-handler/ReanimatedSwipeable", () => ({ default: Swipeable }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
 globalThis.theme = { asked: undefined, behind: undefined };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));

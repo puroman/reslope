@@ -108,6 +108,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   readNotices: async ({ id }) => ({ ok: true, items: notices(id) }),
   readNoticeTarget: async () => ({ ok: false, reason: "unreachable" }),
   readNotice: async () => true,
+  hasUnread: async () => true,
   twoColumns: false,
   setTwoColumns() {},
   appearance: "system",

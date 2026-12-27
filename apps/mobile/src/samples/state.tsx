@@ -156,6 +156,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "notifications-list": { screen: told },
   "notifications-two": { screen: told, data: two },
   "notifications-opened": { screen: <Reader state="notifications-opened" thread="split" goal="split-2" /> },
+  "notifications-more": { screen: told, tap: ["More", "Mark all as read"] },
+  "notifications-read": { screen: told, data: { readNotices: async ({ id }) => ({ ok: true, items: notices(id).map(notice => ({ ...notice, read: true })) }) } },
   "notifications-none": { screen: told, data: { readNotices: async () => ({ ok: true, items: [] }) } },
   // These are not in the prototype.
   "notifications-kinds": { screen: told, data: { ...two, readNotices: async ({ id }) => ({ ok: true, items: id === "team" ? notices("kinds") : [] }) } },

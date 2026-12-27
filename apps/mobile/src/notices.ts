@@ -24,6 +24,8 @@ const notice = z.object({
 }));
 const page = z.object({ items: z.array(z.unknown()), nextCursor: z.object({ time, id }).nullable() });
 
+const unread = z.object({ hasUnread: z.boolean() });
+
 /** One that cannot be read, or that this person may no longer open, says nothing. It is left out, and the others stay. */
 export function readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): ReturnType<Data["readNotices"]> {
   return answer(signal, async stop => {
@@ -44,12 +46,21 @@ export function readNoticeTarget(library: Library, id: string, signal: AbortSign
   });
 }
 
-export async function readNotice(library: Library, id: string) {
+export async function readNotice(library: Library, what: { id: string } | { through: number }) {
   const { ok } = await answer(new AbortController().signal, async signal => {
-    const { status } = await fetchFor(library.id)(`${library.baseUrl}/api/v1/notifications`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+    const { status } = await fetchFor(library.id)(`${library.baseUrl}/api/v1/notifications`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify(what) });
     if (status !== 200) throw new Error("The server did not mark it");
     return {};
   });
-  if (ok) markNotice(library.id, id, "read");
+  if (ok) markNotice(library.id, "id" in what ? what.id : "", "id" in what ? "read" : what.through);
   return ok;
+}
+
+export async function hasUnread(library: Library) {
+  const said = await answer(new AbortController().signal, async signal => {
+    const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/notifications?badge=1`, { signal, headers: { accept: "application/json" } });
+    return unread.parse(JSON.parse(new TextDecoder().decode(response.status === 200 ? await readBytes(response, 1024) : undefined)));
+  });
+  if (!said.ok) throw new Error("The server did not say it");
+  return said.hasUnread;
 }
