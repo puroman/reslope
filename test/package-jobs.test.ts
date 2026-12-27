@@ -18,11 +18,13 @@ import { getUploadSessionRow } from "@/lib/db-uploads";
 import { getSiteSharing } from "@/lib/main-link";
 import { createId } from "@/lib/metadata-model";
 import { runNextPackageJob } from "@/lib/package-jobs";
+import * as jobs from "@/lib/packages/jobs";
 import { mintSession } from "@/lib/session";
 import { buildPasscodeCookie, hashPasscode, hashToken } from "@/lib/share";
 import { saveSiteViewerAccess } from "@/lib/sharing/viewer-access";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import { getPublisher } from "@/lib/storage";
+import { routes } from "../apps/api/src/http/listener";
 import { committed, folderFiles, testAudit } from "./helpers";
 
 const origin = "http://localhost";
@@ -74,7 +76,7 @@ async function prepare(auth: Auth = operator, target?: Target) {
   const submit = (body = {}, headers: Auth = auth) =>
     commit(post(path + "/commit?async=1" + expected, headers, body), params(id));
   return {
-    id, write, submit,
+    id, key, write, submit,
     keyed: () => submit({}, key),
     sync: () => commit(post(path + "/commit", auth), params(id)),
     publish: (settings: object) => publish(post("/api/v1/publications", key, { upload_id: id, ...settings })),
@@ -572,5 +574,168 @@ describe("The access a person agreed to", () => {
     expect((await site()).currentVersionId).toBe(first);
     expect((await next((await getSiteSharing(await site())).policy.audience)).status).toBe(200);
     expect((await site()).currentVersionId).not.toBe(first);
+  });
+});
+
+describe("An artifact that starts private where the default is public", () => {
+  const app = routes("", new AbortController().signal);
+  const read = (path: string, auth: Auth = {}) => app.request(origin + path, { headers: auth });
+  const direct = (query: string, headers: Auth, title = "Lunch menu") => app.request(post("/api/v1/artifacts" + query, headers, { mode: "paste", html: page, title }));
+
+  async function publisher() {
+    vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+    vi.stubEnv("RESLOPE_DEFAULT_VISIBILITY", "public");
+    const { id, auth } = await member();
+    await setSharingPreference(new Request(origin, { method: "POST", headers: { origin, ...auth } }), "init", { audience: "public", comments: true });
+    return { auth, slugs: async () => (await db.rbacQuery("SELECT slug FROM sites WHERE owner_id=$1", [id])).map(({ slug }) => String(slug)) };
+  }
+
+  const content = ["", "/versions", "/preview-address", "/export?manifest=1", "/comments/overview?versionId="], lists = ["artifacts", "explore", "feed", "search?q=menu", "notifications"];
+  const forOwner = [...content, "/sharing", "feed", "search?q=menu"], forAll = [...content, "artifacts", "explore", "search?q=menu"];
+  /** Every place where this person meets the artifact. An answer that is no list, or no plain refusal, counts for nothing. */
+  async function seenBy(auth: Auth, slug: string, more: string[] = []) {
+    const versionId = (await getSiteBySlug(slug))!.currentVersionId, seen: string[] = [];
+    for (const path of [...content, "/sharing"]) {
+      const { status } = await read(`/api/v1/artifacts/${slug}${path}${path.endsWith("=") ? versionId : ""}`, auth);
+      expect([200, 401, 403, 404]).toContain(status);
+      if (status === 200) seen.push(path);
+    }
+    for (const path of [...lists, ...more]) {
+      const answer = await read("/api/v1/" + path, auth), { sites, results, items } = await answer.json(), closed = !auth.cookie && ["feed", "notifications"].includes(path);
+      expect([path, answer.status]).toEqual([path, closed ? 401 : 200]);
+      if (!closed && (sites ?? results ?? items).some((entry: { slug?: string; siteTitle?: string }) => entry.slug === slug || entry.siteTitle === "Lunch menu")) seen.push(path);
+    }
+    return seen;
+  }
+  const send = async (method: string, path: string, auth: Auth, body: object) => {
+    const answer = await app.request(new Request(origin + path, { method, headers: writeHeaders(auth), body: JSON.stringify(body) }));
+    expect(answer.ok).toBe(true);
+    return answer.json();
+  };
+  /** Shares the whole library with anyone, and one artifact in it. */
+  async function shareAll(auth: Auth) {
+    const { slug } = await (await direct("", auth, "Breakfast menu")).json(), scopes = "/api/v1/me/sharing/scopes", change = { folderId: null, enabled: true, policy: { audience: "anyone", comments: true } };
+    const { confirmation } = await send("POST", scopes, auth, change);
+    await send("POST", scopes, auth, { ...change, confirmation });
+    return { other: slug as string, shared: "collections/" + (await (await read(scopes, auth)).json()).url.split("/").at(-1) };
+  }
+
+  const ways = {
+    "a page": async (auth: Auth, query: string) => {
+      const key = "lunch-" + createId("key"), send = () => direct(query, { ...auth, "idempotency-key": key });
+      return { send, first: await (await send()).json() };
+    },
+    "a finished upload": async (auth: Auth, query: string) => {
+      const { id, key } = await prepare(auth), send = () => commit(post(`/api/v1/uploads/${id}/commit${query}`, key), params(id));
+      return { send, first: await (await send()).json() };
+    },
+    "a package in the background": async (auth: Auth, query: string) => {
+      const job = await prepare(auth), send = () => commit(post(`/api/v1/uploads/${job.id}/commit${query}${query ? "&" : "?"}async=1`, job.key), params(job.id));
+      expect((await send()).status).toBe(202);
+      // Only what the database holds is left of the request, as after a restart. The first attempt breaks off.
+      const broken = vi.spyOn(getPublisher("package"), "sizeOf").mockRejectedValueOnce(new Error("storage offline"));
+      expect(await runNextPackageJob()).toBe(true);
+      broken.mockRestore();
+      expect(await job.state()).toMatchObject({ status: "queued", attempts: 1 });
+      await job.runAvailable();
+      return { send, first: (await job.state()).result };
+    },
+  };
+
+  it.each(Object.entries(ways))("lets only its owner find and open %s, until they open it", async (_name, way) => {
+    const { auth, slugs } = await publisher(), others = [(await member()).auth, {}], { other, shared } = await shareAll(auth);
+    const { send: again, first } = await way(auth, "?start=private"), { slug } = first;
+    expect(first).toMatchObject({ slug: expect.any(String), visibility: "private" });
+    // The search finds it a moment later.
+    await vi.waitFor(async () => expect(await seenBy(auth, slug, [shared])).toEqual([...forOwner, shared]));
+    for (const person of others) {
+      expect(await seenBy(person, slug, [shared])).toEqual([]);
+      expect(await seenBy(person, other, [shared])).toContain(shared);
+    }
+
+    const repeated = await (await again()).json();
+    expect((repeated.result ?? repeated).slug).toBe(slug);
+    expect((await slugs()).sort()).toEqual([other, slug].sort());
+    for (const person of others) expect(await seenBy(person, slug, [shared])).toEqual([]);
+
+    const place = `/api/v1/artifacts/${slug}`, { revision } = await (await read(place + "/main-sharing", auth)).json();
+    await send("PUT", place + "/main-sharing", auth, { action: "custom", policy: { audience: "public", comments: true }, expectedRevision: revision });
+    for (const person of others) expect(await seenBy(person, slug, [shared])).toEqual([...forAll, shared]);
+    const { id: siteId, currentVersionId: versionId } = (await getSiteBySlug(slug))!;
+    const { thread } = await send("POST", place + "/comments", auth, { scope: { siteId, versionId, entry: { kind: "main" } }, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" }, body: "Soup again?", clientRequestId: crypto.randomUUID() });
+    await send("POST", `${place}/comments/${thread.id}/messages`, others[0], { body: "Please", clientRequestId: crypto.randomUUID() });
+    expect(await seenBy(auth, slug)).toContain("notifications");
+  });
+
+  it.each(Object.entries(ways))("changes nothing for %s from a client that does not ask for it", async (_name, way) => {
+    const { auth } = await publisher(), { first } = await way(auth, "");
+    expect(first).toMatchObject({ visibility: "public" });
+    await vi.waitFor(async () => expect(await seenBy({}, first.slug)).toEqual(forAll));
+  });
+
+  it("is refused where it could not hold, and publishes nothing", async () => {
+    const { auth, slugs } = await publisher(), job = await prepare(auth), { "content-type": _, ...browser } = writeHeaders(auth) as Auth;
+    const paste = (more: object) => app.request(post("/api/v1/artifacts?start=private", auth, { mode: "paste", html: page, ...more })), form = (field: string) => {
+      const body = new FormData();
+      for (const [name, value] of [["mode", "paste"], ["html", page], [field, "public"]]) body.set(name, value);
+      return app.request(new Request(origin + "/api/v1/artifacts?start=private", { method: "POST", headers: browser, body }));
+    };
+    const wrong = ["?start=public", "?start=", "?start=private&start=public", "?start=private&expected_access=init:private"];
+    const finish = (query: string, body?: object) => commit(post(`/api/v1/uploads/${job.id}/commit${query}&async=1`, auth, body), params(job.id));
+    for (const answer of [...await Promise.all(wrong.map(query => direct(query, auth))), await direct("?start=private", {}), await direct("?start=private", operator),
+      ...await Promise.all(wrong.map(query => finish(query))), await finish("?start=private", { visibility: "public" }), await paste({ visibility: "public" }), await paste({ visibility: "private" }), await form("visibility")]) expect(answer.status).toBe(400);
+    expect(await job.row()).toBeUndefined();
+    expect(await slugs()).toEqual([]);
+    // The same requests without what was wrong with them.
+    for (const answer of [await paste({}), await form("other")]) expect(await answer.json()).toMatchObject({ visibility: "private" });
+
+    const { slug } = await (await direct("", auth)).json(), before = (await getSiteBySlug(slug))!.currentVersionId;
+    const { versionId: id } = await (await begin(post("/api/v1/uploads", auth, { slug }))).json();
+    expect((await upload(new Request(`${origin}/api/v1/uploads/${id}/files/index.html`, { method: "PUT", headers: writeHeaders(auth), body: page }), { params: Promise.resolve({ versionId: id, relpath: ["index.html"] }) })).status).toBe(200);
+    expect((await replace(post(`/api/v1/artifacts/${slug}/versions?start=private`, auth, { mode: "paste", html: page + "2" }), { params: Promise.resolve({ slug }) })).status).toBe(400);
+    expect((await commit(post(`/api/v1/uploads/${id}/commit?start=private`, auth), params(id))).status).toBe(400);
+    expect((await getSiteBySlug(slug))!.currentVersionId).toBe(before);
+  });
+
+  describe.each([["another key", true], ["no key", false]])("asked for a second time with %s", (_name, key) => {
+    async function twice(first: string) {
+      const { auth, slugs } = await publisher(), job = await prepare(auth);
+      const submit = (query: string, sent: Auth, body?: object) => commit(post(`/api/v1/uploads/${job.id}/commit?async=1${query}`, sent, body), params(job.id));
+      expect((await submit(first, job.key)).status).toBe(202);
+      const second = async (query: string, body?: object) => (await submit(query, key ? { ...auth, "idempotency-key": createId("key") } : auth, body)).status;
+      return { job, second, access: async () => { const [slug] = await slugs(); return (await getSiteBySlug(slug))!.visibility; } };
+    }
+
+    it("never confirms a private start for a package that is on its way to everybody", async () => {
+      const { job, second, access } = await twice("");
+      const asked = async () => [await second("&start=private"), await second("&start=public"), await second("&start=private&expected_access=init:private"), await second("&start=private", { visibility: "public" })];
+      expect(await asked()).toEqual([409, 400, 400, 400]);
+      await job.runAvailable();
+      expect(await job.state()).toMatchObject({ status: "completed" });
+      expect(await asked()).toEqual([409, 400, 400, 400]);
+      expect(await access()).toBe("public");
+      expect(await second("")).toBe(200);
+    });
+
+    it("leaves a private start as it is, and confirms it only while the server knows of it", async () => {
+      const { job, second, access } = await twice("&start=private");
+      expect([await second(""), await second("&start=private")]).toEqual([202, 202]);
+      await job.runAvailable();
+      expect([await second(""), await second("&start=private")]).toEqual([200, 409]);
+      expect(await access()).toBe("private");
+    });
+  });
+
+  it("is not confirmed when another commit of the same upload is a moment earlier", async () => {
+    const { auth } = await publisher(), job = await prepare(auth), submit = (query: string) => commit(post(`/api/v1/uploads/${job.id}/commit?async=1${query}`, auth), params(job.id));
+    const { queueJob } = jobs;
+    vi.spyOn(jobs, "queueJob").mockImplementationOnce(async (q, mine, now) => {
+      await queueJob(q, { ...mine, payload: mine.payload.replace("start=private", "") }, now);
+      return queueJob(q, mine, now);
+    });
+    expect((await submit("&start=private")).status).toBe(409);
+    expect((await submit("&start=private")).status).toBe(202);
+    await job.runAvailable();
+    expect(await job.state()).toMatchObject({ status: "completed", result: { visibility: "private" } });
   });
 });
