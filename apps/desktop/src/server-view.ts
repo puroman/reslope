@@ -1,8 +1,8 @@
-import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
 import type { Connection } from "@reslope/connections";
 import { session, WebContentsView, type WebPreferences } from "electron";
 import type { Reading, Trouble } from "./app/calls";
+import { endPage } from "./end-page";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createReader, type PageReader } from "./reader";
@@ -339,19 +339,21 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     turn++;
     open(isPage(contents.getURL()) ? contents.getURL() : home);
   };
-  async function back() {
+  let goesBack: Promise<void> | undefined;
+  /** A second press while the first is under way changes nothing. */
+  const back = () => goesBack ??= goBack().finally(() => { goesBack = undefined; });
+  async function goBack() {
     const before = left;
     let heard = false;
-    void reader.press("back", true, 0, "").then(ran => { heard = ran; });
+    const asked = reader.press("back", true, 0, "").then(ran => { heard = ran; });
     await pause(1000);
+    // One that is only busy gets as long as the strip gives it before it counts as silent.
+    if (!heard) await Promise.race([asked, pause(1000)]);
     if (left !== before || contents.isDestroyed()) return;
-    if (!heard) {
-      // A page that hangs would also hold up the next one, which comes in the same process.
-      const ended = once(contents, "render-process-gone");
-      try { process.kill(contents.getOSProcessId(), "SIGKILL"); } catch { return reload(); }
-      await ended;
+    // A page that hangs would also hold up the next one, which comes in the same process.
+    if (!heard) await endPage(contents);
     // It asks the person something, or holds what they wrote.
-    } else if (await unfinishedNow()) return;
+    else if (await unfinishedNow()) return;
     if (!contents.isDestroyed()) open(home);
   }
   const unfinishedNow = async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script));
