@@ -12,7 +12,12 @@ export const scripts = {
     const { sidebar, theme } = document.documentElement.dataset;
     [sidebar, theme === localStorage.getItem("reslope:theme") ? theme : "system", document.querySelector("meta[name=theme-color]")?.content].join();
   }`,
-  change: `new Promise(done => new MutationObserver((_changes, observer) => { observer.disconnect(); done(); }).observe(document.documentElement, { attributeFilter: ["data-sidebar", "data-theme"] }))`,
+  // Not Electron's event for the colour, which says nothing when "#ffffff" becomes "rgb(255, 255, 255)".
+  change: `new Promise(done => {
+    const observer = new MutationObserver(() => { observer.disconnect(); done(); }), color = document.querySelector("meta[name=theme-color]");
+    observer.observe(document.documentElement, { attributeFilter: ["data-sidebar", "data-theme"] });
+    if (color) observer.observe(color, { attributeFilter: ["content"] });
+  })`,
   // A field that has the focus loses it, as with a button in the page. Else Escape and the next keys would still be for the field.
   toggle: `{
     const field = document.activeElement;
