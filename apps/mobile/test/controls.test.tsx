@@ -48,6 +48,9 @@ const press = (name: string) => act(async () => { named(name)!.click(); await se
 /** Opens the menu of the group and takes one of its items. */
 const menu = async () => { if (named("Show controls")) await press("Show controls"); await press("More"); };
 const pick = async (name: string) => { await menu(); await press(name); };
+/** Where the surface of the group is about to be. */
+const early = () => document.querySelector<HTMLElement>("[data-testid=early]");
+const tapEarly = (y: number) => act(async () => { early()!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: Number.parseFloat(early()!.style.top) + y })); await settled(); });
 /** Without what the server was asked. */
 const done = () => did.filter(each => !/^(ask|versions)/.test(each));
 /** Which of the controls are on the screen. */
@@ -380,6 +383,33 @@ describe("the button at rest", () => {
       await press("Show controls");
       assert.deepEqual([surface()[2], stillness.moves, stillness.fades], [156, 0, 1]);
     } finally { stillness.on = false; }
+  });
+
+  it("gives a quick finger the entry that is about to be there, and the page behind nothing", async () => {
+    const whole = viewSize, tap = (y: number) => tapEarly(56 + y);
+    viewSize = { ...whole, content: 100, named: { Versions: { y: 4, height: 48 }, "Open in browser": { y: 52, height: 48 } } };
+    try {
+      await visit();
+      assert.equal(early(), null);
+      await press("Show controls");
+      await tap(70);
+      assert.deepEqual([done(), named("More") !== undefined], [[], true]);
+      await press("More");
+      assert.ok(away(early()!));
+      const { left, top, width, height } = early()!.style;
+      assert.deepEqual([left, top, width, height].map(Number.parseFloat), surface());
+      await tap(-20);
+      await tap(102);
+      assert.deepEqual([done(), named("Close the menu") !== undefined], [[], true]);
+      await tap(70);
+      assert.deepEqual([done().length, named("Show controls") !== undefined, early()], [1, true, null]);
+      assert.match(done()[0]!, /^browser /);
+      // It may have been scrolled, so which entry is there is not known.
+      viewSize = { ...viewSize, content: 900 };
+      await menu();
+      await tap(70);
+      assert.deepEqual([done().length, named("Close the menu") !== undefined], [1, true]);
+    } finally { viewSize = whole; }
   });
 
   it("scrolls its menu if that is longer than the screen, and then cannot be dragged by it", async () => {
@@ -970,6 +1000,14 @@ describe("a copy that the phone keeps", () => {
     assert.equal(webView.told.source && "uri" in webView.told.source && /^reslope-copy:/.test(webView.told.source.uri!), true);
     await menu();
     assert.deepEqual(["Comments, not available offline", "Share, not available offline", "Versions", "Open in browser", "Remove offline copy", "Back"].map(off), [true, true, true, true, false, false]);
+    // Nor for a finger that was there before the menu.
+    const whole = viewSize;
+    viewSize = { ...whole, named: { Versions: { y: -2000, height: 4000 } } };
+    try {
+      await draw();
+      await tapEarly(100);
+      assert.ok(named("Close the menu"));
+    } finally { viewSize = whole; }
     assert.equal(document.querySelector("[aria-label^='Offline']"), null);
   });
 

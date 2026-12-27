@@ -154,11 +154,18 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
     was.current = open;
   }, [open]);
   const [since, setSince] = useState(0), go = (next: GroupState) => { if (!open) setSince(Date.now()); onState(next); };
+  const entries = useRef<{ y: number; height: number }[]>([]);
+  /** For a finger that is where the menu is about to be. A long menu can be scrolled, so there it only keeps the touch. */
+  const early = (y: number) => {
+    if (more && list <= longest) menu.items.find((item, index) => { const entry = entries.current[index]; return !item.disabled && entry && y >= entry.y && y < entry.y + entry.height; })?.onPress();
+  };
   const ink = useInk(page), icon = (name: IconName) => <SurfaceIcon icon={name} page={page} size={size} />, press = `${ink}1f`;
   return (
     <View pointerEvents="box-none" className="absolute inset-0" onLayout={({ nativeEvent: { layout } }) => setScreen({ width: layout.width, height: layout.height })}>
       {/* It can appear where the person has just tapped twice. */}
       {screen && open && <Appear style={{ position: "absolute", top, left: side }}><Round icon="back" label={t("Back")} onPress={() => { if (Date.now() - since > 350) onBack(); }} page={behind} /></Appear>}
+      {/* As large as the surface is going to be. Until it is, the page behind would get the touch and put the group away. By the place on the screen: Android counts the other one from what lies there when the finger is lifted. */}
+      {screen && open && <Pressable testID="early" accessible={false} aria-hidden style={{ position: "absolute", left: corner.x + target.surface.x, top: corner.y + target.surface.y, width: target.surface.width, height: target.surface.height }} onPress={({ nativeEvent }) => early(nativeEvent.pageY - corner.y - target.surface.y - target.menu.y)} />}
       {/* The finger is heard inside of what moves: Android gives a view no touches and no place where it lies outside of the one around it. */}
       {screen && (
         <Animated.View style={[{ position: "absolute", top: 0, left: 0 }, box]}>
@@ -198,7 +205,7 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
                     <Part from={0.2} to={1} way={way.more} shown={more} style={{ flex: 1 }}>
                       <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 }}>
                         {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
-                        {menu.items.map(item => <Entry key={item.id ?? item.title} {...item} ink={ink} press={press} page={page} />)}
+                        {menu.items.map((item, index) => <Entry key={item.id ?? item.title} {...item} onPlace={place => { entries.current[index] = place; }} ink={ink} press={press} page={page} />)}
                       </ScrollView>
                       <View className="absolute inset-x-3.5 h-px" style={{ [down ? "top" : "bottom"]: 0, backgroundColor: press }} />
                     </Part>
@@ -231,9 +238,9 @@ function Push({ ref, label, disabled, expanded, press, onPress, children }: Pick
   );
 }
 
-function Entry({ title, subtitle, icon, disabled, onPress, ink, press, page }: MenuItem & { ink: string; press: string; page?: PageBehind }) {
+function Entry({ title, subtitle, icon, disabled, onPress, onPlace, ink, press, page }: MenuItem & { onPlace: (place: { y: number; height: number }) => void; ink: string; press: string; page?: PageBehind }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} className="flex-row items-center gap-2 rounded-[20px] pr-3"
+    <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLayout={({ nativeEvent }) => onPlace(nativeEvent.layout)} className="flex-row items-center gap-2 rounded-[20px] pr-3"
       style={({ pressed }) => ({ minHeight: size, opacity: disabled ? 0.38 : 1, backgroundColor: pressed ? press : "transparent" })}>
       {icon && <SurfaceIcon icon={icon} page={page} size={size} />}
       <View className="shrink py-1.5"><Text className="text-base" style={{ color: ink }}>{title}</Text>{subtitle && <Text className="text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{subtitle}</Text>}</View>
