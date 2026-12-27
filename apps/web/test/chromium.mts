@@ -30,10 +30,13 @@ export async function openChromium(t: TestContext) {
   return browser;
 }
 
+/** The button of the reader's controls at rest, and their row while it is open. */
+export const restingReader = ".reader-indicator[data-placed]", openReader = '.reader-group:not([data-stage="rest"]) #reader-tools';
+
 export async function revealReader(page: Page) {
-  await page.waitForSelector(".reader-indicator[data-placed], #reader-tools", { visible: true });
-  if (await page.$(".reader-indicator")) await page.locator(".reader-indicator").click();
-  await page.waitForSelector("#reader-tools", { visible: true });
+  const found = await page.waitForSelector(`${restingReader}, ${openReader}`, { visible: true });
+  if (await found!.evaluate(node => node.matches(".reader-indicator"))) await page.locator(restingReader).click();
+  await page.waitForSelector(openReader, { visible: true });
 }
 
 /** The menu of the reader and one of its lines. */
@@ -51,7 +54,7 @@ export async function hideReader(page: Page) {
     await page.keyboard.press("Escape");
     await page.waitForSelector('[role="menu"]', { hidden: true });
   }
-  await page.locator("#reader-tools").wait();
+  await page.waitForSelector(openReader, { visible: true });
   await page.keyboard.press("Escape");
-  await page.waitForSelector(".reader-indicator", { visible: true });
+  await page.waitForSelector(restingReader, { visible: true });
 }

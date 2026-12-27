@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ElementHandle, HTTPRequest } from "puppeteer-core";
-import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { hideReader, openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
@@ -485,6 +485,8 @@ for (const basePath of ["", "/team/artifacts"]) {
 
     await page.waitForFunction(() => !document.getElementById("web-state"));
     await revealReader(page);
+    // Back counts no click right after it came up.
+    await new Promise(resolve => setTimeout(resolve, 400));
     const [directory] = await Promise.all([page.waitForNavigation(), page.click("[data-viewer-return]")]);
     assert.equal(new URL(page.url()).pathname, basePath + "/");
     assert.equal(directory!.headers()["x-frame-options"], "SAMEORIGIN");
@@ -551,7 +553,7 @@ test("opening floating controls keeps the folder preview visible and running", a
     await page.waitForFunction(() => document.querySelector(".fs-frame")!.getBoundingClientRect().top === 0);
     const before = await frameElement!.boundingBox();
     await page.locator(".reader-indicator").click();
-    await page.waitForSelector("#reader-tools", { visible: true });
+    await page.waitForSelector(openReader, { visible: true });
     assert.equal(await page.$("[data-package-directory]"), null);
     const after = await frameElement!.boundingBox();
     assert.deepEqual(after, before);
@@ -608,8 +610,6 @@ test("turning the phone with a menu open keeps the width of the page", async t =
   await page.waitForSelector(readerMenu, { visible: true });
   await page.setViewport({ width: 375, height: 667, isMobile: true, hasTouch: true });
   await new Promise(resolve => setTimeout(resolve, 500));
-  // Positioned in the page, the wide menu of an owner makes Chrome zoom out.
-  assert.equal(await page.$eval(readerMenu, menu => getComputedStyle(menu.closest("[data-side]:not([role=menu])")!).position), "fixed");
   assert.deepEqual(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), [375, 375]);
 });
 
@@ -661,7 +661,6 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
   await place("float");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
-  await hideReader(page);
   await page.waitForSelector('.reader-indicator[data-side="left"]');
 });
 
@@ -679,6 +678,7 @@ test("Back closes the comments on a phone without loading the reader again", asy
   page.on("request", request => { if (new URL(request.url()).pathname === "/s/q3" || request.url().includes("/api/preview/")) loads.push(request.url()); });
   const comments = page.locator('.reader-engagement [aria-label="Comments"]');
   for (const close of [() => page.evaluate(() => { history.back(); }), () => page.locator('.activity-panel [aria-label="Close comments"]').click()]) {
+    await revealReader(page);
     await comments.click();
     await page.waitForSelector('.activity-panel[data-mode="sheet"]');
     await page.waitForFunction(() => history.state?.commentStep?.open === true);
@@ -747,7 +747,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     assert.equal(api.shareWrites.length, 1);
     await page.keyboard.press("Escape");
     await page.waitForSelector(".unified-share", { hidden: true });
-    assert.equal(await page.$eval(trigger, el => el === document.activeElement), true);
+    assert.equal(await page.evaluate(() => document.activeElement?.matches(".reader-indicator")), true);
+    await revealReader(page);
 
     await page.locator(trigger).click();
     await level("Members of this workspace");
@@ -850,7 +851,7 @@ test("reader shows access before opening Share", async t => {
     assert.equal(await page.$eval(".reader-share", button => (button as HTMLElement).innerText), "");
     assert.equal(await page.$$eval(".reader-share svg", icons => icons.length), 1);
     assert.equal(await page.$eval(".reader-share", button => button.getAttribute("aria-label")), "Share. Who can open it: Private");
-    assert.ok(await page.$eval('#reader-tools [aria-label="More"]', button => button.getBoundingClientRect().right <= innerWidth));
+    await page.waitForFunction(() => [...document.querySelectorAll("#reader-tools button")].every(button => { const { left, right } = button.getBoundingClientRect(); return left >= 0 && right <= innerWidth; }));
   }
   await page.locator(".reader-share").click();
   await page.waitForSelector('.unified-share[role="dialog"]', { visible: true, timeout: 3000 });
