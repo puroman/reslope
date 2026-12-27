@@ -39,25 +39,24 @@ svg { flex: none; display: block; }
 /* The words have one line, and what does not fit there goes away as a whole. They go first, before the address and the name. */
 .about { flex: 0 1000 auto; display: flex; flex-wrap: wrap; min-width: 0; height: 20px; margin-left: 6px; overflow: hidden; color: var(--color-text-secondary); font: var(--small); line-height: 20px; white-space: nowrap; }
 .about i { height: 20px; }
-/* The part above the page's open menu, which are one surface together. It gets its width before the menu grows, and goes after it. */
+/* The part above the page's open menu, which are one surface together. It gets its width before the menu grows, and goes with the last of it: see markTab in page.ts. */
 .tab { position: absolute; z-index: 1; top: 4px; bottom: 0; left: var(--tab-left); width: var(--tab-width); border-radius: 16px 16px 0 0; background: var(--tab-back); box-shadow: 0 0 8px rgb(0 0 0 / .1); pointer-events: none; visibility: hidden; clip-path: inset(-8px calc(100% - 140px) 0 -8px); }
 [data-tab] .tab { visibility: visible; clip-path: inset(-8px -8px 0 -8px); }
 [data-tab] .group { --row-hover: color-mix(in oklab, var(--foreground) 7%, transparent); --row-press: transparent; color: var(--foreground); }
 [data-tab] #more svg { display: none; }
 [data-tab] #more svg + svg { display: block; }
 @media (prefers-reduced-motion: no-preference) {
-  .tab { transition: visibility 0s .15s, clip-path 0s .15s; }
   [data-tab] .tab { transition: clip-path .1s ease-out; }
 }
 .switch, .back { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; white-space: nowrap; }
 :is(.switch, .back):hover { background: var(--row-hover); }
 .switch[aria-expanded="true"] { background: var(--row-press); }
 .switch > * { overflow: hidden; text-overflow: ellipsis; }
-/* A long account does not squeeze a short name. */
 .switch b { font: var(--ui-strong); }
-.switch b:has(+ span) { flex: none; max-width: 50%; }
+/* Without the room for both, the name and what follows it get the same, and what a short one leaves goes to the other. */
+.switch:not(:has(> .twin)) > :is(b, b + span) { flex: 1 1 0; max-width: max-content; }
 /* Of two servers with one name, the address says which one this is. So the name and the account give way first. */
-.switch:has(> .twin) > :is(b, span:not(.twin)) { flex: 0 1000000 auto; min-width: 32px; max-width: none; }
+.switch:has(> .twin) > :is(b, span:not(.twin)) { flex: 0 1000000 auto; min-width: 32px; }
 .switch .twin[data-end] { direction: rtl; }
 .switch span { color: var(--color-text-secondary); font: var(--small); }
 .back > span { overflow: hidden; text-overflow: ellipsis; }
@@ -70,8 +69,12 @@ svg { flex: none; display: block; }
 :root { --tab-left: 0; --tab-width: 0; --tab-back: var(--card); --tint-back: var(--strip); --tint-text: var(--foreground); --tint-quiet: var(--color-text-secondary); --tint-line: var(--border); --tint-hover: var(--row-hover); --tint-press: var(--row-press); }
 /* The strip has the colour of the artifact below it. The line stays, so that nobody takes the strip for a part of the artifact. */
 [data-tint] .strip { --border: var(--tint-line); --row-hover: var(--tint-hover); --row-press: var(--tint-press); --color-text-secondary: var(--tint-quiet); background: var(--tint-back); color: var(--tint-text); }
-[data-tint] .strip :focus-visible { outline-color: var(--tint-text); }
+[data-tint] .strip :focus-visible, [data-tint] .strip .tall:focus-visible::before { outline-color: var(--tint-text); }
 [data-tint] .strip .tall:disabled { opacity: .5; }
+/* On the open menu's part the colours are the usual ones, and they stay as long as it does. */
+[data-tab] .strip .group .tall:focus-visible::before { outline-color: var(--ring); }
+[data-tab] .strip .group .tall:disabled { opacity: 1; }
+[data-still] .strip .tall { transition: none; }
 /* What has a colour of its own stands on the usual one. */
 [data-tint] .strip :is(.marks, #news) { background: var(--strip); color: var(--foreground); }
 [data-tint] .about .alert { padding: 2px 6px; border-radius: 8px; background: var(--strip); }

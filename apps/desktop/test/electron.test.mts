@@ -1559,6 +1559,24 @@ it("shows in the smallest window which of two servers with one name is open", as
   })(document.querySelector(".switch"))`), [true, "rtl"]);
 });
 
+it("cuts a name in the strip only when there is no room, and shares the room then", async () => {
+  await startWithServers();
+  const before = await ask("run", 0, "reslope.state()"), short = "Acme", long = "Northwind Research and Design Library", mail = "ann@example.test", longMail = "maya.lindqvist-andersson@design.example.test";
+  const parts = async (name: string, account: string) => {
+    await ask("sendState", { ...before, trouble: null, servers: [{ ...before.servers[0], name, account, current: true }] }, 1_000_000 + numbers++);
+    await eventually(() => ask("run", 0, `document.querySelector(".switch b").textContent`), name);
+    return ask("run", 0, `[...document.querySelectorAll(".switch > :is(b, span)")].map(part => [part.scrollWidth > part.clientWidth, part.getBoundingClientRect().width])`) as Promise<[boolean, number][]>;
+  };
+  let numbers = 0;
+  for (const [name, account] of [[long, mail], [long, longMail], [short, longMail], [long + " of the North", "a@b.test"]]) assert.deepEqual((await parts(name, account)).map(([cut]) => cut), [false, false], name + account);
+  await ask("run", 0, `{ const sheet = new CSSStyleSheet(); sheet.replaceSync(".switch { max-width: 300px; }"); void document.adoptedStyleSheets.push(sheet); }`);
+  assert.deepEqual((await parts(short, longMail)).map(([cut]) => cut), [false, true]);
+  assert.deepEqual((await parts(long, "a@b.test")).map(([cut]) => cut), [true, false]);
+  const both = await parts(long, longMail);
+  assert.deepEqual(both.map(([cut]) => cut), [true, true]);
+  assert.ok(Math.abs(both[0][1] - both[1][1]) < 1, JSON.stringify(both));
+});
+
 it("opens a server once when it is chosen twice at the same moment", async () => {
   await startWithServers();
   await stop();

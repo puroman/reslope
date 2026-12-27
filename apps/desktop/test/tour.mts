@@ -136,7 +136,7 @@ add("settings-empty", {}, { screen: "servers" });
 add("settings-guest", { servers: [{ ...studio, signedIn: undefined, account: undefined, saved: false }] }, { screen: "servers" });
 for (const [id, click] of [["remove", ".row .icon"], ["sign-out", ".row .ghost:not(.icon)"]])
   add("confirm-" + id, { servers: eight }, { screen: "servers", click, expect: ".dialog" });
-add("confirm-reload", live, { screen: { what: "reload" }, expect: "#leaves" });
+add("confirm-reload", live, { screen: { what: "reload", from: ["0"] }, expect: "#leaves" });
 add("confirm-quit", { servers: eight }, { screen: { what: "quit", from: ["0", "1", "2"] }, expect: "#leaves" });
 add("confirm-only", { servers: [studio] }, { screen: "servers", click: ".row .icon", expect: ".dialog" });
 for (const [id, accounts] of [["unknown", []], ["choose", ["0", "1"]], ["unfinished", ["0"]]] as const) {
