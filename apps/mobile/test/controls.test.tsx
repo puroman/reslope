@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import type { Copy } from "../src/copies.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
@@ -18,11 +19,11 @@ const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer;
+let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, below: number;
 
 function Page() {
   return (
-    <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
+    <SafeAreaInsetsContext value={{ top: 0, right: 0, bottom: below, left: 0 }}><DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
       previewAddress: async (_library, _slug, _signal, { version: id = "v4" }) => {
         did.push(`ask ${id}`);
         await slow;
@@ -34,7 +35,7 @@ function Page() {
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
       <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
-    </DataProvider>
+    </DataProvider></SafeAreaInsetsContext>
   );
 }
 const draw = () => act(async () => { root.render(<Page />); await settled(); });
@@ -66,7 +67,7 @@ beforeEach(() => {
   [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
   discussion = silent;
   Object.assign(screenReader, { on: false, at: undefined });
-  viewSize = { width: 400, height: 800 };
+  [viewSize, below] = [{ width: 400, height: 800 }, 0];
   dropPins(team.id);
   root = createRoot(document.body.appendChild(document.createElement("main")));
 });
@@ -330,14 +331,19 @@ describe("the button at rest", () => {
   });
 
   it("stands clear of the comments while they are open", async () => {
-    [discussion, place] = [sampleComments(), { side: "right", height: 1 }];
-    await visit();
-    await act(settled);
-    await press("Show controls, 2 unread");
-    await press("Comments, 2 unread");
-    assert.equal(at("Show controls, 2 unread")[1], 0.4 * viewSize.height - 12 - 48);
-    await press("Close");
-    assert.deepEqual([at("Show controls, 2 unread")[1], place.height], [736, 1]);
+    // Android's sheet lies on the bar of the system, which is not a part of its six tenths.
+    for (const [system, bar] of [["ios", 0], ["android", 48]] as const) {
+      [Platform.OS, below, discussion, place] = [system, 48, sampleComments(), { side: "right", height: 1 }];
+      await visit();
+      await act(settled);
+      const [, low] = at("Show controls, 2 unread") as [number, number];
+      await press("Show controls, 2 unread");
+      await press("Comments, 2 unread");
+      assert.equal(at("Show controls, 2 unread")[1], Math.round(0.4 * (viewSize.height - bar)) - 12 - 48);
+      await press("Close");
+      assert.deepEqual([at("Show controls, 2 unread")[1], place.height], [low, 1]);
+      await act(async () => root.render(null));
+    }
   });
 
   it("does not move without a finger that has moved, and jumps with \"Reduce Motion\"", async () => {
