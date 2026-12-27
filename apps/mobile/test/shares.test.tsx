@@ -66,6 +66,13 @@ it("takes a file from another app in, once", async () => {
   }
 });
 
+it("takes a file whose size the other app does not know", async () => {
+  for (const size of [null, 0, -1]) {
+    android({ ...lunch, size });
+    assert.deepEqual([size, (await takeShare() as Share).size], [size, html.length]);
+  }
+});
+
 it("keeps nothing of what it refuses, and says why", async () => {
   const MB = 1024 * 1024, writes = (bytes: number) => async () => { phone.files.set("cache/shares/1/file", "x"); return bytes; };
   for (const [said, content, reason, space] of [

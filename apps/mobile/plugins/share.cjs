@@ -1,4 +1,4 @@
-const { withPlugins } = require("expo/config-plugins");
+const { withAndroidManifest, withPlugins } = require("expo/config-plugins");
 
 /** What another app can hand to Reslope. Android's file managers often do not know a page or an archive, and call it `octet-stream`. */
 const android = ["text/html", "application/xhtml+xml", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -14,6 +14,13 @@ const oneFile = `SUBQUERY(extensionItems, $item, $item.attachments.@count == 1 A
     file: an iPhone also needs an app group for it, and a second signature. */
 module.exports = config => {
   if (process.env.SHARE_TO_RESLOPE !== "1") return config;
-  config.android.intentFilters = [{ action: "SEND", category: ["DEFAULT"], data: android.map(mimeType => ({ mimeType })) }];
+  config = withAndroidManifest(config, all => {
+    const named = (name, more) => ({ $: { "android:name": name, ...more } });
+    all.modResults.manifest.application[0].activity.push({
+      ...named("dev.reslope.sharedfile.ShareActivity", { "android:exported": "true", "android:theme": "@android:style/Theme.NoDisplay" }),
+      "intent-filter": [{ action: [named("android.intent.action.SEND")], category: [named("android.intent.category.DEFAULT")], data: android.map(type => ({ $: { "android:mimeType": type } })) }],
+    });
+    return all;
+  });
   return withPlugins(config, [["expo-sharing", { ios: { enabled: true, extensionBundleIdentifier: `${config.ios.bundleIdentifier}.share`, appGroupId: `group.${config.ios.bundleIdentifier}`, activationRule: oneFile } }]]);
 };

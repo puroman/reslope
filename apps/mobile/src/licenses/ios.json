@@ -154,6 +154,13 @@
    ]
   },
   {
+   "name": "expo-sharing",
+   "license": "MIT",
+   "texts": [
+    7
+   ]
+  },
+  {
    "name": "expo-splash-screen",
    "license": "MIT",
    "texts": [

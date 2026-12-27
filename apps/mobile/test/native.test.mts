@@ -56,13 +56,14 @@ it("asks an iPhone for nothing but the local network", () => {
 });
 
 it("is in the share sheets only of a build that asks for it, for one file at a time", () => {
-  type Filter = { action: Entry[]; data?: Entry[] };
-  const filters = ({ android }: typeof plain) => android.manifest.manifest.application[0].activity[0]["intent-filter"] as Filter[];
-  const sends = (all: Filter[]) => all.filter(({ action }) => action.some(({ $ }) => $["android:name"]!.includes("SEND")));
-  assert.deepEqual(sends(filters(plain)), []);
+  type Activity = Entry & { "intent-filter"?: { action: Entry[]; data?: Entry[] }[] };
+  const sends = ({ android }: typeof plain) => (android.manifest.manifest.application[0].activity as Activity[]).flatMap(({ $, "intent-filter": filters = [] }) =>
+    filters.filter(({ action }) => action.some(({ $ }) => $["android:name"]!.includes("SEND"))).map(({ action, data }) => ({ at: $["android:name"], action, data })));
+  assert.deepEqual(sends(plain), []);
   assert.deepEqual(entitlements, {});
-  const [send, ...more] = sends(filters(shared));
-  assert.deepEqual([send!.action.map(({ $ }) => $["android:name"]), more], [["android.intent.action.SEND"], []]);
+  const [send, ...more] = sends(shared);
+  // Android starts the app's own activity again with what it was started with before, so an old file would come back.
+  assert.deepEqual([send!.at, send!.action.map(({ $ }) => $["android:name"]), more], ["dev.reslope.sharedfile.ShareActivity", ["android.intent.action.SEND"], []]);
   const types = send!.data!.map(({ $ }) => $["android:mimeType"]!);
   assert.ok(types.includes("text/html") && types.includes("application/pdf") && !types.some(type => /\*|^image|^text\/plain$/.test(type)));
 });
