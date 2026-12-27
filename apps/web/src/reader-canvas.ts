@@ -23,6 +23,8 @@ export function useReaderCanvas(frameRef: RefObject<HTMLIFrameElement | null>, f
     const paint = (color: string) => {
       root.setProperty("--fs-canvas", color);
       root.backgroundColor = body.backgroundColor = color;
+      // The theme writes this one again when it changes.
+      document.documentElement.dataset.canvasColor = color;
       meta?.setAttribute("content", color);
     };
     paint(MINIMAL_STATUS_COLOR);
@@ -31,6 +33,7 @@ export function useReaderCanvas(frameRef: RefObject<HTMLIFrameElement | null>, f
     return () => {
       report.current = undefined;
       clearTimeout(silent);
+      delete document.documentElement.dataset.canvasColor;
       root.removeProperty("--fs-canvas");
       root.backgroundColor = before.root;
       body.backgroundColor = before.body;
