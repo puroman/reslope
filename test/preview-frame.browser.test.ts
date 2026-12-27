@@ -44,11 +44,14 @@ const pages: Record<string, string> = {
   form: `<body style="margin:0"><input id="name"><a id="jump" href="#part">Part</a><a id="more" href="more.html">More</a>${text(50)}<h2 id="part">Part</h2>${text(50)}</body>`,
   more: "<h1>More</h1>",
   own: '<body style="margin:0;background:#123456"><main style="background:#ff5a36;min-height:100vh">Its own colour</main></body>',
-  gradient: '<body style="margin:0;background:linear-gradient(135deg, transparent, #ff5a36 10%, #123456)"><p>A gradient</p></body>',
-  wrapper: `<body style="margin:0"><div style="background:#ff5a36;min-height:100vh"><main style="max-width:600px;margin:auto;background:#fff"><h1 style="margin:0">A wrapper</h1></main>${text(50)}</div></body>`,
-  wrapped: '<body style="margin:0"><div style="background-image:linear-gradient(#ff5a36, #123456);min-height:100vh"><h1 style="margin:0">A gradient in a wrapper</h1></div></body>',
+  oklch: '<body style="margin:0;background:oklch(1 0 0)"><p>A colour of Tailwind</p></body>',
+  screenful: '<body style="margin:0"><div style="background:oklch(0 0 0);min-height:100vh">A colour of Tailwind on one element</div></body>',
+  layer: `<body style="margin:0"><div style="position:fixed;inset:0;z-index:-1;background:#ff5a36"></div><main style="max-width:300px;margin:auto;background:#fff">${text(50)}</main></body>`,
+  gradient: '<body style="margin:0;background:linear-gradient(135deg, #ff5a36, #123456)"><p>A gradient</p></body>',
+  clear: '<body style="margin:0;background:linear-gradient(135deg, transparent, rgba(1, 2, 3, .5), oklch(1 0 0 / .2), #ff5a36, #123456)"><p>It starts with nothing</p></body>',
+  address: `<body style="margin:0;background:url('data:image/svg+xml,linear-gradient(rgb(1, 2, 3))')"><p>The address of a picture</p></body>`,
+  shade: '<body style="margin:0"><div style="background:#ff5a36;min-height:100vh">Page</div><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><dialog open>Question</dialog></div></body>',
   header: `<body style="margin:0"><header style="height:200px;background:#ff5a36">A header alone</header>${text(50)}</body>`,
-  shade: '<body style="margin:0"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)">A shade</div></body>',
 };
 
 describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", () => {
@@ -101,12 +104,23 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
   };
   const base = (frame: Frame) => frame.evaluate(() => document.querySelector("base")!.href);
 
+  const ORANGE = "rgb(255, 90, 54)", WHITE = "rgb(255, 255, 255)";
+  // With the space for the clock in it, as every page here.
   it.each([
-    ["own", "rgb(18, 52, 86)"], ["gradient", "rgb(255, 90, 54)"], ["wrapper", "rgb(255, 90, 54)"], ["wrapped", "rgb(255, 90, 54)"],
-    ["header", "#ffffff"], ["shade", "#ffffff"], ["short", "#ffffff"],
-  ])("reports what a person sees as the background of the page: %s", async (name, color) => {
+    ["own", "rgb(18, 52, 86)"], ["oklch", WHITE], ["screenful", "rgb(0, 0, 0)"], ["layer", ORANGE], ["gradient", ORANGE], ["clear", ORANGE],
+    ["address", WHITE], ["shade", ORANGE], ["header", WHITE], ["short", WHITE],
+  ])("reports what a person sees as the background: %s", async (name, color) => {
     const { page } = await show(name);
     await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+  });
+
+  it("reports a change of the page's own colour once per frame", async () => {
+    const { page, frame } = await show("own");
+    await pause(1800);
+    const count = () => page.evaluate(() => (window as unknown as Outer).heard.filter(name => name === "__artifactCanvas").length), before = await count();
+    await frame.evaluate(async () => { for (const color of ["red", "lime", "blue"]) { document.body.style.background = color; await Promise.resolve(); } });
+    await page.waitForFunction(() => (window as unknown as Outer).color === "rgb(0, 0, 255)");
+    expect(await count()).toBe(before + 1);
   });
 
   describe("room for the clock", () => {
