@@ -182,8 +182,9 @@ describe("the notifications", () => {
   });
 
   it("asks each server as its own account, and for the next page by the last notice", async () => {
-    says.team = { ...all(item("a")), nextCursor: { time: 5, id: "a" } };
-    says.studio = all(item("b"));
+    const createdAt = Date.now();
+    says.team = { ...all(item("a", { createdAt })), nextCursor: { time: 5, id: "a" } };
+    says.studio = all(item("b", { createdAt }));
     const library = await add("team");
     await add("studio");
     await draw();
