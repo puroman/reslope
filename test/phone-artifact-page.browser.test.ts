@@ -21,8 +21,6 @@ import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import daily from "./fixtures/live/posthog-daily.json";
 import { putUserSiteRole } from "./site-role";
 
-vi.mock("expo-crypto", () => ({ randomUUID }));
-
 // The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
 const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(240, 253, 244)}</style></head><body><h1>Votes</h1><input id="name">
 <a id="out" href="https://news.example.test/a">News</a><a id="other" href="/team/s/other">Other</a><a id="more" href="more.html">More</a><a id="notes" href="notes.txt">Notes</a><a id="dead" href="none.html">Dead</a>
@@ -128,7 +126,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
     /** What the app does for a new comment on a place, or to go to one. Gives how it ends. */
     const question = (what: PageQuestion) => {
-      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place)); }, answer: said => { answers.push(said); } });
+      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place)); }, answer: said => { answers.push(said); } });
       return { answers, hear, close() { asking = undefined; close(); bridge.comments(null); } };
     };
     return { page, bridge, question, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
@@ -166,6 +164,10 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const { answers, close } = question({});
     await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
     expect(words.length).toBeGreaterThan(0);
+    // Nothing longer than the script can say.
+    const sizes = () => words.flat().flatMap(word => (word as { size?: number } | null)?.size ?? []);
+    await frame().evaluate(() => { for (const size of [40_000, 20_000_000, 10]) parent.postMessage({ protocol: "artifact-comments", size, text: "x".repeat(size) }, "*"); });
+    await vi.waitFor(() => { expect(sizes()).toEqual([10]); });
     await tap();
     await vi.waitFor(async () => { expect(await page.$eval("#reslope-mark", mark => mark.getBoundingClientRect().left)).toBeCloseTo(link.x, -1); });
     await vi.waitFor(() => { expect(answers).toMatchObject([{ place: { kind: "html", filePath: "index.html", quote: { exact: "News" } } }]); });
