@@ -285,6 +285,21 @@ test("the first comment: its field is in sight at once, and who may not write is
   assert.equal(await page.$(".activity-panel textarea, .activity-panel [contenteditable=true]"), null);
 });
 
+test("in a low window the box to write in stands at the lower edge, also under the message of an empty list", async t => {
+  const { page } = await start(t, { width: 480, height: 324 });
+  await revealReader(page);
+  await page.locator('#reader-tools [aria-label="Comments"]').click();
+  await page.locator(".comment-tabs ::-p-text(Resolved)").click();
+  await page.waitForSelector(".comment-empty", { visible: true });
+  for (const [width, height] of [[480, 324], [700, 500], [844, 390], [1280, 540]]) {
+    await page.setViewport({ width, height });
+    await still(page);
+    const panel = await box(page, ".activity-panel"), field = await box(page, ".comment-panel-footer textarea");
+    assert.ok(field.bottom < height && panel.bottom - field.bottom < 24, `${width} × ${height}: ${field.bottom} of ${panel.bottom}`);
+    assert.ok(apart(field, await box(page, ".comment-empty")));
+  }
+});
+
 test("at rest the button tells what is new, and the open comments are counted beside Comments", async t => {
   const { api, page, open } = await start(t);
   const rest = () => page.$eval(".reader-toggle", button => (button as HTMLElement).innerText.trim());
