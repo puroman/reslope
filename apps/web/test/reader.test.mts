@@ -559,6 +559,37 @@ test("Share does not offer a link that was withdrawn meanwhile", async t => {
   assert.equal(await page.$(".sharing-copy-button"), null);
 });
 
+test("a page that takes its time is announced, but not before a quick one would be there", async t => {
+  const { api, page } = await start(t);
+  await page.goto(api.apiUrl + "/?scope=public");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  const line = "[role=status] > .ds-progress";
+  // The answer for the next page comes when the test says so, or at once.
+  await page.evaluate(line => {
+    const ask = window.fetch, w = window as unknown as { answer?: () => void; asked: number; after?: number };
+    window.fetch = async (...args) => {
+      if (new Headers(args[1]?.headers).get("accept")?.includes("reslope")) { w.asked = performance.now(); await new Promise<void>(resolve => { w.answer = resolve; }); }
+      return ask(...args);
+    };
+    new MutationObserver(() => { if (document.querySelector(line)) w.after ??= performance.now() - w.asked; }).observe(document.body, { childList: true, subtree: true });
+  }, line);
+  const layout = () => page.$eval("main", main => JSON.stringify(main.getBoundingClientRect()));
+  const before = await layout();
+  await page.locator('main a[href^="/s/"]').click();
+  await page.waitForSelector(line, { visible: true });
+  const { top, left, width } = await page.$eval(line, node => node.getBoundingClientRect().toJSON());
+  assert.deepEqual([top, left, width], [0, 0, 1280], "at the upper edge of the page");
+  assert.equal(await page.$eval(line, node => node.parentElement!.textContent), "Loading…");
+  assert.equal(await layout(), before, "nothing moves");
+  // The question goes out right after the wait has begun.
+  assert.ok(await page.evaluate(() => (window as unknown as { after: number }).after) > 250);
+  await page.evaluate(() => { (window as unknown as { answer: () => void }).answer(); });
+  await page.waitForSelector(".fs-frame");
+  await page.waitForFunction(line => !document.querySelector(line), {}, line);
+  // The mouse gets no label over the text of the artifact, and a screen reader still has the name.
+  assert.deepEqual(await page.$eval(".fs-frame", frame => [(frame as HTMLElement).title, frame.ariaLabel!.startsWith("Preview of ")]), ["", true]);
+});
+
 test("old addresses open the plain reader and keep the share link", async t => {
   const { page, open } = await start(t);
   for (const address of ["/s/q3?panel=data", "/s/q3?presentation=1", "/v/reader-share?presentation=1"]) {
