@@ -9,8 +9,10 @@ import type { Unread } from "../unread";
 import type { Updates } from "../updates";
 
 export type Screen = "add" | "servers" | "sign-in";
-/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, or no screen. */
-export type Show = Screen | "switch-account" | "next-part" | null;
+/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, the question before something unfinished is lost, or no screen. */
+export type Show = Screen | "switch-account" | "next-part" | Leaving | null;
+/** What would end something unfinished, and with a quit the ids of the servers whose pages hold it. */
+export type Leaving = { what: "reload" } | { what: "quit"; from: string[] };
 /** A link from the browser: the artifact, its server, and the accounts that can open it. `unfinished` says that it did not open, because the page there holds something that is not saved. */
 export interface Offer { address: string; server: string; accounts: string[]; unfinished?: boolean }
 
@@ -56,8 +58,6 @@ export interface State {
   updates?: Updates;
   /** The window about Get and Send of one artifact, while it is open. */
   move?: MoveView;
-  /** The name of the password store on Linux. */
-  keychain?: string;
 }
 
 /** Everything that the app's own view can ask for. Server views have none of this. */
@@ -65,6 +65,8 @@ export interface Calls {
   state(): Promise<State>;
   /** Puts the app's own view above the server, for a menu or a screen, or back below it. */
   cover(on: boolean): Promise<void>;
+  /** The person has read the question about something unfinished and goes on. "stay" says that the one about a quit is gone. */
+  leave(what: Leaving["what"] | "stay"): Promise<void>;
   /** Opens the artifact of a link from the browser with this account. Without one it opens after the sign-in to its server, unless that is stopped. */
   openLink(address: string, id: string): Promise<void>;
   open(id: string): Promise<void>;
@@ -115,7 +117,8 @@ export interface Calls {
   /** Opens the browser again for the sign-in on the screen. */
   openBrowser(): Promise<void>;
   /** Copies the address that the browser opens. */
-  copyAddress(): Promise<void>;
+  /** False if the app waits for the browser no more. */
+  copyAddress(): Promise<boolean>;
   /** Ends the sign-in on the screen. Nothing listens for the browser any more. */
   stopSignIn(): Promise<void>;
   /** Presses in the window about Get and Send. `value` is the account of a move, or the row for "pick", and otherwise empty. `state` and `seen` are what the button of a move was drawn for: the state, and with a choice also the version of the server, or the version here that is skipped. `here` is the newest version from here that the window counted. */
@@ -140,7 +143,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], openLink: [address, id], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [address, flag],
+  state: [], cover: [flag], leave: [value => ["reload", "quit", "stay"].includes(value as string)], openLink: [address, id], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [address, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id, id],
 };

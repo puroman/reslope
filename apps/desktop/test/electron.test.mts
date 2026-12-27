@@ -185,6 +185,7 @@ const installations = createServer((request, response) => {
   }
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
+  if (place === "busy") return response.writeHead(429, { "retry-after": "3" }).end("{}");
   if (place === "broken") return response.writeHead(503).end();
   if (place === "web") return response.end("<!doctype html>");
   if (ages.has(place)) return sendJson(response, { displayName: place, signInEnabled: !open.has(place), ...ages.get(place) });
@@ -485,10 +486,28 @@ it("explains why an address cannot be added", async () => {
   await type(installationsAddress + "/broken");
   await click(".btn.primary");
   await eventually(() => shows(".msg b"), installationsAddress.replace("http://", "") + "/broken answers with error 503");
+  assert.deepEqual(await ask("run", 0, `[".msg b", ".msg span", "label"].map(part => getComputedStyle(document.querySelector(part)).userSelect)`), ["text", "text", "none"]);
+  // A busy one says when it can be asked again, and only then the button works.
+  await type(installationsAddress + "/busy");
+  await click(".btn.primary");
+  await eventually(() => shows(".msg b"), installationsAddress.replace("http://", "") + "/busy is busy");
+  assert.match(await shows(".msg span"), /^It got too many requests\. You can try again in 0:0\d\.$/);
+  assert.equal(await ask("run", 0, `document.querySelector(".btn.primary").disabled`), true);
+  await eventually(() => ask("run", 0, `document.querySelector(".btn.primary").disabled`), false);
+  assert.equal(await shows(".msg span"), "It got too many requests. You can try again now.");
+  // A change of the address takes what was said about the one before, and the permission with it.
+  await type("http://192.0.2.1");
+  await click(".btn.primary");
+  await eventually(() => shows(".check"), "Connect without encryption to this server");
+  assert.equal(await ask("run", 0, `document.querySelector("#address").getAttribute("aria-describedby")`), "wrong");
+  await type("https://192.0.2.1");
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".msg, .check, [aria-invalid], [aria-describedby], .btn.primary:disabled")].length`), 0);
+  assert.equal(await shows(".btn.primary"), "Continue");
   // Nothing to check. The next key is for the address, although the mouse was on the button.
   await type(" ");
   await click(".btn.primary");
   await eventually(() => ask("run", 0, "document.activeElement.id"), "address");
+  assert.equal(await shows(".msg b"), "There is no address yet");
   // Without any sign-in, release 0.3.0 is just as old.
   open.add("before");
   await type(installationsAddress + "/before");
@@ -831,7 +850,7 @@ it("never opens the browser for a sign-in that a page asks for, and opens the gu
   assert.equal(opened.length, early);
   await click(".btn.primary", "Sign in");
   await eventually(async () => opened.slice(early), ["/Studio/oauth/authorize"]);
-  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await eventually(() => shows("h1"), "Finish signing in with your browser");
   await click(".btn.ghost", "Cancel");
   await eventually(() => ask("order"), [0, 2]);
   // An upload, and a script without a click.
@@ -1152,7 +1171,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "leave", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1328,7 +1347,7 @@ it("fits long names on every screen of a sign-in", async () => {
   await makeSmall();
   const name = "W".repeat(60), account = "a".repeat(80) + "@example.test";
   await addServer(installationsAddress + "/" + name);
-  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await eventually(() => shows("h1"), "Finish signing in with your browser");
   const state = await ask("run", 0, "reslope.state()");
   assert.equal(state.signingIn.name, name);
   const titles = new Set<string>();
@@ -1509,6 +1528,7 @@ it("does not let a page stop a reload, a removal or the end of the app", async (
   };
   await hold(2);
   await ask("menu", "View", "Reload page");
+  await click(".btn.danger", "Reload");
   await eventually(async () => loads, ["Team", "Studio", "Studio"]);
   await eventually(() => ask("loading", 2), false);
   await hold(2);
@@ -1521,6 +1541,105 @@ it("does not let a page stop a reload, a removal or the end of the app", async (
   await hold(1);
   app.send([0, "quit"]);
   assert.ok(await until(() => app.exitCode !== null, 10_000), "The page kept the app open");
+});
+
+it("asks before a reload only when the page holds something unfinished", async () => {
+  await startWithServers();
+  await drawn(2);
+  /** Each question that the app has shown, also one that is gone at once. */
+  await ask("run", 0, `{ window.asked = []; new MutationObserver(() => { const title = document.querySelector("#leaves")?.textContent; if (title) asked.push(title); }).observe(document.body, { childList: true }); }`);
+  const reload = () => ask("menu", "View", "Reload page"), asked = () => ask("run", 0, "asked.length > 0"), kept = () => ask("run", 2, "!!window.kept");
+  await ask("run", 2, "void (window.kept = true)");
+  await reload();
+  await eventually(kept, false);
+  assert.equal(await asked(), false, "It asks although nothing is unfinished");
+
+  await drawn(2);
+  await ask("run", 2, `void (window.kept = true, addEventListener("beforeunload", event => event.preventDefault()))`);
+  // Cancel has the keyboard. Escape is the same, and so is a second press of the keys: the item is off.
+  for (const cancel of [() => click(".dialog .btn", "Cancel"), () => ask("key", 0, "Escape", [])]) {
+    await reload();
+    await eventually(() => shows("#leaves"), "Reload this page?");
+    assert.equal(await focus(), "Cancel");
+    await reload();
+    await cancel();
+    await eventually(() => ask("order"), [0, 2]);
+    await pause(300);
+    assert.equal(await kept(), true);
+  }
+  await reload();
+  await click(".btn.danger", "Reload");
+  await eventually(kept, false);
+
+  // A page that hangs does not answer, so the app does not wait for it.
+  await drawn(2);
+  await ask("run", 2, `void (addEventListener("beforeunload", event => event.preventDefault()), setTimeout(() => { for (const end = Date.now() + 4000; Date.now() < end;); }, 50))`);
+  await pause(200);
+  const count = loads.length;
+  await reload();
+  await eventually(async () => loads.length, count + 1);
+  assert.equal(await shows("#leaves"), null);
+});
+
+it("asks before it quits only when a page holds something unfinished, and never keeps a person in", async () => {
+  const quit = () => app.send([0, "quitItem"]), ended = async (why: string) => {
+    assert.ok(await until(() => app.exitCode !== null, 10_000), why);
+    assert.equal(app.exitCode, 0);
+  };
+  const hold = (view: number) => ask("run", view, `void addEventListener("beforeunload", event => event.preventDefault())`);
+  const asks = () => eventually(() => shows("#leaves"), "Quit Reslope?");
+
+  await startWithServers();
+  await hold(1);
+  await drawn(2);
+  // A page behind another one counts too, and Settings stays where it was.
+  await ask("key", 2, ",", [modifier]);
+  await eventually(() => shows("h1"), "Settings");
+  quit();
+  await asks();
+  assert.match(await shows(".dialog ul"), /^Team · /);
+  assert.equal(await focus(), "Cancel");
+  // The keys repeat.
+  quit();
+  await pause(300);
+  await click(".dialog .btn", "Cancel");
+  await eventually(() => shows("#leaves"), null);
+  assert.equal(await shows("h1"), "Settings");
+  // It asks again after that, and one more press later quits.
+  await pause(1100);
+  quit();
+  await asks();
+  await pause(1100);
+  quit();
+  await ended("The second press does not quit");
+
+  await startWithServers();
+  await hold(2);
+  if (process.platform === "darwin") {
+    await ask("shut");
+    quit();
+  } else app.send([0, "shut"]);
+  await asks();
+  await click(".btn.danger", "Quit");
+  await ended("The button does not quit");
+
+  // The system asks nobody, and a page that hangs holds nothing up.
+  await startWithServers();
+  await hold(2);
+  app.send([0, "quit"]);
+  await ended("A quit of the system waits");
+  await startWithServers();
+  await hold(2);
+  await ask("run", 2, "void setTimeout(() => { for (const end = Date.now() + 8000; Date.now() < end;); }, 50)");
+  await pause(200);
+  const from = Date.now();
+  quit();
+  await ended("A page that hangs keeps the app open");
+  assert.ok(Date.now() - from < 6000);
+
+  await startWithServers();
+  quit();
+  await ended("It does not quit, although nothing is unfinished");
 });
 
 it("brings its own view back", async () => {
@@ -1994,7 +2113,7 @@ it("starts with an empty list when the file is damaged, and keeps the file", asy
   assert.equal(kept.length, 1);
   assert.match(kept[0], /^servers\.json\.damaged-/);
   assert.equal(readFileSync(join(profile, kept[0]), "utf8"), damaged);
-  assert.equal(await shows(".msg"), "Your list of servers was damaged, so the app set it aside and started a new one.");
+  assert.equal(await shows(".msg"), "Your list of servers was damaged, so the app set it aside and started a new one. Add your servers again.");
   await stop();
   await startAgain();
   await eventually(() => shows("h1").catch(() => null), "Welcome to Reslope");

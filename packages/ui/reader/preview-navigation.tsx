@@ -28,8 +28,9 @@ export default function PreviewNavigation({ frameRef }: { frameRef: RefObject<HT
   const openTab = (href: string) => { window.open(href, "_blank", "noopener,noreferrer"); };
   if (destination.external) {
     const { url } = destination;
-    return <ConfirmDialog title={t("Open {site}?", { site: new URL(url).host })} body={t("This link leaves the preview and opens in a new tab: {url}", { url })}
-      confirmLabel={t("Open in a new tab")} onClose={close} onConfirm={async () => openTab(url)} />;
+    // The desktop app opens it in the browser, or in the app if it leads to an artifact on another server there.
+    return <ConfirmDialog title={t("Open {site}?", { site: new URL(url).host })} body={newTabs ? t("This link leaves the preview and opens in a new tab: {url}", { url }) : t("This link leaves the preview: {url}", { url })}
+      confirmLabel={newTabs ? t("Open in a new tab") : t("Open link")} onClose={close} onConfirm={async () => openTab(url)} />;
   }
   const { path, newTab } = destination;
   const title = path.startsWith("/c/") ? t("Open this collection?") : /^\/[sv]\//.test(path) ? t("Open this artifact?")

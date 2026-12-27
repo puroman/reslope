@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Banner, Button, Dialog, Input } from "../design";
 import { useUi } from "../runtime";
@@ -16,6 +16,14 @@ export default function RenameDialog({ slug, title, onSaved, onClose, finalFocus
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const typed = open && value !== title;
+  // Without this, a reload or a link from outside takes the new title away without a question.
+  useEffect(() => {
+    if (!typed) return;
+    const stay = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
+  }, [typed]);
   async function save(event: FormEvent) {
     event.preventDefault();
     const next = value.trim();
