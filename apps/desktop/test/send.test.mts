@@ -53,7 +53,7 @@ async function until(ready: () => unknown, what: string, ms = 8000) {
 const text = () => app.ask<string>("run", 0, "document.body.innerText").catch(() => "");
 const says = (words: string) => until(async () => (await text()).replace(/\s+/g, " ").includes(words), `It does not say “${words}”`);
 async function press(label: string) {
-  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
+  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => button.checkVisibility() && (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
   await until(() => app.ask("run", 0, `!!(${find})`), `There is no button “${label}”`);
   await app.ask("run", 0, `void ${find}.click()`);
 }
@@ -168,7 +168,7 @@ it("sends an artifact for the first time, later sends only what is new, and open
 const knows = (view: number, links: object) => until(async () => isDeepStrictEqual(await app.ask("run", view, "window.reslopeMoves"), links), "The page does not hear of it");
 /** Waits for the first element of the page with this selector and text, and presses it. */
 async function pressIn(view: number, selector: string, words = "") {
-  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(words)}))`;
+  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(words)}))`;
   await until(() => app.ask("run", view, `!!(${find})`), `The page has no ${selector} “${words}”`);
   await app.ask("run", view, `void ${find}.click()`);
 }
@@ -218,9 +218,10 @@ it("shows in the library what is on a server, and opens the window from the menu
   await publish(1, plan);
   // A page that nobody sees does not wait for new versions, so it loads again. The app hears of the version from what the reader asks for.
   await app.ask("run", view, "void location.reload()");
-  await until(() => app.ask("run", view, `!!document.querySelector(".reader-indicator .reader-word")?.innerText.includes("Changes not sent")`), "The reader does not say it", 15_000);
-  await pressIn(view, ".reader-indicator");
-  await pressIn(view, ".reader-state button", "Send");
+  await until(() => app.ask("run", view, `window.reslopeMoves?.[${JSON.stringify(plan.slug)}]?.state === "not-sent"`), "The page does not hear it", 15_000);
+  await until(() => app.ask("run", 0, `document.querySelector(".about")?.innerText === "Changes not sent"`), "The strip does not say it");
+  await press("More");
+  await pressIn(view, "[role=menuitem]", "On Reslope Changes not sent");
   await says("1 version from " + name + " is not on Reslope yet.");
   // An artifact gets none of it, and the page of the server only what is about its own artifact.
   assert.equal(await app.ask("runInUpload", view, "let seen; try { seen = typeof top.reslopeMoves; } catch { seen = 'refused'; } [typeof window.reslopeMoves, seen].join()"), "undefined,refused");
@@ -259,9 +260,7 @@ it("says in the library on this computer that nobody else can open an artifact, 
   await press("Close");
   // The reader has the same dialog, which now names the server.
   await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
-  await pressIn(view, ".reader-indicator");
-  await until(() => app.ask("run", view, `!!document.querySelector("button.reader-share")`), "The reader has no Share");
-  await app.ask("run", view, `void document.querySelector("button.reader-share").click()`);
+  await press("Share");
   await shows(view, "Nobody else can open this copy. It is also on Reslope, and you can share it there.");
   assert.equal(await words(view, "[role=dialog] h2"), "Share “Autumn plan”");
   await pressIn(view, "[role=dialog] button", "Share it on Reslope");

@@ -1,6 +1,6 @@
 import { translatorFor } from "@reslope/contracts/i18n";
 import { agents, names, type Access, type Agent } from "../agents/names";
-import type { Account, Bridge, Leaving, LibraryFacts, Offer, Screen, State, Trouble } from "./calls";
+import type { Account, Bridge, Leaving, LibraryFacts, Offer, ReaderAct, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
@@ -8,7 +8,8 @@ import type { Updates } from "../updates";
 import { button, h, icon, type Child } from "./elements";
 import { moveWindow } from "./move";
 import { differsAtEnd } from "./namesake";
-import { tint } from "./tint";
+import type { Word } from "../links/moves";
+import { tab, tint } from "./tint";
 
 declare global { interface Window { reslope: Bridge } }
 const t = translatorFor("en");
@@ -127,6 +128,8 @@ function toggleMenu(on: boolean) {
   if (on) {
     closeMove();
     if (linkAsks()) link = null;
+    // Versions does not close by itself. Share, Comments or a dialog can hold something that the person has written.
+    if (state.reader?.said?.open === "more") pressReader("more", false);
   }
   menu = on;
   draw();
@@ -562,6 +565,26 @@ function serverSection(accounts: Account[]) {
   })));
 }
 
+/** The reader when the mouse went down. Before the click is there, the page's menu closes by itself, and another page can come. */
+let atPress: State["reader"];
+function pressReader(act: ReaderAct, on: boolean, reader = state.reader) {
+  if (!reader) return;
+  if (act === "back") closeMove();
+  void app.readerAct(act, on, Math.round(document.querySelector(".group")?.getBoundingClientRect().left ?? 0), reader.at);
+}
+const readerButton = (act: ReaderAct, label: string, icons: string[], more = {}) => h("button", { type: "button", class: "tall", id: act, "aria-label": label, title: label, ...more,
+  click: event => {
+    const reader = (event as MouseEvent).detail ? atPress : state.reader;
+    pressReader(act, reader?.said?.open !== act, reader);
+  } }, ...icons.map(name => icon(name, 18)));
+const readerWords = { older: t("Older version"), draft: t("Draft"), retired: t("Retired") };
+/** As the interface says it about an artifact of the library on this computer, in `apps/web/src/desktop/moves.tsx`. Nothing while both are the same. */
+function aboutCopies({ server, state = "same", move, n, total = 1 }: Word): Child {
+  if (n) return move === "first-get" || move === "get" || move === "take" ? t("Getting…") : total > 1 ? t("Sending {n} of {total}", { n, total }) : t("Sending…");
+  const text = { same: "", "not-sent": t("Changes not sent"), "newer-there": t("Newer on {server}", { server }), "both-changed": t("Changed on both"), "unknown-here": t("Changed on both"), "gone-there": t("Not found on {server}", { server }) }[state];
+  return text && h("span", { class: state !== "not-sent" && state !== "newer-there" && "alert" }, text);
+}
+
 function strip() {
   const server = current();
   if (screen) {
@@ -571,10 +594,13 @@ function strip() {
   // Two servers can have the same name, and then only the address tells them apart.
   const namesakes = !server ? [] : state.servers.filter(({ name, address }) => name === server.name && address !== server.address).map(({ address }) => address);
   const address = server && (namesakes.length ? h("span", { class: "twin", "data-end": differsAtEnd(server.address, namesakes) }, h("bdi", {}, server.address)) : !server.account && server.address !== server.name && h("span", {}, server.address));
+  const { reader } = state;
   return h("header", { class: "strip" },
-    button(icon("panel-left"), "btn ghost icon", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
+    reader ? readerButton("back", t("Back"), ["chevron-left"]) : button(icon("panel-left", 18), "tall", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
     h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
     h("b", {}, server?.name ?? t("No server yet")), address, server?.account && server.account !== server.name && h("span", {}, server.account), h("i", { class: "marks" }), icon("chevrons-up-down", 14)),
+    ...reader ? [h("i", { class: "tab" }), h("div", { class: "group", role: "group", "aria-label": t("Artifact actions") }, readerButton("comments", t("Comments"), ["message-circle"]), readerButton("share", t("Share"), ["share"], { "aria-haspopup": "dialog" }),
+      readerButton("more", t("More"), ["ellipsis", "chevron-down"], { "aria-haspopup": "menu" })), h("span", { class: "about" })] : [],
     (state.updates?.is === "ready" || state.updates?.is === "found") && h("button", { type: "button", class: "btn ghost sm", id: "news", title: t("There is version {version}", { version: state.updates.next }), click: () => {
       go("servers");
       document.querySelector<HTMLElement>("#update")?.focus();
@@ -669,12 +695,12 @@ function leavingDialog() {
     draw();
     if (screen) focusFirst();
   };
-  const { what } = leaving!, quits = what === "quit", from = leaving!.what === "quit" ? leaving!.from : [];
+  const { what } = leaving!, quits = what === "quit", back = what === "back", from = leaving!.what === "quit" ? leaving!.from : [];
   return h("div", { class: "scrim", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "leaves", "aria-describedby": "loses" },
-    h("div", { class: "body" }, h("h2", { id: "leaves" }, quits ? t("Quit Reslope?") : t("Reload this page?")),
-      h("p", { class: "lead", id: "loses" }, quits ? t("Something is not finished, such as an upload or a comment. It is lost when the app quits.") : t("Something on it is not finished, such as an upload or a comment. It is lost when the page reloads.")),
+    h("div", { class: "body" }, h("h2", { id: "leaves" }, quits ? t("Quit Reslope?") : back ? t("Leave this page?") : t("Reload this page?")),
+      h("p", { class: "lead", id: "loses" }, quits ? t("Something is not finished, such as an upload or a comment. It is lost when the app quits.") : back ? t("Something on it is not finished, such as an upload or a comment. It is lost when you leave.") : t("Something on it is not finished, such as an upload or a comment. It is lost when the page reloads.")),
       quits && h("ul", {}, ...state.servers.filter(({ id }) => from.includes(id)).map(({ name, address, account }) => h("li", {}, icon("server"), [name, account ?? address].join(" · "))))),
-    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(quits ? t("Quit") : t("Reload"), "btn danger", () => {
+    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(quits ? t("Quit") : back ? t("Leave") : t("Reload"), "btn danger", () => {
       // First, because a question that goes away without it means that the person stays.
       void app.leave(what);
       close();
@@ -702,6 +728,32 @@ function linkDialog({ server, accounts, unfinished }: Offer) {
 }
 
 const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("[data-first]")?.focus(how);
+/** What the reader's buttons can do now, and what they say. */
+function markReader(within: ParentNode) {
+  const group = within.querySelector<HTMLElement>(".group"), { said, silent, copies } = state.reader ?? {};
+  if (!group) return;
+  const [comments, share, more] = [...group.children] as HTMLButtonElement[];
+  group.hidden = !said;
+  if (!said) return within.querySelector(".about")!.replaceChildren();
+  const off = silent || said.open === "dialog" || mustAnswer(), { open, unread = 0, ready } = said.comments ?? {};
+  comments.hidden = !said.comments;
+  share.hidden = !said.share;
+  comments.disabled = off || !ready;
+  share.disabled = more.disabled = off;
+  comments.ariaExpanded = String(said.open === "comments");
+  share.ariaExpanded = String(said.open === "share");
+  more.ariaExpanded = String(said.open === "more");
+  comments.title = comments.ariaLabel = [t("Comments"), [open != null && t("{n} open", { n: open }), unread && t("{n} unread", { n: unread })].filter(Boolean).join(", ")].filter(Boolean).join(". ");
+  const news = unread > 99 ? "99+" : String(unread || ""), badge = comments.querySelector(".badge");
+  if (news !== (badge?.textContent ?? "")) {
+    badge?.remove();
+    if (news) comments.append(h("i", { class: "badge" }, news));
+  }
+  const words = [said.word && readerWords[said.word], copies && aboutCopies(copies)].filter(Boolean) as Child[];
+  // The first part is empty, so that the words go to a second line, which nobody sees, when they do not fit.
+  const about = h("span", {}, ...words.length ? [h("i"), h("span", {}, ...words.flatMap((word, index) => index ? [" · ", word] : [word]))] : []), box = within.querySelector(".about")!;
+  if (box.innerHTML !== about.innerHTML) box.replaceChildren(...about.childNodes);
+}
 /** The state of the sidebar button and what is new, set in place like the countdown. */
 function markNews(within: ParentNode) {
   const sidebar = within.querySelector<HTMLButtonElement>("#sidebar"), name = within.querySelector<HTMLElement>(".switch"), server = current();
@@ -709,6 +761,7 @@ function markNews(within: ParentNode) {
     sidebar.disabled = !state.sidebar;
     sidebar.ariaPressed = String(state.sidebar === "open");
   }
+  markReader(within);
   const fill = (box: Element, ...parts: Child[]) => {
     const next = h("i", {}, ...parts);
     if (next.innerHTML !== box.innerHTML) box.replaceChildren(...next.childNodes);
@@ -746,6 +799,10 @@ function draw() {
   const colors = !name && state.color ? tint(state.color) : null;
   document.documentElement.toggleAttribute("data-tint", !!colors);
   for (const [part, color] of Object.entries(colors ?? {})) document.documentElement.style.setProperty("--tint-" + part, color);
+  // It keeps its place while it goes away.
+  const menuAt = !name && state.reader?.said?.tab;
+  document.documentElement.toggleAttribute("data-tab", !!menuAt);
+  for (const [part, value] of menuAt ? [["left", menuAt.left + "px"], ["width", menuAt.width + "px"], ["back", tab(state.color)]] : []) document.documentElement.style.setProperty("--tab-" + part, value);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [toastPart() as HTMLElement] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
@@ -805,11 +862,18 @@ function nextPart() {
   if (showing() && document.activeElement?.closest(".strip")) (document.querySelector<HTMLElement>("[data-first]:not(:disabled)") ?? document.querySelector<HTMLElement>("main button:enabled"))?.focus(how);
   else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
 }
+/** After the last button of the strip comes the page. */
+document.addEventListener("keydown", event => {
+  if (event.key !== "Tab" || event.shiftKey || covered || showing() || document.activeElement !== [...document.querySelectorAll(".strip button:enabled")].filter(button => button.checkVisibility()).at(-1)) return;
+  event.preventDefault();
+  void app.cover(false);
+});
 
 /** The empty part of the strip moves the window. On macOS the system does that. */
 let dragged: { x: number; y: number } | null = null;
 document.addEventListener("pointerdown", event => {
   const strip = (event.target as Element).closest<HTMLElement>(".strip");
+  atPress = state.reader;
   if (state.mac || event.button || !strip || (event.target as Element).closest("button:enabled")) return;
   dragged = { x: event.screenX, y: event.screenY };
   document.documentElement.setPointerCapture(event.pointerId);
@@ -822,7 +886,7 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? askLeaving(next) : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? document.getElementById(next.reader)?.focus({ focusVisible: true } as FocusOptions) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;

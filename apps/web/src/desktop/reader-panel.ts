@@ -1,7 +1,7 @@
 import type { ReaderActionsProps } from "@reslope/ui/comments/reader-actions";
 import type { InPanel } from "../reader-group";
 
-/** What the app's top panel draws for an open artifact. Codes and numbers only: the panel has its own words, so no page can write there. */
+/** `Reader` in apps/desktop/src/app/calls.ts is the other end. What the app's top panel draws for an open artifact. Codes and numbers only: the panel has its own words, so no page can write there. */
 interface ReaderState {
   /** Null for a person who has no comments here. `open` is null until they are counted, and only when `ready` does a press on the button do something. */
   comments: { open: number | null; unread: number; ready: boolean } | null;
@@ -14,9 +14,7 @@ interface ReaderState {
   /** Goes up each time that the keyboard comes back to the panel. */
   home: number;
 }
-declare global { interface Window { reslopeReader?: ReaderState | null; /** The app has the reader's controls in its panel. Nothing sets it yet. */ reslopePanel?: true } }
-
-export const inPanel = "reslopePanel" in window;
+declare global { interface Window { reslopeReader?: ReaderState | null; } }
 
 /** Says how the reader stands now. The app reads the variable after the event. */
 export function tell(state: ReaderState | null) {
