@@ -1,26 +1,30 @@
 name: Desktop app for a release
-# The tag of a release starts it. By hand, for a tag that is there already: gh workflow run desktop-release.yml -f tag=v0.4.0
-# It leaves a draft of the release, which only a person can publish.
+# A tag leaves a draft for a person to publish. A rehearsal stops after trying the signed app.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag of the release, for example v0.4.0
-        required: true
+        description: Release tag (leave empty for a rehearsal)
+        required: false
         type: string
+      rehearse:
+        description: Sign and test the Mac app from main without creating a release
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency: desktop-release
 env:
-  TAG: ${{ inputs.tag || github.ref_name }}
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
 jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      commit: ${{ steps.tag.outputs.commit }}
+      commit: ${{ steps.source.outputs.commit }}
+      release: ${{ steps.source.outputs.release }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -29,10 +33,21 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           no-cache: true
-      - id: tag
+      - id: source
         env:
           GH_TOKEN: ${{ github.token }}
+          REHEARSE: ${{ inputs.rehearse }}
         run: |
+          if [ "$REHEARSE" = true ]; then
+            if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$GITHUB_REF" != refs/heads/main ] || [ -n "$TAG" ]; then
+              echo "::error::Start a rehearsal by hand from main and leave the tag empty."
+              exit 1
+            fi
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The selected commit is no longer on main"; exit 1; }
+            echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ -n "$TAG" ] || { echo "::error::Enter a release tag or select a rehearsal."; exit 1; }
           commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
           git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
           # Without the right to write, this lists only what is public. Known now, it saves the build. Without an answer the job ends here.
@@ -41,12 +56,14 @@ jobs:
           git checkout --quiet "$commit"
           bun apps/desktop/package/release.mjs check "$TAG"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
   # Builds the app for each computer, and tries the packed one there. If one of them fails, there is no draft.
   build:
     needs: check
     uses: ./.github/workflows/desktop-postgres.yml
     with:
       commit: ${{ needs.check.outputs.commit }}
+      runners: ${{ needs.check.outputs.release != 'true' && '["macos-15"]' || '' }}
   # The only job that sees the certificate and the key. The environment gives them to main and to the tags of releases.
   sign:
     needs: [check, build]
@@ -85,13 +102,15 @@ jobs:
           cd apps/desktop
           bun test --timeout 60000 ./package/installed.test.mts
           RESLOPE_PARTS=/Applications/Reslope.app/Contents/Resources/local bun test --timeout 60000 ./parts/parts.test.mts -t "^(reads every kind of archive|runs the server with nothing but the folder)$"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - if: needs.check.outputs.release == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installers-macOS-ARM64
           path: signed/
           if-no-files-found: error
           compression-level: 0
   gather:
+    if: needs.check.outputs.release == 'true'
     needs: [check, build, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -118,6 +137,7 @@ jobs:
           compression-level: 0
   # The only job that can change something here. It runs nothing from the repository.
   draft:
+    if: needs.check.outputs.release == 'true'
     needs: [check, gather]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
