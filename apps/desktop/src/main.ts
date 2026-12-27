@@ -7,7 +7,7 @@ import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
-import type { Screen, Theme, Trouble } from "./app/calls";
+import type { Leaving, Screen, Theme, Trouble } from "./app/calls";
 import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
@@ -174,12 +174,11 @@ async function start() {
       // The menu and Settings say what is new.
       if (on) void unread.look(true);
     },
-    leave: async what => {
-      if (what === "reload") return onScreen()?.reload();
-      if (what === "back") return onScreen()?.back(true);
-      const asked = asksQuit;
-      asksQuit = null;
-      if (what === "quit") asked?.go();
+    leave: async (what, goes) => {
+      if (asked?.what !== what) return;
+      const { go } = asked;
+      asked = null;
+      if (goes) go();
     },
     openLink: async (address, id) => {
       if (!id) wanted = address;
@@ -204,7 +203,7 @@ async function start() {
       if (!page || page.reading()?.at !== at) return;
       // Closing leaves the keyboard on the button.
       if (on) page.view.webContents.focus();
-      if (act === "back") return askLeave(page, act);
+      if (act === "back") return leavePage(page, "leave", agreed => { if (page.reading()) void page.back(agreed); });
       if (front() === page.view) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
     },
     moveWindow: async (x, y, start) => {
@@ -321,7 +320,7 @@ async function start() {
           await servers.open(here);
           await update();
           moves?.close();
-          return views.get(here)?.show(artifact);
+          return showIn(here, artifact);
         }
         case "stop": return moves?.stop();
         case "compare": return moves?.compare();
@@ -333,7 +332,7 @@ async function start() {
           const to = moves?.there();
           if (!to?.id || !await servers.open(to.id)) return;
           await update();
-          views.get(to.id)?.show(to.there);
+          await showIn(to.id, to.there);
         }
       }
     },
@@ -663,6 +662,7 @@ async function start() {
           takeTheme();
           void state().then(ownView.sendState);
         },
+        onStep: by => step(server, by),
         onAddress: () => { if (server.view === shown) refreshMenu(); },
         onDownload: () => { if (hidden) toFront(); },
         onTrouble: trouble => {
@@ -890,26 +890,47 @@ async function start() {
     ownView.show("next-part");
   }
 
-  /** Asks only if the page holds something unfinished. Nothing changes for a person who has gone on meanwhile. */
-  async function askLeave(server: ServerView, what: "reload" | "back") {
-    const at = server.reading()?.at, asks = await server.unfinished();
-    if (window.isDestroyed() || server !== onScreen() || covered || server.reading()?.at !== at) return;
-    if (asks) ownView.show({ what });
-    else await server[what]();
+  /** The question on the screen about something unfinished, and what its button does. */
+  let asked: { what: Leaving["what"]; at: number; go(): void } | null = null;
+  /** Every way that takes a page from the person comes through here. It goes at once if none of the pages holds something unfinished, and else when the person agrees. Not if they are `gone` when the pages have answered. */
+  async function askFirst(what: Leaving["what"], pages: Iterable<[string, ServerView]>, go: (agreed: boolean) => void, gone: () => boolean) {
+    const from = (await Promise.all([...pages].map(async ([id, page]) => await page.unfinished() ? id : ""))).filter(Boolean);
+    if (gone()) return;
+    if (window.isDestroyed() || !from.length) return go(false);
+    asked = { what, at: Date.now(), go: () => go(true) };
+    if (hidden || window.isMinimized()) toFront();
+    ownView.show({ what, from });
   }
-  /** The question about a quit that is on the screen, and what its button does. */
-  let asksQuit: { at: number; go(): void } | null = null;
+  /** The ways out of a page that has not answered yet, in the order of the presses. */
+  let waiting: { server: ServerView; acts: ((agreed: boolean) => void)[] } | null = null;
+  /** For the page on the screen. Nothing changes for a person who has gone on meanwhile. */
+  async function leavePage(server: ServerView, what: "reload" | "leave", act: (agreed: boolean) => void) {
+    if (waiting?.server === server) return void waiting.acts.push(act);
+    const acts = [act], mine = waiting = { server, acts };
+    await askFirst(what, [["page", server]], async agreed => {
+      if (agreed) await server.letGo();
+      if (server === onScreen()) for (const act of acts) act(agreed);
+    }, () => {
+      if (waiting === mine) waiting = null;
+      return window.isDestroyed() || server !== onScreen() || covered;
+    });
+  }
+  const canStep = (server: ServerView | undefined, by: number) => !!server && (waiting?.server === server || server.canStep(by));
+  function step(server: ServerView, by: number) {
+    if (canStep(server, by)) void leavePage(server, "leave", () => server.step(by));
+  }
+  /** Opens an artifact there, from the window about Get and Send. */
+  async function showIn(id: string, artifact: string) {
+    const server = views.get(id);
+    if (server) await askFirst("leave", [[id, server]], () => server.show(artifact), () => server !== onScreen());
+  }
   /**
    * For a quit inside the app. One from the system, as in the Dock or at a logout, never comes here, so the app cannot hold it up.
    * A second press while the question is there quits, so that nothing can trap a person. Not in the first second, because keys repeat.
    */
   async function askQuit(go = () => app.quit()) {
-    if (asksQuit) return Date.now() - asksQuit.at > 1000 ? go() : undefined;
-    const from = (await Promise.all([...views].map(async ([id, page]) => await page.unfinished() ? id : ""))).filter(Boolean);
-    if (window.isDestroyed() || !from.length) return go();
-    asksQuit = { at: Date.now(), go };
-    if (hidden || window.isMinimized()) toFront();
-    ownView.show({ what: "quit", from });
+    if (asked?.what === "quit") return Date.now() - asked.at > 1000 ? go() : undefined;
+    await askFirst("quit", views, go, () => false);
   }
 
   /** The items of the menu bar that are about the page, each with what says whether there is something to do. */
@@ -940,7 +961,7 @@ async function start() {
       } };
     };
     const zoom = (step: number) => ({ view: { webContents } }: ServerView) => webContents.setZoomLevel(step && webContents.getZoomLevel() + step);
-    const history = () => inFront() ? shown?.webContents.navigationHistory : undefined;
+    const can = (by: number) => () => inFront() && canStep(onScreen(), by);
     const close: MenuItemConstructorOptions = { role: "close", label: t("Close window"), accelerator: "CmdOrCtrl+W" }, line: MenuItemConstructorOptions = { type: "separator" };
     const add: MenuItemConstructorOptions = { label: t("Add server…"), click: open("add") };
     // Without the role, with which macOS would quit past the question.
@@ -954,9 +975,9 @@ async function start() {
       { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, quit] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", server => void askLeave(server, "reload"), () => !!shown && !covered),
-        page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => server.step(-1), () => !!history()?.canGoBack()),
-        page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => server.step(1), () => !!history()?.canGoForward()),
+        page(t("Reload page"), "CmdOrCtrl+R", server => void leavePage(server, "reload", () => server.reload()), () => !!shown && !covered),
+        page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => step(server, -1), can(-1)),
+        page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => step(server, 1), can(1)),
         line,
         page(t("Open in browser"), undefined, server => {
           const address = server.address();
@@ -983,7 +1004,7 @@ async function start() {
     if (window.isDestroyed()) return;
     local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
     covered = false;
-    asksQuit = null;
+    asked = null;
     moves?.close();
     wanted = "";
     flow.stop();
