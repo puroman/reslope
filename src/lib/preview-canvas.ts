@@ -13,14 +13,33 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
     function usable(color) {
       return color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)" && color !== "rgba(0,0,0,0)";
     }
+    /** A colour that shows through says little about what a person sees, so below the page's own colour only full ones count. */
+    function painted(node) {
+      const { backgroundColor, backgroundImage } = getComputedStyle(node);
+      if (/^rgb\\(/.test(backgroundColor)) return backgroundColor;
+      return /gradient\\(/.test(backgroundImage) && backgroundImage.match(/rgb\\([^)]+\\)/)?.[0];
+    }
+    /** Whether it lies on nearly all that a person sees of the page. */
+    function covers(node) {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return Math.min(right, innerWidth) - Math.max(left, 0) >= innerWidth * .9 && Math.min(bottom, innerHeight) - Math.max(top, 0) >= innerHeight * .9;
+    }
     function pick() {
-      for (const node of [root, document.body]) {
-        if (!node) continue;
-        try {
+      const page = [root, document.body].filter(Boolean);
+      try {
+        for (const node of page) {
           const color = getComputedStyle(node).backgroundColor;
           if (usable(color)) return color;
-        } catch {}
-      }
+        }
+        for (const node of page) {
+          const color = painted(node);
+          if (color) return color;
+        }
+        for (let node = document.elementFromPoint(innerWidth / 2, 1); node; node = node.parentElement) {
+          const color = covers(node) && painted(node);
+          if (color) return color;
+        }
+      } catch {}
       return "#ffffff";
     }
     function send() {
