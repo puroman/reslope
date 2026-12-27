@@ -304,7 +304,10 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   await app.ask("link", linkTo(address));
   await app.ask("enter", 0);
   await press("Continue");
+  // The button shows that it does nothing yet.
+  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), "true");
   await pause(1100);
+  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), null);
   assert.deepEqual(acme.server.calls, []);
   assert.deepEqual(opened, []);
   await press("Continue");
