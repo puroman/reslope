@@ -23,13 +23,14 @@ import { openProgram, type App } from "../parts/open-app.mts";
 import { quietElectron } from "../parts/quiet-electron.mts";
 import { createAccess } from "../src/agents/access";
 import { names } from "../src/agents/names";
-import type { Account, LibraryFacts, Offer, Screen, State } from "../src/app/calls";
+import type { Account, LibraryFacts, Offer, Show, State } from "../src/app/calls";
 import type { MoveView, Problem } from "../src/links/moves";
 import { reasons } from "../src/local/reasons";
 import type { SigningIn } from "../src/sign-in/flow";
 import { smallest } from "../src/window-place";
 import { startReslope } from "./reslope.mts";
 
+const only = process.argv.slice(3);
 const out = resolve(process.argv[2] || "desktop-tour"), sheets = join(out, "sheets");
 mkdirSync(out, { recursive: true });
 assert.equal(readdirSync(out).length, 0, "Choose an empty directory for the pictures");
@@ -71,7 +72,7 @@ type Check = { problem: string; address: string; release?: string; status?: numb
 interface Stop {
   id: string;
   state?: Partial<State>;
-  screen?: Screen;
+  screen?: Show;
   facts?: LibraryFacts;
   check?: Check;
   offer?: Offer;
@@ -85,12 +86,14 @@ interface Stop {
 const stops: Stop[] = [];
 function add(id: string, state: Partial<State>, options: Omit<Stop, "id" | "state"> = {}) {
   assert(!stops.some(stop => stop.id === id), id);
-  stops.push({ id, state, ...options });
+  if (!only.length || only.some(prefix => id.startsWith(prefix))) stops.push({ id, state, ...options });
 }
 add("welcome", { servers: [{ ...local(), current: false }], here: { is: "off" } });
 add("welcome-remote", {});
 add("welcome-damaged", { damaged: true });
 add("welcome-local-damaged", { damaged: true, servers: [{ ...local(), current: false }], here: { is: "off" } });
+add("add-address", {}, { screen: "add" });
+add("add-blur", {}, { screen: "add", keys: ["Tab"] });
 add("add-empty", {}, { screen: "add", keys: ["Enter"] });
 add("add-http-edit", {}, { screen: "add", input: "http://studio.example.test", expect: "#allow",
   keys: ["Shift+Tab", "ControlOrMeta+a", ..."team.example.test"] });
@@ -115,10 +118,12 @@ for (const [id, extra] of Object.entries({
   another: { another: true }, returning: { expected: email }, duplicate: { step: "already-signed-in", account, there: { id: "a", ended: true } },
   error: { step: "offline", status: 503 }, long: { name: long, step: "done", account: email },
 } as const)) add("sign-" + id, { ...live, signingIn: { ...session, isNew: false, ...extra } }, { screen: "sign-in" });
+for (const copy of ["ok", "expired"])
+  add("sign-copy-" + copy, { signingIn: session }, { screen: "sign-in", click: ".acts .ghost", expect: ".toast" });
 add("sign-prompt", live, { screen: "sign-in" });
 add("sign-reduced", { signingIn: session }, { screen: "sign-in", reduced: true });
 for (const trouble of ["loading", "down", "ended", "signed-out", "expired", "busy", "too-old", "too-new", "storage"] as const)
-  add("server-" + trouble, { servers: [{ ...studio, signedIn: trouble !== "signed-out" && trouble !== "expired" }], trouble, keychain: "basic_text" });
+  add("server-" + trouble, { servers: [{ ...studio, signedIn: trouble !== "signed-out" && trouble !== "expired" }], trouble });
 add("server-error", { servers: [studio], trouble: "down", status: 503 });
 add("server-busy-retry", { servers: [studio], trouble: "busy", busyUntil: 1 });
 add("server-loading-reduced", { servers: [studio], trouble: "loading" }, { reduced: true });
@@ -131,6 +136,8 @@ add("settings-empty", {}, { screen: "servers" });
 add("settings-guest", { servers: [{ ...studio, signedIn: undefined, account: undefined, saved: false }] }, { screen: "servers" });
 for (const [id, click] of [["remove", ".row .icon"], ["sign-out", ".row .ghost:not(.icon)"]])
   add("confirm-" + id, { servers: eight }, { screen: "servers", click, expect: ".dialog" });
+add("confirm-reload", live, { screen: { what: "reload" }, expect: "#leaves" });
+add("confirm-quit", { servers: eight }, { screen: { what: "quit", from: ["0", "1", "2"] }, expect: "#leaves" });
 add("confirm-only", { servers: [studio] }, { screen: "servers", click: ".row .icon", expect: ".dialog" });
 for (const [id, accounts] of [["unknown", []], ["choose", ["0", "1"]], ["unfinished", ["0"]]] as const) {
   add("link-" + id, { servers: eight }, { offer: { server: "https://" + address, address: "https://" + address + "/s/plan",
@@ -168,6 +175,8 @@ for (const agent of names) {
   add("agent-" + agent, running, { screen: "servers", facts, click, scroll: ".seg" });
   add("agent-connected-" + agent, running, { screen: "servers", facts: { ...facts, agents }, click, scroll: ".code" });
 }
+add("agent-wait", running, { screen: "servers", facts: { ...facts, agents: names.map(agent => ({ agent, text: access.textFor(agent), since: at })) },
+  click: "[data-id=agent-claude] button", expect: ".row .spin", scroll: "[data-id=agent-claude]" });
 add("agent-connect-failed", running, { screen: "servers", facts, click: ".seg + .acts button", expect: ".toast", scroll: ".seg" });
 add("agent-disconnect-failed", running, { screen: "servers", facts: { ...facts, agents: [{ agent: "claude", text: access.textFor("claude") }] },
   click: "[data-id=agent-claude] button", expect: ".toast", scroll: ".seg" });
@@ -196,8 +205,9 @@ add("move-radio-key", { ...running, move: { ...artifact, at: "choose", places, p
   { expect: "#moves", keys: ["Tab", "ArrowDown"] });
 move("none", { at: "choose", places: [] });
 move("signed-out", { at: "choose", places: [places[1]], press: { move: "new" } });
-move("equal", { at: "choose", places: [places[0], { ...places[0], id: "b" }], press: { move: "new" } });
-move("links", { at: "links", more: true, links: [{ server: name, state: "same" }, { server: long, state: "both-changed" }] });
+move("equal", { at: "choose", places: [address, "studio.example.org"].map((host, id) => ({ ...places[0], id: String(id), server: name + " · " + host })), press: { move: "new" } });
+move("links-equal", { at: "links", server: "", links: pair.map(({ account }) => ({ server: name, account, state: "same" })) });
+move("links", { at: "links", server: "", more: true, links: [{ server: name, state: "same" }, { server: long, state: "both-changed" }] });
 move("first-get", { at: "get", move: "first-get", press: { move: "first-get" } });
 move("first-stopped", { at: "get", move: "first-get", ending: { is: "stopped", n: 0, total: 1, first: true } });
 const changed = { here: { at }, there: { at: at + 3600000, by: "Sam" } };
@@ -243,7 +253,7 @@ move("unconfirmed", { at: "problem", move: "new", ending: { ...refused, first: t
 for (const is of ["other-account", "other-gets", "linked-elsewhere", "gone", "unsure", "file", "library"] as const)
   move(is, { at: "problem", title: "", move: "first-get", ending: is === "other-account" || is === "other-gets" ? { is, account: email } : { is } });
 move("quota", { at: "problem", move: "send", ending: { ...refused, reason: "Insufficient space", version: 3 } });
-move("skip-again", { at: "problem", move: "new", ending: { ...large, skip: { id: "v2" } } });
+move("skip-again", { at: "problem", move: "new", ending: { ...large, version: 2, skip: { id: "v2" } } });
 move("large-newest", { at: "problem", move: "new", ending: { ...large, skip: "newest" } });
 move("take-unsure", { at: "problem", move: "take", press: choice, ending: { is: "unsure" } });
 move("get-unsure", { at: "problem", move: "get", ending: { is: "unsure" } });
@@ -257,10 +267,13 @@ function launcher(profile: string) {
     import { app, BaseWindow, BrowserWindow } from "electron";
     app.once("web-contents-created", (_, view) => {
       const main = BaseWindow.getAllWindows()[0];
-      let fixtures = {}, returned;
+      let fixtures = {}, returned, release;
+      view.once("did-finish-load", () => view.insertCSS("input { caret-color: transparent !important; }"));
       const handle = view.ipc.handle.bind(view.ipc);
       view.ipc.handle = (name, answer) => handle(name, (...args) => {
+        if (name === "copyAddress" && fixtures.copy) return fixtures.copy === "ok";
         if (name === "library" && fixtures.facts) return fixtures.facts;
+        if (fixtures.wait && name === "disconnectAgent") return new Promise(done => { release = done; });
         if (fixtures.failAgent && (name === "connectAgent" || name === "disconnectAgent")) throw new Error("Library offline");
         if (name === "check" && fixtures.check) return fixtures.check === "hold" ? new Promise(() => {}) : fixtures.check;
         return answer(...args);
@@ -269,7 +282,7 @@ function launcher(profile: string) {
       view.send = (channel, value, ...rest) => {
         if (channel === "show" && value?.tour) {
           if (value.returned) {
-            returned = new BrowserWindow({ show: false, webPreferences: { sandbox: true, backgroundThrottling: false } });
+            returned = new BrowserWindow({ show: true, focusable: false, frame: false, webPreferences: { sandbox: true, backgroundThrottling: false } });
             return void returned.loadFile(${JSON.stringify(join(import.meta.dirname, "../dist/app/returned.html"))});
           }
           if (value.zoom) {
@@ -279,6 +292,8 @@ function launcher(profile: string) {
             returned.webContents.setZoomFactor(value.zoom);
           }
           if (value.offer) return send("link", value.offer);
+          release?.();
+          release = undefined;
           fixtures = value;
           return;
         }
@@ -339,7 +354,7 @@ async function keyboard(page: Page) {
   const session = await page.context().newCDPSession(page);
   async function focus() {
     const { nodes } = await session.send("Accessibility.getFullAXTree");
-    const node = nodes.find(n => n.properties?.some(p => p.name === "focused" && p.value.value));
+    const node = nodes.findLast(n => n.properties?.some(p => p.name === "focused" && p.value.value));
     const geometry = await page.evaluate(() => {
       const el = document.activeElement!;
       const rect = el.getBoundingClientRect(), style = getComputedStyle(el);
@@ -375,7 +390,7 @@ async function show(app: App, page: Page, stop: Stop, theme: "light" | "dark") {
   const { state, screen, offer, check, facts, input, click, scroll, reduced } = stop;
   await page.emulateMedia({ colorScheme: theme, reducedMotion: reduced ? "reduce" : "no-preference" });
   await app.ask("show", null);
-  await app.ask("show", { tour: true, check, facts: facts ?? {}, failAgent: stop.id.startsWith("agent-") && stop.id.endsWith("-failed") });
+  await app.ask("show", { tour: true, check, wait: stop.id === "agent-wait", copy: stop.id.split("sign-copy-")[1], facts: facts ?? {}, failAgent: stop.id.startsWith("agent-") && stop.id.endsWith("-failed") });
   // Keep background unread checks from replacing a fixture. The same number is
   // accepted again, and the profile is discarded after the tour.
   await app.ask("sendState", { ...blank, busyUntil: Date.now() + 90000, ...state, theme }, 1_000_000);
@@ -412,7 +427,11 @@ async function layout(page: Page) {
     const overflow = [...document.querySelectorAll<HTMLElement>("main, .scroll, .dialog, .body, .row, .menu, .btn, .seg, .field, .switch > *, .main > *")]
       .filter(el => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0)
       .map(el => ({ element: el.className || el.tagName, excess: el.scrollWidth - el.clientWidth, text: el.innerText.slice(0, 70) }));
-    return { width: innerWidth, height: innerHeight, scale: devicePixelRatio, shifts: takeShifts?.(), overflow,
+    const boxes = [...document.querySelectorAll<HTMLElement>(".center, .card, .scroll, .clip, .dialog, .body, .menu, .dialog footer")].map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { element: el.className, x, y, width, height, scrollHeight: el.scrollHeight, top: el.scrollTop };
+    });
+    return { width: innerWidth, height: innerHeight, scale: devicePixelRatio, shifts: takeShifts?.(), overflow, boxes,
       animations: document.getAnimations().map(animation => animation.id || animation.constructor.name) };
   });
 }
@@ -422,6 +441,13 @@ const variants = (["light", "dark"] as const).flatMap(theme => [1, 2].flatMap(zo
 const file = (id: string, label: string) => join(out, id + "-" + label + ".png");
 const report: Record<string, unknown> = {};
 const save = () => writeFileSync(join(out, "measurements.json"), JSON.stringify(report, null, 2));
+
+/** The whole compositor surface. A CSS-pixel clip cuts off the bottom and right at 200%. */
+async function camera(page: Page, transparent = false) {
+  const session = await page.context().newCDPSession(page);
+  if (transparent) await session.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+  return async () => Buffer.from((await session.send("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
+}
 
 async function pictures(app: App, page: Page, server: Awaited<ReturnType<typeof startReslope>>) {
   // Exercise the real Add check. A 429 here takes a different path from
@@ -444,18 +470,21 @@ async function pictures(app: App, page: Page, server: Awaited<ReturnType<typeof 
   const returned = () => context.browser()!.contexts().flatMap(c => c.pages()).find(p => p.url().endsWith("/returned.html"));
   await until(async () => returned(), "The browser return page did not load");
   const callback = returned()!;
+  assert(stops.length, "No states match " + only);
+  const shellShot = await camera(page, true), feedShot = await camera(feed), returnShot = await camera(callback);
   let number = 0;
   for (const { theme, zoom, width, height, label } of variants) {
     room();
     await app.ask("theme", theme);
     await app.ask("show", { tour: true, zoom, width, height });
+    console.log("Capturing", label);
     await callback.emulateMedia({ colorScheme: theme });
     await frame(callback);
-    await callback.screenshot({ path: file("returned", label) });
+    writeFileSync(file("returned", label), await returnShot());
     report["returned-" + label] = { ...await layout(callback), keys: { tabs: [], reason: "Static return page with no controls" } };
     await feed.emulateMedia({ colorScheme: theme });
     await frame(feed);
-    const behind = await feed.screenshot();
+    const behind = await feedShot();
     const size = await sharp(behind).metadata();
     await frame(page);
     await layout(page);
@@ -463,19 +492,22 @@ async function pictures(app: App, page: Page, server: Awaited<ReturnType<typeof 
       if (++number % 25 === 0) room();
       const key = stop.id + "-" + label;
       console.log(number, key);
-      await show(app, page, stop, theme);
+      await show(app, page, stop, theme).catch(async error => { console.error(await page.locator("body").innerText()); throw error; });
       const measures = await layout(page);
-      const shell = await page.screenshot({ omitBackground: true, caret: "hide" });
+      const shell = await shellShot();
       const { width: w, height: h } = await sharp(shell).metadata();
-      assert(w >= width - 2 && h >= height - 80, "Unexpected viewport for " + key);
+      assert(w >= width - 2 && h >= height - 80, "Unexpected viewport " + w + "x" + h + " for " + key);
       // Electron stacks two WebContentsViews. A screenshot of the top view
       // alone has transparent holes wherever a person sees the page.
       const background = theme === "dark" ? "#000" : "#fcfcfc";
       const base = sharp({ create: { width: w, height: h, channels: 4, background } });
       assert(size.width === w && size.height < h, "The two views do not fit for " + key);
       const below = [{ input: behind, left: 0, top: h - size.height }];
-      await base.composite([...below, { input: shell, top: 0, left: 0 }]).png().toFile(file(stop.id, label));
-      const keys = zoom === 1 && (width === 1280 || width === smallest.width) ? await keyboard(page) : undefined;
+      const trace = theme === "light" && (width === 1280 && zoom === 1 || width === smallest.width && zoom === 2);
+      const [, keys] = await Promise.all([
+        base.composite([...below, { input: shell, top: 0, left: 0 }]).png().toFile(file(stop.id, label)),
+        trace ? keyboard(page) : undefined,
+      ]);
       report[key] = { ...measures, keys };
       if (keys) await layout(page);
     }
@@ -514,6 +546,8 @@ async function tour(server: Awaited<ReturnType<typeof startReslope>>, profile: s
     try {
       const page = browser.contexts().flatMap(c => c.pages()).find(p => p.url().startsWith("file:"));
       assert(page, "No desktop view");
+      page.setDefaultTimeout(5000);
+      page.on("pageerror", error => console.error(error));
       await watch(page);
       report.startLayout = await layout(page);
       report.switchAccountMs = await accounts(app, page, server);
@@ -537,8 +571,20 @@ try {
   const profile = realpathSync(mkdtempSync("/tmp/reslope-tour-"));
   try { await tour(server, profile); } finally { rmSync(profile, { recursive: true, force: true }); }
 } finally { await server.stop(); }
-for (const id of ["returned", ...stops.map(stop => stop.id)]) {
+const ids = ["returned", ...stops.map(stop => stop.id)];
+for (let i = 0; i < ids.length; i += 3) {
   room();
-  await sheet(id);
+  await Promise.all(ids.slice(i, i + 3).map(sheet));
 }
+const sections = ids.map(id => {
+  const links = variants.map(({ label }) => `<a href="${id}-${label}.png">${label}%</a>`);
+  return `<section id="${id}"><h2><a href="#${id}">${id}</a></h2><nav>${links.join(" ")}</nav>
+    <a href="sheets/${id}.png"><img loading="lazy" width="1272" height="1280" alt="${id}" src="sheets/${id}.png"></a></section>`;
+});
+writeFileSync(join(out, "index.html"), `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><title>Reslope desktop tour</title>
+<style>body{color-scheme:light dark;background:Canvas;color:CanvasText;font:16px/1.6 system-ui;margin:auto;padding:1rem;max-width:1272px}
+nav{display:flex;flex-wrap:wrap;gap:.25rem 1rem}img{width:100%;height:auto;margin-top:1rem}section{margin-bottom:3rem}</style>
+<h1>Reslope desktop tour</h1><p>${ids.length} screens and states · <a href="measurements.json">Timings, layout and keyboard</a></p>
+<nav>${ids.map(id => `<a href="#${id}">${id}</a>`).join(" ")}</nav>${sections.join("\n")}</html>`);
 console.log((stops.length + 1) * variants.length, "pictures in", out);
