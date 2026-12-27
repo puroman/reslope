@@ -1,14 +1,30 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import type { Artifact, Page } from "../src/data.ts";
 import { coverQueue } from "../src/parts/cover-queue.ts";
 import { changesFor, createPins } from "../src/pins.ts";
-import { createFeed } from "../src/screens/feed.ts";
+import { createFeed, reloadFeeds, useFeed } from "../src/screens/feed.ts";
 
 const art = (slug: string): Artifact => ({ slug, title: slug, kind: "single", own: true, pinned: false, updatedAt: 0, official: false, page: `/s/${slug}` });
 const page = (slugs: string, more = false, pinned = ""): Page<Artifact> => ({ ok: true, more, pinned: [...pinned].map(art), items: [...slugs].map(art) });
 const offline: Page<Artifact> = { ok: false, reason: "offline" };
 const later = () => new Promise(done => setTimeout(done));
+
+it("is asked for again after the person has published something, as long as it is open", async () => {
+  let asked = 0, items = "a";
+  const root = createRoot(document.createElement("div")), seen = () => act(later);
+  function List() { return useFeed<Artifact>(async () => { asked++; return page(items); }, ({ slug }) => slug).items.map(({ slug }) => slug).join(""); }
+  await act(async () => root.render(<List />));
+  items = "ba";
+  reloadFeeds();
+  await seen();
+  assert.equal(asked, 2);
+  await act(async () => root.unmount());
+  reloadFeeds();
+  assert.equal(asked, 2);
+});
 
 describe("the list", () => {
   /** What was asked, each with the function that answers it. */
