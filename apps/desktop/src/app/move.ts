@@ -41,8 +41,10 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   if (at !== "choose") chosen = "";
   /** Starts what this drawing says, and nothing else. */
   const start = (place = view.press?.place, move = view.press?.move) => view.press && move && act(move, place, view.press.state, view.press.seen, view.press.here);
-  const primary = (label: string, click: () => void) => button(label, "btn primary", click);
-  const plain = (label: string, click: () => void) => button(label, "btn", click);
+  // A low window cuts off a long one.
+  const inFull = (label: string) => ({ title: label.length > 20 && label });
+  const primary = (label: string, click: () => void) => button(label, "btn primary", click, inFull(label));
+  const plain = (label: string, click: () => void) => button(label, "btn", click, inFull(label));
   const fact = (drawing: string, name: string, text: string, more?: string) => h("div", { class: "fact" }, icon(drawing), h("dt", {}, name, more && h("span", {}, " · " + more)), h("dd", {}, text));
   const option = (name: string, text: string, control: Child) => h("div", { class: "row option" }, h("div", { class: "main" }, h("b", {}, name), h("small", {}, text)), control);
   const banner = (tone: string, drawing: string, name: string | null, text: string, more?: Child) => h("div", { class: "banner", "data-tone": tone, role: tone === "bad" ? "alert" : "status" }, icon(drawing, 18), h("div", {}, name && h("b", {}, name), text, more));
@@ -68,7 +70,8 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
           fact("server", versions === 1 ? t("Its version goes to {server}", to) : t("All {n} versions go to {server}", to), t("The title, description and tags go only this first time.")),
           fact("monitor", t("These stay on {here}", names), t("Comments, sharing, shared data, connections and the official mark."))),
       ],
-      foot: [plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => start(place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
+      // The button names only the server.
+      foot: [places.some(({ id, server }) => id !== place.id && server === place.server) && h("small", {}, place.account), plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => start(place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
     };
   }
 
@@ -141,7 +144,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       say = (notChecked === "offline" ? t("{server} did not answer.", names) : notChecked === "busy" ? t("{server} is busy. Wait a minute, then try again.", names) : t("You are signed out of {server}.", names)) + last;
       main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : link.there ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => start());
     } else if (state === undefined) {
-      say = t("The first Send did not get to its end. Send goes on from there.");
+      say = t("The first transfer stopped early. Select Send to resume.");
       main = primary(t("Send"), () => start());
     } else if (state === "not-sent" && !link.there) {
       say = t("Not sent to {server} yet.", names);
@@ -207,7 +210,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "get" ? getting() : at === "run" ? running() : at === "links" ? several()
     : at === "problem" && ending ? problem(ending as Problem) : linked();
   const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : view.move === "first-get" ? t("Get “{title}” to {here}", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
-  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } },
+  return h("div", { class: "scrim move top", click: event => { if (event.target === event.currentTarget) close(); } },
     h("div", { class: "dialog", role: "dialog", "aria-labelledby": "moves" },
       h("header", {}, h("h2", { id: "moves" }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": true })),
       h("div", { class: "body" }, ...body), foot.some(Boolean) && h("footer", {}, ...foot)));
