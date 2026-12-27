@@ -32,7 +32,7 @@ import { DiscussionList, ListBar, ListHeading, ListMenu, LoadMore, noOptions, th
 import { Exit } from "./exit";
 import FollowDiscussion from "./follow-discussion";
 import { useT } from "./locale";
-import { LoveButton } from "./love-button";
+import { ReaderActions } from "./reader-actions";
 import { PlaceCard } from "./place-card";
 import { SavedDrafts } from "./saved-drafts";
 import { useCommentSession } from "./session";
@@ -776,7 +776,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     filters={filters} change={changeFilters} unread={unread.threads.size} answered={answered} searching={searching} closeSearch={closeSearch} />;
   const saved = !target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
     here={draft => movesHere(draft) || (draft.kind === "create" && draft.scope.versionId === scope.versionId)} onLeave={composer.save} onOpen={goOn} />;
-  const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 -mb-2")}>
+  const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 mt-auto -mb-2")}>
     {!sheet && handedOver.length > 0 && <AgentHandoff pins={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
     {canCreate ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
       onStart={() => begin({ kind: "create", anchor: wholePage, scope })} />
@@ -792,7 +792,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       {!low && !typing && bar}
     </div>
     {!low && !typing && saved}
-    <div className={cn("comment-panel-content min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 focus-visible:outline-0", givesWay, typing && !low && "hidden")} tabIndex={-1} ref={listRef}
+    <div className={cn("comment-panel-content min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 focus-visible:outline-0", givesWay, low && "flex flex-col *:flex-none", typing && !low && "hidden")} tabIndex={-1} ref={listRef}
       onScroll={event => { listTop.current = event.currentTarget.scrollTop; }}>
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
@@ -822,7 +822,6 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (target || begin(selected ? { kind: "reply", thread: selected } : { kind: "create", anchor: wholePage, scope })) composer.addImages(files);
   }
   const newComment = <ComposerForm {...box} kind="create" target={target} placeholder={t("Add a comment…")} />;
-  const love = engaged && <LoveButton {...liking} onPress={like} />;
   return (
     <div ref={workspaceRef} tabIndex={-1} className="comment-workspace"
       data-thread={visible && Boolean(selected || pinned) || undefined} data-panel={visible && panel ? "open" : "closed"}
@@ -842,14 +841,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         attach(files);
       }}>
       {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} total={unread.hasMore ? null : unread.threads.size + news.length} quiet={showing} />, floating.indicatorSlot)}
-      {floating.actionSlot && createPortal(<>
-        {!floating.home && love}
-        {mayComment && <Button variant="ghost" size="sm" className={barButton} ref={trigger} aria-label={t("Comments")} aria-expanded={visible && panel} title={t("Comments")}
-          aria-description={[t((counts?.open ?? total) === 1 ? "1 open comment" : "{n} open comments", { n: counts?.open ?? total }), unreadCount > 0 && t("{n} unread", { n: unreadCount })].filter(Boolean).join(", ")}
-          onClick={() => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); }}>
-          <MessageCircle size={16} /><span className="max-sm:truncate">{counts?.open ?? total}</span>{floating.indicatorSlot ? unreadCount > 0 && <NewsBadge count={unreadCount} /> : unread.threads.size > 0 && <Dot label={t("Unread")} />}</Button>}
-        {floating.home && love}
-      </>, floating.actionSlot)}
+      <ReaderActions slot={floating.actionSlot} folded={Boolean(floating.home)} trigger={trigger} like={engaged ? { ...liking, onPress: like } : undefined}
+        comments={mayComment ? { shown: visible && panel, open: counts?.open ?? null, total, unread: unreadCount, news: unread.threads.size > 0,
+          press: () => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); } } : accessKnown ? null : undefined} />
       {places && visible && <CommentPins places={places} pins={allShown} faint={faint} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={pressPin} />}
       <Exit hidden={!visible}>{selecting ? <div className={cn("comment-selection", bannerClass)} role="status">
