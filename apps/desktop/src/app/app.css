@@ -246,11 +246,11 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 @media (max-height: 479px) {
   .move .dialog { overflow-y: auto; scroll-padding-bottom: 96px; }
   .move .body { flex: none; overflow: visible; }
-  .move footer { position: sticky; bottom: 0; background: var(--popover); }
-  .move footer small { flex: 1 0 100%; }
+  .move footer { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(2, minmax(0, auto)); justify-content: end; background: var(--popover); }
+  .move footer small, .move footer .btn:only-of-type { grid-column: 1 / -1; }
+  .move footer small { justify-self: start; }
   .move footer small:empty { display: none; }
-  .move footer .btn { display: block; max-width: calc(50% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .move footer .btn:only-of-type { max-width: 100%; }
+  .move footer .btn { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .going progress, .going progress:indeterminate { animation: none; } }
 
