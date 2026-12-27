@@ -52,6 +52,14 @@ For all your copies, tap the name at the top and choose **Offline**. It shows th
 
 The bell at the top of the library opens **Notifications**: who mentioned you and who replied in a discussion that you follow, the newest first. The list has all your servers and accounts together, and a dot marks what you have not read. Pull down to look for new ones. Swipe a row to the right to mark it as read, or choose **Mark all as read** behind the three dots. The bell has a dot while something is unread on any of your servers. If one server gives no answer, or you have to sign in to it again, a line at the top says so and the others stay in the list. Comments that you may not open any more are left out. Tap one to open its artifact with the discussion and the comment marked in it. It then counts as read, and Back returns to the list. A comment in a discussion of a separate link opens in the browser: an arrow in its row says so. The phone itself does not ring or show a banner for a new one.
 
+## Publish a file from another app
+
+Share one file from another app, for example **Files**, and choose **Reslope**. On **New artifact**, check the title, choose a folder and who can open it, and tap **Publish**. It starts as **Private** each time. If you choose others, they can open it only once it is complete and in its folder. Then the artifact opens, with a button to share its link.
+
+- **What you can send:** an HTML page, a PDF, a Word file or a PowerPoint file of up to 50 MB, or a ZIP, RAR, 7z, TAR or gzip archive of up to 1 GB. Your server can allow less. The **Files** app of an iPhone does not offer Reslope for a RAR archive.
+- **Your server** has to be on version 0.4.0 or newer.
+- **If something goes wrong,** the page says what is there now. Once the file is published, **Try again** does only the rest. Leave the app open while it sends.
+
 ## Share a link
 
 Touch and hold an artifact, then choose **Share**. You pass on its title and address. This changes nobody's access. To let more people open it, change its access in the browser.

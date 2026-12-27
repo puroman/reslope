@@ -9,7 +9,7 @@ import { Banner, Button, Dot, Waiting } from "../design";
 import { overlaySurface } from "../design/overlay";
 import { useUi } from "../runtime";
 import { useLow, useSheet } from "../use-phone";
-import { ActivityDot } from "./activity-dot";
+import { ActivityDot, NewsBadge } from "./activity-dot";
 import { ActivityFeed } from "./activity-feed";
 import { ActivityPanel } from "./activity-panel";
 import { AgentHandoff } from "./agent-handoff";
@@ -55,7 +55,9 @@ export type ShortcutsRef = RefObject<((key: PreviewKey) => void) | null>;
 
 export interface CommentWorkspaceProps {
   visible?: boolean;
-  floating: { reveal: () => void; actionSlot?: HTMLElement | null; indicatorSlot?: HTMLElement | null; compare?: (versions: ReaderVersion[]) => void };
+  floating: { reveal: () => void; actionSlot?: HTMLElement | null;
+    /** The button that shows the news while the actions are folded into it. It gets the keyboard when the comments close. */
+    indicatorSlot?: HTMLElement | null; home?: RefObject<HTMLElement | null>; compare?: (versions: ReaderVersion[]) => void };
   slug: string;
   scope: CommentScope;
   filePath: string;
@@ -302,8 +304,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     handledInitial.current = initialThreadId || null;
     props.onDismissInitialThread?.();
   }
-  // The controls are hidden while the panel is open, and only the next frame shows them again.
-  const focusTrigger = () => requestAnimationFrame(() => (trigger.current?.offsetParent ? trigger.current : workspaceRef.current)?.focus({ preventScroll: true }));
+  // The controls may be folded into one button, or gone while the panel is open. Only the next frame shows them again.
+  const focusTrigger = () => requestAnimationFrame(() => {
+    const home = floating.home?.current;
+    (home?.ariaExpanded === "false" ? home : trigger.current?.offsetParent ? trigger.current : workspaceRef.current)?.focus({ preventScroll: true });
+  });
   function focusThread() {
     requestAnimationFrame(() => {
       const box = threadRef.current;
@@ -817,6 +822,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (target || begin(selected ? { kind: "reply", thread: selected } : { kind: "create", anchor: wholePage, scope })) composer.addImages(files);
   }
   const newComment = <ComposerForm {...box} kind="create" target={target} placeholder={t("Add a comment…")} />;
+  const love = engaged && <LoveButton {...liking} onPress={like} />;
   return (
     <div ref={workspaceRef} tabIndex={-1} className="comment-workspace"
       data-thread={visible && Boolean(selected || pinned) || undefined} data-panel={visible && panel ? "open" : "closed"}
@@ -835,12 +841,14 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         event.preventDefault();
         attach(files);
       }}>
-      {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} total={unread.hasMore ? null : unread.threads.size + news.length} open={counts?.open ?? 0} quiet={showing} />, floating.indicatorSlot)}
+      {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} total={unread.hasMore ? null : unread.threads.size + news.length} quiet={showing} />, floating.indicatorSlot)}
       {floating.actionSlot && createPortal(<>
-        {engaged && <LoveButton {...liking} onPress={like} />}
+        {!floating.home && love}
         {mayComment && <Button variant="ghost" size="sm" className={barButton} ref={trigger} aria-label={t("Comments")} aria-expanded={visible && panel} title={t("Comments")}
+          aria-description={[t((counts?.open ?? total) === 1 ? "1 open comment" : "{n} open comments", { n: counts?.open ?? total }), unreadCount > 0 && t("{n} unread", { n: unreadCount })].filter(Boolean).join(", ")}
           onClick={() => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); }}>
-          <MessageCircle size={16} /><span className="max-sm:truncate">{counts?.open ?? total}</span>{unread.threads.size > 0 && <Dot label={t("Unread")} />}</Button>}
+          <MessageCircle size={16} /><span className="max-sm:truncate">{counts?.open ?? total}</span>{floating.indicatorSlot ? unreadCount > 0 && <NewsBadge count={unreadCount} /> : unread.threads.size > 0 && <Dot label={t("Unread")} />}</Button>}
+        {floating.home && love}
       </>, floating.actionSlot)}
       {places && visible && <CommentPins places={places} pins={allShown} faint={faint} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={pressPin} />}
