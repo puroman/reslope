@@ -83,7 +83,7 @@ export interface MoveView {
 export interface Press { move: "first-get" | "new" | "send" | "get" | "keep" | "take"; state?: Link["state"]; place?: string; seen?: string; here?: string }
 
 /** What the interface of this computer may know about an artifact: the state, the server's name, and what runs. */
-export interface Word { server: string; state?: Link["state"]; maySend?: boolean; move?: Press["move"]; n?: number; total?: number }
+export interface Word { server: string; state?: Link["state"]; maySend?: boolean; /** The last comparison got no answer, so "same" may not be true any more. */ unsure?: true; move?: Press["move"]; n?: number; total?: number }
 
 interface Host {
   /** Opens the links of the library. */
@@ -160,7 +160,9 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   /** Until the library stops or the app quits. Each start of the library reads the file again, because somebody can have put a backup in its place. */
   let life = new AbortController(), on = false, over = false, ended: Promise<unknown> = Promise.resolve();
   /** `gone` is the artifact on the server that was gone already when the move began. */
-  const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target; move?: Press["move"]; gone?: string; seen?: string; here?: string }>(), looked = new Map<string, number>();
+  const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target; move?: Press["move"]; gone?: string; seen?: string; here?: string }>(), looked = new Map<string, number>(),
+    /** When a comparison ended without an answer. The engine keeps only a refusal. */
+    silences = new Map<string, number>();
   let looking = Promise.resolve();
   /** What `look` still has to compare: artifacts, and "" for a round. A new version can come right after a comparison, so each request counts, but only once. */
   const waiting = new Set<string>();
@@ -184,6 +186,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     runs.clear();
     endings.clear();
     looked.clear();
+    silences.clear();
     waiting.clear();
     looking = Promise.resolve();
     if (!over) changed();
@@ -287,7 +290,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     let failed = false;
     const signal = patient(), before = linkOf(target);
     // Without an answer in time, what was known last stays on the screen.
-    const link = await engine.check(target, signal).catch(() => { failed = !signal.aborted; });
+    const link = await engine.check(target, signal).catch(() => { failed = !signal.aborted; silences.set(idOf(target), Date.now()); });
     await facts(mine, link);
     mine.comparing = false;
     if (mine === shown && !runs.has(mine.slug)) {
@@ -425,26 +428,29 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     changed();
   }
 
-  /** Compares the links of one artifact at once, or takes a round through all that nobody has compared for a while. An account that cannot be asked now is left out for the rest of the round. */
-  function look(slug = "") {
-    const end = life.signal;
-    if (waiting.has(slug)) return looking;
-    waiting.add(slug);
+  const wordOf = (link: Link, server: string): Word => ({ server, state: link.state, maySend: link.maySend,
+    ...link.state === "same" && (link.notChecked || (silences.get(idOf(link)) ?? 0) > (link.checkedAt ?? 0)) && { unsure: true } });
+
+  /** Compares the links of one artifact at once, or only the one to this server, or takes a round through all that nobody has compared for a while. An account that cannot be asked now is left out for the rest of the round. */
+  function look(slug = "", baseUrl = "") {
+    const end = life.signal, key = slug + baseUrl, about = (link: Link) => !baseUrl || link.baseUrl === baseUrl;
+    if (waiting.has(key)) return looking;
+    waiting.add(key);
     async function round() {
-      if (slug) await pause(Math.max(0, ...linksOf(slug).map(link => (looked.get(idOf(link)) ?? 0) + rest / 60 - Date.now())));
+      if (slug) await pause(Math.max(0, ...linksOf(slug).filter(about).map(link => (looked.get(idOf(link)) ?? 0) + rest / 60 - Date.now())));
       if (end.aborted) return;
-      waiting.delete(slug);
+      waiting.delete(key);
       if (!await links()) return;
       await refresh();
       const silent = new Set<string>();
-      for (const link of engine?.list(slug || undefined) ?? []) {
+      for (const link of (engine?.list(slug || undefined) ?? []).filter(about)) {
         const id = idOf(link), account = JSON.stringify([link.baseUrl, link.accountId]);
         if (!engine || end.aborted) return;
         // A comparison can bring an artifact back that was gone. Only the window does that, because it says so.
         if (link.state === "gone-there") continue;
         if (!link.here || silent.has(account) || runs.has(link.here) || !slug && Date.now() - (looked.get(id) ?? 0) < rest) continue;
         looked.set(id, Date.now());
-        const now = await engine.check(targetOf(link), patient()).catch(() => null);
+        const now = await engine.check(targetOf(link), patient()).catch(() => { silences.set(id, Date.now()); return null; });
         if (now === null || now?.notChecked) silent.add(account);
         changed();
         await pause(50);
@@ -454,6 +460,16 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     const done = (slug ? round() : looking.then(round)).catch(() => {});
     if (!slug) looking = done;
     return done;
+  }
+
+  /** The same for an artifact on the page of a server, if its account has it here. */
+  async function lookThere(placeId: string, there: string) {
+    if (!await links()) return;
+    await refresh().catch(() => {});
+    const place = known.find(({ id }) => id === placeId);
+    if (!place) return;
+    const link = linkFrom({ ...place, there });
+    if (link?.here && same(link, place)) await look(link.here, link.baseUrl);
   }
 
   function view(): MoveView | null {
@@ -497,7 +513,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       on = false;
       halt();
     },
-    look,
+    look: (slug?: string) => look(slug),
+    lookThere,
     show: (slug: string) => show(slug),
     showThere,
     view,
@@ -594,14 +611,14 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     /** One word for each artifact here that is also on a server, or on its way there. */
     words(): Record<string, Word> {
       const words: Record<string, Word> = {};
-      for (const link of (engine?.list() ?? []).sort(byNeed)) if (link.here && link.state) words[link.here] ??= { server: nameOf(link), state: link.state, maySend: link.maySend };
+      for (const link of (engine?.list() ?? []).sort(byNeed)) if (link.here && link.state) words[link.here] ??= wordOf(link, nameOf(link));
       for (const [slug, { target, move, n, total }] of runs) if (target.here) words[slug] = { server: nameOf(target), move, n, total };
       return words;
     },
     /** The same for the page of a server, by its own artifacts, and only those that this account has here. */
     wordsThere(account: Account): Record<string, Word> {
       const words: Record<string, Word> = {}, server = nameOf(account);
-      for (const link of engine?.list() ?? []) if (link.there && link.here && link.state && same(link, account)) words[link.there] = { server, state: link.state, maySend: link.maySend };
+      for (const link of engine?.list() ?? []) if (link.there && link.here && link.state && same(link, account)) words[link.there] = wordOf(link, server);
       for (const { target, there = linkOf(target)?.there, move, n, total } of runs.values()) if (there && same(target, account)) words[there] = { server, move, n, total };
       return words;
     },
