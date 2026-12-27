@@ -407,7 +407,7 @@ it("keeps a title that is being typed when a link on another server leads there"
   await go(acme, "/s/" + slug);
   await press("More");
   await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
-  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title").catch(async error => { throw new Error(`${error.message} ${await run(acme.view, `[document.activeElement?.outerHTML.slice(0, 300), document.querySelector("[role=dialog]")?.innerText, document.hasFocus()].join(" | ")`)}`); });
   await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
   await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
   await go(north, "/s/" + from);
@@ -577,7 +577,7 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
   await click(acme.view, link(`${acme.server.address}/s/${slug}`));
   await showsIn(acme, "/s/" + slug, "Harbor lights");
   await strips(...all);
-  await until(() => run(0, `document.querySelector("#comments").ariaLabel === "Comments. 2 open, 1 unread" && document.querySelector(".badge")?.textContent === "1"`), "The strip does not count the comments");
+  await until(() => run(0, `document.querySelector("#comments").ariaLabel === "Comments. 2 open, 1 unread" && document.querySelector(".badge")?.textContent === "1"`), "The strip does not count the comments").catch(async error => { throw new Error(`${error.message} ${await run(0, `document.querySelector("#comments").ariaLabel`)}`); });
   assert.equal(await run(acme.view, `document.querySelector(".reader-group, .reader-indicator")`), null, "Nothing floats over the page");
 
   await inStrip("comments");
