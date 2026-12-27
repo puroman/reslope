@@ -49,7 +49,7 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLay
   const name = props.accessibilityLabel;
   if (props.onPressIn) pressables[name] = props;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
-  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); }, [viewSize]);
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize.named?.[name] ?? viewSize } }); }, [viewSize]);
   useLayoutEffect(() => {
     if (!offered) return;
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
@@ -70,7 +70,7 @@ const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
   return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
 } };
 globalThis.requestAnimationFrame ??= run => setTimeout(run);
-/** Where each view is that asks, and how large, and with `content` how long what scrolls is. */
+/** Where each view is that asks, and how large, with `content` how long what scrolls is, and with `named` where these buttons are. */
 globalThis.viewSize = { x: 0, y: 0, width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
     children, and then the gesture does not come from inside them. */
