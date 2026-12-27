@@ -16,6 +16,7 @@ import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
+import { ShareTrial } from "@/samples/share-trial";
 import { Account } from "@/screens/account";
 import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
@@ -218,6 +219,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },
   "hostile-page": { screen: <Hostile /> },
+  "share-trial": { screen: <ShareTrial /> },
 };
 
 /** Shows the state in the link, for example `dev.reslope.app:/state/first-typing`. */

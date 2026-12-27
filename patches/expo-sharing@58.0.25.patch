@@ -1,0 +1,89 @@
+diff --git a/plugin/build/ios/createInfoPlistFile.js b/plugin/build/ios/createInfoPlistFile.js
+index 30db9ef48746876a9fdd0801f2138d760ed92091..8023e797c99e7abda9c9bb364205600e49befee1 100644
+--- a/plugin/build/ios/createInfoPlistFile.js
++++ b/plugin/build/ios/createInfoPlistFile.js
+@@ -68,7 +68,7 @@ function createInfoPlistFile(targetDirectory, appGroupId, urlScheme, activationR
+         AppGroupId: appGroupId,
+         MainTargetUrlScheme: urlScheme,
+         CFBundleDevelopmentRegion: '$(DEVELOPMENT_LANGUAGE)',
+-        CFBundleDisplayName: '$(PRODUCT_NAME)',
++        CFBundleDisplayName: 'Reslope',
+         CFBundleExecutable: '$(EXECUTABLE_NAME)',
+         CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
+         CFBundleInfoDictionaryVersion: '6.0',
+diff --git a/plugin/template-files/ios/ShareIntoViewController.swift b/plugin/template-files/ios/ShareIntoViewController.swift
+index b17d5849fe3a013ef15398b348d1fafc381d7d69..6303713d19768775078ebba724a13e7758c8c9b7 100644
+--- a/plugin/template-files/ios/ShareIntoViewController.swift
++++ b/plugin/template-files/ios/ShareIntoViewController.swift
+@@ -50,12 +50,9 @@ class ShareIntoViewController: SLComposeServiceViewController {
+         return await self.processInputItems(items)
+       }.value
+ 
+-      if !payload.isEmpty {
+-        saveToUserDefaults(payload)
+-        openParentApp()
+-      } else {
+-        self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+-      }
++      // Reslope says so when nothing could be read. Here it would look as if nothing had happened.
++      saveToUserDefaults(payload.isEmpty ? [SharePayload(type: .file, value: "", mimeType: "", metadata: nil)] : payload)
++      openParentApp()
+     }
+   }
+ 
+@@ -93,33 +90,8 @@ class ShareIntoViewController: SLComposeServiceViewController {
+   // MARK: - Provider Parsing
+ 
+   private func parseProvider(_ provider: NSItemProvider) async -> SharePayload? {
+-    if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) &&
+-    !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+-      return await handleWebURL(provider)
+-    }
+-
+-    if provider.hasItemConformingToTypeIdentifier(UTType.audio.identifier) {
+-      return await handleFile(provider, type: .audio, utType: .audio)
+-    }
+-
+-    if provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
+-      return await handleFile(provider, type: .video, utType: .movie)
+-    }
+-
+-    if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+-      return await handleFile(provider, type: .image, utType: .image)
+-    }
+-
+-    if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) ||
+-    provider.hasItemConformingToTypeIdentifier(UTType.pdf.identifier) {
+-      return await handleFile(provider, type: .file, utType: .data)
+-    }
+-
+-    if provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
+-      return await handleText(provider)
+-    }
+-
+-    return nil
++    // Reslope takes only files. An HTML file is also a text for the system, and Expo would hand over nothing of it.
++    return await handleFile(provider, type: .file, utType: .data)
+   }
+ 
+   // MARK: - Handlers
+@@ -165,7 +137,9 @@ class ShareIntoViewController: SLComposeServiceViewController {
+   private func handleFile(_ provider: NSItemProvider, type: ShareType, utType: UTType) async -> SharePayload? {
+     return await withCheckedContinuation { continuation in
+       let identifier = provider.registeredTypeIdentifiers.first { providerIdentifier in
+-        UTType(providerIdentifier)?.conforms(to: utType) ?? false
++        // The address of a web page counts as data too.
++        guard let type = UTType(providerIdentifier) else { return false }
++        return type.conforms(to: utType) && !type.conforms(to: .url) && !type.conforms(to: .plainText)
+       } ?? utType.identifier
+ 
+       provider.loadItem(forTypeIdentifier: identifier, options: nil) { item, _ in
+@@ -176,7 +150,7 @@ class ShareIntoViewController: SLComposeServiceViewController {
+         }
+ 
+         if let data = item as? Data {
+-          let fileName = UUID().randomFilename(forTypeIdentifier: identifier)
++          let fileName = safeShareFileName(provider.suggestedName ?? "", fallback: UUID().randomFilename(forTypeIdentifier: identifier))
+           let result = self.saveDataToAppGroup(
+             data: data,
+             fileName: fileName,

@@ -25,6 +25,8 @@ declare const phone: {
   /** Android's question for a place, and the iPhone's sheet. */
   place: (action: string, params: { type: string; extra: Record<string, string> }) => Promise<{ resultCode: number; data?: string }>;
   sheet: (content: { url: string }) => Promise<{ action: string }>;
+  /** The app's modules that a build can lack, by name. */
+  native: Record<string, object>;
   /** Where the app's own pages wanted to go, for example "navigate /settings". */
   went: string[];
 };

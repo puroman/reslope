@@ -1,0 +1,122 @@
+import { cleanName } from "@reslope/connections/names";
+import { archiveFormat } from "@reslope/contracts/package-contract";
+import { uploadFileKind } from "@reslope/contracts/upload-contract";
+import { requireOptionalNativeModule, uuid } from "expo";
+import { Directory, File, Paths } from "expo-file-system";
+import { AppState, Platform } from "react-native";
+import { t } from "@/i18n";
+
+/** A file that another app handed over, copied into the app. The other app chose its name, and nothing here looks into it. */
+export interface Share { file: File; name: string; size: number }
+/** Why there is none: it could not be read, is of no kind that a server takes, is too large, came with others, or does not fit on the phone. */
+export type Refusal = "unreadable" | "kind" | "large" | "several" | "room";
+
+const MB = 1024 * 1024;
+/** A page or a document goes in one request, which is in memory as a whole. */
+export const WHOLE_LIMIT = 50 * MB;
+/** An archive goes in parts, and how large it may be depends on the server. */
+const ARCHIVE_LIMIT = 1024 * MB;
+const SPARE = 100 * MB;
+
+/** The ending for a name without one that a server knows. A gzip file can be anything. */
+const endings: Record<string, string> = {
+  "text/html": ".html", "application/xhtml+xml": ".html", "application/pdf": ".pdf",
+  "application/msword": ".doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-powerpoint": ".ppt", "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/zip": ".zip", "application/x-zip-compressed": ".zip", "application/vnd.rar": ".rar", "application/x-rar-compressed": ".rar",
+  "application/x-7z-compressed": ".7z", "application/x-tar": ".tar",
+};
+const isKnown = (name: string) => Boolean(uploadFileKind(name) ?? archiveFormat(name));
+
+/** A plain name whose ending says what the file is, as it does on the server, or nothing if that is not known. */
+export function fileName(said: string, type: string): string | undefined {
+  const plain = cleanName(said.split(/[/\\]/).at(-1)!, 10_000), name = isKnown(plain) ? plain : plain + (endings[type.split(";")[0]!.trim().toLowerCase()] ?? "");
+  if (!isKnown(name)) return;
+  const [ending] = name.match(/(\.tar)?\.[^.]+$/i)!;
+  return (cleanName(name.slice(0, -ending.length), 200 - ending.length) || t("Untitled")) + ending;
+}
+
+/** What waits to be taken in. `size` is what the other app says, if it says anything. */
+interface Found { name: string; type: string; size?: number; copy(to: File, limit: number): Promise<number> }
+
+/** An iPhone's share sheet puts it into a folder that the app and its extension share (`patches/expo-sharing@….patch`), and opens the app. */
+async function fromIphone(): Promise<Found | Refusal | undefined> {
+  const { getSharedPayloads } = apple() ?? {};
+  let all: { value: string; mimeType: string }[] | undefined;
+  try { all = getSharedPayloads?.(); } catch { /* A build without the extension. */ }
+  if (!all?.length) return;
+  const [{ value, mimeType }] = all as [{ value: string; mimeType: string }];
+  if (all.length > 1) return "several";
+  const file = value ? new File(value) : null;
+  if (!file?.exists) return "unreadable";
+  return { name: decodeURIComponent(value.split("/").at(-1)!), type: mimeType, size: file.size, async copy(to) { file.moveSync(to); return to.size; } };
+}
+const apple = () => requireOptionalNativeModule<{ getSharedPayloads(): { value: string; mimeType: string }[]; clearSharedPayloads(): void }>("ExpoSharing");
+
+/** `modules/shared-file` says which files another app can hand over at all. */
+async function fromAndroid(): Promise<Found | Refusal | undefined> {
+  const found = await android()?.take();
+  if (!found) return;
+  if (found.several) return "several";
+  if (!found.readable) return "unreadable";
+  return { name: found.name ?? "", type: found.type ?? "", size: found.size ?? undefined, copy: (to, limit) => android()!.copy(to.uri, limit) };
+}
+const android = () => requireOptionalNativeModule<{
+  take(): Promise<{ several: boolean; readable?: boolean; name?: string | null; type?: string | null; size?: number | null } | null>;
+  copy(to: string, limit: number): Promise<number>;
+  stop(): void;
+}>("SharedFile");
+
+const shares = new Directory(Paths.cache, "shares");
+/** The share that counts. One that was dropped can still be on its way. */
+let current = 0;
+
+/** After it was sent, when the person cancels, and at the start: the app can have ended in between. */
+export function dropShares() {
+  current++;
+  if (Platform.OS === "android") android()?.stop();
+  try { if (shares.exists) shares.delete(); } catch { /* The next time does it. */ }
+}
+
+/** Takes in what waits, in place of the one before. Nothing comes back if nothing waits, or if it was dropped meanwhile. */
+export async function takeShare(): Promise<Share | Refusal | undefined> {
+  const found = await (Platform.OS === "ios" ? fromIphone() : fromAndroid());
+  if (!found) return;
+  dropShares();
+  const mine = current;
+  try {
+    const got = typeof found === "string" ? found : await takeIn(found);
+    if (mine !== current) return;
+    if (typeof got === "string") dropShares();
+    return got;
+  } finally {
+    if (Platform.OS === "ios") apple()!.clearSharedPayloads();
+  }
+}
+
+async function takeIn({ name: said, type, size = 0, copy }: Found): Promise<Share | Refusal> {
+  const name = fileName(said, type), room = Paths.availableDiskSpace - SPARE;
+  if (!name) return "kind";
+  const limit = archiveFormat(name) ? ARCHIVE_LIMIT : WHOLE_LIMIT;
+  if (size > limit) return "large";
+  if (size > room) return "room";
+  // Under a name of ours: the other one may be one that the phone cannot write.
+  const folder = new Directory(shares, uuid.v4()), file = new File(folder, "file");
+  try {
+    folder.create({ intermediates: true, idempotent: true });
+    const copied = await copy(file, Math.min(limit, room));
+    if (copied > limit) return "large";
+    if (copied > room) return "room";
+    // Half a file would be published as a whole one.
+    return copied && (!size || copied === size) ? { file, name, size: copied } : "unreadable";
+  } catch { return "unreadable"; }
+}
+
+/** Tells of each share: one that opened the app, and those that come later. Android too puts the app in front only after it has the file. */
+export function listenForShares(heard: (got: Share | Refusal) => void) {
+  const look = () => void takeShare().then(got => { if (got) heard(got); }, () => heard("unreadable"));
+  dropShares();
+  look();
+  const { remove } = AppState.addEventListener("change", now => { if (now === "active") look(); });
+  return remove;
+}
