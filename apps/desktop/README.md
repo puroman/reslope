@@ -137,6 +137,21 @@ bun run --cwd apps/desktop test:electron
 
 `sign-in.test.mts` signs in to a real server from this checkout, with the API's test identity provider. It needs Docker for PostgreSQL 18, or the address of one in `RESLOPE_TRANSPORT_TEST_DATABASE_URL`. The tests never use your keychain: on Linux they use Chromium's password store for tests, and elsewhere a key of their own takes its place.
 
+### Picture tour
+
+With the same PostgreSQL setup as `sign-in.test.mts`, run these commands from the repository root. Choose an empty directory for the pictures. On Linux use a display large enough for the widest window.
+
+```sh
+bun run build:archive
+xvfb-run -a -s "-screen 0 1600x1000x24" bun apps/desktop/test/tour.mts /tmp/reslope-tour
+```
+
+On macOS leave out `xvfb-run` and its options. To take only part of the tour, add one or more name prefixes after the directory, such as `add- sign-` or `move-`. Use separate output directories and one Electron run at a time on the same machine.
+
+Open `index.html` for the sheets and original PNGs. Each name gives the state, theme, window size and zoom percentage. Sizes include the space for the Linux menu bar, which the pictures omit. The tour signs in twice and times switching accounts. It then sends each state to the app’s own view over the test hooks so that brief messages stay up for a picture. The page behind the strip is a test account’s library. The 200% pictures use Electron zoom. A Mac setting drawn on Linux shows the wording and layout only.
+
+`measurements.json` gives the startup and switching times in milliseconds, layout shifts and overflow. The largest window at 100% and the smallest at 200% also record Tab order, accessible names and roles, and whether each focused control has a visible outline in the light theme.
+
 ## The PostgreSQL for a library on this computer
 
 The app will carry its own PostgreSQL to keep a library without a server. This builds and checks it for the computer you are on, macOS or Linux:
