@@ -132,28 +132,34 @@ test("the group can be dragged to every edge, at rest and open, and stays there"
   await openReaderMore(page);
 });
 
-test("a press on an entry counts from the moment the menu opens, also where the surface is still growing", async t => {
-  const { page, open } = await start(t, { width: 1400, height: 900, motion: "no-preference" });
-  for (const [touch, hold, later] of [[false, 0, 0], [false, 0, 60], [false, 90, 20], [true, 0, 0], [true, 0, 60], [false, 0, 400]] as const) {
-    await page.setViewport({ width: touch ? 390 : 1400, height: touch ? 844 : 900, isMobile: touch, hasTouch: touch });
+for (const edge of ["top", "bottom"]) test(`at the ${edge}, a press counts where a button or an entry is about to stand`, { timeout: 90_000 }, async t => {
+  const { page, open } = await start(t, { width: 1000, motion: "no-preference", place: { edge, along: .5 } });
+  const button = (name: string) => `#reader-tools [aria-label^="${name}"]`, more = button("More");
+  const entry = '.reader-menu [role="menuitem"]:has(.lucide-history)';
+  const opens = { [more]: readerMenu, [button("Share")]: ".unified-share", [button("Comments")]: ".activity-panel", [button("Like")]: "", [entry]: ".version-list" };
+  const lost: string[] = [];
+  const liked = () => page.waitForRequest(request => request.method() === "PUT" && request.url().endsWith("/likes"), { timeout: 1500 });
+  for (const [aim, opened] of Object.entries(opens)) {
+    // Where it stands in the end.
     await open();
     await revealReader(page);
+    if (aim === entry) await page.locator(more).click();
+    await page.waitForSelector(aim, { visible: true });
     await still(page);
-    const { x, y } = await page.evaluate(async later => {
-      document.querySelector<HTMLElement>('#reader-tools [aria-label="More"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      let entry: HTMLElement | undefined;
-      while (!(entry = [...document.querySelectorAll<HTMLElement>('.reader-menu [role="menuitem"]')].find(({ textContent }) => textContent === "Versions"))) await new Promise(requestAnimationFrame);
-      if (later) await new Promise(resolve => setTimeout(resolve, later));
-      const { left, top, width, height } = entry.getBoundingClientRect();
-      return { x: left + width / 2, y: top + height / 2 };
-    }, later);
-    if (touch) await page.touchscreen.tap(x, y);
-    else await page.mouse.click(x, y, { delay: hold });
-    await page.waitForSelector(".version-list", { visible: true });
-    await still(page);
-    assert.ok(await page.$(".version-list"), "and the list stays");
-    assert.equal(await page.$(readerMenu), null);
+    const { left, top, right, bottom } = await box(page, aim), x = (left + right) / 2, y = (top + bottom) / 2;
+    for (const [later, delay, touch] of [[0, 0, false], [30, 90, false], [60, 0, true], [100, 0, false], [0, 0, true]] as const) {
+      await open();
+      if (aim === entry) { await revealReader(page); await still(page); }
+      await page.evaluate(async (selector, later) => {
+        document.querySelector<HTMLElement>(selector)!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+        await new Promise(resolve => setTimeout(resolve, later));
+      }, aim === entry ? more : ".reader-toggle", later);
+      const done = (opened ? page.waitForSelector(opened, { visible: true, timeout: 1500 }) : liked()).catch(() => null);
+      if (touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y, { delay });
+      if (!await done) lost.push(`${aim} after ${later} ms${delay ? ", held" : ""}${touch ? ", touch" : ""}`);
+    }
   }
+  assert.deepEqual(lost, []);
 });
 
 test("nothing leaves the surface while words come or the group turns to the other side of its button", async t => {
@@ -293,10 +299,14 @@ test("in a low window the box to write in stands at the lower edge, also under t
   await page.waitForSelector(".comment-empty", { visible: true });
   for (const [width, height] of [[480, 324], [700, 500], [844, 390], [1280, 540]]) {
     await page.setViewport({ width, height });
+    // The panel takes the shape for the new size a moment later, so all three are read at once until they stand.
+    const stands = () => {
+      const [panel, field, empty] = [".activity-panel", ".comment-panel-footer textarea", ".comment-empty"].map(part => document.querySelector(part)!.getBoundingClientRect());
+      return field.bottom < innerHeight && panel.bottom - field.bottom < 24 && empty.bottom <= field.top;
+    };
+    await page.waitForFunction(stands).catch(() => assert.fail(`${width} × ${height}`));
     await still(page);
-    const panel = await box(page, ".activity-panel"), field = await box(page, ".comment-panel-footer textarea");
-    assert.ok(field.bottom < height && panel.bottom - field.bottom < 24, `${width} × ${height}: ${field.bottom} of ${panel.bottom}`);
-    assert.ok(apart(field, await box(page, ".comment-empty")));
+    assert.ok(await page.evaluate(stands), `${width} × ${height}, at rest`);
   }
 });
 
