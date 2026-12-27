@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it } from "node:test";
 import { Directory } from "expo-file-system";
+import { Platform } from "react-native";
 import { openCopy } from "../src/copy.ts";
 
 const headers = (type: string, policy = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts") => ({
@@ -16,6 +17,8 @@ const open = (index: unknown = good) => {
   phone.files.set(place("copy.json"), JSON.stringify(index));
   return openCopy(folder);
 };
+const system = Platform.OS;
+afterEach(() => { Platform.OS = system; });
 beforeEach(() => {
   phone.files.clear();
   for (const number of [0, 1, 2]) phone.files.set(place(number), "12345");
@@ -28,6 +31,15 @@ it("gives the web view each path with its file and headers, and a folder's own a
     folder: "file:///documents/copies/1/", roots: good.roots,
     files: { "": [0, page], "docs/index.html": [1, page], docs: [1, page], "docs/": [1, page], "a b/ё%.svg": [2, picture] },
   });
+});
+
+it("has an iPhone load nothing without https in the copy of an artifact that came with it", () => {
+  const policies = (index: object) => Object.values(JSON.parse(open(index)!.kept).files as Record<string, [number, typeof page]>).map(([, sent]) => sent["content-security-policy"]);
+  const before = page["content-security-policy"];
+  assert.deepEqual(new Set(policies(good)), new Set([before]));
+  Platform.OS = "ios";
+  assert.deepEqual(new Set(policies(good)), new Set([`${before}; upgrade-insecure-requests`]));
+  assert.deepEqual(new Set(policies({ ...good, server: "http://team.example.test" })), new Set([before]));
 });
 
 it("begins with the listed page if the address itself leads there", () => {

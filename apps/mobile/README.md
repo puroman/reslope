@@ -69,7 +69,7 @@ An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/ar
 
 The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
-A copy that the phone keeps opens in the same view with `copy` in place of an address, and never has a way to the app. [`src/copy.ts`](src/copy.ts) checks all of it first, and one odd thing in it means that it does not open. Each opening gets a new name that no server can have, `https://<random>.invalid` on Android and `reslope-copy://<random>` on an iPhone. The phone itself answers for everything under it, only with the files of that one copy. On an iPhone a page in a frame that allows itself only `'self'` gets no scripts of the copy. As the main page it does. Nothing keeps copies in the app yet.
+A copy that the phone keeps opens in the same view with `copy` in place of an address, and never has a way to the app. [`src/copy.ts`](src/copy.ts) checks all of it first, and one odd thing in it means that it does not open. Each opening gets a new name that no server can have, `https://<random>.invalid` on Android and `reslope-copy://<random>` on an iPhone. The phone itself answers for everything under it, only with the files of that one copy. On an iPhone a page in a frame that allows itself only `'self'` gets no scripts of the copy. As the main page it does. The copy of an artifact from an https server loads nothing over plain http, as its original. An iPhone needs a line more in the policy for that, which `src/copy.ts` adds. Nothing keeps copies in the app yet.
 
 [`react-native-webview`](https://github.com/react-native-webview/react-native-webview) alone does not hold a page back, so [`patches/`](../../patches) changes it in both systems' own code:
 
@@ -91,7 +91,13 @@ bun run --cwd apps/mobile hostile --ios <command>
 bun run --cwd apps/mobile hostile --android <command> --runs 20
 ```
 
-`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs). Those with `framed-` in front put the same page into the app's own one, as an artifact with shared data. `copy` and `copy-online` open it as a kept copy, with nobody at the server's address and with the server there. No server hears of a copy, so that page says on the screen how far it is.
+`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs). Those with `framed-` in front put the same page into the app's own one, as an artifact with shared data. `copy` and `copy-online` open it as a kept copy, with nobody at the server's address and with the server there. No server hears of a copy, so that page says on the screen how far it is. After it these two open a second copy, the same one again, a page of the server, the copy without its policy, and the copy once more. The one without a policy has to have an origin, which shows that the policy is what takes it away. Whether plain http loads is tried from the computer's own network address, so an iPhone's simulator needs the computer to be on one.
+
+What Android's code answers for a part beyond a file's end does not reach the page. This test asks the code itself, with libraries that a build has fetched:
+
+```sh
+cd apps/mobile && KEPT_COPY_TEST=1 JAVA_HOME=<JDK 17> bun test --timeout 60000 --preload ./test/setup.mjs test/kept-copy.test.mts
+```
 
 The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time. The app's own page around an artifact with shared data does not load at all in such a web view.
 
