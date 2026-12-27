@@ -1,5 +1,9 @@
 import { CryptoDigestAlgorithm, digest as hash } from "expo-crypto";
 import { FileMode, type File } from "expo-file-system";
+import { keptTexts } from "@/kept-texts";
+
+/** What the upload core keeps of uploads whose outcome is not known: a key for each, never a token. It decides itself how long one counts. */
+export const uploads = keptTexts("uploads", 32, 24 * 60 * 60 * 1000);
 
 const STEP = 4 * 1024 * 1024;
 
