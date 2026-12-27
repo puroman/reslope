@@ -15,6 +15,8 @@ declare const phone: {
   unseen?: RegExp;
   /** The app is ended in the middle of moving a file, or before a folder has moved. */
   ends?: boolean;
+  /** The folders that an iPhone's backup leaves out. */
+  leftOut: string[];
   /** The secure store by name, and whether it refuses everything. */
   secrets: Map<string, { value: string; keychainAccessible?: string }>;
   locked?: boolean;

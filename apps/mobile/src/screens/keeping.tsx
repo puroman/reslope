@@ -10,7 +10,7 @@ import { Bubble } from "@/parts/bubble";
 export function useKept(library: Library, slug: string) {
   const { copies } = useData(), turn = useSyncExternalStore(copies.subscribe, copies.turn), [copy, setCopy] = useState<Copy | null>();
   // In steps, as each piece of a file counts.
-  const size = useSyncExternalStore(copies.subscribe, () => { const size = copies.making(library, slug); return size && Math.floor(size / 100_000) * 100_000; });
+  const size = useSyncExternalStore(copies.subscribe, () => { const size = copies.making(library.id, slug); return size && Math.floor(size / 100_000) * 100_000; });
   useEffect(() => {
     let here = true;
     copies.find(library, slug).then(found => { if (here) setCopy(found ?? null); }, () => {});

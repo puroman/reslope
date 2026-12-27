@@ -10,8 +10,8 @@ import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { openCopy } from "@/copy";
-import { copiesTurn, dropCopy, folderOf, subscribeCopies, tidyCopies } from "@/copies";
-import { checkCopies, copyFor, isGone, keep, makingOf, stopKeeping } from "@/copying";
+import { copiesTurn, folderOf, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies } from "@/copies";
+import { checkCopies, copyFor, isGone, keepOffline } from "@/copying";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
@@ -37,7 +37,10 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
   checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   isGone,
-  copies: { subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, open: copy => openCopy(folderOf(copy)), keep, making: makingOf, stop: stopKeeping, remove: dropCopy },
+  copies: {
+    subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
+    making: makingOf, stop: stopMaking, remove: ({ account, slug }) => removeCopy(account, slug),
+  },
   sendFor: ({ id }) => fetchFor(id),
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
