@@ -217,7 +217,7 @@ it("says why the library stopped and when, and starts it again with its page as 
   await app.ask("run", 0, `void (window.region = ${region})`);
   await says("Your library stopped", 25_000);
   assert.match(await app.ask("run", 0, `window.region.isConnected && document.querySelectorAll("[role=status]").length === 1 && window.region.textContent`), /^Your library stopped\. The disk is full\./);
-  await says(/The disk is full\. The library stopped at \d\d:\d\d( [AP]M)?, and 3 restarts failed\. Your library is still in the data folder\./);
+  await says(/The disk is full\. The last of 3 restarts failed at \d\d:\d\d( [AP]M)?\. Your library is still in the data folder\./);
   assert.match(await text(), /Free some space before you restart/);
   assert.equal(await focused(), "Restart");
   assert.match((await lines())[0], /Local library Stopped at \d\d:\d\d/);
