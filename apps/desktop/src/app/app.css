@@ -30,7 +30,7 @@ svg { flex: none; display: block; }
 .switch b { font: var(--ui-strong); }
 .switch b:has(+ span) { flex: none; max-width: 50%; }
 /* Of two servers with one name, the address says which one this is. So the name and the account give way first. */
-.switch:has(> .twin) > :is(b, span:not(.twin)) { flex: 0 1000 auto; min-width: 32px; max-width: none; }
+.switch:has(> .twin) > :is(b, span:not(.twin)) { flex: 0 1000000 auto; min-width: 32px; max-width: none; }
 .switch .twin[data-end] { direction: rtl; }
 .switch span { color: var(--color-text-secondary); font: var(--small); }
 .back > span { overflow: hidden; text-overflow: ellipsis; }
