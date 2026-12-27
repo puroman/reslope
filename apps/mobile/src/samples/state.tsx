@@ -1,7 +1,7 @@
 import { ArtifactApiError } from "@reslope/client";
 import { Directory, File, Paths } from "expo-file-system";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
@@ -16,7 +16,6 @@ import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
-import { ShareTrial } from "@/samples/share-trial";
 import { Account } from "@/screens/account";
 import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
@@ -30,6 +29,7 @@ import { Settings } from "@/screens/settings";
 import { SignIn } from "@/screens/sign-in";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
 import { Unreadable } from "@/screens/unreadable";
+import type { Share } from "@/shares";
 
 /** The first screen after an answer that the app cannot use the server. */
 const refused = (problem: Problem["problem"], address: string) => <OpenLibrary initialAddress={address} initialProblem={{ problem, address }} />;
@@ -101,7 +101,8 @@ const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentSe
 const written = "Good, I’ll round it. The chart is yours.";
 const filter: [string, string] = ["Filter", "Show resolved (2)"];
 
-const file = <NewArtifact file={{ name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 }} onCancel={() => {}} onPublish={() => {}} />;
+const publishing = (initial?: ComponentProps<typeof NewArtifact>["initial"]) => <NewArtifact file={{ name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 } as Share} initial={initial} onCancel={() => {}} onPublished={() => {}} />;
+const file = publishing();
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -199,8 +200,15 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "share-server": { screen: file, data: two, tap: ["Team", "Studio"] },
   "share-folder": { screen: file, tap: [Platform.OS === "ios" ? "No folder" : "Folder", "Finance"] },
   "share-access": { screen: file, tap: [Platform.OS === "ios" ? "Private" : "Who can open it", "Anyone with the link"] },
+  "share-progress": { screen: publishing({ busy: true, part: .62 }) },
+  "share-failed": { screen: publishing({ problem: "The connection was lost. Nothing was published." }) },
   // These are not in the prototype.
+  "share-sending": { screen: publishing({ busy: true }) },
+  "share-unsure": { screen: publishing({ problem: "It is not clear whether the upload arrived. Try again to check.", unsure: true }) },
+  "share-closed": { screen: publishing({ problem: "Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.", slug: "agreement" }), data: two },
+  "share-nofolder": { screen: publishing({ problem: "Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.", slug: "agreement" }) },
   "share-expired": { screen: file, data: expired },
+  "share-insecure": { screen: file, data: { accounts: only({ ...team, insecure: true }) } },
   "share-nofolders": { screen: file, data: { readFolders: async () => ({ ok: false, reason: "offline" }) } },
   "comments-list": { screen: <Reader state="comments-list" /> },
   "comments-full": { screen: <Reader state="comments-full" height="full" /> },
@@ -230,7 +238,6 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },
   "hostile-page": { screen: <Hostile /> },
-  "share-trial": { screen: <ShareTrial /> },
 };
 
 /** Shows the state in the link, for example `dev.reslope.app:/state/first-typing`. */
