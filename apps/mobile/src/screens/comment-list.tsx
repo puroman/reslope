@@ -32,6 +32,10 @@ interface Props {
   goal?: Goal;
   /** The person wants to choose a place in the artifact for a new comment. Without this it has none to choose. */
   onPick?: () => void;
+  /** The person wants to see the place that a thread is about. */
+  onGo?: (thread: CommentThreadDetail) => void;
+  /** Why the page did not go to the place of a thread. */
+  missed?: { thread: string; text: string };
   /** They have chosen one, and write now. */
   writes?: boolean;
   /** To where the person came from. The thread of the goal leads there, not to the list. */
@@ -52,7 +56,7 @@ const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.l
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
-export function Comments({ library: { name }, comments, open, onClose, goal, onPick, writes: focus, onLeave, height = "half", testID }: Props) {
+export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, missed, writes: focus, onLeave, height = "half", testID }: Props) {
   const { canRead, problem, open: feed, resolved, withResolved = false, said, composer, fresh, sent, goal: aim } = useSyncExternalStore(comments.subscribe, comments.now);
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
   useEffect(() => {
@@ -66,7 +70,8 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   // One that is gone stays until the person leaves it, if there is something they wrote.
   const answers = useSyncExternalStore(composer?.subscribe ?? never, () => composer && begun(composer)), writes = answers && "thread" in answers ? answers.thread : undefined;
   const begins = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && begun(fresh)));
-  const moves = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && comments.moves(fresh)));
+  /** The new comment is about no place yet, and can be. */
+  const free = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && comments.moves(fresh) && !comments.spot(fresh)));
   const from = old?.selected ? resolved : feed, there = old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
   const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
   const mayBegin = list?.access?.canCreate === true;
@@ -82,7 +87,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
-      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={comments.unread.see} load={comments.picture} footer={Boolean(footer)} sent={sent} />,
+      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={comments.unread.see} load={comments.picture} footer={Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed.text : undefined} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
     } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
       icon: "filter", label: t("Filter"),
@@ -102,7 +107,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
               <Rows feed={feed} status="open" onChoose={comments.choose} unread={new Set(unread.map(({ threadId }) => threadId))} sent={sent} onSent={onSent} />
               {isBare(list) && (!withResolved || isBare(old)) && (
                 // Who has never written here does not know the icon beside the field.
-                <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")}>{!counts?.resolved && mayBegin && moves && onPick && <Button label={t("Comment on a place")} onPress={onPick} />}</Notice>
+                <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")}>{!counts?.resolved && mayBegin && free && onPick && <Button label={t("Comment on a place")} onPress={onPick} />}</Notice>
               )}
               {withResolved && resolved && !isBare(old) && (
                 <>
