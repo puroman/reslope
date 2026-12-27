@@ -25,11 +25,12 @@ interface Props {
   searchFor?: string;
   onAccount: () => void;
   onSettings: () => void;
+  onNotifications: () => void;
   onFolder: (folder: Folder) => void;
 }
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
-export function Library({ library, signedIn, searchFor, onAccount, onSettings, onFolder }: Props) {
+export function Library({ library, signedIn, searchFor, onAccount, onSettings, onNotifications, onFolder }: Props) {
   const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord } = useData();
   const [message, setMessage] = useState(signedIn), said = useFailedPin(library);
   const { attempt, open, cancel } = useAttempt();
@@ -86,7 +87,10 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
         warning: expired,
         groups: [{ items: accounts }, { items: [{ title: t("Settings"), icon: "settings", onPress: onSettings }] }],
       }} hidden={Platform.OS === "android" && usable && searching}
-        buttons={Platform.OS === "android" && usable ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) }] : []} />
+        buttons={usable ? [
+        ...Platform.OS === "android" ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) } as const] : [],
+        { icon: "notifications", label: t("Notifications"), onPress: onNotifications },
+      ] : []} />
       {page}
       {!usable && <SignedOut />}
     </View>

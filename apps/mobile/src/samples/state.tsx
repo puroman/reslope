@@ -8,7 +8,7 @@ import { DataProvider, useData, type Appearance, type CommentServer, type Data, 
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
-import { library, sampleData, servers, studio, team } from "@/samples/data";
+import { library, notices, sampleData, servers, studio, team } from "@/samples/data";
 import { sampleComments } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
@@ -19,6 +19,7 @@ import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
+import { Notifications } from "@/screens/notifications";
 import { OpenLibrary } from "@/screens/open-library";
 import { Settings } from "@/screens/settings";
 import { SignIn } from "@/screens/sign-in";
@@ -34,7 +35,7 @@ const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting ad
 /** The library that is open, as the first page shows it. */
 function Current({ signedIn, searchFor }: { signedIn?: boolean; searchFor?: string }) {
   const { current } = useData().accounts;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onFolder={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} />;
 }
 
 /** What opens search: the field of an iPhone, Android's button. */
@@ -72,6 +73,8 @@ const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddre
 const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
 
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
+
+const told = <Notifications onLibrary={() => {}} />;
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
 const written = "Good, I’ll round it. The chart is yours.";
@@ -150,6 +153,13 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-no-live-data": { screen: artifact, data: preview(served, ["db", "preview-frame"]) },
   "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
+  "notifications-list": { screen: told },
+  "notifications-two": { screen: told, data: two },
+  "notifications-none": { screen: told, data: { readNotices: async () => ({ ok: true, items: [] }) } },
+  // These are not in the prototype.
+  "notifications-kinds": { screen: told, data: { ...two, readNotices: async ({ id }) => ({ ok: true, items: id === "team" ? notices("kinds") : [] }) } },
+  "notifications-trouble": { screen: told, data: { accounts: { libraries: [team, { ...studio, expired: true }, { ...studio, id: "print", name: "Print room", baseUrl: "https://print.example.test" }, { ...studio, id: "lab", name: "Lab", insecure: true }], current: team }, readNotices: async ({ id }) => id === "print" ? { ok: false, reason: "offline" } : { ok: true, items: notices(id) } } },
+  "notifications-noanswer": { screen: told, data: { ...two, readNotices: async () => ({ ok: false, reason: "offline" }) } },
   "comments-list": { screen: <Reader state="comments-list" /> },
   "comments-full": { screen: <Reader state="comments-full" height="full" /> },
   "comments-filter": { screen: <Reader state="comments-filter" tap={filter} />, tap: filter },

@@ -15,7 +15,7 @@ import { useColors } from "@/theme";
 type Pull = ReactElement<React.ComponentProps<typeof RefreshControl>>;
 
 export interface ListProps<T> extends Pick<FlatListProps<T>, "keyExtractor" | "ItemSeparatorComponent" | "onViewableItemsChanged" | "numColumns" | "columnWrapperStyle"> {
-  library: Library;
+  library: Pick<Library, "name">;
   feed: ReturnType<typeof useFeed<T>>;
   /** Above the list's own content, also while there is no list. It scrolls with the list. */
   tabs?: ReactNode;
