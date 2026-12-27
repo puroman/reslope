@@ -3,7 +3,7 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import { statusOf, type DiscussionFeed, type FeedState } from "@reslope/ui/comments/core/feed";
 import type { Composer } from "@reslope/ui/comments/core/composer";
 import { pinOf } from "@reslope/ui/comments/core/overview";
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
 import type { Library } from "@/data";
@@ -21,8 +21,8 @@ import { Thread } from "@/screens/comment-thread";
 import type { createComments } from "@/screens/comments";
 import { ReplyField } from "@/screens/reply-field";
 
-/** The comment that a person came for, and what hears that it is there. */
-export interface Goal { thread: string; message: string; onThere: () => void }
+/** The comment that a person came for, and what hears that they have it before them, or that its thread is gone. */
+export interface Goal { thread: string; message: string; onThere: () => void; onGone: () => void }
 
 interface Props {
   library: Library;
@@ -55,6 +55,8 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onL
     comments.look(open, goal);
     return () => comments.look(false);
   }, [comments, open, goal]);
+  const isGone = statusOf(aim?.problem) === 404, lost = useEffectEvent(() => goal?.onGone());
+  useEffect(() => { if (isGone) lost(); }, [isGone]);
   // An older server does not count them.
   const counts = list?.counts, shown = canRead && list?.drawn && !aim, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
   // One that is gone stays until the person leaves it, if there is something they wrote.
@@ -81,7 +83,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onL
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],
     } : undefined}>
       {canRead === false ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
-        : statusOf(aim?.problem) === 404 ? <Notice icon="missing" title={t("You can’t open this discussion any more")} />
+        : isGone ? <Notice icon="missing" title={t("You can’t open this discussion any more")} />
         : aim ? <Missing name={name} problem={aim.problem} again={comments.seek} />
         : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (

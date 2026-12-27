@@ -1,12 +1,12 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import { useData } from "@/data";
+import { isUsable, useData } from "@/data";
 import { Notifications } from "@/screens/notifications";
 
 export default function NotificationsPage() {
   const { accounts: { libraries }, allowsHttp, openLibrary } = useData();
   const home = () => router.dismissTo("/");
-  return libraries.some(({ insecure, expired }) => !expired && (allowsHttp || !insecure)) ? <Notifications onLibrary={id => { openLibrary(id); home(); }}
+  return libraries.some(library => isUsable(library, allowsHttp)) ? <Notifications onLibrary={id => { openLibrary(id); home(); }}
     onOpen={(library, notice, target) => router.navigate({ pathname: "/artifact/[slug]", params: { ...target, library: library.id, notice } })} /> : <Home />;
 }
 

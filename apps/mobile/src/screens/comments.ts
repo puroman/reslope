@@ -28,7 +28,7 @@ export interface Discussion {
   resolved?: DiscussionFeed;
   /** The person wants to see the resolved ones too, until they close the comments. */
   withResolved?: boolean;
-  /** The comment that the person came for, until they leave its thread or close the comments. `problem`: its thread did not come. */
+  /** The comment that the person came for, until they leave its thread or close the comments. `problem`: its thread did not come, or is gone. */
   goal?: { thread: string; message: string; problem?: unknown };
   /** What the person writes in the thread that is open, or was until it was gone. */
   composer?: Composer;
@@ -83,7 +83,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const { canRead, open, resolved, withResolved = false } = discussion, looks = Boolean(stopAsking && canRead && looking);
     for (const [feed, wanted] of [[open, looks], [resolved, looks && withResolved]] as const) {
       if (!feed || running.has(feed) === wanted) continue;
-      if (wanted) running.set(feed, feed.start({ unreadByGuest: () => false, identityChanged() {}, selectionLost() {} }));
+      if (wanted) running.set(feed, feed.start({ unreadByGuest: () => false, identityChanged() {}, selectionLost(problem) { if (discussion.goal) set({ ...discussion, goal: { ...discussion.goal, problem } }); } }));
       else {
         running.get(feed)!();
         running.delete(feed);
@@ -153,22 +153,28 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     if (!row) set({ ...discussion, composer: undefined, goal: undefined });
   }
 
-  /** Opens the thread that the person came for, wherever the lists have it, and loads its replies up to the comment. Also when the app comes back before that. */
+  /** Opens the thread that the person came for, wherever the lists have it, and loads its replies up to the comment. When the app comes back before that, it goes on from what is there. */
   async function seek() {
-    if (!discussion.goal || !stopAsking || !looking || chosen()) return;
-    const { thread, message } = discussion.goal, goal = { thread, message }, isHere = () => discussion.goal === goal;
-    set({ ...discussion, goal });
+    if (!discussion.goal || !stopAsking || !looking) return;
+    const { thread, message } = discussion.goal, goal = chosen() ? discussion.goal : { thread, message }, isHere = () => discussion.goal === goal;
     try {
-      if (!discussion.canRead && !await enter()) return refuse();
-      const row = await server.thread(thread);
-      if (!isHere()) return;
-      const list = discussion[row.thread.resolution.status]!, rest = () => {
-        const now = list.getState().selected?.messages;
-        return isHere() && now?.nextCursor && !now.items.some(({ id }) => id === message);
+      if (!chosen()) {
+        set({ ...discussion, goal });
+        if (!discussion.canRead && !await enter()) return refuse();
+        const row = await server.thread(thread), { status } = row.thread.resolution;
+        if (!isHere()) return;
+        if (status === "resolved") set({ ...discussion, withResolved: true });
+        choose(discussion[status]!, row);
+      }
+      const list = discussion.resolved?.getState().selected ? discussion.resolved : discussion.open!, rest = () => {
+        const now = chosen()?.messages;
+        return isHere() && stopAsking && now?.nextCursor && !now.items.some(({ id }) => id === message);
       };
-      if (list === discussion.resolved) set({ ...discussion, withResolved: true });
-      choose(list, row);
-      while (rest() && await list.loadReplies());
+      // What failed because the app was away is asked once more.
+      for (let run: object | undefined, came = false; rest() && (came || run !== stopAsking);) {
+        run = stopAsking;
+        came = await list.loadReplies();
+      }
     } catch (cause) {
       if (!isHere()) return;
       if (isForbidden(cause)) refuse();
@@ -239,10 +245,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     else composer.open({ kind: "create", scope, anchor, ...draft?.anchor && (draft.scope.versionId === scope.versionId || draft.requestId && access.canReadVersions) && { scope: draft.scope, anchor: draft.anchor } }, draft);
   }
 
-  /** The person writes in the thread that is open, or else a new comment. */
+  /** The person writes in the thread that is open, or else a new comment. That one is left alone while they only look at the comment that they came for. */
   function aim() {
     const thread = chosen();
-    if (!thread) return begin();
+    if (!thread) return looking && !discussion.goal ? begin() : undefined;
     const { id } = thread.thread, composer = composers.get(id) ?? write(id), { target, sending, drafts } = composer.getState();
     if (composer !== discussion.composer) set({ ...discussion, composer });
     // What was written before can be copied also where the person may not answer any more.
