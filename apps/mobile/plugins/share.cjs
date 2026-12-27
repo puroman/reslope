@@ -1,4 +1,4 @@
-const { withAndroidManifest, withPlugins } = require("expo/config-plugins");
+const { withAndroidManifest, withPlugins, withXcodeProject } = require("expo/config-plugins");
 
 /** What another app can hand to Reslope. Android's file managers often do not know a page or an archive, and call it `octet-stream`. Its own names are
     `rar` and `gtar-compressed`. */
@@ -11,16 +11,27 @@ const iphone = ["public.html", "public.xhtml", "com.adobe.pdf", "com.microsoft.w
 const oneFile = `SUBQUERY(extensionItems, $item, $item.attachments.@count == 1 AND SUBQUERY($item.attachments, $file, ${
   iphone.map(type => `ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "${type}"`).join(" OR ")}).@count == 1).@count == 1 AND extensionItems.@count == 1`;
 
-/** Puts Reslope into the share sheets of both systems, for one file at a time. Only with SHARE_TO_RESLOPE=1 until the app can publish such a
-    file: an iPhone also needs an app group for it, and a second signature. */
+const extension = "expo-sharing-extension", reasons = "../plugins/share-extension/PrivacyInfo.xcprivacy";
+
+/** Puts Reslope into the share sheets of both systems, for one file at a time. */
 module.exports = config => {
-  if (process.env.SHARE_TO_RESLOPE !== "1") return config;
   config = withAndroidManifest(config, all => {
     const named = (name, more) => ({ $: { "android:name": name, ...more } });
     all.modResults.manifest.application[0].activity.push({
       ...named("dev.reslope.sharedfile.ShareActivity", { "android:exported": "true", "android:requireContentUriPermissionFromCaller": "read", "android:theme": "@android:style/Theme.NoDisplay" }),
       "intent-filter": [{ action: [named("android.intent.action.SEND")], category: [named("android.intent.category.DEFAULT")], data: android.map(type => ({ $: { "android:mimeType": type } })) }],
     });
+    return all;
+  });
+  // The iPhone's extension is a program of its own, so it also says for itself why it reads what Apple asks about. This runs after Expo has made it.
+  config = withXcodeProject(config, all => {
+    const project = all.modResults, target = project.findTargetKey(extension), file = project.addFile(reasons, project.getFirstProject().firstProject.mainGroup);
+    if (!target) throw new Error("expo-sharing has changed: the share extension is not where plugins/share.cjs looks for it.");
+    if (!file) return all;
+    file.uuid = project.generateUuid();
+    project.addToPbxBuildFileSection(file);
+    const { buildPhases } = project.pbxNativeTargetSection()[target], phases = project.hash.project.objects.PBXResourcesBuildPhase;
+    phases[buildPhases.find(({ value }) => phases[value]).value].files.push({ value: file.uuid, comment: `${file.basename} in Resources` });
     return all;
   });
   return withPlugins(config, [["expo-sharing", { ios: { enabled: true, extensionBundleIdentifier: `${config.ios.bundleIdentifier}.share`, appGroupId: `group.${config.ios.bundleIdentifier}`, activationRule: oneFile } }]]);
