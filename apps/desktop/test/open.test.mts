@@ -371,6 +371,26 @@ it("does not take away a page that holds something unfinished", async () => {
   await showsIn(acme, "/s/" + slug, "Waits");
 });
 
+it("keeps a title that is being typed when a link on another server leads there", async () => {
+  const { slug } = await publish(acme, "Old title"), other = `${acme.server.address}/s/${(await publish(acme, "Linked")).slug}`;
+  const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
+  await go(acme, "/s/" + slug);
+  await click(acme.view, `document.querySelector(".reader-indicator")`);
+  await click(acme.view, `document.querySelector("button[aria-label=More]")`);
+  await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
+  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+  await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
+  await go(north, "/s/" + from);
+  await click(north.view, `document.querySelector("#far")`, true);
+  await click(north.view, button("Open link"));
+  await says("The artifact was not opened");
+  await press("Close");
+  await until(async () => await front() === acme.view, "The page is not back");
+  assert.equal(await run(acme.view, `document.querySelector(".reader-title-input").value`), "New title");
+  await run(acme.view, `[...document.querySelectorAll("[role=dialog] button")].find(({ innerText }) => innerText === "Cancel").click()`);
+});
+
 it("loads a page again that came by a link, although a picture in it never arrives", async () => {
   const { slug } = await publish(acme, "Slow picture");
   acme.server.answerInstead(path => path === "/api/v1/never.png");
