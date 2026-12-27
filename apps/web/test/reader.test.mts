@@ -357,12 +357,17 @@ test("a restore or a new name without an answer gives the dialog back", async t 
   await page.waitForSelector(".version-list", { hidden: true });
   await openReaderMore(page);
   await page.locator(readerItem("Rename")).click();
+  // Whether the page asks to stay when something wants to take it away.
+  const asksToStay = () => page.evaluate(() => !dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  assert.equal(await asksToStay(), false);
   await page.locator(".reader-title-input").fill("Another name");
+  assert.equal(await asksToStay(), true);
   await page.keyboard.press("Enter");
   await page.waitForSelector("[role=dialog] [role=alert] ::-p-text(Rename failed)");
   assert.equal(await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value), "Another name");
   await page.keyboard.press("Escape");
   await page.waitForSelector(".reader-title-input", { hidden: true });
+  assert.equal(await asksToStay(), false);
 });
 
 test("a restore without a connection leaves the artifact on the screen", async t => {
