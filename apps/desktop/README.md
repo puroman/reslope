@@ -174,6 +174,18 @@ The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libs
 
 `parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until `bun apps/desktop/parts/licenses/gather.mjs` has written its notices: the terms and the exact sources of all that is linked into them. For ported code Bun names no commit, so those terms are the newest ones.
 
+### Another libvips
+
+libvips is under the LGPL, so a person can put another build of it into the app. It is one file in `Reslope.app/Contents/Resources/local/server/app/node_modules/@img/sharp-libvips-darwin-arm64/lib`. The new file needs the same name and an interface that fits. Then the file and the app are signed again on that Mac:
+
+```sh
+lib=$(ls Reslope.app/Contents/Resources/local/server/app/node_modules/@img/sharp-libvips-darwin-arm64/lib/*.dylib)
+codesign --force --sign - "$lib"
+codesign --force --sign - --preserve-metadata=entitlements,flags,runtime Reslope.app
+```
+
+`test/mac/run.sh` does this with a newer libvips in an app that was packed here. An app signed by a developer has not been tried, and one signed again like this gets no updates.
+
 ## Packing the app
 
 This makes the app as people will install it, for the computer you are on, and tries it. It makes the parts first, so that none of them is an old one:
@@ -306,7 +318,7 @@ bun run --cwd apps/desktop test:local
 
 ### All that needs macOS
 
-`test/mac/run.sh` runs everything that only a Mac can show, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. The app has no Dock icon and never takes the focus, and the run stops if it does.
+`test/mac/run.sh` runs everything that only a Mac can show, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. With `gui` it needs a clone on the disk of the system, not a worktree with its git data on another one. The app has no Dock icon and never takes the focus, and the run stops if it does.
 
 ```sh
 apps/desktop/test/mac/run.sh          # All parts, or `from 5`
