@@ -185,6 +185,7 @@ const installations = createServer((request, response) => {
   }
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
+  if (place === "busy") return response.writeHead(429, { "retry-after": "3" }).end("{}");
   if (place === "broken") return response.writeHead(503).end();
   if (place === "web") return response.end("<!doctype html>");
   if (ages.has(place)) return sendJson(response, { displayName: place, signInEnabled: !open.has(place), ...ages.get(place) });
@@ -485,10 +486,27 @@ it("explains why an address cannot be added", async () => {
   await type(installationsAddress + "/broken");
   await click(".btn.primary");
   await eventually(() => shows(".msg b"), installationsAddress.replace("http://", "") + "/broken answers with error 503");
+  // A busy one says when it can be asked again, and only then the button works.
+  await type(installationsAddress + "/busy");
+  await click(".btn.primary");
+  await eventually(() => shows(".msg b"), installationsAddress.replace("http://", "") + "/busy is busy");
+  assert.match(await shows(".msg span"), /^It got too many requests\. You can try again in 0:0\d\.$/);
+  assert.equal(await ask("run", 0, `document.querySelector(".btn.primary").disabled`), true);
+  await eventually(() => ask("run", 0, `document.querySelector(".btn.primary").disabled`), false);
+  assert.equal(await shows(".msg span"), "It got too many requests. You can try again now.");
+  // A change of the address takes what was said about the one before, and the permission with it.
+  await type("http://192.0.2.1");
+  await click(".btn.primary");
+  await eventually(() => shows(".check"), "Connect without encryption to this server");
+  assert.equal(await ask("run", 0, `document.querySelector("#address").getAttribute("aria-describedby")`), "wrong");
+  await type("https://192.0.2.1");
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".msg, .check, [aria-invalid], [aria-describedby], .btn.primary:disabled")].length`), 0);
+  assert.equal(await shows(".btn.primary"), "Continue");
   // Nothing to check. The next key is for the address, although the mouse was on the button.
   await type(" ");
   await click(".btn.primary");
   await eventually(() => ask("run", 0, "document.activeElement.id"), "address");
+  assert.equal(await shows(".msg b"), "There is no address yet");
   // Without any sign-in, release 0.3.0 is just as old.
   open.add("before");
   await type(installationsAddress + "/before");
@@ -831,7 +849,7 @@ it("never opens the browser for a sign-in that a page asks for, and opens the gu
   assert.equal(opened.length, early);
   await click(".btn.primary", "Sign in");
   await eventually(async () => opened.slice(early), ["/Studio/oauth/authorize"]);
-  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await eventually(() => shows("h1"), "Finish signing in with your browser");
   await click(".btn.ghost", "Cancel");
   await eventually(() => ask("order"), [0, 2]);
   // An upload, and a script without a click.
@@ -1328,7 +1346,7 @@ it("fits long names on every screen of a sign-in", async () => {
   await makeSmall();
   const name = "W".repeat(60), account = "a".repeat(80) + "@example.test";
   await addServer(installationsAddress + "/" + name);
-  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await eventually(() => shows("h1"), "Finish signing in with your browser");
   const state = await ask("run", 0, "reslope.state()");
   assert.equal(state.signingIn.name, name);
   const titles = new Set<string>();

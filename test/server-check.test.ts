@@ -141,6 +141,8 @@ const old = { displayName: "Team", signInEnabled: true };
 it.each([
   ["no answer", never, { problem: "unreachable" }],
   ["a proxy without its server", says("Bad gateway", 502), { problem: "unreachable", status: 502 }],
+  ["a busy server that says how long", async () => ({ status: 429, body: "{}", retryAfter: 90 }), { problem: "busy", retryAfter: 90 }],
+  ["a busy server that does not say it", says("Too many requests", 429), { problem: "busy", retryAfter: 60 }],
   ["a redirect", says("", 302), { problem: "moved" }],
   ["a web page", says("<!doctype html>"), { problem: "other" }],
   ["an empty or cut answer", says(""), { problem: "other" }],

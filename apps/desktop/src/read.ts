@@ -1,3 +1,4 @@
+import { secondsToWait } from "@reslope/connections/wait";
 import { net, session } from "electron";
 import type { Answer } from "./servers/check";
 
@@ -17,7 +18,7 @@ export function read(address: string, { time = 10_000, size = 64 * 1024 } = {}):
     request.on("response", response => {
       const chunks: Buffer[] = [];
       let length = 0;
-      const answer = (body: string) => finish(() => resolve({ status: response.statusCode, body }));
+      const answer = (body: string) => finish(() => resolve({ status: response.statusCode, body, retryAfter: secondsToWait({ headers: { get: name => String(response.headers[name] ?? "") } }) }));
       response.on("data", chunk => {
         length += chunk.length;
         if (length > size) answer("");
