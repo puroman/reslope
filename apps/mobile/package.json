@@ -33,6 +33,7 @@
     "expo-navigation-bar": "~58.0.4",
     "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.25",
     "expo-splash-screen": "~58.0.16",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
@@ -58,6 +59,6 @@
     "react-native-web": "~0.21.4"
   },
   "expo": {
-    "autolinking": { "android": { "buildFromSource": ["expo-intent-launcher"] } }
+    "autolinking": { "android": { "buildFromSource": ["expo-intent-launcher"], "exclude": ["expo-sharing"] } }
   }
 }
