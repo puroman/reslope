@@ -32,7 +32,7 @@ const lunch = { several: false, readable: true, name: "Lunch.html", type: "text/
 /** The folder that an iPhone's extension shares with the app. */
 function iphone(...names: string[]) {
   Platform.OS = "ios";
-  let waiting = names.map(name => ({ value: name && `file:///group/1/${encodeURIComponent(name)}`, mimeType: "text/html" }));
+  let waiting = names.map(name => ({ value: name && `file:///group/1/${encodeURIComponent(name)}`, mimeType: name && "text/html" }));
   for (const { value } of waiting) if (value) phone.files.set(value.replace("file:///", ""), html);
   phone.native.ExpoSharing = { getSharedPayloads: () => waiting, clearSharedPayloads() { asked.push("clear"); waiting = []; } };
 }
@@ -111,6 +111,9 @@ it("tells of the file that opened the app and of each later one", async () => {
   try {
     const settle = () => new Promise(done => setTimeout(done));
     phone.files.set("cache/shares/before/file", "left behind");
+    iphone();
+    listenForShares(() => assert.fail())();
+    assert.deepEqual([kept(), removed], [[], 1]);
     iphone("Lunch.html");
     const stop = listenForShares(got => heard.push(typeof got === "string" ? got : got.name));
     await settle();
@@ -127,7 +130,7 @@ it("tells of the file that opened the app and of each later one", async () => {
     await settle();
     assert.deepEqual(heard, ["Lunch.html", "Dinner.html"]);
     stop();
-    assert.equal(removed, 1);
+    assert.equal(removed, 2);
   } finally { AppState.addEventListener = addEventListener; }
 });
 

@@ -4,7 +4,7 @@ import { it } from "node:test";
 import type { File } from "expo-file-system";
 import { digest, fileToSend } from "../src/sending.ts";
 
-const MB = 1024 * 1024, content = new Uint8Array(9 * MB + 5).map((_, at) => at * 31 + (at >> 13));
+const MB = 1024 * 1024, content = new Uint8Array(9 * MB + 5).map((_, at) => at * 31 + (at >> 13) + (at >> 21) * 7);
 const hash = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 /** A file of the phone: how it was read, and what is open. */
 function onPhone(bytes = content) {
