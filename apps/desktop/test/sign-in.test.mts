@@ -1431,7 +1431,7 @@ it("says what is unread for each account, as the bell of that account counts it,
   await quiet();
   for (const { id } of await owner.connections()) await owner.disconnect(id);
   await openSettings();
-  await eventually(accounts, [emails[0] + signedOutRow, emails[1] + signedInRow]);
+  await eventually(accounts, [emails[0] + " Session expired Sign in", emails[1] + signedInRow]);
   await press("Back to Reslope");
   assert.deepEqual([await marks(), await tip()], [["alert"], [`Reslope · ${emails[0]}: Session expired`]]);
   assert.equal(await personIn(2), emails[1]);
