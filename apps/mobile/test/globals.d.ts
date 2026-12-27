@@ -60,4 +60,4 @@ declare const readable: () => string;
 /** What the drag of the controls hears. */
 declare const finger: Partial<Record<"onActivate" | "onUpdate" | "onFinalize", (event: { translationX: number; translationY: number }) => void>> & { minDistance?: number; enabled?: boolean };
 /** Whether the phone has "Reduce Motion", and how many movements the app has begun. */
-declare const stillness: { on: boolean; moves: number };
+declare const stillness: { on: boolean; moves: number; fades: number };
