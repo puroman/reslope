@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import type { Page } from "puppeteer-core";
+import { startFixtureApi, startWeb } from "./fixtures.mts";
+import { openChromium, openReader, openReaderMore, readerItem, readerMenu, restingReader, revealReader } from "./chromium.mts";
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const kept = "reslope:reader-indicator";
+
+async function start(t: TestContext, { width = 1280, height = 800, motion = "reduce", place, account = "owner", touch = false }:
+  { width?: number; height?: number; motion?: string; place?: object; account?: string; touch?: boolean } = {}) {
+  const api = await startFixtureApi(t, { readerFixture: true, liveSetup: true });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t), page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  await page.setViewport({ width, height, isMobile: touch, hasTouch: touch });
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: motion }]);
+  if (account) await browser.setCookie({ name: "reslope_session", value: account, domain: "127.0.0.1" });
+  const open = async (address = "/s/q3") => {
+    await page.goto(api.apiUrl + address);
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+    await page.waitForSelector(restingReader);
+  };
+  if (place) {
+    await page.goto(api.apiUrl + "/favicon.ico");
+    await page.evaluate((key, value) => localStorage.setItem(key, value), kept, JSON.stringify(place));
+  }
+  await open();
+  return { api, page, open };
+}
+
+const box = (page: Page, selector: string) => page.$eval(selector, node => { const { left, top, right, bottom } = node.getBoundingClientRect(); return { left, top, right, bottom }; });
+const spot = async (page: Page) => { const { left, top } = await box(page, ".reader-toggle"); return [Math.round(left), Math.round(top)]; };
+const apart = (one: DOMRectLike, other: DOMRectLike) => one.right <= other.left || other.right <= one.left || one.bottom <= other.top || other.bottom <= one.top;
+type DOMRectLike = Awaited<ReturnType<typeof box>>;
+/** Waits until nothing moves. */
+const still = (page: Page) => page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity));
+const tell = async (page: Page, message: object) => (await (await page.waitForSelector(".fs-frame"))!.contentFrame())!.evaluate(message => window.parent.postMessage(message, "*"), message);
+const place = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), kept);
+async function drag(page: Page, selector: string, x: number, y: number) {
+  const { left, top, right, bottom } = await box(page, selector);
+  await page.mouse.move((left + right) / 2, (top + bottom) / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForSelector(".reader-group:not([data-dragging])");
+}
+
+for (const [width, height, touch] of [[1280, 800, false], [390, 844, true], [320, 568, true]] as const) {
+  test(`one group changes its shape around its button at ${width}px`, async t => {
+    const { page } = await start(t, { width, height, touch });
+    const at = await spot(page);
+    assert.equal(await page.$("[data-viewer-return]").then(link => link!.isVisible()), false);
+    await revealReader(page);
+    await page.waitForSelector("[data-viewer-return]", { visible: true });
+    assert.deepEqual(await spot(page), at, "the row grows out of the button");
+    await openReaderMore(page);
+    assert.deepEqual(await spot(page), at, "the menu grows out of the row");
+    // Everything has its name, is large enough and lies on the one surface.
+    const surface = await box(page, ".reader-surface");
+    const parts = await page.$$eval(".reader-group :is(button, a, [role=menuitem]), .reader-back a", nodes => nodes.filter(node => node.checkVisibility({ visibilityProperty: true })).map(node => {
+      const { left, top, right, bottom, width, height } = node.getBoundingClientRect();
+      return { name: node.getAttribute("aria-label") ?? node.textContent, left, top, right, bottom, small: Math.min(width, height) < 44, back: Boolean(node.closest(".reader-back")) };
+    }));
+    assert.deepEqual(parts.slice(0, 6).map(part => part.name), ["Back to previous page", "Hide artifact actions", "More", "Share. Who can open it: Private", "Comments", "Like this artifact"]);
+    assert.deepEqual(parts.filter(part => part.small || !part.name).map(part => part.name), []);
+    for (const part of parts) assert.equal(part.back ? apart(part, surface) : part.left >= surface.left && part.right <= surface.right && part.top >= surface.top && part.bottom <= surface.bottom, true, part.name!);
+    await page.locator(".reader-toggle").click();
+    await page.waitForSelector(readerMenu, { hidden: true });
+    await page.waitForSelector(openReader, { hidden: true });
+    await page.waitForSelector("[data-viewer-return]", { hidden: true });
+    assert.deepEqual(await spot(page), at);
+  });
+}
+
+test("the group makes way for Back at the top left and returns to its place", async t => {
+  const { page } = await start(t, { width: 390, height: 844, place: { edge: "left", along: 0 } });
+  assert.deepEqual(await spot(page), [12, 12]);
+  await revealReader(page);
+  assert.ok(apart(await box(page, ".reader-back"), await box(page, ".reader-surface")));
+  await page.locator(".reader-toggle").click();
+  await page.waitForSelector(openReader, { hidden: true });
+  assert.deepEqual(await spot(page), [12, 12]);
+});
+
+test("Back counts no click right after it came up, but the keyboard always works", async t => {
+  const { page } = await start(t, { place: { edge: "left", along: 0 } });
+  // The second press of a double click falls on Back.
+  await page.mouse.click(34, 34);
+  await page.waitForSelector("[data-viewer-return]", { visible: true });
+  await page.mouse.click(34, 34);
+  await wait(300);
+  assert.equal(new URL(page.url()).pathname, "/s/q3");
+  await page.locator(".reader-toggle").click();
+  await page.waitForSelector(openReader, { hidden: true });
+  await page.focus(".reader-toggle");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("[data-viewer-return]", { visible: true });
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("Tab");
+  await page.keyboard.up("Shift");
+  assert.equal(await page.evaluate(() => document.activeElement!.matches("[data-viewer-return]")), true, "Back stands before the group");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => location.pathname === "/");
+});
+
+test("the group can be dragged to every edge, at rest and open, and stays there", async t => {
+  const { page, open } = await start(t);
+  for (const [edge, x, y] of [["left", 60, 300], ["top", 640, 30], ["bottom", 500, 780], ["right", 1250, 400]] as const) {
+    await drag(page, ".reader-toggle", x, y);
+    assert.equal((await place(page)).edge, edge);
+    assert.equal(await page.$(openReader).then(row => row?.isVisible() ?? false), false, "a drag is no click");
+    const at = await spot(page);
+    await open();
+    assert.deepEqual(await spot(page), at, edge);
+  }
+  await revealReader(page);
+  // A drag may begin on any button of the row, which then does nothing.
+  await drag(page, "#reader-tools .reader-share", 60, 500);
+  assert.equal(await page.$(".unified-share"), null);
+  assert.equal(await page.$(readerMenu), null);
+  assert.equal((await place(page)).edge, "left");
+  assert.ok(await page.$(openReader), "it stays open");
+  await openReaderMore(page);
+});
+
+test("a place from the earlier version counts, and the arrow keys move the button", async t => {
+  const { page } = await start(t, { place: { side: "left", height: .5 } });
+  assert.deepEqual(await spot(page), [12, 378]);
+  await page.focus(".reader-toggle");
+  await page.keyboard.press("ArrowRight");
+  assert.deepEqual(await spot(page), [1280 - 12 - 44, 378]);
+  await page.keyboard.press("ArrowUp");
+  assert.ok((await spot(page))[1] < 378);
+});
+
+test("a tap on the page and scrolling fold the group, and Escape goes one step at a time", async t => {
+  const { page } = await start(t);
+  const folded = () => page.waitForSelector(openReader, { hidden: true });
+  await openReaderMore(page);
+  await page.mouse.click(300, 300);
+  await folded();
+  await page.waitForSelector(readerMenu, { hidden: true });
+  await revealReader(page);
+  await tell(page, { type: "artifact:preview-interaction", dismissReader: true });
+  await folded();
+  await openReaderMore(page);
+  await tell(page, { type: "artifact:preview-scroll", direction: "down" });
+  await folded();
+  await openReaderMore(page);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(readerMenu, { hidden: true });
+  assert.ok(await page.$(openReader), "only the menu closed");
+  await page.keyboard.press("Escape");
+  await folded();
+  assert.equal(await page.evaluate(() => document.activeElement!.matches(".reader-toggle")), true);
+});
+
+for (const [width, height] of [[1280, 800], [390, 844]]) {
+  test(`the group folds and stands clear of what opens at ${width}px`, async t => {
+    const { page } = await start(t, { width, height });
+    const at = await spot(page);
+    const clear = async (panel: string, name: string) => {
+      await page.waitForSelector(panel, { visible: true });
+      await page.waitForSelector(openReader, { hidden: true });
+      await still(page);
+      assert.ok(apart(await box(page, panel), await box(page, ".reader-surface")), name);
+    };
+    await revealReader(page);
+    await page.locator('#reader-tools [aria-label="Comments"]').click();
+    await clear(".activity-panel", "the comments");
+    if (width > 1000) for (const side of ["left", "float", "right"]) {
+      await page.locator('[aria-label="List options"]').click();
+      await page.select('.comment-list-menu select:has(option[value="float"])', side);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(side === "float" ? '.activity-panel[data-mode="float"]' : `.activity-panel[data-mode="dock"][data-side="${side}"]`);
+      await clear(".activity-panel", side);
+    }
+    await page.locator('.activity-panel [aria-label="Close comments"]').click();
+    await page.waitForSelector(".activity-panel", { hidden: true });
+    assert.deepEqual(await spot(page), at, "it returns");
+    await openReaderMore(page);
+    await page.locator(readerItem("Connections")).click();
+    await clear(".reader-data-panel", "the connections");
+  });
+}
+
+test("the first comment: its field is in sight at once, and who may not write is told so", async t => {
+  const { page, open } = await start(t, { width: 390, height: 844 });
+  await revealReader(page);
+  await page.locator('#reader-tools [aria-label="Comments"]').click();
+  await page.waitForSelector(".activity-panel textarea, .activity-panel [contenteditable=true]", { visible: true });
+  await page.browserContext().deleteCookie(...await page.browserContext().cookies());
+  await page.browserContext().setCookie({ name: "reslope_session", value: "viewer", domain: "127.0.0.1" });
+  await open();
+  await revealReader(page);
+  await page.locator('#reader-tools [aria-label="Comments"]').click();
+  await page.waitForSelector(".activity-panel", { visible: true });
+  await page.waitForFunction(() => document.querySelector(".activity-panel")!.textContent!.includes("New comments are off here."));
+  assert.equal(await page.$(".activity-panel textarea, .activity-panel [contenteditable=true]"), null);
+});
+
+test("at rest the button tells what is new, and the open comments are counted beside Comments", async t => {
+  const { api, page, open } = await start(t);
+  const rest = () => page.$eval(".reader-toggle", button => (button as HTMLElement).innerText.trim());
+  assert.equal(await rest(), "");
+  api.addReaderActivity();
+  await open();
+  await page.waitForSelector(".reader-toggle .indicator-badge", { visible: true });
+  await revealReader(page);
+  await page.waitForSelector(".reader-toggle .indicator-badge", { hidden: true });
+  assert.equal(await page.$eval('#reader-tools [aria-label="Comments"]', button => [...button.childNodes].map(node => node.textContent).join("|")), "|1|1");
+  assert.equal(await page.$eval('#reader-tools [aria-label="Comments"]', button => button.getAttribute("aria-description")), "1 open comment, 1 unread");
+});
+
+test("a low window lets the menu scroll above the row", async t => {
+  const { page } = await start(t, { width: 667, height: 320, touch: true });
+  await openReaderMore(page);
+  const menu = await box(page, readerMenu), row = await box(page, "#reader-tools");
+  assert.ok(menu.top >= 0 && menu.bottom <= row.top, JSON.stringify([menu, row]));
+  await page.$eval(readerItem("Delete"), item => item.scrollIntoView());
+  const last = await box(page, readerItem("Delete"));
+  assert.ok(last.bottom <= menu.bottom + 1 && last.top >= menu.top);
+});
+
+test("the shape changes in 200 to 400ms, turns round at any moment, and only fades with reduced motion", async t => {
+  const { page, open } = await start(t, { motion: "no-preference" });
+  const timing = () => page.$eval(".reader-surface", node => Math.max(...getComputedStyle(node).transitionDuration.split(",").map(parseFloat)));
+  await page.waitForSelector(".reader-group[data-live]");
+  const grow = await timing();
+  assert.ok(grow >= .2 && grow <= .4, String(grow));
+  // Presses in the middle of a change. The surface never jumps, and what was pressed last counts.
+  const widths = await page.evaluate(async () => {
+    const surface = document.querySelector(".reader-surface")!, button = document.querySelector<HTMLElement>(".reader-toggle")!, widths: [number, number][] = [];
+    for (const begin = performance.now(); performance.now() < begin + 1100;) {
+      if (widths.length % 7 === 0 && widths.length < 35) button.click();
+      await new Promise(requestAnimationFrame);
+      widths.push([performance.now(), surface.getBoundingClientRect().width]);
+    }
+    return widths;
+  });
+  for (let index = 1; index < widths.length; index++) {
+    const [before, from] = widths[index - 1], [now, to] = widths[index];
+    if (now - before < 34) assert.ok(Math.abs(to - from) < 90, `a jump from ${from} to ${to}`);
+  }
+  assert.equal(await page.$(openReader).then(row => row?.isVisible()), true, "five presses open it");
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  await open();
+  await page.waitForSelector(".reader-group[data-live]");
+  assert.equal(await timing(), 0);
+  assert.equal(await page.$eval("#reader-tools", node => getComputedStyle(node).transitionDuration.split(",")[0]), "0.14s");
+});
+
+test("a phone gives its whole screen to choosing a place for a comment", async t => {
+  const { page } = await start(t, { width: 390, height: 844, touch: true });
+  // The artifact of this fixture does not answer, so only the bar that asks for a place stands here.
+  await page.evaluate(() => { document.body.append(Object.assign(document.createElement("div"), { className: "comment-selection" })); });
+  await page.waitForSelector(".reader-toggle", { hidden: true });
+  await page.evaluate(() => document.querySelector(".comment-selection")!.remove());
+  await page.waitForSelector(".reader-toggle", { visible: true });
+  await page.setViewport({ width: 1280, height: 800 });
+  await page.evaluate(() => { document.body.append(Object.assign(document.createElement("div"), { className: "comment-selection" })); });
+  assert.equal(await page.$(".reader-toggle").then(button => button!.isVisible()), true, "a wide window has room for both");
+});

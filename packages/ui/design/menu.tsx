@@ -35,6 +35,20 @@ export function Menu({ trigger, children, side = "bottom", align = "start", side
   </BaseMenu.Root>;
 }
 
+/** A menu inside a surface that is there already. It is drawn into `container`, which has its place and its look. */
+export function InlineMenu({ trigger, container, children, className, finalFocus, ...props }:
+  Pick<BaseMenu.Root.Props, "open" | "onOpenChange"> & Pick<BaseMenu.Popup.Props, "finalFocus"> &
+  { trigger: ReactElement; container: HTMLElement | null; children: ReactNode; className?: string }) {
+  return <BaseMenu.Root modal={false} {...props}>
+    <BaseMenu.Trigger render={trigger} />
+    <BaseMenu.Portal container={container}>
+      <BaseMenu.Positioner disableAnchorTracking className="static! size-full! transform-none!">
+        <BaseMenu.Popup className={className} finalFocus={finalFocus}>{children}</BaseMenu.Popup>
+      </BaseMenu.Positioner>
+    </BaseMenu.Portal>
+  </BaseMenu.Root>;
+}
+
 type ItemContent = {
   label: string;
   description?: ReactNode;
