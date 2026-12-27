@@ -190,7 +190,11 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
 
   const several = (): Parts => ({
     body: [h("p", {}, t("It is on more than one server. Which one do you mean?")),
-      h("div", { class: "rows clip" }, ...(view.links ?? []).map(({ server, state }, index) => h("button", { type: "button", class: "pick", click: () => act("pick", String(index)) }, h("span", {}, h("b", {}, server), h("small", {}, state ? words[state](server) : t("Not finished"))), icon("chevron-right")))),
+      h("div", { class: "rows clip" }, ...(view.links ?? []).map(({ server, state, account }, index, links) =>
+        h("button", { type: "button", class: "pick", click: () => act("pick", String(index)) },
+          h("span", {}, h("b", {}, server),
+            account && links.some((other, i) => i !== index && other.server === server) && h("small", {}, account),
+            h("small", {}, state ? words[state](server) : t("Not finished"))), icon("chevron-right")))),
       view.more && button(t("Send to another server"), "link", () => act("pick"))],
     foot: [plain(t("Close"), close)],
   });

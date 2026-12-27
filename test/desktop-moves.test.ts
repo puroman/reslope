@@ -59,7 +59,7 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
   const button = (label: string, drawn = draw()) => [...drawn.querySelectorAll("button")].find(({ textContent }) => textContent === label)!;
   /** A press on what the window shows now, unless the test says otherwise. */
   const begin: typeof moves.begin = (move, state, account, seen, here = moves.view()?.press?.here, skip) => moves.begin(move, state, account, seen, here, skip);
-  return { ...moves, begin, button, text: () => draw().textContent!, press: (label: string) => button(label).click(), until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
+  return { ...moves, begin, button, draw, text: () => draw().textContent!, press: (label: string) => button(label).click(), until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
 }
 const { document } = new JSDOM().window;
 Object.assign(globalThis, { document, ICONS: new Proxy({}, { get: () => [] }) });
@@ -203,6 +203,21 @@ it("shows the state that needs a decision first, and lets the person pick among 
   await moves.split();
   expect(moves.view()).toBeNull();
   expect(moves.words()[slug]).toMatchObject({ server: "Studio North" });
+});
+
+it("shows the account only under matching titles in the list of linked copies", async () => {
+  const moves = open(), slug = await make(1);
+  places = [place, { ...place, id: "second", accountId: "second", account: "billing@acme.com" },
+    { ...place, id: "north", baseUrl: "https://north.example.test", server: "North", account: "maya@north.example.test" }];
+  const records = places.map(({ baseUrl, accountId, id }) => ({ link: { here: slug, baseUrl, accountId, there: id, state: "same" } }));
+  await writeFile(join(library, "links.json"), JSON.stringify(records));
+  await moves.show(slug);
+  const rows = [...moves.draw().querySelectorAll(".pick")].map(row => [...row.querySelectorAll("b, small")].map(line => line.textContent));
+  expect(rows).toEqual([
+    ["Acme", "maya@acme.com", "Same on both"],
+    ["Acme", "billing@acme.com", "Same on both"],
+    ["North", "Same on both"],
+  ]);
 });
 
 it("starts from the first version again when the server has none of them", async () => {

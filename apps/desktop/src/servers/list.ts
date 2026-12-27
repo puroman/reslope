@@ -4,6 +4,12 @@ import { shortAddress, type Found } from "./check";
 /** One line of the switcher. `here` is the library on this computer. `title` tells it from all others in one line of text, and `shared` says that the server is there with another account too. */
 export interface Entry { id: string; name: string; address: string; account?: string; title: string; shared: boolean; current: boolean; saved: boolean; here?: true }
 
+/** The server part of a menu title or a transfer destination. Accounts on one server share its address. */
+export function serverTitle(item: Connection, list: Connection[]) {
+  const { label, baseUrl } = item, address = shortAddress(item);
+  return address !== label && list.some(other => other.label === label && other.baseUrl !== baseUrl) ? `${label} · ${address}` : label;
+}
+
 /** The accounts of one server stand together, so that every menu has one order and the number keys follow it. */
 const together = (list: Connection[]) => [...Map.groupBy(list, item => item.baseUrl).values()].flat();
 
@@ -67,7 +73,7 @@ export async function createServers(nameOf: (account: Account) => string | undef
         seen.set(baseUrl + " " + account, same + 1);
         // Two guests can have the same name, or none.
         if (account && same) account += ` (${same + 1})`;
-        const title = [name, others.some(other => other.label === name && other.baseUrl !== baseUrl) && address !== name && address, shared && (account ?? address)];
+        const title = [serverTitle(item, list), shared && (account ?? address)];
         return { id, name, address, account, title: title.filter(Boolean).join(" · "), shared, current: id === currentId, saved: ids.has(id) };
       });
       if (!here) return servers;
