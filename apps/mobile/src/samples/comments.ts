@@ -60,6 +60,13 @@ function thread({ id, spot, resolved, said, also, rest }: Sample): CommentThread
   };
 }
 
+/** Everybody may change what is theirs. */
+function granted(row: CommentThreadDetail): CommentThreadDetail {
+  const own = row.messages.items.filter(({ authorUserId, content }) => authorUserId === me && content.state === "visible");
+  row.permissions.messages = Object.fromEntries(own.map(({ id }) => [id, { canEdit: true, canDelete: true }]));
+  return row;
+}
+
 /** Answers from memory: with the comments of the prototype, with none or with long ones. */
 export function sampleComments(which: "report" | "none" | "long" = "report"): CommentServer {
   const those = { report: samples, none: [], long }[which], threads = those.map(thread), read = new Set<string>();
@@ -73,8 +80,8 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       canRead: true, canCreate: true, canReply: true, canAggregate: false, canManageSettings: false, canModerate: false, canResolveAny: true,
       userId: me, isAuthenticated: true, needsLogin: false, canReadVersions: true,
     }),
-    list: async ({ query }) => ({ items: all(query.status), nextCursor: null, total: all(query.status).length, counts: { open: all("open").length, resolved: all("resolved").length } }),
-    thread: async id => threads.find(each => each.thread.id === id)!,
+    list: async ({ query }) => ({ items: all(query.status).map(granted), nextCursor: null, total: all(query.status).length, counts: { open: all("open").length, resolved: all("resolved").length } }),
+    thread: async id => granted(threads.find(each => each.thread.id === id)!),
     async replies(id) {
       const { said, rest = [] } = those.find(each => each.id === id)!;
       return { items: messages(id, rest, said.length), nextCursor: null, permissions: {} };
@@ -93,10 +100,14 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
     async send({ kind, thread: { thread: { id } }, ...edit }, { body, format, mentions }) {
       const { messages } = threads.find(each => each.thread.id === id)!, content = { state: "visible", body, format, mentions } as const;
       const old = kind === "edit" && "message" in edit ? messages.items.find(each => each.id === edit.message.id) : undefined;
-      if (old) return Object.assign(old, { content, revision: old.revision + 1 });
+      if (old) return Object.assign(old, { content, revision: old.revision + 1, editedAt: Date.now() });
       const [message] = [{ ...messages.items[0]!, id: `${id}-${messages.items.length}`, isRoot: false, createdAt: Date.now(), authorUserId: me, authorDisplayName: nameOf("You"), attachments: undefined, content }];
       messages.items = [...messages.items, message];
       return message;
+    },
+    async remove({ thread: { id } }, message) {
+      const old = threads.find(each => each.thread.id === id)!.messages.items.find(each => each.id === message.id)!;
+      Object.assign(old, { content: { state: "deleted", deletedAt: Date.now(), deletedBy: me }, revision: old.revision + 1, attachments: [] });
     },
     people: async (_scope, word) => ["Jonas Weber", "Johanna Lind", "Priya Nair", "Sam Okafor", "Mei Tanaka", "Lena Fischer"]
       .filter(label => label.toLowerCase().includes(word.toLowerCase())).map(label => ({ userId: idOf(label), label })),

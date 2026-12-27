@@ -36,6 +36,8 @@ To comment on one part of the artifact, tap **Comment on a place** beside the fi
 
 To see what a comment is about, open it and tap the place above it. The comments close, and the page goes to that part and marks it for a moment. If the part is not there any more, the app says so, and also which version the comment was written on if that is another one.
 
+To change or delete a comment of yours, open it and tap the three dots beside your name, or hold the comment. **Edit** brings its text into the field at the bottom: tap the check mark to save, or the cross to leave it as it was. A reply that you had begun waits and comes back after that. If the comment was changed somewhere else meanwhile, the app shows that text and you choose which one stays. A deleted comment cannot be brought back, but the replies to it stay. If you may moderate the comments, you find **Delete** at those of others too.
+
 If you may only read the comments, the app says so in the place of the field. If there is no **Comments** in the button, they are turned off for this artifact or you may not read them.
 
 ## Read without a connection

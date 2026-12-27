@@ -107,6 +107,16 @@ it("draws Android's menu of a card only when somebody opens it, by the dots or b
   assert.deepEqual(calls, ["open", "pin"]);
 });
 
+it("opens the menu on Android also with a button that has a name", async () => {
+  const calls: string[] = [];
+  await draw(<HeldMenu address="https://team.example.test/s/a" button="Message actions" items={[{ id: "delete", title: "Delete", icon: "delete", danger: true }]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Comment" /></HeldMenu>);
+  await press(document.querySelector("[aria-label=Comment]")!);
+  assert.equal(document.querySelector("nav"), null);
+  await press(document.querySelector("[aria-label='Message actions']")!);
+  await press([...document.querySelectorAll("nav button")].at(-1));
+  assert.deepEqual([calls, document.querySelector("nav")], [["delete"], null]);
+});
+
 for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {
   it(`makes one switch of a card with two lines on ${system}`, async () => {
     const changes: boolean[] = [];
