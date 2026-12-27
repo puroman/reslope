@@ -361,6 +361,25 @@ it("drops a link that comes in the same moment as a question", async () => {
   assert.equal(await run(0, `document.querySelector("#address").value`), "");
 });
 
+it("says that a link was not opened while the person adds a server, and keeps what they typed", async () => {
+  const { slug } = await publish(acme, "Comes too early"), address = `${acme.server.address}/s/${slug}`;
+  await go(north, "/");
+  await app.ask("menu", "File", "Add server…");
+  await until(() => run(0, `document.activeElement?.id === "address"`), "There is no field for the address");
+  await run(0, `{ const field = document.querySelector("#address"); field.value = "studio.exam"; field.dispatchEvent(new Event("input")); field.setSelectionRange(3, 3); window.field = field; }`);
+  await app.ask("link", linkTo(address));
+  await says("The link was not opened. Finish here, then open it again.");
+  const kept = () => run(0, `(field => [field === window.field, field === document.activeElement, field.value, field.selectionStart])(document.querySelector("#address"))`);
+  assert.deepEqual(await kept(), [true, true, "studio.exam", 3]);
+  await until(async () => !await run(0, `!!document.querySelector(".toast")`), "The notice stays");
+  assert.deepEqual(await kept(), [true, true, "studio.exam", 3]);
+  // The app does not open it later by itself.
+  await press("Cancel");
+  await until(async () => await front() === north.view, "The page is not back");
+  await app.ask("link", linkTo(address));
+  await showsIn(acme, "/s/" + slug, "Comes too early");
+});
+
 it("does not take away a page that holds something unfinished", async () => {
   const { slug } = await publish(acme, "Waits"), address = `${acme.server.address}/s/${slug}`;
   await go(acme, "/s/" + (await publish(acme, "Being written")).slug);
