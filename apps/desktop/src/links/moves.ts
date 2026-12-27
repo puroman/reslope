@@ -57,7 +57,7 @@ export interface MoveView {
   /** With "choose": the accounts that it can go to. */
   places?: Pick<Place, "id" | "server" | "account" | "signedIn">[];
   /** With "links": one for each server that it is on. */
-  links?: (Pick<Link, "state"> & { server: string })[];
+  links?: (Pick<Link, "state"> & { server: string; account?: string })[];
   /** The connection of the account in the window, if the app has it. */
   place?: string;
   server?: string;
@@ -470,7 +470,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (rival) return { ...base, ...place, at: "problem", move: "first-get", ending: { is: "other-gets", account: placeOf(rival.target)?.account } };
     if (from) return { ...base, ...place, at: ending && isProblem(ending) ? "problem" : "get", move: "first-get", ending, press: { move: "first-get", place: place?.place } };
     if (problemOf(slug)) return { ...base, ...place, at: "problem", move, ending, press: about && again(pressOf(linkOf(about), about, here?.id)) };
-    if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link, "title") })), more: free(slug).length > 0 };
+    if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link, "title"), account: placeOf(link)?.account })), more: free(slug).length > 0 };
     if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, title = server, account, signedIn }) => ({ id, server: title, account, signedIn })), ending, press: pressOf(undefined, undefined, here?.id) };
     const link = target && linkOf(target);
     if (!link) return { ...base, at: "loading" };
