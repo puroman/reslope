@@ -1,4 +1,5 @@
 import type { Sidebar, Theme } from "./app/calls";
+import { follow, type Following } from "./follow";
 import type { Word } from "./links/moves";
 
 /**
@@ -32,19 +33,13 @@ export const scripts = {
   }`,
 };
 
-export interface PageSidebar {
+export interface PageSidebar extends Following {
   /** Null if the page has no sidebar or does not answer. */
   state(): Sidebar;
-  /** The last that the page has said. Undefined before that. */
+  /** The last that the page has said. Undefined before that. A choice that looks the same as the system does not change the page, so only `look` finds it. */
   theme(): Theme | undefined;
   /** The background of the artifact on the page as `#rrggbb`. Undefined if it is not known. */
   color(): string | undefined;
-  /** A page has loaded, or the page is gone. */
-  page(there: boolean): void;
-  /** Whether this page is the one on the screen. Nobody asks the others. */
-  watch(on: boolean): void;
-  /** Asks again. A choice that looks the same as the system does not change the page. */
-  look(): void;
   toggle(): Promise<void>;
 }
 
@@ -55,78 +50,22 @@ function readColor(text: string) {
 }
 
 /** Knows whether the sidebar of one server's page is open, its theme and the colour of its artifact. `run` runs one of the scripts in the page, and `changed` hears of each new state. */
-export function createSidebar(run: (script: string) => Promise<unknown>, changed: () => void, { patience = 2000, rest = 200 } = {}): PageSidebar {
-  let state: Sidebar = null, theme: Theme | undefined, color: string | undefined, there = false, watched = false;
-  /** Goes up when an answer that is still on its way must not count any more. */
-  let turn = 0;
-  /** The one question that waits in the page for the next change. It stays there while another server is on the screen. */
-  let waiting: Promise<unknown> | undefined;
-  const set = (next: Sidebar, look = theme, shade?: string) => {
-    if (next === state && look === theme && shade === color) return;
-    state = next;
-    theme = look;
-    color = shade;
+export function createSidebar(run: (script: string) => Promise<unknown>, changed: () => void, options?: { patience?: number; rest?: number }): PageSidebar {
+  let state: Sidebar = null, theme: Theme | undefined, color: string | undefined;
+  // The button is off while the page does not answer.
+  const following = follow(run, scripts, (_what, answer) => {
+    const [side, look, ...shade] = typeof answer === "string" ? answer.split(",") : [];
+    const next = side === "open" || side === "closed" ? side : null, nextTheme = look === "light" || look === "dark" || look === "system" ? look : theme, nextColor = readColor(shade.join());
+    if (next === state && nextTheme === theme && nextColor === color) return;
+    [state, theme, color] = [next, nextTheme, nextColor];
     changed();
-  };
-
-  /** The button is off while the page does not answer. */
-  async function ask(script: string) {
-    const mine = turn, late = setTimeout(() => { if (mine === turn) set(null); }, patience);
-    try { return await run(script); } finally { clearTimeout(late); }
-  }
-  function nextChange() {
-    if (waiting) return waiting;
-    const question = run(scripts.change);
-    const over = () => { if (waiting === question) waiting = undefined; };
-    question.then(over, over);
-    return waiting = question;
-  }
-
-  async function follow() {
-    const mine = ++turn;
-    try {
-      while (true) {
-        const pause = new Promise(done => setTimeout(done, rest));
-        // First, so that no change is missed between the two.
-        const change = nextChange();
-        const answer = await ask(scripts.read);
-        if (mine !== turn) return;
-        const [side, look, ...shade] = typeof answer === "string" ? answer.split(",") : [];
-        set(side === "open" || side === "closed" ? side : null, look === "light" || look === "dark" || look === "system" ? look : theme, readColor(shade.join()));
-        await change;
-        // However often a page answers, it is asked only a few times a second.
-        await pause;
-        if (mine !== turn) return;
-      }
-    } catch { if (mine === turn) set(null); }
-  }
-  function update(on: boolean) {
-    if (on) void follow();
-    else turn++;
-  }
+  }, options);
 
   return {
+    ...following,
     state: () => state,
     theme: () => theme,
     color: () => color,
-    page(now) {
-      if (!now) waiting = undefined;
-      there = now;
-      update(there && watched);
-      if (!now) set(null);
-    },
-    watch(on) {
-      if (on === watched) return;
-      watched = on;
-      update(there && watched);
-    },
-    look: () => update(there && watched),
-    async toggle() {
-      if (!state || !watched) return;
-      const mine = turn;
-      try { await ask(scripts.toggle); } catch { return; }
-      // It answered after all.
-      if (mine === turn && !state) void follow();
-    },
+    async toggle() { if (state) await following.act(scripts.toggle); },
   };
 }

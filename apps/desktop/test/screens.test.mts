@@ -13,16 +13,18 @@ const built = await Bun.build({ entrypoints: [fileURLToPath(new URL("../src/app/
 const script = await built.outputs[0].text();
 
 /** The app's own page without a window, in a state that is made up. */
-async function draw(state: object) {
+async function draw(state: object, more: Record<string, unknown> = {}) {
   const { window } = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/" });
+  // jsdom draws nothing.
+  window.Element.prototype.checkVisibility = () => true;
   const heard: Record<string, (value: object) => void> = {};
-  const calls: Record<string, unknown> = { state: async () => state, library: async () => ({ folder: "/library" }) };
+  const calls: Record<string, unknown> = { state: async () => state, library: async () => ({ folder: "/library" }), ...more };
   window.reslope = new Proxy({}, { get: (_, name: string) => name.startsWith("on") ? (listener: () => void) => { heard[name] = listener; } : calls[name] ?? (async () => {}) });
   window.noDrawings = new Proxy({}, { get: () => [] });
   window.eval(script);
   await new Promise(done => setTimeout(done, 50));
   const all = (selector: string): HTMLElement[] => [...window.document.querySelectorAll(selector)];
-  return { heard, all, text: (selector: string) => all(selector)[0]?.textContent };
+  return { window, heard, all, text: (selector: string) => all(selector)[0]?.textContent };
 }
 
 it("says once what happened to the library", async () => {
@@ -87,4 +89,69 @@ it("closes the window about a link that did not open with a button that says so"
   assert.equal(close?.textContent, "Close");
   close.click();
   assert.equal(page.text(".dialog"), undefined);
+});
+
+/** The strip over an open artifact. `presses` has each call for the reader: what, on or off, and for which page. */
+async function drawReader(calls: Record<string, unknown> = {}) {
+  const presses: unknown[] = [], page = await draw(base, { readerAct: async (act: string, on: boolean, _x: number, at: number) => { presses.push([act, on, at]); }, ...calls });
+  let number = 0;
+  const shows = (at: number, open: string | null) => page.heard.onState({ ...base, number: ++number,
+    reader: { at, silent: false, said: { comments: { open: 1, unread: 0, ready: true }, share: true, word: null, open, tab: null, home: 0 } } });
+  shows(1, null);
+  const event = (type: string, more: object = {}) => new page.window.MouseEvent(type, { bubbles: true, detail: 1, ...more });
+  return { ...page, presses, shows, event, find: (selector: string) => page.all(selector)[0], open: () => page.all(".group [aria-expanded=true]").map(({ id }) => id) };
+}
+
+it("says on each button of the reader whether it is open", async () => {
+  const { shows, open } = await drawReader();
+  for (const id of ["comments", "share", "more"]) {
+    shows(1, id);
+    assert.deepEqual(open(), [id]);
+  }
+});
+
+it("sends a press to the page that it began on", async () => {
+  const { shows, event, find, presses } = await drawReader();
+  find("#more").dispatchEvent(event("pointerdown"));
+  shows(2, null);
+  find("#more").dispatchEvent(event("click"));
+  // From the keyboard there is only the click.
+  find("#more").dispatchEvent(event("click", { detail: 0 }));
+  assert.deepEqual(presses, [["more", true, 1], ["more", true, 2]]);
+});
+
+it("gives the keyboard back to the button that was open last", async () => {
+  const { heard, window } = await drawReader();
+  for (const id of ["share", "comments", "more"]) {
+    heard.onShow({ reader: id });
+    assert.equal(window.document.activeElement.id, id);
+  }
+});
+
+it("lets Tab go on from the strip when the app says what is wrong with the page", async () => {
+  const tab = async (more: object) => {
+    const page = await draw({ ...base, ...more }), key = new page.window.KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    page.all(".strip button:enabled").at(-1)!.focus();
+    page.window.document.activeElement.dispatchEvent(key);
+    return key.defaultPrevented;
+  };
+  assert.deepEqual([await tab({}), await tab({ trouble: "down" })], [true, false]);
+});
+
+it("closes Versions when the list of servers opens, also from the keyboard", async () => {
+  const { shows, find, presses, all } = await drawReader();
+  shows(1, "more");
+  find(".switch").click();
+  assert.deepEqual([all(".menu").length, presses], [1, [["more", false, 1]]]);
+});
+
+it("asks before Back when something is not finished", async () => {
+  const left: string[] = [], { heard, text, all } = await drawReader({ leave: async (what: string) => { left.push(what); } });
+  heard.onShow({ what: "back" });
+  assert.equal(text("#leaves"), "Leave this page?");
+  all(".dialog .btn")[0].click();
+  assert.deepEqual([text("#leaves"), left], [undefined, []]);
+  heard.onShow({ what: "back" });
+  all(".dialog .btn")[1].click();
+  assert.deepEqual([text("#leaves"), left], [undefined, ["back"]]);
 });
