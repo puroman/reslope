@@ -628,7 +628,7 @@ async function start() {
         move: artifact => {
           void askMove(id, artifact, () => server.view === front());
         },
-        onRead: artifact => { if (id === here) void moves?.look(artifact); },
+        onRead: artifact => lookAt(id, artifact),
         openHere: address => openHere(address, () => server.view === front()),
         onSidebar: () => {
           if (views.get(id) !== server || server.view !== shown) return;
@@ -703,6 +703,11 @@ async function start() {
     if (["off", "stopped"].includes(local.state().is)) void local.start();
     while (local.state().is === "starting") await pause(100);
     return hereRuns();
+  }
+  /** The page shows this artifact, so what it says about the other side has to be true. */
+  function lookAt(id: string, artifact: string) {
+    if (id === here) void moves?.look(artifact);
+    else if (hereRuns()) void moves?.lookThere(id, artifact);
   }
   const hereExists = async () => hereRuns() || !!await local?.exists();
   async function askMove(id: string, artifact: string, inFront: () => boolean) {
@@ -1004,7 +1009,9 @@ async function start() {
   window.on("resize", arrange);
   window.on("focus", () => {
     void unread.look();
-    if (onHere) void moves?.look();
+    if (onHere) return void moves?.look();
+    const [id, page] = [...views].find(([, { view }]) => view === shown) ?? [], artifact = page?.artifact();
+    if (id && artifact) lookAt(id, artifact);
   });
   powerMonitor.on("suspend", () => unread.sleep(true));
   powerMonitor.on("resume", () => unread.sleep(false));
