@@ -15,6 +15,7 @@ import { WelcomeNotice } from "./welcome-notice";
 import { AdministrationPage } from "./administration-page";
 import { AccountLanding, AccountPage } from "./account-page";
 import { AgentPage } from "./agent-page";
+import { PageProgress } from "./page-progress";
 import { Collection } from "./collection";
 import { ForgetUnavailableVisit } from "./recent-directory";
 import { Directory } from "./directory";
@@ -66,6 +67,7 @@ function Screen({ data }: { data: ShellPage }) {
   return (
     <Document data={data}><UiProvider siteName={name} t={t} path={path} locale={data.locale} emailDomains={data.page === "artifact" ? data.artifact.management?.emailDomains ?? data.instance?.signInDomains : data.instance?.signInDomains}><ThemeProvider><LucideProvider><TooltipProvider><ToastRegion><ConfirmProvider>
       <a className="skip-link" href="#main">{t("Skip to content")}</a>
+      <PageProgress />
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />

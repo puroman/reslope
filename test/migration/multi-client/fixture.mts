@@ -220,7 +220,7 @@ export interface PreviewExpectation { publicUrl: string; slug: string; versionId
 
 export async function assertPreviewFrame(page: Page, { publicUrl, slug, versionId, heading, shareToken }: PreviewExpectation) {
   const basePath = mountPath(publicUrl);
-  const iframe = await page.waitForSelector("main iframe[title]");
+  const iframe = await page.waitForSelector("main iframe[aria-label]");
   const settings = await iframe!.evaluate(element => ({
     src: element.src, sandboxed: element.hasAttribute("sandbox"), sandbox: [...element.sandbox],
   }));
@@ -235,7 +235,7 @@ export async function assertPreviewFrame(page: Page, { publicUrl, slug, versionI
     const element = await candidate.frameElement().catch(() => null);
     if (!element) return false;
     try {
-      return await element.evaluate((node, href) => node.matches("main iframe[title]") && node.src === href, preview.href).catch(() => false);
+      return await element.evaluate((node, href) => node.matches("main iframe[aria-label]") && node.src === href, preview.href).catch(() => false);
     } finally { await element.dispose(); }
   });
   await frame.waitForFunction(expected => document.querySelector("h1")?.textContent === expected, { timeout: 10_000 }, heading);

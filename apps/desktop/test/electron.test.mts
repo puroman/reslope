@@ -559,10 +559,10 @@ it("draws every page from the app's files, and asks the server for its API only"
   await goTo(2, publicList);
   await showsPage(2, "guide of Studio");
   await ask("run", 2, `void document.querySelector('main a[href="/Studio/s/guide"]').click()`);
-  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
+  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.ariaLabel ?? ""`), "Preview of guide of Studio");
   await ask("run", 2, "void location.reload()");
   await eventually(async () => loads.at(-1) === "Studio" && loads.length, 4);
-  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
+  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.ariaLabel ?? ""`), "Preview of guide of Studio");
   await goTo(2, "/Studio/for-agents");
   await showsPage(2, "This page opens in your browser.");
   for (const [step, text] of [["back", "guide of Studio"], ["back", "Public"], ["back", home], ["forward", "Public"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
@@ -633,7 +633,7 @@ it("gives its answer to the page load of the window only", async () => {
   assert.equal(await ask("answering", 2), true);
   await ask("hold", false);
   await eventually(async () => loads.slice(count), ["Studio"]);
-  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
+  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.ariaLabel ?? ""`), "Preview of guide of Studio");
   assert.equal(await ask("prepared"), 4);
   assert.deepEqual(strays, []);
 });
