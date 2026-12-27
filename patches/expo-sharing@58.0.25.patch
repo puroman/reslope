@@ -12,7 +12,7 @@ index 30db9ef48746876a9fdd0801f2138d760ed92091..8023e797c99e7abda9c9bb364205600e
          CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
          CFBundleInfoDictionaryVersion: '6.0',
 diff --git a/plugin/template-files/ios/ShareIntoViewController.swift b/plugin/template-files/ios/ShareIntoViewController.swift
-index b17d5849fe3a013ef15398b348d1fafc381d7d69..6303713d19768775078ebba724a13e7758c8c9b7 100644
+index b17d5849fe3a013ef15398b348d1fafc381d7d69..09ac4c72762d3f025594ac00c438e4587a3f6710 100644
 --- a/plugin/template-files/ios/ShareIntoViewController.swift
 +++ b/plugin/template-files/ios/ShareIntoViewController.swift
 @@ -50,12 +50,9 @@ class ShareIntoViewController: SLComposeServiceViewController {
@@ -87,3 +87,12 @@ index b17d5849fe3a013ef15398b348d1fafc381d7d69..6303713d19768775078ebba724a13e77
            let result = self.saveDataToAppGroup(
              data: data,
              fileName: fileName,
+@@ -209,6 +183,8 @@ class ShareIntoViewController: SLComposeServiceViewController {
+ 
+     do {
+       try FileManager.default.copyItem(at: url, to: destinationURL)
++      // The copy of a link is a link, and it could lead to a file of Reslope's own. A folder is no file either.
++      guard try destinationURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
+     } catch {
+       print("Error copying file: \(error)")
+       try? FileManager.default.removeItem(at: destinationURL.deletingLastPathComponent())

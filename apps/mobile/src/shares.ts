@@ -58,15 +58,18 @@ const apple = () => requireOptionalNativeModule<{ getSharedPayloads(): { value: 
 /** `modules/shared-file` says which files another app can hand over at all. */
 async function fromAndroid(): Promise<Found | Refusal | undefined> {
   const found = await android()?.take();
-  if (!found) return;
+  if (!found || found.number < newest) return;
+  newest = found.number;
   if (found.several) return "several";
   if (!found.readable) return "unreadable";
-  return { name: found.name ?? "", type: found.type ?? "", size: found.size ?? undefined, copy: (to, limit) => android()!.copy(to.uri, limit) };
+  return { name: found.name ?? "", type: found.type ?? "", size: found.size ?? undefined, copy: (to, limit) => android()!.copy(found.address!, to.uri, limit) };
 }
+/** The number of the last share on Android. The app of an older one can be so slow to answer that it comes after a newer one. */
+let newest = 0;
 const android = () => requireOptionalNativeModule<{
-  take(): Promise<{ several: boolean; readable?: boolean; name?: string | null; type?: string | null; size?: number | null } | null>;
-  copy(to: string, limit: number): Promise<number>;
-  stop(): void;
+  take(): Promise<{ number: number; several: boolean; readable?: boolean; address?: string; name?: string | null; type?: string | null; size?: number | null } | null>;
+  /** Ends once `to` is deleted. */
+  copy(from: string, to: string, limit: number): Promise<number>;
 }>("SharedFile");
 
 const shares = new Directory(Paths.cache, "shares");
@@ -86,11 +89,10 @@ const subscribe = (listener: () => void) => {
 /** What another app handed over, until the person is done with it. */
 export const useReceived = () => useSyncExternalStore(subscribe, () => received);
 
-/** After it was sent, when the person cancels, and at the start: the app can have ended in between. With `only`, a later one stays. */
+/** After it was sent, when the person cancels, and at the start: the app can have ended in between. Without its file, Android's reading ends too. With `only`, a later one stays. */
 export function dropShares(only?: Share | Refusal) {
   if (only && only !== received) return;
   current++;
-  if (Platform.OS === "android") android()?.stop();
   try { if (shares.exists) shares.delete(); } catch { /* The next time does it. */ }
   if (received) receive();
 }
@@ -99,6 +101,8 @@ export function dropShares(only?: Share | Refusal) {
 export async function takeShare(): Promise<Share | Refusal | undefined> {
   const found = await (Platform.OS === "ios" ? fromIphone() : fromAndroid());
   if (!found) return;
+  // It was asked for before the sending began.
+  if (sending) await new Promise<void>(done => waiting.push(done));
   dropShares();
   const mine = current;
   try {
@@ -131,13 +135,14 @@ async function takeIn({ name: said, type, size = 0, copy }: Found): Promise<Shar
 
 /** How many files are being sent. The next one waits meanwhile, because it takes the place of the one before. */
 let sending = 0;
+const waiting: (() => void)[] = [];
 const look = () => void (sending || takeShare().then(got => { if (got) receive(got); }, () => receive("unreadable")));
 
 /** Sends a file, and nothing takes its place before that has ended. */
 export async function whileSending<T>(send: () => Promise<T>) {
   sending++;
   try { return await send(); } finally {
-    sending--;
+    if (!--sending) for (const go of waiting.splice(0)) go();
     look();
   }
 }
