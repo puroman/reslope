@@ -475,6 +475,7 @@ it("ends the sign-in on the server and leaves nothing behind when a server is re
   await stop();
   await start();
   await eventually(() => shows("h1"), "Welcome to Reslope");
+  await eventually(() => existsSync(join(profile, "Partitions/connection-" + id)), false);
   await stop();
   assert.deepEqual([listed(), await filesOf(join(profile, "sign-ins"))], [[], []]);
   for (const file of await filesOf(profile)) {
