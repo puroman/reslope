@@ -255,7 +255,7 @@ mock.module("react-native-worklets", () => ({ scheduleOnRN: (run, ...given) => r
 /** Fingers need a device. A test can do with this what the last drag hears. */
 globalThis.finger = {};
 const gesture = () => ({}), pan = heard => { globalThis.finger = heard; return {}; };
-mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: ({ onLayout, style, ...props }) => createElement(View, { ...props, onLayout }), usePanGesture: pan, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
+mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: ({ children }) => createElement("div", { "data-gestures": "" }, children), usePanGesture: pan, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
 /** A finger draws the row to the right: here that is a double click. */
 const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
   useImperativeHandle(ref, () => ({ close() {} }));

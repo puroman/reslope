@@ -346,6 +346,12 @@ describe("the button at rest", () => {
     }
   });
 
+  it("leaves the page to the finger where the group is not", async () => {
+    await visit();
+    const [root, ...others] = document.querySelectorAll<HTMLElement>("[data-gestures]");
+    assert.deepEqual([others.length, root!.parentElement!.style.width], [0, "48px"]);
+  });
+
   it("does not move without a finger that has moved, and jumps with \"Reduce Motion\"", async () => {
     await visit();
     assert.equal(finger.minDistance, 6);
