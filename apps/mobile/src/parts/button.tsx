@@ -33,5 +33,5 @@ export function Button({ label, onPress, quiet, busy, part, disabled }: Props) {
   );
 }
 
-/** What is done of the button around it. */
-export const Filled = ({ part }: { part: number }) => <View className="absolute inset-y-0 left-0 bg-primary-foreground/28" style={{ width: `${part}%` }} />;
+/** What is done of the button around it. React Native takes the padding of the button off before it counts the percent, so a box without one is between them. */
+export const Filled = ({ part }: { part: number }) => <View className="absolute inset-0"><View className="h-full bg-primary-foreground/28" style={{ width: `${part}%` }} /></View>;
