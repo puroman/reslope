@@ -240,15 +240,15 @@ mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3"
 const fade = { duration: () => fade, reduceMotion: () => fade };
 /** Every view whose place can change, so that it is drawn again when a value does. A movement is over at once. */
 const moving = new Set();
-/** With "Reduce Motion". */
-globalThis.stillness = { on: false };
+/** With "Reduce Motion", and how often something has moved nevertheless. */
+globalThis.stillness = { on: false, moves: 0 };
 const Moving = ({ style, entering, exiting, ...props }) => {
   const [, again] = useReducer(count => count + 1, 0);
   useLayoutEffect(() => { moving.add(again); return () => { moving.delete(again); }; }, []);
   return createElement(web.View, { ...props, style: [style].flat(9).map(each => each?.now?.() ?? each) });
 };
 mock.module("react-native-reanimated", () => ({ default: { View: Moving }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { if (Object.is(current.now, next)) return; current.now = next; for (const again of [...moving]) again(); } }).current; },
-  useDerivedValue: get => ({ get }), useAnimatedStyle: now => ({ now }), withTiming: to => to, withSpring: to => to,
+  useDerivedValue: get => ({ get }), useAnimatedStyle: now => ({ now }), withTiming: to => to, withSpring: to => { stillness.moves++; return to; },
   interpolate: (value, [from, to], [first, last]) => first + (last - first) * Math.max(0, Math.min(1, (value - from) / (to - from))),
   FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => stillness.on }));
 mock.module("react-native-worklets", () => ({ scheduleOnRN: (run, ...given) => run(...given) }));

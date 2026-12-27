@@ -357,11 +357,24 @@ describe("the button at rest", () => {
     assert.equal(finger.minDistance, 6);
     await hears("onFinalize");
     assert.deepEqual([at(), place], [[328, 0], { side: "right", height: 0 }]);
-    stillness.on = true;
+    await press("Show controls");
+    assert.ok(stillness.moves > 0);
+    await press("Hide controls");
+    Object.assign(stillness, { on: true, moves: 0 });
     try {
       await press("Show controls");
-      assert.equal(surface()[2], 156);
+      assert.deepEqual([surface()[2], stillness.moves], [156, 0]);
     } finally { stillness.on = false; }
+  });
+
+  it("scrolls its menu if that is longer than the screen, and then cannot be dragged by it", async () => {
+    await visit();
+    assert.equal(finger.enabled, true);
+    // Everything here is as high as the screen, so the menu is too.
+    await menu();
+    assert.equal(finger.enabled, false);
+    await press("Close the menu");
+    assert.equal(finger.enabled, true);
   });
 });
 
