@@ -86,6 +86,7 @@ it("asks where to send, sends every version and says that both are the same", as
   expect(moves.view()!.at).toBe("choose");
   moves.begin("new", undefined, "acme");
   expect(moves.view()).toMatchObject({ at: "run", server: "Acme", total: 3 });
+  expect(moves.text()).toContain("You can close this message. The transfer goes on while Reslope is open. If you stop, the versions already on Acme stay there.");
   expect(moves.words()[slug]).toMatchObject({ server: "Acme", total: 3 });
   await moves.until({ at: "link", server: "Acme", account: "maya@acme.com", link: { state: "same", notSent: 0, maySend: true } as never });
   await moves.until({ there: { at: expect.any(Number) } });
@@ -625,6 +626,7 @@ it("gets the newest version of the server, and nothing without the press", async
   moves.press("Get newest version");
   expect(moves.view()).toMatchObject({ at: "run", move: "get" });
   expect(moves.text()).toContain("Getting the newest version");
+  expect(moves.text()).toContain("You can close this message. The transfer goes on while Reslope is open.");
   expect(moves.words()[slug]).toEqual({ server: "Acme", move: "get", n: 1, total: 1 });
   await moves.until({ at: "link", ending: { is: "got" }, link: { state: "same" } as never });
   expect(moves.text()).toContain("The newest version is on This Mac.");
@@ -752,7 +754,7 @@ it("offers only theirs when the account may not change it there", async () => {
   await moves.compare();
   await moves.until({ link: { maySend: false } as never, comparing: false });
   expect(moves.text()).not.toContain("Which one do you want");
-  expect(moves.text()).toContain("You have read-only access to this artifact on Acme.");
+  expect(moves.text()).toContain("You can open it on Acme, but not change it there.");
   expect(moves.text()).toContain("It comes to This Mac. Yours is saved first, as a separate private artifact on This Mac.");
   expect(moves.button("Keep mine")).toBeUndefined();
   const { press } = moves.view()!;
