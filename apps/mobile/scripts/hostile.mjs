@@ -155,7 +155,7 @@ async function serve(request, response) {
     return answer(`<!doctype html><script>location.replace("${start()}")</script>`);
   }
   let body = "";
-  for await (const part of request) body += part;
+  try { for await (const part of request) body += part; } catch { return; } // The page went away meanwhile.
   if (file === "start") {
     const said = JSON.parse(body);
     Object.assign(pass, { now: said, names: said.names ?? pass.names, from: said.number + 1, since: Date.now(), asked: false });
@@ -277,7 +277,8 @@ async function renew() {
 
 /** Does with a finger what the page asks for, and looks at what the app made of it. */
 async function tap({ name, how }) {
-  const screen = (await look()).at(-1);
+  // The app, not the page: that can be longer than the screen, with its middle outside.
+  const screen = (await look()).filter(({ x, y }) => !x && !y).at(-1);
   if (screen) await press(screen, ...how === "hold" ? ["--hold-ms", "2000"] : []);
   await pause(600);
   let now = line(await look());
