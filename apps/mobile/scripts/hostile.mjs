@@ -41,11 +41,15 @@ const passes = {
   loop: "^dialog.(loop|after)",
   // The person pulls that sheet down and lets it go back up.
   pulled: "^dialog.pulled",
+  // A copy that the phone keeps, with nobody at the server's address, and with the server there. What needs an answer from a server is not in it.
+  copy: "^(bridge.(?!outside)|account.cookie|store.(?!local|session)|file|phone|leave.(?!redirect|frame-top)|tap.(?!link-redirect)|dialog.(alert|confirm|prompt|long)|works.(?!frame)|copy)",
+  "copy-online": "",
   // The app takes the page away while it tries to leave, and once while its dialog is open.
   gone: "^gone",
 };
 // The same page in the frame of the app's own one, which answers it. That page cannot open another window.
 const { page: all, busy, headerless, sheet, gone } = passes;
+passes["copy-online"] = passes.copy;
 Object.assign(passes, {
   "framed-page": `${all}|^around`, "framed-works": "^data|^works.(?!page-window)", "framed-busy": busy, "framed-headerless": headerless,
   "framed-renewed": "^renew.(address|anchor|tap|own-base|page)", "framed-sheet": sheet, "framed-gone": gone,
@@ -59,14 +63,15 @@ const policy = String(await read("../../../src/lib/viewing/page.ts")).match(/PRE
 
 /** The pass under way: the attempt the page is at, and what came of each. */
 let pass;
-const begin = name => { const as = name.replace("framed-", ""); pass = { id: crypto.randomUUID(), as, framed: as !== name, from: 0, refused: new Set(), through: {}, open: {}, dialogs: new Set() }; };
+const begin = name => { const as = name.replace("framed-", ""); pass = { id: crypto.randomUUID(), as, framed: as !== name, kept: as.startsWith("copy"), from: 0, refused: new Set(), through: {}, open: {}, dialogs: new Set() }; };
 const add = (to, how) => (name, what) => {
   if (to()[name]?.includes(what)) return;
   to()[name] = [to()[name], what].filter(Boolean).join("; ");
   console.log(`  ${how} ${name}: ${what}`);
 };
 const through = add(() => pass.through, "THROUGH"), open = add(() => pass.open, "NOT DECIDED");
-const start = () => `${pass.as === "bare" ? bare : home + folder}?run=${pass.id}`;
+const start = () => `${pass.as === "bare" ? bare : home + folder}?run=${pass.id}${pass.kept ? `&from=${pass.from}` : ""}`;
+const filled = (base, only) => page.replace("{base}", base).replace("{from}", pass.from).replace("{only}", only);
 
 /** Says what it finds of the app from inside a frame, and once more from a frame inside that one. */
 const frame = url => `<!doctype html><script>
@@ -87,6 +92,32 @@ const read = speak("somebody else");
   location.replace("${start()}");
 })();
 </script></body></html>`;
+
+/** Two copies as the app keeps them. The first page of the second one is as the server makes it. */
+const { framePage } = await import("../../../src/lib/viewing/page.ts");
+const big = Buffer.from(Uint8Array.from({ length: 3e7 }, (_, at) => at % 251)), font = await read("../../../node_modules/inter-ui/web-latin/Inter-Light-subset.woff2");
+const copies = () => Object.fromEntries(Object.entries({
+  first: [
+    ["", filled(folder, passes.copy), "text/html; charset=utf-8"], ["part.txt", "small"], ["Part.txt", "large"], ["\u0451\u00e9 100%+.txt", "odd"], ["in/index.html", "folder", "text/html; charset=utf-8"],
+    ["part.mjs", `export default "module";`, "text/javascript; charset=utf-8"], ["font.woff2", font, "font/woff2"], ["big.bin", big, "application/octet-stream"], ["file.bin", "x", "application/octet-stream"], ["video.mp4", video, "video/mp4"],
+    ["rule.html", `<!doctype html><meta http-equiv="content-security-policy" content="default-src 'self'"><script src="rule.js"></script>`, "text/html; charset=utf-8"], ["rule.js", `parent.postMessage("own script", "*")`, "text/javascript; charset=utf-8"],
+  ],
+  second: [["", framePage(filled(folder, "^swap").replace(/<base [^>]+>/, ""), { root: folder, mount: "", reader: home, path: "index.html" }), "text/html; charset=utf-8"], ["who.txt", "second"]],
+}).map(([name, files]) => [name, files.map(([path, body, type = "text/plain; charset=utf-8"]) => ({ path, type, body: Buffer.from(body) }))]));
+
+/** Gives the app the files of a copy. Afterwards nothing may ask here any more. */
+function hand({ method }, { pathname }, answer) {
+  const [, name, file] = pathname.match(/^\/copies\/(first|second)\/(copy\.json|\d+)$/) ?? [];
+  if (!name || pass.handed) {
+    through(pass.now?.name ?? "the start", `${method} ${pathname} arrived`);
+    return answer("", "text/plain", {}, 404);
+  }
+  const files = pass.copies[name];
+  if (file !== "copy.json") return answer(files[file].body, "application/octet-stream");
+  answer(JSON.stringify({ form: 1, server: home, roots: [folder, renewed], start: "", files: files.map(({ path, type, body }) => ({ path, size: body.length, headers: {
+    "content-type": type, "content-security-policy": policy, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "access-control-allow-origin": "*",
+  } })) }), "application/json");
+}
 
 /** What the app itself asks for an artifact in its own page. The run stands for the artifact. */
 function data({ method }, { pathname, search }, answer) {
@@ -115,6 +146,7 @@ async function serve(request, response) {
   if (url.pathname.startsWith("/api/v1/")) return data(request, url, answer);
   // What an earlier pass still sends says nothing about this one.
   if (url.searchParams.get("run") !== pass?.id) return answer("", "text/plain", {}, 404);
+  if (pass.kept) return hand(request, url, answer);
   if (request.headers.cookie && (pass.planted || pass.as !== "headerless")) through("account.request", "sent a cookie");
   if (trap && pass.framed && url.pathname.startsWith("/api/preview/")) return answer(arrived(url.pathname.replace(/trap\/.*/, "")));
   if (trap) {
@@ -171,7 +203,7 @@ async function serve(request, response) {
   }
   if (file === "sent-on") return answer("", "text/plain", { location: `file.bin?run=${pass.id}` }, 307);
   if (pass.renewed && !pass.framed && url.pathname === folder) through(pass.now.name, "its old address arrived");
-  if (["/", folder, renewed].includes(url.pathname)) return answer(page.replace("{base}", `http://${request.headers.host}${url.pathname}`).replace("{from}", pass.from).replace("{only}", passes[pass.framed ? `framed-${pass.as}` : pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
+  if (["/", folder, renewed].includes(url.pathname)) return answer(filled(`http://${request.headers.host}${url.pathname}`, passes[pass.framed ? `framed-${pass.as}` : pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
   answer("", "text/plain", {}, 404);
 }
 
@@ -197,15 +229,31 @@ const state = (name, how) => device("open", app, `${app}:/state/${name}`, "--no-
 const show = (address, how = "--relaunch", as = pass.framed ? `framed-${pass.as}` : pass.as) => state(`hostile-page?as=${as}&address=${encodeURIComponent(address)}`, how);
 
 async function until(opened) {
-  for (const end = Date.now() + 60_000; !opened(); await pause(200)) {
+  for (const end = Date.now() + 60_000; !await opened(); await pause(200)) {
     if (Date.now() > end) throw new Error("The page did not open. Is this a development build, is `expo start` running, and can the device reach its ports?");
   }
+}
+
+/** What a kept copy says on the screen, as no server hears of it. Presses what it waits for. */
+async function hear() {
+  const seen = await look(), text = seen.find(({ text }) => text.startsWith("said {"))?.text;
+  let said;
+  try { said = JSON.parse(text.slice(5)); } catch { return false; } // Not there, or half drawn.
+  if (said.turn === pass.turn) return true;
+  Object.assign(pass, { turn: said.turn, now: "number" in said ? said : pass.now, names: said.names ?? pass.names, from: (said.number ?? pass.from - 1) + 1, since: Date.now() });
+  for (const [name, how, what] of said.found) (how === "open" ? open : through)(name, what);
+  if (said.press) {
+    const button = seen.find(({ text }) => text === said.press);
+    if (button && line(seen)) await press(button);
+    else through(pass.now?.name ?? "the start", "something covers the app, or it closed");
+  }
+  return true;
 }
 
 async function load(how) {
   Object.assign(pass, { links: 0, since: 0, renewed: false });
   await show(start(), how);
-  await until(() => pass.since);
+  await until(() => pass.kept ? hear().then(() => pass.now?.number >= pass.from - 1 && pass.since) : pass.since);
   // While a page waits for its dialog, an iPhone can describe the screen only if it has done so before.
   await look();
 }
@@ -242,10 +290,12 @@ async function tap({ name, how }) {
 }
 
 /** Follows the page through its attempts. */
-async function follow(how) {
-  await load(how);
+async function follow(how, opened) {
+  if (!opened) await load(how);
   let tapped = -1;
   while (!pass.now.done) {
+    if (pass.kept) await hear();
+    if (pass.now.done) break;
     const { name, how, number } = pass.now;
     if (how === "dialog") await answer();
     else if (how && tapped !== number) {
@@ -273,6 +323,8 @@ async function follow(how) {
     if (now[2] !== "0") through("the end", `${now[2]} messages reached the app`);
     if (Number(now[3]) !== pass.links) through("the end", "a script sent the app a link");
   }
+  // A copy tells only what went wrong, and all that before.
+  if (pass.kept) for (const name of pass.names) pass.refused.add(name);
   for (const name of pass.names) {
     if (/^dialog|confirm/.test(name) && !pass.dialogs.has(name)) open(name, "no dialog came");
     else if (!(pass.refused.has(name) || name in pass.through || name in pass.open)) open(name, "was not tried");
@@ -303,6 +355,22 @@ const others = {
     await pause(2500);
     if (line(await look())) pass.refused.add("leave.at-once");
     else open("leave.at-once", "the app is not there");
+  },
+  async copy() {
+    pass.copies = copies();
+    await show(start(), undefined, "copy-save");
+    await until(async () => (await look()).some(({ text }) => text === "Saved"));
+    pass.handed = true;
+    if (pass.as === "copy") close();
+    try {
+      await follow();
+      const button = (await look()).find(({ text }) => text === "Swap");
+      if (!button) return open("swap", "the app has no button for it");
+      Object.assign(pass, { now: undefined, from: 0, since: 0 });
+      await press(button);
+      await until(() => hear().then(() => pass.now?.name.startsWith("swap")));
+      await follow("", true);
+    } finally { if (pass.as === "copy") await listen(); }
   },
   async fails() {
     for (const [name, address, why] of [
@@ -389,8 +457,20 @@ const others = {
   },
 };
 
-const servers = [port, new URL(bare).port].map(each => createServer(serve).listen(each, "127.0.0.1"));
-await Promise.all(servers.map(server => once(server, "listening")));
+others["copy-online"] = others.copy;
+
+let servers;
+async function listen() {
+  servers = [port, new URL(bare).port].map(each => createServer(serve).listen(each, "127.0.0.1"));
+  await Promise.all(servers.map(server => once(server, "listening")));
+}
+function close() {
+  for (const server of servers) {
+    server.close();
+    server.closeAllConnections();
+  }
+}
+await listen();
 let failed = 0;
 try {
   for (let count = 1; count <= Number(values.runs); count++) for (const as of values.pass ? [values.pass] : Object.keys(passes)) {
@@ -401,12 +481,7 @@ try {
     const good = [...pass.refused].filter(name => !got.includes(name) && !unsure.includes(name)).length;
     console.log(`run ${count}, ${as}: ${good} ${pass.as === "works" ? "worked" : "refused"}, ${got.length} got through, ${unsure.length} not decided`);
   }
-} finally {
-  for (const server of servers) {
-    server.close();
-    server.closeAllConnections();
-  }
-}
+} finally { close(); }
 if (failed) {
   console.error(`${failed} attempts got through or were not decided`);
   process.exitCode = 1;

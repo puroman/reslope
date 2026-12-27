@@ -112,6 +112,7 @@ mock.module("expo-file-system", () => ({
   Paths: { document: "documents", cache: "cache" },
   Directory: class {
     constructor(...path) { this.name = at(...path); }
+    get uri() { return `file:///${this.name}/`; }
     get exists() { return this.list().length > 0; }
     create() {}
     list() { return [...phone.files.keys()].filter(name => name.startsWith(`${this.name}/`)); }
@@ -128,6 +129,7 @@ mock.module("expo-file-system", () => ({
     get type() { return /^[^\s#]+\.csv$/.test(this.name) ? "text/csv" : ""; }
     // Expo says the same of a file that it may not read.
     get exists() { return !phone.unreadable && !phone.unseen?.test(this.path) && phone.files.has(this.path); }
+    get size() { return Buffer.byteLength(this.textSync() ?? ""); }
     textSync() { return phone.files.get(this.path); }
     async bytes() { return Buffer.from(this.textSync()); }
     async write(bytes) { this.writeSync(String(bytes)); }
