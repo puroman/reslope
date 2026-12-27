@@ -511,7 +511,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, color: trouble ? undefined : views.get(shownId)?.color(), signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
   }
 
   /** Without the address, which no page of the app needs. */

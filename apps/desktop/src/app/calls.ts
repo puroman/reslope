@@ -46,6 +46,8 @@ export interface State {
   sidebar: Sidebar;
   /** The theme of the page on the screen, which the strip and the app's own screens share. */
   theme: Theme;
+  /** The background of the artifact on the screen as `#rrggbb`, which the strip takes. Missing if there is none, or if it is not known. */
+  color?: string;
   signingIn: SigningIn | null;
   /** The file that keeps the list of servers was damaged and set aside. */
   damaged: boolean;
