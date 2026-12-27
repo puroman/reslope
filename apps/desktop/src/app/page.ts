@@ -7,6 +7,7 @@ import { reasons, type Reason } from "../local/reasons";
 import type { Updates } from "../updates";
 import { button, h, icon, type Child } from "./elements";
 import { moveWindow } from "./move";
+import { tint } from "./tint";
 
 declare global { interface Window { reslope: Bridge } }
 const t = translatorFor("en");
@@ -733,6 +734,10 @@ function draw() {
   document.documentElement.toggleAttribute("data-mac", state.mac);
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
+  // On the strip itself it would make it a new one, without the fade.
+  const colors = !name && state.color ? tint(state.color) : null;
+  document.documentElement.toggleAttribute("data-tint", !!colors);
+  for (const [part, color] of Object.entries(colors ?? {})) document.documentElement.style.setProperty("--tint-" + part, color);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [h("div", { class: "toast", role: "status" }, toast)] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.

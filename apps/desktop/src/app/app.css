@@ -34,6 +34,21 @@ svg { flex: none; display: block; }
 .back { gap: 6px; color: var(--color-text-secondary); font: var(--ui-strong); }
 .back:hover { color: var(--foreground); }
 
+/* page.ts sets these on the page while there is one. */
+:root { --tint-back: var(--strip); --tint-text: var(--foreground); --tint-quiet: var(--color-text-secondary); --tint-line: var(--border); --tint-hover: var(--row-hover); --tint-press: var(--row-press); }
+/* The strip has the colour of the artifact below it. The line stays, so that nobody takes the strip for a part of the artifact. */
+[data-tint] .strip { --border: var(--tint-line); --row-hover: var(--tint-hover); --row-press: var(--tint-press); --color-text-secondary: var(--tint-quiet); background: var(--tint-back); color: var(--tint-text); }
+[data-tint] .strip :focus-visible { outline-color: var(--tint-text); }
+[data-tint] .strip .btn:disabled { opacity: .5; }
+/* What has a colour of its own stands on the usual one. */
+[data-tint] .strip :is(.marks, #news) { background: var(--strip); color: var(--foreground); }
+[data-tint] .marks:not(:empty) { padding: 4px 6px; border-radius: 8px; }
+[data-tint] .strip #news:hover { background: color-mix(in oklab, var(--strip), var(--foreground) 10%); }
+@media (prefers-reduced-motion: no-preference) {
+  .strip { transition: background-color .2s, border-color .2s, color .2s; }
+  .strip :is(.btn.icon, .switch span) { transition: color .2s; }
+}
+
 .center, .page { flex: 1; min-height: 0; background: var(--background); }
 .center { overflow-y: auto; display: grid; place-items: center; padding: 32px; }
 .card { width: min(440px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }

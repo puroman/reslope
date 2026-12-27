@@ -483,14 +483,14 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(await look()).toEqual([0, "rgb(240, 253, 244)"]);
   });
 
-  it("takes the colors of a file away again for a page whose color it does not know", async () => {
+  it("takes the colors of a file away again when the person goes back, also for a page in oklch()", async () => {
     const owner = await member(server.origin), { page, frame } = await open(owner, await publish(owner, `${quiet}<style>html{background:oklch(0.3 0.1 250)}</style><a href="notes.txt">Notes</a>`));
-    const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), none = ["rgba(0, 0, 0, 0)", "normal"];
-    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
+    const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), own = ["rgb(0, 46, 93)", "normal"];
+    await vi.waitFor(async () => { expect(await colors()).toEqual(own); });
     await frame().click("a");
     await vi.waitFor(async () => { expect(await colors()).toEqual(["rgb(255, 255, 255)", "light dark"]); });
     await page.evaluate(() => { history.back(); });
-    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
+    await vi.waitFor(async () => { expect(await colors()).toEqual(own); });
   });
 
   it.each([["goes on", "the same person", "editor"], ["ends", "somebody else", "editor"], ["ends", "somebody who may only read", "viewer"]] as const)(
