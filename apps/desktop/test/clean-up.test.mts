@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
-import { createCleanUp } from "../src/clean-up.ts";
+import { createCleanUp, removeLeftFolders } from "../src/clean-up.ts";
 
 let folder = "", path = "";
 beforeEach(async () => {
@@ -49,4 +49,11 @@ it("starts with a damaged file, and works without one that it can write", async 
   assert.equal(list.get("one"), "sign-out");
   await list.done("one", "sign-out");
   assert.equal(list.get("one"), undefined);
+});
+
+it("deletes the folders of servers that have left the list, and no others", async () => {
+  await removeLeftFolders(folder, ["one"]);
+  for (const name of ["connection-one", "connection-abc-2", "connection-gone", "this-computer", "versions"]) await mkdir(join(folder, "Partitions", name, "Local Storage"), { recursive: true });
+  await removeLeftFolders(folder, ["one", "ABC-2"]);
+  assert.deepEqual((await readdir(join(folder, "Partitions"))).sort(), ["connection-abc-2", "connection-one", "this-computer", "versions"]);
 });
