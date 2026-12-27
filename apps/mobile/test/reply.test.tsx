@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { COMMENT_LIMITS, type CommentMessage } from "@reslope/contracts/discussions/contracts";
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Platform } from "react-native";
 import { DataProvider, type CommentServer, type Data } from "../src/data.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
@@ -1092,6 +1093,20 @@ describe("a new comment", () => {
       for (const expected of [true, false]) {
         focused = expected;
         await open(creating().server);
+        assert.equal(document.activeElement === field(), expected);
+        await leave();
+      }
+    });
+
+    it("begins with the field on Android once the sheet's window is in front, or the keyboard would not come", async t => {
+      const system = Platform.OS;
+      t.after(() => { Platform.OS = system; });
+      Platform.OS = "android";
+      for (const expected of [true, false]) {
+        focused = expected;
+        await open(creating().server);
+        assert.notEqual(document.activeElement, field());
+        await settle(320);
         assert.equal(document.activeElement === field(), expected);
         await leave();
       }
