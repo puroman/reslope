@@ -15,8 +15,8 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; list-style: none; }
 :is(button, input):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 svg { flex: none; display: block; }
 
-/* The strip has the height of `strip` in main.ts. */
-.strip { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 12px 0 0; border-bottom: 1px solid var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
+/* The strip has the height of `strip` in main.ts. Its line is a shadow, so that the buttons have the whole height. */
+.strip { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 12px 0 0; box-shadow: inset 0 -1px var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
 [data-mac] .strip { padding-left: 68px; }
 /* A button that is off belongs to the strip, so that a click on it does not take the keyboard from the page. */
 .strip button:enabled { -webkit-app-region: no-drag; }
@@ -39,7 +39,7 @@ svg { flex: none; display: block; }
 .about { flex: 0 1000 auto; display: flex; flex-wrap: wrap; min-width: 0; height: 20px; margin-left: 6px; overflow: hidden; color: var(--color-text-secondary); font: var(--small); line-height: 20px; white-space: nowrap; }
 .about i { height: 20px; }
 /* The part above the page's open menu, which are one surface together. It gets its width before the menu grows, and goes after it. */
-.tab { position: absolute; z-index: 1; top: 4px; bottom: -1px; left: var(--tab-left); width: var(--tab-width); border-radius: 16px 16px 0 0; background: var(--tab-back); box-shadow: 0 0 8px rgb(0 0 0 / .1); pointer-events: none; visibility: hidden; clip-path: inset(-8px calc(100% - 140px) 0 -8px); }
+.tab { position: absolute; z-index: 1; top: 4px; bottom: 0; left: var(--tab-left); width: var(--tab-width); border-radius: 16px 16px 0 0; background: var(--tab-back); box-shadow: 0 0 8px rgb(0 0 0 / .1); pointer-events: none; visibility: hidden; clip-path: inset(-8px calc(100% - 140px) 0 -8px); }
 [data-tab] .tab { visibility: visible; clip-path: inset(-8px -8px 0 -8px); }
 [data-tab] .group { --row-hover: color-mix(in oklab, var(--foreground) 7%, transparent); --row-press: transparent; color: var(--foreground); }
 [data-tab] #more .lucide-ellipsis { display: none; }
@@ -78,7 +78,7 @@ svg { flex: none; display: block; }
 [data-tint] .marks:not(:empty) { padding: 4px 6px; border-radius: 8px; }
 [data-tint] .strip #news:hover { background: color-mix(in oklab, var(--strip), var(--foreground) 10%); }
 @media (prefers-reduced-motion: no-preference) {
-  .strip { transition: background-color .2s, border-color .2s, color .2s; }
+  .strip { transition: background-color .2s, box-shadow .2s, color .2s; }
   .strip :is(.tall, .switch span) { transition: color .2s; }
 }
 
