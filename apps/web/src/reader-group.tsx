@@ -170,19 +170,26 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
     // The artifact gets no part of a quick drag. The pressed button keeps its click.
     (event.target as Element).setPointerCapture(event.pointerId);
   }
-  function move(event: PointerEvent) {
+  /** Where the finger has the button now, or null while it may still be a click. */
+  function dragged(event: PointerEvent) {
     const { pointer, x, y, from } = start.current ?? {};
-    if (pointer !== event.pointerId || !from || !shape || !room) return;
+    if (pointer !== event.pointerId || !from || !shape || !room) return null;
     const by = { x: event.clientX - x!, y: event.clientY - y! };
-    if (!moved.current && Math.hypot(by.x, by.y) < DRAG_FROM) return;
+    if (!moved.current && Math.hypot(by.x, by.y) < DRAG_FROM) return null;
     moved.current = true;
     const { surface } = shape, within = (value: number, least: number, most: number) => Math.max(least, Math.min(value, most));
-    setDrag({ x: within(from.x + by.x, room.left - surface.left, room.right - surface.right), y: within(from.y + by.y, room.top - surface.top, room.bottom - surface.bottom) });
+    return { x: within(from.x + by.x, room.left - surface.left, room.right - surface.right), y: within(from.y + by.y, room.top - surface.top, room.bottom - surface.bottom) };
+  }
+  function move(event: PointerEvent) {
+    const next = dragged(event);
+    if (next) setDrag(next);
   }
   function drop(event: PointerEvent) {
     if (start.current?.pointer !== event.pointerId) return;
+    // The last movement may not be drawn yet.
+    const last = event.type === "pointerup" ? dragged(event) : null;
     start.current = null;
-    if (drag && shape && room && event.type === "pointerup") setPlace(placeAt(drag.x, drag.y, shape.surface, open ? RIM : 0, room, size));
+    if (last && shape && room) setPlace(placeAt(last.x, last.y, shape.surface, open ? RIM : 0, room, size));
     setDrag(null);
   }
   function click(event: MouseEvent) {
@@ -224,7 +231,7 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
       data-side={shape && !shape.leftwards ? "left" : "right"} data-half={shape && !shape.upwards ? "top" : "bottom"} data-dragging={drag ? "" : undefined}
       style={{ "--x": `${at?.x ?? 0}px`, "--y": `${at?.y ?? 0}px`, "--room": room ? `${room.right - room.left + 2 * RIM}px` : undefined,
         "--row-height": `${row.height + 2 * RIM}px`, "--line-height": `${news || line ? strip.height : 0}px`, "--menu-width": `${wide}px`, "--line-width": `${stage === "menu" ? wide : row.width + 2 * RIM}px`,
-        "--left": `${surface?.left ?? 0}px`, "--top": `${surface?.top ?? 0}px`, "--right": `${-(surface?.right ?? 0)}px`, "--bottom": `${-(surface?.bottom ?? 0)}px`,
+        "--edge-left": `${surface?.left ?? 0}px`, "--edge-top": `${surface?.top ?? 0}px`, "--edge-right": `${-(surface?.right ?? 0)}px`, "--edge-bottom": `${-(surface?.bottom ?? 0)}px`,
         "--menu-height": stage === "menu" ? `${shape?.menu}px` : undefined } as CSSProperties}
       onPointerDown={press} onPointerMove={move} onPointerUp={drop} onLostPointerCapture={drop} onClickCapture={click} onDragStart={event => event.preventDefault()}>
       <Pressable ref={toggle} className={cn(toggleClass, !open && "reader-indicator")} data-placed={placed || undefined} data-dragging={drag ? "" : undefined}
