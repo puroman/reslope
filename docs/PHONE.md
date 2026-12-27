@@ -26,7 +26,13 @@ Tap the name at the top, open **Settings** and tap **Add server**. For another a
 - **Pin** an artifact to keep it at the top: touch and hold it, then choose **Pin**. The pin is there in your browser too.
 - For two columns with smaller pictures, open **Settings** and change **Library layout**. **Appearance** below it sets light or dark.
 
-Tap an artifact to open it on the whole screen. To go back, swipe from the left edge on an iPhone, or use Android's Back. The round button brings **Back**, **Share** and **More**, and you can drag it along both sides if it is in the way. If you are not looking at the latest version, the button says so: tap **Official** or **Older** beside it to choose another one. **More** has all **Versions** too, and says who can open the artifact. A link to another site opens over the app, with a button to close it. A PDF, a Word file or a slide deck opens here too. An artifact with shared data, such as a poll or a list that you keep together, works here as in your browser: you see what others change while it is open. One with connectors can refresh its data here too. If a page has its own button for a comment, it opens the comments here, at the place that the button is about. If a page offers a file, the app shows its name and size and asks first. On an iPhone you then choose **Save to Files** or another app, on Android a folder. If a page can publish its own next version and you may edit it, that works here too. You stay on the version that you were looking at, and the button then says **Older**: tap it to choose the new one. If the server could not turn a file into pages, the app says so and offers the browser, where you can download it and may have to sign in once more. If your server or your phone's web view is too old for shared data, the artifact opens without it and says so.
+Tap an artifact to open it on the whole screen. To go back, swipe from the left edge on an iPhone, or use Android's Back. The round button opens to **Comments**, **Share** and **More**, and brings the way back at the top left. A tap on the page closes it. You can drag it along both sides if it is in the way, also while it is open. If you are not looking at the latest version, the button says so: tap **Official** or **Older** beside it to choose another one, or **Latest** in the open button. **More** has all **Versions** too, and says who can open the artifact. A link to another site opens over the app, with a button to close it. A PDF, a Word file or a slide deck opens here too. An artifact with shared data, such as a poll or a list that you keep together, works here as in your browser: you see what others change while it is open. One with connectors can refresh its data here too. If a page has its own button for a comment, it opens the comments here, at the place that the button is about. If a page offers a file, the app shows its name and size and asks first. On an iPhone you then choose **Save to Files** or another app, on Android a folder. If a page can publish its own next version and you may edit it, that works here too. You stay on the version that you were looking at, and the button then says **Older**: tap it to choose the new one. If the server could not turn a file into pages, the app says so and offers the browser, where you can download it and may have to sign in once more. If your server or your phone's web view is too old for shared data, the artifact opens without it and says so.
+
+## Write a comment
+
+Open an artifact, tap the round button and then **Comments**. Write in the field **Add a comment** at the bottom and tap the arrow. This also works if there is no comment yet. To answer somebody, tap their comment first. Type `@` to mention a person.
+
+If you may only read the comments, the app says so in the place of the field. If there is no **Comments** in the button, they are turned off for this artifact or you may not read them.
 
 ## Read without a connection
 
@@ -45,6 +51,14 @@ For all your copies, tap the name at the top and choose **Offline**. It shows th
 ## See who wrote to you
 
 The bell at the top of the library opens **Notifications**: who mentioned you and who replied in a discussion that you follow, the newest first. The list has all your servers and accounts together, and a dot marks what you have not read. Pull down to look for new ones. Swipe a row to the right to mark it as read, or choose **Mark all as read** behind the three dots. The bell has a dot while something is unread on any of your servers. If one server gives no answer, or you have to sign in to it again, a line at the top says so and the others stay in the list. Comments that you may not open any more are left out. Tap one to open its artifact with the discussion and the comment marked in it. It then counts as read, and Back returns to the list. A comment in a discussion of a separate link opens in the browser: an arrow in its row says so. The phone itself does not ring or show a banner for a new one.
+
+## Publish a file from another app
+
+Share one file from another app, for example **Files**, and choose **Reslope**. On **New artifact**, check the title, choose a folder and who can open it, and tap **Publish**. It starts as **Private** each time. If you choose others, they can open it only once it is complete and in its folder. Then the artifact opens, with a button to share its link.
+
+- **What you can send:** an HTML page, a PDF, a Word file or a PowerPoint file of up to 50 MB, or a ZIP, RAR, 7z, TAR or gzip archive of up to 1 GB. Your server can allow less. The **Files** app of an iPhone does not offer Reslope for a RAR archive.
+- **Your server** has to be on version 0.4.0 or newer.
+- **If something goes wrong,** the page says what is there now. Once the file is published, **Try again** does only the rest. Leave the app open while it sends.
 
 ## Share a link
 

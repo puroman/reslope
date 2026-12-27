@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Page } from "puppeteer-core";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
-import { openChromium, openReader, openReaderMore, readerItem, readerMenu, restingReader, revealReader } from "./chromium.mts";
+import { frameOf, openChromium, openReader, openReaderMore, readerItem, readerMenu, restingReader, revealReader } from "./chromium.mts";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const kept = "reslope:reader-indicator";
@@ -35,7 +35,7 @@ const apart = (one: DOMRectLike, other: DOMRectLike) => one.right <= other.left 
 type DOMRectLike = Awaited<ReturnType<typeof box>>;
 /** Waits until nothing moves. */
 const still = (page: Page) => page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity));
-const tell = async (page: Page, message: object) => (await (await page.waitForSelector(".fs-frame"))!.contentFrame())!.evaluate(message => window.parent.postMessage(message, "*"), message);
+const tell = async (page: Page, message: object) => (await frameOf(await page.waitForSelector(".fs-frame"))).evaluate(message => window.parent.postMessage(message, "*"), message);
 const place = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), kept);
 async function drag(page: Page, selector: string, x: number, y: number) {
   const { left, top, right, bottom } = await box(page, selector);

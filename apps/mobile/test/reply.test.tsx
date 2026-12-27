@@ -726,9 +726,11 @@ describe("a new comment", () => {
     let canCreate = false;
     await open(creating(undefined, { access: () => rights({ canCreate }) }).server);
     assert.deepEqual([field(), Boolean(row("Priya Nair"))], [null, true]);
+    assert.match(sheet(), /You can read these comments, but not write one\./);
     canCreate = true;
     await act(async () => refresh());
     await settle();
+    assert.doesNotMatch(sheet(), /but not write one/);
     await type("Half");
     canCreate = false;
     await act(async () => refresh());

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ElementHandle, HTTPRequest } from "puppeteer-core";
-import { hideReader, openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { frameOf, hideReader, openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
@@ -194,8 +194,8 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(await page.$eval("main", main => main.textContent), /Public field guide/);
     assert.doesNotMatch(await page.content(), /Team planning notes|synthetic-private-user-id/);
     const thumbnail = await page.waitForSelector('main iframe[src*="__artifact_thumb=1"]');
-    const thumbnailFrame = await thumbnail!.contentFrame();
-    await thumbnailFrame!.waitForFunction(() => document.body?.textContent.includes("Public field guide thumbnail"));
+    const thumbnailFrame = await frameOf(thumbnail);
+    await thumbnailFrame.waitForFunction(() => document.body?.textContent.includes("Public field guide thumbnail"));
 
     await page.goBack();
     await heading("All");
@@ -385,12 +385,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$eval("main h1", heading => heading.textContent), "Public field guide");
     assert.equal(await page.$eval("[data-artifact-version]", version => (version as HTMLElement).dataset.artifactVersion), "ver-current");
     assert.ok(!(await preview!.evaluate(frame => Array.from(frame.sandbox))).includes("allow-same-origin"));
-    const frame = await preview!.contentFrame();
-    await frame!.waitForSelector("#fixture-preview");
+    const frame = await frameOf(preview);
+    await frame.waitForSelector("#fixture-preview");
     assert.equal(await preview!.evaluate(frame => frame.contentDocument), null);
-    assert.equal(await frame!.$eval("#fixture-preview", paragraph => paragraph.textContent), "Current preview");
-    assert.equal(await frame!.evaluate(() => document.fullscreenEnabled), true);
-    assert.equal(new URL(frame!.url()).pathname, basePath + "/api/preview/public-a/");
+    assert.equal(await frame.$eval("#fixture-preview", paragraph => paragraph.textContent), "Current preview");
+    assert.equal(await frame.evaluate(() => document.fullscreenEnabled), true);
+    assert.equal(new URL(frame.url()).pathname, basePath + "/api/preview/public-a/");
 
     await page.goBack();
     await page.waitForSelector('[data-artifact-id="public-a"]');
@@ -406,9 +406,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.locator('.ver-row[href*="ver-prior"]').click();
     await page.waitForFunction(() => (document.querySelector("[data-artifact-version]") as HTMLElement)?.dataset.artifactVersion === "ver-prior");
     assert.equal(page.url(), api.apiUrl + "/s/public-a?version=ver-prior");
-    const earlierFrame = await (await page.waitForSelector("main iframe"))!.contentFrame();
-    await earlierFrame!.waitForSelector("#fixture-preview");
-    assert.equal(await earlierFrame!.$eval("#fixture-preview", paragraph => paragraph.textContent), "Earlier preview");
+    const earlierFrame = await frameOf(await page.waitForSelector("main iframe"));
+    await earlierFrame.waitForSelector("#fixture-preview");
+    assert.equal(await earlierFrame.$eval("#fixture-preview", paragraph => paragraph.textContent), "Earlier preview");
   });
 }
 
@@ -469,18 +469,18 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal((await page.goto(api.apiUrl + "/v/share-public?version=ver-old"))!.status(), 200);
     assert.equal(await page.$eval("main h1", heading => heading.textContent), "Public field guide");
     const preview = await page.waitForSelector("main iframe");
-    const frame = await preview!.contentFrame();
-    await frame!.waitForSelector("#fixture-preview");
-    assert.equal(await frame!.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-old");
+    const frame = await frameOf(preview);
+    await frame.waitForSelector("#fixture-preview");
+    assert.equal(await frame.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-old");
     assert.equal(await preview!.evaluate(frame => frame.contentDocument), null);
-    assert.equal(await frame!.evaluate(() => document.referrer), "");
-    assert.equal(await frame!.evaluate(() => document.fullscreenEnabled), true);
-    assert.equal(new URL(frame!.url()).searchParams.get("__artifact_share"), "share-public");
+    assert.equal(await frame.evaluate(() => document.referrer), "");
+    assert.equal(await frame.evaluate(() => document.fullscreenEnabled), true);
+    assert.equal(new URL(frame.url()).searchParams.get("__artifact_share"), "share-public");
 
     const parent = await browser.newPage();
     await parent.setContent(`<iframe src="${api.apiUrl}/v/share-public"></iframe>`);
-    const embedded = await (await parent.waitForSelector("iframe"))!.contentFrame();
-    await embedded!.waitForSelector("main [data-artifact-version]");
+    const embedded = await frameOf(await parent.waitForSelector("iframe"));
+    await embedded.waitForSelector("main [data-artifact-version]");
     await parent.close();
 
     await page.waitForFunction(() => !document.getElementById("web-state"));
@@ -509,9 +509,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(new URL(source!, page.url()).searchParams.get("__artifact_version"), "ver-share");
     await page.setJavaScriptEnabled(true);
     await page.reload();
-    const unlocked = await (await page.waitForSelector("main iframe"))!.contentFrame();
-    await unlocked!.waitForSelector("#fixture-preview");
-    assert.equal(await unlocked!.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-share");
+    const unlocked = await frameOf(await page.waitForSelector("main iframe"));
+    await unlocked.waitForSelector("#fixture-preview");
+    assert.equal(await unlocked.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-share");
     assert.equal(await page.$eval('meta[property="og:title"]', meta => meta.content), "Sample Workspace");
     assert.deepEqual(api.unlocks, [false, true].map(granted => ({
       token: "share-passcode", origin: new URL(api.apiUrl).origin, granted,
@@ -528,9 +528,9 @@ test("artifact file links open the requested page and fragment in the preview", 
   const file = "chapters/field%20notes.html";
   const response = await page.goto(api.apiUrl + "/s/public-a/" + file + "#observations");
   assert.equal(response!.status(), 200);
-  const frame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
-  await frame!.waitForFunction(() => document.querySelector(":target")?.textContent === "Field observations");
-  assert.equal(new URL(frame!.url()).pathname, basePath + "/api/preview/public-a/" + file);
+  const frame = await frameOf(await page.waitForSelector(".fs-frame"));
+  await frame.waitForFunction(() => document.querySelector(":target")?.textContent === "Field observations");
+  assert.equal(new URL(frame.url()).pathname, basePath + "/api/preview/public-a/" + file);
 
   await page.goto(api.apiUrl + "/s/public-a/assets/chart.png");
   await page.waitForSelector('.fs-frame[src*="__artifact_image=1"]');
@@ -544,9 +544,9 @@ test("opening floating controls keeps the folder preview visible and running", a
   const page = await browser.newPage();
   await page.goto(api.apiUrl + "/s/public-a");
   const frameElement = await page.waitForSelector(".fs-frame");
-  const frame = await frameElement!.contentFrame();
-  await frame!.waitForSelector("h1");
-  await frame!.evaluate(() => { window.previewState = "open report"; });
+  const frame = await frameOf(frameElement);
+  await frame.waitForSelector("h1");
+  await frame.evaluate(() => { window.previewState = "open report"; });
 
   for (const width of [1440, 390]) {
     await page.setViewport({ width, height: 844 });
@@ -557,14 +557,14 @@ test("opening floating controls keeps the folder preview visible and running", a
     assert.equal(await page.$("[data-package-directory]"), null);
     const after = await frameElement!.boundingBox();
     assert.deepEqual(after, before);
-    assert.equal(await frame!.evaluate(() => window.previewState), "open report");
+    assert.equal(await frame.evaluate(() => window.previewState), "open report");
     await hideReader(page);
   }
 
   await page.locator(".reader-indicator").click();
   await page.locator('#reader-tools [aria-label="More"]').click();
   await page.locator(`${readerMenu} :has(> [data-package-directory])`).click();
-  await frame!.waitForFunction(() => document.querySelector("h1")?.textContent === "Files");
+  await frame.waitForFunction(() => document.querySelector("h1")?.textContent === "Files");
   await page.waitForSelector("[data-package-directory]", { hidden: true });
 });
 

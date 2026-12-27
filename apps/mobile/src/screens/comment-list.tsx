@@ -72,7 +72,8 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onL
     seen.current = sent;
   };
   const footer = thread ? from && composer && isOpen && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
-    : shown && feed && fresh && (mayBegin || begins) && <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} />;
+    : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} />
+      : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),

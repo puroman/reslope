@@ -200,7 +200,7 @@ describe("publishing a file from another app", () => {
   });
 
   it("keeps the artifact private if a later step fails, says which, and leaves an access that somebody chose meanwhile", async () => {
-    for (const [lost, missing] of [["PUT me/folders", "folder"], ["GET artifacts/", "access"], ["PUT artifacts/", "access"]] as const) {
+    for (const [lost, missing] of [["PUT me/folders", "folder"], ["GET artifacts/", "unclear"], ["PUT artifacts/", "access"]] as const) {
       const team = server();
       team.instead = what => what.startsWith(lost) ? json({ error: "No" }, 403) : undefined;
       const outcome = await publish(library, shared(), { ...choices, folder: harbour, audience: "anyone" });
@@ -214,6 +214,19 @@ describe("publishing a file from another app", () => {
     team.instead = what => { if (what === "GET artifacts/new-1/main-sharing") team.artifacts[0]!.policy.audience = "tenant"; return undefined; };
     assert.deepEqual(await publish(library, shared(), { ...choices, audience: "anyone" }), { kind: "published", slug: "new-1", missing: undefined });
     assert.equal(team.artifacts[0]!.policy.audience, "tenant");
+  });
+
+  it("does not say who can open it if the server may have let them in", async () => {
+    for (const lose of [true, false]) {
+      const team = server(), put = "PUT artifacts/new-1/main-sharing";
+      if (lose) team.lose = what => what === put;
+      else team.instead = what => what === put ? json({ error: "Bad gateway" }, 502) : undefined;
+      assert.deepEqual(await publish(library, shared(), { ...choices, audience: "anyone" }), { kind: "published", slug: "new-1", missing: "unclear" });
+      assert.equal(team.artifacts[0]!.policy.audience, lose ? "anyone" : "private");
+      [team.lose, team.instead] = [undefined, undefined];
+      assert.equal(await arrange(library, "new-1", { audience: "anyone" }), undefined);
+      assert.equal(team.artifacts[0]!.policy.audience, "anyone");
+    }
   });
 
   it("goes no further once the person has left, and what is there already stays private", async () => {

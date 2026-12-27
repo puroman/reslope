@@ -80,8 +80,10 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
     }, signal);
     if (signal.aborted) return;
     if (outcome.kind === "published" && !outcome.missing) return onPublished({ library, slug: outcome.slug, title: choices.title });
+    // An earlier try can have let others in, and only a try that gets to the access again finds that out.
+    if (outcome.kind === "published" && slug && unsure && outcome.missing === "folder") outcome.missing = "unclear";
     const problem = why(outcome, unsure);
-    setStage({ problem, unsure: outcome.kind === "stopped" ? outcome.problem.kind === "unknown" : unsure, slug: outcome.kind === "published" ? outcome.slug : undefined });
+    setStage({ problem, unsure: outcome.kind === "stopped" ? outcome.problem.kind === "unknown" : outcome.kind === "published" ? outcome.missing === "unclear" : unsure, slug: outcome.kind === "published" ? outcome.slug : undefined });
     AccessibilityInfo.announceForAccessibility(problem);
   };
   const percent = busy && part !== undefined && part < 1 ? Math.floor(part * 100) : undefined;
@@ -139,6 +141,7 @@ const unusable = (current: Library | undefined, allowsHttp: boolean) => current?
 function why(outcome: Outcome, unsure?: boolean) {
   switch (outcome.kind) {
     case "published": return outcome.missing === "folder" ? t("Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.")
+      : outcome.missing === "unclear" ? t("Published, but it isn’t clear whether the access was changed. Tap “Try again” to check.")
       : t("Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.");
     // With what `src/publishing.ts` asks for.
     case "too-old": return t("This server runs an older Reslope. To publish from the phone it has to be on version 0.4.0 or newer. Until then, publish in your browser.");
