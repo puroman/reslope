@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -11,7 +11,7 @@ import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, pow
 import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
-import { createCleanUp, type Ending } from "./clean-up";
+import { createCleanUp, removeLeftFolders, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
 import { createMoves } from "./links/moves";
@@ -85,6 +85,8 @@ async function start() {
   const library: Connection = { id: here, label: hereName, baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
   const store = fileStore(join(data, "servers.json"));
   const servers = await createServers(nameOf, store, secrets, removed, parts ? { connection: library, about: t("Local library"), shown: before.here === true } : undefined);
+  // Not after a damaged list, which somebody can still repair.
+  if (existsSync(join(data, "servers.json"))) void servers.kept.list().then(list => removeLeftFolders(data, list.map(({ id }) => id)));
   const signIn = createSignIn({ connections: servers.kept, platform });
   /** What the app itself asks for an account goes through its browser session, as what its page asks does. */
   const requests = createRequests({ connections: servers.kept, network: { send: (id, url, init) => fetchIn(partition({ id }, true))(url, init) }, signIn: {
@@ -789,6 +791,8 @@ async function start() {
     stored.webRequest.onBeforeRequest((_details, done) => done({ cancel: true }));
     // A page's last request can outlive the page and its connections, and its answer could set a cookie after the clearing.
     stored.webRequest.onHeadersReceived((_details, done) => done({ cancel: true }));
+    // One that has just begun would still ask where to save it.
+    stored.on("will-download", event => event.preventDefault());
     const view = views.get(id)?.view;
     views.delete(id);
     troubles.delete(id);
