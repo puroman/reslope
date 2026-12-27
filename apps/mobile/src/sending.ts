@@ -8,7 +8,7 @@ export const uploads = keptTexts("uploads", 32, 24 * 60 * 60 * 1000);
 
 const STEP = 4 * 1024 * 1024;
 
-/** A file of the phone, or a part of one, as `packages/ui/upload/core` and `expo/fetch` take it. It is read only when it is asked for:
+/** A file of the phone, or a part of one, as `packages/ui/upload/core` and Expo's `fetch` take it. It is read only when it is asked for:
     `slice` of Expo's own file reads all of it each time, and then fails. */
 class Part {
   readonly type = "";
