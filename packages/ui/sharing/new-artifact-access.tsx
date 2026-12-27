@@ -6,6 +6,7 @@ import { PageSection } from "../page-section";
 import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
+import { onlyHere } from "./only-here";
 import { PREFERENCES, readNewArtifactPolicy, type Defaults } from "./new-artifact-policy";
 import type { AccessAudience } from "./share-model";
 import { unanswered } from "./sharing-request";
@@ -64,7 +65,7 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
     if (!options.includes(audience)) options.push(audience);
     const reach = audience === "private" ? t("Only you and administrators.")
       : audience === "public" ? t("Anyone, and the public list shows them too.") : words.hint(audience as AccessAudience);
-    const about = [reach, t(own ? "You can change it for each artifact in Share." : "Your shared library decides this. To change it, run reslope folders share all."),
+    const about = onlyHere() ? t("Only on this computer. Nobody else can open them.") : [reach, t(own ? "You can change it for each artifact in Share." : "Your shared library decides this. To change it, run reslope folders share all."),
       sharedFolder && t("A shared folder decides for what goes into it.")].filter(Boolean).join(" ");
     return <>
       <SettingsItem title={several ? t("Who can open them in {workspace}", { workspace: workspace.name }) : t("Who can open them")} description={about}>
