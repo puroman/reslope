@@ -7,9 +7,4 @@
   .fs-stage-wrap { position: absolute; inset: 0; display: flex; justify-content: center; }
   .fs-stage { position: relative; width: 100%; height: 100%; background: var(--reader-canvas); }
   .fs-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--reader-canvas); }
-
-  .viewer-brand-logo { display: inline-flex; align-items: center; flex: none; overflow: hidden; }
-  @media (max-width: 720px) {
-    .brand > .viewer-brand-logo { width: 28px; justify-content: center; }
-  }
 }

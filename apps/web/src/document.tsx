@@ -27,7 +27,7 @@ function safeJson(value: unknown): string {
 const subscribeToHydration = () => () => {};
 
 export function Document({ data, children }: { data: ShellPage; children: ReactNode }) {
-  const cover = data.page === "artifact" || (data.page === "share" && data.share.kind === "read");
+  const reader = data.page === "artifact" || (data.page === "notification-target" && Boolean(data.target)) || (data.page === "share" && data.share.kind === "read");
   const state = useContext(DocumentContext);
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   if (!state) throw new Error("Missing document state");
@@ -64,7 +64,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const publicCard = data.page === "artifact" && data.artifact.publicCard
     ? { title: data.artifact.title, ...data.artifact.publicCard }
     : publicShare ? { title: publicShare.title, description: publicShare.description, imageKey: publicShare.cardImageKey } : null;
-  const protectedAddress = data.page === "artifact" || data.page === "main-passcode" || data.page === "forbidden" ||
+  const protectedAddress = data.page === "artifact" || data.page === "notification-target" || data.page === "main-passcode" || data.page === "forbidden" ||
     data.page === "gone" || data.page === "not-found" || data.page === "reader-denied" || data.page === "reader-version-missing" || Boolean(share);
   const socialTitle = publicCard?.title ?? (protectedAddress ? name : title);
   const socialDescription = publicCard ? publicCard.description : protectedAddress
@@ -81,12 +81,12 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
     <html lang={data.locale} suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
-        <meta name="viewport" content={`width=device-width, initial-scale=1${cover ? ", viewport-fit=cover" : ""}`} />
+        <meta name="viewport" content={`width=device-width, initial-scale=1${reader ? ", viewport-fit=cover" : ""}`} />
         <meta name="theme-color" content={INITIAL_THEME_COLOR} suppressHydrationWarning />
         {robots && <meta name="robots" content={robots} />}
         {(data.page === "authorize" || data.page === "activate" || share?.kind === "passcode") && <meta name="referrer" content="same-origin" />}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        {(data.page === "artifact" || (data.page === "notification-target" && data.target) || share?.kind === "read") && <script dangerouslySetInnerHTML={{ __html: previewLoadTrackerScript }} />}
+        {reader && <script dangerouslySetInnerHTML={{ __html: previewLoadTrackerScript }} />}
         <title>{title}</title>
         {/* For an agent that reads the source. People see only what the page says. */}
         {data.errorStatus && <meta name={AGENT_HELP_HEADER.toLowerCase()} content={agentRecovery(state.publicBase, data.errorStatus)} />}

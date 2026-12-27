@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import type { Page } from "puppeteer-core";
+import type { HTTPRequest, Page } from "puppeteer-core";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -623,6 +623,59 @@ test("the line stays until the artifact is there, and the dark theme waits for i
     api.changePreview(() => ({ body }));
     await open("/s/q3", "owner");
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".fs-frame")!).backgroundColor === "rgb(255, 255, 255)");
+  }
+});
+
+test("a notification opens the usual reader with its comment, on the version it was written on", { timeout: 60_000 }, async t => {
+  const { api, page, open } = await start(t);
+  const conversation = ".comment-conversation [data-message-id=pricing-message]";
+  const names = () => page.$$eval("#reader-tools button", buttons => buttons.map(button => button.ariaLabel ?? button.title).filter(name => /^(More|Share)/.test(name)));
+  const source = () => page.$eval(".fs-frame", frame => new URL((frame as HTMLElement).dataset.previewSrc!, location.href).search);
+  for (const width of [1280, 390]) {
+    await page.setViewport({ width, height: 800 });
+    await open("/notifications/reply?message=pricing-message&notification=reply", "owner");
+    await page.waitForSelector(conversation, { visible: true });
+    assert.equal(await page.$(".reader-header"), null, "the reader has no header of its own here");
+    // The artifact learns nothing about the notification.
+    const address = new URLSearchParams(await source());
+    assert.equal(address.get("__artifact_version"), "ver-prior");
+    assert.equal(address.has("message") || address.has("notification"), false);
+    assert.equal(await page.$eval(".reader-indicator", button => button.ariaLabel!.startsWith("Older version")), true);
+  }
+  assert.ok(api.requests.some(({ method, path }) => method === "POST" && path === "/api/v1/notifications"), "it counts as read");
+  await page.setViewport({ width: 1280, height: 800 });
+  await revealReader(page);
+  assert.deepEqual((await names()).map(name => name.split(".")[0]), ["More", "Share"]);
+
+  // Whoever has only the discussion, by a link, gets the discussion and nothing that would be refused.
+  await open("/notifications/by-link", "commenter");
+  await page.waitForSelector(conversation, { visible: true });
+  assert.equal(new URLSearchParams(await source()).get("__artifact_version"), "ver-linked");
+  await revealReader(page);
+  assert.deepEqual(await names(), []);
+
+  const refused = async () => {
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "You cannot open this discussion");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.title(), /pricing/i);
+  };
+  // The server made the page for one person, and by now another one is signed in to this browser.
+  await page.setRequestInterception(true);
+  const other = (request: HTTPRequest) => void (new URL(request.url()).pathname === "/api/v1/auth/me"
+    ? request.respond({ contentType: "application/json", body: JSON.stringify({ oidcEnabled: true, isAdmin: false, user: { id: "somebody-else", displayName: "Other", email: null } }) }) : request.continue());
+  page.on("request", other);
+  await page.goto(api.apiUrl + "/notifications/reply");
+  await refused();
+  page.off("request", other);
+  await page.setRequestInterception(false);
+
+  // Gone, or never this person's: the same words, and nothing about the artifact.
+  api.takeNotifications();
+  for (const account of ["owner", undefined]) {
+    await page.browser().deleteCookie(...await page.browser().cookies());
+    if (account) await page.browser().setCookie({ name: "reslope_session", value: account, domain: "127.0.0.1" });
+    await page.goto(api.apiUrl + "/notifications/reply");
+    await refused();
   }
 });
 
