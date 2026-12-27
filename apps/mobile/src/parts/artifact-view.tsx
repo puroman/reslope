@@ -1,6 +1,6 @@
 import { readAddress } from "@reslope/connections/check";
 import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
-import { getRandomValues } from "expo-crypto";
+import { getRandomValues, randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
@@ -189,7 +189,7 @@ function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped
       inject(marking());
       close();
     };
-    const { close: end } = asked.current = askPage(ask, { post, tapped: () => just(), mark: place => inject(marking(place)), answer(said) { stop(); answer(said); } });
+    const { close: end } = asked.current = askPage(ask, { newId: randomUUID, post, tapped: () => just(), mark: place => inject(marking(place)), answer(said) { stop(); answer(said); } });
     return stop;
   }, [ask]);
   return (said: unknown) => asked.current?.hear(said);

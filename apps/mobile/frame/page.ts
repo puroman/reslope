@@ -5,6 +5,7 @@ import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, FRAME_MESSAGES } from "@
 import { downloadLimits } from "@reslope/contracts/artifact-data-runtime";
 import { platformDestination } from "@reslope/contracts/preview-navigation";
 import type { FromPage, ToPage } from "../src/artifact-bridge";
+import { longestWord } from "../src/comment-words";
 
 // The app's own page around an artifact that uses shared data. It runs under the server's address, with the artifact in a
 // frame that can reach nothing of it. `bun run frame` builds it into `src/artifact-page.ts`.
@@ -166,7 +167,8 @@ window.addEventListener("message", ({ source, data }) => {
     if (silent) frame.dispatchEvent(new Event("load"));
     post({ type: "artifact:platform-navigation-enabled" });
   } else if (data.protocol === "artifact-comments") {
-    if (asks) tell({ op: "comments", said: [data] });
+    // The artifact can post anything.
+    if (asks && JSON.stringify(data).length <= longestWord) tell({ op: "comments", said: [data] });
   } else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
   else if (data.type === "artifact:platform-navigation") {
     // A page of the server, seen from where that is mounted.

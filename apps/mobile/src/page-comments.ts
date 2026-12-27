@@ -1,7 +1,7 @@
-import { COMMENT_LIMITS, type CommentAnchor, type PreviewCommentCommand, type PreviewPlace } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, PreviewCommentCommand, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { createPreview } from "@reslope/ui/comments/core/preview";
-import { randomUUID } from "expo-crypto";
+import { longestWord } from "./comment-words";
 
 /** The app asks the page of an artifact to let the person choose a place. `covered`: so much of it lies under the controls and the comments then. */
 export interface PageQuestion { covered?: { top: number; bottom: number } }
@@ -11,8 +11,6 @@ export type PageAnswer = { place: CommentAnchor } | { ended: "by the page" | "si
 const clock = { now: () => Date.now(), after(time: number, run: () => void) { const timer = setTimeout(run, time); return () => clearTimeout(timer); } };
 /** All that counts of what the script says. */
 const words = ["ready", "selected", "cancelled", "places"];
-/** More than a place can have, also if each of its characters is written with six. */
-const longest = 6 * (COMMENT_LIMITS.quote + COMMENT_LIMITS.selector + 2048) + 1024;
 /** How long the page has to lie still before the mark is drawn, how long the person sees it before the comments open, and how long both may take. */
 const still = 150, sight = 300, soon = 1500;
 /** How many messages come at once, and how often the app looks for them. */
@@ -24,8 +22,8 @@ const scope = { siteId: "this", versionId: "this", entry: { kind: "main" } } as 
  * Asks the server's script for comments, which is in every page of an artifact, one question. The page can imitate all that this script says. So a place
  * counts only while the person chooses one and has just tapped, and nothing is heard before the question and after `close`. There is one answer.
  */
-export function askPage(question: PageQuestion, { post, tapped, mark, answer }: { post: (command: PreviewCommentCommand) => void; tapped: () => boolean; /** Draws where the place is, or nothing any more. */ mark: (place?: PreviewPlace) => void; answer: (said: PageAnswer) => void }) {
-  const preview = createPreview(clock, randomUUID);
+export function askPage(question: PageQuestion, { newId, post, tapped, mark, answer }: { newId: () => string; post: (command: PreviewCommentCommand) => void; tapped: () => boolean; /** Draws where the place is, or nothing any more. */ mark: (place?: PreviewPlace) => void; answer: (said: PageAnswer) => void }) {
+  const preview = createPreview(clock, newId);
   let asked = false, over = false, chosen: CommentAnchor | undefined, stopWaiting = () => {}, stopLooking = () => {};
   function end(said: PageAnswer) {
     if (over) return;
@@ -47,7 +45,7 @@ export function askPage(question: PageQuestion, { post, tapped, mark, answer }: 
     if (canonicalPreviewPath(selected.filePath, true) === selected.filePath && tapped()) chosen = selected;
     preview.select();
     if (!chosen) return;
-    preview.locate({ threadId: randomUUID(), anchor: chosen });
+    preview.locate({ threadId: newId(), anchor: chosen });
     stopWaiting = clock.after(soon, () => end({ place: selected }));
   });
   // It says so again with each step while it scrolls. The app hears that too late to draw a mark that keeps up.
@@ -70,7 +68,7 @@ export function askPage(question: PageQuestion, { post, tapped, mark, answer }: 
     /** What the page said, as the values of its text. Anything but a list means that the page asked is gone. */
     hear(said: unknown) {
       if (!Array.isArray(said)) return end({ ended: "by the page" });
-      for (const each of said.slice(0, most)) if (words.includes(each?.event?.type) && JSON.stringify(each).length <= longest) preview.receive(each);
+      for (const each of said.slice(0, most)) if (words.includes(each?.event?.type) && JSON.stringify(each).length <= longestWord) preview.receive(each);
     },
     close() {
       over = true;
@@ -110,7 +108,7 @@ export function marking(place?: PreviewPlace) {
 
 /** What `fetch` came to. Android gives a text as it is written in a script. */
 export function readPage(text: string): unknown {
-  if (text.length > most * longest) return [];
+  if (text.length > most * longestWord) return [];
   try {
     const said: unknown = JSON.parse(text);
     return typeof said === "string" ? JSON.parse(said) : said;

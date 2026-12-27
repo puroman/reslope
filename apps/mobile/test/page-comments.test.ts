@@ -5,7 +5,7 @@ import { askPage, marking, readPage, wayToPage, type PageAnswer, type PageQuesti
 import { at, heading } from "./page-script.ts";
 
 let posted: PreviewCommentCommand[], answers: PageAnswer[], marks: (PreviewPlace | undefined)[], tapped: boolean, asked: ReturnType<typeof askPage>;
-const ask = (question: PageQuestion) => { asked = askPage(question, { post: command => { posted.push(command); }, tapped: () => tapped, mark: place => { marks.push(place); }, answer: said => { answers.push(said); } }); };
+const ask = (question: PageQuestion) => { asked = askPage(question, { newId: () => crypto.randomUUID(), post: command => { posted.push(command); }, tapped: () => tapped, mark: place => { marks.push(place); }, answer: said => { answers.push(said); } }); };
 const say = (event: object, change: object = {}) => { const { channelId, scope } = posted.at(-1)!; asked.hear([{ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event, ...change }]); };
 /** Each time that words can be selected is said too, which is never here. */
 const did = () => posted.map(({ command }) => command.type).filter(type => type !== "text-selection"), ready: PreviewCommentEvent["event"] = { type: "ready", filePath: "index.html" };
