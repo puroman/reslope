@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -9,6 +10,7 @@ import { build } from "../build.mjs";
 import { openApp, type App } from "../parts/open-app.mts";
 import { pretend } from "./local-programs.mts";
 import { startReslope } from "./reslope.mts";
+import { answerApi, listen, pathOf, sendJson } from "./server.mts";
 
 type Server = Awaited<ReturnType<typeof startReslope>>;
 /** A server with its owner, who also works there without the app, and the place of its view. */
@@ -428,4 +430,17 @@ it("opens a link that comes while the app says that the person is signed in", as
   await says("Signed in to");
   await app.ask("link", linkTo(second));
   await until(async () => await app.ask<string>("address", await front()) === second, "The second link does not open");
+});
+
+// Last, because the other tests count the views.
+it("opens the server of a second start in the app that runs", async () => {
+  await go(north, "/");
+  const more = createServer((request, response) => sendJson(response, answerApi("More", ["guide"], pathOf(request)))), address = await listen(more);
+  try {
+    const second = openApp(profile, join(profile, "parts"), "--server=" + address), late = setTimeout(() => second.kill("SIGKILL"), 20_000);
+    assert.deepEqual(await second.gone, [0, null]);
+    clearTimeout(late);
+    await until(async () => ![acme.view, north.view].includes(await front()) && (await app.ask<string>("address", await front())).startsWith(address), "The server of the second start is not there");
+    await app.ask("run", 0, `reslope.state().then(({ servers }) => reslope.remove(servers.find(server => server.current).id))`);
+  } finally { more.closeAllConnections(); more.close(); }
 });
