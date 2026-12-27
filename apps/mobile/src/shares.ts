@@ -57,25 +57,27 @@ const apple = () => requireOptionalNativeModule<{ getSharedPayloads(): { value: 
 /** `modules/shared-file` says which files another app can hand over at all. */
 async function fromAndroid(): Promise<Found | Refusal | undefined> {
   const found = await android()?.take();
-  if (!found) return;
+  if (!found || found.number < newest) return;
+  newest = found.number;
   if (found.several) return "several";
   if (!found.readable) return "unreadable";
-  return { name: found.name ?? "", type: found.type ?? "", size: found.size ?? undefined, copy: (to, limit) => android()!.copy(to.uri, limit) };
+  return { name: found.name ?? "", type: found.type ?? "", size: found.size ?? undefined, copy: (to, limit) => android()!.copy(found.address!, to.uri, limit) };
 }
+/** The number of the last share on Android. The app of an older one can be so slow to answer that it comes after a newer one. */
+let newest = 0;
 const android = () => requireOptionalNativeModule<{
-  take(): Promise<{ several: boolean; readable?: boolean; name?: string | null; type?: string | null; size?: number | null } | null>;
-  copy(to: string, limit: number): Promise<number>;
-  stop(): void;
+  take(): Promise<{ number: number; several: boolean; readable?: boolean; address?: string; name?: string | null; type?: string | null; size?: number | null } | null>;
+  /** Ends once `to` is deleted. */
+  copy(from: string, to: string, limit: number): Promise<number>;
 }>("SharedFile");
 
 const shares = new Directory(Paths.cache, "shares");
 /** The share that counts. One that was dropped can still be on its way. */
 let current = 0;
 
-/** After it was sent, when the person cancels, and at the start: the app can have ended in between. */
+/** After it was sent, when the person cancels, and at the start: the app can have ended in between. Without its file, Android's reading ends too. */
 export function dropShares() {
   current++;
-  if (Platform.OS === "android") android()?.stop();
   try { if (shares.exists) shares.delete(); } catch { /* The next time does it. */ }
 }
 
