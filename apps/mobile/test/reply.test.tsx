@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { COMMENT_LIMITS, type CommentMessage } from "@reslope/contracts/discussions/contracts";
+import { COMMENT_LIMITS, type CommentMessage, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
@@ -194,10 +194,10 @@ describe("a reply", () => {
     await press(() => button("Back to comments"));
     assert.deepEqual(server.drafts("alex", "report").read().map(({ kind, body }) => `${kind} ${body}`), ["edit Yes, on Friday", "reply Other"]);
     await press(() => row("Priya Nair"));
-    assert.equal(field()!.value, "Yes, on Friday");
-    await press(() => button("Send"));
+    assert.deepEqual([field()!.value, field()!.getAttribute("aria-label")], ["Yes, on Friday", "Edit comment"]);
+    await press(() => button("Save"));
     assert.deepEqual(sent.map(({ kind }) => kind), ["reply", "reply", "edit", "edit"]);
-    assert.match(sheet(), /\(you\)Just nowYes, on Friday$/);
+    assert.match(sheet(), /\(you\)Just now.*Yes, on Friday/);
   });
 
   it("asks which wording stays if the one on the server was changed meanwhile", async () => {
@@ -217,10 +217,10 @@ describe("a reply", () => {
       await press(() => button("Send"));
       await type("Yes, on Friday");
       await press(() => button("Send"));
-      assert.match(sheet(), /This reply was changed somewhere else\./);
-      assert.equal(canSend(), false);
-      await press(() => button(mine ? "Send mine" : "Keep the other"));
-      assert.doesNotMatch(sheet(), /somewhere else|Not sent/);
+      assert.match(sheet(), /Latest saved comment:.*Changed elsewhere/);
+      assert.equal(button("Save")!.getAttribute("aria-disabled"), "true");
+      await press(() => button(mine ? "Save mine" : "Keep the other"));
+      assert.doesNotMatch(sheet(), /Latest saved|Could not/);
       assert.equal(field()!.value, "");
       const { content } = (await sample.thread("split")).messages.items.at(-1)!;
       assert.equal(content.state === "visible" && content.body, mine ? "Yes, on Friday" : "Changed elsewhere");
@@ -433,7 +433,7 @@ describe("a reply", () => {
     assert.deepEqual(sample.drafts("alex", "report").read(), []);
   });
 
-  it("is a reply of its own after a new wording of the last one was erased", async () => {
+  it("is a reply of its own after a new wording of the last one was given up", async () => {
     let step = 0;
     const { server, sent, sample } = answering(async (all, target, text, id) => {
       step++;
@@ -449,8 +449,10 @@ describe("a reply", () => {
     await press(() => button("Send"));
     await type("First, on Friday");
     await press(() => button("Send"));
-    await type("");
-    assert.doesNotMatch(sheet(), /Not sent/);
+    // It says that it changes the first one. The cross leaves that.
+    assert.equal(field()!.getAttribute("aria-label"), "Edit comment");
+    await press(() => button("Cancel"));
+    assert.doesNotMatch(sheet(), /Not sent|Could not|No answer/);
     await type("Second");
     await press(() => button("Send"));
     assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["reply First", "reply First", "edit First, on Friday", "reply Second"]);
@@ -1497,5 +1499,167 @@ describe("a new comment", () => {
       await open(creating(undefined, { access: () => rights({ canRead: false }) }).server);
       assert.equal(await asks(chart), false);
     });
+  });
+});
+
+describe("a comment that is there", () => {
+  const menus = () => [...document.querySelectorAll("nav")].filter(each => /^(Edit)?(Delete)?$/.test(each.textContent!));
+  const question = () => document.querySelector("[role=alertdialog]"), answer = (name: string) => press(() => [...question()!.querySelectorAll("button")].find(each => each.textContent === name)!);
+  const label = () => field()?.getAttribute("aria-label"), canSave = () => button("Save")!.getAttribute("aria-disabled") !== "true";
+  const mine = "Yes. I will put both numbers in this line.";
+  const split = async (server: CommentServer) => { await open(server); await press(() => row("Priya Nair")); };
+  /** A server that notes what it is asked to delete. */
+  function deleting(remove: (sample: CommentServer, ...given: Parameters<CommentServer["remove"]>) => Promise<unknown>, change: Partial<CommentServer> = {}) {
+    const sample = sampleComments(), asked: string[] = [];
+    return { sample, asked, server: { ...sample, ...change, remove(...given) { asked.push(`${given[1].id} ${given[1].revision}`); return remove(sample, ...given); } } as CommentServer };
+  }
+
+  it("has the menu only with what the server lets this person do", async () => {
+    await split(sampleComments());
+    assert.deepEqual(menus().map(each => each.textContent), ["EditDelete"]);
+    await leave();
+    // A moderator, and somebody who may do nothing any more.
+    for (const [grants, names] of [[{ canEdit: false, canDelete: true }, ["Delete", "Delete", "Delete"]], [{ canEdit: false, canDelete: false }, []]] as const) {
+      const sample = sampleComments(), granted = <T extends { messages: { items: { id: string }[] }; permissions: { messages: object } }>(each: T) => ({ ...each, permissions: { ...each.permissions, messages: Object.fromEntries(each.messages.items.map(({ id }) => [id, grants])) } });
+      await split({ ...sample, thread: async id => granted(await sample.thread(id)), async list(...given) { const page = await sample.list(...given); return { ...page, items: page.items.map(granted) }; } });
+      assert.deepEqual(menus().map(each => each.textContent), names);
+      await leave();
+    }
+  });
+
+  it("is changed in the field, and what was begun as a reply waits for that", async () => {
+    const { server, sent } = answering((sample, ...given) => sample.send(...given));
+    await split(server);
+    await type("Half a reply");
+    await press(() => button("Edit"));
+    assert.deepEqual([label(), field()!.value, canSave()], ["Edit comment", mine, true]);
+    assert.equal(document.querySelectorAll("[role=dialog] [aria-selected=true]").length, 1);
+    await type("Yes, both numbers.");
+    await press(() => button("Save"));
+    assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["edit Yes, both numbers."]);
+    assert.match(sheet(), /\(you\)1h · editedYes, both numbers\./);
+    assert.deepEqual([label(), field()!.value], ["Reply", "Half a reply"]);
+    assert.equal(document.querySelectorAll("[role=dialog] [aria-selected=true]").length, 0);
+  });
+
+  it("stays as it was after the cross, and nothing goes out without a change", async () => {
+    const { server, sent } = answering((sample, ...given) => sample.send(...given));
+    await split(server);
+    for (const [text, name] of [["Something else", "Cancel"], [`${mine} `, "Save"]] as const) {
+      await press(() => button("Edit"));
+      // The field can be emptied on the way to another wording.
+      await type("");
+      assert.deepEqual([label(), canSave()], ["Edit comment", false]);
+      await type(text);
+      await press(() => button(name));
+      assert.deepEqual([label(), field()!.value, sent], ["Reply", "", []]);
+      assert.ok(sheet().includes(mine));
+      assert.deepEqual(server.drafts("alex", "report").read(), []);
+    }
+  });
+
+  it("keeps the change that was not saved, also after the artifact was left", async () => {
+    for (const [cause, words] of [[new Error("No answer"), "No answer from the server. The change may have been saved."], [refusal(500), "Could not save the change."]] as const) {
+      let fails = true;
+      const { server } = answering((sample, ...given) => { if (fails) throw cause; return sample.send(...given); });
+      await split(server);
+      await press(() => button("Edit"));
+      await type("Yes, both numbers.");
+      await press(() => button("Save"));
+      assert.ok(sheet().includes(words), sheet());
+      await leave();
+      await split(server);
+      assert.deepEqual([label(), field()!.value], ["Edit comment", "Yes, both numbers."]);
+      fails = false;
+      await press(() => button("Save"));
+      assert.match(sheet(), /editedYes, both numbers\./);
+      assert.deepEqual([label(), field()!.value], ["Reply", ""]);
+      await leave();
+    }
+  });
+
+  it("can only be copied from the field once it was deleted meanwhile, or may not be changed any more", async () => {
+    for (const [change, words] of [
+      [(row: CommentThreadDetail) => { row.messages.items[1]!.content = { state: "deleted", deletedAt: 1, deletedBy: "priya" }; }, "This comment was deleted."],
+      [(row: CommentThreadDetail) => { row.permissions.messages[row.messages.items[1]!.id] = { canEdit: false, canDelete: false }; }, "You can’t change this comment any more."],
+    ] as const) {
+      const sample = sampleComments();
+      let isChanged = false;
+      const changed = (each: CommentThreadDetail) => { const copy = structuredClone(each); if (isChanged && copy.thread.id === "split") change(copy); return copy; };
+      const { server } = answering(async () => { isChanged = true; throw refusal(403); }, { thread: async id => changed(await sample.thread(id)), async list(...given) { const page = await sample.list(...given); return { ...page, items: page.items.map(changed) }; } });
+      await split(server);
+      await press(() => button("Edit"));
+      await type("Yes, both numbers.");
+      await press(() => button("Save"));
+      assert.ok(sheet().includes(words), sheet());
+      assert.deepEqual([field()!.value, canSave()], ["Yes, both numbers.", false]);
+      await press(() => button("Cancel"));
+      assert.deepEqual([label(), field()!.value], ["Reply", ""]);
+      await leave();
+    }
+  });
+
+  it("is deleted only after the question, which says what stays", async () => {
+    const { server, asked } = deleting((sample, ...given) => sample.remove(...given));
+    await split(server);
+    await press(() => button("Edit"));
+    await press(() => button("Delete"));
+    assert.match(question()!.textContent!, /^Delete this comment\?You can’t undo this\./);
+    await answer("Cancel");
+    assert.deepEqual([question(), asked], [null, []]);
+    await press(() => button("Delete"));
+    await answer("Delete");
+    assert.deepEqual(asked, ["split-1 1"]);
+    assert.match(sheet(), /\(you\)1hThis comment was deleted\./);
+    assert.ok(!sheet().includes(mine));
+    assert.deepEqual([menus(), label(), announced.at(-1)], [[], "Reply", "This comment was deleted."]);
+  });
+
+  it("says that the replies stay only if there are some", async () => {
+    for (const [replies, words] of [[false, /undo this/], [true, /The replies stay\./]] as const) {
+      const sample = sampleComments();
+      await open(sample);
+      await type("Ship it");
+      await press(() => button("Send"));
+      await press(() => row("Alex Morgan"));
+      if (replies) { await type("Now"); await press(() => button("Send")); }
+      await press(() => button("Delete"));
+      assert.match(question()!.textContent!, words);
+      await answer("Cancel");
+      await leave();
+    }
+  });
+
+  it("is gone also if the answer to that was lost, or somebody was faster", async () => {
+    for (const status of [403, 404, 409]) {
+      const { server } = deleting(async (sample, ...given) => { await sample.remove(...given); throw refusal(status); });
+      await split(server);
+      await press(() => button("Delete"));
+      await answer("Delete");
+      assert.match(sheet(), /This comment was deleted\./);
+      assert.doesNotMatch(sheet(), /any more|gone|Try again|Somebody/);
+      await leave();
+    }
+  });
+
+  it("stays with a word about why it was not deleted, and can be deleted again", async () => {
+    for (const [cause, words] of [[new Error("No answer"), "No answer from the server. Try again."], [refusal(500), "The server had a problem."], [refusal(409), "Somebody changed this comment. Try again."], [refusal(403), "You can’t do that any more."]] as const) {
+      let fails = true;
+      const { server, asked } = deleting(async (sample, ...given) => { if (fails) throw cause; return sample.remove(...given); });
+      await split(server);
+      await press(() => button("Delete"));
+      await answer("Delete");
+      assert.ok(sheet().includes(words), sheet());
+      assert.ok(sheet().includes(mine));
+      fails = false;
+      const again = button("Try again");
+      assert.equal(Boolean(again), !("status" in cause) || cause.status === 500);
+      if (again) {
+        await press(() => again);
+        assert.equal(asked.length, 2);
+        assert.match(sheet(), /This comment was deleted\./);
+      }
+      await leave();
+    }
   });
 });

@@ -17,6 +17,7 @@ export const icons = {
   comments: Icon.select({ ios: "bubble", android: import("@expo/material-symbols/chat_bubble.xml") }),
   delete: Icon.select({ ios: "trash", android: import("@expo/material-symbols/delete.xml") }),
   document: Icon.select({ ios: "doc.text", android: import("@expo/material-symbols/description.xml") }),
+  edit: Icon.select({ ios: "pencil", android: import("@expo/material-symbols/edit.xml") }),
   empty: Icon.select({ ios: "shippingbox", android: import("@expo/material-symbols/package_2.xml") }),
   external: Icon.select({ ios: "arrow.up.right.square", android: import("@expo/material-symbols/open_in_new.xml") }),
   filter: Icon.select({ ios: "line.3.horizontal.decrease", android: import("@expo/material-symbols/filter_list.xml") }),
