@@ -60,6 +60,14 @@ function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
   return <Link to={href} state={state} {...props} />;
 }
 
+/** While the surface still grows, a press can hit the place where an entry of the menu is about to be. That is no press beside the menu. */
+function comingAt(event: Event) {
+  const { clientX: x, clientY: y } = "changedTouches" in event ? (event as TouchEvent).changedTouches[0] : event as PointerEvent;
+  const holds = (element: Element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return x > left && x < right && y > top && y < bottom; };
+  const menu = document.querySelector<HTMLElement>(".reader-menu");
+  return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
+}
+
 type Surface = "menu" | "versions" | "rename" | "download" | "delete";
 
 export function ArtifactPage(props: ArtifactPageProps) {
@@ -407,6 +415,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
             if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
             const outside = reason === "outside-press";
             if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back")) return;
+            if (outside && comingAt(event)) {
+              window.addEventListener("click", click => { if (!(click.target as Element).closest(".reader-menu")) comingAt(click)?.click(); }, { once: true });
+              return;
+            }
             show("menu")(next);
             if (outside) rest();
           }}
