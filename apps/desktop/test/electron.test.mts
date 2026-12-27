@@ -1417,6 +1417,12 @@ it("keeps every choice and button in reach in a small window", async () => {
   assert.deepEqual(await outOfReach(".dialog footer .btn"), []);
   await ask("key", 0, "Escape", []);
 
+  // A short button leaves its room to the one that says which of two servers it is.
+  await ask("sendState", { ...before, servers, move: { ...move, at: "choose", places: ["test", "org"].map(end => ({ id: end, server: "Studio · studio.example." + end, account: "alex@example.test", signedIn: true })), press: { move: "new" } } });
+  await eventually(() => shows(".dialog footer .primary"), "Send to Studio · studio.example.test");
+  assert.equal(await ask("run", 0, `(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(document.querySelector(".dialog footer .primary"))`), true);
+  await ask("key", 0, "Escape", []);
+
   // A notice lies on no button.
   await ask("sendState", { ...before, signingIn: { name: "Studio", address: "studio.example.test", step: "waiting", isNew: true } });
   await ask("show", "sign-in");
