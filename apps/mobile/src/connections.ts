@@ -30,10 +30,10 @@ export const connections = createConnections({
 /** Removes the secrets and the kept copies that no connection names, if the whole list can be read. They are left if the app ends while it saves a sign-in, because the list comes last. */
 export async function dropUnnamedSecrets() {
   try {
-    // Not `connections.list`: that leaves out what it cannot read. No file is no empty list either: the phone says the same of one that it may not read.
-    const { version, connections: all }: { version: number; connections: { id: string }[] } = JSON.parse(file.read() ?? "null");
-    if (version !== 1 || !all.every(({ id }) => typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id))) return;
-    const ids = all.map(({ id }) => id);
+    const ids = (await connections.list()).map(({ id }) => id), current = await connections.current();
+    // These leave out what they cannot read, so the file has to say the same. No file is no empty list either: the phone says the same of one that it may not read.
+    const { version, connections: all, currentId }: { version: number; connections: { id: string }[]; currentId: string | null } = JSON.parse(file.read() ?? "null");
+    if (version !== 1 || currentId !== (current?.id ?? null) || all.length !== ids.length || all.some(({ id }, index) => id !== ids[index])) return;
     // At once: an account that comes later is not in this list.
     try { keepCopiesOf(ids); } finally { await keepSecretsOf(ids); }
   } catch { /* Such a list says nothing about anybody. The next start tries again. */ }

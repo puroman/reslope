@@ -203,10 +203,11 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 
 [`keepOffline`](src/copying.ts) keeps one version of an artifact on the phone, whole or not at all. No screen uses it yet. Documents cannot be kept.
 
-- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package.
-- **On the disk** each copy is a folder of its own, `copies/<account>/<copy>`, through [`src/copies.ts`](src/copies.ts). It is made elsewhere and moved there in one step. To delete it, the app first moves it out and then deletes it. The next start clears what is left of both. All copies together have at most 1 GB.
+- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package. Each artifact has one save at a time.
+- **On the disk** each copy is a folder of its own, `copies/<account>/<copy>`, through [`src/copies.ts`](src/copies.ts). It is made elsewhere and moved there in one step. To delete it, the app first moves it out and then deletes it. The next start clears what is left of both. All copies together have at most 1 GB, and 200 MB of the phone stay free.
 - **Whose it is.** A copy names the person by the server's id. If somebody else signs in to that library, the copies of the earlier person go before anything is shown.
-- **What deletes copies.** Signing out, before the server is asked. A sign-in that the server refuses to renew (`invalid_grant`), also if nobody waits for that answer any more. An artifact that the person may not open any more, for which the app asks at most once an hour. An account that is not in the list, if the whole list can be read. Anything less certain deletes nothing.
+- **What deletes copies.** Signing out, before the server is asked. A sign-in that the server refuses to renew (`invalid_grant`), also if nobody waits for that answer any more. An artifact that the person may not open any more: the app asks when it comes to the front, and after a yes not again for an hour. An account that is not in the list, if every row of the list is valid. Anything less certain deletes nothing.
+- **If a copy cannot be deleted**, no record is kept of that. The app asks the server about it again the next time, and after an ended sign-in only the same person can get back in to see it.
 
 ## An artifact with shared data
 

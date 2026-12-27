@@ -324,8 +324,13 @@ it("renews once when the server refuses the access token, and never asks for per
 
 it("is signed out when the person disconnected the app, or approved it without a session", async () => {
   const { server, app, ada, connection } = await one();
-  server.fault = on("/api/v1/auth/app-session", refusing(403));
+  server.fault = on("/api/v1/auth/app-session", refusing(403, { error: "Missing permission", code: "insufficient_scope", scope: "session" }));
   expect(await app.open(connection.id)).toEqual(signedOut);
+  // A firewall says nothing about the sign-in.
+  for (const blocked of [new Response("<h1>Blocked</h1>", { status: 403 }), refusing(403, { error: "Blocked" })]) {
+    server.fault = on("/api/v1/auth/app-session", blocked);
+    expect(await app.open(connection.id)).toEqual({ ok: false, reason: "offline" });
+  }
   expect(renewals()).toEqual([]);
   server.fault = undefined;
   const [{ id }] = await approvals(ada);
