@@ -12,8 +12,8 @@ export interface RoundProps {
   page?: PageBehind;
   /** A screen reader goes to it when it appears. */
   focus?: boolean;
-  /** A few words in the same capsule, which are a button of their own. */
-  tag?: { text: string; label: string; onPress: () => void };
+  /** A few words in the same capsule. With a `label` they are a button of their own. */
+  tag?: { text: string; label?: undefined } | { text: string; label: string; onPress: () => void };
   /** The words come after the button and not before it. */
   mirrored?: boolean;
   /** The tag is there without the button. */
@@ -33,7 +33,7 @@ export function Round({ icon, label, badge, onPress, page, focus, tag, mirrored,
       <Capsule page={page}>
         <View className={mirrored ? "flex-row-reverse" : "flex-row"}>
           {tag && (
-            <Pressable {...press(tag.onPress)} accessibilityLabel={tag.label} className={`min-h-11 shrink justify-center android:min-h-11.5 ${alone ? "px-4" : mirrored ? "pr-4" : "pl-4"}`}>
+            <Pressable {...(tag.label === undefined ? { accessible: true, disabled: true } : { ...press(tag.onPress), accessibilityLabel: tag.label })} className={`min-h-11 shrink justify-center android:min-h-11.5 ${alone ? "px-4" : mirrored ? "pr-4" : "pl-4"}`}>
               {/* It lies over the page, so it grows only as far as the capsule is high. */}
               <Text numberOfLines={1} maxFontSizeMultiplier={2} className="text-[15px]/[20px] font-medium" style={{ color: ink }}>{tag.text}</Text>
             </Pressable>

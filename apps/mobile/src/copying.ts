@@ -4,7 +4,7 @@ import { accountsNow, fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { about, previewAddress } from "@/artifacts";
 import { connections } from "@/connections";
-import { beginCopy, copiesOf, dropCopy, NoRoom } from "@/copies";
+import { beginCopy, copiesOf, dropCopy, NoRoom, tellOfCopies } from "@/copies";
 import { keptHeaders, type CopyIndex } from "@/copy";
 import type { Artifact, Library, Unopened } from "@/data";
 import { sender } from "@/request";
@@ -18,6 +18,8 @@ const quiet = 30_000;
 /** A list of 20,000 paths. */
 const listSize = 8 * 1024 * 1024;
 const hour = 60 * 60_000;
+
+export type Keepable = Pick<Artifact, "slug" | "title" | "kind"> & { number?: number };
 
 class Refused extends Error {
   constructor(readonly reason: Unopened) { super(reason); }
@@ -37,9 +39,9 @@ const listOf = (library: Library, slug: string, version: string, signal: AbortSi
 
 /**
  * Keeps one version of an artifact on the phone, whole or not at all. An earlier copy stays until this one is complete. The signal ends it at once, and so
- * does signing out. `onSize` hears how many bytes have come. Not for documents. Never throws.
+ * does signing out. `number` is that version's, if it is known. `onSize` hears how many bytes have come. Not for documents. Never throws.
  */
-export async function keepOffline(library: Library, { slug, title, kind }: Pick<Artifact, "slug" | "title" | "kind">, version: string | undefined, signal: AbortSignal, onSize?: (bytes: number) => void): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
+export async function keepOffline(library: Library, { slug, title, kind, number }: Keepable, version: string | undefined, signal: AbortSignal, onSize?: (bytes: number) => void): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
   const stop = new AbortController(), end = () => stop.abort();
   let copy: ReturnType<typeof beginCopy> | undefined;
   try {
@@ -104,7 +106,7 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
       return first.status === 404 ? ask(used === address ? await renew() : address!) : first;
     }
 
-    const { versionId, url } = await renew(), list = await listOf(library, slug, versionId, stop.signal);
+    const { versionId, url, uses } = await renew(), list = await listOf(library, slug, versionId, stop.signal);
     if (!list.ok) throw new Refused(list.reason);
     let start = "";
     const first = await load("");
@@ -124,7 +126,7 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
     }));
     // Somebody else may have signed in to this server meanwhile. Nothing comes between this and the last step.
     if (await personOf(library.id) !== person) throw new Refused("problem");
-    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, version: versionId, person });
+    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, version: versionId, number, uses: uses ?? [], person });
     return { ok: true };
   } catch (error) {
     if (signal.aborted || copy?.signal.aborted) return { ok: false, reason: "stopped" };
@@ -160,4 +162,38 @@ export async function checkCopies() {
       if (is === "gone") dropCopy(copy);
     }
   } catch { /* The next time. */ } finally { checking = false; }
+}
+
+/** What is being kept now. It goes on when the person leaves the artifact, and ends with the app. */
+const making = new Map<string, { size: number; stop: AbortController }>();
+const nameOf = ({ id }: Library, slug: string) => `${id} ${slug}`;
+
+/** The same as `keepOffline`, for a screen: `makingOf` says how far it is, and `stopKeeping` ends it. */
+export async function keep(library: Library, what: Keepable, version: string) {
+  const name = nameOf(library, what.slug), own = { size: 0, stop: new AbortController() };
+  if (making.has(name)) return { ok: false as const, reason: "stopped" as const };
+  making.set(name, own);
+  tellOfCopies(false);
+  try {
+    return await keepOffline(library, what, version, own.stop.signal, size => { own.size = size; tellOfCopies(false); });
+  } finally {
+    making.delete(name);
+    tellOfCopies(false);
+  }
+}
+export const makingOf = (library: Library, slug: string) => making.get(nameOf(library, slug))?.size;
+export const stopKeeping = (library: Library, slug: string) => making.get(nameOf(library, slug))?.stop.abort();
+
+/** This person's copy of an artifact. */
+export const copyFor = async (library: Library, slug: string) => (await copiesFor(library)).find(copy => copy.slug === slug);
+
+/** Whether the server itself says that the person may not open the artifact any more. Then their copy goes too. Never throws. */
+export async function isGone(library: Library, slug: string, signal: AbortSignal) {
+  const { is } = await askAccess(library, slug, signal);
+  if (is !== "gone") return false;
+  try {
+    const copy = await copyFor(library, slug);
+    if (copy) dropCopy(copy);
+  } catch { /* `checkCopies` tries again. */ }
+  return true;
 }

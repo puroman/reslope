@@ -41,6 +41,9 @@ export function tagOf(version?: Version) {
   return official ? t("Official · v{n}", { n }) : t("Older · v{n}", { n });
 }
 
+/** What it says of a copy. */
+export const offlineTag = (number?: number) => number === undefined ? t("Offline") : t("Offline · v{n}", { n: number });
+
 /** The server does not tell a reader who is invited, so no text says that nobody is. */
 export function whoOpens(audience: Audience | undefined, own: boolean) {
   switch (audience) {
