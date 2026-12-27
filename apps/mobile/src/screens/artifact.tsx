@@ -62,7 +62,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return view && { copy, view };
   }, version, copyFirst);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
-  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), { height } = useWindowDimensions(), [comes, setComes] = useState(goal !== undefined);
+  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
@@ -192,7 +192,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         )}
         {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
           comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => setTalk(true)} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
-        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={closeTalk} writes={writes} onPick={kept || unreadable ? undefined : () => { closeTalk(); setAsk({ op: "choose", covered: 0.6 * height }); setState("pick"); }} />
+        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={closeTalk} writes={writes} onPick={kept || unreadable ? undefined : () => { closeTalk(); setAsk({ op: "choose", covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
         <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
         <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />

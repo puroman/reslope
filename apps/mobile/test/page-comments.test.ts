@@ -20,12 +20,12 @@ afterEach(() => { asked?.close(); mock.timers.reset(); });
 
 describe("the question for a place", () => {
   it("is answered with what the person has tapped, once they have seen it marked", () => {
-    ask({ op: "choose", covered: 500 });
+    ask({ op: "choose", covered: { top: 90, bottom: 500 } });
     say(ready);
     assert.equal(did().at(-1), "select");
     chosen();
     const { command } = posted.at(-1)!;
-    assert.deepEqual([command.type === "locate" && command.anchor, command.type === "locate" && command.covered, answers], [heading, { top: 0, bottom: 500 }, []]);
+    assert.deepEqual([command.type === "locate" && command.anchor, command.type === "locate" && command.covered, answers], [heading, { top: 90, bottom: 500 }, []]);
     say(at(thread()));
     say(at(thread(), 80));
     // Not at the place that it has scrolled away from.

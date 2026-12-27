@@ -3,9 +3,9 @@ import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-pat
 import { createPreview, type CommentMarker } from "@reslope/ui/comments/core/preview";
 import { randomUUID } from "expo-crypto";
 
-/** What the app can ask the page of an artifact: to let the person choose a place, or to go to the one of a comment. `covered`: so much of its lower part
-    lies under the comments then. */
-export type PageQuestion = ({ op: "choose" } | { op: "find"; marker: CommentMarker }) & { covered?: number };
+/** What the app can ask the page of an artifact: to let the person choose a place, or to go to the one of a comment. `covered`: so much of it
+    lies under the controls and the comments then. */
+export type PageQuestion = ({ op: "choose" } | { op: "find"; marker: CommentMarker }) & { covered?: { top: number; bottom: number } };
 /** `ended`: the page has gone on or stopped the choice, or never said a word. */
 export type PageAnswer = { place: CommentAnchor } | { found: boolean } | { ended: "by the page" | "silent" };
 
@@ -72,7 +72,7 @@ export function askPage(question: PageQuestion, { post, tapped, mark, answer }: 
   });
   const close = preview.open({
     scope, post, canonical: path => canonicalPreviewPath(path, true), inWindow: point => point, pressed() {},
-    covered: () => ({ top: 0, bottom: question.covered ?? 0 }),
+    covered: () => question.covered ?? { top: 0, bottom: 0 },
   });
   preview.load(true);
   return {
