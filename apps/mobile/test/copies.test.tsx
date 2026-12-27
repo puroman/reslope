@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { Platform } from "react-native";
 import { accountsNow, comeBack, loadAccounts, signInTo, signOut } from "../src/accounts.ts";
 import { dropUnnamedSecrets, connections, requests, signIn } from "../src/connections.ts";
-import { copiesOf, folderOf, removeCopy, tidyCopies } from "../src/copies.ts";
+import { copiesOf, folderOf, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies } from "../src/copies.ts";
 import { openCopy } from "../src/copy.ts";
 import { checkCopies, copiesFor, isGone, keepOffline } from "../src/copying.ts";
 
@@ -53,7 +54,7 @@ const settled = () => new Promise(done => setImmediate(() => setImmediate(() => 
 /** What is on the disk, without the numbered files' own names. */
 const disk = (part = "") => [...phone.files.keys()].filter(name => name.startsWith(`documents/copies${part}`));
 const library = () => accountsNow()!.libraries[0]!;
-const keep = (signal = never(), onSize?: (bytes: number) => void) => keepOffline(library(), report, undefined, signal, onSize);
+const keep = () => keepOffline(library(), report);
 const kept = async () => (await copiesFor(library())).map(({ slug, version, person }) => `${slug} ${version} ${person}`);
 const read = (name = "") => {
   const [copy] = copiesOf(library().id, server.person), opened = openCopy(folderOf(copy!))!, [number] = JSON.parse(opened.kept).files[name];
@@ -106,8 +107,10 @@ afterEach(async () => {
 describe("keeping a copy", () => {
   it("brings every file with its headers, and asks for them without the account", async () => {
     const sizes: number[] = [];
-    assert.deepEqual(await keep(never(), bytes => sizes.push(bytes)), { ok: true });
-    assert.deepEqual([await kept(), read(), read("a/ü b.txt"), sizes.at(-1), disk("-loose")], [["report v1 alex"], "<p>one</p>", "text", 24, []]);
+    const end = subscribeCopies(() => { const size = makingOf(library().id, "report"); if (size !== undefined) sizes.push(size); });
+    assert.deepEqual(await keep(), { ok: true });
+    end();
+    assert.deepEqual([await kept(), read(), read("a/ü b.txt"), sizes[0], sizes.at(-1), makingOf(library().id, "report"), disk("-loose")], [["report v1 alex"], "<p>one</p>", "text", 0, 24, undefined, []]);
     const files = asked.filter(({ path }) => path.startsWith("/api/preview/"));
     assert.equal(files.length, 3);
     for (const { headers } of files) for (const name of ["cookie", "authorization", "reslope-account"]) assert.equal(headers.get(name), null);
@@ -165,19 +168,31 @@ describe("keeping a copy", () => {
     }
   });
 
+  it("is never in an iPhone's backup, not even while it is made", async () => {
+    const mark = phone.leftOut, system = Platform.OS;
+    Platform.OS = "ios";
+    try {
+      phone.leftOut = [];
+      instead = path => { if (path.startsWith("/api/preview/")) assert.deepEqual(phone.leftOut.map(folder => folder.split("/").filter(Boolean).at(-1)), ["copies", "copies-loose"]); return undefined; };
+      assert.deepEqual(await keep(), { ok: true });
+      phone.leftOut.push = () => { throw new Error("The phone cannot mark it"); };
+      for (const name of disk()) phone.files.delete(name);
+      assert.deepEqual([await keep(), disk()], [{ ok: false, reason: "problem" }, []]);
+    } finally { phone.leftOut = mark; Platform.OS = system; }
+  });
+
   it("stops when the person wants that, and for a phone without room", async () => {
-    const stop = new AbortController();
-    instead = path => { if (path.includes("%C3%BC")) stop.abort(); return undefined; };
-    assert.deepEqual([await keep(stop.signal), await kept(), disk()], [{ ok: false, reason: "stopped" }, [], []]);
+    instead = path => { if (path.includes("%C3%BC")) stopMaking(library().id, "report"); return undefined; };
+    assert.deepEqual([await keep(), await kept(), disk()], [{ ok: false, reason: "stopped" }, [], []]);
     instead = undefined;
     phone.space = 1000;
     assert.deepEqual([await keep(), disk()], [{ ok: false, reason: "room" }, []]);
   });
 
   it("stops also in the last moment, before the copy counts", async () => {
-    const { get } = connections, stop = new AbortController(), whole = () => disk("-loose").length > 2;
-    connections.get = async id => { const found = await get(id); if (whole()) stop.abort(); return found; };
-    try { assert.deepEqual([await keep(stop.signal), await kept()], [{ ok: false, reason: "stopped" }, []]); } finally { connections.get = get; }
+    const { get } = connections, whole = () => disk("-loose").length > 2;
+    connections.get = async id => { const found = await get(id); if (whole()) stopMaking(id, "report"); return found; };
+    try { assert.deepEqual([await keep(), await kept()], [{ ok: false, reason: "stopped" }, []]); } finally { connections.get = get; }
   });
 
   it("goes on alone: a second one of the same artifact does not begin", async () => {
@@ -191,7 +206,7 @@ describe("keeping a copy", () => {
   });
 
   it("takes only the version that was asked for", async () => {
-    assert.deepEqual([await keepOffline(library(), report, "v0", never()), disk()], [{ ok: false, reason: "problem" }, []]);
+    assert.deepEqual([await keepOffline(library(), report, "v0"), disk()], [{ ok: false, reason: "problem" }, []]);
   });
 
   it("counts the others again before the copy counts", async () => {
@@ -200,10 +215,10 @@ describe("keeping a copy", () => {
     // 30 bytes are left, and each copy has 24.
     phone.files.set(about, JSON.stringify({ ...JSON.parse(phone.files.get(about)!), size: 1024 ** 3 - 30 }));
     instead = path => path.includes("%C3%BC") ? last.until.then(() => file("text")) : undefined;
-    const slow = keepOffline(library(), { ...report, slug: "slow" }, undefined, never());
+    const slow = keepOffline(library(), { ...report, slug: "slow" });
     await settled();
     instead = undefined;
-    assert.deepEqual(await keepOffline(library(), { ...report, slug: "quick" }, undefined, never()), { ok: true });
+    assert.deepEqual(await keepOffline(library(), { ...report, slug: "quick" }), { ok: true });
     await last.release();
     assert.deepEqual([await slow, (await kept()).length], [{ ok: false, reason: "room" }, 2]);
   });
@@ -222,7 +237,7 @@ describe("keeping a copy", () => {
 
   it("does not begin for a document", async () => {
     asked.length = 0;
-    assert.deepEqual([await keepOffline(library(), { ...report, kind: "document" }, undefined, never()), asked], [{ ok: false, reason: "problem" }, []]);
+    assert.deepEqual([await keepOffline(library(), { ...report, kind: "document" }), asked], [{ ok: false, reason: "problem" }, []]);
   });
 });
 
@@ -311,7 +326,7 @@ describe("another person", () => {
     await add("sam");
     const [alex, sam] = accountsNow()!.libraries;
     assert.deepEqual([await copiesFor(sam!), await kept()], [[], ["report v1 alex"]]);
-    assert.deepEqual(await keepOffline(sam!, report, undefined, never()), { ok: true });
+    assert.deepEqual(await keepOffline(sam!, report), { ok: true });
     await signOut(alex!.id);
     assert.deepEqual((await copiesFor(sam!)).map(({ person }) => person), ["sam"]);
   });
@@ -480,7 +495,7 @@ describe("access that was lost", () => {
 
   it("is asked about every copy, unless the server says nothing at all", async () => {
     later(1);
-    assert.deepEqual(await keepOffline(library(), { ...report, slug: "newer" }, undefined, never()), { ok: true });
+    assert.deepEqual(await keepOffline(library(), { ...report, slug: "newer" }), { ok: true });
     server.open = false;
     const echo = { "reslope-account": "alex" }, about = (answer: () => Response) => (path: string) => path.includes("/newer/preview-address") ? answer() : undefined;
     for (const answer of [() => json({ error: "slow down" }, 429, echo), () => json({ code: "other" }, 401, echo), () => { throw new Error("No route"); }]) {

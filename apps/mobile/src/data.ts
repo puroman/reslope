@@ -11,6 +11,9 @@ import { createContext, useContext } from "react";
 import type { Send } from "@/answer";
 import type { Saving } from "@/artifact-bridge";
 import type { Person } from "@/comment-answers";
+import type { Copy } from "@/copies";
+import type { OpenCopy } from "@/copy";
+import type { keepOffline } from "@/copying";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
 export interface Problem { problem: AddressProblem | "off"; address: string }
@@ -245,7 +248,25 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
-  /** Whether the server itself says that this person can not open the artifact any more. Never throws. */
+  /** What the phone keeps of artifacts, to open it without the server. */
+  copies: {
+    /** Hears of every change of what is kept, and of how far a copy is that is being made. */
+    subscribe(listener: () => void): () => void;
+    /** Another number after each change of what is kept. */
+    turn(): number;
+    /** This person's copy of an artifact. */
+    find(library: Library, slug: string): Promise<Copy | undefined>;
+    /** Nothing if the copy is damaged. */
+    open(copy: Copy): OpenCopy | undefined;
+    /** Goes on when the person leaves the artifact. Never throws. */
+    keep: typeof keepOffline;
+    /** How many bytes have come of the one that is being made now. */
+    making(account: string, slug: string): number | undefined;
+    stop(account: string, slug: string): void;
+    /** All copies of its artifact. Throws if the phone cannot do it. */
+    remove(copy: Copy): void;
+  };
+  /** Whether the server itself says that this person can not open the artifact any more. Then their copy is gone too. Never throws. */
   isGone(library: Library, slug: string, signal: AbortSignal): Promise<boolean>;
   /** The requests of this account, for what an open artifact asks its server. */
   sendFor(library: Library): Send;

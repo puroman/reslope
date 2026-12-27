@@ -19,6 +19,8 @@ const quiet = 30_000;
 const listSize = 8 * 1024 * 1024;
 const hour = 60 * 60_000;
 
+export type Keepable = Pick<Artifact, "slug" | "title" | "kind"> & { number?: number };
+
 class Refused extends Error {
   constructor(readonly reason: Unopened) { super(reason); }
 }
@@ -36,20 +38,16 @@ const listOf = (library: Library, slug: string, version: string, signal: AbortSi
 });
 
 /**
- * Keeps one version of an artifact on the phone, whole or not at all. An earlier copy stays until this one is complete. The signal ends it at once, and so
- * do signing out and removing the artifact's copy. Refused while one of it is being made. `onSize` hears how many bytes have come. Not for documents. Never throws.
+ * Keeps one version of an artifact on the phone, whole or not at all. An earlier copy stays until this one is complete. `stopMaking` ends it at once, and so
+ * do signing out and removing the artifact's copy. Refused while one of it is being made. `number` is that version's, if it is known. Not for documents.
+ * Never throws.
  */
-export async function keepOffline(library: Library, { slug, title, kind }: Pick<Artifact, "slug" | "title" | "kind">, version: string | undefined, signal: AbortSignal, onSize?: (bytes: number) => void): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
-  const stop = new AbortController(), end = () => stop.abort();
+export async function keepOffline(library: Library, { slug, title, kind, number }: Keepable, version?: string): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
   let copy: ReturnType<typeof beginCopy> | undefined;
   try {
     if (kind === "document") throw new Refused("problem");
     copy = beginCopy(library.id, slug);
-    const { signal: leaves } = copy, making = copy;
-    for (const each of [signal, leaves]) {
-      each.addEventListener("abort", end);
-      if (each.aborted) end();
-    }
+    const { signal } = copy, making = copy;
     const person = await personOf(library.id);
     if (!person) throw new Refused("problem");
 
@@ -57,7 +55,7 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
     const roots: string[] = [], root = ({ url }: PreviewAddress) => new URL(".", url).pathname;
     /** A new address of the same version. All who need one share it. */
     const renew = () => asking ??= (async () => {
-      const wanted = address?.versionId ?? version, answer = await previewAddress(library, slug, stop.signal, { version: wanted });
+      const wanted = address?.versionId ?? version, answer = await previewAddress(library, slug, signal, { version: wanted });
       if (!answer.ok) throw new Refused(answer.reason);
       if (wanted && answer.address.versionId !== wanted) throw new Refused("problem");
       [address, since] = [answer.address, Date.now()];
@@ -80,9 +78,9 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
           timer = setTimeout(give, quiet);
           return Promise.race([work, silent]);
         };
-        stop.signal.addEventListener("abort", give);
+        signal.addEventListener("abort", give);
         try {
-          if (stop.signal.aborted) throw new Refused("problem");
+          if (signal.aborted) throw new Refused("problem");
           const response = await next(send(new URL(root(from) + path.split("/").map(encodeURIComponent).join("/"), from.url), { signal: wait.signal }).catch(() => { throw new Refused("unreachable"); }));
           if (response.status !== 200) return { status: response.status, to: response.headers.get("location") };
           const headers = keptHeaders.parse(Object.fromEntries(Object.keys(keptHeaders.shape).map(name => [name, response.headers.get(name)])));
@@ -90,12 +88,11 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
           for (let part = reader && await next(reader.read()); part && !part.done; part = await next(reader!.read())) {
             add(part.value);
             file.size += part.value.byteLength;
-            onSize?.(making.size());
           }
           return { status: 200 };
         } finally {
           clearTimeout(timer);
-          stop.signal.removeEventListener("abort", give);
+          signal.removeEventListener("abort", give);
           give();
         }
       };
@@ -104,7 +101,7 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
       return first.status === 404 ? ask(used === address ? await renew() : address!) : first;
     }
 
-    const { versionId, url } = await renew(), list = await listOf(library, slug, versionId, stop.signal);
+    const { versionId, url, uses } = await renew(), list = await listOf(library, slug, versionId, signal);
     if (!list.ok) throw new Refused(list.reason);
     let start = "";
     const first = await load("");
@@ -123,15 +120,13 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
       }
     }));
     // Somebody else may have signed in to this server meanwhile. Nothing comes between this and the last step.
-    if (await personOf(library.id) !== person || stop.signal.aborted) throw new Refused("problem");
-    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, version: versionId, person });
+    if (await personOf(library.id) !== person || signal.aborted) throw new Refused("problem");
+    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, version: versionId, number, uses: uses ?? [], person });
     return { ok: true };
   } catch (error) {
-    if (signal.aborted || copy?.signal.aborted) return { ok: false, reason: "stopped" };
+    if (copy?.signal.aborted) return { ok: false, reason: "stopped" };
     return { ok: false, reason: error instanceof Refused ? error.reason : error instanceof NoRoom || isFull() ? "room" : "problem" };
   } finally {
-    end();
-    for (const each of [signal, copy?.signal]) each?.removeEventListener("abort", end);
     copy?.drop();
   }
 }
@@ -170,3 +165,6 @@ export async function checkCopies() {
     }
   } catch { /* The next time. */ } finally { checking = false; }
 }
+
+/** This person's copy of an artifact. */
+export const copyFor = async (library: Library, slug: string) => (await copiesFor(library)).find(copy => copy.slug === slug);

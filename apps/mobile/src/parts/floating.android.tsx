@@ -7,7 +7,7 @@ import type { FloatingAction, FloatingProps } from "./floating";
 import { Host } from "./host";
 import { Icon } from "./icon";
 import { icons, type IconName } from "./icons";
-import { MenuPopup } from "./menu.android";
+import { faint, MenuPopup } from "./menu.android";
 
 /** Its line shows where a dark surface ends over a dark page. A light one has its shadow for that. */
 const surface = "rounded-full border border-border dark:border-border-strong bg-tone";
@@ -27,14 +27,14 @@ export function Floating({ actions, onMenu }: FloatingProps) {
   );
 }
 
-function FloatingButton({ icon, label, badge, onPress, menu, onMenu }: FloatingAction & Pick<FloatingProps, "onMenu">) {
+function FloatingButton({ icon, label, badge, disabled, onPress, menu, onMenu }: FloatingAction & Pick<FloatingProps, "onMenu">) {
   const colors = useColors();
   const { fontScale } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const show = (now: boolean) => { setOpen(now); onMenu?.(now); };
-  const drawn = <NativeIcon name={icons[icon]} size={24} color={colors.foreground} accessibilityLabel={label} />;
+  const drawn = <NativeIcon name={icons[icon]} size={24} color={disabled ? faint(colors.foreground) : colors.foreground} accessibilityLabel={label} />;
   const button = (
-    <IconButton onClick={menu ? () => show(true) : onPress}>
+    <IconButton enabled={!disabled} onClick={menu ? () => show(true) : onPress}>
       {/* The button cuts off a badge that grows with the text. Its number is in the label too. */}
       {badge ? (
         <BadgedBox>

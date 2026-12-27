@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
+import type { Copy } from "@/copies";
+import type { OpenCopy } from "@/copy";
 import type { Data, Unopened } from "@/data";
 
 const minute = 60_000;
@@ -10,10 +12,16 @@ type Answer = Awaited<ReturnType<Data["previewAddress"]>>;
 type PreviewAddress = Extract<Answer, { ok: true }>["address"];
 /** Asks for the address of the newest version or of that one, and with the `binding` of an earlier answer to renew it. */
 type Ask = (signal: AbortSignal, which: { version?: string; binding?: string }) => Promise<Answer>;
+/** What the phone keeps of the artifact, if that opens. */
+type Kept = () => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
 
 export interface Reading {
   /** Where the page loads from. A renewed one leaves the page as it is. */
   address?: PreviewAddress;
+  /** Without the server, the copy that the phone keeps. There is no address then. */
+  kept?: Awaited<ReturnType<Kept>>;
+  /** While the copy is open: the version that the server has, now that it answers again. */
+  online?: string;
   /** The version that the person has chosen, themselves or with a card. Without it this is the newest. */
   version?: string;
   /** The page has begun to come. */
@@ -25,7 +33,7 @@ export interface Reading {
 }
 
 /** Keeps one artifact open: its address, for as long as the person reads, and what became of the page. The address is only here, in memory. */
-export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, version?: string) {
+export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, findCopy: Kept, version?: string) {
   const nothing: Reading = { shown: false, stopped: false };
   let reading = nothing;
   let running: AbortController | undefined;
@@ -88,6 +96,17 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
     set({ ...nothing, problem });
   }
 
+  /** The server gives no page, so the copy opens if there is one. */
+  async function fallBack(why: Unopened) {
+    halt();
+    const mine = running = new AbortController(), kept = await findCopy();
+    if (mine !== running) return;
+    running = undefined;
+    if (!kept) return fail(why);
+    set({ ...nothing, kept });
+    wait(minute);
+  }
+
   /** From the first page, with a new address. */
   async function open() {
     set(nothing);
@@ -96,7 +115,7 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
   }
 
   function begin(answer: Answer) {
-    if (!answer.ok) return fail(answer.reason);
+    if (!answer.ok) return answer.reason === "missing" ? fail("missing") : void fallBack(answer.reason);
     keep(answer.address);
     replaced = false;
     set({ ...nothing, address: answer.address, ...(version && { version }) });
@@ -104,13 +123,24 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
 
   /** Takes the page away if the artifact is gone. Anything on the way can say "not found", so only the server's own word counts. */
   async function look() {
-    const { address } = reading;
-    if (address && await gone(end.signal) && reading.address === address) fail("missing");
+    const { address, kept } = reading;
+    if ((address || kept) && await gone(end.signal) && reading.address === address && reading.kept === kept) fail("missing");
+  }
+
+  /** With a copy open: whether the server is there again. The person goes on with the copy until they want the server's page. */
+  async function askAgain() {
+    const answer = await wanted();
+    if (!answer) return;
+    if (answer.ok) return set({ ...reading, online: answer.address.versionId });
+    wait(minute);
+    if (answer.reason === "missing") return look();
   }
 
   async function renew() {
-    const { address } = reading;
-    if (!address || running) return;
+    const { address, kept } = reading;
+    if (running) return;
+    if (kept) return askAgain();
+    if (!address) return;
     let answer = await (replaced ? wanted() : question({ version: address.versionId, binding: address.binding }));
     // Only the newest version may be open to this person, and there is a newer one now.
     if (!replaced && answer && !answer.ok && answer.reason === "missing") answer = await wanted();
@@ -143,7 +173,8 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
     stopped: () => set({ ...reading, shown: false, stopped: true }),
     /** The view has no page. A page that the server does not have says little: only a new address tells whether the artifact is there. */
     async failed(why: Unopened) {
-      if (why !== "missing") return fail(why);
+      if (reading.kept) return fail("problem");
+      if (why !== "missing") return fallBack(why);
       const { address, shown } = reading, good = !replaced && Date.now() < endsAt;
       set(nothing);
       const answer = await wanted();
@@ -174,9 +205,9 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
     comeBack() {
       if (!away) return;
       away = false;
-      const { problem, shown, stopped } = reading;
+      const { problem, shown, stopped, kept, online } = reading;
       if (problem ? problem === "unreachable" : !shown && !stopped) void open();
-      else if (Date.now() >= renewAt) void renew();
+      else if (kept ? !online : Date.now() >= renewAt) void renew();
       else void look();
     },
     stop() { halt(); end.abort(); },
@@ -184,8 +215,8 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
 }
 
 /** An artifact for as long as its page is on the screen. */
-export function useReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, version?: string) {
-  const [reading] = useState(() => createReading(ask, gone, version));
+export function useReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, findCopy: Kept, version?: string) {
+  const [reading] = useState(() => createReading(ask, gone, findCopy, version));
   useEffect(() => {
     void reading.open();
     const { remove } = AppState.addEventListener("change", state => {
