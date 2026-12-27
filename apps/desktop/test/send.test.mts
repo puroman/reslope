@@ -135,8 +135,7 @@ it("keeps focus on the selected server for the next arrow key", async () => {
 it("sends an artifact for the first time, later sends only what is new, and opens it there", async () => {
   const plan = await publish(3);
   await start();
-  await signIn();
-  const view = await openLibrary();
+  const page = await signIn(), view = await openLibrary();
   await askFor(view, plan.slug);
   await says("Send “Autumn plan” to a server");
   await says("All 3 versions go to Reslope");
@@ -159,7 +158,20 @@ it("sends an artifact for the first time, later sends only what is new, and open
   await press("Send 1 version");
   await says("Both have the same newest version.");
   assert.equal((await versionsThere(link.there)).length, 4);
+  // The page of the server can hold something that is not finished.
+  await app.ask("run", page, `void addEventListener("beforeunload", event => event.preventDefault())`);
+  const before = await app.ask("address", page);
   await press("Open on Reslope");
+  await says("Leave this page?");
+  await press("Cancel");
+  await back(page);
+  await closes();
+  assert.equal(await app.ask("address", page), before);
+  await openLibrary();
+  await askFor(view, plan.slug);
+  await press("Open on Reslope");
+  await says("Leave this page?");
+  await press("Leave");
   await until(async () => (await app.ask<string>("address", (await app.ask<number[]>("order")).at(-1)!)) === `${acme.address}/s/${link.there}`, "It does not open there");
   await closes();
 });
