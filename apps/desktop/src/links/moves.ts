@@ -466,7 +466,9 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   async function lookThere(placeId: string, there: string) {
     if (!await links()) return;
     await refresh().catch(() => {});
-    const place = known.find(({ id }) => id === placeId), link = place && linkFrom({ ...place, there });
+    const place = known.find(({ id }) => id === placeId);
+    if (!place) return;
+    const link = linkFrom({ ...place, there });
     if (link?.here && same(link, place)) await look(link.here, link.baseUrl);
   }
 
