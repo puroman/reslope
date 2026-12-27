@@ -246,6 +246,8 @@ it("says in the library on this computer that nobody else can open an artifact, 
     await pressIn(page, "[role=dialog] button", "Cancel");
     await gone(page);
   }
+  const places = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("[id^=feed-scope-]")].map(place => place.id.slice("feed-scope-".length))`);
+  assert.deepEqual(await places(view), ["feed", "owned", "pinned", "recent"], "nothing can be shared or public here");
   await upload(view, "Only on this computer. Nobody else can open it.");
   await pressIn(view, cardMenu(plan.slug));
   await pressIn(view, "[role=menuitem]", "Share");
@@ -273,6 +275,7 @@ it("says in the library on this computer that nobody else can open an artifact, 
   // The page of a server, from the same files, is as it was.
   await app.ask("menu", "Servers", "Reslope");
   await back(other);
+  assert.deepEqual(await places(other), ["feed", "owned", "collab", "pinned", "recent", "public"]);
   await upload(other, "Only you and administrators will be able to open it.");
   await pressIn(other, cardMenu(theirs.slug));
   await pressIn(other, "[role=menuitem]", "Share");

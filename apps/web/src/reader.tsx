@@ -223,7 +223,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const freshness = controls && dataTime?.frame === frameKey &&
     <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
-  const preview = <iframe key={frameKey} className="fs-frame" ref={frameRef} title={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
+  const preview = <iframe key={frameKey} className="fs-frame" ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
     onLoad={sendPreviewTheme} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
       ? "allow-forms allow-modals allow-scripts allow-popups" : "allow-forms allow-modals allow-scripts allow-popups allow-downloads"} />;
   const directoryAction = discussion?.packagePaths && <PackageNavigation

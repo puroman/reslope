@@ -36,7 +36,7 @@ async function assertSharedPreview(page: Page, expected: PreviewExpectation) {
 
   await page.setJavaScriptEnabled(true);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("main iframe[title][src]");
+  await page.waitForSelector("main iframe[aria-label][src]");
   await assertPreviewFrame(page, expected);
   await page.setJavaScriptEnabled(false);
 }
