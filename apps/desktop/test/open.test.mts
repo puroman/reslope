@@ -688,6 +688,46 @@ it("joins the strip and the menu to the pixel, also in the smallest window and w
   await app.ask("zoomTo", acme.view, 1);
 });
 
+it("asks before Back takes away a title that is being typed", async () => {
+  const { slug } = await publish(acme, "Old title"), title = () => run(acme.view, `document.querySelector(".reader-title-input")?.value`), asked = () => run(0, `document.querySelector("#leaves")?.textContent ?? null`);
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await inStrip("more");
+  await choose(acme, "Rename");
+  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+  await until(async () => await title() === "New title", "The title is not typed");
+  await strips("back", "comments off", "share off", "more off");
+  await inStrip("back");
+  await until(async () => await asked() === "Leave this page?", "Back does not ask");
+  await press("Cancel");
+  await until(async () => await front() === acme.view, "The page is not back");
+  await pause(1500);
+  assert.deepEqual([await title(), await asked()], ["New title", null]);
+  await inStrip("back");
+  await until(async () => await asked() === "Leave this page?", "Back does not ask again");
+  await press("Leave");
+  await atHome(acme);
+  await strips("sidebar");
+});
+
+it("has the reader's buttons and the colour on a page inside an artifact, which a link in a comment opens", async () => {
+  const html = (color: string) => `<!doctype html><title>Guide</title><style>html { background: ${color} }</style><h1>Guide</h1>`;
+  const { slug, versionId } = await acme.ask("/artifacts", json({ mode: "folder", title: "Guide", files: [{ path: "index.html", content: html("#fff") }, { path: "part2.html", content: html("#0a7d5a") }] }));
+  const part = `/s/${slug}/part2.html`;
+  await comment(acme, slug, versionId, `See ${acme.server.address}${part}`);
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await inStrip("comments");
+  await click(acme.view, link(acme.server.address + part));
+  await showsIn(acme, part, "Guide");
+  await until(async () => await app.ask("runInUpload", acme.view, `getComputedStyle(document.documentElement).backgroundColor`).catch(() => "") === "rgb(10, 125, 90)", "The reader does not show the second page");
+  await until(async () => String((await buttons()).map(button => button.replace(" off", ""))) === String(all), "The strip has no buttons");
+  await until(async () => await run(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`) === "rgb(10, 125, 90)", "The strip has another colour");
+  await inStrip("back");
+  await until(async () => await app.ask("address", acme.view) !== acme.server.address + part, "Back does nothing");
+});
+
 it("drops a press that was meant for the page before, and keeps the servers apart", async () => {
   const [mine, theirs] = [await publish(acme, "Mine"), await publish(north, "Theirs")];
   await go(north, "/s/" + theirs.slug);

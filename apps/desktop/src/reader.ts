@@ -42,16 +42,18 @@ export interface PageReader extends Following {
   press(act: ReaderAct, on: boolean, x: number, color: string): Promise<boolean>;
 }
 
-/** Knows how the reader of one server's page stands. `changed` hears of each new state, and `home` that the page gives the keyboard back to the panel. */
-export function createReader(run: (script: string) => Promise<unknown>, changed: () => void, home: () => void, options: { patience?: number; rest?: number } = { rest: 50 }): PageReader {
-  let state: Reader | null = null, silent = false;
+/** Knows how the reader of one server's page stands. `changed` hears of each new state, and `home` that the page gives the keyboard back to the button of what closed last. */
+export function createReader(run: (script: string) => Promise<unknown>, changed: () => void, home: (from: Exclude<ReaderAct, "back">) => void, options: { patience?: number; rest?: number } = { rest: 50 }): PageReader {
+  let state: Reader | null = null, silent = false, closed: Exclude<ReaderAct, "back"> = "more";
   const following = follow(run, scripts, (what, answer) => {
     const before = state, late = what === "late";
     const next = late ? state : readReader(answer);
     if (late === silent && JSON.stringify(next) === JSON.stringify(state)) return;
     [state, silent] = [next, late];
+    // Share can close over the comments. A question comes from the menu.
+    if (before?.open && before.open !== next?.open) closed = before.open === "dialog" ? "more" : before.open;
     changed();
-    if (before && next && next.home > before.home) home();
+    if (before && next && next.home > before.home) home(closed);
   }, options);
   return {
     ...following,

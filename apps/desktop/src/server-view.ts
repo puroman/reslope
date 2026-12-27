@@ -1,13 +1,13 @@
 import { setTimeout as pause } from "node:timers/promises";
 import type { Connection } from "@reslope/connections";
 import { session, WebContentsView, type WebPreferences } from "electron";
-import type { Reading, Trouble } from "./app/calls";
+import type { ReaderAct, Reading, Trouble } from "./app/calls";
 import { endPage } from "./end-page";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createReader, type PageReader } from "./reader";
 import { createSidebar, type PageSidebar } from "./sidebar";
-import { destination, isReader, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, readerSlug, serverOf, wantsSession } from "./rules";
 import { isUnfinished } from "./unfinished";
 
 interface Host {
@@ -15,8 +15,8 @@ interface Host {
   onTrouble(trouble: Trouble | null): void;
   /** The sidebar, the theme, the colour or the reader has changed. */
   onPage(): void;
-  /** The page gives the keyboard back to the strip. */
-  onHome(): void;
+  /** The page gives the keyboard back to the strip, to the button of what closed last. */
+  onHome(from: ReaderAct): void;
   /** The page has another address, so there can be another way back or forward. */
   onAddress(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
@@ -69,8 +69,8 @@ export interface ServerView {
   openLink(address: string, stays: () => void): Promise<void>;
   /** Goes back with -1 and forward with 1. */
   step(by: number): void;
-  /** Out of the reader, as its own way back leads. A page that does not take it, also one that hangs, makes way for the library's start page. */
-  back(): Promise<void>;
+  /** Out of the reader, as its own way back leads. A page that does not take it, also one that hangs, makes way for the library's start page. One that holds something unfinished stays, unless the person has agreed. */
+  back(agreed?: boolean): Promise<void>;
   /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
   retry(): Promise<boolean>;
   /** The person has signed out outside the page. */
@@ -341,8 +341,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   };
   let goesBack: Promise<void> | undefined;
   /** A second press while the first is under way changes nothing. */
-  const back = () => goesBack ??= goBack().finally(() => { goesBack = undefined; });
-  async function goBack() {
+  const back = (agreed = false) => goesBack ??= goBack(agreed).finally(() => { goesBack = undefined; });
+  async function goBack(agreed: boolean) {
     const before = left;
     let heard = false;
     const asked = reader.press("back", true, 0, "").then(ran => { heard = ran; });
@@ -353,7 +353,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // A page that hangs would also hold up the next one, which comes in the same process.
     if (!heard) await endPage(contents);
     // It asks the person something, or holds what they wrote.
-    else if (await unfinishedNow()) return;
+    else if (!agreed && await unfinishedNow()) return;
     if (!contents.isDestroyed()) open(home);
   }
   const unfinishedNow = async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script));
@@ -369,11 +369,13 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   }
   open(home);
   function reading() {
-    if (!isReader(contents.getURL(), server)) return;
+    const slug = readerSlug(contents.getURL(), server);
+    if (slug === null) return;
     const said = reader.state() ?? undefined, zoom = contents.getZoomFactor();
-    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug: new URL(contents.getURL()).pathname.split("/s/")[1]?.replace("/", "") ?? "" };
+    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
   }
-  return { view, sidebar, reader, reading, color: () => isReader(contents.getURL(), server) ? sidebar.color() : undefined, artifact: () => isReader(contents.getURL(), server) ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {
+  const inReader = () => readerSlug(contents.getURL(), server) !== null;
+  return { view, sidebar, reader, reading, color: () => inReader() ? sidebar.color() : undefined, artifact: () => inReader() ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {
     if (script === told) return;
     told = script;
     say();

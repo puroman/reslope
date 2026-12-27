@@ -176,6 +176,7 @@ async function start() {
     },
     leave: async what => {
       if (what === "reload") return onScreen()?.reload();
+      if (what === "back") return onScreen()?.back(true);
       const asked = asksQuit;
       asksQuit = null;
       if (what === "quit") asked?.go();
@@ -203,7 +204,7 @@ async function start() {
       if (!page || page.reading()?.at !== at) return;
       // Closing leaves the keyboard on the button.
       if (on) page.view.webContents.focus();
-      if (act === "back") return page.back();
+      if (act === "back") return askLeave(page, act);
       if (front() === page.view) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
     },
     moveWindow: async (x, y, start) => {
@@ -648,13 +649,13 @@ async function start() {
         },
         onRead: artifact => lookAt(id, artifact),
         openHere: address => openHere(address, () => server.view === front()),
-        onHome: () => {
+        onHome: from => {
           // The state first, because a button that was off cannot take the keyboard.
           void state().then(next => {
             ownView.sendState(next);
             if (window.isDestroyed() || server.view !== front() || !server.view.webContents.isFocused()) return;
             ownView.view.webContents.focus();
-            ownView.show("reader");
+            ownView.show({ reader: from });
           });
         },
         onPage: () => {
@@ -890,11 +891,11 @@ async function start() {
   }
 
   /** Asks only if the page holds something unfinished. Nothing changes for a person who has gone on meanwhile. */
-  async function askReload(server: ServerView) {
-    const asks = await server.unfinished();
-    if (window.isDestroyed() || server !== onScreen() || covered) return;
-    if (asks) ownView.show({ what: "reload" });
-    else server.reload();
+  async function askLeave(server: ServerView, what: "reload" | "back") {
+    const at = server.reading()?.at, asks = await server.unfinished();
+    if (window.isDestroyed() || server !== onScreen() || covered || server.reading()?.at !== at) return;
+    if (asks) ownView.show({ what });
+    else await server[what]();
   }
   /** The question about a quit that is on the screen, and what its button does. */
   let asksQuit: { at: number; go(): void } | null = null;
@@ -953,7 +954,7 @@ async function start() {
       { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, quit] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", server => void askReload(server), () => !!shown && !covered),
+        page(t("Reload page"), "CmdOrCtrl+R", server => void askLeave(server, "reload"), () => !!shown && !covered),
         page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => server.step(-1), () => !!history()?.canGoBack()),
         page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => server.step(1), () => !!history()?.canGoForward()),
         line,

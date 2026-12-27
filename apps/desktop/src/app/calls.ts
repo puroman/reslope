@@ -9,10 +9,10 @@ import type { Unread } from "../unread";
 import type { Updates } from "../updates";
 
 export type Screen = "add" | "servers" | "sign-in";
-/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, the button that the reader was opened with, the question before something unfinished is lost, or no screen. */
-export type Show = Screen | "switch-account" | "next-part" | "reader" | Leaving | null;
+/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, the button of what the reader has just closed, the question before something unfinished is lost, or no screen. */
+export type Show = Screen | "switch-account" | "next-part" | { reader: ReaderAct } | Leaving | null;
 /** What would end something unfinished, and with a quit the ids of the servers whose pages hold it. */
-export type Leaving = { what: "reload" } | { what: "quit"; from: string[] };
+export type Leaving = { what: "reload" | "back" } | { what: "quit"; from: string[] };
 /** A link from the browser: the artifact, its server, and the accounts that can open it. `unfinished` says that it did not open, because the page there holds something that is not saved. */
 export interface Offer { address: string; server: string; accounts: string[]; unfinished?: boolean }
 
@@ -167,7 +167,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], leave: [value => ["reload", "quit", "stay"].includes(value as string)], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], moveWindow: [distance, distance, flag], check: [address, flag],
+  state: [], cover: [flag], leave: [value => ["reload", "back", "quit", "stay"].includes(value as string)], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], moveWindow: [distance, distance, flag], check: [address, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id, id],
 };
