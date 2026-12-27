@@ -1,3 +1,4 @@
+import { countText } from "@reslope/contracts/i18n";
 import { shortAddress } from "@reslope/connections/check";
 import { useEffect, useRef, useState } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
@@ -10,7 +11,7 @@ import { Message } from "@/parts/message";
 
 /** One account: whose it is, on which server, and the way out. */
 export function Account({ library: { id, name, person, email, baseUrl, insecure }, onSignedOut }: { library: Library; onSignedOut: () => void }) {
-  const { serverRelease, openInBrowser, signOut } = useData();
+  const { serverRelease, openInBrowser, signOut, copies } = useData(), kept = copies.count(id);
   const [release, setRelease] = useState("…");
   const [step, setStep] = useState<"asking" | "leaving" | "failed">();
   const { width } = useWindowDimensions();
@@ -51,7 +52,7 @@ export function Account({ library: { id, name, person, email, baseUrl, insecure 
         ]} />
         <Group rows={[{ id: "out", title: step === "leaving" ? t("Signing out…") : t("Sign out"), kind: "danger", onPress: () => { if (step !== "leaving") setStep("asking"); } }]} />
       </GroupedPage>
-      <Alert open={step === "asking"} title={t("Sign out of {name}?", { name })} message={t("Your artifacts stay on the server.")} action={t("Sign out")} danger onAction={() => void leave()} onCancel={() => setStep(undefined)} />
+      <Alert open={step === "asking"} title={t("Sign out of {name}?", { name })} message={kept ? countText(t, kept, "{n} offline copy will be deleted from this phone.", "{n} offline copies will be deleted from this phone.") : t("Your artifacts stay on the server.")} action={t("Sign out")} danger onAction={() => void leave()} onCancel={() => setStep(undefined)} />
       {step === "failed" && <Message text={t("This phone couldn’t remove {name}. Make sure that it has free space, then try again.", { name })} onDone={() => setStep(undefined)} />}
     </>
   );

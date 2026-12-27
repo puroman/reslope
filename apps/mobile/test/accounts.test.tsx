@@ -579,12 +579,12 @@ describe("a sign-in that has ended", () => {
 });
 
 describe("the pages", () => {
-  let root: Root;
+  let root: Root, kept = 0;
   const pages = { "/": Start, "/welcome": Welcome, "/settings": SettingsPage, "/add-server": AddServer, "/account": AccountPage };
   function App({ at }: { at: keyof typeof pages }) {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), Page = pages[at];
     const openInBrowser = (baseUrl: string, page = "") => { phone.went.push(`browser ${baseUrl}${page}`); };
-    return accounts && <DataProvider value={{ ...sampleData, checkServer, signIn: signInTo, signOut, closeLeft, serverRelease, readAccounts: () => void loadAccounts(), openInBrowser, accounts, openLibrary, allowsHttp, setAllowsHttp }}><Page /></DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, copies: { ...sampleData.copies, count: () => kept }, checkServer, signIn: signInTo, signOut, closeLeft, serverRelease, readAccounts: () => void loadAccounts(), openInBrowser, accounts, openLibrary, allowsHttp, setAllowsHttp }}><Page /></DataProvider>;
   }
   const draw = (at: keyof typeof pages = "/") => act(async () => root.render(<App key={at} at={at} />));
   const text = () => document.body.textContent!;
@@ -764,6 +764,31 @@ describe("the pages", () => {
     await act(async () => { document.querySelector<HTMLElement>("[role=alertdialog] button:last-child")!.click(); await settled(); });
     assert.match(text(), /couldn’t remove Team/);
     assert.deepEqual(phone.went, []);
+  });
+
+  it("says how many copies go with the sign-out", async () => {
+    await page(await add(team, "alex"));
+    for (const [count, says] of [[1, "1 offline copy will be deleted from this phone."], [6, "6 offline copies will be deleted from this phone."]] as const) {
+      kept = count;
+      await page(accountsNow()!.current!.id);
+      await press("Sign out");
+      assert.ok(text().includes(`Sign out of Team?${says}`), text());
+      await press("Cancel");
+    }
+    kept = 0;
+  });
+
+  it("says that the copies went with an ended sign-in, but not of those that are still there", async () => {
+    const alex = await add(team, "alex");
+    await settled();
+    ended.add(`${team.baseUrl} alex`);
+    await act(async () => { await fetchFor(alex)(`${team.baseUrl}/api/v1/feed`).catch(() => {}); });
+    await draw();
+    assert.match(text(), /Your session has expired\. Any offline copies were removed\./);
+    kept = 2;
+    await draw();
+    kept = 0;
+    assert.match(text(), /Your session has expired\.(?! Any)/);
   });
 
   it("leads from an ended sign-in back into the library, from the page and from the menu", async () => {

@@ -11,5 +11,6 @@ export default function Start() {
   // With a key for each account, nothing of one can stay on the screen or arrive in another.
   return <Library key={`${current.id} ${arrival ?? ""}`} library={current} signedIn={arrival !== undefined}
     onAccount={() => router.navigate(`/account/${current.id}`)} onSettings={() => router.navigate("/settings")} onNotifications={() => router.navigate("/notifications")}
-    onFolder={({ id, name }) => router.navigate({ pathname: "/folder/[id]", params: { id, name } })} />;
+    onFolder={({ id, name }) => router.navigate({ pathname: "/folder/[id]", params: { id, name } })}
+    onOffline={() => router.navigate("/offline")} onCopy={({ slug, title, kind }) => router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, copy: "1" } })} />;
 }

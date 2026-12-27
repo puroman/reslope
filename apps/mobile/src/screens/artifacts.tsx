@@ -2,20 +2,23 @@ import { shortAddress } from "@reslope/connections/check";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Platform, Text, useWindowDimensions, View } from "react-native";
 import { useData, type Artifact, type Folder, type Library, type Where } from "@/data";
+import type { Copy } from "@/copies";
 import { withoutGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { ArtifactCard, ArtifactRow, PinnedCard } from "@/parts/artifact-card";
 import { Centered } from "@/parts/centered";
+import { CopyRow } from "@/parts/copy-row";
 import { coverQueue } from "@/parts/cover-queue";
 import { FolderRow } from "@/parts/folder-row";
 import { Pane } from "@/parts/pane";
-import { RowGap } from "@/parts/rows";
+import { rowClass, RowGap } from "@/parts/rows";
 import { Tabs } from "@/parts/tabs";
 import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
+import { useCopies } from "@/screens/keeping";
 import { List, type ListProps } from "@/screens/list";
 
-const slugOf = ({ slug }: Artifact) => slug;
+const slugOf = ({ slug }: { slug: string }) => slug;
 const idOf = ({ id }: Folder) => id;
 /** Between two columns. */
 const gap = 14;
@@ -47,8 +50,9 @@ function useCards(library: Library, where: Where = {}) {
   return { feed, lookAtList, lookAtShelf, card: { ...card, round: feed.round } };
 }
 
-/** The artifacts of a library, newest first, with the pinned ones on a shelf above them, and beside them the person's folders. */
-export function Artifacts({ library, quiet, onFolder }: { library: Library; quiet?: boolean; onFolder: (folder: Folder) => void }) {
+/** The artifacts of a library, newest first, with the pinned ones on a shelf above them, and beside them the person's folders. If the list does not come, what
+    the phone keeps of the library. */
+export function Artifacts({ library, quiet, onFolder, onCopy }: { library: Library; quiet?: boolean; onFolder: (folder: Folder) => void; onCopy: (copy: Copy) => void }) {
   const { feed, lookAtList, lookAtShelf, card } = useCards(library), { pinned = [], items, next } = feed;
   const { twoColumns } = useData(), { width } = useWindowDimensions();
   // The last one of an odd number is as wide as the others.
@@ -59,6 +63,12 @@ export function Artifacts({ library, quiet, onFolder }: { library: Library; quie
   // Without any artifact there is nothing to put into a folder either.
   const tabs = (pinned.length > 0 || items.length > 0 || next !== undefined)
     && <Tabs names={[t("All"), t("Folders")]} current={tab} onChange={index => { setTab(index); setVisited(true); }} />;
+  const copies = useCopies([library])?.[0]?.copies;
+  if (feed.problem && copies?.length) return (
+    <List library={library} feed={{ ...feed, pinned: [], items: copies, problem: undefined }} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} empty={{ title: "" }}
+      tabs={<Text className="px-1 text-[15px]/[21px] text-text-secondary">{t(feed.problem === "offline" ? "{name} can’t be reached. These copies still open." : "{name} had a problem. These copies still open.", { name: library.name })}</Text>}
+      item={(copy, ends) => <CopyRow library={library} copy={copy} queue={card.queue} onPress={() => onCopy(copy)} className={`${rowClass(ends)} py-3 android:py-2`} />} />
+  );
   const inside = Platform.OS === "ios" && tabs, inFolders = Boolean(tabs) && tab === 1;
   return (
     <>

@@ -4,7 +4,7 @@ import { accountsNow, fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { about, previewAddress } from "@/artifacts";
 import { connections } from "@/connections";
-import { beginCopy, copiesOf, isFull, NoRoom, removeCopy } from "@/copies";
+import { beginCopy, copiesOf, isFull, NoRoom, removeCopy, setOutdated } from "@/copies";
 import { keptHeaders, type CopyIndex } from "@/copy";
 import type { Artifact, Library, Unopened } from "@/data";
 import { sender } from "@/request";
@@ -19,7 +19,7 @@ const quiet = 30_000;
 const listSize = 8 * 1024 * 1024;
 const hour = 60 * 60_000;
 
-export type Keepable = Pick<Artifact, "slug" | "title" | "kind"> & { number?: number };
+export type Keepable = Pick<Artifact, "slug" | "title" | "kind" | "cover"> & { number?: number };
 
 class Refused extends Error {
   constructor(readonly reason: Unopened) { super(reason); }
@@ -42,7 +42,7 @@ const listOf = (library: Library, slug: string, version: string, signal: AbortSi
  * do signing out and removing the artifact's copy. Refused while one of it is being made. `number` is that version's, if it is known. Not for documents.
  * Never throws.
  */
-export async function keepOffline(library: Library, { slug, title, kind, number }: Keepable, version?: string): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
+export async function keepOffline(library: Library, { slug, title, kind, cover, number }: Keepable, version?: string): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
   let copy: ReturnType<typeof beginCopy> | undefined;
   try {
     if (kind === "document") throw new Refused("problem");
@@ -121,7 +121,7 @@ export async function keepOffline(library: Library, { slug, title, kind, number 
     }));
     // Somebody else may have signed in to this server meanwhile. Nothing comes between this and the last step.
     if (await personOf(library.id) !== person || signal.aborted) throw new Refused("problem");
-    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, version: versionId, number, uses: uses ?? [], person });
+    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, kind, cover, version: versionId, number, uses: uses ?? [], person });
     return { ok: true };
   } catch (error) {
     if (copy?.signal.aborted) return { ok: false, reason: "stopped" };
@@ -139,13 +139,13 @@ export async function copiesFor({ id }: Library) {
 
 /** Asks the server about one artifact. If it is gone for this person, so are its copies. */
 async function check(library: Library, slug: string, signal: AbortSignal) {
-  const { is } = await askAccess(library, slug, signal);
-  if (is === "gone") try { removeCopy(library.id, slug); } catch { /* The next check asks again. */ }
-  return is;
+  const access = await askAccess(library, slug, signal);
+  if (access.is === "gone") try { removeCopy(library.id, slug); } catch { /* The next check asks again. */ }
+  return access;
 }
 
 /** For an open page. */
-export const isGone = async (...asked: Parameters<typeof check>) => await check(...asked) === "gone";
+export const isGone = async (...asked: Parameters<typeof check>) => (await check(...asked)).is === "gone";
 
 /** When the server last said of a copy that the person may have it. */
 const allowed = new Map<string, number>();
@@ -158,10 +158,12 @@ export async function checkCopies() {
   try {
     for (const library of accountsNow()?.libraries ?? []) for (const copy of await copiesFor(library)) {
       if (Date.now() - (allowed.get(copy.name) ?? -Infinity) < hour) continue;
-      const is = await check(library, copy.slug, new AbortController().signal);
+      const access = await check(library, copy.slug, new AbortController().signal);
       // It will not say more about the others now.
-      if (is === "silent") break;
-      if (is === "open") allowed.set(copy.name, Date.now());
+      if (access.is === "silent") break;
+      if (access.is !== "open") continue;
+      allowed.set(copy.name, Date.now());
+      setOutdated(copy, access.version !== copy.version);
     }
   } catch { /* The next time. */ } finally { checking = false; }
 }
