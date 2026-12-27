@@ -9,6 +9,8 @@ import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, r
 import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
+import { tidyCopies } from "@/copies";
+import { checkCopies, isGone } from "@/copying";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
@@ -21,13 +23,19 @@ import "../global.css";
 /** A link that opens a screen puts the first screen below it, so there is a way back. */
 export const unstable_settings = { anchor: "index" };
 
-void loadAccounts();
+tidyCopies();
+void loadAccounts().then(checkCopies);
 dropSaves();
-AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
+AppState.addEventListener("change", state => {
+  if (state !== "active") return;
+  comeBack();
+  void checkCopies();
+});
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace"> = {
   checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
+  isGone,
   sendFor: ({ id }) => fetchFor(id),
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),

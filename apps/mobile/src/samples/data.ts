@@ -124,6 +124,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   rememberWord() {},
   openArtifact() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
+  isGone: async () => false,
   sendFor: () => async () => { throw new Error("There is no server"); },
   readVersions: async () => ({ ok: true, versions: versions() }),
   readAudience: async () => "tenant",
