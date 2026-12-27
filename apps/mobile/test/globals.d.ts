@@ -58,6 +58,6 @@ declare const pressables: Record<string, { onPressIn: () => void; onPress: () =>
 /** What can be read on the screen, without what is there but hidden from everybody. */
 declare const readable: () => string;
 /** What the drag of the controls hears. */
-declare const finger: Partial<Record<"onActivate" | "onUpdate" | "onFinalize", (event: { translationX: number; translationY: number }) => void>> & { minDistance?: number };
-/** Whether the phone has "Reduce Motion". */
-declare const stillness: { on: boolean };
+declare const finger: Partial<Record<"onActivate" | "onUpdate" | "onFinalize", (event: { translationX: number; translationY: number }) => void>> & { minDistance?: number; enabled?: boolean };
+/** Whether the phone has "Reduce Motion", and how many movements the app has begun. */
+declare const stillness: { on: boolean; moves: number };
