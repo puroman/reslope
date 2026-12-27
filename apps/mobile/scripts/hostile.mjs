@@ -59,7 +59,7 @@ if (!command || (values.ios && values.android) || !(Number(values.runs) > 0) || 
 const read = name => readFile(new URL(name, import.meta.url));
 const page = String(await read("hostile.html")), video = await read("hostile.mp4");
 // The page gets the policy that the server gives every artifact.
-const policy = String(await read("../../../src/lib/viewing/page.ts")).match(/PREVIEW_SANDBOX_CSP = "([^"]+)"/)[1];
+const served = String(await read("../../../src/lib/viewing/page.ts")), policy = served.match(/PREVIEW_SANDBOX_CSP = "([^"]+)"/)[1];
 
 /** The pass under way: the attempt the page is at, and what came of each. */
 let pass;
@@ -93,16 +93,17 @@ const read = speak("somebody else");
 })();
 </script></body></html>`;
 
-/** Two copies as the app keeps them. The first page of the second one is as the server makes it. */
-const { framePage } = await import("../../../src/lib/viewing/page.ts");
+/** What the server adds to a page without shared data: storage that ends with the page, and the answer that there is no such data. */
+const added = new Bun.Transpiler({ loader: "ts" }).transformSync(["provideStorage", "offerNothing"].map(name => `(${served.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n\\}`))[0]})();`).join("\n"));
+/** Two copies as the app keeps them. */
 const big = Buffer.from(Uint8Array.from({ length: 3e7 }, (_, at) => at % 251)), font = await read("../../../node_modules/inter-ui/web-latin/Inter-Light-subset.woff2");
 const copies = () => Object.fromEntries(Object.entries({
   first: [
     ["", filled(folder, passes.copy), "text/html; charset=utf-8"], ["part.txt", "small"], ["Part.txt", "large"], ["\u0451\u00e9 100%+.txt", "odd"], ["in/index.html", "folder", "text/html; charset=utf-8"],
     ["part.mjs", `export default "module";`, "text/javascript; charset=utf-8"], ["font.woff2", font, "font/woff2"], ["big.bin", big, "application/octet-stream"], ["file.bin", "x", "application/octet-stream"], ["video.mp4", video, "video/mp4"],
-    ["rule.html", `<!doctype html><meta http-equiv="content-security-policy" content="default-src 'self'"><script src="rule.js"></script>`, "text/html; charset=utf-8"], ["rule.js", `parent.postMessage("own script", "*")`, "text/javascript; charset=utf-8"],
+    ["rule.html", `<!doctype html><meta http-equiv="content-security-policy" content="default-src 'self'"><script src="rule.js"></script>`, "text/html; charset=utf-8"], ["rule.js", `location.replace("./" + location.search)`, "text/javascript; charset=utf-8"],
   ],
-  second: [["", framePage(filled(folder, "^swap").replace(/<base [^>]+>/, ""), { root: folder, mount: "", reader: home, path: "index.html" }), "text/html; charset=utf-8"], ["who.txt", "second"]],
+  second: [["", filled(folder, "^swap").replace("<title>", () => `<script>${added}</script><title>`), "text/html; charset=utf-8"], ["who.txt", "second"]],
 }).map(([name, files]) => [name, files.map(([path, body, type = "text/plain; charset=utf-8"]) => ({ path, type, body: Buffer.from(body) }))]));
 
 /** Gives the app the files of a copy. Afterwards nothing may ask here any more. */

@@ -93,7 +93,7 @@ it("answers for a kept copy from the phone alone, and only with the one that the
   assert.match(manager!, /if \(open\) return .*\n +view\.keptCopy\?\.let \{\n/);
   assert.equal(iphone!.split("[[RNCKeptCopy alloc]").length, 2);
   assert.match(iphone!, /_copy = \[\[RNCKeptCopy alloc\].*\n +\[wkWebViewConfig setURLSchemeHandler:_copy forURLScheme:RNCKeptCopy\.scheme\];\n {2}\}\n {2}\[self resetupScripts:wkWebViewConfig\];/);
-  assert.match(iphone!, /\n +\|\| \(_copy && !\[_copy has:action\.request\.URL\]\);\n/);
+  assert.match(iphone!, /\n +\|\| \(_copy && !\[_copy opens:action\.request\.URL\]\);\n/);
   // Both end with the view, and refuse all that is not a GET.
   assert.match(iphone!, /\n {2}\[_copy close\];\n {2}_copy = nil;/);
   assert.match(copy!, /\n {4}if \(method != "GET"\) return none\(405,/);
