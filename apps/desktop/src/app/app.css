@@ -73,9 +73,8 @@ svg { flex: none; display: block; }
 [data-tint] .strip :focus-visible { outline-color: var(--tint-text); }
 [data-tint] .strip .tall:disabled { opacity: .5; }
 /* What has a colour of its own stands on the usual one. */
-[data-tint] .strip :is(.marks, #news, .about .alert) { background: var(--strip); color: var(--foreground); }
-[data-tint] .strip .about .alert { color: var(--warning-foreground); }
-[data-tint] .about .alert { padding: 2px 6px; border-radius: 8px; }
+[data-tint] .strip :is(.marks, #news) { background: var(--strip); color: var(--foreground); }
+[data-tint] .about .alert { padding: 2px 6px; border-radius: 8px; background: var(--strip); }
 [data-tint] .marks:not(:empty) { padding: 4px 6px; border-radius: 8px; }
 [data-tint] .strip #news:hover { background: color-mix(in oklab, var(--strip), var(--foreground) 10%); }
 @media (prefers-reduced-motion: no-preference) {
