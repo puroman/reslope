@@ -65,7 +65,7 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
     if (!options.includes(audience)) options.push(audience);
     const reach = audience === "private" ? t("Only you and administrators.")
       : audience === "public" ? t("Anyone, and the public list shows them too.") : words.hint(audience as AccessAudience);
-    const about = onlyHere() ? t("Only on this computer. Nobody else can open them.") : [reach, t(own ? "You can change it for each artifact in Share." : "Your shared library decides this. To change it, run reslope folders share all."),
+    const about = [reach, t(own ? "You can change it for each artifact in Share." : "Your shared library decides this. To change it, run reslope folders share all."),
       sharedFolder && t("A shared folder decides for what goes into it.")].filter(Boolean).join(" ");
     return <>
       <SettingsItem title={several ? t("Who can open them in {workspace}", { workspace: workspace.name }) : t("Who can open them")} description={about}>
@@ -81,7 +81,8 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
       </SettingsItem>}
     </>;
   }
-  if (access.error !== undefined && !error) return null;
+  // Where nobody else can open anything there is nothing to choose.
+  if (onlyHere() || access.error !== undefined && !error) return null;
   return <PageSection id="new-artifacts" title={t("New artifacts")} opened={opened}>
     {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
     {access.error === undefined && <SettingsRows aria-busy={busy || undefined}>{rows()}</SettingsRows>}

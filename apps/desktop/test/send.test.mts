@@ -262,12 +262,14 @@ it("says in the library on this computer that nobody else can open an artifact, 
   await pressIn(view, ".reader-indicator");
   await until(() => app.ask("run", view, `!!document.querySelector("button.reader-share")`), "The reader has no Share");
   await app.ask("run", view, `void document.querySelector("button.reader-share").click()`);
-  await shows(view, "Nobody else can open it here. It is also on Reslope, and you can share it there.");
+  await shows(view, "Nobody else can open this copy. It is also on Reslope, and you can share it there.");
+  assert.equal(await words(view, "[role=dialog] h2"), "Share “Autumn plan”");
   await pressIn(view, "[role=dialog] button", "Share it on Reslope");
   await says("Both have the same newest version.");
   await press("Close");
   await app.ask("run", view, `void location.assign("/account")`);
-  await shows(view, "Only on this computer. Nobody else can open them.");
+  await shows(view, "Appearance");
+  assert.equal(await words(view, "#new-artifacts"), null);
 
   // The page of a server, from the same files, is as it was.
   await app.ask("menu", "Servers", "Reslope");
@@ -277,6 +279,8 @@ it("says in the library on this computer that nobody else can open an artifact, 
   await pressIn(other, "[role=menuitem]", "Share");
   await shows(other, "Share “Autumn plan”");
   await shows(other, "Copy link");
+  await app.ask("run", other, `void location.assign("/account")`);
+  await shows(other, "Who can open them");
 });
 
 it("gets an artifact from the page of a server, also when nobody has opened the library yet", async () => {
