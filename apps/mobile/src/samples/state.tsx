@@ -205,7 +205,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   // These are not in the prototype.
   "share-sending": { screen: publishing({ busy: true }) },
   "share-unsure": { screen: publishing({ problem: "It is not clear whether the upload arrived. Try again to check.", unsure: true }) },
-  "share-closed": { screen: publishing({ problem: "Published, but only you can open it.", slug: "agreement" }), data: two },
+  "share-closed": { screen: publishing({ problem: "Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.", slug: "agreement" }), data: two },
+  "share-nofolder": { screen: publishing({ problem: "Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.", slug: "agreement" }) },
   "share-expired": { screen: file, data: expired },
   "share-insecure": { screen: file, data: { accounts: only({ ...team, insecure: true }) } },
   "share-nofolders": { screen: file, data: { readFolders: async () => ({ ok: false, reason: "offline" }) } },

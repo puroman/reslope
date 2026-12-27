@@ -137,7 +137,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   rememberOpened() {},
   rememberWord() {},
   publish: () => new Promise(() => {}),
-  arrange: async () => [],
+  arrange: async () => undefined,
   openArtifact() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
   isGone: async () => false,

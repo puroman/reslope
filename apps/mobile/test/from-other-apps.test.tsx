@@ -64,7 +64,7 @@ it("says why there is no file, and opens nothing", async () => {
 });
 
 it("goes on to the artifact, and leaves nothing of the file on the phone", async () => {
-  world = { publish: async () => ({ kind: "published", slug: "lunch", missing: [] }) };
+  world = { publish: async () => ({ kind: "published", slug: "lunch" }) };
   await hand("Lunch.pdf");
   await draw(<New />);
   await press("Publish");

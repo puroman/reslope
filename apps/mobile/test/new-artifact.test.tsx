@@ -163,12 +163,12 @@ it("says how far it is, holds everything still meanwhile, and stops when the per
   assert.deepEqual([cancelled, sent[0]!.signal!.aborted], [1, false]);
   await act(async () => root.render(null));
   assert.equal(sent[0]!.signal!.aborted, true);
-  await act(async () => done({ kind: "published", slug: "late", missing: [] }));
+  await act(async () => done({ kind: "published", slug: "late" }));
   assert.deepEqual(opened, []);
 });
 
 it("opens the artifact once it is there", async () => {
-  outcome = { kind: "published", slug: "agreement", missing: [] };
+  outcome = { kind: "published", slug: "agreement" };
   await draw();
   await type("Agreement");
   await send();
@@ -207,7 +207,7 @@ it("holds the choices still while nobody knows whether it arrived, and never say
   outcome = { kind: "unreachable" };
   await send();
   assert.deepEqual([alert(), open()], [unclear, []]);
-  outcome = { kind: "published", slug: "agreement", missing: [] };
+  outcome = { kind: "published", slug: "agreement" };
   await send();
   assert.deepEqual([opened.length, sent.map(({ title, audience }) => [title, audience])], [1, Array(3).fill(["Vendor agreement", "anyone"])]);
   outcome = problem("refused", "No");
@@ -219,23 +219,21 @@ it("holds the choices still while nobody knows whether it arrived, and never say
 
 it("sends nothing again when only the folder or the access is missing", async () => {
   const arranged: unknown[] = [];
-  let missing: ("folder" | "access")[] = ["access"];
+  let missing: "folder" | "access" | undefined = "access";
   world = { ...both, arrange: async (library, slug, { folder, audience }) => { arranged.push([library.id, slug, folder?.id, audience]); return missing; } };
-  outcome = { kind: "published", slug: "agreement", missing: ["folder", "access"] };
+  outcome = { kind: "published", slug: "agreement", missing: "folder" };
   await draw();
   await choose("Folder", "Legal");
   await choose("Who can open it", "Anyone with the link");
   await send();
-  assert.deepEqual([alert(), open()], ["Published, but only you can open it.", ["Folder", "Who can"]]);
+  assert.deepEqual([alert(), open()], ["Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.", ["Folder", "Who can"]]);
   // The server may not allow everyone, and the person can choose fewer.
   await choose("Who can open it", "Signed-in users");
   await send();
-  missing = ["folder"];
+  assert.equal(alert(), "Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.");
+  missing = undefined;
   await send();
-  assert.equal(alert(), "Published, but it isn’t in the folder.");
-  missing = [];
-  await send();
-  assert.deepEqual([sent.length, arranged, opened], [1, Array(3).fill(["team", "agreement", "legal", "login"]), [["team", "agreement", "Vendor agreement"]]]);
+  assert.deepEqual([sent.length, arranged, opened], [1, Array(2).fill(["team", "agreement", "legal", "login"]), [["team", "agreement", "Vendor agreement"]]]);
 });
 
 it("says that the address is not encrypted if that is why no server is left", async () => {
