@@ -6,7 +6,7 @@ import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
 import { framePage } from "@/lib/viewing/page";
 
 const HEIGHT = 700, CLOCK = 59, MOUNT = "/team", OLD = `${MOUNT}/api/preview/trip~v3.old/`, NEW = `${MOUNT}/api/preview/trip~v3.new-1_a/`;
-type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; apply: () => void };
+type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; color: string; apply: () => void };
 
 /** The app's own page, as docs/API.md describes it: it keeps the clock free in one of two ways, whichever the artifact's page needs. */
 const outer = (src: string, answers: boolean) => `<!doctype html><style>html,body{margin:0;height:100%}body{box-sizing:border-box}iframe{border:0;display:block;width:100%;height:100%}</style>
@@ -20,6 +20,7 @@ const outer = (src: string, answers: boolean) => `<!doctype html><style>html,bod
   addEventListener("message", ({ source, data }) => {
     if (source !== frame.contentWindow) return;
     heard.push(data.type || Object.keys(data)[0]);
+    if ("__artifactCanvas" in data) window.color = data.__artifactCanvas;
     if (${answers} && "__artifactCanvas" in data) apply();
     if (data.type === "${FRAME_MESSAGES.stays}") { stays.push(data.stays); below = data.stays === true; if (${answers}) apply(); }
   });
@@ -42,6 +43,12 @@ const pages: Record<string, string> = {
   table: `<body style="margin:0"><table>${'<tr><th style="position:sticky;left:0;height:40px">Name</th><td>1</td></tr>'.repeat(100)}</table></body>`,
   form: `<body style="margin:0"><input id="name"><a id="jump" href="#part">Part</a><a id="more" href="more.html">More</a>${text(50)}<h2 id="part">Part</h2>${text(50)}</body>`,
   more: "<h1>More</h1>",
+  own: '<body style="margin:0;background:#123456"><main style="background:#ff5a36;min-height:100vh">Its own colour</main></body>',
+  gradient: '<body style="margin:0;background:linear-gradient(135deg, transparent, #ff5a36 10%, #123456)"><p>A gradient</p></body>',
+  wrapper: `<body style="margin:0"><div style="background:#ff5a36;min-height:100vh"><main style="max-width:600px;margin:auto;background:#fff"><h1 style="margin:0">A wrapper</h1></main>${text(50)}</div></body>`,
+  wrapped: '<body style="margin:0"><div style="background-image:linear-gradient(#ff5a36, #123456);min-height:100vh"><h1 style="margin:0">A gradient in a wrapper</h1></div></body>',
+  header: `<body style="margin:0"><header style="height:200px;background:#ff5a36">A header alone</header>${text(50)}</body>`,
+  shade: '<body style="margin:0"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)">A shade</div></body>',
 };
 
 describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", () => {
@@ -93,6 +100,14 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
     for (const place of places) { await frame.evaluate(y => scrollTo(0, y), place); await pause(180); }
   };
   const base = (frame: Frame) => frame.evaluate(() => document.querySelector("base")!.href);
+
+  it.each([
+    ["own", "rgb(18, 52, 86)"], ["gradient", "rgb(255, 90, 54)"], ["wrapper", "rgb(255, 90, 54)"], ["wrapped", "rgb(255, 90, 54)"],
+    ["header", "#ffffff"], ["shade", "#ffffff"], ["short", "#ffffff"],
+  ])("reports what a person sees as the background of the page: %s", async (name, color) => {
+    const { page } = await show(name);
+    await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+  });
 
   describe("room for the clock", () => {
     it("moves a long page down, also for a jump, and follows a new height", async () => {
