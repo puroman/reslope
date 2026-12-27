@@ -375,10 +375,10 @@ index 0000000000000000000000000000000000000000..8ef565f2c64c5b47b3e9767c3d3cefbe
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt b/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e6e4f0824ad1e7ee32237aba2fac009cbcb278c
+index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c36e1cd714
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,148 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.Service
@@ -413,11 +413,21 @@ index 0000000000000000000000000000000000000000..9e6e4f0824ad1e7ee32237aba2fac009
 +private const val MOST = 10_000
 +/** Picture elements of one page, four bytes each. */
 +private const val LARGEST = 12_000_000f
++/** Kilobytes that the process may use. A long document with large pictures needs about half of it. */
++private const val ROOM = 800_000
 +
 +/** Reads a PDF that nobody vouches for: a page of HTML that shows all its pages, and the picture of each. Android's web view cannot show a PDF, and
 +    what reads one has had holes, so this has a process of its own without the app's rights, files and network. It gets one open file and what to write to. */
 +class PdfPages : Service() {
 +  private var pdf: PdfRenderer? = null
++
++  /** A small file can ask for all of the phone's memory, and then the system ends other apps first. */
++  override fun onCreate() {
++    thread {
++      while (File("/proc/self/status").readLines().filter { it.startsWith("VmRSS") || it.startsWith("VmSwap") }.sumOf { it.filter(Char::isDigit).toInt() } < ROOM) Thread.sleep(50)
++      Process.killProcess(Process.myPid())
++    }
++  }
 +
 +  override fun onBind(intent: Intent) = object : Binder() {
 +    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
