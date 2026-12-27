@@ -1118,11 +1118,11 @@ describe("the page of a library", () => {
     await draw();
     await choose("Title of a", "Share");
     assert.deepEqual(shared, [["Title of a", `${team}/s/a`]]);
-    assert.deepEqual(Object.values(cardMenus).map(items => Object.keys(items)), [["Unpin", "Share"], ["Pin", "Share"]]);
-    assert.deepEqual(Object.values(cardActions).map(({ names }) => names), [["Unpin", "Share"], ["Pin", "Share"]]);
+    assert.deepEqual(Object.values(cardMenus).map(items => Object.keys(items)), [["Unpin", "Keep offline", "Share"], ["Pin", "Keep offline", "Share"]]);
+    assert.deepEqual(Object.values(cardActions).map(({ names }) => names), [["Unpin", "Keep offline", "Share"], ["Pin", "Keep offline", "Share"]]);
     const card = () => Object.entries(cardActions).find(([name]) => name.startsWith("Title of a"))![1];
     await act(async () => { card().choose("Share"); card().choose("Pin"); await settled(); });
-    assert.deepEqual([shared.length, card().names, labels()], [2, ["Unpin", "Share"], ["Title of a", "Title of p"]]);
+    assert.deepEqual([shared.length, card().names, labels()], [2, ["Unpin", "Keep offline", "Share"], ["Title of a", "Title of p"]]);
   });
 
   it("has two columns if the person wants them, with every picture", async () => {
@@ -1374,7 +1374,7 @@ describe("the page of a library", () => {
     await wait();
     assert.equal(recentsOf(alex).opened[0]!.pinned, true);
     await search.open();
-    assert.deepEqual(Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]), ["Unpin", "Share"]);
+    assert.deepEqual(Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]), ["Unpin", "Keep offline", "Share"]);
   });
 
   it("knows the newest title of a recent artifact, and the last one if it is gone", async () => {
