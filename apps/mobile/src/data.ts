@@ -225,8 +225,10 @@ export interface Data {
   readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): Promise<{ ok: true; items: Notice[]; next?: NoticesAfter } | { ok: false; reason: "offline" | "refused" }>;
   /** Where one leads. `missing`: the person may not open it any more. Never throws. */
   readNoticeTarget(library: Library, id: string, signal: AbortSignal): Promise<{ ok: true; target: NoticeTarget } | { ok: false; reason: Unopened }>;
-  /** Tells the server that the person has read one. False if it did not hear that. Never throws. */
-  readNotice(library: Library, id: string): Promise<boolean>;
+  /** Tells the server that the person has read one, or all up to a time. False if it did not hear that. Never throws. */
+  readNotice(library: Library, what: { id: string } | { through: number }): Promise<boolean>;
+  /** Whether the person has not read something. Throws if there was no answer. */
+  hasUnread(library: Library): Promise<boolean>;
   /** Pins an artifact for this person or takes the pin away. False if the server did not do it. Never throws. */
   setPinned(library: Library, artifact: Artifact, pinned: boolean): Promise<boolean>;
   /** The address of an artifact's picture if this phone has it already. */

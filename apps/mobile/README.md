@@ -162,6 +162,8 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **What the server says** becomes a `Notice` in [`src/notices.ts`](src/notices.ts). A row that cannot be read, or that the person may not open any more, is left out there. If a page has only such rows, the app looks at up to five more by itself.
 - **A tap** asks the server of that row where the comment is, and only then opens the artifact: with the account of the row, whatever library is open. The last tap counts, and none once the person has left the page or the app. If they may not open the discussion any more, now or later in the artifact, the app says so and the row goes.
 - **It counts as read** once the comment is on the page and the app in front, not with the tap. [`createComments`](src/screens/comments.ts) loads the thread and its replies up to the comment, also after the app was away, and [`marked.ts`](src/screens/marked.ts) tells the list, which does not ask again. A comment that the person has begun in another version is left alone meanwhile.
+- **Marking as read** without opening is a swipe to the right, or an action for a screen reader. "Mark all as read" tells each account the time of its newest unread row in the list, never "now": something newer can have come that the person has not seen. An account that did not hear it keeps its dots, and its line says so.
+- **The bell** has a dot while any account has something unread. [`useBell`](src/screens/bell.ts) asks each when the library comes to the front and then once a minute, and nothing while the app is away.
 - **A discussion of a separate link** needs that link, which the app has not got. Its row has the sign for the browser and opens there.
 
 ## An open artifact
