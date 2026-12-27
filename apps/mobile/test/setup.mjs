@@ -18,6 +18,7 @@ globalThis.announced = [];
 globalThis.screenReader = { on: false, told: undefined, at: undefined };
 Object.assign(web.AccessibilityInfo, {
   announceForAccessibilityWithOptions: text => { announced.push(text); },
+  announceForAccessibility: text => { announced.push(text); },
   isScreenReaderEnabled: async () => screenReader.on,
   addEventListener: (_, told) => { screenReader.told = told; return { remove: () => { screenReader.told = undefined; } }; },
   sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
