@@ -8,6 +8,7 @@ import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { build } from "../build.mjs";
 import { openApp, type App } from "../parts/open-app.mts";
+import { contrast } from "../src/app/tint.ts";
 import { pretend } from "./local-programs.mts";
 import { startReslope } from "./reslope.mts";
 import { answerApi, listen, pathOf, sendJson } from "./server.mts";
@@ -547,6 +548,16 @@ const inStrip = (id: string) => click(0, `document.querySelector("#${id}")`);
 const sees = (at: Place, selector: string, there = true) => until(async () => await run(at.view, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`) === there, `${there ? "There is no" : "There is still a"} ${selector}`);
 const atHome = (at: Place) => until(async () => new URL(await app.ask<string>("address", at.view)).pathname === "/" && await run(at.view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library is not there");
 const pageMenu = ".reader-panel-menu [role=menu]";
+/** Closes what has opened from More. */
+async function idle() {
+  if (String(await open()) || !await run(0, `!document.querySelector("#more").disabled`)) await app.ask("key", acme.view, "Escape", []);
+  await until(async () => !String(await open()), "Something stays open");
+  await strips(...all);
+  await pause(400);
+}
+/** Whether the menu's part is on the strip, and the colours and the look of its last button. */
+const seen = `(more => [document.querySelector(".tab").checkVisibility({ visibilityProperty: true }), getComputedStyle(more).color, getComputedStyle(more, "::before").backgroundColor, [...more.querySelectorAll("svg")].findIndex(icon => icon.checkVisibility()), getComputedStyle(more).opacity].join(" "))(document.querySelector("#more"))`;
+const hexOf = (color: string) => "#" + /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color)!.slice(1).map(part => Number(part).toString(16).padStart(2, "0")).join("");
 const all = ["back", "comments", "share", "more"];
 /** Presses an entry of the open menu, once it has its size. */
 async function choose(at: Place, entry: string) {
@@ -661,6 +672,57 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
   await inStrip("back");
   await atHome(acme);
   await strips("sidebar");
+});
+
+it("takes the strip's part of the menu away with the last of the menu, and its colours with it", async () => {
+  const { slug } = await publish(acme, "Orange", "<style>body { background: #ff5a00; min-height: 100vh; }</style>");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await until(async () => await run(0, `document.documentElement.style.getPropertyValue("--tint-back")`) === "#ff5a00", "The strip has another colour");
+  /** What each frame shows until `films` is taken away. */
+  const film = (view: number, what: string) => run(view, `{ const frames = window.films = []; const look = () => { if (window.films !== frames) return; frames.push([Date.now(), ${what}]); requestAnimationFrame(look); }; look(); }`);
+  const films = <T,>(view: number) => run<[number, T][]>(view, `(frames => { window.films = null; return frames; })(window.films)`);
+  const wrong: string[] = [];
+  for (const [name, next] of [["closed", () => app.ask("key", acme.view, "Escape", [])], ["Versions", () => choose(acme, "Versions")], ["Share", () => inStrip("share")], ["Rename", () => choose(acme, "Rename")]] as const) {
+    await inStrip("more");
+    await sees(acme, pageMenu);
+    // Off the button, which would show that too.
+    await app.ask("mouse", 0, "mouseMoved", 700, 300);
+    await pause(600);
+    const before = await run<string>(0, seen);
+    await film(0, seen);
+    await film(acme.view, `!!document.querySelector("${pageMenu}")`);
+    await next();
+    await until(() => run(acme.view, `!document.querySelector("${pageMenu}")`), "The menu stays");
+    await pause(500);
+    const [strip, page] = [await films<string>(0), await films<boolean>(acme.view)], last = await run<string>(0, seen);
+    const from = strip.find(([, look]) => look !== before)?.[0] ?? Infinity, gone = page.find(([, there]) => !there)![0];
+    const looks = [...new Set(strip.map(([, look]) => look))];
+    if (Math.abs(from - gone) > 50) wrong.push(`${name}: the strip changes ${from - gone} ms after the menu`);
+    if (String(looks) !== String([before, last])) wrong.push(`${name}: ${looks.join(" then ")}`);
+    await idle();
+  }
+  assert.deepEqual(wrong, []);
+
+  // The keyboard's ring, on the strip and on the menu's part.
+  const ring = (id: string) => run<string>(0, `(button => { button.focus({ focusVisible: true }); return [button.matches(":focus-visible"), getComputedStyle(button, "::before").outlineColor].join(" "); })(document.querySelector("#${id}"))`);
+  for (const color of ["#ff5a00", "#0f766e", "#0b6b57", "#ffffff", "#0b0b0c"]) {
+    const other = await publish(acme, color, `<style>body { background: ${color}; min-height: 100vh; }</style>`);
+    await go(acme, "/s/" + other.slug);
+    await strips(...all);
+    await until(async () => await run(0, `document.documentElement.hasAttribute("data-tint") && document.documentElement.style.getPropertyValue("--tint-back")`) === color, "The strip is not " + color);
+    await app.ask("focus", 0);
+    for (const id of all) {
+      const said = await ring(id);
+      assert.match(said, /^true rgb\(/, `${id} on ${color}`);
+      const seen = hexOf(said.slice(5));
+      assert.ok(contrast(seen, color) >= 3, `${id} on ${color}: ${seen}, ${contrast(seen, color).toFixed(2)} to 1`);
+    }
+  }
+  await inStrip("more");
+  await until(() => run(0, `document.documentElement.hasAttribute("data-tab")`), "The strip does not join the menu");
+  await app.ask("focus", 0);
+  assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
 });
 
 it("joins the strip and the menu to the pixel, also in the smallest window and with a large page", async () => {
