@@ -202,8 +202,8 @@ function message(problem: Problem | "unsaved") {
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
 const glyph = (name: string, tone?: string) => h("span", { class: "glyph", "data-tone": tone }, icon(name, 20));
 
-/** What comes by a link takes the keyboard in the middle of something else, so it waits on the title and not on a button or a field. */
-const fromLink = { tabindex: "-1", "data-first": true };
+/** The keyboard waits on the title: where Cancel is the only button, and for what comes by a link in the middle of something else. */
+const onTitle = { tabindex: "-1", "data-first": true };
 function addScreen() {
   const { address, problem, checking } = form;
   const insecure = problem === "insecure";
@@ -215,7 +215,7 @@ function addScreen() {
   // The permission is for the address that was shown with the warning.
   const check = () => { send.disabled = insecure && input.value === address && !allow.checked; };
   if (insecure) input.addEventListener("input", check);
-  return card(h("h1", { ...link && fromLink }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : t("Enter the address you use for Reslope in the browser.")),
+  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
       if (link && Date.now() < tooEarly) return;
@@ -295,16 +295,16 @@ function signInScreen() {
   const { step, name, address, expected, account = "", release, another, there } = now;
   if (step === "starting" || step === "waiting") {
     const open = step === "waiting";
-    return card(glyph("globe"), h("h1", {}, another ? t("Add another account on {name}", { name }) : t("Finish signing in in your browser")),
+    return card(glyph("globe"), h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : t("Finish signing in in your browser")),
       h("p", {}, another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
         : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
         : t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, open ? t("Waiting for your browser…") : t("Waiting for {address}…", { address }))),
-      h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": true, disabled: !open }),
+      h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": open, disabled: !open }),
         !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress(), { disabled: !open }), back));
   }
   if (step === "finishing") {
-    return card(glyph("globe"), h("h1", {}, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
+    return card(glyph("globe"), h("h1", onTitle, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, t("Waiting for {address}…", { address }))), h("div", { class: "acts" }, back));
   }
   if (step === "done") {
@@ -630,7 +630,7 @@ function openWith(id: string) {
 function linkDialog({ server, accounts, unfinished }: Offer) {
   const close = () => { link = null; draw(); }, host = server.replace(/^https:\/\//, ""), places = accounts.flatMap(id => state.servers.find(server => server.id === id) ?? []);
   return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "opens" },
-    h("header", {}, h("h2", { id: "opens", ...fromLink }, unfinished ? t("The artifact was not opened") : t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
+    h("header", {}, h("h2", { id: "opens", ...onTitle }, unfinished ? t("The artifact was not opened") : t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
     unfinished ? h("div", { class: "body" }, h("p", {}, t("Something on {address} is not finished. Finish it there, then open the link again.", { address: host }))) :
     h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address: host })),
       h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, click: () => openWith(id) },
