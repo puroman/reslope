@@ -145,13 +145,13 @@ it("closes Versions when the list of servers opens, also from the keyboard", asy
   assert.deepEqual([all(".menu").length, presses], [1, [["more", false, 1]]]);
 });
 
-it("asks before Back when something is not finished", async () => {
-  const left: string[] = [], { heard, text, all } = await drawReader({ leave: async (what: string) => { left.push(what); } });
-  heard.onShow({ what: "back" });
+it("asks before a page is left with something unfinished, and says what the person chose", async () => {
+  const left: [string, boolean][] = [], { heard, text, all } = await drawReader({ leave: async (what: string, goes: boolean) => { left.push([what, goes]); } });
+  heard.onShow({ what: "leave", from: ["a"] });
   assert.equal(text("#leaves"), "Leave this page?");
   all(".dialog .btn")[0].click();
-  assert.deepEqual([text("#leaves"), left], [undefined, []]);
-  heard.onShow({ what: "back" });
+  assert.deepEqual([text("#leaves"), left], [undefined, [["leave", false]]]);
+  heard.onShow({ what: "leave", from: ["a"] });
   all(".dialog .btn")[1].click();
-  assert.deepEqual([text("#leaves"), left], [undefined, ["back"]]);
+  assert.deepEqual([text("#leaves"), left], [undefined, [["leave", false], ["leave", true]]]);
 });

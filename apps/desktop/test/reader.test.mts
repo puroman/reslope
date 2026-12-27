@@ -7,10 +7,10 @@ const idle = { comments: { open: 7, unread: 4, ready: true }, share: true, word:
 
 it("takes a whole state in known words and numbers, and nothing else", () => {
   const read = (more: object) => readReader(JSON.stringify({ ...idle, ...more }));
-  for (const good of [{}, { comments: null }, { comments: { open: null, unread: 0, ready: false } }, { word: "older" }, { open: "dialog" }, { open: "more", tab: { left: -3.5, width: 274 } }, { home: 9 }]) assert.deepEqual(read(good), { ...idle, ...good });
+  for (const good of [{}, { comments: null }, { comments: { open: null, unread: 0, ready: false } }, { word: "older" }, { open: "dialog" }, { open: "more", tab: { left: -3.5, width: 274 } }, { tab: { left: 4, width: 274, gone: 1798500000000 } }, { home: 9 }]) assert.deepEqual(read(good), { ...idle, ...good });
   assert.deepEqual(read({ title: "Sign in again", comments: { ...idle.comments, text: "x" } }), idle, "What the app does not know is left out");
   for (const bad of [{ comments: 1 }, { comments: { open: "7", unread: 4, ready: true } }, { comments: { open: 7, unread: -1, ready: true } }, { comments: { open: 7, unread: 0.5, ready: true } }, { comments: { open: 7, unread: 4 } }, { comments: undefined },
-    { share: "yes" }, { word: "Your session has ended" }, { word: undefined }, { open: "all" }, { open: ["more"] }, { tab: { left: 0 } }, { tab: { left: 0, width: 0 } }, { tab: { left: "0;color:red", width: 9 } }, { tab: { left: 1e9, width: 9 } }, { home: null }, { home: 1.5 }]) assert.equal(read(bad), null, JSON.stringify(bad));
+    { share: "yes" }, { word: "Your session has ended" }, { word: undefined }, { open: "all" }, { open: ["more"] }, { tab: { left: 0 } }, { tab: { left: 0, width: 0 } }, { tab: { left: "0;color:red", width: 9 } }, { tab: { left: 1e9, width: 9 } }, { tab: { left: 0, width: 9, gone: "soon" } }, { home: null }, { home: 1.5 }]) assert.equal(read(bad), null, JSON.stringify(bad));
   for (const answer of [undefined, null, idle, "", "null", "1", "[]", "{", '"more"', JSON.stringify({ ...idle, more: "x".repeat(1000) })]) assert.equal(readReader(answer), null);
 });
 
