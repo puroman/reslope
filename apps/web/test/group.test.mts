@@ -299,10 +299,14 @@ test("in a low window the box to write in stands at the lower edge, also under t
   await page.waitForSelector(".comment-empty", { visible: true });
   for (const [width, height] of [[480, 324], [700, 500], [844, 390], [1280, 540]]) {
     await page.setViewport({ width, height });
+    // The panel takes the shape for the new size a moment later, so all three are read at once until they stand.
+    const stands = () => {
+      const [panel, field, empty] = [".activity-panel", ".comment-panel-footer textarea", ".comment-empty"].map(part => document.querySelector(part)!.getBoundingClientRect());
+      return field.bottom < innerHeight && panel.bottom - field.bottom < 24 && empty.bottom <= field.top;
+    };
+    await page.waitForFunction(stands).catch(() => assert.fail(`${width} × ${height}`));
     await still(page);
-    const panel = await box(page, ".activity-panel"), field = await box(page, ".comment-panel-footer textarea");
-    assert.ok(field.bottom < height && panel.bottom - field.bottom < 24, `${width} × ${height}: ${field.bottom} of ${panel.bottom}`);
-    assert.ok(apart(field, await box(page, ".comment-empty")));
+    assert.ok(await page.evaluate(stands), `${width} × ${height}, at rest`);
   }
 });
 
