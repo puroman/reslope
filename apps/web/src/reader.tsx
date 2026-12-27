@@ -60,11 +60,11 @@ function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
   return <Link to={href} state={state} {...props} />;
 }
 
-/** While the surface still grows, a press can hit the place where an entry of the menu is about to be. That is no press beside the menu. */
+/** The menu under the desktop app's panel grows, and a press can come where an entry is about to be. That is no press beside the menu. */
 function comingAt(event: Event) {
   const { clientX: x, clientY: y } = "changedTouches" in event ? (event as TouchEvent).changedTouches[0] : event as PointerEvent;
   const holds = (element: Element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return x > left && x < right && y > top && y < bottom; };
-  const menu = document.querySelector<HTMLElement>(".reader-menu, .reader-panel-menu [role=menu] > div");
+  const menu = document.querySelector<HTMLElement>(".reader-panel-menu [role=menu] > div");
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
@@ -414,7 +414,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
             // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
             if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
             const outside = reason === "outside-press";
-            if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back")) return;
+            if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back, .reader-press")) return;
             if (outside && comingAt(event)) {
               window.addEventListener("click", click => { if (!(click.target as Element).closest("[role=menu]")) comingAt(click)?.click(); }, { once: true });
               return;
