@@ -21,10 +21,12 @@ const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
 const rows = () => [...document.querySelectorAll("[role=dialog] [aria-label*=', ']")].map(row => row.getAttribute("aria-label")!);
 
 let root: Root, show: (open: boolean) => void, askUnread: () => void, refresh: () => void;
+/** The comment that a notification leads to, and what came of it. */
+let goal: { thread: string; message: string; onThere: () => void } | undefined, went: string[] = [];
 function Page({ library = team }) {
   const comments = useComments(library, "q3-revenue-review", "v4"), [open, setOpen] = useState(true);
   useEffect(() => { show = setOpen; askUnread = comments.unread.poll.soon; refresh = () => void comments.now().open!.refresh(); }, [comments]);
-  return <Comments library={library} comments={comments} open={open} onClose={() => setOpen(false)} />;
+  return <Comments library={library} comments={comments} open={open} goal={open ? goal : undefined} onLeave={() => went.push("left")} onClose={() => { goal = undefined; setOpen(false); }} />;
 }
 const opened: string[] = [];
 /** Settled when the browser over the app is closed. */
@@ -45,10 +47,107 @@ async function comeBack() {
 }
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
 
-beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("main"))); });
+beforeEach(() => { goal = undefined; went = []; root = createRoot(document.body.appendChild(document.createElement("main"))); });
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
+});
+
+describe("the comment that a notification leads to", () => {
+  const come = (thread: string, message: string) => { goal = { thread, message, onThere: () => went.push("there") }; };
+
+  it("opens in its thread, and the arrow leads back to the notifications", async () => {
+    come("split", "split-2");
+    await open();
+    assert.match(sheet(), /Rounded to one decimal is enough/);
+    assert.ok(!sheet().includes("Vienna"));
+    assert.deepEqual(went, ["there"]);
+    assert.deepEqual([...document.querySelectorAll('[aria-selected="true"]')].map(row => row.getAttribute("aria-label")), ["Priya Nair, 40 minutes ago"]);
+    await press(button("Back"));
+    assert.deepEqual(went, ["there", "left"]);
+  });
+
+  it("comes into sight, but not before the phone has placed it", async () => {
+    const before = viewSize, scrolled = () => [...document.querySelectorAll("*")].map(({ scrollTop }) => scrollTop).filter(Boolean);
+    const frames: (() => void)[] = [], frame = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = run => frames.push(() => run(0));
+    viewSize = { ...before, y: 500 };
+    try {
+      come("split", "split-2");
+      await open();
+      assert.deepEqual(scrolled(), []);
+      for (const run of frames) run();
+      assert.deepEqual(scrolled(), [440]);
+    } finally { viewSize = before; globalThis.requestAnimationFrame = frame; }
+  });
+
+  it("opens also where the list has not got it: resolved, or a later reply", async () => {
+    come("plan", "plan-1");
+    await open();
+    assert.match(sheet(), /the approved one from March/);
+    assert.ok(button("Reopen"));
+    come("long", "long-3");
+    await act(async () => root.render(null));
+    await open(sampleComments("long"));
+    assert.match(sheet(), /The first one\./);
+    assert.deepEqual(went, ["there", "there"]);
+  });
+
+  it("stays current in its thread also if that is resolved", async () => {
+    const asked: unknown[] = [];
+    come("plan", "plan-1");
+    await open(change(async (...which) => { asked.push(which); return sampleComments().list(...which); }));
+    const before = asked.length;
+    await comeBack();
+    assert.match(JSON.stringify(asked.slice(before)), /resolved/);
+  });
+
+  it("counts as there only once it is on the page", async () => {
+    let answers = false;
+    const sample = sampleComments("long");
+    come("long", "long-3");
+    await open({ ...sample, thread: async id => { if (!answers) throw new Error("No route"); return sample.thread(id); }, replies: async (...asked) => { if (!answers) throw new Error("No route"); return sample.replies(...asked); } });
+    assert.match(sheet(), /Team can’t be reached/);
+    assert.equal(button("Filter"), undefined);
+    assert.deepEqual(went, []);
+    answers = true;
+    await press(button("Try again"));
+    assert.deepEqual([sheet().includes("The first one."), went], [true, ["there"]]);
+  });
+
+  it("says that it is gone, or that the person may not read it", async () => {
+    let no = refusal(404);
+    const server = { ...sampleComments(), thread: async () => { throw no; } };
+    come("split", "split-2");
+    await open(server);
+    assert.match(sheet(), /You can’t open this discussion any more/);
+    await act(async () => root.render(null));
+    no = refusal(403);
+    await open(server);
+    assert.match(sheet(), /You can’t read these comments/);
+    assert.deepEqual(went, []);
+  });
+
+  it("is found also if the app was away before its answer came", async () => {
+    const sample = sampleComments();
+    let who = () => new Promise<never>(() => {}) as ReturnType<CommentServer["who"]>;
+    come("split", "split-2");
+    await open({ ...sample, who: version => who() ?? sample.who(version) });
+    who = () => sample.who("v4");
+    await comeBack();
+    assert.match(sheet(), /Rounded to one decimal is enough/);
+  });
+
+  it("is left with its thread: the next time the comments start with the list", async () => {
+    come("split", "split-2");
+    await open();
+    await press(button("Resolve"));
+    assert.equal(rows().length, 3);
+    await press(button("Close"));
+    await act(async () => show(true));
+    await settle();
+    assert.deepEqual([rows().length, went], [3, ["there"]]);
+  });
 });
 
 describe("the sheet with comments", () => {

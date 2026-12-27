@@ -1,19 +1,19 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ScrollView, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Comments } from "@/screens/comment-list";
+import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import { team } from "./data";
 import { useMarker } from "./marker";
 
 /** The comments over a plain page. */
-export function Reader({ state, height, resolved = false, thread, text, sends, about, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; /** What is written in it or as a new comment, and whether it goes out. */ text?: string; sends?: boolean; /** The words in the artifact that a new comment is about. */ about?: string; tap?: [button: string, item: string] }) {
-  const comments = useComments(team, "q3-revenue-review", "v4"), [open, setOpen] = useState(true), inSheet = useMarker(state, tap);
+export function Reader({ state, height, resolved = false, thread, text, sends, about, goal, tap }: { state: string; height?: "half" | "full"; resolved?: boolean; /** The one that is open. */ thread?: string; /** What is written in it or as a new comment, and whether it goes out. */ text?: string; sends?: boolean; /** The words in the artifact that a new comment is about. */ about?: string; /** A notification led to this comment in it. */ goal?: string; tap?: [button: string, item: string] }) {
+  const comments = useComments(team, "q3-revenue-review", "v4"), [open, setOpen] = useState(true), [came] = useState<Goal | undefined>(() => thread && goal ? { thread, message: goal, onThere() {} } : undefined), inSheet = useMarker(state, tap);
   useEffect(() => comments.showResolved(resolved), [comments, resolved]);
   useEffect(() => { if (about) comments.place("index.html", { kind: "html", schemaVersion: 1, selector: "p", quote: { exact: about }, viewport: { width: 390, height: 844 } }); }, [comments, about]);
   const { open: list, resolved: old } = useSyncExternalStore(comments.subscribe, comments.now), feed = resolved ? old : list;
   useEffect(() => {
-    const stop = (thread || text) && feed?.subscribe(() => {
+    const stop = !goal && (thread || text) && feed?.subscribe(() => {
       const row = feed.getState().rows.find(each => each.thread.id === thread), { fresh } = comments.now();
       if (!stop || !(thread ? row : fresh?.getState().target)) return;
       stop();
@@ -24,11 +24,11 @@ export function Reader({ state, height, resolved = false, thread, text, sends, a
       if (sends) void comments.send(composer);
     });
     return stop || undefined;
-  }, [comments, feed, thread, text, sends]);
+  }, [comments, feed, thread, goal, text, sends]);
   return (
     <>
       <Report />
-      <Comments library={team} comments={comments} open={open} onClose={() => setOpen(false)} height={height} testID={inSheet} />
+      <Comments library={team} comments={comments} open={open} onClose={() => setOpen(false)} height={height} goal={open ? came : undefined} testID={inSheet} />
     </>
   );
 }

@@ -28,6 +28,8 @@ export interface Discussion {
   resolved?: DiscussionFeed;
   /** The person wants to see the resolved ones too, until they close the comments. */
   withResolved?: boolean;
+  /** The comment that the person came for, until they leave its thread or close the comments. `problem`: its thread did not come. */
+  goal?: { thread: string; message: string; problem?: unknown };
   /** What the person writes in the thread that is open, or was until it was gone. */
   composer?: Composer;
   /** What they write as a new comment, once the server has said whether they may. */
@@ -97,6 +99,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     stopAsking?.();
     stopAsking = on ? unread.poll.start() : undefined;
     follow();
+    void seek();
   }
 
   /** The server says no, to whatever it was asked: the lists go, and nothing more is asked until the artifact is opened again. */
@@ -147,7 +150,30 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     // Two rows can be tapped in the same moment.
     const other = list === discussion.open ? discussion.resolved : discussion.open;
     if (other?.getState().selected) other.select(null);
-    if (!row) set({ ...discussion, composer: undefined });
+    if (!row) set({ ...discussion, composer: undefined, goal: undefined });
+  }
+
+  /** Opens the thread that the person came for, wherever the lists have it, and loads its replies up to the comment. Also when the app comes back before that. */
+  async function seek() {
+    if (!discussion.goal || !stopAsking || !looking || chosen()) return;
+    const { thread, message } = discussion.goal, goal = { thread, message }, isHere = () => discussion.goal === goal;
+    set({ ...discussion, goal });
+    try {
+      if (!discussion.canRead && !await enter()) return refuse();
+      const row = await server.thread(thread);
+      if (!isHere()) return;
+      const list = discussion[row.thread.resolution.status]!, rest = () => {
+        const now = list.getState().selected?.messages;
+        return isHere() && now?.nextCursor && !now.items.some(({ id }) => id === message);
+      };
+      if (list === discussion.resolved) set({ ...discussion, withResolved: true });
+      choose(list, row);
+      while (rest() && await list.loadReplies());
+    } catch (cause) {
+      if (!isHere()) return;
+      if (isForbidden(cause)) refuse();
+      else set({ ...discussion, goal: { ...goal, problem: cause } });
+    }
   }
 
   const chosen = () => discussion.open?.getState().selected ?? discussion.resolved?.getState().selected;
@@ -416,13 +442,15 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       return server.people(scope, word).catch(refused(isSignedOut, () => Boolean(sight) && looking === sight));
     },
     picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
-    /** The person opens or closes the comments. */
-    look(on: boolean) {
+    seek,
+    /** The person opens or closes the comments. `goal`: they came for this comment. */
+    look(on: boolean, goal?: { thread: string; message: string }) {
       if (!on && looking) forget();
       looking = on ? {} : undefined;
       unread.poll.watched(on);
       if (!on) for (const list of [discussion.open, discussion.resolved]) if (list) choose(list, null);
-      set(on ? discussion : { ...discussion, withResolved: false, said: undefined });
+      set(on ? { ...discussion, goal } : { ...discussion, goal: undefined, withResolved: false, said: undefined });
+      void seek();
       if (on) drawAnew(discussion.open);
     },
     showResolved(on: boolean) {
