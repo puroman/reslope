@@ -5,7 +5,7 @@ import type { File } from "expo-file-system";
 import { accountsNow, loadAccounts, signOut } from "../src/accounts.ts";
 import { connections } from "../src/connections.ts";
 import type { Audience, Library } from "../src/data.ts";
-import { publish, type Choices, type Outcome } from "../src/publishing.ts";
+import { arrange, publish, type Choices, type Outcome } from "../src/publishing.ts";
 import { uploads } from "../src/sending.ts";
 import type { Share } from "../src/shares.ts";
 
@@ -109,7 +109,7 @@ describe("publishing a file from another app", () => {
 
   it("starts private, then goes into the folder, and only then lets others in", async () => {
     const team = server();
-    assert.deepEqual(await publish(library, shared("Käse & \"Brot\" 100%.html"), { ...choices, folder: harbour, audience: "anyone" }), { kind: "published", slug: "new-1", missing: [] });
+    assert.deepEqual(await publish(library, shared("Käse & \"Brot\" 100%.html"), { ...choices, folder: harbour, audience: "anyone" }), { kind: "published", slug: "new-1", missing: undefined });
     assert.deepEqual(team.artifacts, [{ slug: "new-1", file: "Käse & %22Brot%22 100%.html", content: "<h1>Lunch</h1>", title: "Lunch", start: "private", folder: "f1", policy: { audience: "anyone", comments: true }, revision: 2 }]);
     assert.deepEqual(team.asked.filter(what => /^(POST|PUT)/.test(what) && !what.includes("auth")), ["POST artifacts", "PUT me/folders/assignments", "PUT artifacts/new-1/main-sharing"]);
     assert.deepEqual(remembered(), []);
@@ -150,7 +150,7 @@ describe("publishing a file from another app", () => {
     team.work();
     team.lose = undefined;
     const outcome = await publish(library, archive(), { ...choices, audience: "anyone" }, { processing: ({ status }) => stages.push(status) });
-    assert.deepEqual(outcome, { kind: "published", slug: "up-1", missing: [] });
+    assert.deepEqual(outcome, { kind: "published", slug: "up-1", missing: undefined });
     assert.deepEqual([team.artifacts.length, team.artifacts[0]!.start, team.artifacts[0]!.content, team.count("POST uploads/up-1/commit"), team.sessions.size, remembered()], [1, "private", "a whole site", 1, 1, []]);
   });
 
@@ -161,7 +161,7 @@ describe("publishing a file from another app", () => {
     assert.equal(remembered().length, 1);
     let looks = 0;
     team.instead = what => { if (what === "GET uploads/up-1" && ++looks === 3) team.work(); return undefined; };
-    assert.deepEqual(await publish(library, archive(), { ...choices, folder: harbour }, { progress: (done, total) => seen.push([done, total]), processing: ({ status }) => seen.push(status) }), { kind: "published", slug: "up-1", missing: [] });
+    assert.deepEqual(await publish(library, archive(), { ...choices, folder: harbour }, { progress: (done, total) => seen.push([done, total]), processing: ({ status }) => seen.push(status) }), { kind: "published", slug: "up-1", missing: undefined });
     assert.deepEqual([team.artifacts.length, team.artifacts[0]!.folder, team.sessions.size, seen, remembered()], [1, "f1", 1, [[0, 12], "queued"], []]);
   });
 
@@ -200,16 +200,19 @@ describe("publishing a file from another app", () => {
   });
 
   it("keeps the artifact private if a later step fails, says which, and leaves an access that somebody chose meanwhile", async () => {
-    for (const [lost, missing] of [["PUT me/folders", ["folder"]], ["GET artifacts/", ["access"]], ["PUT artifacts/", ["access"]], [/^PUT/, ["folder", "access"]]] as const) {
+    for (const [lost, missing] of [["PUT me/folders", "folder"], ["GET artifacts/", "access"], ["PUT artifacts/", "access"]] as const) {
       const team = server();
-      team.instead = what => (typeof lost === "string" ? what.startsWith(lost) : lost.test(what)) ? json({ error: "No" }, 403) : undefined;
+      team.instead = what => what.startsWith(lost) ? json({ error: "No" }, 403) : undefined;
       const outcome = await publish(library, shared(), { ...choices, folder: harbour, audience: "anyone" });
-      assert.deepEqual(outcome, { kind: "published", slug: "new-1", missing: [...missing] });
-      assert.equal(team.artifacts[0]!.policy.audience, (missing as readonly string[]).includes("access") ? "private" : "anyone");
+      assert.deepEqual(outcome, { kind: "published", slug: "new-1", missing });
+      assert.equal(team.artifacts[0]!.policy.audience, "private");
+      team.instead = () => undefined;
+      assert.equal(await arrange(library, "new-1", { folder: harbour, audience: "anyone" }), undefined);
+      assert.deepEqual([team.artifacts[0]!.folder, team.artifacts[0]!.policy.audience, team.count("POST artifacts")], ["f1", "anyone", 1]);
     }
     const team = server();
     team.instead = what => { if (what === "GET artifacts/new-1/main-sharing") team.artifacts[0]!.policy.audience = "tenant"; return undefined; };
-    assert.deepEqual(await publish(library, shared(), { ...choices, audience: "anyone" }), { kind: "published", slug: "new-1", missing: [] });
+    assert.deepEqual(await publish(library, shared(), { ...choices, audience: "anyone" }), { kind: "published", slug: "new-1", missing: undefined });
     assert.equal(team.artifacts[0]!.policy.audience, "tenant");
   });
 

@@ -16,7 +16,7 @@ import type { Share } from "@/shares";
 export interface Choices { title: string; folder?: Folder; audience: Audience }
 /** What came of it. Only after a problem of the kind "unknown" the artifact may be there all the same: then the same file has to be sent again with the same choices. */
 export type Outcome =
-  | { kind: "published"; slug: string; /** What did not work after that. Without its access only its owner can open it. */ missing: ("folder" | "access")[] }
+  | { kind: "published"; slug: string; /** The step that did not work. Until it does, only its owner can open it. */ missing?: "folder" | "access" }
   | { kind: "stopped"; problem: UploadProblem }
   | { kind: "too-old" }
   | { kind: "unreachable" };
@@ -97,18 +97,15 @@ async function unpacked(send: UploadBrowser["send"], job: string, processing: Up
   }
 }
 
-/** Both steps can be repeated. An access that somebody chose meanwhile stays. */
-export async function arrange({ id, baseUrl }: Library, slug: string, { folder, audience }: Pick<Choices, "folder" | "audience">, stop = new AbortController().signal) {
-  const missing: ("folder" | "access")[] = [];
+/** Lets others in only once it is in its folder, and returns the step that failed. Both can be repeated. An access that somebody chose meanwhile stays. */
+export async function arrange({ id, baseUrl }: Library, slug: string, { folder, audience }: Pick<Choices, "folder" | "audience">, stop = new AbortController().signal): Promise<"folder" | "access" | undefined> {
   const ask = (path: string, body?: object) => answer(stop, async signal => {
     const response = await fetchFor(id)(`${baseUrl}/api/v1/${path}`, { signal, ...(body && { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
     if (!response.ok) throw new Error(`The server refused with ${response.status}`);
     return { said: JSON.parse(new TextDecoder().decode(await readBytes(response, answerSize))) };
   });
-  if (folder && !(await ask("me/folders/assignments", { slug, folderId: folder.id })).ok) missing.push("folder");
-  if (audience !== "private") {
-    const link = `artifacts/${slug}/main-sharing`, now = await ask(link), { policy, revision } = now.ok ? Object(now.said) as Partial<SharingState> : {};
-    if (!policy || policy.audience === "private" && !(await ask(link, { action: "custom", policy: { ...policy, audience }, expectedRevision: revision })).ok) missing.push("access");
-  }
-  return missing;
+  if (folder && !(await ask("me/folders/assignments", { slug, folderId: folder.id })).ok) return "folder";
+  if (audience === "private") return;
+  const link = `artifacts/${slug}/main-sharing`, now = await ask(link), { policy, revision } = now.ok ? Object(now.said) as Partial<SharingState> : {};
+  if (!policy || policy.audience === "private" && !(await ask(link, { action: "custom", policy: { ...policy, audience }, expectedRevision: revision })).ok) return "access";
 }

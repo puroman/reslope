@@ -182,7 +182,7 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **Private first:** each file and each server begins with "Private" and "No folder", and no earlier choice is remembered. The public list and a passcode are not on offer.
 - **Only a server that works** can be chosen. If its sign-in ends meanwhile, the person chooses again, and no other one takes its place by itself.
 - **Publish** is at the top on an iPhone and at the bottom on Android, above the keyboard. While it sends, it shows how much the server has. Only a file that goes in parts can say so, any other one says "Publishing…".
-- **When it did not work,** the line under the title says why and what is there now. If nobody knows whether the file arrived, nothing can be changed before the next try: only the same request finds the first one. If the artifact is there but not yet in its folder or open to others, the next try does just the rest.
+- **When it did not work,** the line under the title says why and what is there now. If nobody knows whether the file arrived, nothing can be changed before the next try: only the same request finds the first one. Others are let in last: if the folder or the access fails, the artifact is there and private, the line says so, and the next try does just the rest.
 - **Leaving** stops it. What was not whole stays unpublished, and an artifact that is already there stays private.
 - **When it is there,** the artifact opens with the message "Published". Its button shares the link through the system, because the app has no access to the clipboard.
 

@@ -79,7 +79,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
       processing: () => setStage({ busy: true, unsure }),
     }, signal);
     if (signal.aborted) return;
-    if (outcome.kind === "published" && !outcome.missing.length) return onPublished({ library, slug: outcome.slug, title: choices.title });
+    if (outcome.kind === "published" && !outcome.missing) return onPublished({ library, slug: outcome.slug, title: choices.title });
     const problem = why(outcome, unsure);
     setStage({ problem, unsure: outcome.kind === "stopped" ? outcome.problem.kind === "unknown" : unsure, slug: outcome.kind === "published" ? outcome.slug : undefined });
     AccessibilityInfo.announceForAccessibility(problem);
@@ -138,7 +138,8 @@ const unusable = (current: Library | undefined, allowsHttp: boolean) => current?
 /** What the person reads when it did not work. `unsure` is what an earlier try has left. */
 function why(outcome: Outcome, unsure?: boolean) {
   switch (outcome.kind) {
-    case "published": return outcome.missing.includes("access") ? t("Published, but only you can open it.") : t("Published, but it isn’t in the folder.");
+    case "published": return outcome.missing === "folder" ? t("Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.")
+      : t("Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.");
     // With what `src/publishing.ts` asks for.
     case "too-old": return t("This server runs an older Reslope. To publish from the phone it has to be on version 0.4.0 or newer. Until then, publish in your browser.");
     case "unreachable": return unsure ? t("It is not clear whether the upload arrived. Try again to check.") : t("The connection was lost. Nothing was published.");
