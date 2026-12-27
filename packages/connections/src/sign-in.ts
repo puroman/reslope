@@ -28,8 +28,8 @@ export type Failure = { ok: false } & (
   | { reason: "offline"; status?: number }
   /** Too many requests. Wait this many seconds. */
   | { reason: "busy"; retryAfter: number }
-  /** There is no valid sign-in for this connection: sign in again. */
-  | { reason: "signed-out" }
+  /** There is no valid sign-in for this connection: sign in again. With `ended` the server itself has refused to renew it, so it is over for good. */
+  | { reason: "signed-out"; ended?: true }
   /** The person pressed Cancel on the approval page. */
   | { reason: "declined" }
   /** Somebody else signed in than the connection is for. Their new tokens were revoked. */
@@ -183,7 +183,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     if (answer?.status === 200 && filled(accessToken) && filled(refreshToken) && Number.isFinite(seconds) && seconds > 0) {
       return done({ accessToken, refreshToken, expiresAt: Date.now() + seconds * 1000 });
     }
-    if (answer?.status === 400 && error === "invalid_grant") return failed(refused);
+    if (answer?.status === 400 && error === "invalid_grant") return refused === "expired" ? failed(refused) : { ok: false, reason: refused, ended: true };
     // A server from before 0.3.1 does not know the app.
     if (answer?.status === 401 && error === "invalid_client") return tooOld(await instanceOf(baseUrl));
     return refusal(baseUrl, answer);
