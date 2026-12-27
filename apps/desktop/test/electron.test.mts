@@ -895,7 +895,10 @@ it("opens a page of the server in the browser only for the link that a person pr
   await goTo(2, "/Studio/s/guide");
   await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
   await drawn(2);
-  await ask("run", 2, `document.body.insertAdjacentHTML("beforeend", '<a id="test" target="_blank" rel="noopener" style="position:fixed;z-index:99;inset:0 auto auto 0;width:90px;height:30px"></a>')`);
+  await ask("run", 2, `document.body.insertAdjacentHTML("beforeend", '<a id="test" target="_blank" rel="noopener" style="position:fixed;z-index:99;inset:0 auto auto 0;width:90px;height:30px;background:#fff"></a>')`);
+  // Chromium gives a press above an artifact to what its last drawn frame shows there, so the link has a colour and is drawn first.
+  await ask("run", 2, "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+  await pause(200);
   const before = opened.length;
   const press = async (address: string) => {
     await ask("run", 2, `void (document.querySelector("#test").href = ${JSON.stringify(address)})`);
