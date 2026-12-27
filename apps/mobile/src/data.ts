@@ -118,6 +118,9 @@ export interface Artifact {
   cover?: string;
 }
 
+/** The version that it opens with, or nothing for the newest one. */
+export const versionOf = ({ page }: Pick<Artifact, "page">) => new URLSearchParams(page.split("?")[1]).get("version") ?? undefined;
+
 /** What a picture of an artifact in a list needs. */
 export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
 

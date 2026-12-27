@@ -4,6 +4,7 @@ import { Platform, View } from "react-native";
 import type { Copy } from "@/copies";
 import { isUsable, tellApart, useData, type Folder, type Library as Shown } from "@/data";
 import { t } from "@/i18n";
+import { Kept } from "@/parts/artifact-card";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { Header } from "@/parts/header";
@@ -16,6 +17,7 @@ import { Artifacts } from "@/screens/artifacts";
 import { useAttempt } from "@/screens/attempt";
 import { Search, useWord } from "@/screens/search";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
+import { useKeeping } from "@/screens/keeping";
 import { useFailedPin } from "@/screens/failed-pin";
 import { SignedOut } from "@/screens/signed-out";
 
@@ -39,7 +41,7 @@ interface Props {
 export function Library({ library, signedIn, searchFor, onAccount, onSettings, onNotifications, onFolder, onOffline, onCopy }: Props) {
   const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord, copies } = useData();
   const bell = useBell(libraries.filter(each => isUsable(each, allowsHttp)));
-  const [message, setMessage] = useState(signedIn), said = useFailedPin(library);
+  const [message, setMessage] = useState(signedIn), { cards, said: keeps, question } = useKeeping(library, onOffline), said = useFailedPin(library) ?? keeps;
   const { attempt, open, cancel } = useAttempt();
   const [searching, setSearching] = useState(false), { text, word, type } = useWord(searchFor);
   const close = useCallback(() => {
@@ -79,10 +81,13 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
       if (sent) rememberWord(library, sent);
     }}>
       <View className="flex-1">
-        <Pane shown={!searching}><Artifacts library={library} quiet={Boolean(said)} onFolder={onFolder} onCopy={onCopy} /></Pane>
-        {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
+        <Kept value={cards}>
+          <Pane shown={!searching}><Artifacts library={library} quiet={Boolean(said)} onFolder={onFolder} onCopy={onCopy} /></Pane>
+          {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
+        </Kept>
         {said ?? (message && !left && <Message text={t("Signed in to {name}", { name })} onDone={() => setMessage(false)} />)}
         <SignedOut />
+        {question}
       </View>
     </SearchField>
   );
