@@ -6,11 +6,10 @@ import { accountsNow, loadAccounts, signOut } from "../src/accounts.ts";
 import { connections } from "../src/connections.ts";
 import type { Audience, Library } from "../src/data.ts";
 import { publish, type Choices, type Outcome } from "../src/publishing.ts";
+import { uploads } from "../src/sending.ts";
 import type { Share } from "../src/shares.ts";
 
-const origin = "https://team.example.test", real = { fetch: phone.fetch, setTimeout: globalThis.setTimeout, FormData: globalThis.FormData };
-/** Expo's form takes a file that is read later. The one here does not. */
-class Form extends Map<string, unknown> { append(name: string, value: unknown) { this.set(name, value); } }
+const origin = "https://team.example.test", real = { fetch: phone.fetch, setTimeout: globalThis.setTimeout };
 const json = (data: object, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "reslope-account": "alex", "set-cookie": "__Host-reslope_session=alex; Path=/" } });
 const hash = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 
@@ -21,7 +20,7 @@ function shared(name = "Lunch.html", content = "<h1>Lunch</h1>"): Share {
   return { file: file as unknown as File, name, size: bytes.length };
 }
 
-interface Kept { slug: string; content: string; title: string; start: string | null; policy: { audience: Audience; comments: boolean }; revision: number; folder?: string }
+interface Kept { slug: string; file?: string; content: string; title: string; start: string | null; policy: { audience: Audience; comments: boolean }; revision: number; folder?: string }
 type Job = { status: string; result?: { slug: string }; failure?: object };
 /** A server as far as publishing needs one. It has the rules that count here: one key makes one artifact, and an upload is submitted once. */
 function server({ features = ["start-private"] }: { features?: string[] } = {}) {
@@ -41,8 +40,9 @@ function server({ features = ["start-private"] }: { features?: string[] } = {}) 
     if (path === "auth/app-session") return json({ account: { id: "alex" }, expiresAt: Date.now() + 1e6 });
     if (path === "instance") return json({ displayName: "Team", release: "0.4.0", features });
     if (path === "artifacts" && method === "POST") {
-      const form = init.body as unknown as Form, file = form.get("file") as globalThis.File;
+      const form = await new Response(init.body as BodyInit, { headers }).formData() as unknown as Map<string, unknown>, file = form.get("file") as globalThis.File;
       if (!keys.has(key)) keys.set(key, add(new TextDecoder().decode(await file.arrayBuffer()), String(form.get("title")), url.searchParams.get("start")));
+      keys.get(key)!.file = file.name;
       return json({ slug: keys.get(key)!.slug });
     }
     if (path === "uploads" && method === "POST") {
@@ -91,7 +91,6 @@ let library: Library;
 
 describe("publishing a file from another app", () => {
   beforeEach(async () => {
-    globalThis.FormData = Form as never;
     phone.fetch = async () => json({});
     await connections.add({ baseUrl: origin, allowInsecureHttp: false, label: "Team", account: { subject: "alex", email: "alex@example.test" } }, { accessToken: "alex", refreshToken: "alex" });
     await loadAccounts();
@@ -101,7 +100,6 @@ describe("publishing a file from another app", () => {
   });
   afterEach(async () => {
     globalThis.setTimeout = real.setTimeout;
-    globalThis.FormData = real.FormData;
     phone.fetch = async () => json({});
     phone.full = false;
     for (const { id } of accountsNow()!.libraries) await signOut(id);
@@ -111,8 +109,8 @@ describe("publishing a file from another app", () => {
 
   it("starts private, then goes into the folder, and only then lets others in", async () => {
     const team = server();
-    assert.deepEqual(await publish(library, shared(), { ...choices, folder: harbour, audience: "anyone" }), { kind: "published", slug: "new-1", missing: [] });
-    assert.deepEqual(team.artifacts, [{ slug: "new-1", content: "<h1>Lunch</h1>", title: "Lunch", start: "private", folder: "f1", policy: { audience: "anyone", comments: true }, revision: 2 }]);
+    assert.deepEqual(await publish(library, shared("Käse & \"Brot\" 100%.html"), { ...choices, folder: harbour, audience: "anyone" }), { kind: "published", slug: "new-1", missing: [] });
+    assert.deepEqual(team.artifacts, [{ slug: "new-1", file: "Käse & %22Brot%22 100%.html", content: "<h1>Lunch</h1>", title: "Lunch", start: "private", folder: "f1", policy: { audience: "anyone", comments: true }, revision: 2 }]);
     assert.deepEqual(team.asked.filter(what => /^(POST|PUT)/.test(what) && !what.includes("auth")), ["POST artifacts", "PUT me/folders/assignments", "PUT artifacts/new-1/main-sharing"]);
     assert.deepEqual(remembered(), []);
   });
@@ -225,12 +223,17 @@ describe("publishing a file from another app", () => {
     assert.equal(team.artifacts.length, 1);
   });
 
-  it("forgets its uploads with the account", async () => {
-    const team = server();
+  it("forgets its uploads with the account, and only if that could leave", async () => {
+    const team = server(), { remove } = connections;
     team.lose = what => what === "POST artifacts";
     await publish(library, shared(), choices);
     assert.equal(remembered().length, 1);
+    connections.remove = async () => { throw new Error("Not now"); };
+    try { assert.equal(await signOut(library.id), false); } finally { connections.remove = remove; }
+    uploads.set(library.id, "key", "Still here");
+    assert.equal(remembered().length, 1);
     await signOut(library.id);
+    uploads.set(library.id, "key", "After");
     assert.deepEqual(remembered(), []);
   });
 });
