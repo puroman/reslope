@@ -104,6 +104,16 @@ it("opens a kept copy with the same locks, under a new name each time", async ()
   }
 });
 
+it("opens another copy after one that failed, also if it begins at the same path", async () => {
+  await drawCopy();
+  const { made } = webView;
+  await act(async () => webView.told.onError!({} as never));
+  assert.deepEqual([page(), fails], [null, ["unreachable"]]);
+  await drawCopy({ ...copy, folder: "file:///documents/copies/2/" });
+  assert.equal(webView.made, made + 1);
+  assert.ok(page());
+});
+
 it("passes on a tapped link of a copy, but none to a preview of its server or to a copy", async () => {
   await drawCopy();
   for (const to of [address, "https://team.example.test/api/preview/other~key/", `https://${"0".repeat(32)}.invalid/s/x`, "https://a.INVALID./"]) {

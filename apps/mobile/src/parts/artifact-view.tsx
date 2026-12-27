@@ -129,11 +129,13 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
   if (!uri || stopped === key) return <Stopped onOpen={() => setStopped(undefined)} />;
+  // Two copies can begin at the same path. A page of a server may come from its next address.
+  const place = copy?.folder ?? uri;
   // The system's own page for this would show the address.
-  if (failed === uri) return <View className="flex-1" />;
+  if (failed === place) return <View className="flex-1" />;
   const given: Given = {
     uri, onLink, onShow, onEdges,
-    onFail: why => { setFailed(uri); onFail(why); },
+    onFail: why => { setFailed(place); onFail(why); },
     onStop: () => {
       setStopped(key);
       AccessibilityInfo.announceForAccessibilityWithOptions(t("This page stopped"), { queue: true });
