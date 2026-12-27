@@ -58,10 +58,63 @@ it("loads nothing from npm before the secrets are out of the environment", () =>
   assert.deepEqual(stdout.trim().split("\n").sort(), ["notarize false", "osx-sign false"], stderr);
 });
 
+type Step = { id?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: { name?: string; pattern?: string; ref?: string } };
+type Job = { if?: string; uses?: string; needs?: string | string[]; permissions?: unknown; environment?: unknown; secrets?: unknown; steps?: Step[]; outputs?: Record<string, string>; with?: Record<string, string> };
+type Workflow = { on: Record<string, unknown>; env: Record<string, string>; permissions: unknown; jobs: Record<string, Job> };
+
+it("rehearses only an explicit request on main and stops before uploading the signed app", () => {
+  const { on, env, jobs } = Bun.YAML.parse(readFileSync(join(root, ".github/workflows/desktop-release.yml"), "utf8")) as Workflow;
+  const { inputs } = on.workflow_dispatch as { inputs: Record<string, { type: string; required?: boolean; default?: boolean }> };
+  assert.equal(inputs.tag.required, false);
+  assert.equal(inputs.rehearse.type, "boolean");
+  assert.equal(inputs.rehearse.default, false);
+  assert.equal(env.TAG, "${{ github.event_name == 'push' && github.ref_name || inputs.tag }}");
+  const source = jobs.check.steps!.find(step => step.id === "source")!;
+  assert.equal(source.env!.REHEARSE, "${{ inputs.rehearse }}");
+
+  // Run the workflow's own shell with stand-ins. No repository, network or credentials.
+  const output = join(work, "source-output");
+  const script = `
+    git() {
+      case "$*" in
+        "rev-parse --verify refs/tags/v0.4.1^{commit}") echo tagged ;;
+        "merge-base --is-ancestor dispatched origin/main"|"merge-base --is-ancestor tagged origin/main"|"checkout --quiet tagged") ;;
+        *) return 1 ;;
+      esac
+    }
+    gh() { echo "$PUBLISHED"; }
+    bun() { [ "$*" = "apps/desktop/package/release.mjs check v0.4.1" ]; }
+    ${source.run}
+  `;
+  function run(tag: string, rehearse: boolean, extra: Record<string, string> = {}) {
+    writeFileSync(output, "");
+    const result = spawnSync("/bin/bash", ["-ec", script], { cwd: work, env: {
+      PATH: work, TAG: tag, REHEARSE: String(rehearse), GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_REF: "refs/heads/main", GITHUB_SHA: "dispatched", GITHUB_OUTPUT: output, ...extra,
+    } });
+    return result.status === 0 ? readFileSync(output, "utf8").trim().split("\n") : null;
+  }
+  const tag = "v0.4.1", push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/tags/" + tag };
+  assert.deepEqual(run("", true), ["commit=dispatched"]);
+  assert.equal(run("", false), null);
+  assert.equal(run(tag, true), null);
+  assert.equal(run("", true, { GITHUB_REF: "refs/heads/other" }), null);
+  assert.equal(run("", true, { GITHUB_REF: "refs/tags/main" }), null);
+  assert.equal(run("", true, { GITHUB_SHA: "off-main" }), null);
+  assert.equal(run("", true, { GITHUB_EVENT_NAME: "push" }), null);
+  assert.deepEqual(run(tag, false), ["commit=tagged", "release=true"]);
+  assert.deepEqual(run(tag, false, push), ["commit=tagged", "release=true"]);
+  assert.equal(run(tag, false, { PUBLISHED: tag }), null);
+
+  assert.deepEqual(jobs.check.outputs, { commit: "${{ steps.source.outputs.commit }}", release: "${{ steps.source.outputs.release }}" });
+  assert.equal(jobs.build.with!.commit, "${{ needs.check.outputs.commit }}");
+  assert.equal(jobs.build.with!.runners, `\${{ needs.check.outputs.release != 'true' && '["macos-15"]' || '' }}`);
+  assert.equal(jobs.sign.steps![0].with!.ref, jobs.build.with!.commit);
+  const upload = jobs.sign.steps!.find(step => step.uses?.includes("upload-artifact"))!;
+  for (const part of [upload, jobs.gather, jobs.draft]) assert.equal(part.if, "needs.check.outputs.release == 'true'");
+});
+
 it("builds a release with free computers and pinned actions, and gives the secrets only to the step that signs", () => {
-  type Step = { uses?: string; run?: string; env?: Record<string, string>; with?: { name?: string; pattern?: string } };
-  type Job = { uses?: string; needs?: string | string[]; permissions?: unknown; environment?: unknown; secrets?: unknown; steps?: Step[] };
-  type Workflow = { on: Record<string, unknown>; permissions: unknown; jobs: Record<string, Job> };
   const secrets = ["DESKTOP_CERT_P12", "DESKTOP_CERT_PASSWORD", "NOTARY_KEY_P8", "NOTARY_KEY_ID", "NOTARY_ISSUER_ID"];
   for (const name of ["desktop-release.yml", "desktop-postgres.yml", "desktop-mac.yml"]) {
     const text = readFileSync(join(root, ".github/workflows", name), "utf8"), { on, permissions, jobs } = Bun.YAML.parse(text) as Workflow, release = name === "desktop-release.yml";
