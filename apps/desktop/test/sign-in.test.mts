@@ -93,7 +93,7 @@ async function enterAddress(address = server.address) {
   await press("Continue");
 }
 /** Waits until the app has opened the browser once more than `count` times. */
-async function browserOpens(count = 0, title = "Finish signing in in your browser") {
+async function browserOpens(count = 0, title = "Finish signing in with your browser") {
   await eventually(() => opened.length, count + 1).catch(async () => { throw Error(`The browser did not open. The app shows: ${await shows()}`); });
   await eventually(() => shows("h1"), title);
   return opened.at(-1)!;
@@ -915,6 +915,7 @@ it("adds nothing when the person declines or cancels, and stops listening", asyn
   await eventually(() => shows(":focus"), "Open the browser again");
   await press("Copy link");
   await eventually(() => copied, [address]);
+  await eventually(() => shows(".toast"), "Copied");
   await press("Open the browser again");
   await eventually(() => opened, [address, address]);
   const answer = await fetch(await owner.approve(address, "deny"));
@@ -1039,7 +1040,7 @@ it("keeps the newest sign-in when a server answers late, and starts none that th
     await enterAddress(other.address);
     const newest = await browserOpens(browsers + 1);
     await answer();
-    assert.deepEqual([await shows("h1"), opened.length], ["Finish signing in in your browser", browsers + 2]);
+    assert.deepEqual([await shows("h1"), opened.length], ["Finish signing in with your browser", browsers + 2]);
     assert.equal((await fetch(await other.browser("owner").approve(newest))).status, 200);
     await eventually(() => shows("h1"), "Signed in to Reslope");
     assert.equal(listed().length, 2);
@@ -1181,7 +1182,7 @@ it("does not sign in where the sign-in would be stored as plain text", async () 
   await startFresh("--no-keychain");
   await enterAddress();
   await eventually(() => shows("h1"), "Your sign-in can’t be kept safely");
-  if (process.platform === "linux") assert.match(await shows(), /basic_text/);
+  if (process.platform === "linux") assert.match(await shows(), /Unlock yours, or set up GNOME Keyring or KWallet\. Then try again\./);
   assert.deepEqual(opened, []);
   assert.ok(!existsSync(join(profile, "sign-ins")));
   // An earlier change of the list that could not be written has nothing to do with it.
@@ -1569,7 +1570,7 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
     try {
       await press("Sign in again");
       await eventually(() => held.length, 1);
-      assert.deepEqual([await shows("h1"), await shows("[role=status]")], ["Finish signing in in your browser", `Waiting for ${host()}…`]);
+      assert.deepEqual([await shows("h1"), await shows("[role=status]")], ["Preparing sign-in", `Waiting for ${host()}…`]);
       const refuse = (response: ServerResponse) => !!response.writeHead(status, { "retry-after": "2" }).end("{}");
       server.answerInstead((path, response) => path === session && refuse(response));
       held.forEach(refuse);
@@ -1869,11 +1870,12 @@ it("shows at once that a new sign-in waits for what still ends on that server", 
   async function waitsFirst(title: string, start: () => Promise<unknown>) {
     const count = opened.length;
     await start();
-    await eventually(() => shows("h1"), title, 2000);
+    const first = title === adding ? adding : "Preparing sign-in";
+    await eventually(() => shows("h1"), first, 2000);
     await pause(500);
     assert.deepEqual([await shows("[role=status]"), await shows(".acts button:enabled"), opened.length], [waits, "Cancel", count]);
     // The title has the keyboard, so that Enter does not cancel, and the button gets it once it can be pressed.
-    assert.equal(await shows(":focus"), title);
+    assert.equal(await shows(":focus"), first);
     letGo();
     await browserOpens(count, title);
     await eventually(() => shows("[role=status]"), "Waiting for your browser…");
@@ -1910,7 +1912,7 @@ it("shows at once that a new sign-in waits for what still ends on that server", 
     await press("Sign out of Reslope");
     await press("Sign out");
     await eventually(() => held.length, 1);
-    await waitsFirst("Finish signing in in your browser", () => press("Sign in to Reslope"));
+    await waitsFirst("Finish signing in with your browser", () => press("Sign in to Reslope"));
     await eventually(() => shows("h1"), "Signed out of Reslope");
     const count = opened.length;
     await press("Sign in");
@@ -1928,7 +1930,7 @@ it("shows at once that a new sign-in waits for what still ends on that server", 
     await eventually(() => shows("[role=status]"), waits, 2000);
     await ask("key", 0, "Escape", []);
     await eventually(() => shows("h1"), "Signed out of Reslope", 2000);
-    await waitsFirst("Finish signing in in your browser", () => press("Sign in"));
+    await waitsFirst("Finish signing in with your browser", () => press("Sign in"));
     await eventually(() => shows("h1"), "Signed out of Reslope");
   } finally { letGo(); }
 });
