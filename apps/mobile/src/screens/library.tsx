@@ -1,8 +1,10 @@
 import { shortAddress } from "@reslope/connections/check";
 import { useCallback, useState } from "react";
 import { Platform, View } from "react-native";
-import { tellApart, useData, type Folder, type Library as Shown } from "@/data";
+import type { Copy } from "@/copies";
+import { isUsable, tellApart, useData, type Folder, type Library as Shown } from "@/data";
 import { t } from "@/i18n";
+import { Kept } from "@/parts/artifact-card";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { Header } from "@/parts/header";
@@ -10,10 +12,12 @@ import type { MenuItem } from "@/parts/menu";
 import { Message } from "@/parts/message";
 import { Pane } from "@/parts/pane";
 import { SearchField } from "@/parts/search-field";
+import { useBell } from "@/screens/bell";
 import { Artifacts } from "@/screens/artifacts";
 import { useAttempt } from "@/screens/attempt";
 import { Search, useWord } from "@/screens/search";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
+import { useKeeping } from "@/screens/keeping";
 import { useFailedPin } from "@/screens/failed-pin";
 import { SignedOut } from "@/screens/signed-out";
 
@@ -25,13 +29,19 @@ interface Props {
   searchFor?: string;
   onAccount: () => void;
   onSettings: () => void;
+  onNotifications: () => void;
   onFolder: (folder: Folder) => void;
+  /** The page with everything that the phone keeps. */
+  onOffline: () => void;
+  /** Opens what the phone keeps of an artifact. */
+  onCopy: (copy: Copy) => void;
 }
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
-export function Library({ library, signedIn, searchFor, onAccount, onSettings, onFolder }: Props) {
-  const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord } = useData();
-  const [message, setMessage] = useState(signedIn), said = useFailedPin(library);
+export function Library({ library, signedIn, searchFor, onAccount, onSettings, onNotifications, onFolder, onOffline, onCopy }: Props) {
+  const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord, copies } = useData();
+  const bell = useBell(libraries.filter(each => isUsable(each, allowsHttp)));
+  const [message, setMessage] = useState(signedIn), { cards, said: keeps, question } = useKeeping(library, onOffline), said = useFailedPin(library) ?? keeps;
   const { attempt, open, cancel } = useAttempt();
   const [searching, setSearching] = useState(false), { text, word, type } = useWord(searchFor);
   const close = useCallback(() => {
@@ -61,7 +71,7 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
   );
   else if (expired && attempt?.problem) page = <SignInWaiting address={shortAddress(attempt.server)} problem={attempt.problem} busy={attempt.busy} onOpen={again} onCancel={cancel} />;
   else if (expired) page = (
-    <Centered kind="warning" icon="key" title={t("Sign in to {name} again", { name })} text={t("Your session has expired.")}>
+    <Centered kind="warning" icon="key" title={t("Sign in to {name} again", { name })} text={copies.count(id) ? t("Your session has expired.") : t("Your session has expired. Any offline copies were removed.")}>
       <Button label={attempt ? t("Signing in…") : t("Sign in")} busy={attempt !== undefined} onPress={again} />
     </Centered>
   );
@@ -71,10 +81,13 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
       if (sent) rememberWord(library, sent);
     }}>
       <View className="flex-1">
-        <Pane shown={!searching}><Artifacts library={library} quiet={Boolean(said)} onFolder={onFolder} /></Pane>
-        {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
+        <Kept value={cards}>
+          <Pane shown={!searching}><Artifacts library={library} quiet={Boolean(said)} onFolder={onFolder} onCopy={onCopy} /></Pane>
+          {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
+        </Kept>
         {said ?? (message && !left && <Message text={t("Signed in to {name}", { name })} onDone={() => setMessage(false)} />)}
         <SignedOut />
+        {question}
       </View>
     </SearchField>
   );
@@ -84,9 +97,12 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
         label: name,
         about: expired ? `${about}. ${t("Your session has expired.")}` : about,
         warning: expired,
-        groups: [{ items: accounts }, { items: [{ title: t("Settings"), icon: "settings", onPress: onSettings }] }],
+        groups: [{ items: accounts }, { items: [{ title: t("Offline"), icon: "offline", onPress: onOffline }, { title: t("Settings"), icon: "settings", onPress: onSettings }] }],
       }} hidden={Platform.OS === "android" && usable && searching}
-        buttons={Platform.OS === "android" && usable ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) }] : []} />
+        buttons={usable ? [
+        ...Platform.OS === "android" ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) } as const] : [],
+        { icon: bell ? "notifications-new" : "notifications", label: bell ? t("Notifications, unread") : t("Notifications"), onPress: onNotifications },
+      ] : []} />
       {page}
       {!usable && <SignedOut />}
     </View>

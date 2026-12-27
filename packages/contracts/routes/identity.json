@@ -386,10 +386,12 @@
                       "enum": [
                         "sign-ins",
                         "workspaces",
-                        "admin"
+                        "admin",
+                        "artifacts",
+                        "read"
                       ]
                     },
-                    "description": "Powers beyond an ordinary token. A person sees and approves them, and the token ends after 30 days."
+                    "description": "Powers beyond an ordinary token. A person sees and approves them, and the token ends after 30 days. Or only `read`, for a token that can only read and does not end."
                   }
                 }
               }
@@ -472,7 +474,7 @@
             "description": "The requested object was not found for this account."
           },
           "409": {
-            "description": "`confirm_scopes`: the request asks for powers. Nothing was approved. Show `name`, `scopes` and `expiresAt`, then send the scopes."
+            "description": "`confirm_scopes`: the request asks for powers, or for a token that can only read. Nothing was approved. Show `name`, `scopes` and `expiresAt`, then send the scopes."
           }
         },
         "requestBody": {
@@ -494,10 +496,12 @@
                       "enum": [
                         "sign-ins",
                         "workspaces",
-                        "admin"
+                        "admin",
+                        "artifacts",
+                        "read"
                       ]
                     },
-                    "description": "The powers that the person has seen. They must equal the ones asked for."
+                    "description": "What the person has seen. It must equal what was asked for."
                   }
                 }
               }
@@ -1159,6 +1163,7 @@
                           "name",
                           "createdAt",
                           "lastUsedAt",
+                          "access",
                           "scopes",
                           "expiresAt"
                         ],
@@ -1180,6 +1185,14 @@
                               "null"
                             ],
                             "description": "Milliseconds since 1970. Null if never used."
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "read"
+                            ],
+                            "description": "What the token may do with the artifacts of its person: everything they may, or only read."
                           },
                           "scopes": {
                             "type": "array",
@@ -1260,7 +1273,8 @@
                   "type": "object",
                   "required": [
                     "token",
-                    "id"
+                    "id",
+                    "access"
                   ],
                   "properties": {
                     "token": {
@@ -1270,6 +1284,14 @@
                     "id": {
                       "type": "string",
                       "description": "Names the token in DELETE /api/v1/me/tokens/{id}."
+                    },
+                    "access": {
+                      "type": "string",
+                      "enum": [
+                        "full",
+                        "read"
+                      ],
+                      "description": "What the token may do with the artifacts of its person: everything they may, or only read."
                     }
                   }
                 }
@@ -1277,7 +1299,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON, no name or a name over 80 characters, or you already have 100 tokens that have not ended.",
+            "description": "Invalid JSON, an unknown `access`, no name or a name over 80 characters, or you already have 100 tokens that have not ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1359,6 +1381,15 @@
                     "minLength": 1,
                     "maxLength": 80,
                     "description": "Surrounding spaces are removed."
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "read"
+                    ],
+                    "default": "full",
+                    "description": "`read` makes a token that can only read. A server without `token-read` in its features ignores this and makes a token with full access."
                   }
                 }
               }
@@ -2130,6 +2161,7 @@
           "required": [
             "id",
             "name",
+            "access",
             "scopes",
             "expiresAt"
           ],
@@ -2140,13 +2172,22 @@
             "name": {
               "type": "string"
             },
+            "access": {
+              "type": "string",
+              "enum": [
+                "full",
+                "read"
+              ],
+              "description": "`read` if the token can only read."
+            },
             "scopes": {
               "type": "array",
               "items": {
                 "enum": [
                   "sign-ins",
                   "workspaces",
-                  "admin"
+                  "admin",
+                  "artifacts"
                 ]
               }
             },
@@ -2241,9 +2282,12 @@
             "enum": [
               "sign-ins",
               "workspaces",
-              "admin"
+              "admin",
+              "artifacts",
+              "read"
             ]
-          }
+          },
+          "description": "What was asked for, each once."
         }
       }
     },
@@ -2269,6 +2313,7 @@
             "status",
             "token",
             "user",
+            "access",
             "scopes",
             "expiresAt"
           ],
@@ -2300,13 +2345,22 @@
                 }
               }
             },
+            "access": {
+              "type": "string",
+              "enum": [
+                "full",
+                "read"
+              ],
+              "description": "`read` if the token can only read. Then it has no scopes."
+            },
             "scopes": {
               "type": "array",
               "items": {
                 "enum": [
                   "sign-ins",
                   "workspaces",
-                  "admin"
+                  "admin",
+                  "artifacts"
                 ]
               }
             },

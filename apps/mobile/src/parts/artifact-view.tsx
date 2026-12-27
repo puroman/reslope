@@ -1,17 +1,20 @@
 import { readAddress } from "@reslope/connections/check";
+import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { getRandomValues } from "expo-crypto";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import type { Send } from "@/answer";
-import { openBridge, pageAround } from "@/artifact-bridge";
+import { openBridge, pageAround, type Saving } from "@/artifact-bridge";
+import type { OpenCopy } from "@/copy";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
 import { isPreview, web } from "@/web-address";
 import { Button } from "./button";
 import { Icon } from "./icon";
 
-interface Props {
+/** An artifact on its server. */
+interface Online {
   /** The server's address for the preview, `/api/preview/…`. The page can move only within its folder. A renewed one for the
       same `page` loads nothing: the page stays as it is, and only the new folder counts from then on. */
   address: string;
@@ -19,6 +22,22 @@ interface Props {
   page: string;
   /** For an artifact that uses shared data. `page` is then the id of its version. */
   shared?: Shared;
+  /** A person tapped something and the page asks for a new comment, about a place in one of the artifact's files or about all of that file. The
+      page chose both. Says whether the comments opened. Only for `shared`. */
+  onCompose?: (file: string, target?: CommentComposerTarget) => boolean;
+  /** A person tapped something and the page asks to save a file, whose name and size it chose. Ask the person, and give a place for the bytes if
+      they agree. The signal says that nobody waits for the answer any more. Only for `shared`. */
+  onSave?: (name: string, size: number, signal: AbortSignal) => Promise<Saving | undefined>;
+  /** The page has tried to publish its next version, for which it needs no tap. Whatever it heard, there may be a newer one than `page` now.
+      Only for `shared`. */
+  onPublish?: () => void;
+}
+/** A copy that the phone keeps. It opens without a network and has no way to the app, whatever its original uses. */
+interface Kept {
+  copy: OpenCopy;
+}
+
+interface Told {
   /** A person tapped a link that leads elsewhere, always http or https and never to a preview of this server. The page chose the
       address, so open it where the person sees its host. */
   onLink: (address: string) => void;
@@ -32,6 +51,8 @@ interface Props {
   /** The system ended the page. The view says so itself and offers to open it again. */
   onStop?: () => void;
 }
+
+type Props = Told & (Online | Kept);
 
 export interface Edges { top: string; bottom: string }
 
@@ -88,6 +109,9 @@ const locked: WebViewProps = {
     that ended where it began. A page learns of a touch at its start, when the person may only want to scroll. */
 const TAP = { within: 1000, points: 10 };
 
+/** The page's host first asks the server whether the artifact may do such a thing, which takes a moment on a slow network. */
+const ASKED = 5000;
+
 /** What the first answer may take, in milliseconds. */
 const SLOW = 20_000;
 
@@ -99,27 +123,31 @@ const failureOf = (status: number) => !status ? "unreachable" : status === 404 |
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
     is in a frame of the app's own page, which answers it. */
-export function ArtifactView({ address, page, shared, onLink, onFail, onShow, onEdges, onStop }: Props) {
-  const uri = preview(address), key = uri && [new URL(uri).origin, page, shared?.binding].join(" ");
+export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what }: Props) {
+  const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", shared, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
+  const uri = copy ? copy.path : preview(address), key = uri && (copy?.folder ?? [new URL(uri).origin, page, shared?.binding].join(" "));
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
   if (!uri || stopped === key) return <Stopped onOpen={() => setStopped(undefined)} />;
+  // Two copies can begin at the same path. A page of a server may come from its next address.
+  const place = copy?.folder ?? uri;
   // The system's own page for this would show the address.
-  if (failed === uri) return <View className="flex-1" />;
+  if (failed === place) return <View className="flex-1" />;
   const given: Given = {
     uri, onLink, onShow, onEdges,
-    onFail: why => { setFailed(uri); onFail(why); },
+    onFail: why => { setFailed(place); onFail(why); },
     onStop: () => {
       setStopped(key);
       AccessibilityInfo.announceForAccessibilityWithOptions(t("This page stopped"), { queue: true });
       onStop?.();
     },
   };
+  if (copy) return <Copied key={key} {...given} copy={copy} />;
   // Another page never gets the web view of the one before it.
-  return shared ? <Framed key={key} {...given} version={page} shared={shared} /> : <Page key={key} {...given} />;
+  return shared ? <Framed key={key} {...given} version={page} shared={shared} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} />;
 }
 
-type Given = Pick<Props, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; onStop: () => void };
+type Given = Pick<Told, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; onStop: () => void };
 
 /** Hears of each touch as the page does, and knows whether a person has just tapped. One tap counts once. */
 function useTap() {
@@ -133,15 +161,24 @@ function useTap() {
       onTouchEnd() { if (touch.current.inPlace) touch.current.ended = Date.now(); },
       onTouchCancel() { touch.current.inPlace = false; },
     },
-    tapped() {
-      if (Date.now() - touch.current.ended >= TAP.within) return false;
+    tapped(within = TAP.within) {
+      if (Date.now() - touch.current.ended >= within) return false;
       touch.current.ended = -Infinity;
       return true;
     },
   };
 }
 
-function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
+const random = () => Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+
+/** Under a name that no server can have and that is new each time. So nothing of this copy is there for another one, and the page's own rule `'self'`
+    means this copy alone. With the patch the phone answers for everything under such a name. */
+function Copied({ copy, uri: path, ...given }: Given & { copy: OpenCopy }) {
+  const [uri] = useState(() => (Platform.OS === "ios" ? `reslope-copy://${random()}` : `https://${random()}.invalid`) + path);
+  return <Page {...given} uri={uri} copy={copy} />;
+}
+
+function Page({ uri, copy, onLink, onFail, onShow, onEdges, onStop }: Given & { copy?: OpenCopy }) {
   const view = useRef<WebView<object>>(null), { touches, tapped } = useTap();
   const [answered, setAnswered] = useState(false), [first] = useState(uri);
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
@@ -158,7 +195,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
 
   /** Only the first word counts: more can follow before the view is gone. */
   const told = useRef(false);
-  const fail: Props["onFail"] = why => {
+  const fail: Told["onFail"] = why => {
     if (told.current) return;
     told.current = true;
     onFail(why);
@@ -179,6 +216,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
   // The patch adds these, so the library's types do not know them.
   const added = {
     dialogTitle: t("Message from this artifact"),
+    ...copy && { keptCopy: copy.kept },
     // Comes from a look at the screen as soon as something of the page is on it, first without colors on Android.
     onPageEdges: ({ nativeEvent: { top, bottom } }: { nativeEvent: Edges }) => {
       show();
@@ -195,7 +233,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
         source={{ uri: address }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
-          if (link && !isPreview(link, uri) && tapped()) onLink(link.href);
+          if (link && !isPreview(link, copy?.server ?? uri) && !/\.invalid\.?$/.test(link.hostname) && tapped()) onLink(link.href);
         }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
         onLoadProgress={({ nativeEvent: { progress } }) => {
@@ -228,7 +266,7 @@ function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Given) {
  * can send the app messages, and what it says is checked in `src/artifact-bridge.ts`. All that the system tells of the web view is about this
  * page and not about the artifact.
  */
-function Framed({ uri, version, shared, onLink, onFail, onShow, onEdges, onStop }: Given & { version: string; shared: Shared }) {
+function Framed({ uri, version, shared, onLink, onCompose, onSave, onPublish, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "onCompose" | "onSave" | "onPublish"> & { version: string; shared: Shared }) {
   const view = useRef<WebView<object>>(null), bridge = useRef<ReturnType<typeof openBridge>>(undefined), { touches, tapped } = useTap();
   const { baseUrl, slug, binding, onUnable } = shared;
   // One object for as long as this lasts, as the text is long.
@@ -237,6 +275,9 @@ function Framed({ uri, version, shared, onLink, onFail, onShow, onEdges, onStop 
 
   const send = useEffectEvent<Send>((...request) => shared.send(...request));
   const link = useEffectEvent((address: string) => { if (tapped()) onLink(address); });
+  const compose = useEffectEvent((file: string, target?: CommentComposerTarget) => tapped(ASKED) && onCompose?.(file, target) === true);
+  const save = useEffectEvent(async (...asked: Parameters<NonNullable<Online["onSave"]>>) => tapped(ASKED) ? onSave?.(...asked) : undefined);
+  const published = useEffectEvent(() => onPublish?.());
   const show = useEffectEvent(() => {
     shown.current = true;
     onShow?.();
@@ -244,7 +285,7 @@ function Framed({ uri, version, shared, onLink, onFail, onShow, onEdges, onStop 
   });
   /** Only the first word counts, as for every page. */
   const told = useRef(false);
-  const fail = useEffectEvent<Props["onFail"]>(why => {
+  const fail = useEffectEvent<Told["onFail"]>(why => {
     if (told.current) return;
     told.current = true;
     onFail(why);
@@ -258,8 +299,8 @@ function Framed({ uri, version, shared, onLink, onFail, onShow, onEdges, onStop 
   });
   useEffect(() => {
     const opened = bridge.current = openBridge({
-      baseUrl, slug, address: { url: first, versionId: version, binding }, nonce: Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join(""),
-      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onShow: () => show(),
+      baseUrl, slug, address: { url: first, versionId: version, binding }, nonce: random(),
+      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onCompose: (file, target) => compose(file, target), onSave: (...asked) => save(...asked), onPublish: () => published(), onShow: () => show(),
       // Only a new address tells whether the artifact is there.
       onLate: () => fail("missing"), onEmpty: left => empty(left),
     });

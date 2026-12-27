@@ -38,9 +38,11 @@ const Image = ({ source, onError }) => createElement("img", { src: source.uri, o
 globalThis.cardActions = {};
 /** What each button that marks a finger on it was given, by its name. On a phone one that goes with its tap does not hear the end. */
 globalThis.pressables = {};
-const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, ...props }) => {
+const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLayout, ...props }) => {
   const name = props.accessibilityLabel;
   if (props.onPressIn) pressables[name] = props;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); }, [viewSize]);
   useLayoutEffect(() => {
     if (!offered) return;
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
@@ -60,6 +62,7 @@ const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
   keyboard[name] = event => { for (const each of all) each(event); };
   return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
 } };
+globalThis.requestAnimationFrame ??= run => setTimeout(run);
 /** Where each view is that asks, and how large. */
 globalThis.viewSize = { x: 0, y: 0, width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
@@ -74,11 +77,16 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
   }, [onAccessibilityEscape, props.collapsable]);
   return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
-mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
+/** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
+const Modal = props => createElement(web.Modal, { ...props, animationType: "none" });
+mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
+  Share: { sharedAction: "sharedAction", share: (...asked) => phone.sheet(...asked) } }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
-mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() } }));
+/** The folders that an iPhone's backup leaves out. */
+phone.leftOut = [];
+mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }) }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
 /** Where the app's own pages wanted to go. */
 phone.went = [];
@@ -97,27 +105,56 @@ mock.module("expo-crypto", () => ({
   getRandomValues: bytes => crypto.getRandomValues(bytes),
   randomUUID: () => crypto.randomUUID(),
 }));
+/** What a test makes the systems do with a file: Android's question for a place, and the iPhone's sheet. */
+Object.assign(phone, { place: async () => ({ resultCode: 0 }), sheet: async () => ({ action: "dismissedAction" }) });
+mock.module("expo-intent-launcher", () => ({ startActivityAsync: (...asked) => phone.place(...asked) }));
 mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
-const at = (folder, ...names) => [folder.name ?? folder, ...names].join("/");
-mock.module("expo-file-system", () => ({
-  Paths: { document: "documents", cache: "cache" },
-  Directory: class {
-    constructor(...path) { this.name = at(...path); }
-    get exists() { return this.list().length > 0; }
+const at = (folder, ...names) => [folder.path ?? folder, ...names].join("/");
+mock.module("expo-file-system", () => {
+  class Directory {
+    constructor(...path) { this.path = at(...path); }
+    get name() { return this.path.split("/").at(-1); }
+    get uri() { return `file:///${this.path}/`; }
+    // One that is empty is as good as none here.
+    get exists() { return this.all().length > 0; }
+    all() { return [...phone.files.keys()].filter(name => name.startsWith(`${this.path}/`)); }
     create() {}
-    list() { return [...phone.files.keys()].filter(name => name.startsWith(`${this.name}/`)); }
+    list() {
+      const inside = this.all().map(name => name.slice(this.path.length + 1).split("/"));
+      return [...new Map(inside.map(([name, ...more]) => [name, more.length ? new Directory(this, name) : new File(this, name)])).values()];
+    }
     delete() {
       if (phone.stuck) throw new Error("Not now");
-      for (const name of this.list()) phone.files.delete(name);
+      if (!this.exists) throw new Error("Not there");
+      for (const name of this.all()) phone.files.delete(name);
     }
-  },
-  File: class {
-    constructor(folder, name) { Object.assign(this, { path: at(folder, name), name }); }
+    // In one step. This object then stands for the new place.
+    moveSync(to) {
+      if (phone.ends) throw new Error("The app was ended");
+      if (to.exists) throw new Error("Already there");
+      for (const name of this.all()) {
+        phone.files.set(to.path + name.slice(this.path.length), phone.files.get(name));
+        phone.files.delete(name);
+      }
+      this.path = to.path;
+    }
+  }
+  class File {
+    // An address of the system stands for a file outside the app.
+    constructor(folder, ...names) { Object.assign(this, { path: at(folder, ...names), name: names.at(-1) }); }
     get uri() { return `file:///${this.path}`; }
+    // Android looks only at a name without spaces.
+    get type() { return /^[^\s#]+\.csv$/.test(this.name) ? "text/csv" : ""; }
     // Expo says the same of a file that it may not read.
     get exists() { return !phone.unreadable && !phone.unseen?.test(this.path) && phone.files.has(this.path); }
+    get size() { return Buffer.byteLength(this.textSync() ?? ""); }
     textSync() { return phone.files.get(this.path); }
-    writeSync(text) {
+    async bytes() { return Buffer.from(this.textSync()); }
+    async write(bytes) { this.writeSync(String(bytes)); }
+    writeSync(text, { encoding, append } = {}) {
+      if (encoding) text = Buffer.from(text, encoding).toString();
+      if (text instanceof Uint8Array) text = Buffer.from(text).toString();
+      if (append) text = (this.textSync() ?? "") + text;
       if (phone.unreadable) throw new Error("No access");
       if (phone.full) {
         phone.files.set(this.path, text.slice(0, 1));
@@ -135,14 +172,15 @@ mock.module("expo-file-system", () => ({
       phone.files.set(to.path, phone.files.get(this.path));
       phone.files.delete(this.path);
     }
-  },
-}));
+  }
+  return { Paths: { document: "documents", cache: "cache", get availableDiskSpace() { return phone.space ?? 1e12; } }, Directory, File };
+});
 const insets = createContext({ top: 0, right: 0, bottom: 0, left: 0 });
 mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: insets, useSafeAreaInsets: () => useContext(insets) }));
 const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>
   createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel, ...Object.assign({}, ...modifiers) }, children ?? label);
 const box = ({ children }) => createElement("div", null, children);
-const Toolbar = Object.assign(box, { Button: button, SearchBarSlot: () => null });
+const Toolbar = Object.assign(box, { Button: button, View: box, SearchBarSlot: () => null, Menu: box, MenuAction: button });
 /** The iPhone's search field: what it was given last, and what the app told it. */
 globalThis.searchBar = { told: [] };
 const SearchBar = props => {
@@ -191,7 +229,16 @@ mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 const fade = { duration: () => fade, reduceMotion: () => fade };
-mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => false }));
+mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { current.now = next; } }).current; }, useAnimatedStyle: () => ({}), withTiming: to => to, FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => false }));
+/** Fingers need a device. */
+const gesture = () => ({});
+mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: box, usePanGesture: gesture, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
+/** A finger draws the row to the right: here that is a double click. */
+const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
+  useImperativeHandle(ref, () => ({ close() {} }));
+  return createElement("div", { onDoubleClick: enabled ? onSwipeableWillOpen : undefined }, children);
+};
+mock.module("react-native-gesture-handler/ReanimatedSwipeable", () => ({ default: Swipeable }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
 globalThis.theme = { asked: undefined, behind: undefined };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));

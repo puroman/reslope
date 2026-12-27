@@ -488,7 +488,7 @@ describe("the comments of the artifact on the screen", () => {
       if (what === "send") {
         comments.choose(list, thread);
         comments.now().composer!.type("Yes");
-        void comments.send();
+        void comments.send(comments.now().composer!);
       } else void comments.end(list, thread, true);
       if (end === "away") show("hidden");
       if (end === "leave") leave();

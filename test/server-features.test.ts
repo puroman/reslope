@@ -16,7 +16,7 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const fits = (instance: unknown) => new AjvJsonSchemaValidator().getValidator(contract.schemas.PublicInstance as never)(instance).valid;
 
 /** They change how other addresses behave, and have their own tests. */
-const abilities = ["app-sign-in-phone", "comments-unique-quote", "exact-account", "expected-access", "expected-account", "preview-frame", "sharing-confirmation", "token-notifications", "token-scopes", "workspace-admin-sharing"] as const satisfies ServerFeature[];
+const abilities = ["app-sign-in-phone", "comments-unique-quote", "exact-account", "expected-access", "expected-account", "new-names", "preview-frame", "publication-file", "sharing-confirmation", "start-private", "token-notifications", "token-read", "token-scopes", "workspace-admin-sharing"] as const satisfies ServerFeature[];
 
 /** A new name needs its address here, and the address needs a route. */
 const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> = {
@@ -29,7 +29,7 @@ const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> =
   "token-sign-out": "DELETE /api/v1/me/tokens/current",
   "upload-cancel": "DELETE /api/v1/uploads/:versionId",
   "upload-list": "GET /api/v1/uploads",
-  "workspace-artifacts": "GET /api/v1/tenants/:tenantId/artifacts",
+  "workspace-artifacts": "GET /api/v1/workspaces/:workspaceId/artifacts",
 };
 
 it("has a route behind every name", () => {

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
 
+// macOS then never brings this app in front of what the person at this computer does, also when Electron itself asks for it with a new window.
+app.setActivationPolicy?.("prohibited");
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
@@ -28,7 +30,7 @@ app.on("web-contents-created", (_event, contents) => {
   contents.on("console-message", ({ message }) => { if (message.startsWith(copies)) process.send({ copied: message.slice(copies.length) }); });
 });
 app.focus = () => note("to the front");
-app.relaunch = () => note("starts again");
+app.relaunch = ({ args }) => note("starts again", { args });
 const { show } = BaseWindow.prototype;
 BaseWindow.prototype.show = function () {
   note("takes the keyboard");
@@ -46,9 +48,21 @@ autoUpdater.quitAndInstall = () => {
   process.send({ installs: BaseWindow.getAllWindows().length });
   app.quit();
 };
+/** With this, a start of the library counts as slow after a second, and not after half a minute. */
+if (process.argv.includes("--soon-slow")) {
+  const { setTimeout } = globalThis;
+  globalThis.setTimeout = (done, ms, ...values) => setTimeout(done, ms === 30_000 ? 1000 : ms, ...values);
+}
 /** The free space of the disk is another one at each look, as it can be on a busy computer. */
 let looks = 0;
 promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
+/** With this, a look into the folder of the library takes a while. */
+let slowLooks = false;
+const { readdir } = promises;
+promises.readdir = async (folder, ...more) => {
+  if (slowLooks && String(folder).endsWith("library")) await new Promise(done => setTimeout(done, 1500));
+  return readdir(folder, ...more);
+};
 syncBuiltinESMExports();
 /** When some things happened, for tests about their order. */
 const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
@@ -204,6 +218,8 @@ const actions = {
   },
   /** Asks the app's own view for a screen, as the app does it. */
   show: screen => views[0].send("show", screen),
+  /** macOS gives the app a link from the browser. */
+  link: address => app.emit("open-url", { preventDefault() {} }, address),
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
   /** What each menu offers: its items with a tick, those that are off, and their keys. */
@@ -213,6 +229,7 @@ const actions = {
   ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
+  slowLooks: on => { slowLooks = on; },
   updater: (event, text) => {
     // As macOS's updater does, so that Electron no longer quits for this signal.
     if (event === "update-downloaded") process.on("SIGTERM", () => {});
@@ -312,6 +329,13 @@ const actions = {
   },
   focus: view => views[view].focus(),
   reload: view => views[view].reload(),
+  /** Runs a script at the start of each page of a view from now on. */
+  async atStart(view, script) {
+    const input = views[view].debugger;
+    if (!input.isAttached()) input.attach();
+    await input.sendCommand("Page.enable");
+    await input.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: script });
+  },
   loading: view => views[view].isLoading(),
   enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),
   size: (width, height) => BaseWindow.getAllWindows()[0].setSize(width, height),
@@ -336,6 +360,8 @@ const actions = {
     await send("mouseReleased", x, y);
   },
   zoom: view => views[view].getZoomLevel(),
+  /** Whether the window is there for the person. */
+  visible: () => BaseWindow.getAllWindows()[0].isVisible(),
   minimize: () => BaseWindow.getAllWindows()[0].minimize(),
   restore: () => BaseWindow.getAllWindows()[0].restore(),
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),

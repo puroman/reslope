@@ -393,14 +393,36 @@ it.each([["page", "report.html", "<title>Large</title>"], ["PDF", "map.pdf", "%P
     expect(await history(link.there!)).toHaveLength(3);
   });
 
-it.each(["Send", "Get"])("names the oversized Office file and its maximum on first %s", async move => {
-  const office = pickedFiles([file("notes.docx", "PK\x03\x04".padEnd(20 * 1024 * 1024))]);
-  const first = await publish(office, undefined, undefined, move === "Send" ? local : remote);
+const largeOffice = (size = 22 * 1024 * 1024) => pickedFiles([file("notes.docx", "PK\x03\x04".padEnd(size))]);
+const isInstance = (x: { path: string }) => x.path === "/api/v1/instance";
+
+it.each(["Send", "Get"])("takes an Office file of 22 MB on first %s", async move => {
+  const [from, to] = move === "Send" ? [local, remote] : [remote, local];
+  const { slug } = await publish(largeOffice(), undefined, undefined, from);
+  const links = await open(), link = await (move === "Send" ? links.firstSend(key(slug)) : links.firstGet(source(slug)));
+  expect(link).toMatchObject({ state: "same" });
+  const copy = move === "Send" ? link!.there! : link!.here;
+  const { visibility } = await (await to(artifact(copy) + "/sharing")).json();
+  expect(visibility).toBe("private");
+  const sent = await to(artifact(copy) + "/export").then(answer => answer.arrayBuffer());
+  expect(unzipSync(new Uint8Array(sent))["original/notes.docx"].length).toBe(22 * 1024 * 1024);
+});
+
+it.each([["Send", "an older"], ["Get", "an older"], ["Send", "this"], ["Get", "this"]])("names the oversized Office file on first %s and the maximum of %s server", async (move, server) => {
+  // The first copy goes in with a request of 24 MB in all, so this is as large as it can be.
+  const old = server === "an older", size = old ? 22 * 1024 * 1024 : 24 * 1024 * 1024 - 2048;
+  const first = await publish(largeOffice(size), undefined, undefined, move === "Send" ? local : remote);
   api.reset();
-  const links = await open();
-  await expect(move === "Send" ? links.firstSend(key(first.slug)) : links.firstGet(source(first.slug))).rejects.toMatchObject({
-    kind: "refused", version: 1, message: expect.stringMatching(/notes\.docx is too large to copy.*maximum.*\d+ bytes/i),
+  if (old) api.refuse(isInstance, 200, { features: [] });
+  const links = await open(), refusal = await (move === "Send" ? links.firstSend(key(first.slug)) : links.firstGet(source(first.slug))).catch(error => error);
+  expect(refusal).toMatchObject({
+    kind: "refused", reason: "too-large", version: 1, office: { name: "notes.docx", size },
+    message: expect.stringMatching(/notes\.docx is too large to copy.*maximum/i),
   });
+  // The window shows this number, so it must be the one of this server.
+  const { limit } = refusal.office;
+  expect(refusal.message).toContain(limit + " bytes");
+  expect(limit > 22 * 1024 * 1024).toBe(!old);
   expect(api.count(isPost("/api/v1/publications"))).toBe(0);
 });
 
@@ -790,7 +812,7 @@ it.each(["firstGet", "get", "takeTheirs", "keepMine"] as const)("restarts %s bef
     const stop = new AbortController();
     function interrupt(ask: typeof fetch): typeof fetch {
       return async (input, init) => {
-        expect(init?.signal).toBe(stop.signal);
+        expect(init!.signal!.aborted).toBe(stop.signal.aborted);
         const lost = ++n === cut;
         if (lost && !after) stop.abort();
         stop.signal.throwIfAborted();
@@ -1513,6 +1535,35 @@ it("does not block a first Get when the artifact of an unfinished first Send has
   expect(await (await open()).firstGet(source(shared.slug))).toMatchObject({ state: "same" });
 });
 
+it("writes nothing after it is closed, and the next one finds what still arrived", async () => {
+  const first = await publish(page("One")), target = key(first.slug), links = await open(), file = join(library, "links.json");
+  const paused = api.hold(isPost("/api/v1/publications"));
+  const sent = links.firstSend(target).catch(error => error);
+  await paused.arrived;
+  await links.close();
+  const before = await readFile(file, "utf8");
+  paused.release();
+  expect(await sent).toBeInstanceOf(Error);
+  await expect(links.splitOff(target)).rejects.toThrow();
+  expect(await readFile(file, "utf8")).toBe(before);
+  expect(await (await open()).check(target)).toMatchObject({ state: "same" });
+  expect(await api.publishedTitles()).toHaveLength(2);
+});
+
+it("sends no further version once it is closed", async () => {
+  const first = await publish(page("One"));
+  await publish(page("Two"), first);
+  const links = await open(), target = key(first.slug);
+  let closed: Promise<void> | undefined;
+  await expect(links.firstSend(target, { progress(n) { if (n === 2) closed = links.close(); } })).rejects.toMatchObject({ name: "AbortError" });
+  await closed;
+  const next = await open(), [link] = next.list(target.here);
+  expect(link).toMatchObject({ state: "not-sent", notSent: 1 });
+  expect(await history(link.there!)).toHaveLength(1);
+  expect(await next.send(target)).toMatchObject({ state: "same" });
+  expect(await history(link.there!)).toHaveLength(2);
+});
+
 it.each(["send", "keep", "take"] as const)("does not %s with a newer version here than the person saw", async choice => {
   const { links, first, target, other } = await pair();
   const shown = await publish(page("Shown"), first);
@@ -1598,4 +1649,117 @@ it("makes one separate copy when the first request for it arrives after a check"
   expect(await textOf(link.savedHere!)).toContain("My latest");
   expect(await api.publishedTitles()).toHaveLength(before.length);
   expect(await journal()).not.toHaveProperty("late");
+});
+
+const twoFiles = (text: string) => tree({ "index.html": text, "notes.txt": text });
+/** Every package that waits on `there` fails there with a server error. */
+const failing = (there: typeof fetch, jobs: string[]): typeof fetch => async (url, init) => {
+  const [, job] = /\/uploads\/([^/?]+)$/.exec(String(url)) ?? [];
+  if (job && !init?.method) {
+    jobs.push(job);
+    await rbacQuery("UPDATE package_jobs SET state='failed',stage='failed',retryable=1,error=$1 WHERE state='queued'",
+      [JSON.stringify({ status: 500, body: { error: "Broken" } })]);
+  }
+  return there(url, init);
+};
+
+it.each(["firstSend", "send"] as const)("gives up a failed upload on %s, so that a retry on the server makes no second copy", async move => {
+  const first = await publish(twoFiles("One")), target = key(first.slug), there = remote, jobs: string[] = [];
+  if (move === "send") {
+    await (await open()).firstSend(target);
+    await publish(twoFiles("Two"), first);
+  }
+  remote = failing(there, jobs);
+  await expect((await open())[move](target)).rejects.toMatchObject({ kind: "refused" });
+  remote = there;
+  expect((await there("/api/v1/uploads/" + jobs[0] + "/retry", { method: "POST" })).status).toBe(404);
+  const link = (await (await open())[move](target))!;
+  expect(link.state).toBe("same");
+  expect(await api.publishedTitles()).toHaveLength(2);
+  expect(await history(link.there!)).toHaveLength(move === "send" ? 2 : 1);
+});
+
+it("lets the person skip a version with too many folders", async () => {
+  const big = await publish(tree({ "index.html": "a", "b.txt": "b" }, ["c", "d", "e"]));
+  await publish(twoFiles("Small"), big);
+  vi.stubEnv("RESLOPE_MAX_FILES", "2");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  const links = await open(), target = key(big.slug);
+  await expect(links.firstSend(target)).rejects.toMatchObject(tooLarge(big, 1));
+  expect(await links.firstSend(target, { skip: big.versionId })).toMatchObject({ state: "same" });
+});
+
+it("returns the link it saves when a skip finds the artifact gone", async () => {
+  const { links, first, target, other } = await pair();
+  const big = await publish(page("Large"), first);
+  await publish(page("Small"), big);
+  api.refuse(isPost(artifact(other.slug) + "/versions"), 413);
+  await expect(links.send(target)).rejects.toMatchObject({ reason: "too-large" });
+  api.refuse(x => x.path === artifact(other.slug), 404);
+  const link = await (await open()).firstSend(target, { skip: big.versionId });
+  expect(link).toMatchObject({ state: "gone-there", there: other.slug });
+  expect((await open()).list(first.slug)).toEqual([link]);
+});
+
+it("names a library that is away while it looks for a refused version", async () => {
+  const first = await publish(twoFiles("One")), target = key(first.slug), there = remote, here = local, stop = new AbortController();
+  await (await open()).firstSend(target);
+  const second = await publish(twoFiles("Two"), first);
+  await publish(twoFiles("Three"), second);
+  remote = async (url, init) => { if (String(url).includes("/commit?")) stop.abort(); stop.signal.throwIfAborted(); return there(url, init); };
+  await (await open()).send(target, { signal: stop.signal }).catch(() => {});
+  remote = there;
+  api.refuse(x => x.method === "GET" && x.path.startsWith("/api/v1/uploads/"), 200, { status: "failed", failure: { status: 413, body: {} } }, 2);
+  const failure = new RequestError({ ok: false, reason: "offline" });
+  local = async () => { throw failure; };
+  await expect((await open()).check(target)).rejects.toBe(failure);
+  local = here;
+  await expect((await open()).check(target)).rejects.toMatchObject(tooLarge(second, 2));
+});
+
+it.each([["a long title", "t".repeat(501), 500], ["a pair at the limit", "t".repeat(499) + "😀", 499]])("cuts %s for the new artifact", async (_, title, length) => {
+  const first = await publish(page(title)), link = (await (await open()).firstSend(key(first.slug)))!;
+  expect((await (await remote(reader(link.there!))).json()).title).toBe("t".repeat(length));
+});
+
+it.each(["send", "keepMine"] as const)("knows its first write when that lands during the second try of %s", async move => {
+  const { links, first, other, target } = await pair(), there = remote, next = await publish(page("Two"), first);
+  let theirs = "";
+  if (move === "keepMine") {
+    await publish(page("Three"), next);
+    theirs = (await publish(page("Theirs"), other, undefined, remote)).versionId;
+    await links.check(target);
+  }
+  const again = async (from = links) => (await (move === "send" ? from.send(target) : from.keepMine(target, theirs)))!;
+  let late: (() => Promise<unknown>) | undefined;
+  remote = async (url, init) => {
+    if (init?.method !== "POST") return there(url, init);
+    if (late) { const land = late; late = undefined; remote = there; await land(); return there(url, init); }
+    late = () => there(url, init);
+    throw new RequestError({ ok: false, reason: "offline" }, true);
+  };
+  await again();
+  const before = (await history(other.slug, there)).length;
+  const link = await again(await open());
+  expect(link.state).toBe(move === "send" ? "same" : "not-sent");
+  expect(await history(other.slug)).toHaveLength(before + 1);
+  expect(await again(await open()).then(done => done.state)).toBe(move === "send" ? "same" : "not-sent");
+});
+
+it("says that the server did not answer, when Keep mine follows an unconfirmed Take", async () => {
+  const first = await publish(twoFiles("One")), target = key(first.slug), links = await open(), here = local;
+  const { there } = (await links.firstSend(target))!, other = { slug: there!, versionId: (await history(there!))[0].id };
+  await publish(twoFiles("Mine"), first);
+  const theirs = await publish(twoFiles("Theirs"), other, undefined, remote);
+  await links.check(target);
+  local = async (url, init) => {
+    if (init?.method !== "POST" || !/\/commit/.test(String(url))) return here(url, init);
+    throw new RequestError({ ok: false, reason: "offline" }, true);
+  };
+  await expect((await open()).takeTheirs(target, theirs.versionId)).rejects.toThrow();
+  local = here;
+  await (await open()).check(target);
+  api.refuse(isPost("/api/v1/uploads"), 503);
+  expect(await (await open()).keepMine(target, theirs.versionId)).toMatchObject({ state: "both-changed" });
+  expect(await (await open()).keepMine(target, theirs.versionId)).toMatchObject({ state: "same" });
 });

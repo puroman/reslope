@@ -12,6 +12,7 @@ import SharePanel from "@reslope/ui/sharing/share-panel";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
 import { artifactReferenceHref } from "@reslope/ui/feed/artifact-status";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
+import { useMoves } from "./moves";
 import type { Presentation } from "./presentation";
 
 type Item = Presentation["items"][number];
@@ -27,6 +28,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const refresh = () => { void revalidator.revalidate(); };
+  const moveOf = useMoves();
   const actions = useSiteActions({ request, navigate, refresh });
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast }); }, [actions.toast, showToast]);
@@ -77,6 +79,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
     // Recent may know nothing about an artifact but its address, and a menu without a line is no menu.
     if (viewer && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
     return <FeedActionsMenu slug={slug} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
+      first={moveOf(slug)?.line}
       onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)}
       download={!item.history || item.history.href === artifactReferenceHref(slug)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
       onShare={permissions?.canManageSharing ? anchor => setSharing({ item, anchor }) : undefined} onPin={pins ? () => void togglePin(item) : undefined}

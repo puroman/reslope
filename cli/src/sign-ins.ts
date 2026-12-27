@@ -7,7 +7,7 @@ import type { Session } from "./cli.js";
 import { ApiError, tokenEnded, type AppRow, type ReslopeClient, type TokenRow } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { tools } from "./library.js";
-import { asking } from "./login.js";
+import { asking, checkReads, readRequest } from "./login.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
 import { approved, covers } from "./powers.js";
 import { placeFor, writePrivate } from "./saved-files.js";
@@ -59,10 +59,10 @@ export function signIns(session: Session) {
   const place = (id: string, { everyday, powers }: Own): Place | undefined => id === everyday ? "sign-in" : id === powers ? process.env.RESLOPE_TOKEN ? "RESLOPE_TOKEN" : "extra-powers"
     : everyday === undefined || powers === undefined ? undefined : null;
   const places = { "sign-in": "this connection: everyday sign-in", "extra-powers": "this connection: extra powers", "RESLOPE_TOKEN": "the token in RESLOPE_TOKEN" };
-  const tokenView = ({ id, name, createdAt, lastUsedAt, scopes, expiresAt }: TokenRow, uses: Own) => ({ id, name, createdAt, lastUsedAt, powers: scopes, expiresAt, usedHere: place(id, uses) });
+  const tokenView = ({ id, name, createdAt, lastUsedAt, access = "full", scopes, expiresAt }: TokenRow, uses: Own) => ({ id, name, createdAt, lastUsedAt, access, powers: scopes, expiresAt, usedHere: place(id, uses) });
   const tokenText = (row: TokenRow, uses: Own) => {
     const here = place(row.id, uses);
-    return [row.id, row.name, t("created {date}", { date: when(row.createdAt) }), used(row.lastUsedAt), row.scopes.length ? t("extra powers: {scopes}", { scopes: row.scopes.join(", ") }) : t("no extra powers"),
+    return [row.id, row.name, t("created {date}", { date: when(row.createdAt) }), used(row.lastUsedAt), row.scopes.length ? t("extra powers: {scopes}", { scopes: row.scopes.join(", ") }) : t(row.access === "read" ? "only reads" : "no extra powers"),
       row.expiresAt ? t("until {date}", { date: when(row.expiresAt) }) : t("no end"), ...here ? [t(places[here])] : []].map(oneLine).join("\t");
   };
 
@@ -84,7 +84,7 @@ export function signIns(session: Session) {
   const ending = (command: ReturnType<typeof program.command>) => command.option("--dry-run", t("show what would end, and change nothing")).option("--yes", t("do it without asking"));
 
   const tokens = program.command("tokens").description(t("My personal tokens: list them, end them, and make one for another program"));
-  reads(tokens.command("list")).description(t("Show my tokens with their last use, extra powers and end, and which of them this connection uses")).addHelpText("after", allow)
+  reads(tokens.command("list")).description(t("Show my tokens with their last use, what they may do, their end, and which of them this connection uses")).addHelpText("after", allow)
     .action(() => asAdmin(async c => {
       const { tokens: rows } = await c.tokens(), uses = await own(c).catch((): Own => ({}));
       emit({ tokens: rows.map(row => tokenView(row, uses)) }, () => {
@@ -112,22 +112,25 @@ export function signIns(session: Session) {
   tokens.command("create").description(t("Make a personal token for another program, and write it to a new file. A person approves it in the browser"))
     .argument("<name>", t("name of the program, to find the token in the list again"), checkName)
     .requiredOption("--out <file>", t("write the token to this new file, which only you can read"))
+    .option("--read-only", t("make a token that can only read"))
     .option("--no-open", t("do not try to open the browser"))
-    .addHelpText("after", t("The token does what your everyday sign-in does, without extra powers, and has no end. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke."))
-    .action(async (name: string, { out: file, open }: { out: string; open: boolean }) => {
+    .addHelpText("after", t("The token publishes and changes what you can, without extra powers, and has no end, also if the sign-in here can only read. With --read-only it reads what you can read and changes nothing. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke."))
+    .action(async (name: string, { out: file, open, readOnly }: { out: string; open: boolean; readOnly?: true }) => {
       if (!file.trim() || file === "-") usage("The token is written only to a new file, never to the output. Name one with --out FILE");
       const place = await placeFor(file);
       const signedIn = client(), { user: person } = await signedIn.me(), c = make(signedIn.baseUrl, null).setContext(context());
       if (!person) throw new CliError("This needs a personal sign-in: the token in use belongs to no account.", EXIT.failed, { code: "personal_sign_in_required", denied: true });
       if (!(await c.features()).includes("token-scopes")) throw new CliError(t("{base} cannot name a token for another program: its version is too old.", { base: c.baseUrl }), EXIT.failed, { code: "not_supported" });
-      const start = await asking(session, open)(c, { name });
+      const start = await asking(session, open)(c, readOnly ? await readRequest(c, name) : { name });
       err(t("A person has to open the link and approve, as {account}. An agent cannot.", { account: oneLine(person.email ?? person.id) }));
-      const id = await approved(session, c, start, person, async ({ token, scopes }, me) => {
+      const id = await approved(session, c, start, person, async (reply, me) => {
+        const { token, scopes } = reply;
+        if (readOnly) checkReads(reply.access, me.token?.access);
         if (scopes?.length) throw new CliError("The server gave the token powers that nobody asked for.", EXIT.failed, { code: "other_powers" });
         await writePrivate(place, token + "\n");
         return me.token?.id ?? null;
       });
-      emit({ created: true, id, name, file, email: person.email ?? null, baseUrl: c.baseUrl }, () => say([t("Token \"{name}\" written to {file}. Only you can read the file.", { name, file }), ...id ? [t("End it with: {command}", { command: next("tokens revoke", id) })] : []]));
+      emit({ created: true, id, name, access: readOnly ? "read" : "full", file, email: person.email ?? null, baseUrl: c.baseUrl }, () => say([t("Token \"{name}\" written to {file}. Only you can read the file.", { name, file }), ...readOnly ? [t("It can only read.")] : [], ...id ? [t("End it with: {command}", { command: next("tokens revoke", id) })] : []]));
     });
 
   const apps = program.command("apps").description(t("The apps that are connected to my account: list and disconnect them"));

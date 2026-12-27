@@ -5,9 +5,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
 import type { WebViewProps } from "react-native-webview";
 import { pageAround, type FromPage, type ToPage } from "../src/artifact-bridge.ts";
+import type { OpenCopy } from "../src/copy.ts";
 import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
 import { setAllowsHttp } from "../src/settings.ts";
 
+const system = Platform.OS;
 const address = "https://team.example.test/api/preview/report~key/";
 let root: Root;
 let links: string[];
@@ -41,6 +43,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   setAllowsHttp(false);
   phone.files.clear();
+  Platform.OS = system;
 });
 
 // Each of these closes something. Look at `bun run --cwd apps/mobile hostile` on both systems before you change one.
@@ -76,6 +79,53 @@ it("tells the library exactly this", async () => {
     webviewDebuggingEnabled: false,
     originWhitelist: ["*"],
   });
+});
+
+const copy: OpenCopy = { folder: "file:///documents/copies/1/", server: "https://team.example.test", path: "/api/preview/report~key/", kept: "what is in it" };
+const drawCopy = (which = copy) => act(async () => root.render(<ArtifactView copy={which} onFail={why => fails.push(why)} onLink={link => links.push(link)} />));
+
+it("opens a kept copy with the same locks, under a new name each time", async () => {
+  await draw();
+  const locks = Object.keys(webView.told);
+  for (const [system, name] of [["ios", /^reslope-copy:\/\/[0-9a-f]{32}\/api\/preview\/report~key\/$/], ["android", /^https:\/\/[0-9a-f]{32}\.invalid\/api\/preview\/report~key\/$/]] as const) {
+    Platform.OS = system;
+    const seen = new Set<string>(), made = webView.made;
+    for (const which of [copy, copy, { ...copy, folder: "file:///documents/copies/2/" }, copy]) {
+      await drawCopy(which);
+      const { uri } = webView.told.source as { uri: string };
+      assert.match(uri, name);
+      seen.add(uri);
+    }
+    assert.deepEqual([seen.size, webView.made - made], [3, 3]);
+    // No way for messages, and no script.
+    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key)), ["keptCopy"]);
+    assert.deepEqual([(webView.told as { keptCopy?: string }).keptCopy, webView.told.onMessage, webView.scripts], ["what is in it", undefined, []]);
+    await act(async () => root.render(null));
+  }
+});
+
+it("opens another copy after one that failed, also if it begins at the same path", async () => {
+  await drawCopy();
+  const { made } = webView;
+  await act(async () => webView.told.onError!({} as never));
+  assert.deepEqual([page(), fails], [null, ["unreachable"]]);
+  await drawCopy({ ...copy, folder: "file:///documents/copies/2/" });
+  assert.equal(webView.made, made + 1);
+  assert.ok(page());
+});
+
+it("passes on a tapped link of a copy, but none to a preview of its server or to a copy", async () => {
+  await drawCopy();
+  for (const to of [address, "https://team.example.test/api/preview/other~key/", `https://${"0".repeat(32)}.invalid/s/x`, "https://a.INVALID./"]) {
+    await tap();
+    await report(to);
+  }
+  assert.deepEqual(links, []);
+  for (const to of ["https://team.example.test/s/other", "https://example.test/"]) {
+    await tap();
+    await report(to);
+  }
+  assert.deepEqual(links, ["https://team.example.test/s/other", "https://example.test/"]);
 });
 
 it("loads a preview of a server and nothing else", async () => {
@@ -332,9 +382,9 @@ for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as c
 
 describe("an artifact with shared data", () => {
   const baseUrl = "https://team.example.test/reslope", first = `${baseUrl}/api/preview/votes~key/`, next = `${baseUrl}/api/preview/votes~key2/`;
-  let unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
+  let composes: string[], saves: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
   const open = (to = first, { version = "ver_1", binding = "b1" } = {}) => act(async () => root.render(
-    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
+    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onSave={async name => { saves.push(name); return undefined; }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
       shared={{ baseUrl, slug: "votes", binding, onUnable: () => { unable++; }, send: (address, init) => { asked.push({ address: String(address), signal: init!.signal! }); return new Promise(() => {}); } }} />));
   /** What the app told its page. */
   const heard = () => webView.scripts.map(script => { let message; new Function("artifactPage", script)((each: ToPage) => { message = each; }); return message as unknown as ToPage; });
@@ -342,7 +392,7 @@ describe("an artifact with shared data", () => {
   const loads = () => act(async () => webView.told.onLoad!({} as never));
   const says = (message: FromPage, nonce = start().nonce) => act(async () => webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++ids, ...message }) } } as never));
   const comes = async () => { await open(); await loads(); await says({ op: "shown" }); };
-  beforeEach(() => { [unable, asked, ids] = [0, [], 0]; });
+  beforeEach(() => { [composes, saves, opens, unable, asked, ids] = [[], [], true, 0, [], 0]; });
 
   it("tells the library as much as for every other page, and gives it the app's own page once", async () => {
     await draw();
@@ -364,7 +414,7 @@ describe("an artifact with shared data", () => {
     await loads();
     const { nonce, ...rest } = start();
     assert.match(nonce, /^[0-9a-f]{32}$/);
-    assert.deepEqual([rest, webView.scripts.length], [{ address: first, binding: "b1" }, 1]);
+    assert.deepEqual([rest, webView.scripts.length], [{ address: first, binding: "b1", part: 192 * 1024 }, 1]);
     await open(first, { version: "ver_2" });
     await loads();
     assert.notEqual(start().nonce, nonce);
@@ -496,6 +546,41 @@ describe("an artifact with shared data", () => {
     await says({ op: "link", address: link });
     await says({ op: "link", address: link });
     assert.deepEqual(links, [link]);
+  });
+
+  it("asks to save a file only after a tap, which then counts for nothing else", async () => {
+    await comes();
+    const asks = async () => { await says({ op: "save", name: "votes.csv", size: 9 }); return saves.length; };
+    assert.equal(await asks(), 0);
+    await tap();
+    assert.deepEqual([await asks(), await asks()], [1, 1]);
+    await says({ op: "compose", file: "index.html" });
+    assert.deepEqual(composes, []);
+  });
+
+  it("asks for a comment once for each tap of the last five seconds, whatever came of it", async () => {
+    await comes();
+    const asks = async () => { await says({ op: "compose", file: "index.html" }); return (heard().at(-1) as { status?: number }).status; };
+    assert.deepEqual([await asks(), composes], [undefined, []]);
+    await tap();
+    assert.deepEqual([await asks(), await asks(), composes], [200, undefined, ["index.html"]]);
+    opens = false;
+    await tap();
+    assert.equal(await asks(), undefined);
+    opens = true;
+    assert.deepEqual([await asks(), composes.length], [undefined, 2]);
+    const now = mock.method(Date, "now"), ended = Date.now();
+    try {
+      for (const [later, status, open] of [[4900, 200, 0], [5100, undefined, 0], [1100, undefined, 1]] as const) {
+        now.mock.mockImplementation(() => ended);
+        await tap();
+        now.mock.mockImplementation(() => ended + later);
+        // A link has less time, and does not take the tap then.
+        if (open) await says({ op: "link", address: "https://news.example.test/" });
+        else assert.equal(await asks(), status);
+      }
+    } finally { now.mock.restore(); }
+    assert.deepEqual(links, []);
   });
 
   it("says that the system ended the page, and starts anew under the last address", async () => {

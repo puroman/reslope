@@ -1,14 +1,16 @@
 import { ArtifactApiError } from "@reslope/client";
+import { Directory, File, Paths } from "expo-file-system";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
+import { openCopy } from "@/copy";
 import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
-import { library, sampleData, servers, studio, team } from "@/samples/data";
+import { library, notices, sampleData, servers, studio, team } from "@/samples/data";
 import { sampleComments } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
@@ -19,6 +21,9 @@ import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
+import { NewArtifact } from "@/screens/new-artifact";
+import { Notifications } from "@/screens/notifications";
+import { Offline } from "@/screens/offline";
 import { OpenLibrary } from "@/screens/open-library";
 import { Settings } from "@/screens/settings";
 import { SignIn } from "@/screens/sign-in";
@@ -34,7 +39,7 @@ const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting ad
 /** The library that is open, as the first page shows it. */
 function Current({ signedIn, searchFor }: { signedIn?: boolean; searchFor?: string }) {
   const { current } = useData().accounts;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onFolder={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
 }
 
 /** What opens search: the field of an iPhone, Android's button. */
@@ -47,7 +52,7 @@ function Leaving() {
 }
 
 const only = (library: Shown) => ({ libraries: [library], current: library });
-const expired = { accounts: only({ ...team, expired: true }) };
+const expired = { accounts: only({ ...team, expired: true }), copies: { ...sampleData.copies, count: () => 0 } };
 const two = { accounts: { libraries: [team, studio], current: team } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
@@ -66,16 +71,36 @@ function CommentLinks() {
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
-const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onBack={() => {}} onLeave={() => {}} />;
+const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onCopies={() => {}} onBack={() => {}} onLeave={() => {}} />;
 const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
 const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
 
-const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
+const copied = `<!doctype html><meta name="viewport" content="width=device-width"><style>:root { color-scheme: light dark; } body { margin: 72px 20px; font: 16px/24px system-ui; }</style>
+<h1>Q3 revenue review</h1><p>Net revenue closed at $4.82M, 9% above plan.</p>`;
+/** The server is away, and the phone has a copy: a real one, as the web view takes it from the disk. */
+const kept: Partial<Data> = { ...unopened("unreachable").data, copies: { ...sampleData.copies,
+  find: async () => ({ account: team.id, name: "sample", slug: "q3-revenue-review", title: "Q3 revenue review", kind: "single", version: "v4", number: 4, uses: [], person: "alex", size: copied.length, keptAt: 0 }),
+  open() {
+    const folder = new Directory(Paths.cache, "sample-copy"), policy = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts";
+    folder.create({ intermediates: true, idempotent: true });
+    new File(folder, "0").writeSync(copied);
+    new File(folder, "copy.json").writeSync(JSON.stringify({ form: 1, server: team.baseUrl, roots: ["/api/preview/sample/"], start: "index.html", files: [{ path: "index.html", size: copied.length,
+      headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": policy, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" } }] }));
+    return openCopy(folder);
+  },
+} };
+
+const none = { copies: { ...sampleData.copies, all: async () => [], count: () => 0, used: () => 0 } };
+const answer = (reason: "offline" | "refused", more: Partial<Data> = none) => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }), ...more } });
+
+const told = <Notifications onLibrary={() => {}} onOpen={() => {}} />;
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
 const written = "Good, I’ll round it. The chart is yours.";
 const filter: [string, string] = ["Filter", "Show resolved (2)"];
+
+const file = <NewArtifact file={{ name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 }} onCancel={() => {}} onPublish={() => {}} />;
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -117,8 +142,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
   "library-feed": { screen: <Current /> },
   "library-nofolders": { screen: <Current />, data: { readFolders: async () => ({ ok: true, more: false, pinned: [], items: [] }) }, tap: ["Folders", "No folders yet"] },
-  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} /> },
-  "library-gonefolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [], gone: true }) } },
+  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} /> },
+  "library-gonefolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [], gone: true }) } },
   // The menu is opened by holding a card: "Pin" in it fails here.
   "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
   "library-grid": { screen: <Current />, data: { twoColumns: true } },
@@ -126,7 +151,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
   "library-problem": { screen: <Current />, ...answer("refused") },
-  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} onBack={() => {}} /> },
+  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} /> },
   "library-folders": { screen: <Current />, tap: ["Folders", "Finance, 1 artifact"] },
   "library-search": { screen: <Current />, tap: [search, "Recently opened"] },
   "library-results": { screen: <Current searchFor="northwind" />, tap: [search, "Customer interview notes, Lena Fischer, 9 days ago"] },
@@ -150,6 +175,32 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-no-live-data": { screen: artifact, data: preview(served, ["db", "preview-frame"]) },
   "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
+  "offline-copy": { screen: artifact, data: kept },
+  "offline-copycontrols": { screen: artifact, data: kept, tap: ["Show controls", "Share, not available offline"] },
+  "offline-library": { screen: <Current />, ...answer("offline", {}) },
+  "offline-problem": { screen: <Current />, ...answer("refused", {}) },
+  "offline-list": { screen: <Offline onOpen={() => {}} />, data: two },
+  "offline-one": { screen: <Offline onOpen={() => {}} /> },
+  "offline-none": { screen: <Offline onOpen={() => {}} />, data: none },
+  "offline-full": { screen: artifact, data: { ...preview(served), copies: { ...sampleData.copies, keep: async () => ({ ok: false, reason: "room" }) } }, tap: ["Keep offline", "Show copies"] },
+  "notifications-list": { screen: told },
+  "notifications-two": { screen: told, data: two },
+  "notifications-opened": { screen: <Reader state="notifications-opened" thread="split" goal="split-2" /> },
+  "notifications-more": { screen: told, tap: ["More", "Mark all as read"] },
+  "notifications-read": { screen: told, data: { readNotices: async ({ id }) => ({ ok: true, items: notices(id).map(notice => ({ ...notice, read: true })) }) } },
+  "notifications-none": { screen: told, data: { readNotices: async () => ({ ok: true, items: [] }) } },
+  // These are not in the prototype.
+  "notifications-kinds": { screen: told, data: { ...two, readNotices: async ({ id }) => ({ ok: true, items: id === "team" ? notices("kinds") : [] }) } },
+  "notifications-trouble": { screen: told, data: { accounts: { libraries: [team, { ...studio, expired: true }, { ...studio, id: "print", name: "Print room", baseUrl: "https://print.example.test" }, { ...studio, id: "lab", name: "Lab", insecure: true }], current: team }, readNotices: async ({ id }) => id === "print" ? { ok: false, reason: "offline" } : { ok: true, items: notices(id) } } },
+  "notifications-noanswer": { screen: told, data: { ...two, readNotices: async () => ({ ok: false, reason: "offline" }) } },
+  "share-file": { screen: file },
+  "share-two": { screen: file, data: two },
+  "share-server": { screen: file, data: two, tap: ["Team", "Studio"] },
+  "share-folder": { screen: file, tap: [Platform.OS === "ios" ? "No folder" : "Folder", "Finance"] },
+  "share-access": { screen: file, tap: [Platform.OS === "ios" ? "Private" : "Who can open it", "Anyone with the link"] },
+  // These are not in the prototype.
+  "share-expired": { screen: file, data: expired },
+  "share-nofolders": { screen: file, data: { readFolders: async () => ({ ok: false, reason: "offline" }) } },
   "comments-list": { screen: <Reader state="comments-list" /> },
   "comments-full": { screen: <Reader state="comments-full" height="full" /> },
   "comments-filter": { screen: <Reader state="comments-filter" tap={filter} />, tap: filter },
@@ -168,10 +219,12 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-unsent": { screen: <Reader state="comments-unsent" thread="split" text={written} sends />, data: comments({ send: async () => { throw new Error("No route"); } }) },
   "comments-no-reply": { screen: <Reader state="comments-no-reply" thread="split" text={written} sends />, data: comments({ send: async () => { throw new ArtifactApiError(403, "Replies are not allowed"); } }) },
   "comments-new": { screen: <Reader state="comments-new" text="Ready to go from my side." /> },
+  "comments-new-place": { screen: <Reader state="comments-new-place" text="Is this before or after refunds?" about="Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter" /> },
   "comments-new-unsent": { screen: <Reader state="comments-new-unsent" text="Ready to go from my side." sends />, data: comments({ create: async () => { throw new Error("No route"); } }) },
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
   "comments-picture": { screen: <Reader state="comments-picture" height="full" thread="picture" />, data: { commentServer: () => sampleComments("long") } },
+  "comments-picture-full": { screen: <Reader state="comments-picture-full" height="full" thread="picture" tap={["Picture, chart.png", "Close"]} />, tap: ["Picture, chart.png", "Close"], data: { commentServer: () => sampleComments("long") } },
   "comments-long": { screen: <Reader state="comments-long" height="full" />, data: { commentServer: () => sampleComments("long") } },
   "header-and-icons": { screen: <HeaderAndIcons /> },
   "comment-links": { screen: <CommentLinks /> },
@@ -203,11 +256,12 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
+  const [offlineLimit, setOfflineLimit] = useState(sampleData.offlineLimit);
   const [controlsPlace, setControlsPlace] = useState(sampleData.controlsPlace);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

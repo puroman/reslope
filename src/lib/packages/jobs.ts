@@ -53,6 +53,12 @@ export async function listJobs(q: RbacQuery, owner: string, now: number): Promis
   return (await q("SELECT * FROM package_jobs WHERE owner_key=$1 AND expires_at>$2 ORDER BY created_at DESC LIMIT 50", [owner, now])).map(describe);
 }
 
+/** What a finished job was asked for is gone: then this is an empty object. */
+export async function readPayload(q: RbacQuery, versionId: string, owner: string | null, now: number): Promise<{ url?: string } | null> {
+  const row = await find(q, versionId, owner, now);
+  return row ? JSON.parse(String(row.payload)) : null;
+}
+
 export interface NewJob { versionId: string; owner: string; payload: string; expiresAt: number; title: string | null; targetSlug: string | null }
 
 /** Adds nothing when the upload is gone, a commit holds it, or it has a job already. */

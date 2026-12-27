@@ -42,6 +42,10 @@ interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen">
   edges?: Edges;
   /** What the round button says of the version on the screen, if that needs saying. */
   tag?: string;
+  /** A copy of the phone is open, so nothing that asks the server works. */
+  offline?: boolean;
+  /** What the menu offers about that copy. */
+  keeping: MenuItem[];
   /** Who can open the artifact, if that is known. */
   audience?: string;
   comments: ReturnType<typeof createComments>;
@@ -53,7 +57,7 @@ interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen">
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
 /** One quiet button over an artifact. It brings the way back and what the person can do with the artifact. */
-export function Controls({ library, slug, title, page, edges, tag, audience, comments, open, setOpen, onComments, onVersions, onLeave }: Props) {
+export function Controls({ library, slug, title, page, edges, tag, offline = false, keeping, audience, comments, open, setOpen, onComments, onVersions, onLeave }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), [used, setUsed] = useState(false), [menu, setMenu] = useState(false);
   const unread = useUnread(comments), badge = unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
@@ -62,7 +66,7 @@ export function Controls({ library, slug, title, page, edges, tag, audience, com
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
   const above = top + (ios ? 0 : 8), below = keyboard ? keyboard + (ios ? 8 : bottom + 8) : ios ? Math.max(bottom, 16) : bottom + 16;
   const versions = () => { hide(); onVersions(); };
-  const said: RoundProps["tag"] = tag === undefined ? undefined : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions };
+  const said: RoundProps["tag"] = tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions };
   // The tag stays while the controls are shown, between the way back and the capsule.
   const handle = (!open || said) && (
     <Handle key="handle" icon="more" label={withUnread(t("Show controls"))} badge={badge} onPress={() => { setUsed(true); setMenu(false); setOpen(true); }} focus={used} page={controlsPlace.height < 0.5 ? upper : lower}
@@ -70,7 +74,7 @@ export function Controls({ library, slug, title, page, edges, tag, audience, com
       place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below} />
   );
   if (!open) return <>{handle}<FailedPin library={library} /></>;
-  const items: MenuItem[] = [...(pin ? [pin] : []), { title: t("Versions"), icon: "history", onPress: versions }, { title: t("Open in browser"), icon: "external", onPress: () => openInBrowser(library.baseUrl, page) }];
+  const items: MenuItem[] = [...(pin ? [pin] : []), ...keeping, { title: t("Versions"), icon: "history", disabled: offline, onPress: versions }, { title: t("Open in browser"), icon: "external", disabled: offline, onPress: () => openInBrowser(library.baseUrl, page) }];
   return (
     <>
       {handle}
@@ -80,8 +84,8 @@ export function Controls({ library, slug, title, page, edges, tag, audience, com
       <Appear style={{ position: "absolute", left: 0, right: 0, bottom: below, height: 66, alignItems: "center", justifyContent: "flex-end" }}>
         <View style={{ opacity: menu ? 0 : 1 }}>
           <Floating page={lower} onMenu={now => { setMenu(now); if (!now) hide(); }} actions={[
-            ...(unread ? [{ icon: "comments" as const, label: withUnread(t("Comments")), badge, onPress: () => { hide(); onComments(); } }] : []),
-            { icon: "share", label: t("Share"), onPress: () => { hide(); share(title, library.baseUrl + page); } },
+            ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), badge, disabled: offline, onPress: () => { hide(); onComments(); } }] : []),
+            { icon: "share", label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: () => { hide(); share(title, library.baseUrl + page); } },
             { icon: "more", label: t("More"), menu: [{ title: audience, items: items.map(item => ({ ...item, onPress() { hide(); item.onPress(); } })) }] },
           ]} />
         </View>

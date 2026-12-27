@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
 import { signedIn } from "../src/accounts.js";
@@ -53,9 +54,9 @@ it("tokens list shows each token and marks the two that this connection uses", a
   other(server, "Bob's", null, BOB);
   const { value } = await cli("tokens", "list", "--json");
   expect(value.tokens).toEqual([
-    { id: tokenId(everyday), name: "Laptop", createdAt: 1000, lastUsedAt: null, powers: [], expiresAt: null, usedHere: "sign-in" },
-    { id: tokenId(power), name: expect.stringMatching(/^reslope on/), createdAt: 1000, lastUsedAt: null, powers: ["sign-ins"], expiresAt: expect.any(Number), usedHere: "extra-powers" },
-    { id: backup.id, name: nasty, createdAt: 1000, lastUsedAt: 86_400_000, powers: [], expiresAt: null, usedHere: null }]);
+    { id: tokenId(everyday), name: "Laptop", createdAt: 1000, lastUsedAt: null, access: "full", powers: [], expiresAt: null, usedHere: "sign-in" },
+    { id: tokenId(power), name: expect.stringMatching(/^reslope on/), createdAt: 1000, lastUsedAt: null, access: "full", powers: ["sign-ins"], expiresAt: expect.any(Number), usedHere: "extra-powers" },
+    { id: backup.id, name: nasty, createdAt: 1000, lastUsedAt: 86_400_000, access: "full", powers: [], expiresAt: null, usedHere: null }]);
   const { out } = await cli("tokens", "list");
   expect(out.split("\n")).toEqual(["3 tokens", expect.stringMatching(/Laptop\tcreated 1970.*\tnever used\tno extra powers\tno end\tthis connection: everyday sign-in$/),
     expect.stringMatching(/extra powers: sign-ins\tuntil \d{4}-.*this connection: extra powers$/), expect.stringMatching(/last used 1970-01-02T.*no end$/)]);
@@ -76,6 +77,34 @@ it("needs the power sign-ins, which admin does not include, and asking for it ke
   const help = (await cli("login", "--help")).out;
   expect(help).toContain("you are asked for them and the new ones together");
   expect(help).not.toContain("no command");
+});
+
+it("says which token can only read, and ends with 3 when it should change something", async ({ server }) => {
+  const { state } = server, { cli, terminal } = await ann(server, ["sign-ins"]), reader = other(server, "Reader");
+  state.tokens.get(reader.key)!.access = "read";
+  // An older server has only tokens with full access, and says nothing.
+  expect((await cli("whoami", "--json")).value).toMatchObject({ access: "full" });
+  state.features.push("token-read");
+  expect((await cli("tokens", "list", "--json")).value.tokens).toContainEqual(expect.objectContaining({ id: reader.id, access: "read", powers: [] }));
+  expect((await cli("tokens", "list")).out).toMatch(/\tReader\t.*\tonly reads\tno end$/m);
+  expect((await cli("whoami")).out).not.toContain("only read");
+
+  const refuse: Send = async (input, init) => init.method === "GET" || !new Headers(init.headers).get("authorization")?.endsWith(reader.key) ? fetch(input, init)
+    : Response.json({ error: "This personal token can only read. Use one with full access for this.", code: "insufficient_scope", scope: "artifacts:write" }, { status: 403 });
+  const program = terminal(refuse);
+  vi.stubEnv("RESLOPE_TOKEN", reader.key);
+  expect((await program("whoami", "--json")).value).toMatchObject({ email: ANN, tokenStatus: "ok", access: "read", powers: null });
+  expect((await program("whoami")).out).toContain("This token can only read.");
+  state.requests = [];
+  const refused = await program("folders", "create", "New", "--json");
+  expect(refused).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringMatching(/can only read. Use one with full access for this.$/) } });
+  // A new sign-in would not be used, and nothing else has to be asked.
+  expect(refused.error).not.toHaveProperty("next");
+  expect(state.requests.filter(row => row.path.endsWith("/auth/me"))).toEqual([]);
+
+  // What is missing is missing for every token, and reading is allowed.
+  expect(await program("pull", "nowhere", join(tmpdir(), "reslope-nowhere"), "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
+  expect(await program("info", "nowhere", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
 });
 
 it("tokens revoke asks with name and last use, and ends only what was named", async ({ dir, server }) => {
@@ -155,7 +184,7 @@ it("tokens create writes an ordinary token to a private file and shows it nowher
   const { everyday, cli } = await ann(server, ["admin"]), file = join(dir, "backup.token"), before = readFileSync(join(dir, "profile/connections.json"), "utf8");
   const { code, value, opened, err } = await cli("tokens", "create", " Nightly backup ", "--out", file, "--json");
   const key = [...server.state.tokens.keys()].at(-1)!;
-  expect({ code, value }).toEqual({ code: 0, value: { created: true, id: tokenId(key), name: "Nightly backup", file, email: ANN, baseUrl: server.url } });
+  expect({ code, value }).toEqual({ code: 0, value: { created: true, id: tokenId(key), name: "Nightly backup", access: "full", file, email: ANN, baseUrl: server.url } });
   expect([readFileSync(file, "utf8"), statSync(file).mode & 0o777, opened.length]).toEqual([key + "\n", 0o600, 1]);
   expect(err).toContain("approve, as " + ANN);
   expect([...server.state.grants.values()].at(-1)).toMatchObject({ name: "Nightly backup", scopes: undefined });
@@ -177,6 +206,25 @@ it("tokens create refuses a bad name or place before the browser opens", async (
   server.state.features = ["token-sign-out"];
   expect(await cli("tokens", "create", "Backup", "--out", join(dir, "x"), "--json")).toMatchObject({ code: 1, opened: [], error: { code: "not_supported" } });
   chmodSync(folder, 0o700);
+});
+
+it("tokens create --read-only makes a token that can only read, or none", async ({ dir, server }) => {
+  const { cli } = await ann(server), { state } = server, make = (name: string, ...more: string[]) => cli("tokens", "create", name, "--read-only", "--out", join(dir, name), ...more), last = () => [...state.tokens.keys()].at(-1)!;
+  // An older server would give full access.
+  expect(await make("Old", "--json")).toMatchObject({ code: 1, opened: [], error: { code: "not_supported" } });
+  expect(state.grants.size).toBe(0);
+  state.features.push("token-read");
+  const { code, value } = await make("Reader", "--json"), key = last();
+  expect({ code, value }).toMatchObject({ code: 0, value: { created: true, id: tokenId(key), name: "Reader", access: "read" } });
+  expect([readFileSync(join(dir, "Reader"), "utf8"), state.tokens.get(key)!.access]).toEqual([key + "\n", "read"]);
+  expect([...state.grants.values()].at(-1)).toMatchObject({ name: "Reader", scopes: ["read"] });
+  expect((await make("Two")).out).toMatch(/Only you can read the file\.\nIt can only read\.\nEnd it with: /);
+  state.givenScopes = [];
+  for (const said of [undefined, "read"]) {
+    state.saidAccess = said;
+    expect(await make("More", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "other_access", message: expect.stringContaining("new token was ended") } });
+    expect([existsSync(join(dir, "More")), works(server, last())]).toEqual([false, false]);
+  }
 });
 
 it("tokens create ends the new token when it cannot be kept", async ({ dir, server }) => {

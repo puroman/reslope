@@ -26,7 +26,25 @@ Tap the name at the top, open **Settings** and tap **Add server**. For another a
 - **Pin** an artifact to keep it at the top: touch and hold it, then choose **Pin**. The pin is there in your browser too.
 - For two columns with smaller pictures, open **Settings** and change **Library layout**. **Appearance** below it sets light or dark.
 
-Tap an artifact to open it on the whole screen. To go back, swipe from the left edge on an iPhone, or use Android's Back. The round button brings **Back**, **Share** and **More**, and you can drag it along both sides if it is in the way. If you are not looking at the latest version, the button says so: tap **Official** or **Older** beside it to choose another one. **More** has all **Versions** too, and says who can open the artifact. A link to another site opens over the app, with a button to close it. A PDF, a Word file or a slide deck opens here too. An artifact with shared data, such as a poll or a list that you keep together, works here as in your browser: you see what others change while it is open. One with connectors can refresh its data here too. Comments, downloads and publishing from inside an artifact's page do not work in the app yet: tap **Open in browser** for those. If the server could not turn a file into pages, the app says so and offers the browser, where you can download it and may have to sign in once more. If your server or your phone's web view is too old for shared data, the artifact opens without it and says so.
+Tap an artifact to open it on the whole screen. To go back, swipe from the left edge on an iPhone, or use Android's Back. The round button brings **Back**, **Share** and **More**, and you can drag it along both sides if it is in the way. If you are not looking at the latest version, the button says so: tap **Official** or **Older** beside it to choose another one. **More** has all **Versions** too, and says who can open the artifact. A link to another site opens over the app, with a button to close it. A PDF, a Word file or a slide deck opens here too. An artifact with shared data, such as a poll or a list that you keep together, works here as in your browser: you see what others change while it is open. One with connectors can refresh its data here too. If a page has its own button for a comment, it opens the comments here, at the place that the button is about. If a page offers a file, the app shows its name and size and asks first. On an iPhone you then choose **Save to Files** or another app, on Android a folder. If a page can publish its own next version and you may edit it, that works here too. You stay on the version that you were looking at, and the button then says **Older**: tap it to choose the new one. If the server could not turn a file into pages, the app says so and offers the browser, where you can download it and may have to sign in once more. If your server or your phone's web view is too old for shared data, the artifact opens without it and says so.
+
+## Read without a connection
+
+Open an artifact, tap the round button, then **More** and **Keep offline**. The phone keeps the version that you are looking at. In the library, hold an artifact, or tap its three dots on Android, for the same without opening it. A small round mark shows what is on the phone. Without a connection, or if your server is down, the artifact then opens from the phone, and the button says **Offline** with the version. Comments, sharing and other versions need the server, and so does live data. When the server is back, a message offers its page.
+
+While your server cannot be reached, the library lists the artifacts that you keep, also if you open the app without a connection. Tap one to read it. Pull the list down to try the server again.
+
+For all your copies, tap the name at the top and choose **Offline**. It shows the version and size of each one and how much space they take.
+
+- The phone keeps one version of each artifact. If a newer one is out, tap **Update** in **Offline**, or open the artifact and choose **Keep offline** again. It takes the place of the earlier one.
+- PDF, Word and slide files open as pages that you can read and zoom. On Android, links from one page of the document to another do nothing offline, and before Android 15 other links don't either. A Word or slide file can be kept only if your server can show it. If a kept file is damaged, Android says that it can't be shown, and an iPhone shows an empty page.
+- To delete a copy, choose **Remove offline copy** in the artifact's menu, there or in the library. In **Offline**, swipe the row to the left on an iPhone, or tap the three dots on Android. **Undo** brings it back.
+- All copies together can take 1 GB. To change that, open **Settings** and choose **Offline storage**. A lower limit deletes nothing.
+- Copies are only on this phone and not in its backup. They go when you sign out, when your server ends your sign-in, and when you may not open the artifact any more.
+
+## See who wrote to you
+
+The bell at the top of the library opens **Notifications**: who mentioned you and who replied in a discussion that you follow, the newest first. The list has all your servers and accounts together, and a dot marks what you have not read. Pull down to look for new ones. Swipe a row to the right to mark it as read, or choose **Mark all as read** behind the three dots. The bell has a dot while something is unread on any of your servers. If one server gives no answer, or you have to sign in to it again, a line at the top says so and the others stay in the list. Comments that you may not open any more are left out. Tap one to open its artifact with the discussion and the comment marked in it. It then counts as read, and Back returns to the list. A comment in a discussion of a separate link opens in the browser: an arrow in its row says so. The phone itself does not ring or show a banner for a new one.
 
 ## Share a link
 
@@ -38,7 +56,7 @@ If the address of a server starts with `http://`, anyone on the network between 
 
 ## Sign out
 
-Tap the name at the top, open **Settings**, choose the server and tap **Sign out**. The app then deletes from the phone your sign-in, the pictures it kept, and what you opened and searched for. Your artifacts stay on the server.
+Tap the name at the top, open **Settings**, choose the server and tap **Sign out**. The app then deletes from the phone your sign-in, your offline copies, the pictures it kept, and what you opened and searched for. Your artifacts stay on the server.
 
 This also works without a connection. The server may then still list "Reslope app" in the browser under **Settings → Apps and tokens**, and you can remove it there.
 

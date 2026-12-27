@@ -5,8 +5,9 @@ import { RequestError } from "@reslope/connections/requests";
 import { openAuthSessionAsync } from "expo-web-browser";
 import { useSyncExternalStore } from "react";
 import { connections, dropUnnamedSecrets, listIsNewer, requests, signIn } from "@/connections";
+import { dropCopies } from "@/copies";
 import { allowCovers, dropCovers } from "@/covers";
-import { tellApart, type Accounts, type Library, type SigningIn } from "@/data";
+import { nameAmong, type Accounts, type Library, type SigningIn } from "@/data";
 import { allowDrafts, dropDrafts } from "@/drafts";
 import { dropPins } from "@/pins";
 import { dropRecents } from "@/recents";
@@ -106,6 +107,8 @@ export function openLibrary(id: string) {
 
 /** Deletes everything that the phone has of an account. What a later screen keeps of one goes here too. */
 async function forget(id: string) {
+  // First, as the server can take its time. From the next line on nothing more is kept for this account.
+  dropCopies(id);
   const ended = await requests.signOut(id);
   if (!ended.ok) throw new Error("The phone could not delete the secrets");
   try {
@@ -135,8 +138,7 @@ async function leave(id: string) {
   }
   const libraries = accounts!.libraries.filter(each => each.id !== id);
   // Over another "Team", "Signed out of Team" would look as if nothing had happened.
-  const name = libraries.some(each => each.name === library.name) ? `${library.name}, ${tellApart(library, libraries)}` : library.name;
-  const left = { name, baseUrl, confirmed };
+  const left = { name: nameAmong(library, libraries), baseUrl, confirmed };
   if (accounts!.current?.id !== id) show({ ...accounts, libraries, left });
   else {
     // `connections` has chosen the same one.

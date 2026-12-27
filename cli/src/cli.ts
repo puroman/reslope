@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { createInterface } from "node:readline";
@@ -10,7 +11,7 @@ import { accounts, dropPowers, loginServer, removeAccount, sameAddress, select, 
   type Selection } from "./accounts.js";
 import { administration } from "./admin.js";
 import { checkAnonymous, claiming, made, proofFor, published, refusedWithout } from "./anonymous.js";
-import { quote, range, reads } from "./arguments.js";
+import { changes, quote, range, reads } from "./arguments.js";
 import { accessLevels } from "./audience.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, NOT_ADMITTED, PackageError, refusedToken, tokenEnded, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
@@ -29,12 +30,12 @@ import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTa
 import { helping } from "./help.js";
 import { deleting, filing } from "./library.js";
 import { linkRights, missing, readingLinks, unlock, wordsOf, type Opened } from "./read-link.js";
-import { asking, interruptible, loginStart, loginWait, tokensPage } from "./login.js";
+import { asking, interruptible, loginStart, loginWait, readRequest, tokensPage } from "./login.js";
 import { notifying } from "./notifications.js";
 import { link, linkCommands, parsePolicy } from "./links.js";
 import { peopleAndRoles } from "./people-roles.js";
 import { advice, answer, CliError, describe, EXIT, input, notAdmitted, usage } from "./outcome.js";
-import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
+import { allowPowers, empower, ending, parsePowers, powerList, powersLine, programName, type Power } from "./powers.js";
 import { serverInfo } from "./server-info.js";
 import { settingUp } from "./setup.js";
 import { signIns } from "./sign-ins.js";
@@ -299,10 +300,10 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   const signIn = () => process.env.RESLOPE_TOKEN || !selection ? undefined : login();
   /** Asks the server once whether it accepts the token that this call used. The code is null when it does. */
   async function verdict() {
-    const code = await used?.refusal();
+    const { refused: code, reads: onlyReads } = await used?.standing() ?? {};
     if (code === undefined) return;
     const values = { base: used!.baseUrl, login: login() }, stored = !process.env.RESLOPE_TOKEN;
-    if (code === null) return { code, notice: stored
+    if (code === null) return { code, reads: onlyReads, notice: stored
       ? t("{base} accepts the stored token, but this command needs a personal sign-in: {login}", values)
       : t("{base} accepts the token in RESLOPE_TOKEN, but this command needs a personal sign-in. Unset RESLOPE_TOKEN and run {login}", values) };
     if (code === NOT_ADMITTED) return { code, notice: notAdmitted() };
@@ -346,7 +347,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       if (printed) io.out(reason === "commander.version" ? printed.trimEnd() : JSON.stringify({ help: printed }));
       return 0;
     }
-    let { exit, code, message, next, denied, told } = describe(error);
+    let { exit, code, message, next, denied, barred, told } = describe(error);
     message = plain(message);
     if (message && opened.notice) message += "\n" + opened.notice;
     if (commander) {
@@ -365,8 +366,12 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       }
     }
     const token = denied ? await verdict() : undefined;
+    // A command that asks first what it may do stops itself, before the server can refuse such a token.
+    if (barred && token?.reads && running && changes(running)) {
+      [exit, code] = [EXIT.signIn, "insufficient_scope"];
+      message += "\n" + t("This token can only read. Use one with full access for this.");
     // An accepted token explains only a 401.
-    if (token && (token.code || exit === EXIT.signIn)) {
+    } else if (token && (token.code || exit === EXIT.signIn)) {
       [exit, code] = token.code ? [EXIT.signIn, token.code] : [EXIT.failed, "personal_sign_in_required"];
       message += "\n" + token.notice;
     }
@@ -419,24 +424,27 @@ function identity(session: Session) {
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
     .option("--no-open", t("do not try to open the browser"))
     .option("--allow <powers>", t("add powers for 30 days to the sign-in you have, with commas or repeated: admin, workspaces, sign-ins, artifacts"), parsePowers)
-    .addHelpText("after", t("--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: {list}. If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.", { list: powerList() }))
-    .action(async ({ open, allow }: { open: boolean; allow?: Power[] }) => {
+    .option("--read-only", t("sign in with a token that can only read, for example for an agent that should change nothing"))
+    .addHelpText("after", t("--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: {list}. If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers. --read-only replaces the sign-in you have on this computer and ends its extra powers. A plain login gives full access again.", { list: powerList() }))
+    .action(async ({ open, allow, readOnly = false }: { open: boolean; allow?: Power[]; readOnly?: boolean }) => {
+      if (allow && readOnly) usage("--allow adds powers and --read-only takes them away. Use one of them.");
       const ask = asking(session, open);
       if (allow) {
         await choose({ stored: true });
         return allowPowers(session, allow, ask);
       }
       const { account, base: flag } = program.opts();
-      const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await ask(c);
-      const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
-      const { result: { email, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone, end: token => make(c.baseUrl, token).endToken() })));
-      if (gone.length) err("The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
+      const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await ask(c, readOnly ? await readRequest(c, programName(hostname())) : undefined);
+      const identify = (token: string) => make(c.baseUrl, token).setContext(context()).me();
+      const { result: { email, access, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone, readOnly, end: token => make(c.baseUrl, token).endToken() })));
+      if (gone.length) err(readOnly ? "The extra powers of this connection are removed: this sign-in can only read." : "The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
       const earlierSignIn = earlier ? await stillWorks(c.baseUrl, earlier, connection) : undefined;
       if (earlierSignIn) err(t(earlierSignIn.confirmed ? "The earlier sign-in of this connection still works on the server, because another machine may use a copy of it. If none does, end it: {how}"
         : "The earlier sign-in of this connection was not ended, and the server did not say whether it still works. To see and end it: {how}", { how: [...earlierSignIn.next ? [t("{command} (needs the power sign-ins), or in the browser:", { command: earlierSignIn.next })] : [], tokensPage(c.baseUrl)].join(" ") }));
-      emit({ signedIn: true, email, baseUrl: c.baseUrl, connection, ...earlierSignIn && { earlierSignIn } }, () => {
+      emit({ signedIn: true, email, baseUrl: c.baseUrl, connection, access, ...earlierSignIn && { earlierSignIn } }, () => {
         out(t("Current connection: {name}", { name: oneLine(connection) }));
         out(`Signed in as ${oneLine(email ?? "(unknown email)")} on ${c.baseUrl}. Token stored.`);
+        if (access === "read") out(t("This sign-in can only read. For full access again: {command}", { command: "reslope login --base " + quote(c.baseUrl) }));
       });
     });
   program.command("logout").description(t("Forget the stored tokens for this server, and end them there"))
@@ -466,7 +474,7 @@ function identity(session: Session) {
           return null;
         }
       }
-      let user: Me["user"] = null, operator = false, tokenStatus = "none", refused: string | null | undefined;
+      let user: Me["user"] = null, access: "full" | "read" | null = null, operator = false, tokenStatus = "none", refused: string | null | undefined;
       let limits: ReturnType<typeof limitsView> = { uploadLimits: null, dataLimits: null };
       if (c.authenticated) {
         try {
@@ -475,6 +483,7 @@ function identity(session: Session) {
           refused = refusedToken(me);
           limits = limitsView(me);
           powers = tokenPowers(me);
+          if (user) access = me.token?.access ?? "full";
           tokenStatus = user ? "ok" : operator ? "operator" : "unidentified";
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 401)) throw e;
@@ -494,10 +503,11 @@ function identity(session: Session) {
         if (refused) return `the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``;
         return c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate";
       }
-      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus, powers, ...limits }, () => {
+      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus, access, powers, ...limits }, () => {
         out("base: " + baseUrl);
         if (connection) out("connection: " + oneLine(connection.name) + (connection.current ? " (current)" : ""));
         out(standing());
+        if (access === "read") out("This token can only read. A command that changes something is refused.");
         if (powers) out(powersLine(powers));
         limitLines(limits).forEach(out);
       });

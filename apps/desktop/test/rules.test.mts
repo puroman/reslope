@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { destination, isArtifact, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
+import { destination, isArtifact, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, readArtifact, serverOf, wantsSession } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -169,6 +169,7 @@ describe("The interface", () => {
       ["/tools/oauth%2Fauthorize", "page"], ["/tools/activate%", "page"], ["/tools/x/for-agents", "page"], ["/for-agents", null], ["/tools/for-agents/../api/v1/feed", null], ["/tools/for-agents/%2e%2e/api/v1/feed", null],
       ["/tools/api/auth/login?return_to=/", "sign-in"], ["/tools/api/auth/login?silent=1&return_to=/", null],
       ["/tools/api/auth/login?return_to=/&switch_account=1", "switch-account"], ["/tools/api/auth/login?silent=1&switch_account=1", null], ["/api/auth/login?switch_account=1", null], ["/tools/api/v1/feed?switch_account=1", null],
+      ["/tools/api/desktop/move?artifact=plan-1_a", "move"], ["/api/desktop/move?artifact=plan", null], ["/tools/api/desktop/move", null], ["/tools/api/desktop/move?artifact=../x", null], ["/tools/api/desktop/other?artifact=plan", null],
       ["/tools/api/v1/instance", null], ["/tools/oauth/decision", null], ["/", null], ["/toolshed", null], ["/api/auth/login", null]] as const) {
       assert.equal(destination(hosted + address, tools), to, address);
       assert.equal(mayOpenPage(hosted + address, tools), to === "page", address);
@@ -218,4 +219,11 @@ it("gives two connections to one server two sessions, named by their ids", async
   assert.equal(partition(first, true), "persist:connection-" + first.id);
   assert.equal(partition(first, false), "connection-" + first.id);
   assert.equal(partition(await connections.current() ?? second, true), partition(first, true));
+});
+
+it("knows which artifact the interface has read for its reader", () => {
+  const server = { origin: "https://team.example.com", base: "/tools" }, at = "https://team.example.com/tools/api/v1/artifacts/";
+  assert.equal(readArtifact("GET", at + "plan-1?view=metadata&controls=reader", server), "plan-1");
+  for (const [method, address] of [["GET", at + "plan-1?view=metadata"], ["POST", at + "plan-1?controls=reader"], ["GET", at + "plan-1/versions?controls=reader"], ["GET", at + "..%2Fx?controls=reader"],
+    ["GET", "https://other.example.com/tools/api/v1/artifacts/plan-1?controls=reader"], ["GET", "https://team.example.com/api/v1/artifacts/plan-1?controls=reader"]]) assert.equal(readArtifact(method, address, server), null, address);
 });

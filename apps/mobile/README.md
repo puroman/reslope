@@ -69,6 +69,8 @@ An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/ar
 
 The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
+A copy that the phone keeps opens in the same view with `copy` in place of an address, and never has a way to the app. [`src/copy.ts`](src/copy.ts) checks all of it first, and one odd thing in it means that it does not open. Each opening gets a new name that no server can have, `https://<random>.invalid` on Android and `reslope-copy://<random>` on an iPhone. The phone itself answers for everything under it, only with the files of that one copy. On an iPhone a page in a frame that allows itself only `'self'` gets no scripts of the copy. As the main page it does. The copy of an artifact from an https server loads nothing over plain http, as its original. An iPhone needs a line more in the policy for that, which `src/copy.ts` adds. [Where copies come from](#a-copy-on-the-phone) is below.
+
 [`react-native-webview`](https://github.com/react-native-webview/react-native-webview) alone does not hold a page back, so [`patches/`](../../patches) changes it in both systems' own code:
 
 | | Without the patch | With it |
@@ -79,6 +81,7 @@ The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Gi
 | Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet, or from one that was left |
 | Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |
 | The color around it | An iPhone's own way to color the space behind the clock is switched off, and an Android page without a color is see-through | The system colors that space on an iPhone. Android lays no veil of its own behind the three buttons while a page is open. On both the app hears which color is at the edge of the page, from a look at the screen. The page is asked nothing |
+| A kept copy | There is no way to show one with the headers that its server sent | Native code answers from the copy's folder with those headers. It looks a path up in the copy's list and opens nothing else. What is not there is a 404, and nothing under such a name reaches a network |
 | Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
 
 A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
@@ -88,7 +91,13 @@ bun run --cwd apps/mobile hostile --ios <command>
 bun run --cwd apps/mobile hostile --android <command> --runs 20
 ```
 
-`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs). Those with `framed-` in front put the same page into the app's own one, as an artifact with shared data.
+`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs). Those with `framed-` in front put the same page into the app's own one, as an artifact with shared data. `copy` and `copy-online` open it as a kept copy, with nobody at the server's address and with the server there. No server hears of a copy, so that page says on the screen how far it is. After it these two open a second copy, the same one again, a page of the server, the copy without its policy, and the copy once more. The one without a policy has to have an origin, which shows that the policy is what takes it away. Whether plain http loads is tried from the computer's own network address, so an iPhone's simulator needs the computer to be on one.
+
+What Android's code answers for a part beyond a file's end does not reach the page. This test asks the code itself, with libraries that a build has fetched:
+
+```sh
+cd apps/mobile && KEPT_COPY_TEST=1 JAVA_HOME=<JDK 17> bun test --timeout 60000 --preload ./test/setup.mjs test/kept-copy.test.mts
+```
 
 The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time. The app's own page around an artifact with shared data does not load at all in such a web view.
 
@@ -151,12 +160,35 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **Pictures on the phone** lie in one folder for each account in the system's cache folder, through [`src/covers.ts`](src/covers.ts). Signing out deletes the folder. A picture that shows shared data stays in memory, as the server asks.
 - **Neither system keeps an answer**, because its own cache is shared by all accounts and signing out does not clear it. `sender()` says so with every request.
 
+## Notifications
+
+[`Notifications`](src/screens/notifications.tsx) is the only page with more than one account in it, so it has no key of an account.
+
+- **One list for each account** is behind it, in [`createInbox`](src/screens/inbox.ts): each is a `createFeed` of its own and asks only its own server. The page shows them together, the newest first.
+- **It ends where the shortest one ends.** An account that has more could still bring something newer than what the others have below that time. So only that account is asked for the next page.
+- **An account that is signed out** takes its rows with it at once, and an answer that is still on its way is dropped.
+- **An account without an answer** gets a line above the list, and so does one that has to sign in again or has an address without encryption. Only if none answers does the page say so itself. A slow server holds the others back for two seconds at most.
+- **What the server says** becomes a `Notice` in [`src/notices.ts`](src/notices.ts). A row that cannot be read, or that the person may not open any more, is left out there. If a page has only such rows, the app looks at up to five more by itself.
+- **A tap** asks the server of that row where the comment is, and only then opens the artifact: with the account of the row, whatever library is open. The last tap counts, and none once the person has left the page or the app. If they may not open the discussion any more, now or later in the artifact, the app says so and the row goes.
+- **It counts as read** once the comment is on the page and the app in front, not with the tap. [`createComments`](src/screens/comments.ts) loads the thread and its replies up to the comment, also after the app was away, and [`marked.ts`](src/screens/marked.ts) tells the list, which does not ask again. A comment that the person has begun in another version is left alone meanwhile.
+- **Marking as read** without opening is a swipe to the right, or an action for a screen reader. "Mark all as read" tells each account the time of its newest unread row in the list, never "now": something newer can have come that the person has not seen. An account that did not hear it keeps its dots, and its line says so.
+- **The bell** has a dot while any account has something unread. [`useBell`](src/screens/bell.ts) asks each when the library comes to the front and then once a minute, and nothing while the app is away.
+- **A discussion of a separate link** needs that link, which the app has not got. Its row has the sign for the browser and opens there.
+
+## A new artifact
+
+[`NewArtifact`](src/screens/new-artifact.tsx) asks for the title, the folder and who can open a file from another app. So far only the sample states whose names begin with `share-` show it: the app takes no files yet, and nothing is sent.
+
+- **Private first:** each file and each server begins with "Private" and "No folder", and no earlier choice is remembered. The public list and a passcode are not on offer.
+- **Only a server that works** can be chosen. If its sign-in ends meanwhile, the person chooses again, and no other one takes its place by itself.
+- **Publish** is at the top on an iPhone and at the bottom on Android, above the keyboard.
+
 ## An open artifact
 
 A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with one round button of the app over it. The system's own way back works too.
 
 - **The address** of the page is the work of [`createReading`](src/screens/reading.ts), without anything of a screen in it. Whoever has the address can open the artifact for half an hour, so it lives there in memory and nowhere else. The route has the artifact's name, title and version.
-- **It is renewed** two minutes before it ends, and as soon as the person comes back to the app. The page stays as it is. If the server gives no new one because the person may not open the artifact any more, the page goes. If the whole session has ended meanwhile, the next link in the page leads to its first page, under a new session.
+- **It is renewed** two minutes before it ends, and when the person comes back to the app after that. The page stays as it is. Each time they come back, the app also asks whether they may still open the artifact. If not, the page goes. Only [the server's own word](src/access.ts) counts for that: a "not found" of a firewall, a server in trouble or no network change nothing. If the whole session has ended meanwhile, the next link in the page leads to its first page, under a new session.
 - **A page that is missing** is no artifact that is missing. When a link in a page leads nowhere, the app asks for a new address, and the answer says which of the two it is.
 - **A newer version** that takes the place of the open one does not reload the page. It comes with the first link that fails.
 - **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock, and a page with `viewport-fit=cover` has the whole screen. Android's web view cannot do either, so there every page ends at the clock, and above the three buttons on a phone that has them.
@@ -175,6 +207,28 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **A document without pages**, because the server could not make them, can only be downloaded, and the web view takes no downloads. The app names it and offers the browser. It knows one by its kind together with `downloads`.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
+## A copy on the phone
+
+[`keepOffline`](src/copying.ts) keeps one version of an artifact on the phone, whole or not at all.
+
+- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package. Each artifact has one save at a time.
+- **On the disk** each copy is a folder of its own, `copies/<account>/<copy>`, through [`src/copies.ts`](src/copies.ts). It is made elsewhere and moved there in one step. To delete it, the app first moves it out and then deletes it. The next start clears what is left of both. All copies together have at most what the person allows in Settings, 1 GB at first, and 200 MB of the phone stay free.
+- **In the reader** the menu has "Keep offline" and "Remove offline copy". After half a second a message says how much has come, with a way to stop it. It goes on while the person leaves the artifact, and ends with the app.
+- **On a card** of the library, a folder or the search the menu has the same two, through [`useKeeping`](src/screens/keeping.tsx). It keeps the version that a tap on the card opens. The app does not know there whether a document has a PDF, so without one it says that it couldn't keep it. A kept one has a mark in the large and the two-column layout, and a screen reader hears it in every list.
+- **Of a document** the copy has one file, the PDF that the server shows: the original, or the one that it made of a Word file or slides. A copy is a document only if the name and the type of its first file both say PDF and nothing is beside it. Anything else that claims to be one does not open. It opens in the same locked web view as every copy:
+  - **An iPhone's** web view shows a PDF by itself. On iOS 27 its process for web pages reads the file, not the app's. No script in it runs, and its forms cannot be filled in.
+  - **Android's** cannot. There [`PdfPages.kt`](../../patches), in the patch of the web view, makes a page of pictures, each drawn when it comes near the screen. It runs as an isolated process: no network, none of the app's files, only the one file it is handed. Every document gets a new one, also if two are open; before Android 10 two that are open share one. [`plugins/pdf-process.cjs`](plugins/pdf-process.cjs) keeps the rest of the app out of it. The page has rules of its own, under which nothing but these pictures loads. A document of more than 10,000 pages does not open, a picture has at most 12 million points, and the process ends itself when it uses more than 800 MB.
+  - **A file that cannot be shown** ends at most that process, and the app says that the file can't be shown. The process also ends when one answer takes more than 20 seconds, which a document of many thousand pages can need on a slow phone. If a single page ends the process, the pages around it can stay empty until the document is opened again. An iPhone shows an empty page for a damaged file.
+  - **Links** to `http` and `https` addresses go through `onLink` as in every artifact, and all others do nothing. A link to another place in the document works on an iPhone only, because Android does not report those. Before Android 15 it reports no web links either.
+  - **A screen reader** hears the text on an iPhone. On Android it hears "Page 3 of 12", and from Android 15 on also the page's text.
+- **It opens** when the server gives no page: without a network, or if the server is in trouble. It never opens when the server says that there is no such artifact for this person. The button then says "Offline" and the version, and what needs the server is there but does nothing. The app asks the server again each minute and when the person comes back. It then offers the server's page, and the copy stays until they take it.
+- **The library** shows the copies of its account, with version and size, while its list does not come. That works after a start without a network too: who is signed in and what is kept are both read from the phone. A tap opens the copy at once and asks the server after that. A pull asks for the list again. The app does not know whether the phone or the server is the reason, so it only says that the server can't be reached.
+- **The page "Offline"**, in the menu at the top, has the copies of every account that is signed in. A row that is removed there can come back without a network: the phone deletes the copy only when the message with "Undo" is over, or when the person leaves the page or the app. "Update" stands beside a copy if the server has named another version since the app began. That comes with the question whether the person may still open it.
+- **An iPhone's backup** leaves the copies out. For that the app has a small module of its own, [`modules/backup`](modules/backup), which marks the two folders before the first file is in them. If the phone cannot do that, nothing is kept. Android makes no backup of the app.
+- **Whose it is.** A copy names the person by the server's id. If somebody else signs in to that library, the copies of the earlier person go before anything is shown.
+- **What deletes copies.** Signing out, before the server is asked. A sign-in that the server refuses to renew (`invalid_grant`), also if nobody waits for that answer any more. An artifact that the person may not open any more: the app asks when it comes to the front, and after a yes not again for an hour. An account that is not in the list, if every row of the list is valid. Anything less certain deletes nothing.
+- **If a copy cannot be deleted**, no record is kept of that. The app asks the server about it again the next time, and after an ended sign-in only the same person can get back in to see it.
+
 ## An artifact with shared data
 
 An artifact speaks to the page around it when it uses shared data or asks who is looking. In the browser that is the reader. For the app there is a page of its own, and the app's side of it. [`ArtifactView`](src/parts/artifact-view.tsx) puts them together if it gets `shared`.
@@ -186,7 +240,10 @@ An artifact speaks to the page around it when it uses shared data or asks who is
 - **Where it can move:** to addresses of previews on its server, as in the web's reader, and nowhere else. The app answers only for the artifact that was opened, so another one that loads there gets nothing. A link that opens another app does nothing, as in every artifact.
 - **When something else takes its place:** each page of the artifact says that it begins. If the frame has loaded without that word, the page tells the app, and also whether its policy refused a move. On Android an error has then taken the artifact's place, so the app says that the page isn't here and offers the first one. An iPhone leaves the artifact where it is. A dead link looks like a plain file, such as a picture, so there the patched web view tells the status of the answer, or on Android that there was none. A plain file stays on the screen, below the clock and in the colors that the system gives it.
 - **Connectors** run from the page as in the browser, and it hears why one did not. A run may take the five minutes that the page's host allows, because neither system ends the app's requests sooner.
-- **Not possible yet:** publishing, downloads and comments from the page. It is told so at once. An answer of more than 8 MB counts as none.
+- **Comments:** the page can ask for a new comment about a place in it. The app opens the comments only after a tap in the artifact, one time for each tap, and shows the place above the field, with its file if the artifact opens with another one. The person writes and sends. The page hears whether the comments opened, and nothing else. A tap counts for five seconds here, because the server is asked first, and for one second with a link.
+- **Files:** the page can ask to save a file of at most 10 MB. This too needs a tap, and one tap pays for a comment or a file, never both. The app asks the person with the file's name and size, and only then takes the bytes, in parts of 192 KB. It counts them itself: a part that is not the next one, or a byte more than the person agreed to, ends it, and so do 20 seconds without a part. The file lies in the system's cache folder, through [`src/saves.ts`](src/saves.ts), until the system's own sheet is done with it. An iPhone has "Save to Files" in its share sheet. Android's sheet offers only other apps, so there `expo-intent-launcher` has the system ask for a place. It needs a line of [`patches/`](../../patches) to tell which place that is, so `package.json` has it built from its source. If the person opens something else before the file is complete, the sheet stays away and the app says that nothing was saved. The app never opens the file.
+- **Publishing:** the page can publish the artifact's next version, as in the browser: the server lets only people who may edit do it, from the newest version and with the rights that the artifact had. It needs no tap there and none here. One at a time, with at most 10 MB of text; every other message stays short. The page on the screen stays. The app asks for the versions again, also after an error, as the server may have it all the same, and the round button then says "Older".
+- **Too long:** an answer of more than 8 MB counts as none.
 
 ## How it fits the repository
 

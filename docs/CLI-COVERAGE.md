@@ -6,7 +6,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 16 | 4 | 0 |
+| Signing in and accounts | 18 | 4 | 0 |
 | Publishing and editing | 33 | 0 | 0 |
 | Finding and reading | 28 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 222 | 9 | 0 |
+| **All** | 224 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -36,6 +36,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
 | Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
 | Create a named personal token for another program | signed-in person | `reslope tokens create --out` |  |
+| Create a token that can only read, for another program | signed-in person | `reslope tokens create --read-only` |  |
+| Sign in on this machine so that it can only read | signed-in person | `reslope login --read-only` |  |
 | List connected apps and what they may do | signed-in person | `reslope apps list` |  |
 | Disconnect an app | signed-in person | `reslope apps disconnect --yes --dry-run` |  |
 | Approve a new device or command line | signed-in person | Only in a browser |  |

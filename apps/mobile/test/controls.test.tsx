@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Animated, PanResponder, Platform } from "react-native";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
+import type { Copy } from "../src/copies.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
@@ -32,7 +33,7 @@ function Page() {
       commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
-      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
+      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider>
   );
 }
@@ -563,6 +564,156 @@ describe("who can open an artifact", () => {
   });
 });
 
+/** The page asks for something after a tap. Gives the status of the app's answer, or nothing without one. */
+async function framed() {
+  uses.v3 = ["db"];
+  await draw();
+  await act(async () => webView.told.onLoad!({} as never));
+  let nonce = "", id = 0, save = 0;
+  const heard = () => { let last; new Function("artifactPage", webView.scripts.at(-1)!)((said: unknown) => { last = said; }); return last! as { id?: number; status?: number; start: { nonce: string } }; };
+  ({ nonce } = heard().start);
+  const says = (message: object) => act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++id, ...message }) } } as never); await settled(); });
+  await says({ op: "shown" });
+  await act(settled);
+  return async (message: object) => {
+    // The parts of a file come by themselves.
+    if (!("data" in message)) {
+      await touch();
+      await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
+    }
+    await says({ ...message, ..."data" in message && { save } });
+    if ("name" in message) save = id;
+    const said = heard();
+    return said.id === id ? said.status : undefined;
+  };
+}
+
+describe("a file that an artifact saves", () => {
+  const question = () => document.querySelector("[role=alertdialog]")?.textContent, file = { op: "save", name: "My votes.csv", size: 2048 };
+  let began: string[], full: boolean;
+  beforeEach(() => {
+    [began, full] = [[], false];
+    world = { beginSave: name => { if (full) throw new Error("No space left"); began.push(name); return { add() {}, keep: async () => true, drop() {} }; } };
+  });
+
+  it("is named with its size in a question, and gets a place only after a yes", async () => {
+    const wants = await framed();
+    await wants(file);
+    assert.equal(question(), "Save this file?This artifact wants to save My votes.csv (2 KB).CancelSave");
+    await press("Cancel");
+    assert.deepEqual([question(), began, webView.scripts.at(-1)!.includes('"status":403')], [undefined, [], true]);
+    await wants({ ...file, name: "b.csv" });
+    await press("Save");
+    assert.deepEqual([question(), began, webView.scripts.at(-1)!.includes('"status":200')], [undefined, ["b.csv"], true]);
+  });
+
+  it("is not asked about over something that is open, and nothing opens over the question", async () => {
+    discussion = sampleComments();
+    const wants = await framed(), compose = { op: "compose", file: "index.html" };
+    assert.deepEqual([await wants(compose), await wants(file), question()], [200, 403, undefined]);
+    await press("Close");
+    await wants(file);
+    assert.ok(question());
+    assert.equal(await wants(compose), undefined);
+    assert.ok(!document.querySelector("[role=dialog]"));
+  });
+
+  it("does not open the system's sheet over what the person has opened since, and says that nothing was saved", async () => {
+    versions = [version(4, { current: true }), version(3, { official: true })];
+    discussion = sampleComments();
+    let kept: number, dropped: number;
+    world = { openLink: async () => {}, beginSave: () => ({ add() {}, keep: async () => { kept++; return true; }, drop() { dropped++; } }) };
+    const wants = await framed(), begin = async () => { await wants({ ...file, size: 3 }); await press("Save"); }, end = () => wants({ op: "part", at: 0, data: "YWJj" });
+    const controls = async (name: string) => { await press("Show controls, 2 unread"); await press(name); }, said = () => document.querySelector("main")!.textContent!.includes("The file wasn’t saved");
+    const screen = (state: string) => Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    /** What the person opens between their yes and the end of the file. The app does not hear when the system's sheet and browser are closed. */
+    for (const [opens, closes] of [
+      [() => press("Official · v3. Versions"), () => press("Close")], [() => controls("Comments, 2 unread"), () => press("Close")], [() => press("Show controls, 2 unread"), touch],
+      [() => controls("Share")], [() => wants({ op: "link", address: "https://news.example.test/" })], [async () => { screen("hidden"); }],
+    ] as const) {
+      [kept, dropped] = [0, 0];
+      await begin();
+      await opens();
+      assert.deepEqual([await end(), kept, dropped], [undefined, 0, 1]);
+      screen("visible");
+      // The message waits until the person can see it.
+      if (closes) assert.ok(!said());
+      await closes?.();
+      assert.ok(said());
+      await begin();
+      assert.deepEqual([await end(), kept, dropped], [200, 1, 1]);
+    }
+  });
+
+  it("lets nothing of the page open while it is under way", async () => {
+    discussion = sampleComments();
+    const wants = await framed(), compose = { op: "compose", file: "index.html" };
+    await wants({ ...file, size: 3 });
+    await press("Save");
+    assert.equal(await wants(compose), undefined);
+    assert.equal(await wants({ op: "part", at: 0, data: "YWJj" }), 200);
+    assert.equal(await wants(compose), 200);
+  });
+
+  it("goes with its page, and says so if the phone has no room", async () => {
+    const wants = await framed();
+    full = true;
+    await wants(file);
+    await press("Save");
+    assert.ok(!webView.scripts.at(-1)!.includes("status"));
+    await wants(file);
+    await act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); });
+    assert.deepEqual([question(), began], [undefined, []]);
+  });
+});
+
+describe("a new version that an artifact publishes", () => {
+  const tag = () => document.querySelector("[aria-label$='. Versions']")?.textContent;
+
+  it("leaves the page as it is, which then says that it is an older one", async () => {
+    world = { sendFor: () => async () => { versions = [version(4, { current: true }), version(3, { official: false })]; return Response.json({ versionId: "v4" }); } };
+    const wants = await framed(), publish = { op: "publish", body: "<h1>Mine</h1>" }, view = document.querySelector("iframe");
+    assert.equal(tag(), undefined);
+    did = [];
+    assert.equal(await wants(publish), 200);
+    await act(settled);
+    assert.deepEqual([did, tag(), document.querySelector("iframe") === view], [["versions"], "Older · v3", true]);
+  });
+
+  it("trusts no earlier list of versions if there is no new one, shares the version on the screen, and asks again with the list", async () => {
+    [card, uses.v4] = [undefined, ["db"]];
+    const [before, after] = [[version(4, { current: true })], [version(5, { current: true }), version(4)]], link = "share Title of a https://team.example.test/s/a", share = async () => { did = []; await press("Show controls"); await press("Share"); return done(); };
+    versions = before;
+    const wants = await framed();
+    assert.deepEqual(await share(), [link]);
+    for (const reply of [Response.json({ versionId: "v5" }), Response.json({ code: "conflict" }, { status: 409 })]) {
+      world = { sendFor: () => async () => { versions = "unreachable"; return reply; } };
+      await draw();
+      await wants({ op: "publish", body: "<h1>Mine</h1>" });
+      await act(settled);
+      assert.deepEqual([tag(), await share()], [undefined, [`${link}?version=v4`]]);
+      did = [];
+      await press("Show controls");
+      await press("Versions");
+      assert.deepEqual([did, Boolean(named("Try again"))], [["versions"], true]);
+      await press("Close");
+      versions = after;
+      await press("Show controls");
+      await press("Versions");
+      assert.ok(named("Version 5, Mei Tanaka, 2 hours ago"));
+      await press("Close");
+      assert.equal(tag(), "Older · v4");
+    }
+    // What was known before a publication that brought nothing new is true again.
+    versions = before;
+    world = { sendFor: () => async () => Response.json({ code: "quota_exceeded" }, { status: 413 }) };
+    await draw();
+    await wants({ op: "publish", body: "<h1>Mine</h1>" });
+    await act(settled);
+    assert.deepEqual([tag(), await share()], [undefined, [link]]);
+  });
+});
+
 describe("the comments of an artifact", () => {
   const sheet = () => document.querySelector("[role=dialog]")?.textContent;
   /** The page, and what the server says about its comments. */
@@ -582,6 +733,16 @@ describe("the comments of an artifact", () => {
     await press("Close");
     assert.equal(sheet(), undefined);
     assert.ok(named("Show controls, 2 unread"));
+  });
+
+  it("open for a place that the page names after a tap, and not over something else that is open", async () => {
+    discussion = sampleComments();
+    const wants = await framed(), asks = async () => (await wants({ op: "compose", file: "index.html", target: { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: "By product" }, viewport: { width: 390, height: 700 } } })) === 200;
+    const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
+    assert.equal(await asks(), true);
+    for (let each = 0; each < 20 && !sheet().includes("By product"); each++) await act(settled);
+    assert.match(sheet(), /Comments4.*By product/);
+    assert.equal(await asks(), false);
   });
 
   it("have no number if nothing is unread, and one with a plus if the server left some out", async () => {
@@ -624,5 +785,121 @@ describe("the comments of an artifact", () => {
     await act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); });
     assert.equal(sheet(), undefined);
     assert.ok(!buttons().length);
+  });
+});
+
+describe("a copy that the phone keeps", () => {
+  let copy: Copy | undefined, making: number | undefined, answer: (is: Awaited<ReturnType<Data["copies"]["keep"]>>) => Promise<void>, fails: boolean;
+  const heard = new Set<() => void>(), tell = () => { turn++; for (const each of heard) each(); }, told = () => act(async () => { tell(); await settled(); });
+  let turn = 0;
+  const of = (version: string, number?: number): Copy => ({ account: team.id, name: `copy of ${version}`, slug: "a", title: "Title of a", kind: "folder", version, number, uses: [], person: "alex", size: 10, keptAt: 0 });
+  const off = (name: string) => (named(name) as HTMLButtonElement | undefined)?.disabled, text = () => document.body.textContent!, wait = (time: number) => act(async () => { await new Promise(done => setTimeout(done, time)); });
+  const menu = async () => { await visit(); await press("Show controls"); };
+  beforeEach(() => {
+    [copy, making, fails, kind] = [undefined, undefined, false, "folder"];
+    world = { copies: {
+      subscribe: listener => { heard.add(listener); return () => { heard.delete(listener); }; }, turn: () => turn, find: async () => copy, all: async () => copy ? [copy] : [], count: () => Number(copy !== undefined), used: () => 616 * 1024 ** 2, outdated: () => false, making: () => making,
+      open: ({ name }) => ({ folder: name, server: team.baseUrl, path: "/index.html", kept: "{}" }),
+      keep: (_, { slug, number }, version) => { did.push(`keep ${slug} ${version} ${number}`); making = 0; tell(); return new Promise(done => { answer = async is => { making = undefined; if (is.ok) copy = of(version!, number); done(is); tell(); await settled(); }; }); },
+      stop: () => { did.push("stop"); }, remove({ version }) { if (fails) throw new Error("The phone cannot do it"); did.push(`remove ${version}`); copy = undefined; tell(); },
+    } };
+  });
+  /** The server is away, and the phone has version 4. */
+  const without = async () => { copy = of("v4", 4); refused = { v3: "unreachable" }; await visit(); };
+
+  it("comes with a tap, says how far it is only if that takes a while, and can be stopped", async () => {
+    await menu();
+    await press("Keep offline");
+    assert.deepEqual([done(), text().includes("Keeping offline…")], [["keep a v3 3"], false]);
+    making = 2_340_000;
+    await told();
+    await wait(520);
+    assert.match(text(), /Keeping offline… 2.2 MB/);
+    await press("Cancel");
+    assert.equal(done().at(-1), "stop");
+    await act(() => answer({ ok: false, reason: "stopped" }));
+    assert.doesNotMatch(text(), /offline/i);
+    await press("Show controls");
+    await press("Keep offline");
+    await act(() => answer({ ok: true }));
+    assert.match(text(), /Kept offline/);
+  });
+
+  it("says why there is none, and offers one of a document only if that has pages", async () => {
+    for (const [reason, says] of [["room", /No room for this copyYour copies take 616 MB of 1 GB\. Remove some, or free up space on this phone\./], ["problem", /Couldn’t keep this offline/]] as const) {
+      await menu();
+      await press("Keep offline");
+      await act(() => answer({ ok: false, reason }));
+      assert.match(text(), says);
+      await act(async () => root.unmount());
+      root = createRoot(document.querySelector("main")!);
+    }
+    kind = "document";
+    await menu();
+    assert.ok(named("Keep offline"));
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    uses = { v3: ["downloads"] };
+    await menu();
+    assert.deepEqual([named("Keep offline"), named("Versions") !== undefined], [undefined, true]);
+  });
+
+  it("goes with a tap, and is back with another", async () => {
+    copy = of("v3", 3);
+    await menu();
+    await press("Remove offline copy");
+    assert.match(text(), /Copy removed/);
+    await press("Undo");
+    await act(() => answer({ ok: true }));
+    assert.deepEqual([done(), /Kept offline/.test(text())], [["remove v3", "keep a v3 3"], true]);
+    fails = true;
+    await press("Show controls");
+    await press("Remove offline copy");
+    assert.match(text(), /Couldn’t remove the copy/);
+  });
+
+  it("of an earlier version is named where the newer one can take its place", async () => {
+    copy = of("v2", 2);
+    await menu();
+    assert.deepEqual([named("Remove offline copy"), /Your copy is v2/.test(text())], [undefined, true]);
+  });
+
+  it("opens without the server and says so, and what needs the server is there but not now", async () => {
+    await without();
+    assert.match(text(), /Offline · v4/);
+    assert.equal(webView.told.source && "uri" in webView.told.source && /^reslope-copy:/.test(webView.told.source.uri!), true);
+    await press("Show controls");
+    assert.deepEqual(["Comments, not available offline", "Share, not available offline", "Versions", "Open in browser", "Remove offline copy", "Back"].map(off), [true, true, true, true, false, false]);
+    assert.equal(document.querySelector("[aria-label^='Offline']"), null);
+  });
+
+  it("goes only after a question while nothing could bring it back", async () => {
+    await without();
+    await press("Show controls");
+    await press("Remove offline copy");
+    assert.deepEqual([done(), /You need a connection to open this artifact again/.test(text())], [[], true]);
+    await press("Remove");
+    assert.deepEqual(done(), ["remove v4"]);
+  });
+
+  it("stays open when the server is there again, which it says once, with the way to the newer version", async () => {
+    const screen = (value: string) => act(async () => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await settled(); });
+    copy = of("v2", 2);
+    refused = { v3: "unreachable" };
+    await visit();
+    refused = {};
+    await screen("hidden");
+    await screen("visible");
+    assert.match(text(), /Offline · v2.*(There’s a newer version|can be reached again)/);
+    await press("Open");
+    assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
+  });
+
+  it("gives its place to another page if it is taken away while it is open", async () => {
+    await without();
+    refused = {};
+    copy = undefined;
+    await told();
+    assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
   });
 });

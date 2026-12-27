@@ -4,7 +4,7 @@ import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createSidebar, type PageSidebar } from "./sidebar";
-import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, serverOf, wantsSession } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -30,6 +30,10 @@ interface Host {
   signIn(): void;
   /** The person wants to go on as somebody else on this server. */
   switchAccount(): void;
+  /** The interface asks for the window about Get and Send of this artifact. */
+  move(artifact: string): void;
+  /** The interface has read this artifact for its reader. */
+  onRead(artifact: string): void;
   /** A link leads to another server. False if the browser may open it instead. */
   openHere(address: string): Promise<boolean>;
 }
@@ -41,8 +45,14 @@ export interface ServerView {
   sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** Runs a script in the page now, and in each page after it. The same one again does nothing. */
+  tell(script: string): void;
+  /** Opens an artifact of this server. */
+  show(artifact: string): void;
   /** Opens a page of this server. */
   go(address: string): void;
+  /** The same for a link from the browser. If the page there holds something that is not saved, it stays, and `stays` runs. */
+  openLink(address: string, stays: () => void): Promise<void>;
   /** Goes back with -1 and forward with 1. */
   step(by: number): void;
   /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
@@ -54,7 +64,7 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, openHere }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -64,7 +74,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void signInAgain(), switchAccount, openHere);
+  guardContents(contents, server, () => void signInAgain(), switchAccount, move, openHere);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
     else onDownload();
@@ -72,11 +82,16 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   own.on("will-download", download);
   contents.once("destroyed", () => own.off("will-download", download));
   // A page cannot stop a reload, and the question it could ask would be a dialog of its own.
-  contents.on("will-prevent-unload", event => event.preventDefault());
+  contents.on("will-prevent-unload", event => {
+    if (unfinished) unfinished();
+    else event.preventDefault();
+  });
 
   // Asynchronous, so that a page that has just closed is a refusal like any other.
   const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onSidebar);
 
+  /** While a link from the browser opens: what happens if the page asks to stay. Nobody pressed anything in the app, so then it stays. */
+  let unfinished: (() => void) | null = null;
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
   /** Chromium left the page in the view empty. */
   let broken = false;
@@ -133,6 +148,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (result !== "down" && mine === turn) settle(result);
     return false;
   }
+  let told = "";
+  const say = () => { if (told && drawn && !contents.isDestroyed()) contents.mainFrame.executeJavaScript(told).catch(() => {}); };
   /** Runs when the interface seems to be signed out. */
   async function checkSession() {
     const mine = turn, result = await check();
@@ -151,7 +168,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     void signOut().then(person => { if (person && !contents.isDestroyed()) settle("signed-out"); });
   });
   own.webRequest.onCompleted(details => {
-    const { statusCode, url } = details;
+    const { statusCode, url, method } = details;
+    const artifact = statusCode === 200 && fromInterface(details, server) && readArtifact(method, url, server);
+    if (artifact) onRead(artifact);
     if (statusCode !== 401 || !fromInterface(details, server) || !mayInterfaceRequest(url, server) || trouble && trouble !== "loading") return;
     // The page stays, and what it asks for next gets its answer.
     sure.until = 0;
@@ -209,7 +228,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
-    if (!isMainFrame || isSameDocument || !isPage(url)) return;
+    if (!isMainFrame || isSameDocument) return;
+    // The page has let go. What it loads can take forever, and the next page is not about the link.
+    unfinished = null;
+    if (!isPage(url)) return;
     answerOnce(url.replace(/#.*$/, ""));
     const mine = ++turn;
     // A page that is shown stays while the next one loads.
@@ -231,15 +253,16 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
     drawn = true;
+    say();
     sidebar.page(true);
     show();
   });
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
     if (!isMainFrame) return;
     // -3 is a load that was stopped or that another one took the place of. If its page had arrived, as after Back and Forward in
-    // quick succession, Chromium leaves it empty. After any other failure it can do the same.
+    // quick succession, Chromium leaves it empty. After any other failure it can do the same. A page that stays when a link comes is still whole.
     if (code === -3) {
-      if (arrived) {
+      if (arrived && !unfinished) {
         broken = true;
         whole = false;
       }
@@ -292,5 +315,13 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, go: open, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
+  return { view, sidebar, reload, tell: script => {
+    if (script === told) return;
+    told = script;
+    say();
+  }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), go: open, openLink: async (address, stays) => {
+    unfinished = stays;
+    await contents.loadURL(address).catch(() => {});
+    if (unfinished === stays) unfinished = null;
+  }, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }

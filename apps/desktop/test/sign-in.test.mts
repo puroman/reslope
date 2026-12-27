@@ -8,10 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import electron from "electron";
 import { build } from "../build.mjs";
 import { startReslope } from "./reslope.mts";
 import { listen } from "./server.mts";
+import { quietElectron } from "../parts/quiet-electron.mts";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 async function eventually<T>(read: () => Promise<T> | T, expected: T, ms = 15_000) {
@@ -38,7 +38,7 @@ function ask(action: string, ...values: unknown[]): Promise<any> {
   });
 }
 function launch(...options: string[]) {
-  const child = spawn(String(electron), ["--disable-backgrounding-occluded-windows", "--password-store=basic", "--use-mock-keychain", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
+  const child = spawn(quietElectron(), ["--disable-backgrounding-occluded-windows", "--password-store=basic", "--use-mock-keychain", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["ignore", "pipe", "pipe", "ipc"] });
   for (const stream of [child.stdout, child.stderr]) stream!.on("data", part => { printed += part; });
   return child;
@@ -129,6 +129,11 @@ async function quiet() {
   for (let count = -1; count !== server.calls.length; await pause(500)) count = server.calls.length;
 }
 const ofApp = (path: string) => server.calls.filter(call => call.path === path && !call.headers["user-agent"]?.startsWith("Bun"));
+/** No check of the session goes on. One that has begun with the cookie would still find a session after the cookie is gone. */
+async function checked() {
+  await quiet();
+  await eventually(() => ofApp("/api/v1/auth/me").at(-1)?.status, 200);
+}
 
 before(async () => {
   await build();
@@ -200,6 +205,7 @@ it("opens a new session when the old one is lost, without the browser and withou
 
 it("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
   try {
+    await checked();
     // The page itself waits 5 s in a browser.
     server.delay("/api/v1/auth/app-session", 5500);
     await ask("loseCookies", 1, server.address);
@@ -207,6 +213,7 @@ it("waits for a slow server while a new session opens, also longer than the web 
     await pause(1000);
     await showsPage(1, "Owned 13");
     // Who is signed in, which each return to the window asks again, waits 10 s.
+    await checked();
     server.delay("/api/v1/auth/app-session", 10_500);
     await ask("loseCookies", 1, server.address);
     const asked = ofApp("/api/v1/auth/app-session").length;
@@ -272,6 +279,7 @@ it("names the account in what the interface asks for, so that nothing is publish
   const before = server.calls.length;
   const upload = (credentials: string) => `fetch("/api/v1/uploads", { method: "POST", credentials: "${credentials}", headers: { "content-type": "application/json" }, body: "{}" }).then(async answer => [answer.status, (await answer.json()).code])`;
   assert.deepEqual(await ask("run", 1, upload("omit")), [401, "session_ended"]);
+  await checked();
   await ask("loseCookies", 1);
   assert.deepEqual(await ask("run", 1, upload("include")), [201, null]);
   const named = server.calls.slice(before).filter(({ path }) => path.startsWith("/api/v1/")).map(({ path, headers }) => ({ path, account: headers["reslope-account"] }));
@@ -570,6 +578,11 @@ it("quits soon although the server does not answer, and finishes the sign-out at
     await ask("activate");
     await ask("theme", "dark");
     assert.equal((await ask("steps")).at(-1).step, "starts again");
+    // A link from the browser goes to the new app.
+    const link = "dev.reslope.desktop:/open?url=https%3A%2F%2Fteam.example.test%2Fs%2Fplan";
+    await ask("link", link);
+    const { step, args } = (await ask("steps")).at(-1);
+    assert.deepEqual([step, args.at(-1)], ["starts again", link]);
     await exit;
     const took = Date.now() - quit;
     assert.ok(took > 2500 && took < 8000, `It took ${took} ms`);
@@ -1596,6 +1609,8 @@ it("switches to another account without signing anybody out, and keeps the page 
   const asItWas = [true, true, "half a comment", "/", false];
   async function unchanged() {
     await eventually(() => shows("h1"), null);
+    // The menu takes a moment to go while its page is hidden.
+    await eventually(async () => (await page()).at(-1), false);
     assert.deepEqual([await page(), await personIn(1), listed().length], [asItWas, emails[0], 1]);
     await eventually(other.connections, theirs);
     assert.deepEqual(await owner.connections(), mine);

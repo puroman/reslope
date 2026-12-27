@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { session, WebContentsView, type WebPreferences } from "electron";
-import { validArguments, type Calls, type Show, type State } from "./calls";
+import { validArguments, type Calls, type Offer, type Show, type State } from "./calls";
 
 const folder = join(import.meta.dirname, "app");
 const address = pathToFileURL(join(folder, "index.html")).href;
@@ -36,6 +36,7 @@ export function createAppView(isolated: WebPreferences, handlers: Calls) {
     /** Also brings the view back after its process has ended. */
     load: () => contents.loadURL(address),
     sendState: (state: State) => { if (!contents.isDestroyed()) contents.send("state", state); },
+    offer: (link: Offer) => contents.send("link", link),
     show: (screen: Show) => contents.send("show", screen),
   };
 }

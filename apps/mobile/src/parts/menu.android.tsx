@@ -9,6 +9,8 @@ import { icons } from "./icons";
 import type { MenuItem, MenuProps } from "./menu";
 
 const body = { fontSize: 16, lineHeight: 24 };
+/** Material's strength for what is there, but not now. */
+export const faint = (color: string) => `${color}61`;
 const small = { fontSize: 14, lineHeight: 20 };
 const corners = { topStart: 8, topEnd: 8, bottomStart: 8, bottomEnd: 8 };
 
@@ -58,8 +60,8 @@ export function MenuPopup({ groups, open, onClose }: Pick<MenuProps, "groups"> &
   );
 }
 
-function menuItem({ id, title, subtitle, icon, avatar, on, danger, onPress }: MenuItem, shape: { index: number; count: number }, colors: Colors, close: () => void) {
-  const color = danger ? colors.destructive : colors.foreground;
+function menuItem({ id, title, subtitle, icon, avatar, on, danger, disabled, onPress }: MenuItem, shape: { index: number; count: number }, colors: Colors, close: () => void) {
+  const color = danger ? colors.destructive : disabled ? faint(colors.foreground) : colors.foreground;
   const name = <Text color={color} style={body}>{title}</Text>;
   const second = subtitle && <Text color={colors["text-secondary"]} style={small}>{subtitle}</Text>;
   const onClick = () => { close(); onPress(); };
@@ -75,7 +77,7 @@ function menuItem({ id, title, subtitle, icon, avatar, on, danger, onPress }: Me
   }
   return (
     // Without a name of its own, a screen reader would begin with the letter in the circle.
-    <DropdownMenuItem key={id ?? title} shape={shape} onClick={onClick} modifiers={avatar ? [semantics({ contentDescription: [title, subtitle].filter(Boolean).join(", ") })] : undefined}>
+    <DropdownMenuItem key={id ?? title} enabled={!disabled} shape={shape} onClick={onClick} modifiers={avatar ? [semantics({ contentDescription: [title, subtitle].filter(Boolean).join(", ") })] : undefined}>
       <DropdownMenuItem.Text>{name}</DropdownMenuItem.Text>
       {second && <DropdownMenuItem.SupportingText>{second}</DropdownMenuItem.SupportingText>}
       {avatar && (

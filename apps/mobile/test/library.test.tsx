@@ -14,6 +14,7 @@ import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, r
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { Picture } from "../src/parts/picture.tsx";
+import type { Copy } from "../src/copies.ts";
 import { DataProvider, type Data } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
@@ -781,6 +782,41 @@ describe("the page of a library", () => {
     assert.match(text(), /Title of a/);
   });
 
+  it("shows what the phone keeps while the list does not come, opens it from the phone, and has the list again with a pull", async () => {
+    sites.alex = [site("a")];
+    const { id } = await add("alex");
+    await settled();
+    away = true;
+    const copy: Copy = { account: id, name: "one", slug: "a", title: "Title of a", kind: "folder", number: 4, version: "v4", uses: [], person: "alex", size: 2.4 * 1024 ** 2, keptAt: 0 };
+    world = { copies: { ...sampleData.copies, all: async library => library.id === id ? [copy] : [] } };
+    await draw();
+    assert.match(text(), /Team can’t be reached\. These copies still open\.Title of av4 · 2\.4 MB$/);
+    await press("Title of a, Version 4, 2.4 MB");
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"a","title":"Title of a","kind":"folder","copy":"1"}}');
+    await pull();
+    assert.match(text(), /No answer from Team/);
+    away = false;
+    await pull();
+    assert.match(text(), /Title of aPriya Nair/);
+    assert.doesNotMatch(text(), /still open|No answer/);
+  });
+
+  it("opens a copy at once from there, before the server says anything", async () => {
+    const { id } = await add("alex"), copy: Copy = { account: id, name: "one", slug: "a", title: "Title of a", kind: "folder", version: "v4", uses: [], person: "alex", size: 10, keptAt: 0 };
+    away = true;
+    asked.length = 0;
+    world = { copies: { ...sampleData.copies, find: async () => copy, open: () => ({ folder: "one", server: team, path: "/index.html", kept: "{}" }) } };
+    window.history.replaceState(null, "", "/?slug=a&title=A&copy=1");
+    page = <ArtifactScreen />;
+    let release = () => {};
+    held["alex /api/v1/artifacts/a/preview-address"] = new Promise(done => { release = done; });
+    await draw();
+    // An iPhone and Android each have their own address for a copy, and neither is the server.
+    assert.match((webView.told.source as { uri: string }).uri, /^(reslope-copy:|https:\/\/\w+\.invalid\/)/);
+    release();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("keeps the list when the end or a refresh gets no answer, and says so in place", async () => {
     sites.alex = Array.from({ length: 30 }, (_, n) => site(`a${n}`));
     await add("alex");
@@ -1082,11 +1118,11 @@ describe("the page of a library", () => {
     await draw();
     await choose("Title of a", "Share");
     assert.deepEqual(shared, [["Title of a", `${team}/s/a`]]);
-    assert.deepEqual(Object.values(cardMenus).map(items => Object.keys(items)), [["Unpin", "Share"], ["Pin", "Share"]]);
-    assert.deepEqual(Object.values(cardActions).map(({ names }) => names), [["Unpin", "Share"], ["Pin", "Share"]]);
+    assert.deepEqual(Object.values(cardMenus).map(items => Object.keys(items)), [["Unpin", "Keep offline", "Share"], ["Pin", "Keep offline", "Share"]]);
+    assert.deepEqual(Object.values(cardActions).map(({ names }) => names), [["Unpin", "Keep offline", "Share"], ["Pin", "Keep offline", "Share"]]);
     const card = () => Object.entries(cardActions).find(([name]) => name.startsWith("Title of a"))![1];
     await act(async () => { card().choose("Share"); card().choose("Pin"); await settled(); });
-    assert.deepEqual([shared.length, card().names, labels()], [2, ["Unpin", "Share"], ["Title of a", "Title of p"]]);
+    assert.deepEqual([shared.length, card().names, labels()], [2, ["Unpin", "Keep offline", "Share"], ["Title of a", "Title of p"]]);
   });
 
   it("has two columns if the person wants them, with every picture", async () => {
@@ -1338,7 +1374,7 @@ describe("the page of a library", () => {
     await wait();
     assert.equal(recentsOf(alex).opened[0]!.pinned, true);
     await search.open();
-    assert.deepEqual(Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]), ["Unpin", "Share"]);
+    assert.deepEqual(Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]), ["Unpin", "Keep offline", "Share"]);
   });
 
   it("knows the newest title of a recent artifact, and the last one if it is gone", async () => {

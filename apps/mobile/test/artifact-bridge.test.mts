@@ -3,14 +3,16 @@ import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { RequestError } from "@reslope/connections/requests";
 import { build, built } from "../scripts/frame.mjs";
-import { openBridge, pageAround, type ToPage } from "../src/artifact-bridge.ts";
+import { openBridge, pageAround, type Saving, type ToPage } from "../src/artifact-bridge.ts";
 
 const baseUrl = "https://team.example.test/reslope", nonce = "one-time value", binding = "b".repeat(64), key = "a".repeat(32);
 const address = { url: `${baseUrl}/api/preview/trip~v3.key/`, versionId: "v 1", binding: "reader" };
 const set = { action: "set", path: "votes/me", data: { yes: true } };
+const place = { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: "Votes" }, viewport: { width: 390, height: 700 } };
+const file = { op: "save", name: "votes.csv", size: 9 };
 const wait = (time = 0) => new Promise(done => setTimeout(done, time));
 
-let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number;
+let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], opens: boolean, publishes: number, saves: string[], givePlace: () => Promise<Saving | undefined>;
 let answer: (init: RequestInit) => Promise<Response>, bridge: ReturnType<typeof openBridge>;
 const say = (message: object) => { bridge.hear(JSON.stringify({ nonce, id: ++last, ...message })); return wait(); };
 const count = () => sent.length;
@@ -18,17 +20,193 @@ const count = () => sent.length;
 const open = () => {
   last = 0;
   bridge = openBridge({
-    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
+    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; }, onPublish: () => { publishes++; },
+    onSave: (name, size, signal) => { saves.push(`ask ${name} ${size}`); signal.addEventListener("abort", () => saves.push("stopped")); return givePlace(); }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
     send: async (to, init = {}) => { sent.push({ address: String(to), init }); return answer(init); },
     run: script => { new Function("artifactPage", script)((message: ToPage) => { told.push(message); }); },
   });
 };
 beforeEach(() => {
-  sent = []; told = []; links = []; empty = []; shows = lates = 0;
+  sent = []; told = []; links = []; empty = []; composes = []; saves = []; opens = true; shows = lates = publishes = 0;
   answer = async () => Response.json({ document: null });
   open();
 });
 afterEach(() => { bridge.close(); mock.timers.reset(); });
+
+describe("a comment that the page asks for", () => {
+  it("goes to the app and not to the server, and the page hears only whether the comments opened", async () => {
+    await say({ op: "compose", file: "more/a.html", target: place });
+    opens = false;
+    await say({ op: "compose", file: "index.html" });
+    assert.deepEqual([composes, told, count()], [[["more/a.html", place], ["index.html", undefined]], [{ id: 1, status: 200 }, { id: 2 }], 0]);
+    bridge.close();
+    await say({ op: "compose", file: "index.html" });
+    assert.equal(composes.length, 2);
+  });
+});
+
+describe("a file that the page saves", () => {
+  const part = 192 * 1024, soon = () => new Promise(done => setImmediate(done)), base64 = (bytes: number) => Buffer.alloc(bytes, 7).toString("base64");
+  let keep: () => Promise<boolean>;
+  const hear = async (message: object) => { bridge.hear(JSON.stringify({ nonce, id: ++last, ...message })); await soon(); return told.at(-1); };
+  const next = (save: number, at: number, bytes: number) => hear({ op: "part", save, at, data: base64(bytes) });
+  beforeEach(() => {
+    keep = async () => true;
+    givePlace = async () => ({ add: base64 => { saves.push(`${Buffer.from(base64, "base64").length}`); }, keep: () => { saves.push("keep"); return keep(); }, drop: () => { saves.push("drop"); } });
+  });
+
+  it("comes in parts after the person has agreed, and goes to the system once it is as long as they were told", async () => {
+    assert.deepEqual(await hear({ ...file, size: 2 * part + 5 }), { id: 1, status: 200 });
+    assert.deepEqual([await next(1, 0, part), await next(1, part, part)], [{ id: 2, status: 202 }, { id: 3, status: 202 }]);
+    assert.ok(!saves.includes("keep"));
+    assert.deepEqual(await next(1, 2 * part, 5), { id: 4, status: 200 });
+    assert.deepEqual([saves, count()], [[`ask votes.csv ${2 * part + 5}`, `${part}`, `${part}`, "5", "keep"], 0]);
+    // One of no length has a part too. The person can still close the system's sheet.
+    keep = async () => false;
+    await hear({ ...file, size: 0 });
+    assert.deepEqual(await next(5, 0, 0), { id: 6, status: 403 });
+    keep = async () => { throw new Error("No space left"); };
+    await hear(file);
+    assert.deepEqual([await next(7, 0, 9), saves.at(-1)], [{ id: 8 }, "drop"]);
+  });
+
+  it("gets no place without a yes, and only one at a time", async () => {
+    givePlace = async () => undefined;
+    assert.deepEqual([await hear(file), await next(1, 0, 9)], [{ id: 1, status: 403 }, { id: 2 }]);
+    givePlace = async () => { throw new Error("No space left"); };
+    assert.deepEqual(await hear(file), { id: 3 });
+    givePlace = () => new Promise(() => {});
+    await hear(file);
+    assert.deepEqual([await hear(file), saves.length], [{ id: 5 }, 3]);
+  });
+
+  for (const [what, save, at, bytes] of [["for another save", 2, 0, part], ["that is not the next one", 1, part, 1], ["with a byte too many", 1, 0, part + 1], ["with a byte too few", 1, 0, part - 1]] as const) {
+    it(`ends with a part ${what}`, async () => {
+      await hear({ ...file, size: part + 1 });
+      assert.deepEqual([await next(save, at, bytes), await next(1, 0, part)], [{ id: 2 }, { id: 3 }]);
+      assert.deepEqual(saves.slice(1), ["stopped", "drop"]);
+    });
+  }
+
+  it("takes nothing that is no base64", async () => {
+    await hear({ ...file, size: 3 });
+    assert.deepEqual([await hear({ op: "part", save: 1, at: 0, data: "!!!!" }), saves.length], [{ id: 2 }, 1]);
+  });
+
+  it("ends with a last part that is longer than what the person agreed to", async () => {
+    await hear({ ...file, size: part + 1 });
+    await next(1, 0, part);
+    assert.deepEqual([await next(1, part, 2), saves.slice(1)], [{ id: 3 }, [`${part}`, "stopped", "drop"]]);
+  });
+
+  it("ends if a part does not come for 20 seconds, but not while the person chooses a place", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    await hear({ ...file, size: part + 1 });
+    mock.timers.tick(19_999);
+    await next(1, 0, part);
+    mock.timers.tick(19_999);
+    assert.ok(!saves.includes("drop"));
+    mock.timers.tick(1);
+    assert.deepEqual([saves.at(-1), await next(1, part, 1)], ["drop", { id: 3 }]);
+    await hear(file);
+    mock.timers.tick(20_000);
+    assert.deepEqual(saves.slice(-2), ["stopped", "drop"]);
+    keep = () => new Promise(() => {});
+    await hear(file);
+    await next(5, 0, 9);
+    mock.timers.tick(60_000);
+    // Nor does the system get it twice.
+    assert.deepEqual([await next(5, 9, 0), saves.slice(-2)], [{ id: 7 }, ["9", "keep"]]);
+  });
+
+  it("ends when the page gives up or is gone, until the system has it", async () => {
+    let agree = (_place?: Saving) => {};
+    const given = await givePlace();
+    givePlace = () => new Promise(done => { agree = done; });
+    await hear(file);
+    await hear({ op: "stop", call: 1 });
+    assert.equal(saves.at(-1), "stopped");
+    agree(given);
+    await soon();
+    assert.equal(saves.at(-1), "drop");
+    givePlace = async () => given;
+    let chosen = (_kept: boolean) => {};
+    keep = () => new Promise(done => { chosen = done; });
+    await hear(file);
+    await next(3, 0, 9);
+    await hear({ op: "stop", call: 3 });
+    assert.deepEqual([saves.at(-1), await hear(file)], ["keep", { id: 6 }]);
+    chosen(true);
+    await soon();
+    await hear(file);
+    const before = told.length;
+    bridge.close();
+    await soon();
+    assert.deepEqual([saves.slice(-2), told.length], [["stopped", "drop"], before]);
+    // Also in the middle of the question.
+    open();
+    givePlace = () => new Promise(done => { agree = done; });
+    await hear(file);
+    bridge.close();
+    agree();
+    await soon();
+    assert.equal(told.length, before);
+  });
+});
+
+describe("a new version that the page publishes", () => {
+  const publish = { op: "publish", body: "<h1>Mine</h1>" };
+
+  it("tells the page what the server says, and the app that there may be another version, whatever that was", async () => {
+    const said: [Response, object][] = [
+      [Response.json({ versionId: "v2" }), { status: 200, body: '{"versionId":"v2"}' }],
+      [Response.json({ code: "conflict", error: "Changed" }, { status: 409 }), { status: 409, body: '{"code":"conflict","error":"Changed"}' }],
+      [Response.json({ code: "not_writer" }, { status: 404 }), { status: 404, body: '{"code":"not_writer"}' }],
+    ];
+    for (const [reply, heard] of said) {
+      answer = async () => reply;
+      await say(publish);
+      assert.deepEqual(told.at(-1), { id: last, headers: {}, ...heard });
+    }
+    answer = async () => { throw new RequestError({ ok: false, reason: "offline" }, true); };
+    await say(publish);
+    assert.deepEqual([told.at(-1), publishes], [{ id: last }, 4]);
+    await say({ op: "discover" });
+    assert.equal(publishes, 4);
+  });
+
+  it("gives the page the server's own reason when that is busy", async () => {
+    answer = async () => { throw new RequestError({ ok: false, reason: "busy", retryAfter: 9 }, true); };
+    await say(publish);
+    assert.deepEqual(told.at(-1), { id: last, status: 429, headers: { "retry-after": "9" }, body: '{"code":"resource_exhausted","error":"Too many requests; please try again later"}' });
+  });
+
+  it("is one at a time, and tells the app nothing once the page is gone", async () => {
+    let done = () => {};
+    answer = () => new Promise(resolve => { done = () => resolve(Response.json({ versionId: "v2" })); });
+    await say(publish);
+    await say(publish);
+    assert.deepEqual([count(), told], [1, [{ id: 2, status: 429 }]]);
+    done();
+    await wait(5);
+    await say(publish);
+    assert.deepEqual([count(), publishes], [2, 1]);
+    const publishing = done;
+    await say({ op: "discover" });
+    assert.equal(count(), 3);
+    // The page's host waits no longer. The server may have it all the same.
+    await say({ op: "stop", call: last - 1 });
+    assert.equal(sent[1]!.init.signal!.aborted, true);
+    publishing();
+    await wait(5);
+    assert.equal(publishes, 2);
+    await say(publish);
+    bridge.close();
+    done();
+    await wait(5);
+    assert.deepEqual([count(), publishes], [4, 2]);
+  });
+});
 
 describe("the operations", () => {
   const at = `${baseUrl}/api/v1/artifacts/a%20trip%2F..`, json = { accept: "application/json" }, body = { ...json, "content-type": "application/json" };
@@ -40,6 +218,7 @@ describe("the operations", () => {
       .map((read): [object, string, string, object, object] => [{ op: "read", body: read }, "POST", "/data/read", body, read]),
     ...["permissions", "roles", "metadata", "me"].map(action => ({ action })).concat({ action: "connector_status" } as never, { action: "connector_run", name: "mail" } as never, { action: "can", operation: "read", path: "votes" } as never, { action: "profiles", ids: ["u1"] } as never, { action: "search", query: "Zoë" } as never)
       .map((asked): [object, string, string, object, object] => [{ op: "runtime", body: asked }, "POST", "/data/runtime", body, asked]),
+    ...["<h1>Mine</h1>", [{ path: "more.html", content: "", ifMatch: binding }]].map((asked): [object, string, string, object, object] => [{ op: "publish", body: asked }, "POST", "/data/runtime/publish", body, asked as object]),
     [{ op: "write", body: set, binding, key }, "POST", "/data/write", { ...body, "x-artifact-data-page-write": binding, "idempotency-key": key }, set],
   ];
   for (const [message, method, path, headers, asked] of operations) {
@@ -90,16 +269,20 @@ describe("a message that is refused", () => {
   const refused: Record<string, object> = {
     "another artifact": { ...get, slug: "other" }, "another version": { ...get, version: "v2" }, "another server": { ...get, baseUrl: "https://evil.test" }, "an address": { ...get, url: `${baseUrl}/api/v1/me` },
     "an account": { ...get, account: "somebody" }, "a header": { ...get, headers: { cookie: "x" } }, "a method": { ...get, method: "DELETE" }, "an argument that it does not take": { op: "discover", body: {} },
-    "another operation": { op: "publish", body: "<h1>Mine</h1>" }, "a path as operation": { op: "/data/restore" }, "a name that every object has": { op: "constructor" },
+    "another operation": { op: "restore", body: "v1" }, "a new version without a page": { op: "publish" }, "a new version of no files": { op: "publish", body: [] }, "a new version with other rights": { op: "publish", body: [{ path: "a.html", content: "", capabilities: { db: {} } }] }, "a path as operation": { op: "/data/restore" }, "a name that every object has": { op: "constructor" },
     "a connector with something else": { op: "runtime", body: { action: "connector_run", name: "mail", key: "x" } }, "a connector without a name": { op: "runtime", body: { action: "connector_run" } }, "a connector's key": { op: "runtime", body: { action: "connector_key", name: "mail" } },
     "something else in the body": { op: "read", body: { ...get.body, slug: "other" } }, "another level": { op: "read", body: { ...get.body, as_level: "owner" } }, "people as data": { op: "read", body: { action: "profiles" } },
     "a body that is text": { op: "read", body: JSON.stringify(get.body) }, "several writes": { ...write, body: { action: "batch", writes: [set] } },
+    "a comment's text": { op: "compose", file: "index.html", body: "Mine" }, "a comment on no file": { op: "compose" }, "a comment on a file outside": { op: "compose", file: "../other/index.html" },
+    "a place in another file": { op: "compose", file: "index.html", target: { ...place, filePath: "other.html" } }, "a place of another kind": { op: "compose", file: "index.html", target: { ...place, kind: "document" } }, "a quote without an end": { op: "compose", file: "index.html", target: { ...place, quote: { exact: "a".repeat(2001) } } },
+    ...Object.fromEntries(["../votes.csv", "a/votes.csv", "a\\votes.csv", ".votes.csv", "votes\n.csv", "votes\u202evsc.exe.csv", "votes", "votes.exe", "vote\u0301s.csv", " votes.csv", "con.txt", ""].map(name => [`a file with the name ${JSON.stringify(name)}`, { ...file, name }])),
+    "a file that is too large": { ...file, size: 10 * 1024 * 1024 + 1 }, "a file of less than nothing": { ...file, size: -1 }, "a file with its place": { ...file, folder: "Downloads" }, "part of a file that is not base64": { op: "part", save: 1, at: 0, data: "%%%%" },
     "a write without its binding": { ...write, binding: undefined }, "a binding of another form": { ...write, binding: `${binding}\r\ncookie: x` }, "a key of another form": { ...write, key: "a key" },
   };
   for (const [what, message] of Object.entries(refused)) {
     it(`asks for ${what}`, async () => {
       await say(message);
-      assert.deepEqual([count(), told], [0, [{ id: 1 }]]);
+      assert.deepEqual([count(), told, composes, saves], [0, [{ id: 1 }], [], []]);
       await say(get);
       assert.equal(count(), 1);
     });
@@ -119,6 +302,13 @@ describe("a message that is refused", () => {
     await say(write(256 * 1024 - 20));
     assert.equal(count(), 1);
     await say(write(270 * 1024));
+    assert.equal(count(), 1);
+  });
+
+  it("is too long for a new version, which may be as long as a file", async () => {
+    await say({ op: "publish", body: "a".repeat(10 * 1024 * 1024) });
+    assert.equal(count(), 1);
+    await say({ op: "publish", body: "a".repeat(10 * 1024 * 1024 + 9 * 1024) });
     assert.equal(count(), 1);
   });
 
@@ -151,7 +341,7 @@ describe("a link", () => {
 describe("the page", () => {
   it("gets the artifact's address, the one-time value and the binding from the app, not in its text", () => {
     bridge.start();
-    assert.deepEqual(told, [{ start: { nonce, address: address.url, binding: address.binding } }]);
+    assert.deepEqual(told, [{ start: { nonce, address: address.url, binding: address.binding, part: 192 * 1024 } }]);
     const page = pageAround(baseUrl);
     for (const secret of [nonce, address.url, "trip~"]) assert.ok(!page.includes(secret));
   });

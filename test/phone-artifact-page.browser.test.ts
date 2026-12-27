@@ -9,7 +9,7 @@ import { __setSafeFetchTransportForTests } from "@/lib/safe-fetch";
 import { closeSiteEventsForTests, notifySiteVersion } from "@/lib/site-events";
 import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { createRequests, type SessionCookie } from "@reslope/connections/requests";
+import { createRequests, RequestError, type SessionCookie } from "@reslope/connections/requests";
 import { createSignIn, type Send as SignInSend } from "@reslope/connections/sign-in";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { PreviewAddress } from "@reslope/contracts/browser";
@@ -90,11 +90,18 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   async function open(user: Member, slug: string, { part = "", as = browserOf(user) } = {}) {
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
-    const asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
+    const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
     let cut = new AbortController();
-    let shown = 0, late = 0, now = 0, peak = 0;
+    let shown = 0, late = 0, published = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onPublish: () => { published++; },
+      async onSave(name, size, signal) {
+        const parts: Buffer[] = [];
+        saves.push(`${name} ${size}`);
+        signal.addEventListener("abort", () => { saves.push(`stopped ${name}`); });
+        if (name === "slow.txt") return new Promise(() => {});
+        return name === "no.txt" ? undefined : { add: part => { parts.push(Buffer.from(part, "base64")); }, keep: async () => { files.set(name, parts); return name !== "closed.txt"; }, drop() {} };
+      }, onShow: () => { shown++; }, onLate: () => { late++; }, onEmpty: left => { empty.push(left ? "left" : "here"); },
       run: script => { heard.push(script); void page.evaluate(script).catch(() => {}); },
       async send(to, init = {}) {
         asked.push(`${init.method} ${String(to).replace(base(), "")}`);
@@ -114,12 +121,17 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, late: () => late,
+    return { page, bridge, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
   }
   const vote = (frame: Frame, path: string, yes: boolean) => frame.evaluate((path, yes) => (window as unknown as Artifact).db.doc(path).set({ yes }), path, yes);
+  /** Publishes from the page: the new version, or why there is none. */
+  const next = (where: () => Frame, content: unknown) => where().evaluate(async content => {
+    const artifact = (await (window as unknown as Artifact).reslope.use("artifact"))!;
+    return artifact.publish!(content).then(done => (done as { versionId: string }).versionId, (error: { code: string }) => `refused ${error.code}`);
+  }, content);
 
   it("shows on one phone what another one writes", async () => {
     const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner);
@@ -160,15 +172,131 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       status = 401;
       expect(await uses("connectors", "run", "stats")).toBe("key_refused");
       expect(asked.filter(each => each.includes("/runtime")).length).toBeGreaterThan(0);
-      // What the app has no way to do yet is not there, and says so at once.
-      for (const name of ["comments", "downloads", "something-new"]) expect(await uses(name, "none")).toBeNull();
+      // What the artifact did not declare, or nobody knows, is not there and says so at once.
+      for (const name of ["comments", "something-new"]) expect(await uses(name, "none")).toBeNull();
       expect(await uses("artifact", "metadata")).toMatchObject({ title: "Trip" });
-      expect(await uses("artifact", "publish", "<h1>Mine</h1>")).toBe("unavailable");
     } finally {
       now.mockRestore();
       __setSafeFetchTransportForTests(null);
       vi.unstubAllEnvs();
     }
+  });
+
+  it("asks the app for a comment about a place in the page that is shown, and says whether that opened", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { frame, reads, composes, asked } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    const asks = (on?: string) => frame().evaluate(async on => {
+      const comments = (await (window as unknown as Artifact).reslope.use("comments"))!, target = on && await comments.anchorFor!(on);
+      return comments.openComposer!(...on ? [target] : []).then(() => "open", (error: { code: string }) => error.code);
+    }, on);
+    expect(await asks("h1")).toBe("open");
+    await frame().click("#more");
+    await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
+    expect(await asks()).toBe("open");
+    expect(await asks()).toBe("unavailable");
+    expect(composes).toMatchObject([["index.html", { kind: "html", quote: { exact: "Votes" }, viewport: { width: 390 } }], ["more.html", undefined], ["more.html", undefined]]);
+    expect(composes[0][1]).not.toHaveProperty("filePath");
+    expect(asked.filter(each => each.includes("comment"))).toEqual([]);
+  });
+
+  it("hands the app a file in parts once the person agreed, and tells the artifact what became of it", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { downloads: true }), { frame, reads, saves, files, said } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    const saved = (filename: string, size: number) => frame().evaluate(async (filename, size) => {
+      const downloads = (await (window as unknown as Artifact).reslope.use("downloads"))!, data = new Uint8Array(size).map((_, at) => at * 7 % 251);
+      return downloads.save!({ filename, data }).then(done => (done as { status: string }).status, (error: { code: string }) => error.code);
+    }, filename, size);
+    const large = 10 * 1024 * 1024, part = 192 * 1024;
+    expect(await saved("votes.csv", large)).toBe("saved");
+    const parts = files.get("votes.csv")!, whole = Buffer.concat(parts);
+    expect([parts.length, parts[0].length, whole.length]).toEqual([Math.ceil(large / part), part, large]);
+    expect(whole.equals(Buffer.from(new Uint8Array(large).map((_, at) => at * 7 % 251)))).toBe(true);
+    expect(Math.max(...said.map(text => text.length))).toBeLessThan(264 * 1024);
+    expect(await saved("empty.txt", 0)).toBe("saved");
+    expect(await saved("no.txt", 5)).toBe("declined");
+    expect(await saved("closed.txt", 5)).toBe("declined");
+    expect(await saved("../a.txt", 5)).toBe("bad_request");
+    expect(await saved("a.exe", 5)).toBe("rejected_extension");
+    expect(await saved("large.txt", large + 1)).toBe("bad_request");
+    expect(saves).toEqual([`votes.csv ${large}`, "empty.txt 0", "no.txt 5", "closed.txt 5"]);
+    // The question goes with the page that asked it.
+    void saved("slow.txt", 5).catch(() => {});
+    await vi.waitFor(() => { expect(saves.at(-1)).toBe("slow.txt 5"); });
+    expect(await saved("more.txt", 5)).toBe("rate_limited");
+    await frame().click("#more");
+    await vi.waitFor(() => { expect(saves.at(-1)).toBe("stopped slow.txt"); });
+  });
+
+  it("publishes the next version for who may edit, stays with its own, and hears why another one is refused", async () => {
+    const [owner, guest] = [await member(server.origin), await member(server.origin)], slug = await publish(owner, votes, { artifact: {} });
+    await putUserSiteRole(rbacQuery, (await getSiteBySlug(slug))!.id, guest.id, "viewer", null);
+    const send = await app(owner), busy: Fetch = (address, init) => tooMany && address.includes("/publish") ? Promise.reject(new RequestError({ ok: false, reason: "busy", retryAfter: 9 }, true)) : send(address, init);
+    let tooMany = true;
+    const { page, frame, reads, published, asked } = await open(owner, slug, { as: busy }), theirs = await open(guest, slug, { as: await app(guest) });
+    await reads("");
+    await theirs.reads("");
+    expect(await next(frame, "<h1>Mine</h1>")).toBe("refused resource_exhausted");
+    tooMany = false;
+    expect(await next(theirs.frame, "<h1>Theirs</h1>")).toBe("refused not_writer");
+    expect(await next(frame, "a".repeat(10 * 1024 * 1024))).toBe("refused quota_exceeded");
+    expect(await next(frame, "é".repeat(6 * 1024 * 1024))).toBe("refused quota_exceeded");
+    expect(await next(frame, [{ path: "more.html", content: "New", ifMatch: "0".repeat(64) }])).toBe("refused conflict");
+    const at = page.url(), long = `<!doctype html><html><head></head><body><h1>${"é".repeat(500 * 1024)}</h1></body></html>`, id = await next(frame, [{ path: "more.html", content: long }]);
+    const { versionId, url } = await addressOf(owner, slug), file = (path: string) => fetch(url + path).then(reply => reply.text());
+    expect(versionId).toBe(id);
+    expect(await file("more.html")).toContain("é".repeat(500 * 1024));
+    expect(await file("index.html")).toContain("Votes");
+    // The version on the screen goes on with its data, and is no longer the one to publish from.
+    await vote(frame(), "votes/one", true);
+    await reads("one=true");
+    expect(await next(frame, "<h1>Again</h1>")).toBe("refused conflict");
+    expect((await addressOf(owner, slug)).versionId).toBe(id);
+    expect([page.url(), published(), theirs.published(), asked.filter(each => each.includes("/publish")).length]).toEqual([at, 4, 1, 4]);
+  });
+
+  it("publishes a page that sends its own HTML, and again from the version that this made", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { artifact: {} }), as = await app(owner), made = [(await addressOf(owner, slug)).versionId];
+    const added = async () => (await fetch((await addressOf(owner, slug)).url).then(reply => reply.text())).split("data-artifact-").length, before = await added();
+    for (const count of [1, 2]) {
+      const { frame, reads } = await open(owner, slug, { as });
+      await frame().waitForFunction(() => "db" in window);
+      await vote(frame(), `votes/${count}`, true);
+      await reads(count === 1 ? "1=true" : "1=true,2=true");
+      made.push(await next(frame, `<!doctype html>${await frame().evaluate(() => document.documentElement.outerHTML)}`));
+      expect((await addressOf(owner, slug)).versionId).toBe(made.at(-1));
+      expect(await added()).toBe(before);
+    }
+    expect(new Set(made).size).toBe(3);
+  });
+
+  it("asks for no comment once the page that wanted it is gone", async () => {
+    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { page, frame, reads, composes } = await open(owner, slug, { as: await app(owner) });
+    await reads("");
+    // The word about the file comes when the test says so.
+    await page.evaluate(() => {
+      const slow = window as unknown as { held?: MessageEvent };
+      window.addEventListener("message", event => {
+        if (event.data?.event?.type !== "ready" || !event.isTrusted) return;
+        event.stopImmediatePropagation();
+        slow.held = event;
+      }, true);
+    });
+    const asks = async (then: () => Promise<unknown>) => {
+      await page.evaluate(() => { delete (window as unknown as { held?: MessageEvent }).held; });
+      await frame().evaluate(() => { void (window as unknown as Artifact).reslope.use("comments").then(comments => comments!.openComposer!()).catch(() => {}); });
+      await page.waitForFunction(() => "held" in window);
+      await then();
+      await page.evaluate(() => { const { data } = (window as unknown as { held: MessageEvent }).held; window.dispatchEvent(new MessageEvent("message", { source: document.querySelector("iframe")!.contentWindow, data })); });
+      await pause(100);
+    };
+    await asks(async () => {
+      await frame().click("#more");
+      await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
+      await pause();
+    });
+    expect(composes).toEqual([]);
+    await asks(async () => {});
+    expect(composes).toEqual([["more.html", undefined]]);
   });
 
   it("follows the data again after the connection broke off", async () => {
@@ -452,10 +580,10 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
         await new Promise(done => setTimeout(done, 1000));
         return got;
       }, other, versionId);
-      expect(answers).toMatchObject({ 1: "answered", 7: "answered", 8: "not_granted", 9: "unavailable", 14: "answered" });
+      expect(answers).toMatchObject({ 1: "answered", 7: "answered", 8: "not_granted", 9: "not_granted", 14: "answered" });
       for (const id of [2, 3, 4, 5, 6, 10, 11, 12, 13]) expect(answers[id], `message ${id}`).not.toBe("answered");
 
-      const own = new RegExp(`^(GET|POST) /api/v1/artifacts/${slug}/(data(/(read|write|freshness|runtime))?|events)\\?version_id=[\\w-]+$`);
+      const own = new RegExp(`^(GET|POST) /api/v1/artifacts/${slug}/(data(/(read|write|freshness|runtime(/publish)?))?|events)\\?version_id=[\\w-]+$`);
       expect(asked.filter(each => !own.test(each))).toEqual([]);
       expect(asked.every(each => !each.includes(versionId))).toBe(true);
       expect(await page.evaluate(() => location.pathname)).toBe("/team/page");

@@ -53,7 +53,8 @@ reached, does not confirm it or is too old, they are only forgotten here: the co
 no change is sent. An exact ID wins over a slug, so in a script that repeats a call, and together with a share link, name the ID.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
-`powers` has the extra powers and when they end, as the server says, or is `null`.
+`powers` has the extra powers and when they end, as the server says, or is `null`. `access` is `read` for a token that can only read, `full` for
+any other personal token, and `null` without one.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
 leave operators unidentified. `token_not_admitted`: the token is good, but the server does not let its account in. Ask an administrator of
@@ -96,6 +97,10 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
 - **`login` again for the same account** stores the new token and does not end the earlier one on the server, because another
   machine may use a copy of it. If that one still works, the command says so and names the [`tokens revoke`](#your-tokens-apps-and-notifications) that ends it, which needs the power
   `sign-ins`, and the page in the browser that needs none (`earlierSignIn` in `--json`, with `id` and `next`; both are `null` if the server does not say which token it is, and `confirmed` is `false` if it does not say whether that one still works). To replace a token without leaving it behind, run `logout` first.
+- **`login --read-only`** keeps a sign-in that can only read, for example for an agent that should change nothing. It replaces the one
+  this computer has for the account and ends its extra powers. Commands that change something then exit with 3. A plain `login`
+  gives full access again, once a person approves it. Powers that you add later with
+  `login --allow` can change things again. It needs the feature `token-read`, as `tokens create --read-only` does.
 - **Ctrl+C while `login` waits** stores nothing. If you had just approved, a token may exist that nobody has: the command names the
   page that ends it, and exits with 130. `login --allow` and `tokens create` do the same.
 - **Storage:** `connections.json` lists connections without tokens. Each token is in
@@ -1055,6 +1060,7 @@ reslope logout --powers                    # ends them; you stay signed in
 reslope login --allow sign-ins             # once, for tokens list and revoke, apps, and connectors disconnect
 reslope tokens list
 reslope tokens create "Nightly backup" --out backup.token
+reslope tokens create "Weekly summary" --read-only --out summary.token
 reslope tokens revoke TOKEN_ID --dry-run
 reslope apps list
 reslope apps disconnect APP_ID --yes
@@ -1064,14 +1070,17 @@ reslope notifications mark-read --all
 ```
 
 - **`tokens list`** marks the tokens that this connection uses (`usedHere` in `--json`: `sign-in`, `extra-powers` or, if it is
-  set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing.
+  set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing. `access` is `read` for a token that
+  can only read. With such a token in `RESLOPE_TOKEN`, commands that change something exit with 3.
 - **`tokens revoke`** ends tokens at once and for good. It refuses the everyday sign-in of this connection: `logout` ends that
   one. The extra powers of this connection go last, and are then forgotten here too. With `RESLOPE_TOKEN` set, it knows only
   that token as its own, not the stored sign-in.
 - **`tokens create`** makes a token for another program. A person approves it in the browser, with the account that is signed in
-  here. It needs no extra powers and gets none: it does what your everyday sign-in does, until you end it. The token goes only
+  here. It needs no extra powers and gets none. It publishes and changes what you can, also if the sign-in here can only read, until you end it. The token goes only
   into the new file, which only you can read, for example for `RESLOPE_TOKEN="$(cat backup.token)"`. An existing file is
   refused before the browser opens. If another account approves or the file cannot be written, the token is ended.
+  With `--read-only` it reads what you can read and changes nothing. That needs a server with the feature `token-read`. On an older
+  one the command stops before the browser opens, because the token would have full access.
 - **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. The
   host stands before the name. An app without a `host` chose its name itself, and the list says so.
 - **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the
@@ -1598,7 +1607,7 @@ Every command follows this table.
 | 0 | Done | |
 | 1 | Failed. Also: not found, or not allowed | Read the message |
 | 2 | Wrong usage | Change the command |
-| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN`. For `token_not_admitted`: ask an administrator of the server |
+| 3 | Sign in needed: no token, one that the server does not accept, or one that may not do this: it lacks the power, or can only read | The command in `next`, or replace `RESLOPE_TOKEN`. For `token_not_admitted`: ask an administrator of the server |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found, only from `admin diff` and `versions diff`. A result, so no error is printed | Read the differences |
@@ -1610,6 +1619,8 @@ Every command follows this table.
   command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
   that is the reason. If the command succeeds because the artifact is public, it exits with 0 and
   prints a warning on standard error.
+- **A token that can only read** exits with 3 and `insufficient_scope` in a command that would change something. It is 0 if nothing
+  has to change, and another code if the command stops for another reason first.
 - **`token_not_admitted` also exits with 3,** but there is no `next`: the server's sign-in rules do not let this account in.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.

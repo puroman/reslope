@@ -8,9 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import electron from "electron";
 import { build } from "../build.mjs";
 import { answerApi, listen, pathOf, sendJson, sendUpload } from "./server.mts";
+import { quietElectron } from "../parts/quiet-electron.mts";
 
 type Report = Record<"where" | "node" | "popup" | "notifications" | "geolocation" | "states" | "address", string>;
 
@@ -211,9 +211,8 @@ function ask(action: string, ...values: unknown[]): Promise<any> {
 }
 
 function start(...options: string[]) {
-  // The package's types describe the module inside the app. Outside it, the export is the program's path.
   // Behind other windows or a locked screen, a page counts as hidden and gets no clicks. The switch turns that off.
-  app = spawn(String(electron), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
+  app = spawn(quietElectron(), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["inherit", "inherit", "inherit", "ipc"] }).on("message", message => {
       const { opened: address, load, note: text, id, result, error, box, download, fault } = message as {
         opened?: string; load?: string; note?: string; id?: number; result?: unknown; error?: string; box?: string; download?: string; fault?: string;
@@ -1153,13 +1152,13 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "moveWindow", "onShow", "onState", "open", "openAtLogin", "openBrowser", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
   }
   await assert.rejects(ask("run", 0, "reslope.open({})"), /Refused: open/);
-  await assert.rejects(ask("run", 0, "reslope.cover(true, 1)"), /Refused: cover/);
+  await assert.rejects(ask("run", 0, "reslope.cover(1)"), /Refused: cover/);
   await assert.rejects(ask("run", 0, "reslope.toggleSidebar('Studio')"), /Refused: toggleSidebar/);
   // The name of an agent becomes the name of a file.
   for (const call of ["connectAgent", "disconnectAgent", "copyForAgent"]) for (const name of ["'../claude'", "'toString'", "['claude']", ""]) await assert.rejects(ask("run", 0, `reslope.${call}(${name})`), new RegExp("Refused: " + call));

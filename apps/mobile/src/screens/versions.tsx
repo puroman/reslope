@@ -11,13 +11,16 @@ import { Sheet } from "@/parts/sheet";
 type Answer = Awaited<ReturnType<Data["readVersions"]>>;
 
 /** What the server says about an artifact beside its page: its versions, and who can open it. It is asked once the page is
-    there, and again for each new address of the page, so that a page that stays open for long does not go on with old news. */
+    there, and again for each new address of the page, so that a page that stays open for long does not go on with old news. After `look` there
+    may be a newer version than those that are known: `doubt` lasts until the server has said which ones there are. */
 export function useVersions(library: Library, slug: string, address: object | undefined) {
-  const data = useData(), [answer, setAnswer] = useState<Answer>(), [audience, setAudience] = useState<Audience>(), [turn, setTurn] = useState(0);
+  const data = useData(), [answer, setAnswer] = useState<Answer>(), [audience, setAudience] = useState<Audience>(), [turn, setTurn] = useState(0), [doubt, setDoubt] = useState(false);
   const ask = useEffectEvent((signal: AbortSignal) => {
     void data.readVersions(library, slug, signal).then(next => {
+      if (signal.aborted) return;
       // What is known is better than an error that nobody has asked for.
-      if (!signal.aborted) setAnswer(before => next.ok || !before?.ok ? next : before);
+      setAnswer(before => next.ok || doubt || !before?.ok ? next : before);
+      if (next.ok) setDoubt(false);
     });
     void data.readAudience(library, slug, signal).then(next => { if (!signal.aborted) setAudience(next); });
   });
@@ -27,7 +30,7 @@ export function useVersions(library: Library, slug: string, address: object | un
     ask(stop.signal);
     return () => stop.abort();
   }, [address, turn]);
-  return { answer, audience, again() { setAnswer(undefined); setTurn(turn + 1); } };
+  return { answer, audience, doubt, again() { setAnswer(undefined); setTurn(turn + 1); }, look() { setDoubt(true); setTurn(turn => turn + 1); } };
 }
 
 /** What the round button says of the version on the screen: nothing if it is the newest. */
@@ -37,6 +40,9 @@ export function tagOf(version?: Version) {
   if (n === undefined) return official ? t("Official") : t("Older");
   return official ? t("Official · v{n}", { n }) : t("Older · v{n}", { n });
 }
+
+/** What it says of a copy. */
+export const offlineTag = (number?: number) => number === undefined ? t("Offline") : t("Offline · v{n}", { n: number });
 
 /** The server does not tell a reader who is invited, so no text says that nobody is. */
 export function whoOpens(audience: Audience | undefined, own: boolean) {

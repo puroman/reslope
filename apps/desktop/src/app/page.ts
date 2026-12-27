@@ -1,53 +1,23 @@
 import { translatorFor } from "@reslope/contracts/i18n";
 import { agents, names, type Access, type Agent } from "../agents/names";
-import type { Account, Bridge, LibraryFacts, Screen, State, Trouble } from "./calls";
+import type { Account, Bridge, LibraryFacts, Offer, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
 import type { Updates } from "../updates";
+import { button, h, icon, type Child } from "./elements";
+import { moveWindow } from "./move";
 
 declare global { interface Window { reslope: Bridge } }
-/** Drawings from lucide-react, put in by build.mjs. */
-declare const ICONS: Record<string, [tag: string, attributes: Record<string, string>][]>;
-
 const t = translatorFor("en");
 const app = window.reslope;
-
-type Child = Node | string | false | null | undefined;
-type Properties = Record<string, string | boolean | undefined | ((event: Event) => void)>;
-
-/** Text always goes in as text, because servers choose their own names. */
-function h(tag: string, properties: Properties = {}, ...children: Child[]) {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(properties)) {
-    if (typeof value === "function") element.addEventListener(name, value);
-    else if (value === true) element.setAttribute(name, "");
-    else if (typeof value === "string") element.setAttribute(name, value);
-  }
-  element.append(...children.filter(child => child !== false && child !== null && child !== undefined));
-  return element;
-}
-
-function icon(name: string, size = 16, look = "") {
-  const svg = (tag: string, attributes: Record<string, string>) => {
-    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [key, value] of Object.entries(attributes)) if (key !== "key") element.setAttribute(key, value);
-    return element;
-  };
-  const drawing = svg("svg", { width: String(size), height: String(size), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
-    "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: look });
-  drawing.append(...ICONS[name].map(([tag, attributes]) => svg(tag, attributes)));
-  return drawing;
-}
-
-/** `focus` names a control, so that it keeps the focus when the view is drawn again. */
-const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
-  h("button", { type: "button", class: look, click, ...properties }, label);
 
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
+/** The link from the browser that the question, the form or the sign-in on the screen is about, and until when a key or a click was probably meant for something else. */
+let link: Offer | null = null, tooEarly = 0;
 /** A line at the bottom that goes away by itself. */
 let toast = "", toasted: ReturnType<typeof setTimeout> | undefined;
 function tell(text: string) {
@@ -70,14 +40,22 @@ const current = () => state.servers.find(server => server.current);
 const signingIn = () => form.starting ?? state.signingIn;
 const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
-function go(next: typeof screen) {
+/** The question about the link has no screen of its own. */
+const linkAsks = () => !screen && link;
+const mustAnswer = () => screen === "add" || screen === "sign-in" && signingIn()?.step !== "done" || !!asking || !!linkAsks() || !!state.move;
+
+function go(next: typeof screen, about: Offer | null = null) {
   turn++;
-  // Also one that has not started yet, because the server takes a while to answer.
-  if (next !== "sign-in") void app.stopSignIn();
+  closeMove();
+  if (next !== "sign-in") {
+    link = about;
+    // Also one that has not started yet, because the server takes a while to answer.
+    void app.stopSignIn();
+  }
   screen = next;
   menu = false;
   asking = null;
-  form = { address: "" };
+  form = { address: next === "add" && about ? about.server : "" };
   toast = "";
   draw();
   document.querySelector<HTMLElement>("[data-first]")?.focus();
@@ -133,10 +111,41 @@ async function switchAccount() {
 }
 
 function toggleMenu(on: boolean) {
+  if (on) {
+    closeMove();
+    if (linkAsks()) link = null;
+  }
   menu = on;
   draw();
   const row = on && document.querySelector<HTMLElement>(".menu [aria-checked=true]");
   (row || document.querySelector<HTMLElement>(on ? ".menu button" : ".switch"))?.focus();
+}
+
+/** At once here, and the main process hears of it. A Send goes on without its window. */
+function closeMove() {
+  if (!state.move) return;
+  state.move = undefined;
+  void app.move("close", "", "", "", "");
+}
+function takeLink(next: Offer) {
+  if (mustAnswer() && !link?.unfinished) {
+    // The later link to the same server takes the place of the one on the screen. Any other one is dropped.
+    if (link?.server !== next.server || next.unfinished) return;
+    link = { ...next, accounts: link.accounts };
+  } else {
+    // Closes a menu or Settings.
+    go(next.accounts.length ? null : "add", next.accounts.length === 1 && !next.unfinished ? null : next);
+    if (next.accounts.length === 1 && !next.unfinished) return void app.openLink(next.address, next.accounts[0]);
+  }
+  tooEarly = Date.now() + 1000;
+  if (screen) void app.openLink(next.address, "");
+}
+/** A person who is not signed in there signs in first. Without a connection any more, the server is added again. */
+function signInFor(place?: string) {
+  const account = state.servers.find(({ id }) => id === place);
+  if (!account) return go("add");
+  closeMove();
+  void signIn(() => app.signIn(account.id), account);
 }
 
 async function submit(address: string, allowInsecureHttp: boolean) {
@@ -193,20 +202,23 @@ function message(problem: Problem | "unsaved") {
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
 const glyph = (name: string, tone?: string) => h("span", { class: "glyph", "data-tone": tone }, icon(name, 20));
 
+/** What comes by a link takes the keyboard in the middle of something else, so it waits on the title and not on a button or a field. */
+const fromLink = { tabindex: "-1", "data-first": true };
 function addScreen() {
   const { address, problem, checking } = form;
   const insecure = problem === "insecure";
   const input = h("input", { id: "address", value: address, placeholder: "team.example.test", autocomplete: "off", spellcheck: "false",
-    readonly: checking, "aria-invalid": problem && "true", "data-first": true }) as HTMLInputElement;
+    readonly: checking, "aria-invalid": problem && "true", "data-first": !link }) as HTMLInputElement;
   const allow = h("input", { id: "allow", type: "checkbox", change: () => check() }) as HTMLInputElement;
   const send = h("button", { class: "btn primary", disabled: insecure || checking }, checking && icon("loader-circle", 16, "spin"),
     checking ? t("Checking…") : problem && !insecure ? t("Try again") : t("Continue")) as HTMLButtonElement;
   // The permission is for the address that was shown with the warning.
   const check = () => { send.disabled = insecure && input.value === address && !allow.checked; };
   if (insecure) input.addEventListener("input", check);
-  return card(h("h1", {}, t("Add a server")), h("p", {}, t("Enter the address you use for Reslope in the browser.")),
+  return card(h("h1", { ...link && fromLink }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
+      if (link && Date.now() < tooEarly) return;
       if (!input.value.trim()) input.focus();
       else if (!checking) void submit(input.value, insecure && allow.checked && input.value === address);
     } },
@@ -351,7 +363,7 @@ const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1
 function librarySection({ id, name }: Account) {
   const now = state.here ?? { is: "off" as const };
   const [title, about] = now.is === "running" ? [t("The library is running"), t("Since {time}", { time: moment(now.since) })]
-    : now.is === "starting" ? [t("The library is starting…"), t("This usually takes a few seconds.")]
+    : now.is === "starting" ? [t("The library is starting…"), now.slow ? slowly[now.slow]() : t("This usually takes a few seconds.")]
     : now.is === "stopped" ? [ran(now.reason) ? t("The library stopped at {time}", { time: moment(now.at) }) : t("The library is not running"), reasons[now.reason]]
     : facts?.folder ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
   const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap whole" }, h("b", {}, title), h("small", {}, about)), ...rest);
@@ -362,7 +374,7 @@ function librarySection({ id, name }: Account) {
       row(id, h("span", {}, h("i", { class: "light " + now.is, "aria-hidden": "true" }), title), about,
         (folder || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
-          : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" })),
+          : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" && now.slow !== "start" })),
       folder && row("folder", folder, space.filter(Boolean).join(", "), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
       state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : refused ? t("macOS has not allowed this. Look under Login Items in System Settings.")
         : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
@@ -423,7 +435,7 @@ function hereScreen() {
         button(t("Put the copy back"), "btn sm", () => void app.startWith("put-back")))),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
-  const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
+  const { first = false, step = "folder", restart = 0, slow } = now?.is === "starting" ? now : {};
   const steps = [
     ["folder", first ? t("Data folder created") : t("Data folder found")],
     ...step === "copy" ? [["copy", t("Copying the database before the update")]] : [],
@@ -435,8 +447,14 @@ function hereScreen() {
       : restart ? h("p", {}, t("It stopped by itself. This is restart {count} of 3.", { count: restart }))
       : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
     h("ul", { class: "steps" }, ...steps.map(([, label], index) =>
-      h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))));
+      h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))),
+    slow && h("p", { "data-say": true }, slowly[slow]()),
+    slow && h("div", { class: "acts" }, button(t("Show log"), "btn", () => void app.showLog()), slow === "start" && button(t("Restart"), "btn", () => void app.restart())));
 }
+const slowly = {
+  start: () => t("This takes longer than usual. The log says what it is doing."),
+  stop: () => t("The library is still stopping. After that, it starts again."),
+};
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 /** With the day, unless it is today. */
 const moment = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
@@ -600,6 +618,25 @@ function dialog() {
     }))));
 }
 
+/** The dialog looks the same for a later link, so its buttons stay. They mean the link of that moment. */
+function openWith(id: string) {
+  if (!link || Date.now() < tooEarly) return;
+  const { address } = link;
+  link = null;
+  draw();
+  void app.openLink(address, id);
+}
+/** More than one account can open the link from the browser, or the page there cannot be left now. */
+function linkDialog({ server, accounts, unfinished }: Offer) {
+  const close = () => { link = null; draw(); }, host = server.replace(/^https:\/\//, ""), places = accounts.flatMap(id => state.servers.find(server => server.id === id) ?? []);
+  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "opens" },
+    h("header", {}, h("h2", { id: "opens", ...fromLink }, unfinished ? t("The artifact was not opened") : t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
+    unfinished ? h("div", { class: "body" }, h("p", {}, t("Something on {address} is not finished. Finish it there, then open the link again.", { address: host }))) :
+    h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address: host })),
+      h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, click: () => openWith(id) },
+        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right")))))));
+}
+
 const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("[data-first]")?.focus(how);
 /** The state of the sidebar button and what is new, set in place like the countdown. */
 function markNews(within: ParentNode) {
@@ -631,12 +668,13 @@ document.body.append(said);
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
-  const name = showing(), asks = dialog();
+  const name = showing(), asks = dialog() ?? (linkAsks() ? linkDialog(link!) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "", here = "") => void app.move(act, value, state, seen, here), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
-  if (asks) for (const part of under) part.setAttribute("inert", "");
+  // The strip stays in use beside the window about Get and Send. What it opens closes that window.
+  if (asks) for (const part of asking ? under : under.slice(1)) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
@@ -663,10 +701,11 @@ function draw() {
     const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
     ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
-  const cover = menu || !!screen;
+  const cover = menu || !!screen || mustAnswer();
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
   const step = name === "sign-in" ? signingIn()?.step : name === "here" ? state.here?.is : undefined;
+  if (asks && !asks.contains(document.activeElement) && document.activeElement === document.body) asks.querySelector<HTMLElement>("[data-first]")?.focus();
   if (!menu && (name !== drawn || step !== drawnStep && document.activeElement === document.body)) focusFirst();
   const learns = state.here && (name === "servers" || name === "here") && (name !== drawn || state.here.is !== drawnHere);
   drawn = name;
@@ -681,11 +720,13 @@ document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);
   else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
+  else if (linkAsks()) { link = null; draw(); }
+  else if (state.move) { closeMove(); draw(); }
   else if (screen) go(null);
 });
 /** From the strip to what is below it in this view, and back. The ring shows also after a click with the mouse. */
 function nextPart() {
-  if (menu || asking) return;
+  if (menu || asking || linkAsks() || state.move) return;
   const how = { focusVisible: true };
   if (showing() && document.activeElement?.closest(".strip")) focusFirst(how);
   else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
@@ -708,10 +749,11 @@ document.addEventListener("pointermove", event => {
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
 app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
+app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;
   // A form keeps what was typed in it. Its screen does not depend on the list.
-  if (screen === "add") return;
+  if (screen === "add" && !state.move) return;
   const focused = document.activeElement !== document.body;
   draw();
   if (focused && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-first]")?.focus();

@@ -1,5 +1,5 @@
 import { Button, Host, HStack, Image, Menu as NativeMenu, Section, Text, Toggle } from "@expo/ui/swift-ui";
-import { accessibilityLabel, contentShape, font, foregroundStyle, frame, lineLimit, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
+import { accessibilityLabel, contentShape, disabled, font, foregroundStyle, frame, lineLimit, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { ComponentProps } from "react";
 import { useColors } from "@/theme";
 import { icons, type IconName } from "./icons";
@@ -15,6 +15,8 @@ export interface MenuItem {
   /** One choice of several: it has a tick while it is the current one. */
   on?: boolean;
   danger?: boolean;
+  /** It is there, but not now. */
+  disabled?: boolean;
   onPress: () => void;
 }
 
@@ -70,11 +72,12 @@ export const MenuItems = ({ groups }: Pick<MenuProps, "groups">) => groups.map((
 /** The system's menu takes only a symbol. There is one for each Latin letter. */
 const letter = (name: string) => /^[a-z]/i.test(name) ? `${name[0]!.toLowerCase()}.circle.fill` : "person.crop.circle.fill";
 
-function Item({ title, subtitle, icon, avatar, on, danger, onPress }: MenuItem) {
+function Item({ title, subtitle, icon, avatar, on, danger, disabled: off, onPress }: MenuItem) {
   // SwiftUI takes a second text in a menu for the subtitle.
   const texts = [<Text key="title">{title}</Text>, ...(subtitle ? [<Text key="subtitle">{subtitle}</Text>] : [])];
   if (on !== undefined) return <Toggle isOn={on} onIsOnChange={onPress}>{texts}</Toggle>;
   const symbol = (avatar ? letter(title) : icon && icons[icon]) as SymbolName | undefined;
-  if (!subtitle) return <Button label={title} systemImage={symbol} role={danger ? "destructive" : "default"} onPress={onPress} />;
-  return <Button role={danger ? "destructive" : "default"} onPress={onPress}>{[...texts, ...(symbol ? [<Image key="icon" systemName={symbol} />] : [])]}</Button>;
+  const how = { role: danger ? "destructive" as const : "default" as const, modifiers: off ? [disabled()] : [], onPress };
+  if (!subtitle) return <Button {...how} label={title} systemImage={symbol} />;
+  return <Button {...how}>{[...texts, ...(symbol ? [<Image key="icon" systemName={symbol} />] : [])]}</Button>;
 }

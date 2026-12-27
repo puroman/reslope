@@ -5,19 +5,26 @@ declare const phone: {
   fetch: (address: string, init: RequestInit) => Promise<Response>;
   /** There is no space left: a file gets only the first character. */
   full?: boolean;
+  /** What is free on the disk, in bytes. */
+  space?: number;
   /** No folder can be deleted now. */
   stuck?: boolean;
   /** The app may not read or write its files now. Those that are there seem to be missing. */
   unreadable?: boolean;
   /** The files that seem to be missing, although the app can write them. */
   unseen?: RegExp;
-  /** The app is ended in the middle of moving a file. */
+  /** The app is ended in the middle of moving a file, or before a folder has moved. */
   ends?: boolean;
+  /** The folders that an iPhone's backup leaves out. */
+  leftOut: string[];
   /** The secure store by name, and whether it refuses everything. */
   secrets: Map<string, { value: string; keychainAccessible?: string }>;
   locked?: boolean;
   /** What the system's browser does with an address. */
   browser: (address: string, returnAddress: string, options?: { createTask?: boolean }) => Promise<{ type: string; url?: string }>;
+  /** Android's question for a place, and the iPhone's sheet. */
+  place: (action: string, params: { type: string; extra: Record<string, string> }) => Promise<{ resultCode: number; data?: string }>;
+  sheet: (content: { url: string }) => Promise<{ action: string }>;
   /** Where the app's own pages wanted to go, for example "navigate /settings". */
   went: string[];
 };
@@ -34,7 +41,7 @@ declare const cardActions: Record<string, { names: string[]; choose: (name: stri
 /** The iPhone's search field on the page: what it was given last, and what the app told it. */
 declare const searchBar: import("react-native-screens").SearchBarProps & { told: string[] };
 /** How large each view is that asks. */
-declare let viewSize: { width: number; height: number };
+declare let viewSize: { y?: number; width: number; height: number };
 /** VoiceOver's own gesture for back, if the page takes it. */
 declare const voiceOverBack: (() => void) | undefined;
 /** Whether a screen reader is on, who waits to hear that, and the button it was sent to last. */

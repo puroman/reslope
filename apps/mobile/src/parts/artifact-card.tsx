@@ -1,6 +1,7 @@
-import { memo, type ReactNode } from "react";
+import { createContext, memo, useContext, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
+import type { Copy } from "@/copies";
 import type { Artifact } from "@/data";
 import { t } from "@/i18n";
 import { Cover, type CoverProps } from "./cover";
@@ -8,12 +9,17 @@ import { HeldMenu, type HeldMenuProps } from "./held-menu";
 import { Icon } from "./icon";
 import { rowClass, type Ends } from "./rows";
 
-interface Props extends Omit<CoverProps, "small"> {
+interface Props extends Omit<CoverProps, "small" | "artifact"> {
+  artifact: Artifact;
   onPress: (artifact: Artifact) => void;
   /** Pins it, or unpins it if it is pinned. */
   onPin: (artifact: Artifact) => void;
   onShare: (artifact: Artifact) => void;
 }
+
+/** What the phone keeps of the library around the cards, and what a card's menu does with it. Without it, or until the phone has looked, the menu has nothing of that. */
+export const Kept = createContext<{ copies?: Copy[]; onKeep: (artifact: Artifact) => void; onRemove: (copy: Copy) => void } | undefined>(undefined);
+const useCopy = ({ slug }: Artifact) => useContext(Kept)?.copies?.find(copy => copy.slug === slug);
 
 const kinds = { single: "Web page", folder: "Site folder", document: "Document" };
 
@@ -37,15 +43,18 @@ const ground = "ios:-m-2 ios:rounded-3xl ios:bg-background ios:p-2";
 
 /** What a tap does, and the menu. A screen reader gets all of it as one button that has the menu's items as its actions. */
 function Card({ library, artifact, onPress, onPin, onShare, words, dots, className, children }: Omit<Props, "queue" | "round"> & { words: string; dots?: boolean; className: string; children: ReactNode }) {
-  const { pinned, page } = artifact;
+  const { pinned, page } = artifact, kept = useContext(Kept), copy = useCopy(artifact);
   const items: HeldMenuProps["items"] = [
     pinned ? { id: "pin", title: t("Unpin"), icon: "pin-off" } : { id: "pin", title: t("Pin"), icon: "pin" },
+    ...(copy ? [{ id: "remove", title: t("Remove offline copy"), icon: "offline-off" } as const] : kept?.copies ? [{ id: "keep", title: t("Keep offline"), icon: "offline" } as const] : []),
     { id: "share", title: t("Share"), icon: "share" },
   ];
-  const onItem = (id: string) => (id === "pin" ? onPin : onShare)(artifact);
+  const onItem = (id: string) => {
+    if (id === "remove") { if (copy) kept!.onRemove(copy); } else (id === "pin" ? onPin : id === "keep" ? kept!.onKeep : onShare)(artifact);
+  };
   return (
     <HeldMenu address={library.baseUrl + page} onPress={() => onPress(artifact)} items={items} onItem={onItem} dots={dots}>
-      <Pressable accessibilityRole="button" accessibilityLabel={words} accessibilityActions={items.map(({ id, title }) => ({ name: id, label: title }))}
+      <Pressable accessibilityRole="button" accessibilityLabel={copy ? `${words}, ${t("Available offline")}` : words} accessibilityActions={items.map(({ id, title }) => ({ name: id, label: title }))}
         onAccessibilityAction={({ nativeEvent }) => onItem(nativeEvent.actionName)} className={className}>{children}</Pressable>
     </HeldMenu>
   );
@@ -53,13 +62,16 @@ function Card({ library, artifact, onPress, onPin, onShare, words, dots, classNa
 
 /** One artifact with a large picture, or with a smaller one in two columns. */
 export const ArtifactCard = memo(function ArtifactCard({ half, ...props }: Props & { half?: boolean }) {
-  const { artifact } = props, { who, when, words } = about(artifact);
+  const { artifact } = props, { who, when, words } = about(artifact), copy = useCopy(artifact);
   return (
     <Card {...props} words={words} dots className={`${ground} active:opacity-70`}>
       <Cover {...props} />
       <View className="android:pr-9">
         <Text numberOfLines={2} className={`font-medium text-foreground ${half ? "mt-2 text-[15px]/[20px]" : "mt-2.5 text-[17px]/[23px]"}`}>{artifact.title}</Text>
-        <By who={who} when={when}>{artifact.official && <View className="ml-2"><Icon name="official" size={17} color="success" /></View>}</By>
+        <By who={who} when={when}>
+          {artifact.official && <View className="ml-2"><Icon name="official" size={17} color="success" /></View>}
+          {copy && <View className="ml-2"><Icon name="kept" size={17} color="muted-foreground" /></View>}
+        </By>
       </View>
     </Card>
   );

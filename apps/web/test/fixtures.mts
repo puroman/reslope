@@ -193,7 +193,7 @@ async function requestJson(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, folderPreview = false, readerFixture = false, liveSetup = false, focusSurfaces = false, port = 0 }: { apiPath?: string; signInEnabled?: boolean; folderPreview?: boolean; readerFixture?: boolean; liveSetup?: boolean; focusSurfaces?: boolean; port?: number } = {}) {
+export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, liveSetup = false, focusSurfaces = false, port = 0 }: { apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; liveSetup?: boolean; focusSurfaces?: boolean; port?: number } = {}) {
   let status = 200;
   let displayName = "Sample Workspace";
   const requests: RecordedRequest[] = [];
@@ -285,7 +285,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (url.pathname === apiPath + "/api/v1/instance") {
       response.writeHead(status);
       return response.end(JSON.stringify(status === 200 ? {
-        displayName, signInEnabled, guestSignInEnabled: signInEnabled,
+        displayName, signInEnabled, ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
       } : { error: "Synthetic internal details" }));
     }
     if (url.pathname === apiPath + "/api/v1/explore") {
@@ -355,6 +355,12 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         if (String(scopes) !== String(asked)) return response.writeHead(409).end(JSON.stringify({
           code: "confirm_scopes", name: "reslope on sample-mac", scopes: asked, expiresAt: Date.UTC(2027, 0, 24, 12),
         }));
+        approvals.push({ code, scopes, origin: request.headers.origin });
+        return response.end(JSON.stringify({ ok: true }));
+      }
+      if (code === "READ-1234" || code === "BOTH-1234") {
+        const asked = code === "READ-1234" ? ["read"] : ["read", "admin"];
+        if (String(scopes) !== String(asked)) return response.writeHead(409).end(JSON.stringify({ code: "confirm_scopes", name: "reader on sample-mac", scopes: asked, expiresAt: null }));
         approvals.push({ code, scopes, origin: request.headers.origin });
         return response.end(JSON.stringify({ ok: true }));
       }

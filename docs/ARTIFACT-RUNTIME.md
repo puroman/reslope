@@ -110,6 +110,10 @@ The visitor writes and sends the comment. A page cannot read, write or change co
 - `publish(html)` replaces the entry page. `publish([{path, content, ifMatch}])` changes or adds text files
   and keeps the rest. `ifMatch` is optional: the SHA-256 of the file as it was. Both return `{versionId}`.
 
+A page can send its own HTML: `publish("<!doctype html>" + document.documentElement.outerHTML)`. The server
+takes out what it added to the page: its scripts, its `<base>`, the reader's theme and the comment marks. What
+your own scripts changed on the page is saved with it.
+
 Only someone who can edit the content can publish, through the main link or an edit link. Otherwise the
 call rejects with `not_writer`. If another version was published meanwhile, or `ifMatch` differs, it rejects
 with `conflict`. Reload the page and try again. Declare `"publish": false` to offer `metadata()` only.
@@ -119,7 +123,8 @@ Uploaded documents and packages cannot be changed this way.
 ## Downloads
 
 Call `save({filename, data})` when the visitor clicks. `data` is text, a `Blob`, an `ArrayBuffer` or a typed
-array of at most 10 MiB. The reader shows the name and size and asks before it saves.
+array of at most 10 MiB. The reader shows the name and size and asks before it saves. An `.html` file made from
+the page's own `outerHTML` is saved without what Reslope added to the page for this visitor.
 
 These extensions work: `csv`, `docx`, `epub`, `gif`, `html`, `jpeg`, `jpg`, `json`, `md`, `mp4`, `pdf`, `png`,
 `pptx`, `svg`, `ttf`, `txt`, `webm`, `webp`, `xlsx`, `zip`.
@@ -132,7 +137,8 @@ The result is `{status: "saved"}`, or the call rejects with:
 | `rate_limited` | Another download is still open |
 | `rejected_extension` | The extension is not in the list |
 | `bad_request` | The name or data is not valid, or too large |
-| `unavailable` | Not allowed here any more |
+| `unavailable` | Not allowed here any more, or the file could not be saved |
+| `request_unknown` | The call has a `requestId` or an `exportToken`, which are not supported |
 
 ## Connectors
 

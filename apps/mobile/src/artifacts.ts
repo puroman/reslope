@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { keepCover, tidyCovers } from "@/covers";
-import type { Artifact, Audience, Data, Folder, Library, Page, Unopened, Version, Where } from "@/data";
+import { versionOf, type Artifact, type Audience, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
@@ -52,8 +52,8 @@ function artifact({ slug, title, kind, relationship, authorName, updatedAt, thum
 
 const isOffline = (error: unknown) => error instanceof RequestError && error.failure.reason === "offline";
 
-/** What came of a question to the server, as a page of a list. */
-async function answer<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<Omit<Extract<Page<T>, { ok: true }>, "ok">>): Promise<Page<T>> {
+/** What came of a question to the server, for a list. */
+export async function answer<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: "offline" | "refused" }> {
   let late = false;
   try {
     return { ok: true, ...await within(20_000, signal, async stop => {
@@ -95,13 +95,13 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
 }
 
 /** Only what finds the artifact is in the route, never the address of its preview. */
-export function openArtifact({ slug, title, kind, page }: Artifact) {
-  const version = new URLSearchParams(page.split("?")[1]).get("version");
+export function openArtifact(artifact: Artifact) {
+  const { slug, title, kind } = artifact, version = versionOf(artifact);
   router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }) } });
 }
 
 /** What came of a question about one artifact. */
-async function about<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: Unopened }> {
+export async function about<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: Unopened }> {
   let late = false;
   try {
     return { ok: true, ...await within(20_000, signal, async stop => {
@@ -181,7 +181,7 @@ export async function readPicture(response: Response, size: number) {
 export const inMemory = ({ bytes, type }: { bytes: Uint8Array; type: string }) => `data:${type};base64,${base64(bytes)}`;
 
 /** An address of the picture on this phone, never one of a server. Throws if there was no answer. */
-export async function loadCover(library: Library, artifact: Artifact, signal: AbortSignal) {
+export async function loadCover(library: Library, artifact: Pictured, signal: AbortSignal) {
   const { slug, cover = "" } = artifact;
   return within(20_000, signal, async stop => {
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });

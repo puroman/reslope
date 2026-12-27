@@ -12,7 +12,7 @@ type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
 export const tokenId = (key: string) => createHash("sha256").update(key).digest("hex");
 /** `ended` is why the server does not accept the token any more. */
-type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" | "token_not_admitted"; guest?: true };
+type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; access?: "read"; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" | "token_not_admitted"; guest?: true };
 type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
@@ -171,6 +171,8 @@ export class Library {
   administrators = new Set<string>();
   /** What the server gives instead of the powers that were asked for. */
   givenScopes?: string[];
+  /** What the device reply says about a token that was to be able to only read, whatever it can do. */
+  saidAccess?: string;
   uploadLimits?: UploadLimits;
   dataLimits?: DataLimits;
   shares: Link[] = [];
@@ -306,6 +308,11 @@ export class Library {
     grant.token = this.token(email ?? "");
     if (email === null) this.tokens.set(grant.token, { id: this.loginId, email });
     if (grant.name) this.tokens.get(grant.token)!.name = grant.name;
+    if (grant.scopes?.join() === "read") {
+      const access = this.givenScopes ? "full" : "read";
+      this.tokens.get(grant.token)!.access = access;
+      return json({ user: { email }, status: "approved", token: grant.token, access: this.saidAccess ?? access, scopes: [], expiresAt: null });
+    }
     const scopes = grant.scopes && (this.givenScopes ?? grant.scopes), expiresAt = scopes?.length ? Date.now() + 30 * DAY_MS : null;
     if (scopes?.length) Object.assign(this.tokens.get(grant.token)!, { scopes, expiresAt });
     return json({ user: { email }, status: "approved", token: grant.token, scopes: scopes ?? [], expiresAt });
@@ -1434,7 +1441,7 @@ export class Library {
   }
   private signIns(request: Request, identity: Identity | undefined, kind: string, id?: string) {
     const { id: person } = this.mine(identity), tokens = [...this.tokens].filter(([, row]) => row.id === person && !row.ended);
-    if (request.method === "GET") return json(kind === "connections" ? { connections: this.apps } : { tokens: tokens.map(([key, { name = "Device", createdAt = 1000, lastUsedAt = null, scopes = [], expiresAt = null }]) => ({ id: tokenId(key), name, createdAt, lastUsedAt, scopes, expiresAt })) });
+    if (request.method === "GET") return json(kind === "connections" ? { connections: this.apps } : { tokens: tokens.map(([key, { name = "Device", createdAt = 1000, lastUsedAt = null, access = "full", scopes = [], expiresAt = null }]) => ({ id: tokenId(key), ...this.features?.includes("token-read") && { access }, name, createdAt, lastUsedAt, scopes, expiresAt })) });
     if (kind === "connections") {
       if (!this.apps.some(row => row.id === id)) fail(404, "No active connection with this ID");
       this.apps = this.apps.filter(row => row.id !== id);
@@ -1474,7 +1481,7 @@ export class Library {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
         return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, isAdmin: this.administers(identity), user: identity ? { id: identity.id, email: identity.email, guest: identity.guest } : null,
-          token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
+          token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), ...this.features?.includes("token-read") && { access: identity.access ?? "full" }, scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
       case "GET /api/v1/instance": return json({ displayName: "Shelf", analytics: { posthog: { apiKey: "phc_public", host: "https://eu.example" } }, signInEnabled: true, signInProvider: "google", signInDomains: ["example.com"], guestSignInEnabled: true, apiVersions: ["1"], release: "0.3.6", features: this.features });
       case "GET /healthz": return json({ status: "ok" });
       case "GET /readyz": return json({ status: "ready" });

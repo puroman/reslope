@@ -16,6 +16,8 @@ const count = (path: string) => sent.filter(request => request.path === path).le
 const renewals = () => sent.filter(({ path, body }) => path === "/oauth/token" && body.includes("grant_type=refresh_token"));
 const approvals = (person: Person) => person.server.inside(() => listOauthConnections(person.id));
 const signedOut = { ok: false, reason: "signed-out" };
+/** The server itself refused to renew it. */
+const ended = { ...signedOut, ended: true };
 type Fault = Response | "undelivered" | "lost" | "silent" | "redirected";
 const on = (path: string, fault: Fault) =>
   (request: Sent) => request.path === path ? fault instanceof Response ? fault.clone() : fault : undefined;
@@ -322,13 +324,18 @@ it("renews once when the server refuses the access token, and never asks for per
 
 it("is signed out when the person disconnected the app, or approved it without a session", async () => {
   const { server, app, ada, connection } = await one();
-  server.fault = on("/api/v1/auth/app-session", refusing(403));
+  server.fault = on("/api/v1/auth/app-session", refusing(403, { error: "Missing permission", code: "insufficient_scope", scope: "session" }));
   expect(await app.open(connection.id)).toEqual(signedOut);
+  // A firewall says nothing about the sign-in.
+  for (const blocked of [new Response("<h1>Blocked</h1>", { status: 403 }), refusing(403, { error: "Blocked" })]) {
+    server.fault = on("/api/v1/auth/app-session", blocked);
+    expect(await app.open(connection.id)).toEqual({ ok: false, reason: "offline" });
+  }
   expect(renewals()).toEqual([]);
   server.fault = undefined;
   const [{ id }] = await approvals(ada);
   await server.handle(new Request(server.baseUrl + "/api/v1/me/connections/" + id, { method: "DELETE", headers: ada.headers }));
-  expect(await app.open(connection.id)).toEqual(signedOut);
+  expect(await app.open(connection.id)).toEqual(ended);
   expect(await app.keepAlive("unknown")).toEqual(signedOut);
 });
 
@@ -569,7 +576,7 @@ it("renews weekly to keep a connection alive, and not before", async () => {
   // Past the 30 days of the first refresh token.
   for (let week = 0; week < 5; week++) { later(7.1 * day); expect(await app.keepAlive(connection.id)).toMatchObject({ ok: true }); }
   later(31 * day);
-  expect(await app.keepAlive(connection.id)).toEqual(signedOut);
+  expect(await app.keepAlive(connection.id)).toEqual(ended);
 });
 
 it.each([0, 10 * minute, 2 * 60 * minute, 3 * day])("stays signed in when the answer to a renewal gets lost and the app tries again after %i ms", async wait => {

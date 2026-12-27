@@ -54,6 +54,7 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   if (!mac) return;
   const about = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(resources, "../Info.plist")], { encoding: "utf8" }));
   assert.deepEqual([about.CFBundleIdentifier, about.CFBundleName, about.CFBundleShortVersionString, about.LSMinimumSystemVersion, about.ElectronSquirrelPreventDowngrades], [identifier, "Reslope", version, "13.0", true]);
+  assert.deepEqual(about.CFBundleURLTypes, [{ CFBundleURLName: "Reslope", CFBundleURLSchemes: ["dev.reslope.desktop"] }]);
   // macOS itself says on an Intel Mac that the app is not supported there, because no part of it is for that processor.
   // Electron compares the archive with this at the start, and each part of it when it reads that.
   const bytes = readFileSync(join(resources, "app.asar")), hash = createHash("sha256").update(bytes.subarray(16, 16 + bytes.readUInt32LE(12))).digest("hex");
@@ -140,7 +141,7 @@ it("runs a library with the parts inside, without a switch, and lets a connected
       for (const part of ["bin/keeper", "bin/bun"]) assert.ok(commands.some(line => line.includes(join(inside(tried).resources, "local", part))), part + " is not from the app\n" + commands.join("\n"));
       if (first) {
         const { agents: [{ text }] } = await app.ask<{ agents: { text: string }[] }>("run", 0, `reslope.connectAgent("claude").then(() => reslope.library())`), { start } = wordsOf(text, profile);
-        assert.equal(start[0], join(inside(tried).resources, "local/bin/bun"));
+        assert.equal(start[2], join(inside(tried).resources, "local/bin/bun"));
         const project = makeProject(join(profile, "project"), "tsconfig.json");
         agent = await startAgent(start, { cwd: project.folder });
         assert.ok(!project.ran());

@@ -51,7 +51,8 @@ function textsIn(folder) {
 }
 
 const autolinking = (...options) => JSON.parse(execFileSync("bunx", ["expo-modules-autolinking", ...options, "--json"], { cwd: app, encoding: "utf8", maxBuffer: 2 ** 26 }));
-const modulesOf = system => autolinking("resolve", "-p", systems[system]).modules;
+/** Without the app's own, in `modules/`. */
+const modulesOf = system => autolinking("resolve", "-p", systems[system]).modules.filter(({ packageName }) => !existsSync(join(app, "modules", packageName)));
 /** The packages with native code that the builds of a system take in, with the folder of each. */
 const nativePackages = system => {
   const others = Object.values(autolinking("react-native-config", "-p", system).dependencies).map(({ root }) => root);
@@ -183,7 +184,7 @@ function nativeParts() {
   for (const pod of new Set(pods)) {
     const name = nameOf(pod) ?? pod;
     if (libraries[name]) ios.add(name, libraries[name], [name]);
-    else if (!/node_modules\/|^build\/(generated|rncore-facades)\//.test(places[pod] ?? "")) throw new Error(`The pod ${pod} is not known. Add its name and its text to scripts/licenses.mjs.`);
+    else if (!/node_modules\/|^\.\.\/modules\/|^build\/(generated|rncore-facades)\//.test(places[pod] ?? "")) throw new Error(`The pod ${pod} is not known. Add its name and its text to scripts/licenses.mjs.`);
   }
   const sorted = ({ found }) => [...found.values()].sort((a, b) => a.name < b.name ? -1 : 1);
   return { madeFor: versions(allNative()), ios: sorted(ios), android: sorted(android) };

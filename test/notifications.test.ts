@@ -6,6 +6,7 @@ import * as db from "@/lib/db";
 import { pruneNotifications } from "@/lib/notifications/service";
 import { authorizePreview } from "@/lib/preview-access";
 import * as sessions from "@/lib/session";
+import { expectFields } from "./fixtures/api-contract";
 import { review } from "./fixtures/discussion-events";
 import { revokeShare, updateSiteVisibility } from "./fixtures/stored";
 import {
@@ -72,6 +73,17 @@ describe("Inbox ownership and read marks", () => {
     await markNotificationsRead(editor.request());
     expect(await badge()).toBe(false);
     expect(await db.rbacQuery("SELECT * FROM comment_read_messages WHERE user_id=$1", [editor.id])).toEqual([]);
+  });
+
+  it("says where it leads in the form that docs/API.md promises to apps", async () => {
+    const { items: [item], editor, slug, site, versionId, thread } = await delivery();
+    const target = await notificationTarget(editor.request(), item.id);
+    const { messages } = await getCommentDetail(editor.request(), slug, thread);
+    expectFields("Open a notification", [target]);
+    expect(target).toEqual({
+      slug, title: site.title, scope: { siteId: site.id, versionId, entry: { kind: "main" } },
+      filePath: "index.html", packagePaths: false, threadId: thread, messageId: messages.items.at(-1)!.id,
+    });
   });
 
   it("leaves the notification private and unread after foreign and cross-site requests", async () => {

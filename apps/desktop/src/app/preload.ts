@@ -5,5 +5,6 @@ import { calls } from "./calls";
 contextBridge.exposeInMainWorld("reslope", {
   ...Object.fromEntries(Object.keys(calls).map(name => [name, (...values: unknown[]) => ipcRenderer.invoke(name, ...values)])),
   onState: (listener: (state: unknown) => void) => { ipcRenderer.on("state", (_event, state) => listener(state)); },
+  onLink: (listener: (link: unknown) => void) => { ipcRenderer.on("link", (_event, link) => listener(link)); },
   onShow: (listener: (screen: unknown) => void) => { ipcRenderer.on("show", (_event, screen) => listener(screen)); },
 });

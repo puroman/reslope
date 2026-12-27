@@ -17,7 +17,7 @@ export function HeldMenu({ onPress, items, onItem, dots, children }: HeldMenuPro
       {cloneElement(children, { onPress, onLongPress: show })}
       {dots && (
         // TalkBack has the card's own actions, so it does not stop here.
-        <Pressable importantForAccessibility="no-hide-descendants" onPress={show} android_ripple={ripple} className="absolute right-[-14px] bottom-0 h-12 w-11 items-center justify-center gap-[3px]">
+        <Pressable importantForAccessibility="no-hide-descendants" onPress={show} android_ripple={ripple} className={`absolute items-center justify-center gap-[3px] ${dots === "row" ? "inset-y-0 right-0 w-12" : "right-[-14px] bottom-0 h-12 w-11"}`}>
           {[0, 1, 2].map(dot => <View key={dot} className="size-1 rounded-full bg-text-secondary" />)}
         </Pressable>
       )}

@@ -9,7 +9,11 @@ import type { DiscussionSource } from "@reslope/ui/comments/core/feed";
 import type { ReadMark, Unread } from "@reslope/ui/comments/core/unread";
 import { createContext, useContext } from "react";
 import type { Send } from "@/answer";
+import type { Saving } from "@/artifact-bridge";
 import type { Person } from "@/comment-answers";
+import type { Copy } from "@/copies";
+import type { OpenCopy } from "@/copy";
+import type { keepOffline } from "@/copying";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
 export interface Problem { problem: AddressProblem | "off"; address: string }
@@ -30,9 +34,15 @@ export interface Library {
   expired: boolean;
 }
 
+/** Whether the app may ask its server anything now. */
+export const isUsable = ({ expired, insecure }: Library, allowsHttp: boolean) => !expired && (allowsHttp || !insecure);
+
 /** Light, dark, or what the phone has. */
 export const appearances = ["system", "light", "dark"] as const;
 export type Appearance = (typeof appearances)[number];
+
+/** What all offline copies together may take, in bytes. The second one counts until the person chooses. */
+export const offlineLimits = [500 * 1024 ** 2, 1024 ** 3, 2 * 1024 ** 3, 5 * 1024 ** 3] as const;
 
 /** Where the round button of an open artifact stands. */
 export interface Place {
@@ -51,6 +61,10 @@ export function tellApart(library: Library, all: Library[]) {
   return all.some(other => other.id !== id && other.name === name && (other.email || other.person) === whose)
     ? shortAddress({ baseUrl, allowInsecureHttp: insecure }) : whose;
 }
+
+/** The same in one line, where nothing else says which library it is. */
+export const nameAmong = (library: Library, all: Library[]) =>
+  all.some(({ id, name }) => id !== library.id && name === library.name) ? `${library.name}, ${tellApart(library, all)}` : library.name;
 
 /** An account that the person has just signed out of. */
 export interface Left {
@@ -104,9 +118,39 @@ export interface Artifact {
   cover?: string;
 }
 
+/** The version that it opens with, or nothing for the newest one. */
+export const versionOf = ({ page }: Pick<Artifact, "page">) => new URLSearchParams(page.split("?")[1]).get("version") ?? undefined;
+
+/** What a picture of an artifact in a list needs. */
+export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
+
 /** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
     was deleted. */
 export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean } | { ok: false; reason: "offline" | "refused" };
+
+/** A reply or a mention that the server tells this person about. Names and texts come from other people. */
+export interface Notice {
+  id: string;
+  createdAt: number;
+  read: boolean;
+  /** They were named in it. Otherwise it is a reply where they follow the discussion. */
+  mentioned: boolean;
+  author?: string;
+  /** An agent wrote it for the author. */
+  agent: boolean;
+  /** Empty if there is only a picture. */
+  excerpt: string;
+  /** The artifact's. */
+  title: string;
+  /** It was written through a link that somebody shared. */
+  shared?: { name?: string };
+}
+
+/** Where a notice leads: a comment in a thread of an artifact, and the version that it was written about. */
+export interface NoticeTarget { slug: string; title: string; version: string; thread: string; message: string }
+
+/** Where the next page of notices begins. */
+export interface NoticesAfter { time: number; id: string }
 
 /** Why an artifact does not open. `missing`: it is gone, or this person may not see it. `unreachable`: there was no answer. */
 export type Unopened = "missing" | "unreachable" | "problem";
@@ -189,12 +233,20 @@ export interface Data {
   readArtifacts(library: Library, page: number, signal: AbortSignal, where?: Where): Promise<Page<Artifact>>;
   /** All folders of the person in the library, in one page. Never throws. */
   readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
+  /** What the server tells this person about, the newest first, without what they may no longer open. Never throws. */
+  readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): Promise<{ ok: true; items: Notice[]; next?: NoticesAfter } | { ok: false; reason: "offline" | "refused" }>;
+  /** Where one leads. `missing`: the person may not open it any more. Never throws. */
+  readNoticeTarget(library: Library, id: string, signal: AbortSignal): Promise<{ ok: true; target: NoticeTarget } | { ok: false; reason: Unopened }>;
+  /** Tells the server that the person has read one, or all up to a time. False if it did not hear that. Never throws. */
+  readNotice(library: Library, what: { id: string } | { through: number }): Promise<boolean>;
+  /** Whether the person has not read something. Throws if there was no answer. */
+  hasUnread(library: Library): Promise<boolean>;
   /** Pins an artifact for this person or takes the pin away. False if the server did not do it. Never throws. */
   setPinned(library: Library, artifact: Artifact, pinned: boolean): Promise<boolean>;
   /** The address of an artifact's picture if this phone has it already. */
-  keptCover(library: Library, artifact: Artifact): string | undefined;
+  keptCover(library: Library, artifact: Pictured): string | undefined;
   /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */
-  loadCover(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
+  loadCover(library: Library, artifact: Pictured, signal: AbortSignal): Promise<string | undefined>;
   recents(library: Library): Recents;
   /** The person has opened this one, or searched for this word. */
   rememberOpened(library: Library, artifact: Artifact): void;
@@ -205,6 +257,34 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
+  /** What the phone keeps of artifacts, to open it without the server. */
+  copies: {
+    /** Hears of every change of what is kept, and of how far a copy is that is being made. */
+    subscribe(listener: () => void): () => void;
+    /** Another number after each change of what is kept. */
+    turn(): number;
+    /** This person's copy of an artifact. */
+    find(library: Library, slug: string): Promise<Copy | undefined>;
+    /** All of this person, the newest first. Nothing while nobody is signed in. */
+    all(library: Library): Promise<Copy[]>;
+    /** How many there are of an account, also while nobody is signed in to it. */
+    count(account: string): number;
+    /** The bytes of all copies of all accounts. */
+    used(): number;
+    /** Whether the server has said that it has another version. */
+    outdated(copy: Copy): boolean;
+    /** Nothing if the copy is damaged. */
+    open(copy: Copy): OpenCopy | undefined;
+    /** Goes on when the person leaves the artifact. Never throws. */
+    keep: typeof keepOffline;
+    /** How many bytes have come of the one that is being made now. */
+    making(account: string, slug: string): number | undefined;
+    stop(account: string, slug: string): void;
+    /** All copies of its artifact. Throws if the phone cannot do it. */
+    remove(copy: Copy): void;
+  };
+  /** Whether the server itself says that this person can not open the artifact any more. Then their copy is gone too. Never throws. */
+  isGone(library: Library, slug: string, signal: AbortSignal): Promise<boolean>;
   /** The requests of this account, for what an open artifact asks its server. */
   sendFor(library: Library): Send;
   /** The versions that this person may read, the newest first. Never throws. */
@@ -218,6 +298,8 @@ export interface Data {
   /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */
   /** Ends when the browser over the app is closed, or on Android as soon as it is there. */
   openLink(address: string): Promise<void>;
+  /** Makes room for a file of an artifact, once the person has agreed to it. Throws if the phone has none. */
+  beginSave(name: string): Saving;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
@@ -226,6 +308,9 @@ export interface Data {
   /** The setting "Appearance". */
   appearance: Appearance;
   setAppearance(appearance: Appearance): void;
+  /** The setting "Offline storage", one of `offlineLimits`. */
+  offlineLimit: number;
+  setOfflineLimit(bytes: number): void;
   controlsPlace: Place;
   setControlsPlace(place: Place): void;
   /** The setting "Allow unencrypted servers". */

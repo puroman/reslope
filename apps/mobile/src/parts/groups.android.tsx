@@ -44,9 +44,9 @@ export function Group({ title, footer, rows }: GroupProps) {
       {/* The section rounds its corners by a row's place, and knows a row only as a `ListItem` of its own. */}
       {rows.map(row => {
         if (!("options" in row)) return listItem(row, colors, stacked);
-        const { title, options, chosen, onChoose } = row, id = row.id ?? title;
-        const items = options.map((option, index) => ({ title: option, on: index === chosen, onPress: () => onChoose(index) }));
-        return listItem({ id, title, value: options[chosen], opens: "choice", onPress: () => setOpen(id) }, colors, stacked,
+        const { title, options, chosen, value, subtitle, onChoose } = row, id = row.id ?? title;
+        const items = options.map((option, index) => ({ id: String(index), title: option, on: index === chosen, onPress: () => onChoose(index) }));
+        return listItem({ id, title, ...(subtitle ? { subtitle } : { value: value ?? options[chosen] }), opens: "choice", onPress: () => setOpen(id) }, colors, stacked,
           <MenuPopup open={open === id} onClose={() => setOpen(undefined)} groups={[{ items }]} />);
       })}
       {footer && (
